@@ -70,6 +70,7 @@ describe("MethodInterpreterService", () => {
         100003: ["green"],
         100004: ["rational number"],
         100005: ["centimetre"],
+        100006: ["assertion"],
         1225: ["is classified as a"],
         1726: ["is a qualification of"],
         1727: ["has as aspect"],
@@ -695,6 +696,104 @@ $entity > 5025 > $kindRef [uom=$uomRef, definition=$description]
       expect(submittedFacts[0].uom_name).toBe("cm");
       expect(submittedFacts[0].partial_definition).toBe("A measured value");
       expect(submittedFacts[0].full_definition).toBe("A measured value");
+    });
+  });
+
+  describe("definition split keys (#1267)", () => {
+    const kindOf = (meta: string) =>
+      `
+let $newKind = new($name)
+let $supertypeRef = $supertypeUid.$supertypeName
+$newKind > 1146 > $supertypeRef [${meta}]
+    `.trim();
+
+    it("[definedAs=] writes the library split, with the RH's name", async () => {
+      mockCtx.params = {
+        name: "rim width",
+        supertypeUid: 100002,
+        clause: "that is measured across a rim",
+      };
+
+      await interpreter.execute(kindOf("definedAs=$clause"), mockCtx);
+
+      expect(submittedFacts[0].partial_definition).toBe(
+        "that is measured across a rim",
+      );
+      expect(submittedFacts[0].full_definition).toBe(
+        "is a width that is measured across a rim",
+      );
+    });
+
+    it('[definedAs=] on a value puts "an" before a vowel, as the forms do', async () => {
+      const value = `
+let $self = $entityUid.$entityName
+let $q = new($name)
+$q > 1726 > $self [definedAs=$text]
+      `.trim();
+      mockCtx.entityUid = 100006;
+      mockCtx.params = {
+        name: "Cypher's line: Let's see…",
+        text: "Let's see.",
+      };
+
+      await interpreter.execute(value, mockCtx);
+
+      expect(submittedFacts[0].partial_definition).toBe("Let's see.");
+      expect(submittedFacts[0].full_definition).toBe(
+        "is an assertion Let's see.",
+      );
+    });
+
+    it("[definedAs=] writes nothing for an absent or blank text", async () => {
+      for (const clause of [undefined, "", "   "]) {
+        mockCtx.params = { name: "k", supertypeUid: 100002, clause };
+        await interpreter.execute(kindOf("definedAs=$clause"), mockCtx);
+        expect(submittedFacts[0].partial_definition).toBeUndefined();
+        expect(submittedFacts[0].full_definition).toBeUndefined();
+      }
+    });
+
+    it("[partialDefinition=, fullDefinition=] fill one column each, from params or str()", async () => {
+      const def = `
+let $newKind = new($name)
+let $supertypeRef = $supertypeUid.$supertypeName
+let $full = str(is a width $clause)
+$newKind > 1146 > $supertypeRef [partialDefinition=$clause, fullDefinition=$full]
+      `.trim();
+      mockCtx.params = {
+        name: "rim width",
+        supertypeUid: 100002,
+        clause: "that is measured across a rim",
+      };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(submittedFacts[0].partial_definition).toBe(
+        "that is measured across a rim",
+      );
+      expect(submittedFacts[0].full_definition).toBe(
+        "is a width that is measured across a rim",
+      );
+    });
+
+    it("applies on a fact-capture step too", async () => {
+      const def = `
+let $newKind = new($name)
+let $supertypeRef = $supertypeUid.$supertypeName
+let $f = $newKind > 1146 > $supertypeRef [definedAs=$clause]
+return $f
+      `.trim();
+      mockCtx.params = {
+        name: "rim width",
+        supertypeUid: 100002,
+        clause: "that is narrow",
+      };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(submittedFacts[0].full_definition).toBe(
+        "is a width that is narrow",
+      );
     });
   });
 

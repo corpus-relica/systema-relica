@@ -261,8 +261,9 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
 
   it("both-roles variant: creates 1146 + 4731 + 4733 atomically, returnMap keyed newKind-first, getRequiredRoles sees both", async () => {
     const kindName = uniqueName("WorksOn");
+    // A discriminator clause, stored split as the library does (#1267).
     const definitionText =
-      "A relation indicating that the role-1 player works on the role-2 filler";
+      "that indicates that the role-1 player works on the role-2 filler";
 
     const result: any = await runtime.invoke(
       RELATION_ROOT_UID,
@@ -297,7 +298,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     expect(specRows).toHaveLength(1);
     expect(specRows[0].lh_object_name).toBe(kindName);
     expect(specRows[0].partial_definition).toBe(definitionText);
-    expect(specRows[0].full_definition).toBe(definitionText);
+    expect(specRows[0].full_definition).toBe(`is a relation ${definitionText}`);
 
     // 4731 role-1 wiring, fact UID surfaced in returnMap
     const role1Rows = await queryFacts(

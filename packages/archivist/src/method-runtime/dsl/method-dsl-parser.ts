@@ -34,7 +34,13 @@ import {
  *   for_each $v1, $v2 in $c1, $c2:                  — zip-iterate over parallel collections
  *     body steps (indented 2+ spaces)               — executed per iteration
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
- *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata
+ *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata; keys:
+ *       uom, lhRole, rhRole, collection             —   a ref: its uid + name (#928)
+ *       definition                                  —   a text in both definition columns (individuals)
+ *       definedAs                                   —   the library split: partial = text, full = "is a(n) <RH name> " + text (#1267)
+ *       partialDefinition, fullDefinition           —   one column each (#1267)
+ *       lhName                                      —   overrides lh_object_name (#872)
+ *     a text key's $x is a param, else a binding's name (e.g. str())
  *   deprecate: $ref                                — deprecate (delete) a fact by UID
  *   delete: $ref                                   — delete an entity and all its facts by UID
  *   invoke: method($targetRef, k=$ref)             — call another method on a target entity

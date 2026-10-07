@@ -293,6 +293,27 @@ describe("addQualification — content check (#873)", () => {
     expect(rows.rows[0].n).toBe(1);
   }, 20000);
 
+  // ---- an optional definition, stored as the library does (#1267) ----
+
+  it("a definition is stored split: partial = the text, full = 'is a(n) <aspect kind> ' + it", async () => {
+    const name = uniqueName("umber");
+    const text = "that is a dark brown";
+    const result = await invoke(aspectA, "addQualification", {
+      name,
+      definition: text,
+    });
+    expect(result.createdFacts).toHaveLength(1);
+    const rows = await pgPool.query(
+      `SELECT partial_definition, full_definition FROM facts WHERE fact_uid = $1`,
+      [Number(result.createdFacts[0])],
+    );
+    const article = /^[aeiou]/i.test(aspectAName) ? "an" : "a";
+    expect(rows.rows[0]).toEqual({
+      partial_definition: text,
+      full_definition: `is ${article} ${aspectAName} ${text}`,
+    });
+  }, 20000);
+
   // ---- a distinct name mints a distinct qualification ----
 
   it("a distinct name mints a distinct qualification entity + fact", async () => {

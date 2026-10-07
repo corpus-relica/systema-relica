@@ -130,7 +130,7 @@ let $uomRef = $unit.$unitName?
 | Entity creation | `let $ref = new(nameExpr)` | Create new entity with temp UID (1-99), allocated in batch |
 | Find-or-new | `let $ref = findOrNew(nameExpr, relUid, $classifyVar)` | Reuse existing entity by name+classification, fallback to temp UID |
 | Fact step | `$lh > relUid > $rh` | Create a Gellish fact triple |
-| Bracket metadata | `[key=$ref]` | Expand uid/name pairs onto fact fields (e.g., `[uom=$ref]` → `uom_uid`, `uom_name`) |
+| Bracket metadata | `[key=$ref]` | Expand uid/name pairs onto fact fields (`uom`, `lhRole`, `rhRole`, `collection`: e.g. `[uom=$ref]` → `uom_uid`, `uom_name`) or texts: `definition` (both definition columns, for individuals), `definedAs` (the library split: partial = text, full = "is a(n) <RH name> " + text, #1267), `partialDefinition` / `fullDefinition` (one column each), `lhName`; a text's `$x` is a param, else a binding's name (`str()`) |
 | Optional binding | `$uid.$name?` | Skip binding when param is absent; steps referencing it are omitted |
 
 ### Interpreter Capabilities

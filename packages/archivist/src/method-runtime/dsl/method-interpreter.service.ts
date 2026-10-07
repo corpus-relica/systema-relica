@@ -53,8 +53,24 @@ const PAIR_METADATA_KEYS: Record<
  */
 const STRING_METADATA_KEYS: Record<string, string[]> = {
   definition: ["partial_definition", "full_definition"],
+  partialDefinition: ["partial_definition"],
+  fullDefinition: ["full_definition"],
   lhName: ["lh_object_name"],
 };
+
+/**
+ * `[definedAs=$text]` writes a defining fact's definition the way the library
+ * stores it (#1110, #1267): `partial_definition` = the text (the "that …"
+ * clause, or a value's text), `full_definition` = "is a(n) <RH name> " + the
+ * text, the RH being the supertype (1146) or the qualified kind (1726). This
+ * is the rule of Clarity2's `domains/kind-definition.ts` `definitionOf`, which
+ * the Modelling forms use; change the two together. `[definition=]` keeps the
+ * same text in both columns, as an individual's classification has it.
+ */
+const SPLIT_DEFINITION_KEY = "definedAs";
+
+/** "a" or "an" before a name, as Clarity2's `article` (#1111). */
+const article = (name: string) => (/^[aeiou]/i.test(name) ? "an" : "a");
 
 /** Resolved reference: a uid + name pair. */
 interface ResolvedRef {
@@ -242,29 +258,7 @@ export class MethodInterpreterService {
           author: METHOD_AUTHOR,
         };
 
-        // Expand bracket metadata
-        for (const [key, refName] of Object.entries(step.metadata)) {
-          const pairDef = PAIR_METADATA_KEYS[key];
-          if (pairDef) {
-            const metaRef = refs.get(refName);
-            if (metaRef) {
-              fact[pairDef.uidField] = metaRef.uid;
-              fact[pairDef.nameField] = metaRef.name;
-            }
-            continue;
-          }
-
-          const stringColumns = STRING_METADATA_KEYS[key];
-          if (stringColumns) {
-            // Resolve the $var from params (string value)
-            const value = this.resolveVar(refName, ctx.params, ctx);
-            if (value != null && value !== "") {
-              for (const col of stringColumns) {
-                fact[col] = String(value);
-              }
-            }
-          }
-        }
+        this.applyBracketMetadata(fact, step.metadata, refs, ctx);
 
         pendingFacts.push(fact);
       } else if (step.type === "deprecate") {
@@ -420,27 +414,7 @@ export class MethodInterpreterService {
           author: METHOD_AUTHOR,
         };
 
-        // Expand bracket metadata (same as regular fact step)
-        for (const [key, refName] of Object.entries(step.metadata)) {
-          const pairDef = PAIR_METADATA_KEYS[key];
-          if (pairDef) {
-            const metaRef = refs.get(refName);
-            if (metaRef) {
-              fact[pairDef.uidField] = metaRef.uid;
-              fact[pairDef.nameField] = metaRef.name;
-            }
-            continue;
-          }
-          const stringColumns = STRING_METADATA_KEYS[key];
-          if (stringColumns) {
-            const value = this.resolveVar(refName, ctx.params, ctx);
-            if (value != null && value !== "") {
-              for (const col of stringColumns) {
-                fact[col] = String(value);
-              }
-            }
-          }
-        }
+        this.applyBracketMetadata(fact, step.metadata, refs, ctx);
 
         // Submit as a single-fact batch to get the real fact_uid back
         pendingFacts.push(fact);
@@ -1220,6 +1194,51 @@ export class MethodInterpreterService {
    * Resolve a $variable from params or context.
    * Context provides: $entityUid, $kindUid
    */
+  /**
+   * Expand a fact step's bracket metadata onto the fact (both fact-building
+   * sites use this). A string key's `$x` is a param, else a binding's name
+   * (e.g. a `str()` binding), so a method can compose the text it writes.
+   */
+  private applyBracketMetadata(
+    fact: Record<string, any>,
+    metadata: Record<string, string>,
+    refs: Map<string, ResolvedRef>,
+    ctx: MethodContext,
+  ): void {
+    for (const [key, refName] of Object.entries(metadata)) {
+      const pairDef = PAIR_METADATA_KEYS[key];
+      if (pairDef) {
+        const metaRef = refs.get(refName);
+        if (metaRef) {
+          fact[pairDef.uidField] = metaRef.uid;
+          fact[pairDef.nameField] = metaRef.name;
+        }
+        continue;
+      }
+
+      const stringColumns = STRING_METADATA_KEYS[key];
+      if (!stringColumns && key !== SPLIT_DEFINITION_KEY) continue;
+
+      const raw =
+        this.resolveVar(refName, ctx.params, ctx) ?? refs.get(refName)?.name;
+      if (raw == null) continue;
+      const value = String(raw).trim();
+      if (value === "") continue;
+
+      if (key === SPLIT_DEFINITION_KEY) {
+        const kind = String(fact.rh_object_name ?? "").trim();
+        fact.partial_definition = value;
+        fact.full_definition = kind
+          ? `is ${article(kind)} ${kind} ${value}`
+          : value;
+        continue;
+      }
+      for (const col of stringColumns) {
+        fact[col] = value;
+      }
+    }
+  }
+
   private resolveVar(
     varName: string,
     params: Record<string, unknown>,

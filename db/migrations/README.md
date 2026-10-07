@@ -247,6 +247,33 @@ template copies the table's structure but not its rows. After applying, fill it:
 Nothing: 4714 is not a taxonomy fact, so no `taxonomy:reconcile`. Apply on each
 environment.
 
+## Migration 010: Methods Write Definitions as the Library Does (data)
+
+**File:** `010_method_definition_split.sql`
+**Issue:** #1267 - Method DSL: separate partial and full definition keys
+**Date:** 2026-10-07
+
+### What it does:
+- Replaces the bodies of three graph methods (the `full_definition` JSON of
+  their 1225 fact into "Relica method definition") so they write a defining
+  fact's definition split, as the library and the Modelling forms do:
+  partial = the "that …" clause (or a value's text), full = "is a(n)
+  <supertype or qualified kind> " + it. `createKind` and `defineRelationKind`
+  go from `[definition=]` (the same text in both columns) to `[definedAs=]`;
+  `addQualification` gets an optional `definition` param, written split on the
+  newly linked value's 1726 fact.
+- Each UPDATE applies only where the stored body is exactly the old one, so it
+  is idempotent and leaves a body edited since alone; the closing report names
+  each method's state ("new body" / "NOT UPDATED"). The same bodies are in
+  `seed_xls/099` and `seed_xls_bak/100`.
+- Existing definitions are not touched (#1144).
+
+### Apply AFTER the code:
+Apply it only once the Archivist build with #1267 is deployed on that
+environment: older code ignores the unknown `definedAs` key, so the new bodies
+would write no definition at all. Check the report reads "new body" for all
+three. Nothing else (no taxonomy fact changes).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

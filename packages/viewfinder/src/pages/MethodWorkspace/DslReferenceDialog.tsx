@@ -231,10 +231,21 @@ let [$factUids, $entities] = query: * > 1190 > $entityRef`}</Code>
             <P>Create a fact (subject-predicate-object triple) in the graph.</P>
             <Code>{`$aspect > 1225 > $kindRef
 $entityRef > 1727 > $aspect
-$aspect > 5025 > $value [uom=$uomRef]   # with bracket metadata`}</Code>
+$aspect > 5025 > $value [uom=$uomRef]   # with bracket metadata
+$newKind > 1146 > $superRef [definedAs=$clause]`}</Code>
             <P>
               Relation can be a numeric UID or <Kw>$paramName</Kw>. Bracket
-              metadata stores key-value pairs on the fact.
+              metadata stores key-value pairs on the fact: <Kw>uom</Kw>,{" "}
+              <Kw>lhRole</Kw>, <Kw>rhRole</Kw> and <Kw>collection</Kw> take a
+              ref (its UID and name); <Kw>definition</Kw> puts a text in both
+              definition columns (an individual&apos;s description);{" "}
+              <Kw>definedAs</Kw> writes a kind&apos;s or value&apos;s definition
+              as the library does (partial = the text, full = &quot;is a(n)
+              &lt;right-hand name&gt; &quot; + the text);{" "}
+              <Kw>partialDefinition</Kw> and <Kw>fullDefinition</Kw> set one
+              column each; <Kw>lhName</Kw> overrides the left-hand name. A
+              text&apos;s <Kw>$x</Kw> is a param, else a binding&apos;s name
+              (e.g. <Kw>str()</Kw>).
             </P>
           </Sub>
 
