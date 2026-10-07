@@ -190,6 +190,8 @@ export {
   type MethodResolveResponse,
   type MethodDefinitionRecord,
   type DryRunResult,
+  DryRunValidationSchema,
+  type DryRunValidation,
   MAX_SCRIPT_STEPS,
   SCRIPT_REF,
   MethodScriptStepSchema,

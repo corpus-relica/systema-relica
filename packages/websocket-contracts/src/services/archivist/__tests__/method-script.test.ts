@@ -6,6 +6,8 @@ import {
   MethodDryRunScriptResultSchema,
   MethodScriptStepSchema,
   SCRIPT_REF,
+  DryRunResultSchema,
+  DryRunValidationSchema,
 } from "../method";
 
 describe("method:dry-run-script contract (#1264)", () => {
@@ -126,5 +128,48 @@ describe("method:dry-run-script contract (#1264)", () => {
         wouldDelete: [],
       }).success,
     ).toBe(true);
+  });
+
+  describe("the validation verdict (#1265)", () => {
+    const failing = {
+      valid: false,
+      checked: 2,
+      validationErrors: [
+        {
+          index: 1,
+          fact_uid: 2000000002,
+          rel_type_uid: 5644,
+          field: "role2",
+          expected: "participant",
+          actual: "a role",
+          message: "can't play role2",
+        },
+      ],
+    };
+
+    it("has Submit's shape plus how many facts were checked", () => {
+      expect(DryRunValidationSchema.safeParse(failing).success).toBe(true);
+      expect(
+        DryRunValidationSchema.safeParse({ valid: true, validationErrors: [] })
+          .success,
+      ).toBe(false);
+    });
+
+    it("rides on both dry runs' answers, and is optional", () => {
+      const single = { wouldCreate: [], wouldDelete: [] };
+      expect(DryRunResultSchema.safeParse(single).success).toBe(true);
+      expect(
+        DryRunResultSchema.safeParse({ ...single, validation: failing })
+          .success,
+      ).toBe(true);
+      expect(
+        MethodDryRunScriptResultSchema.safeParse({
+          ok: true,
+          steps: [],
+          ...single,
+          validation: failing,
+        }).success,
+      ).toBe(true);
+    });
   });
 });

@@ -31,7 +31,10 @@ import {
   taxonomyChange,
   taxonomyLhUids,
 } from "../cache/cache.service";
-import { DeleteScope } from "@relica/websocket-contracts";
+import {
+  DeleteScope,
+  FactValidateBatchResult,
+} from "@relica/websocket-contracts";
 import { classifyDeleteAccess, DeleteDeniedError } from "./delete-access";
 import {
   assertValueUnused,
@@ -1174,11 +1177,25 @@ export class FactService {
     }>;
   }> => {
     try {
+      // One fact that makes the validator throw (e.g. a relation with no
+      // required role) is that fact's error, not the whole batch's (#1265).
       const validationResults = await Promise.all(
         facts.map(async (fact, index) => {
-          const result =
-            await this.validationService.simpleValidateBinaryFact(fact);
-          return { fact, index, ...result };
+          try {
+            const result =
+              await this.validationService.simpleValidateBinaryFact(fact);
+            return { fact, index, ...result };
+          } catch (error) {
+            return {
+              fact,
+              index,
+              isValid: false,
+              field: "general",
+              expected: undefined,
+              actual: undefined,
+              message: `Validation error: ${error.message}`,
+            };
+          }
         }),
       );
 
@@ -1210,6 +1227,63 @@ export class FactService {
       return { valid: false, message: `Validation error: ${error.message}` };
     }
   };
+
+  /**
+   * The check fact:submitBatch runs before writing, shared with the
+   * fact:validateBatch dry run (#1105) and the method dry runs' verdict
+   * (#1265), so all three always agree: fill in missing names from UIDs (in
+   * place, on the facts given; pass copies to keep the originals), then
+   * validate every fact. Errors index into `facts`.
+   */
+  checkBatch = async (facts: any[]): Promise<FactValidateBatchResult> => {
+    await this.fillMissingNames(facts);
+    const validation = await this.validateFacts(facts);
+    if (validation.valid) {
+      return { valid: true, validationErrors: [] };
+    }
+    return {
+      valid: false,
+      message: `Batch validation failed: ${validation.message}`,
+      validationErrors: (validation.errors ??
+        []) as FactValidateBatchResult["validationErrors"],
+    };
+  };
+
+  // Fill in missing names from UIDs where possible, so validation compares
+  // the names the facts will carry.
+  private async fillMissingNames(facts: any[]): Promise<void> {
+    for (const fact of facts) {
+      const {
+        lh_object_uid,
+        rel_type_uid,
+        rh_object_uid,
+        lh_object_name,
+        rel_type_name,
+        rh_object_name,
+      } = fact;
+
+      if (!lh_object_name && lh_object_uid) {
+        const names = await this.gellishBaseService.getNames(lh_object_uid);
+        if (names.length > 0) {
+          fact.lh_object_name = names[0];
+        }
+      }
+
+      if (!rel_type_name && rel_type_uid) {
+        const names = await this.gellishBaseService.getNames(rel_type_uid);
+        if (names.length > 0) {
+          fact.rel_type_name = names[0];
+        }
+      }
+
+      if (!rh_object_name && rh_object_uid) {
+        const names = await this.gellishBaseService.getNames(rh_object_uid);
+        if (names.length > 0) {
+          fact.rh_object_name = names[0];
+        }
+      }
+    }
+  }
 
   /**
    * Pre-commit semantic check for reclassifying an individual to `newKindUid`.

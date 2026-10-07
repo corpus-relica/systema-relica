@@ -4,6 +4,7 @@ import {
   DELETE_DENIED_MESSAGE,
   MethodScriptSchema,
   UPDATE_DENIED_MESSAGE,
+  type DryRunValidation,
   type MethodDryRunScriptResult,
   type MethodInfo,
   type MethodScriptStep,
@@ -37,9 +38,11 @@ export const MAX_CALL_DEPTH = 10;
 
 /**
  * A method script stops before its next step once it has run this long, so
- * the caller gets an answer before the 30 s socket timeout (#1264).
+ * the caller gets an answer before the dry runs' 120 s request timeout
+ * (DRY_RUN_TIMEOUT_MS in websocket-clients). The rest of that time is left
+ * for Submit's verdict on what the steps made (#1264, #1265).
  */
-export const SCRIPT_TIME_BUDGET_MS = 25_000;
+export const SCRIPT_TIME_BUDGET_MS = 90_000;
 
 /** Archivist's opaque denials: a script passes them on as errors. */
 const DENIAL_MESSAGES: readonly string[] = [
@@ -330,6 +333,7 @@ export class MethodRuntimeService {
    * wouldCreate is read inside the scope, before the rollback. wouldDelete is
    * read after it, when the deleted rows exist again, so both carry full
    * rows. A fact the run creates and then deletes appears in neither.
+   * `validation` is Submit's verdict on wouldCreate (#1265, verdictOf).
    */
   async dryRunInvoke(
     entityUid: number,
@@ -344,8 +348,9 @@ export class MethodRuntimeService {
     wouldCreate: Record<string, unknown>[];
     wouldDelete: Record<string, unknown>[];
     returnMap?: Record<string, unknown>;
+    validation: DryRunValidation;
   }> {
-    const { returnMap, wouldCreate, deletedUids } =
+    const { returnMap, wouldCreate, deletedUids, validation } =
       await this.graphService.runRolledBack(async () => {
         let resolved: ResolvedResult;
 
@@ -389,12 +394,14 @@ export class MethodRuntimeService {
         // resolve() nests it under `raw` (both 'resolved' and 'passthrough'
         // shapes). Reading them off the top level found nothing (#929).
         const rawResult: any = (resolved as any).raw ?? resolved;
+        const created = await this.hydrateFactRows(
+          unique(rawResult.createdFacts ?? []),
+        );
         return {
           returnMap: (resolved as any).returnMap ?? rawResult.returnMap,
-          wouldCreate: await this.hydrateFactRows(
-            unique(rawResult.createdFacts ?? []),
-          ),
+          wouldCreate: created,
           deletedUids: unique(rawResult.deletedFacts ?? []),
+          validation: await this.verdictOf(created),
         };
       });
 
@@ -402,6 +409,7 @@ export class MethodRuntimeService {
       wouldCreate,
       wouldDelete: await this.hydrateFactRows(deletedUids),
       returnMap,
+      validation,
     };
   }
 
@@ -415,12 +423,14 @@ export class MethodRuntimeService {
    * step and the steps before it. Denials of the caller's access are thrown
    * instead, so Portal answers them as it does for a single invoke. A run
    * that reaches SCRIPT_TIME_BUDGET_MS stops before its next step, so the
-   * caller gets an answer before the 30 s socket timeout.
+   * caller gets an answer before the 120 s request timeout.
    *
    * Each step's wouldCreate is read right after it, inside the scope; its
    * wouldDelete is read after the rollback, except for facts an earlier
    * step made, which only ever existed inside the scope. The totals are
    * netted like dryRunInvoke's: a fact made and then deleted is in neither.
+   * `validation` is Submit's verdict on the totals' wouldCreate (#1265,
+   * verdictOf), whether a step failed or not.
    */
   async dryRunScript(
     steps: MethodScriptStep[],
@@ -446,7 +456,7 @@ export class MethodRuntimeService {
     // one of them can't be read after the rollback.
     const madeRows = new Map<number, Record<string, unknown>>();
 
-    const totalCreatedRows = await this.graphService.runRolledBack(async () => {
+    const totals = await this.graphService.runRolledBack(async () => {
       const bindings = new Map<string, StepBinding>();
 
       for (let index = 0; index < parsed.data.length; index++) {
@@ -530,16 +540,16 @@ export class MethodRuntimeService {
       }
 
       // The totals' created rows are read at the end, so they show what
-      // later steps did to them. #1265's validation verdict reads them
-      // here too, still inside the scope.
+      // later steps did to them, and checked here, still inside the scope.
       const deleted = new Set(done.flatMap((s) => s.deletedUids));
       const netCreated = unique(done.flatMap((s) => s.createdUids)).filter(
         (uid) => !deleted.has(uid),
       );
       const rows = await this.readFactRows(netCreated);
-      return netCreated
+      const created = netCreated
         .filter((uid) => rows.has(uid))
         .map((uid) => rows.get(uid)!);
+      return { created, validation: await this.verdictOf(created) };
     });
 
     // Facts that existed before the run are back after the rollback.
@@ -560,11 +570,51 @@ export class MethodRuntimeService {
       ok: failedStep === undefined,
       steps: done.map((s) => s.result),
       ...(failedStep ? { failedStep } : {}),
-      wouldCreate: totalCreatedRows,
+      wouldCreate: totals.created,
       wouldDelete: deletedBefore
         .filter((uid) => deletedRows.has(uid))
         .map((uid) => deletedRows.get(uid)!),
+      validation: totals.validation,
     };
+  }
+
+  /**
+   * What fact:submitBatch would say about a dry run's created facts (#1265):
+   * Submit's own check (FactService.checkBatch) on copies of the rows. Call
+   * it inside the rolled-back scope, where the new things exist with their
+   * real UIDs and classifications, so every role is checked (stricter than
+   * the Modelling preview, whose new things carry temp UIDs that skip the
+   * role checks). Report only: nothing is refused on it. A check that fails
+   * outright is reported as such, never thrown, so the dry run still answers.
+   */
+  private async verdictOf(
+    rows: Record<string, unknown>[],
+  ): Promise<DryRunValidation> {
+    if (rows.length === 0) {
+      return { valid: true, validationErrors: [], checked: 0 };
+    }
+    try {
+      const check = await this.factService.checkBatch(
+        rows.map((row) => ({ ...row })),
+      );
+      return {
+        ...check,
+        validationErrors: check.validationErrors.map((error) => ({
+          ...error,
+          fact_uid: Number(rows[error.index]?.fact_uid),
+        })),
+        checked: rows.length,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Dry-run validation failed: ${message}`);
+      return {
+        valid: false,
+        message: `Validation error: ${message}`,
+        validationErrors: [],
+        checked: 0,
+      };
+    }
   }
 
   /** Clock for the script time budget; tests replace it. */

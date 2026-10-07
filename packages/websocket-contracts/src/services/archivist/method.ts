@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
+import { FactValidateBatchResultSchema } from "./facts";
 
 // =====================================================
 // METHOD RUNTIME TYPES
@@ -64,12 +65,28 @@ export type MethodDefinitionRecord = z.infer<
 >;
 
 /**
+ * What Submit (`fact:submitBatch`) would say about a dry run's `wouldCreate`
+ * (#1265), checked inside the rolled-back scope, so new things have their
+ * real UIDs and classifications and every role is checked. Same shape as
+ * `fact:validateBatch`: `validationErrors[].index` points into `wouldCreate`
+ * and carries the fact's `fact_uid`. `checked` is how many facts were
+ * checked (all of `wouldCreate`). Report only: a failing verdict refuses
+ * nothing.
+ */
+export const DryRunValidationSchema = FactValidateBatchResultSchema.extend({
+  checked: z.number(),
+});
+
+export type DryRunValidation = z.infer<typeof DryRunValidationSchema>;
+
+/**
  * Dry-run result — facts that would be created/deleted without committing.
  */
 export const DryRunResultSchema = z.object({
   wouldCreate: z.array(z.record(z.string(), z.unknown())),
   wouldDelete: z.array(z.record(z.string(), z.unknown())),
   returnMap: z.record(z.string(), z.unknown()).optional(),
+  validation: DryRunValidationSchema.optional(),
 });
 
 export type DryRunResult = z.infer<typeof DryRunResultSchema>;
@@ -164,7 +181,8 @@ export type MethodScriptStepResult = z.infer<
  * totals are netted like the single dry run: a fact made by one step and
  * deleted by a later one is in neither. Nothing is ever written.
  *
- * #1265 adds the validation verdict on `wouldCreate` here.
+ * `validation` is Submit's verdict on the totals' `wouldCreate` (#1265),
+ * present whenever the run reached its end, failed step or not.
  */
 export const MethodDryRunScriptResultSchema = z.object({
   ok: z.boolean(),
@@ -180,6 +198,7 @@ export const MethodDryRunScriptResultSchema = z.object({
     .optional(),
   wouldCreate: z.array(FactRowSchema),
   wouldDelete: z.array(FactRowSchema),
+  validation: DryRunValidationSchema.optional(),
 });
 
 export type MethodDryRunScriptResult = z.infer<

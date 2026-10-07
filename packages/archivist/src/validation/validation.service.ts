@@ -53,12 +53,6 @@ export class ValidationService {
     // get possibleRolePlayers for role_uid
     const possibleRolePlayers =
       await this.gellishBaseService._getPossibleRolePlayersInternal(role_uid);
-    console.log(
-      "possibleRolePlayers:",
-      possibleRolePlayers,
-      role_uid,
-      kind_uid,
-    );
     let idx = 0;
     while (idx < possibleRolePlayers.length) {
       const _rp_name = possibleRolePlayers[idx].lh_object_name;
@@ -98,7 +92,6 @@ export class ValidationService {
   }
 
   async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
-    console.log("validateValidityContext:", valid_ctx_uid, valid_ctx_name);
     // -- valid_ctx does not need to be defined, but if it is both uid and name must be defined
     if (
       (valid_ctx_uid !== "" && valid_ctx_name === "") ||

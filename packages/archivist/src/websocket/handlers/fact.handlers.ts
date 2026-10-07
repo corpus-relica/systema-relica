@@ -278,7 +278,7 @@ export class FactHandlers {
     // Refused before validation, which would otherwise describe the facts.
     assertCreateAccess(facts, scope);
 
-    const check = await this.checkBatch(facts);
+    const check = await this.factService.checkBatch(facts);
     this.logger.log(
       `🔍 Validating batch of ${facts.length} facts before submission`,
     );
@@ -318,63 +318,7 @@ export class FactHandlers {
     if (!Array.isArray(facts)) {
       throw new Error("Invalid batch data format");
     }
-    return this.checkBatch(facts.map((fact) => ({ ...fact })));
-  }
-
-  /**
-   * The check fact:submitBatch runs before writing, shared with the
-   * fact:validateBatch dry run so the two always agree (#1105): fill in
-   * missing names from UIDs (in place, on the facts given), then validate
-   * every fact. Errors index into `facts`.
-   */
-  private async checkBatch(facts: any[]): Promise<FactValidateBatchResult> {
-    await this.fillMissingNames(facts);
-    const validation = await this.factService.validateFacts(facts);
-    if (validation.valid) {
-      return { valid: true, validationErrors: [] };
-    }
-    return {
-      valid: false,
-      message: `Batch validation failed: ${validation.message}`,
-      validationErrors: (validation.errors ??
-        []) as FactValidateBatchResult["validationErrors"],
-    };
-  }
-
-  // Fill in missing names from UIDs where possible
-  // This helps with validation and user feedback
-  private async fillMissingNames(facts: any[]): Promise<void> {
-    for (const fact of facts) {
-      const {
-        lh_object_uid,
-        rel_type_uid,
-        rh_object_uid,
-        lh_object_name,
-        rel_type_name,
-        rh_object_name,
-      } = fact;
-
-      if (!lh_object_name && lh_object_uid) {
-        const names = await this.gellishBaseService.getNames(lh_object_uid);
-        if (names.length > 0) {
-          fact.lh_object_name = names[0];
-        }
-      }
-
-      if (!rel_type_name && rel_type_uid) {
-        const names = await this.gellishBaseService.getNames(rel_type_uid);
-        if (names.length > 0) {
-          fact.rel_type_name = names[0];
-        }
-      }
-
-      if (!rh_object_name && rh_object_uid) {
-        const names = await this.gellishBaseService.getNames(rh_object_uid);
-        if (names.length > 0) {
-          fact.rh_object_name = names[0];
-        }
-      }
-    }
+    return this.factService.checkBatch(facts.map((fact) => ({ ...fact })));
   }
 
   // Export filtering methods

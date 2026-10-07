@@ -18,6 +18,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
   let phase: "outside" | "in-scope" | "rolled-back";
   let graphService: { runRolledBack: jest.Mock; execQuery: jest.Mock };
   let invoke: jest.SpyInstance;
+  let factService: { checkBatch: jest.Mock };
 
   // Facts that existed before the run, and facts the run makes.
   const before = new Set([10, 11]);
@@ -55,10 +56,16 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
           .map(rowFor);
       }),
     };
+    factService = {
+      checkBatch: jest.fn(async (facts: any[]) => {
+        events.push(`check ${facts.map((f) => f.fact_uid)} ${phase}`);
+        return { valid: true, validationErrors: [] };
+      }),
+    };
     service = new MethodRuntimeService(
       {} as any,
       {} as any,
-      {} as any,
+      factService as any,
       {} as any,
       {} as any,
       {} as any,
@@ -158,6 +165,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       "invoke addParticipant in-scope",
       "read 33 in-scope",
       "read 30,31,32,33 in-scope",
+      "check 30,31,32,33 in-scope",
       "rollback",
       "read 10 rolled-back",
     ]);
@@ -194,6 +202,11 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     ]);
     expect(result.wouldCreate).toEqual([30, 31, 32, 33].map(rowFor));
     expect(result.wouldDelete).toEqual([rowFor(10)]);
+    expect(result.validation).toEqual({
+      valid: true,
+      validationErrors: [],
+      checked: 4,
+    });
   });
 
   it("shows a fact made then deleted under both steps, and in neither total", async () => {
@@ -216,6 +229,9 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     expect(result.steps[1].wouldDelete).toEqual([rowFor(30)]);
     expect(result.wouldCreate).toEqual([]);
     expect(result.wouldDelete).toEqual([]);
+    // Only what the run would leave behind is checked (#1265).
+    expect(factService.checkBatch).not.toHaveBeenCalled();
+    expect(result.validation).toMatchObject({ valid: true, checked: 0 });
   });
 
   it("stops at a failing step and keeps the steps before it", async () => {
@@ -239,6 +255,35 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     expect(result.steps.map((s) => s.method)).toEqual(["create"]);
     expect(result.wouldCreate).toEqual([rowFor(30)]);
     expect(events[events.length - 1]).toBe("rollback");
+    // The steps that ran still get Submit's verdict (#1265).
+    expect(result.validation).toMatchObject({ valid: true, checked: 1 });
+  });
+
+  it("names each failing fact of the totals by its UID (#1265)", async () => {
+    invoke.mockResolvedValueOnce(
+      resolvedWith({ createdFacts: [30, 31], returnMap: { newEntity: 1 } }),
+    );
+    factService.checkBatch.mockResolvedValue({
+      valid: false,
+      message: "Batch validation failed: 1 of 2 facts failed validation",
+      validationErrors: [{ index: 1, field: "role1", message: "no" }],
+    });
+
+    const result = await service.dryRunScript(
+      [{ target: 1, method: "create" }],
+      [500],
+      500,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.validation).toEqual({
+      valid: false,
+      message: "Batch validation failed: 1 of 2 facts failed validation",
+      validationErrors: [
+        { index: 1, fact_uid: 31, field: "role1", message: "no" },
+      ],
+      checked: 2,
+    });
   });
 
   it("fails the step whose reference can't be filled in", async () => {
@@ -325,7 +370,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(result.failedStep).toMatchObject({
       index: 1,
-      message: "Time budget exceeded (25 s) before this step",
+      message: `Time budget exceeded (${SCRIPT_TIME_BUDGET_MS / 1000} s) before this step`,
     });
     expect(result.steps).toHaveLength(1);
   });

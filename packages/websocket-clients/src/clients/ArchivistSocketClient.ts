@@ -34,6 +34,13 @@ import {
   MethodDryRunScriptResult,
 } from "@relica/websocket-contracts";
 
+/**
+ * The method dry runs check every fact they would write with Submit's
+ * validation (#1265), which can take well over the usual 30 s; Archivist
+ * stops a script's steps in time to answer within this (#1264).
+ */
+export const DRY_RUN_TIMEOUT_MS = 120_000;
+
 @Injectable()
 export class ArchivistSocketClient extends BaseWebSocketClient {
   constructor(configService: ConfigService) {
@@ -905,7 +912,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       dsl,
       isAdmin,
     };
-    return this.sendRequestMessage(MethodActions.DRY_RUN, payload);
+    return this.sendRequestMessage(
+      MethodActions.DRY_RUN,
+      payload,
+      DRY_RUN_TIMEOUT_MS,
+    );
   }
 
   /**
@@ -915,7 +926,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async dryRunMethodScript(
     payload: MethodDryRunScriptPayload,
   ): Promise<MethodDryRunScriptResult> {
-    return this.sendRequestMessage(MethodActions.DRY_RUN_SCRIPT, payload);
+    return this.sendRequestMessage(
+      MethodActions.DRY_RUN_SCRIPT,
+      payload,
+      DRY_RUN_TIMEOUT_MS,
+    );
   }
 
   async listAllMethods(): Promise<any> {

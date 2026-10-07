@@ -7,6 +7,9 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { io, Socket } from "socket.io-client";
 
+/** How long a request waits for its answer unless the call says otherwise. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 export interface WebSocketServiceClient {
   connect(): Promise<void>;
   disconnect(): void;
@@ -50,6 +53,7 @@ export abstract class BaseWebSocketClient
   protected readonly messageQueue: Array<{
     action: string;
     payload: any;
+    timeoutMs?: number;
     resolve: (value: any) => void;
     reject: (reason: any) => void;
   }> = [];
@@ -224,9 +228,15 @@ export abstract class BaseWebSocketClient
 
   // Direct JSON communication for optimal performance
 
+  /**
+   * Send a request and wait for its answer, rejecting after `timeoutMs`
+   * (REQUEST_TIMEOUT_MS by default). Only a call known to run long passes
+   * more, e.g. the method dry runs (#1265).
+   */
   protected async sendRequestMessage(
     action: string,
     payload: any,
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
   ): Promise<any> {
     // If socket is disconnected, queue the message
     if (!this.socket?.connected) {
@@ -235,7 +245,7 @@ export abstract class BaseWebSocketClient
       );
 
       return new Promise((resolve, reject) => {
-        this.messageQueue.push({ action, payload, resolve, reject });
+        this.messageQueue.push({ action, payload, timeoutMs, resolve, reject });
 
         // Try to connect if not already attempting
         if (this.socket && !this.socket.active) {
@@ -258,7 +268,7 @@ export abstract class BaseWebSocketClient
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(new Error(`Request timeout for ${this.serviceName} service`));
-      }, 30000);
+      }, timeoutMs);
 
       this.socket!.emit(action, message, (response: any) => {
         clearTimeout(timeout);
@@ -280,10 +290,13 @@ export abstract class BaseWebSocketClient
     );
 
     while (this.messageQueue.length > 0) {
-      const { action, payload, resolve, reject } = this.messageQueue.shift()!;
+      const { action, payload, timeoutMs, resolve, reject } =
+        this.messageQueue.shift()!;
 
       // Re-send the message now that we're connected
-      this.sendRequestMessage(action, payload).then(resolve).catch(reject);
+      this.sendRequestMessage(action, payload, timeoutMs)
+        .then(resolve)
+        .catch(reject);
     }
   }
 

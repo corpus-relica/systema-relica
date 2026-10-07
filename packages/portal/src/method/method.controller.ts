@@ -152,8 +152,10 @@ export class MethodController {
   })
   @ApiBody({ type: InvokeMethodDto })
   @ApiResponse({
-    status: 200,
-    description: "Dry-run results returned (no facts persisted)",
+    status: 201,
+    description:
+      "Dry-run results (no facts persisted): wouldCreate, wouldDelete, returnMap, " +
+      "and validation, what Submit would say about wouldCreate (#1265, report only)",
   })
   @ApiResponse({
     status: 422,
@@ -204,7 +206,8 @@ export class MethodController {
       "Body: { steps: [{ let?, target, method, args? }], collectionUid? }. " +
       "`$name` / `$name.key` in target or args stand for an earlier step's " +
       "return values. A step that fails stops the run and is part of the " +
-      "answer (ok: false, failedStep), still a success status (201, as for every POST here).",
+      "answer (ok: false, failedStep), still a success status (201, as for every POST here). " +
+      "`validation` is what Submit would say about the totals' wouldCreate (#1265, report only).",
   })
   @ApiBody({
     schema: {

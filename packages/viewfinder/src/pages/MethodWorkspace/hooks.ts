@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { setupAuthInterceptors } from "../../utils/authFetch";
 import type {
+  DryRunValidation,
   MethodDefinitionRecord,
   ParamDef,
   MethodReturnEntry,
@@ -90,6 +91,8 @@ interface DryRunResult {
   wouldCreate: Record<string, unknown>[];
   wouldDelete: Record<string, unknown>[];
   returnMap?: Record<string, unknown>;
+  /** What Submit would say about wouldCreate (#1265). */
+  validation?: DryRunValidation;
 }
 
 export const useDryRunMethod = () => {

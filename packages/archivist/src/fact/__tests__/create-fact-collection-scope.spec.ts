@@ -214,7 +214,7 @@ describe("FactService creates — caller scope (#1102)", () => {
 describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
   let factService: {
     validateFact: jest.Mock;
-    validateFacts: jest.Mock;
+    checkBatch: jest.Mock;
     submitBinaryFact: jest.Mock;
     submitBinaryFacts: jest.Mock;
     relateByTriple: jest.Mock;
@@ -224,7 +224,9 @@ describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
   beforeEach(() => {
     factService = {
       validateFact: jest.fn().mockResolvedValue({ valid: true }),
-      validateFacts: jest.fn().mockResolvedValue({ valid: true }),
+      checkBatch: jest
+        .fn()
+        .mockResolvedValue({ valid: true, validationErrors: [] }),
       submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
       submitBinaryFacts: jest.fn().mockResolvedValue({ facts: [] }),
       relateByTriple: jest.fn().mockResolvedValue({ fact_uid: 1 }),
@@ -252,7 +254,7 @@ describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
         {} as any,
       ),
     ).rejects.toThrow(CREATE_DENIED_MESSAGE);
-    expect(factService.validateFacts).not.toHaveBeenCalled();
+    expect(factService.checkBatch).not.toHaveBeenCalled();
   });
 
   it("passes the scope on, and not as a fact field", async () => {

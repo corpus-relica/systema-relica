@@ -11,7 +11,7 @@
 - **WebSocket Actions**: 
   - FactActions.SUBMIT_FACT -> src/websocket/handlers/fact.handlers.ts:handleSubmitFact
   - FactActions.SUBMIT_BATCH -> src/websocket/handlers/fact.handlers.ts:handleSubmitBatch
-  - FactActions.VALIDATE_BATCH (`fact:validateBatch`) -> src/websocket/handlers/fact.handlers.ts:handleFactValidateBatch — a dry run of SUBMIT_BATCH (#1105): the same name fill-in and validation (shared `checkBatch`), on copies; nothing written, no UID reserved, no caller scope; a rejection is data, `{valid, message, validationErrors}`, in submit's own words
+  - FactActions.VALIDATE_BATCH (`fact:validateBatch`) -> src/websocket/handlers/fact.handlers.ts:handleFactValidateBatch — a dry run of SUBMIT_BATCH (#1105): the same name fill-in and validation (`FactService.checkBatch`, shared with SUBMIT_BATCH and the method dry runs' verdict, #1265), on copies; nothing written, no UID reserved, no caller scope; a rejection is data, `{valid, message, validationErrors}`, in submit's own words
   - FactActions.GET_POSSIBLE_ROLE_PLAYERS (`fact:getPossibleRolePlayers`) -> src/websocket/handlers/fact.handlers.ts:handleGetPossibleRolePlayers — the kinds that can play a role, from grants in the caller's collections (#1246; the payload must carry `visibleCollections`). The one walk is `GellishBaseService.getPossibleRolePlayers` (scoped) / `_getPossibleRolePlayersInternal` (validation only): the role's cached lineage, nearest first, the first level with any `player > 4714 > level`, one query; raw 4714 rows (player LH, granting level RH)
   - MethodActions.DRY_RUN_SCRIPT (`method:dry-run-script`) -> src/websocket/handlers/method.handlers.ts:handleMethodDryRunScript — a list of method calls dry-run as one run (#1264; see Method scripts)
   - SearchActions.GENERAL_SEARCH -> src/websocket/handlers/search.handlers.ts:handleGeneralSearch
@@ -228,9 +228,20 @@ The DSL body lives on the **1225 classification fact** (not the 2069 wiring fact
 
 - **Steps**: `{let?, target, method, args?}` (contract `MethodScriptStepSchema`, at most 100). `src/method-runtime/script/script-refs.ts` checks references before anything runs (an unknown or later step, a duplicate name) and fills them in: `$name` is the step's first raw return value (the first item of a list), else the entity it made; `$name.key` a named one. Raw UIDs only (`resolved.raw.returnMap`, #929), never the hydrated return values. Whole strings only; `$$` is a literal `$`.
 - **Answer**: per step `wouldCreate` (read right after it, in the scope), `wouldDelete` (read after the rollback, except rows an earlier step made, kept from the scope), `values` (raw UIDs) and `returnMap` (hydrated); totals netted like `dryRunInvoke` (made then deleted: in neither). Rows are read in one `fact_uid = ANY($1)` query per step.
-- **Failures**: a failing step stops the run with `ok: false`, `failedStep` and the steps before it. A named step that returns nothing fails. The three opaque denials (delete, update, create) are rethrown, so Portal answers 403. A malformed script or a bad reference throws before the scope opens. Once `SCRIPT_TIME_BUDGET_MS` (25 s) has passed, the run stops before its next step, ahead of the 30 s socket timeout.
+- **Failures**: a failing step stops the run with `ok: false`, `failedStep` and the steps before it. A named step that returns nothing fails. The three opaque denials (delete, update, create) are rethrown, so Portal answers 403. A malformed script or a bad reference throws before the scope opens. Once `SCRIPT_TIME_BUDGET_MS` (90 s) has passed, the run stops before its next step, leaving time for the verdict within the dry runs' 120 s request timeout (`DRY_RUN_TIMEOUT_MS`, websocket-clients; every other request keeps 30 s).
 - **UIDs** minted in a dry run are burned: a later commit (#1276) mints different ones.
-- **#1265**'s validation verdict goes at the end of the scope, where the totals' created rows are read.
+- **Verdict** (#1265): see below; it checks the totals' created rows at the end of the scope, whether a step failed or not.
+
+## DRY-RUN VALIDATION VERDICT (#1265)
+
+Both dry runs (`dryRunInvoke`, `dryRunScript`) answer `validation` (`DryRunValidationSchema`): what `fact:submitBatch` would say about `wouldCreate`.
+
+- **The check is Submit's own**: `MethodRuntimeService.verdictOf(rows)` runs `FactService.checkBatch` (fill in missing names, then `validateFacts` → `simpleValidateBinaryFact`) on copies of the rows. The same function backs `fact:submitBatch` and `fact:validateBatch` (#1105), so all three agree.
+- **Inside the rolled-back scope**, after the rows are read: the run's new things exist there with their real UIDs and classifications, and new kinds' lineages are in the taxonomy overlay, so every role is checked (the Modelling preview's temp UIDs 1–99 skip the role checks). An individual of a kind made earlier in the same run is checked against that kind's lineage.
+- **Shape**: `{valid, message?, validationErrors, checked}`, `validationErrors[].index` into `wouldCreate`, each with the fact's `fact_uid`. Nothing to check → `{valid: true, validationErrors: [], checked: 0}` without a check. A check that fails outright is `valid: false` with `message` "Validation error: …" and no errors; it is never thrown.
+- **Report only**: a failing verdict changes nothing else (`ok`, Portal's status codes, the #977 Commit gate). Enforcing it on real invokes is later work.
+- `validateFacts` catches per fact (#1265): a fact that makes the validator throw (e.g. a relation with no required role) is that fact's `field: "general"` error, for Submit and the preview too.
+- **Cost**: a 50-fact script with its verdict took ~2 s on a dev clone (`method-runtime.dry-run-verdict.e2e.spec.ts`).
 
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features

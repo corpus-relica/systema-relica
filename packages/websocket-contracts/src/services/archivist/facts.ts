@@ -432,6 +432,8 @@ export type FactSubmitFactResponse = z.infer<
  */
 export const FactValidationErrorSchema = z.object({
   index: z.number(),
+  /** The checked fact's UID, when it has one (a method dry run's facts do, #1265). */
+  fact_uid: z.number().optional(),
   lh_object_uid: z.number().optional(),
   lh_object_name: z.string().optional(),
   rel_type_uid: z.number().optional(),

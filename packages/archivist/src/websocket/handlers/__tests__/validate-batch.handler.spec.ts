@@ -2,8 +2,9 @@ import { FactHandlers } from "../fact.handlers";
 
 /**
  * #1105: fact:validateBatch is a dry run of fact:submitBatch's check. Both
- * fill in missing names and validate the same way; the dry run works on
- * copies, needs no caller scope and never writes.
+ * run FactService.checkBatch (the name fill-in and validation, pinned in
+ * fact/__tests__/check-batch.spec.ts); the dry run hands it copies, needs no
+ * caller scope and never writes.
  */
 describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
   const scope = {
@@ -11,12 +12,8 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     writableCollections: [500],
     isAdmin: false,
   };
-  const names: Record<number, string> = {
-    730044: "physical object",
-    1146: "is a specialization of",
-  };
 
-  let factService: { validateFacts: jest.Mock; submitBinaryFacts: jest.Mock };
+  let factService: { checkBatch: jest.Mock; submitBinaryFacts: jest.Mock };
   let handlers: FactHandlers;
 
   // A new kind (temporary UID 1) with its supertype; rh name left blank.
@@ -30,28 +27,23 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   beforeEach(() => {
     factService = {
-      validateFacts: jest.fn().mockResolvedValue({ valid: true }),
+      checkBatch: jest
+        .fn()
+        .mockResolvedValue({ valid: true, validationErrors: [] }),
       submitBinaryFacts: jest.fn().mockResolvedValue({ facts: [] }),
     };
-    handlers = new FactHandlers(
-      factService as any,
-      {
-        getNames: jest.fn(async (uid: number) =>
-          names[uid] ? [names[uid]] : [],
-        ),
-      } as any,
-    );
+    handlers = new FactHandlers(factService as any, {} as any);
   });
 
   it("validates without writing, and needs no caller scope", async () => {
     await expect(
       handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any),
     ).resolves.toEqual({ valid: true, validationErrors: [] });
-    expect(factService.validateFacts).toHaveBeenCalledTimes(1);
+    expect(factService.checkBatch).toHaveBeenCalledTimes(1);
     expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
   });
 
-  it("fills in names exactly as submit does, on copies", async () => {
+  it("checks the same facts as submit, as copies", async () => {
     const dryRun = [draft()];
     await handlers.handleFactValidateBatch({ facts: dryRun }, {} as any);
     await handlers.handleFactSubmitBatch(
@@ -59,24 +51,19 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
       {} as any,
     );
 
-    const [validated] = factService.validateFacts.mock.calls[0];
-    const [submitted] = factService.validateFacts.mock.calls[1];
+    const [validated] = factService.checkBatch.mock.calls[0];
+    const [submitted] = factService.checkBatch.mock.calls[1];
     expect(validated).toEqual(submitted);
-    expect(validated[0]).toMatchObject({
-      rel_type_name: "is a specialization of",
-      rh_object_name: "physical object",
-    });
-    // The caller's facts are untouched.
-    expect(dryRun[0]).not.toHaveProperty("rh_object_name");
+    expect(validated[0]).not.toBe(dryRun[0]);
   });
 
   it("reports a rejection as data, in submit’s words", async () => {
-    const errors = [{ index: 0, field: "rh", message: "name mismatch" }];
-    factService.validateFacts.mockResolvedValue({
+    const rejection = {
       valid: false,
-      message: "1 of 1 facts failed validation",
-      errors,
-    });
+      message: "Batch validation failed: 1 of 1 facts failed validation",
+      validationErrors: [{ index: 0, field: "rh", message: "name mismatch" }],
+    };
+    factService.checkBatch.mockResolvedValue(rejection);
 
     const dryRun = await handlers.handleFactValidateBatch(
       { facts: [draft()] },
@@ -87,30 +74,13 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
       {} as any,
     );
 
-    expect(dryRun).toEqual({
-      valid: false,
-      message: "Batch validation failed: 1 of 1 facts failed validation",
-      validationErrors: errors,
-    });
+    expect(dryRun).toEqual(rejection);
     expect(submit).toMatchObject({
       success: false,
-      message: dryRun.message,
-      validationErrors: dryRun.validationErrors,
+      message: rejection.message,
+      validationErrors: rejection.validationErrors,
     });
-  });
-
-  it("carries the validator’s own failure with an empty error list", async () => {
-    factService.validateFacts.mockResolvedValue({
-      valid: false,
-      message: "Validation error: boom",
-    });
-    await expect(
-      handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any),
-    ).resolves.toEqual({
-      valid: false,
-      message: "Batch validation failed: Validation error: boom",
-      validationErrors: [],
-    });
+    expect(factService.submitBinaryFacts).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -120,6 +90,6 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     await expect(
       handlers.handleFactValidateBatch(payload, {} as any),
     ).rejects.toThrow("Invalid batch data format");
-    expect(factService.validateFacts).not.toHaveBeenCalled();
+    expect(factService.checkBatch).not.toHaveBeenCalled();
   });
 });

@@ -338,6 +338,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
             deleteTitle="Would Delete"
             deletedFacts={dryRun.data.wouldDelete}
             returnMap={dryRun.data.returnMap}
+            validation={dryRun.data.validation}
           />
         ) : null}
       </Box>
