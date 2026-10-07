@@ -48,7 +48,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (4761, 'involvement as performer', '5687', '5529 being performed@4761', '640020 performer@4761', 'is performed by', NULL),
   (4767, 'involvement in an occurrence', '4961', '4773 involver@4767', '4546 involved@4767', NULL, NULL),
   (4785, 'involvement as input', '4767', '4773 involver@4767', '640016 input@4785', NULL, NULL),
-  (4786, 'involvement as output', '4767', '5533 generating process@4786', '640019 output@4786', NULL, NULL),
+  (4786, 'involvement as output', '4767', '5533 generating process@4786', '640019 output@4786', 'has as output', NULL),
   (4800, 'location in time', '1727', '4330 possessor of time aspect@4800', '4331 intrinsic time aspect@4800', NULL, NULL),
   (4871, 'occurrence within period', '4800', '5210 occurred@4871', '640128 time frame of occurrence@4871', NULL, NULL),
   (4872, 'occurrence during period', '4800', '4859 occurring@4872', '640126 occurrence period@4872', 'occurs during', NULL),
@@ -98,7 +98,14 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (4289, 'intrinsic aspect', '4821'),
   (4729, 'relator', '160170'),
   (4824, 'related', '160170'),
-  (910035, 'natural language', '911052')
+  (910035, 'natural language', '911052'),
+  (730063, 'artefact', '730019,731005'),
+  (193437, 'activity', '193784'),
+  (193357, 'expression', '193358'),
+  (193469, 'communication', '193354'),
+  (193696, 'conversation', '193469'),
+  (493670, 'speech', '431746,5534'),
+  (491285, 'statement', '970002')
 ),
 chain(rel, anc, lvl, path) AS (
   SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation
