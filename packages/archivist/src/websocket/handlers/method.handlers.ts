@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
+import { MethodDryRunScriptPayloadSchema } from "@relica/websocket-contracts";
 import { MethodRuntimeService } from "../../method-runtime/method-runtime.service";
 import { MethodAuthorService } from "../../method-runtime/method-author.service";
 import { MethodRegistry } from "../../method-runtime/method-registry";
@@ -146,6 +147,33 @@ export class MethodHandlers {
       collectionUid,
       dsl,
       data.isAdmin === true,
+    );
+  }
+
+  /**
+   * method:dry-run-script (#1264): a list of method calls dry-run as one
+   * run. Portal describes the caller; a failing step is part of the answer,
+   * a malformed script or a denial is an error.
+   */
+  async handleMethodDryRunScript(data: unknown, client: Socket) {
+    const parsed = MethodDryRunScriptPayloadSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(
+        `Invalid method:dry-run-script payload: ${parsed.error.issues
+          .map(
+            (issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`,
+          )
+          .join("; ")}`,
+      );
+    }
+    const { steps, visibleCollections, defaultCollectionId, collectionUid } =
+      parsed.data;
+    return this.methodRuntimeService.dryRunScript(
+      steps,
+      visibleCollections,
+      defaultCollectionId ?? null,
+      collectionUid ?? undefined,
+      parsed.data.isAdmin === true,
     );
   }
 

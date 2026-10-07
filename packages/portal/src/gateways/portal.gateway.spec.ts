@@ -1764,4 +1764,110 @@ describe("PortalGateway", () => {
       },
     );
   });
+
+  describe("method script dry run (#1264)", () => {
+    const steps = [
+      { let: "a", target: 730044, method: "create", args: { name: "A" } },
+      { target: "$a", method: "addPart", args: { partKindUid: 1 } },
+    ];
+    const dryRunScript = (client: any, payload: any) =>
+      gateway.handleMethodDryRunScript(
+        client as any,
+        createMessage(payload, "script-1", "method:dry-run-script"),
+      );
+
+    const okAnswer = { ok: true, steps: [], wouldCreate: [], wouldDelete: [] };
+
+    beforeEach(() => {
+      archivistClient.dryRunMethodScript = jest
+        .fn()
+        .mockResolvedValue(okAnswer);
+    });
+
+    it("forwards the script with the session's scope, never the payload's", async () => {
+      const client = createClient("socket-script");
+      setConnectedClient(client, { isAdmin: true });
+
+      const response = await dryRunScript(client, {
+        userId: 7,
+        steps,
+        collectionUid: 11,
+        visibleCollections: [1],
+        isAdmin: false,
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.dryRunMethodScript).toHaveBeenCalledWith({
+        steps,
+        collectionUid: 11,
+        visibleCollections: [11, 22],
+        defaultCollectionId: 11,
+        isAdmin: true,
+      });
+    });
+
+    it("answers a failed step as data, not as an error", async () => {
+      const client = createClient("socket-script-failed");
+      setConnectedClient(client);
+      const answer = {
+        ok: false,
+        steps: [],
+        failedStep: {
+          index: 0,
+          target: 730044,
+          method: "create",
+          message: "x",
+        },
+        wouldCreate: [],
+        wouldDelete: [],
+      };
+      archivistClient.dryRunMethodScript!.mockResolvedValue(answer);
+
+      const response = await dryRunScript(client, { steps });
+
+      expect(response.success).toBe(true);
+      expect(response.data).toEqual(answer);
+    });
+
+    it("refuses unauthenticated sockets and guests without calling Archivist", async () => {
+      const anon = await dryRunScript(createClient("socket-script-anon"), {
+        steps,
+      });
+      const guestClient = createClient("socket-script-guest");
+      setConnectedClient(guestClient, { isGuest: true });
+      const guest = await dryRunScript(guestClient, { steps });
+
+      expect(anon.success).toBe(false);
+      expect(anon.error).toContain("Not authenticated");
+      expect(guest.success).toBe(false);
+      expect(guest.error).toContain("Guest sessions cannot dry-run");
+      expect(archivistClient.dryRunMethodScript).not.toHaveBeenCalled();
+    });
+
+    it("refuses a malformed script, naming the field", async () => {
+      const client = createClient("socket-script-bad");
+      setConnectedClient(client);
+
+      const response = await dryRunScript(client, {
+        steps: [{ target: "Trinity", method: "create" }],
+      });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain("steps.0.target");
+      expect(archivistClient.dryRunMethodScript).not.toHaveBeenCalled();
+    });
+
+    it("surfaces an Archivist denial as a forbidden error", async () => {
+      const DENIED =
+        "Write denied: your privileges do not permit adding facts to this collection";
+      const client = createClient("socket-script-denied");
+      setConnectedClient(client);
+      archivistClient.dryRunMethodScript!.mockRejectedValue(new Error(DENIED));
+
+      const response = await dryRunScript(client, { steps });
+
+      expect(response.success).toBe(false);
+      expect(response.error).toBe(DENIED);
+    });
+  });
 });

@@ -30,6 +30,8 @@ import {
   HybridSearchInput,
   HybridSearchResult,
   FactValidateBatchResult,
+  MethodDryRunScriptPayload,
+  MethodDryRunScriptResult,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -904,6 +906,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       isAdmin,
     };
     return this.sendRequestMessage(MethodActions.DRY_RUN, payload);
+  }
+
+  /**
+   * Dry-run a script of method calls as one run (#1264). A failing step is
+   * an answer with `ok: false`; a malformed script or a denial rejects.
+   */
+  async dryRunMethodScript(
+    payload: MethodDryRunScriptPayload,
+  ): Promise<MethodDryRunScriptResult> {
+    return this.sendRequestMessage(MethodActions.DRY_RUN_SCRIPT, payload);
   }
 
   async listAllMethods(): Promise<any> {

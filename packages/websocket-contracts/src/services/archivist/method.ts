@@ -75,6 +75,118 @@ export const DryRunResultSchema = z.object({
 export type DryRunResult = z.infer<typeof DryRunResultSchema>;
 
 // =====================================================
+// METHOD SCRIPT DRY RUN CONTRACT (#1264)
+// =====================================================
+
+/** The most steps one script may have. Archivist checks it again. */
+export const MAX_SCRIPT_STEPS = 100;
+
+/** A step's `let` name: what later steps write after `$`. */
+export const SCRIPT_STEP_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * A reference to an earlier step's result: `$name` (the step's first return
+ * value) or `$name.key` (a named return value). Only a whole string is a
+ * reference; `$$` at the start stands for a literal `$`.
+ */
+export const SCRIPT_REF =
+  /^\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?$/;
+
+/**
+ * One method call in a script. `target` is the entity the method is called
+ * on (a kind or an individual, as for `method:invoke`), or a reference.
+ * `args` are the method's params; any value in them may be a reference.
+ */
+export const MethodScriptStepSchema = z.strictObject({
+  let: z.string().regex(SCRIPT_STEP_NAME).optional(),
+  target: z.union([z.number().int().positive(), z.string().regex(SCRIPT_REF)]),
+  method: z.string().min(1),
+  args: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type MethodScriptStep = z.infer<typeof MethodScriptStepSchema>;
+
+export const MethodScriptSchema = z
+  .array(MethodScriptStepSchema)
+  .min(1)
+  .max(MAX_SCRIPT_STEPS);
+
+export type MethodScript = z.infer<typeof MethodScriptSchema>;
+
+/** What a client sends to Portal. Portal adds the caller description. */
+export const MethodDryRunScriptInputSchema = z.object({
+  steps: MethodScriptSchema,
+  collectionUid: z.number().nullable().optional(),
+});
+
+export type MethodDryRunScriptInput = z.infer<
+  typeof MethodDryRunScriptInputSchema
+>;
+
+/** What Portal sends to Archivist (`method:dry-run-script`). */
+export const MethodDryRunScriptPayloadSchema =
+  MethodDryRunScriptInputSchema.extend({
+    visibleCollections: z.array(z.number()),
+    defaultCollectionId: z.number().nullable().optional(),
+    isAdmin: z.boolean().optional(),
+  });
+
+export type MethodDryRunScriptPayload = z.infer<
+  typeof MethodDryRunScriptPayloadSchema
+>;
+
+const FactRowSchema = z.record(z.string(), z.unknown());
+
+/** What one step did. */
+export const MethodScriptStepResultSchema = z.object({
+  index: z.number(),
+  let: z.string().optional(),
+  /** The entity the method ran on, after references were filled in. */
+  target: z.number(),
+  method: z.string(),
+  wouldCreate: z.array(FactRowSchema),
+  wouldDelete: z.array(FactRowSchema),
+  /** Return values as UIDs: what `$name` and `$name.key` stand for. */
+  values: z
+    .record(z.string(), z.union([z.number(), z.array(z.number())]))
+    .optional(),
+  /** Return values hydrated, as the single dry run gives them. */
+  returnMap: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type MethodScriptStepResult = z.infer<
+  typeof MethodScriptStepResultSchema
+>;
+
+/**
+ * The answer. A step that fails stops the run: `ok` is false, `failedStep`
+ * says which and why, and `steps` holds the steps that ran before it. The
+ * totals are netted like the single dry run: a fact made by one step and
+ * deleted by a later one is in neither. Nothing is ever written.
+ *
+ * #1265 adds the validation verdict on `wouldCreate` here.
+ */
+export const MethodDryRunScriptResultSchema = z.object({
+  ok: z.boolean(),
+  steps: z.array(MethodScriptStepResultSchema),
+  failedStep: z
+    .object({
+      index: z.number(),
+      let: z.string().optional(),
+      target: z.union([z.number(), z.string()]),
+      method: z.string(),
+      message: z.string(),
+    })
+    .optional(),
+  wouldCreate: z.array(FactRowSchema),
+  wouldDelete: z.array(FactRowSchema),
+});
+
+export type MethodDryRunScriptResult = z.infer<
+  typeof MethodDryRunScriptResultSchema
+>;
+
+// =====================================================
 // METHOD INVOKE CONTRACT
 // =====================================================
 
@@ -275,6 +387,7 @@ export const MethodActions = {
   REMOVE_DEFINITION: "method:remove-definition",
   GET_DEF_KIND_UID: "method:get-def-kind-uid",
   DRY_RUN: "method:dry-run",
+  DRY_RUN_SCRIPT: "method:dry-run-script",
 } as const;
 
 export type MethodActionType =

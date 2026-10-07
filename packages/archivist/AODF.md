@@ -13,6 +13,7 @@
   - FactActions.SUBMIT_BATCH -> src/websocket/handlers/fact.handlers.ts:handleSubmitBatch
   - FactActions.VALIDATE_BATCH (`fact:validateBatch`) -> src/websocket/handlers/fact.handlers.ts:handleFactValidateBatch — a dry run of SUBMIT_BATCH (#1105): the same name fill-in and validation (shared `checkBatch`), on copies; nothing written, no UID reserved, no caller scope; a rejection is data, `{valid, message, validationErrors}`, in submit's own words
   - FactActions.GET_POSSIBLE_ROLE_PLAYERS (`fact:getPossibleRolePlayers`) -> src/websocket/handlers/fact.handlers.ts:handleGetPossibleRolePlayers — the kinds that can play a role, from grants in the caller's collections (#1246; the payload must carry `visibleCollections`). The one walk is `GellishBaseService.getPossibleRolePlayers` (scoped) / `_getPossibleRolePlayersInternal` (validation only): the role's cached lineage, nearest first, the first level with any `player > 4714 > level`, one query; raw 4714 rows (player LH, granting level RH)
+  - MethodActions.DRY_RUN_SCRIPT (`method:dry-run-script`) -> src/websocket/handlers/method.handlers.ts:handleMethodDryRunScript — a list of method calls dry-run as one run (#1264; see Method scripts)
   - SearchActions.GENERAL_SEARCH -> src/websocket/handlers/search.handlers.ts:handleGeneralSearch
   - SearchActions.HYBRID (`search:hybrid`) -> src/websocket/handlers/search.handlers.ts:handleHybridSearch — ranked trigram search over every name, one hit per thing (#959; see Name search)
   - QueryActions.EXECUTE_QUERY -> src/websocket/handlers/query.handlers.ts:handleExecuteQuery
@@ -220,6 +221,16 @@ This is a type-level declaration: "instances of this kind can possess this metho
 ### Key Design Decision
 
 The DSL body lives on the **1225 classification fact** (not the 2069 wiring fact), so multi-kind registration doesn't duplicate the method body. A single method entity can be wired to multiple kinds via separate 2069 facts, all pointing to the same 1225-carrying entity.
+
+## METHOD SCRIPTS (dry run, #1264)
+
+`MethodRuntimeService.dryRunScript(steps, visibleCollections, defaultCollectionId, collectionUid, isAdmin)` runs a list of method calls in ONE `runRolledBack` scope, each through the normal `invoke` with the caller's scope, so a step sees what earlier steps made (their facts, and new kinds through the taxonomy overlay) and nothing persists.
+
+- **Steps**: `{let?, target, method, args?}` (contract `MethodScriptStepSchema`, at most 100). `src/method-runtime/script/script-refs.ts` checks references before anything runs (an unknown or later step, a duplicate name) and fills them in: `$name` is the step's first raw return value (the first item of a list), else the entity it made; `$name.key` a named one. Raw UIDs only (`resolved.raw.returnMap`, #929), never the hydrated return values. Whole strings only; `$$` is a literal `$`.
+- **Answer**: per step `wouldCreate` (read right after it, in the scope), `wouldDelete` (read after the rollback, except rows an earlier step made, kept from the scope), `values` (raw UIDs) and `returnMap` (hydrated); totals netted like `dryRunInvoke` (made then deleted: in neither). Rows are read in one `fact_uid = ANY($1)` query per step.
+- **Failures**: a failing step stops the run with `ok: false`, `failedStep` and the steps before it. A named step that returns nothing fails. The three opaque denials (delete, update, create) are rethrown, so Portal answers 403. A malformed script or a bad reference throws before the scope opens. Once `SCRIPT_TIME_BUDGET_MS` (25 s) has passed, the run stops before its next step, ahead of the 30 s socket timeout.
+- **UIDs** minted in a dry run are burned: a later commit (#1276) mints different ones.
+- **#1265**'s validation verdict goes at the end of the scope, where the totals' created rows are read.
 
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features

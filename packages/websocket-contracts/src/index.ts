@@ -190,6 +190,19 @@ export {
   type MethodResolveResponse,
   type MethodDefinitionRecord,
   type DryRunResult,
+  MAX_SCRIPT_STEPS,
+  SCRIPT_REF,
+  MethodScriptStepSchema,
+  MethodScriptSchema,
+  MethodDryRunScriptInputSchema,
+  MethodDryRunScriptPayloadSchema,
+  MethodDryRunScriptResultSchema,
+  type MethodScriptStep,
+  type MethodScript,
+  type MethodDryRunScriptInput,
+  type MethodDryRunScriptPayload,
+  type MethodScriptStepResult,
+  type MethodDryRunScriptResult,
 } from "./services/archivist";
 
 export {

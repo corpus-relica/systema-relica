@@ -1,5 +1,21 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { type MethodInfo } from "@relica/websocket-contracts";
+import {
+  CREATE_DENIED_MESSAGE,
+  DELETE_DENIED_MESSAGE,
+  MethodScriptSchema,
+  UPDATE_DENIED_MESSAGE,
+  type MethodDryRunScriptResult,
+  type MethodInfo,
+  type MethodScriptStep,
+  type MethodScriptStepResult,
+} from "@relica/websocket-contracts";
+import {
+  bindingOf,
+  checkScriptRefs,
+  fillRefs,
+  fillTarget,
+  StepBinding,
+} from "./script/script-refs";
 import { MethodRegistry } from "./method-registry";
 import { MethodContext, MethodResult } from "./method-runtime.types";
 import { MethodInterpreterService } from "./dsl";
@@ -18,6 +34,19 @@ import { ResolvedResult, EntityNature } from "./resolution/resolution.types";
  * docs for the full rationale.
  */
 export const MAX_CALL_DEPTH = 10;
+
+/**
+ * A method script stops before its next step once it has run this long, so
+ * the caller gets an answer before the 30 s socket timeout (#1264).
+ */
+export const SCRIPT_TIME_BUDGET_MS = 25_000;
+
+/** Archivist's opaque denials: a script passes them on as errors. */
+const DENIAL_MESSAGES: readonly string[] = [
+  DELETE_DENIED_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+  CREATE_DENIED_MESSAGE,
+];
 
 export interface ResolveResult {
   entityUid: number;
@@ -374,6 +403,185 @@ export class MethodRuntimeService {
       wouldDelete: await this.hydrateFactRows(deletedUids),
       returnMap,
     };
+  }
+
+  /**
+   * Dry-run a script of method calls (#1264). Every step goes through the
+   * normal invoke inside ONE rolled-back scope, so a step sees what earlier
+   * steps made, and nothing persists. Steps refer to earlier steps' results
+   * with `$name` / `$name.key` (script/script-refs.ts).
+   *
+   * A step that fails stops the run: the answer has `ok: false`, the failed
+   * step and the steps before it. Denials of the caller's access are thrown
+   * instead, so Portal answers them as it does for a single invoke. A run
+   * that reaches SCRIPT_TIME_BUDGET_MS stops before its next step, so the
+   * caller gets an answer before the 30 s socket timeout.
+   *
+   * Each step's wouldCreate is read right after it, inside the scope; its
+   * wouldDelete is read after the rollback, except for facts an earlier
+   * step made, which only ever existed inside the scope. The totals are
+   * netted like dryRunInvoke's: a fact made and then deleted is in neither.
+   */
+  async dryRunScript(
+    steps: MethodScriptStep[],
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    isAdmin = false,
+  ): Promise<MethodDryRunScriptResult> {
+    const parsed = MethodScriptSchema.safeParse(steps);
+    if (!parsed.success) {
+      throw new Error(`Invalid method script: ${parsed.error.message}`);
+    }
+    checkScriptRefs(parsed.data);
+
+    const started = this.now();
+    const done: {
+      result: MethodScriptStepResult;
+      createdUids: number[];
+      deletedUids: number[];
+    }[] = [];
+    const outcome: { failedStep?: MethodDryRunScriptResult["failedStep"] } = {};
+    // Rows the run made, read inside the scope; a later step's delete of
+    // one of them can't be read after the rollback.
+    const madeRows = new Map<number, Record<string, unknown>>();
+
+    const totalCreatedRows = await this.graphService.runRolledBack(async () => {
+      const bindings = new Map<string, StepBinding>();
+
+      for (let index = 0; index < parsed.data.length; index++) {
+        const step = parsed.data[index];
+        const fail = (message: string, target: number | string) => {
+          outcome.failedStep = {
+            index,
+            ...(step.let ? { let: step.let } : {}),
+            target,
+            method: step.method,
+            message,
+          };
+        };
+        if (this.now() - started >= SCRIPT_TIME_BUDGET_MS) {
+          fail(
+            `Time budget exceeded (${SCRIPT_TIME_BUDGET_MS / 1000} s) before this step`,
+            step.target,
+          );
+          break;
+        }
+
+        let target: number | string = step.target;
+        try {
+          target = fillTarget(step.target, bindings);
+          const args = fillRefs(step.args ?? {}, bindings) as Record<
+            string,
+            unknown
+          >;
+          const resolved = await this.invoke(
+            target,
+            step.method,
+            args,
+            visibleCollections,
+            defaultCollectionId,
+            collectionUid,
+            isAdmin,
+          );
+          // The interpreter's own result is under `raw` (#929).
+          const raw: MethodResult = (resolved as any).raw ?? resolved;
+          const binding = bindingOf(raw);
+          if (step.let && binding.primary === undefined) {
+            fail(
+              `Returned nothing for later steps to use as $${step.let}`,
+              target,
+            );
+            break;
+          }
+          if (step.let) bindings.set(step.let, binding);
+
+          const createdUids = unique(raw.createdFacts ?? []);
+          const deletedUids = unique(raw.deletedFacts ?? []);
+          const rows = await this.readFactRows(createdUids);
+          rows.forEach((row, uid) => madeRows.set(uid, row));
+          done.push({
+            createdUids,
+            deletedUids,
+            result: {
+              index,
+              ...(step.let ? { let: step.let } : {}),
+              target,
+              method: step.method,
+              wouldCreate: createdUids
+                .filter((uid) => rows.has(uid))
+                .map((uid) => rows.get(uid)!),
+              wouldDelete: [], // filled in after the rollback
+              ...(Object.keys(binding.values).length
+                ? { values: binding.values }
+                : {}),
+              ...((resolved as any).returnMap
+                ? { returnMap: (resolved as any).returnMap }
+                : {}),
+            },
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          if (DENIAL_MESSAGES.includes(message)) throw error;
+          fail(message, target);
+          break;
+        }
+      }
+
+      // The totals' created rows are read at the end, so they show what
+      // later steps did to them. #1265's validation verdict reads them
+      // here too, still inside the scope.
+      const deleted = new Set(done.flatMap((s) => s.deletedUids));
+      const netCreated = unique(done.flatMap((s) => s.createdUids)).filter(
+        (uid) => !deleted.has(uid),
+      );
+      const rows = await this.readFactRows(netCreated);
+      return netCreated
+        .filter((uid) => rows.has(uid))
+        .map((uid) => rows.get(uid)!);
+    });
+
+    // Facts that existed before the run are back after the rollback.
+    const deletedBefore = unique(done.flatMap((s) => s.deletedUids)).filter(
+      (uid) => !madeRows.has(uid),
+    );
+    const deletedRows = await this.readFactRows(deletedBefore);
+    const rowOfDeleted = (uid: number) =>
+      madeRows.get(uid) ?? deletedRows.get(uid);
+    for (const step of done) {
+      step.result.wouldDelete = step.deletedUids
+        .map(rowOfDeleted)
+        .filter((row): row is Record<string, unknown> => row !== undefined);
+    }
+
+    const { failedStep } = outcome;
+    return {
+      ok: failedStep === undefined,
+      steps: done.map((s) => s.result),
+      ...(failedStep ? { failedStep } : {}),
+      wouldCreate: totalCreatedRows,
+      wouldDelete: deletedBefore
+        .filter((uid) => deletedRows.has(uid))
+        .map((uid) => deletedRows.get(uid)!),
+    };
+  }
+
+  /** Clock for the script time budget; tests replace it. */
+  now: () => number = () => Date.now();
+
+  /** Fact rows by UID, in one query. A UID with no row is left out. */
+  private async readFactRows(
+    uids: number[],
+  ): Promise<Map<number, Record<string, unknown>>> {
+    const rows = new Map<number, Record<string, unknown>>();
+    if (uids.length === 0) return rows;
+    const result = await this.graphService.execQuery(
+      "SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])",
+      [uids] as any,
+    );
+    for (const row of result) rows.set(Number(row.fact_uid), row);
+    return rows;
   }
 
   /**

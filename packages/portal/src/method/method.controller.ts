@@ -31,6 +31,7 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { MethodDryRunScriptInputSchema } from "@relica/websocket-contracts";
 
 @ApiTags("Method")
 @Controller("method")
@@ -189,6 +190,77 @@ export class MethodController {
           entityUid: body.entityUid,
           methodName: body.methodName,
         },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Post("dry-run-script")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      "Dry-run a list of method calls as one run (#1264), without persisting",
+    description:
+      "Body: { steps: [{ let?, target, method, args? }], collectionUid? }. " +
+      "`$name` / `$name.key` in target or args stand for an earlier step's " +
+      "return values. A step that fails stops the run and is part of the " +
+      "answer (ok: false, failedStep), still a success status (201, as for every POST here).",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["steps"],
+      properties: {
+        steps: { type: "array", maxItems: 100, items: { type: "object" } },
+        collectionUid: { type: "number" },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description:
+      "Per-step and total results (no facts persisted); ok is false when a step failed",
+  })
+  @ApiResponse({ status: 400, description: "Malformed script" })
+  @ApiResponse({ status: 403, description: "Caller may not write here" })
+  @ApiResponse({
+    status: 422,
+    description:
+      "Script refused before running (e.g. a reference to a later step)",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async dryRunMethodScript(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: unknown,
+  ) {
+    const parsed = MethodDryRunScriptInputSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: parsed.error.issues
+            .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+            .join("; "),
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    try {
+      const result = await this.methodService
+        .dryRunMethodScript({
+          steps: parsed.data.steps,
+          collectionUid: parsed.data.collectionUid,
+          visibleCollections: user?.visibleCollections || [],
+          defaultCollectionId: user?.defaultCollectionId ?? null,
+          isAdmin: user?.isAdmin === true,
+        })
+        .catch(rethrowDenial);
+      return { success: true, data: result };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
         HttpStatus.UNPROCESSABLE_ENTITY,
       );
     }

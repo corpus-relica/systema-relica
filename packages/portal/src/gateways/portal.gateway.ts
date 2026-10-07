@@ -25,6 +25,7 @@ import {
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
   HybridSearchRequestSchema,
+  MethodDryRunScriptInputSchema,
   ExecuteUidSearchRequestSchema,
   FactActions,
   FactEvents,
@@ -2754,6 +2755,50 @@ export class PortalGateway extends BaseGateway {
             payload.collectionUid,
             clientData.isAdmin === true,
           ),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /**
+   * method:dry-run-script (#1264): dry-run a list of method calls as one
+   * run, with this caller's scope. A step that fails is part of the answer
+   * (`ok: false`, `failedStep`); a malformed script, a guest or a denial is
+   * an error.
+   */
+  @SubscribeMessage(MethodActions.DRY_RUN_SCRIPT)
+  async handleMethodDryRunScript(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot dry-run method scripts",
+          );
+        }
+        const validation = MethodDryRunScriptInputSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")}`,
+          );
+        }
+        const visibleCollections = this.requireVisibleCollections(clientData);
+        this.logger.debug(
+          `Portal routing METHOD_DRY_RUN_SCRIPT to Archivist: ${validation.data.steps.length} steps`,
+        );
+        return this.forwardDenial(() =>
+          this.archivistClient.dryRunMethodScript({
+            steps: validation.data.steps,
+            collectionUid: validation.data.collectionUid,
+            visibleCollections,
+            defaultCollectionId: clientData.defaultCollectionId,
+            isAdmin: clientData.isAdmin === true,
+          }),
         );
       },
       message,

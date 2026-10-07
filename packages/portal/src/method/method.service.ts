@@ -1,6 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import { DeleteScope } from "@relica/websocket-contracts";
+import {
+  DeleteScope,
+  MethodDryRunScriptPayload,
+} from "@relica/websocket-contracts";
 
 @Injectable()
 export class MethodService {
@@ -47,6 +50,18 @@ export class MethodService {
         `Failed to dry-run invoke method ${methodName} on entity ${entityUid}:`,
         error,
       );
+      throw error;
+    }
+  }
+
+  async dryRunMethodScript(payload: MethodDryRunScriptPayload) {
+    try {
+      this.logger.debug(
+        `Dry-running a method script of ${payload.steps.length} steps`,
+      );
+      return await this.archivistClient.dryRunMethodScript(payload);
+    } catch (error) {
+      this.logger.error("Failed to dry-run a method script:", error);
       throw error;
     }
   }

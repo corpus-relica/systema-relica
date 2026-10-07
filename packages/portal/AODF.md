@@ -67,6 +67,7 @@
 - **Endpoints**: Complete CRUD operations for all domain objects (facts, entities, search, etc.)
 - **Authentication**: JWT Bearer token validation via Shutter service
 - **Documentation**: Swagger UI available at http://localhost:2204/api/docs
+- **Method scripts** (#1264): `POST /method/dry-run-script` and WS `method:dry-run-script` take `{steps, collectionUid?}` (`MethodDryRunScriptInputSchema`) and forward them to Archivist with the session's scope, never the payload's. A failed step is data (`{success: true, data: {ok: false, failedStep, …}}`, HTTP 201 like every Portal POST); a malformed script is 400 (WS: validation error), a denial 403 (WS: forbidden), a script Archivist refuses before running 422. WS refuses guests, as for invoke. Unlike `POST /method/dry-run`, which has no WS handler.
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 2204 (configurable via PORTAL_PORT)

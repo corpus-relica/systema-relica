@@ -67,3 +67,86 @@ describe("MethodController — DELETE /method/:uid", () => {
     expect(error.getStatus()).toBe(422);
   });
 });
+
+// #1264: POST /method/dry-run-script forwards the script with the session's
+// scope. A failed step is data (a success status); a malformed script is 400, a denial
+// 403, a script refused before running 422.
+describe("MethodController — POST /method/dry-run-script", () => {
+  const DENIED =
+    "Write denied: your privileges do not permit adding facts to this collection";
+  let controller: MethodController;
+  let dryRunMethodScript: jest.Mock;
+
+  const user = {
+    visibleCollections: [11, 22],
+    defaultCollectionId: 11,
+    isAdmin: true,
+  } as any;
+  const steps = [{ let: "a", target: 730044, method: "create" }];
+
+  beforeEach(async () => {
+    dryRunMethodScript = jest.fn().mockResolvedValue({
+      ok: false,
+      steps: [],
+      failedStep: { index: 0, target: 730044, method: "create", message: "x" },
+      wouldCreate: [],
+      wouldDelete: [],
+    });
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [MethodController],
+      providers: [
+        { provide: MethodService, useValue: { dryRunMethodScript } },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+    controller = module.get(MethodController);
+  });
+
+  it("forwards the session scope and answers a failed step with 200", async () => {
+    const response = await controller.dryRunMethodScript(user, {
+      steps,
+      collectionUid: 11,
+      visibleCollections: [1],
+    });
+
+    expect(response.success).toBe(true);
+    expect(response.data.ok).toBe(false);
+    expect(dryRunMethodScript).toHaveBeenCalledWith({
+      steps,
+      collectionUid: 11,
+      visibleCollections: [11, 22],
+      defaultCollectionId: 11,
+      isAdmin: true,
+    });
+  });
+
+  it("answers a malformed script with 400, naming the field", async () => {
+    const error = await controller
+      .dryRunMethodScript(user, { steps: [{ target: 1 }] })
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(HttpException);
+    expect(error.getStatus()).toBe(400);
+    expect(JSON.stringify(error.getResponse())).toContain("steps.0.method");
+    expect(dryRunMethodScript).not.toHaveBeenCalled();
+  });
+
+  it("answers a denial with 403 and a refused script with 422", async () => {
+    dryRunMethodScript.mockRejectedValueOnce(new Error(DENIED));
+    const denied = await controller
+      .dryRunMethodScript(user, { steps })
+      .catch((e) => e);
+    expect(denied).toBeInstanceOf(ForbiddenException);
+    expect(denied.message).toBe(DENIED);
+
+    dryRunMethodScript.mockRejectedValueOnce(
+      new Error(
+        'Step 1 (create) refers to $b, but no earlier step is named "b"',
+      ),
+    );
+    const refused = await controller
+      .dryRunMethodScript(user, { steps })
+      .catch((e) => e);
+    expect(refused.getStatus()).toBe(422);
+  });
+});
