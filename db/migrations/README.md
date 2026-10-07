@@ -221,6 +221,32 @@ template copies the table's structure but not its rows. After applying, fill it:
 `yarn workspace @relica/archivist embeddings:backfill` (NOUS up, with
 `OPENAI_API_KEY`).
 
+## Migration 009: A State Can Be in Time (data)
+
+**File:** `009_states_in_time_role_grants.sql`
+**Issue:** #1266 - Method writes pass the same validation as Submit
+**Date:** 2026-10-07
+
+### What it does:
+- Adds two library grants: `state (790123) > 4714 can have a role as a >
+  occurring (4859)` and `> occurred (5210)`, the role-1 players of 4872
+  "occurrence during period" and 4871 "occurrence within period". The library
+  grants them to occurrence only (facts 1006968, 1006969, as in Gellish 2008 and
+  2012), so Submit's check refused every `state > 4872 > period` and
+  `state > 4871 > period`. Formal English (§7.5.3) puts states in time this way,
+  Relica's state methods (enterStateAt, changeInto, transitionState,
+  anchorBegin, anchorWithPeriod, recordWeather, recordPopulation, setDeadline)
+  write them, and 38 of dev's 49 states have one. Occurrence is a state, so it
+  stays covered.
+- Relica-authored rows ("proposed", author "Relica (#1266)"): fact UIDs from
+  `fact_uid_seq`, and a guard on the triple, so it is idempotent. The same rows
+  are in `seed_xls/900_states in time, Relica-authored (#1266) - Dictionary-Taxonomy.xlsx`
+  with placeholders -1266001/-1266002.
+
+### After applying:
+Nothing: 4714 is not a taxonomy fact, so no `taxonomy:reconcile`. Apply on each
+environment.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every
