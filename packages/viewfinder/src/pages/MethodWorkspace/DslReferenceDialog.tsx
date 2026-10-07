@@ -264,6 +264,25 @@ let $compFact = $part > 1190 > $whole`}</Code>
 guard: $endPoint not_exists`}</Code>
           </Sub>
 
+          <Sub title="assert:">
+            <P>
+              Ask a named validator; if it says no, the whole method stops with
+              its message and writes nothing after that point. Top level only.
+              Arguments are refs to UIDs (a literal needs a let binding).
+            </P>
+            <Code>{`let $occurrenceRoot = 193671
+assert: kindInCategoryOf($kindRef, $occurrenceRoot)
+assert: kindMayBeInstantiated($kindRef)
+assert: reclassificationValid($self, $newKind)`}</Code>
+            <P>
+              <Kw>kindMayBeInstantiated</Kw> refuses a role or relation kind;{" "}
+              <Kw>kindInCategoryOf</Kw> asks that the kind be in exactly the
+              root&apos;s category (an occurrence is not a state);{" "}
+              <Kw>reclassificationValid</Kw> checks the individual&apos;s roles
+              still fit the new kind.
+            </P>
+          </Sub>
+
           <Sub title="if: ... (block conditional)">
             <P>
               Skip the indented body if condition fails — execution continues

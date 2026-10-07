@@ -274,6 +274,46 @@ environment: older code ignores the unknown `definedAs` key, so the new bodies
 would write no definition at all. Check the report reads "new body" for all
 three. Nothing else (no taxonomy fact changes).
 
+## Migration 011: Kind-Taking Methods Check the Kind's Category (data)
+
+**File:** `011_method_kind_category_checks.sql`
+**Issue:** #1268 - Kind-taking methods check the kind's category
+**Date:** 2026-10-07
+
+### What it does:
+- Replaces the bodies of 14 graph methods (the `full_definition` JSON of their
+  1225 fact into "Relica method definition"), adding an `assert:` before any
+  write, so a method given the wrong kind stops with a message and writes
+  nothing:
+  - `create`, `reclassify`: `kindMayBeInstantiated` (a role or relation kind
+    is refused: nothing can be classified as one);
+  - `addQualifiedAspect`, `addQuantitativeAspect`: aspect;
+    `createOccurrence`, and the "via" kind of `changeInto` and `endState`:
+    occurrence; `enterState`: state (occurrences refused);
+    `assertFinding`, `instantiateElement`, `newVersion`: information;
+    `assertClaim`: occurrence (act) and information (claim);
+    `defineRelationKind`: relation (supertype). All via
+    `kindInCategoryOf(kind, root)`, exact category.
+  - `recordWeather` writes its wind direction as an angle (550029): wind
+    direction (553777) is a role in the library, under "direction angle".
+- Reclassifies every individual classified as wind direction as angle (14 on
+  dev and stage, from `recordWeather`).
+- Each body UPDATE applies only where the stored body is exactly the old one
+  (idempotent; a body edited since is left alone); the closing report names
+  each method's state and counts any wind-direction individuals left.
+  `addQuantitativeAspect` has a second UPDATE for the older body stage and prod
+  still hold (before #1138, PR #1200), bringing it to the seed version too.
+  The same bodies are in `seed_xls/099` and `seed_xls_bak/100`
+  (`assertClaim`, `assertFinding` and `instantiateElement` have no seed row).
+
+### Apply AFTER the code, and after 010:
+Apply it only once the Archivist build with #1268 is deployed on that
+environment: older code throws "Unknown assert validator" on the new bodies,
+which would stop `create` and everything that mints through it.
+`defineRelationKind`'s old body is the one 010 writes, so apply 010 first.
+Check the report reads "new body" for all 14 and 0 wind-direction
+individuals. Nothing else (no taxonomy fact changes).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

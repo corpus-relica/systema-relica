@@ -91,7 +91,9 @@ const TEMPERATURE_UID = 550038;
 const RELATIVE_HUMIDITY_UID = 550686;
 const ATMOSPHERIC_PRESSURE_UID = 552775;
 const WIND_SPEED_UID = 553143;
-const WIND_DIRECTION_UID = 553777;
+// recordWeather writes the wind direction as an angle (#1268): the library
+// kind "wind direction" (553777) is a role, under "direction angle".
+const WIND_DIRECTION_UID = 550029;
 
 /** #928/#929/#938 mint UIDs are dev-DB allocations — resolved by (name, parent). */
 interface MintUids {

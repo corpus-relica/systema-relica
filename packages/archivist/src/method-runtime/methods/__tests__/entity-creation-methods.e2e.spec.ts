@@ -220,11 +220,11 @@ describe("Entity creation methods — E2E", () => {
       expect(Number(fact.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
     });
 
-    it("should persist partial_definition and full_definition in PostgreSQL", async () => {
+    it("should persist the definition split as the library does (#1267)", async () => {
       if (!servicesReady || !createKindDef) return;
 
       const kindName = uniqueName("DescribedKind");
-      const description = "A kind for E2E definition metadata testing";
+      const description = "that is used for E2E definition metadata testing";
       const ctx = buildContext({
         name: kindName,
         supertypeUid: PHYSICAL_OBJECT_UID,
@@ -237,7 +237,9 @@ describe("Entity creation methods — E2E", () => {
       const facts = await queryFacts("fact_uid = $1", [factUid]);
       expect(facts).toHaveLength(1);
       expect(facts[0].partial_definition).toBe(description);
-      expect(facts[0].full_definition).toBe(description);
+      expect(facts[0].full_definition).toBe(
+        `is a physical object ${description}`,
+      );
     });
 
     it("should update the Redis descendants cache for the supertype", async () => {

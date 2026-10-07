@@ -105,7 +105,9 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (193469, 'communication', '193354'),
   (193696, 'conversation', '193469'),
   (493670, 'speech', '431746,5534'),
-  (491285, 'statement', '970002')
+  (491285, 'statement', '970002'),
+  (550029, 'angle', '552251'),
+  (553777, 'wind direction', '5843')
 ),
 chain(rel, anc, lvl, path) AS (
   SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation

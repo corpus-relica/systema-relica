@@ -1,5 +1,52 @@
 import type { MethodContext } from "../method-runtime.types";
 
+/** Categories with no individuals: roles are played, relations relate (#1268, #1127). */
+const NOT_INSTANTIABLE = new Set(["role", "relation"]);
+
+/**
+ * A category with its article: "a role", "an occurrence"; information is a
+ * mass noun, so it takes none ("is information").
+ */
+const withArticle = (word: string) =>
+  word === "information"
+    ? word
+    : `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+
+/**
+ * A kind's name for a refusal message: from a defining fact the caller can
+ * see, else just its UID (a hidden kind's name is not given away, #898).
+ */
+async function kindLabel(ctx: MethodContext, uid: number): Promise<string> {
+  if (ctx.visibleCollections.length > 0) {
+    const rows = await ctx.graphService.execQuery(
+      `SELECT lh_object_name FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1726, 1225)
+          AND collection_uid = ANY($2::bigint[])
+        ORDER BY fact_uid LIMIT 1`,
+      [uid, ctx.visibleCollections],
+    );
+    const name = rows?.[0]?.lh_object_name;
+    if (name) return `"${name}" (${uid})`;
+  }
+  return `kind ${uid}`;
+}
+
+/**
+ * A kind's category, unscoped: whether a kind is a role is taxonomy, the same
+ * for every caller, and the scoped lookup answers "anything" for an empty
+ * scope, which would let every kind through.
+ */
+const categoryOf = (ctx: MethodContext, uid: number) =>
+  ctx.gellishBaseService._getCategoryInternal(uid);
+
+function expectArgs(name: string, argUids: number[], count: number) {
+  if (argUids.length !== count || argUids.some((u) => u == null)) {
+    throw new Error(
+      `assert: ${name} expects ${count} argument(s); got [${argUids.join(", ")}]`,
+    );
+  }
+}
+
 /**
  * Named catalog of "atomic TS-defined operations at the base of the method
  * runtime" (#871). Two maps, two consumers, two return contracts:
@@ -67,6 +114,40 @@ export type AssertValidator = (
 ) => Promise<AssertVerdict>;
 
 export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
+  /**
+   * #1268: `create` (and `reclassify`) refuse a kind that can have no
+   * individuals: a role or a relation. A kind reported as "anything" (the
+   * root, an orphan, a cold cache) passes, as before.
+   */
+  kindMayBeInstantiated: async (ctx, argUids) => {
+    expectArgs("kindMayBeInstantiated", argUids, 1);
+    const [kindUid] = argUids;
+    const category = await categoryOf(ctx, kindUid);
+    if (!NOT_INSTANTIABLE.has(category)) return { valid: true };
+    return {
+      valid: false,
+      message: `${await kindLabel(ctx, kindUid)} is ${withArticle(category)}, and nothing can be classified as ${withArticle(category)}`,
+    };
+  },
+
+  /**
+   * #1268: a kind-taking method checks the category its name promises:
+   * `assert: kindInCategoryOf($kindRef, $root)` with `let $root = 193671`
+   * (occurrence) etc. Exact: the kind's category must be the root's own, so
+   * an occurrence kind is not a state kind and a role is not an aspect.
+   */
+  kindInCategoryOf: async (ctx, argUids) => {
+    expectArgs("kindInCategoryOf", argUids, 2);
+    const [kindUid, rootUid] = argUids;
+    const category = await categoryOf(ctx, kindUid);
+    const wanted = await categoryOf(ctx, rootUid);
+    if (category === wanted) return { valid: true };
+    return {
+      valid: false,
+      message: `${await kindLabel(ctx, kindUid)} is ${category === "anything" ? "in no category" : withArticle(category)}, not a kind of ${wanted}`,
+    };
+  },
+
   /**
    * #868 reclassify gate. Delta-checked: a fact counts as a violation only if
    * the swap flips it valid→invalid, so pre-existing bad data never blocks.
