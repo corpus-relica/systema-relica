@@ -46,12 +46,17 @@ jobs:
           RELEASE_SHA: ${{ steps.sha.outputs.sha }}
         run: ./scripts/ci/build-release.sh
 
+      # A record only: the deploy below ships the tarball from this runner with
+      # scp. Kept 1 day and never blocking: each build is ~143 MB, and at
+      # several merges a day 7-day copies filled the account's artifact quota
+      # and stopped stage deploys (2026-10-08).
       - name: Upload release tarball as workflow artifact
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: release-${{ steps.sha.outputs.sha }}
           path: release-${{ steps.sha.outputs.sha }}.tar.gz
-          retention-days: 7
+          retention-days: 1
 
       - name: Set up SSH key
         env:
