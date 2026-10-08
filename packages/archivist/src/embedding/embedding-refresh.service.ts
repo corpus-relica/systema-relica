@@ -8,7 +8,7 @@ import {
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { CacheService } from "../cache/cache.service";
 import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
-import { inRolledBackScope } from "../graph/transaction-scope";
+import { inTransactionScope } from "../graph/transaction-scope";
 import { embeddableThingsQuery } from "../graph/queries.pg";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import {
@@ -173,7 +173,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
 
   /** Re-embed these things soon. Returns at once. */
   enqueue(uids: number[]): void {
-    if (!this.enabled || inRolledBackScope() || uids.length === 0) return;
+    if (!this.enabled || inTransactionScope() || uids.length === 0) return;
     let dropped = 0;
     for (const uid of uids) {
       if (this.pending.has(uid)) continue;
@@ -335,7 +335,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     rows: FactRow[],
     collectionsIn: (group: number) => number[],
   ): void {
-    if (!this.enabled || inRolledBackScope()) return;
+    if (!this.enabled || inTransactionScope()) return;
     if (!rows.some((row) => Number(row?.rel_type_uid) === MEMBERSHIP_REL)) {
       return;
     }
@@ -364,7 +364,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
 
   /** Runs a lookup off the write's path; `idle()` waits for it. */
   private lookUp(work: () => Promise<void>): void {
-    if (!this.enabled || inRolledBackScope()) return;
+    if (!this.enabled || inTransactionScope()) return;
     const lookup: Promise<void> = work()
       .catch((error) =>
         this.logger.error(

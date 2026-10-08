@@ -6,8 +6,24 @@ import {
   currentScope,
   runInScope,
   savepointClient,
+  ScopeMode,
   scopedQuery,
 } from "./transaction-scope";
+
+const POOL_SIZE = 20;
+
+/** Warn when this many committing runs hold connections at once (#1054). */
+export const COMMITTING_SCOPES_WARNING = 10;
+
+/** A committing run took longer than its time limit and was rolled back. */
+export class ScopeTimeoutError extends Error {
+  constructor(readonly timeoutMs: number) {
+    super(
+      `Took longer than ${Math.round(timeoutMs / 1000)} s; rolled back, nothing was written`,
+    );
+    this.name = "ScopeTimeoutError";
+  }
+}
 
 @Injectable()
 export class GraphServicePg {
@@ -41,7 +57,7 @@ export class GraphServicePg {
         this.configService?.get?.("POSTGRES_PASSWORD") ||
         process.env.POSTGRES_PASSWORD ||
         "password",
-      max: 20,
+      max: POOL_SIZE,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 2000,
     });
@@ -94,33 +110,133 @@ export class GraphServicePg {
   /**
    * Run `fn` with every query from this service on one transaction that is
    * always rolled back (#1046: method dry-run). `fn` sees its own writes;
-   * nothing it does is ever committed. Redis writes are skipped by
-   * CacheService for the same scope. Calls nested inside a scope join it.
+   * nothing it does is ever committed, and work deferred to a commit
+   * (`deferToCommit`) is dropped. Calls nested inside a rolled-back scope join
+   * it; inside a committing scope a dry run would be committed with it, so
+   * that is refused.
    */
   async runRolledBack<T>(fn: () => Promise<T>): Promise<T> {
-    if (currentScope()) return fn();
+    const outer = currentScope();
+    if (outer?.mode === "commit") {
+      throw new Error("A dry run can't run inside a committing run");
+    }
+    if (outer) return fn();
+    return this.runScoped("rollback", fn);
+  }
 
+  /**
+   * Run `fn` with every query from this service on one transaction that is
+   * committed if `fn` succeeds and rolled back if it throws (#1054: a real
+   * method invoke writes all or nothing). Work deferred with `deferToCommit`
+   * (cache writes, deletion and change announcements) runs after the COMMIT,
+   * in order, before this returns, and is dropped on a rollback. Calls nested
+   * in any scope join it, so inside a dry run this stays rolled back.
+   *
+   * With `timeoutMs`, a run that takes longer is rolled back and rejects with
+   * a `ScopeTimeoutError`; no single statement may outlast it either.
+   */
+  async runCommitted<T>(
+    fn: () => Promise<T>,
+    options: { timeoutMs?: number } = {},
+  ): Promise<T> {
+    if (currentScope()) return fn();
+    return this.runScoped("commit", fn, options.timeoutMs);
+  }
+
+  private openCommittingScopes = 0;
+
+  private async runScoped<T>(
+    mode: ScopeMode,
+    fn: () => Promise<T>,
+    timeoutMs?: number,
+  ): Promise<T> {
     const client = await this.pgPool.connect();
-    let releaseError: Error | undefined;
-    const { scope, result } = runInScope(client, async () => {
-      await client.query("BEGIN");
-      return fn();
-    });
+    if (mode === "commit") this.noteCommittingScopeOpened();
+
+    let timer: NodeJS.Timeout | undefined;
+    const { scope, result } = runInScope(
+      client,
+      async () => {
+        await client.query("BEGIN");
+        if (timeoutMs) {
+          await client.query(
+            `SET LOCAL statement_timeout = ${Math.ceil(timeoutMs)}`,
+          );
+        }
+        return fn();
+      },
+      mode,
+    );
+    const outcome = timeoutMs
+      ? Promise.race([
+          result,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new ScopeTimeoutError(timeoutMs)),
+              timeoutMs,
+            );
+          }),
+        ])
+      : result;
+    // A timed-out `fn` goes on until its next query fails on the closed scope
+    result.catch(() => undefined);
+
+    let value: T;
+    let failure: unknown;
+    let failed = false;
     try {
-      return await result;
+      value = await outcome;
+    } catch (error) {
+      failed = true;
+      failure = error;
     } finally {
-      // Wait for statements still queued by detached work, then close the
-      // scope so anything later fails loudly instead of using a released
-      // connection.
-      await scope.queue;
-      scope.closed = true;
-      try {
-        await client.query("ROLLBACK");
-      } catch (error) {
-        releaseError = error as Error;
-        this.logger.error("Rolled-back scope: ROLLBACK failed", error);
+      if (timer) clearTimeout(timer);
+    }
+
+    // Close the scope so later queries from detached work fail loudly instead
+    // of using a released connection, then wait for statements already queued.
+    scope.closed = true;
+    await scope.queue;
+
+    const commit = mode === "commit" && !failed;
+    let releaseError: Error | undefined;
+    try {
+      await client.query(commit ? "COMMIT" : "ROLLBACK");
+    } catch (error) {
+      releaseError = error as Error;
+      this.logger.error(
+        `Transaction scope: ${commit ? "COMMIT" : "ROLLBACK"} failed`,
+        error,
+      );
+      if (commit) {
+        failed = true;
+        failure = error;
       }
-      client.release(releaseError);
+    }
+    client.release(releaseError);
+    if (mode === "commit") this.openCommittingScopes--;
+
+    const deferred = scope.afterCommit.splice(0);
+    if (failed) throw failure;
+
+    // Outside the scope now: the work sees committed data and Redis.
+    for (const work of deferred) {
+      try {
+        await work();
+      } catch (error) {
+        this.logger.error("Work deferred to a commit failed", error);
+      }
+    }
+    return value!;
+  }
+
+  /** A committing run holds a pooled connection until it ends (#1054). */
+  private noteCommittingScopeOpened() {
+    this.openCommittingScopes++;
+    if (this.openCommittingScopes >= COMMITTING_SCOPES_WARNING) {
+      this.logger.warn(
+        `${this.openCommittingScopes} committing runs hold database connections at once (pool of ${POOL_SIZE}); other requests may wait for one`,
+      );
     }
   }
 

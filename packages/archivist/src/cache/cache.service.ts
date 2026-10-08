@@ -6,7 +6,11 @@ import {
   LinearizationService,
   LineageC3Error,
 } from "../linearization/linearization.service";
-import { currentScope, RolledBackScope } from "../graph/transaction-scope";
+import {
+  currentScope,
+  deferToCommit,
+  TransactionScope,
+} from "../graph/transaction-scope";
 
 /** Relations whose facts define the taxonomy the lineage/subtypes caches mirror. */
 export const TAXONOMY_REL_TYPES = [1146, 1726];
@@ -74,7 +78,9 @@ export interface ReconcileSummary {
 export class CacheService {
   private readonly logger = new Logger(CacheService.name);
 
-  private readonly overlays = new WeakMap<RolledBackScope, TaxonomyOverlay>();
+  private readonly overlays = new WeakMap<TransactionScope, TaxonomyOverlay>();
+  /** Per committing scope: the entities to reconcile once it commits. */
+  private readonly pendingCommit = new WeakMap<TransactionScope, number[]>();
 
   constructor(
     @InjectRedis() private readonly redisClient: Redis,
@@ -152,6 +158,11 @@ export class CacheService {
    *
    * Never throws: the write it follows has already committed. Failures are
    * logged and reported in the summary.
+   *
+   * Inside a transaction scope nothing is written to Redis: the changes go to
+   * the scope's overlay, so later work in the scope reads them. A committing
+   * scope (#1054) also keeps the entities and reconciles them all once more,
+   * from committed Postgres, right after its COMMIT; a rollback drops them.
    */
   async reconcile(uids: Iterable<number | string>): Promise<ReconcileSummary> {
     const summary: ReconcileSummary = { entities: 0, c3Errors: [], failed: [] };
@@ -159,6 +170,7 @@ export class CacheService {
       (uid) => Number.isSafeInteger(uid) && uid > 0,
     );
     if (roots.length === 0) return summary;
+    this.reconcileAfterCommit(roots);
 
     const done = new Set<number>();
     const recompute = async (uid: number): Promise<boolean> => {
@@ -255,7 +267,26 @@ export class CacheService {
     return { changed: true, noC3Lineage };
   }
 
-  /** The current rolled-back scope's overlay, created on first use. */
+  /**
+   * In a committing scope, remember `roots` for one reconcile after the
+   * COMMIT, ahead of the scope's announcements. Lineages are computed from
+   * Postgres alone, so one reconcile of everything the scope touched lands
+   * where reconciling after each write would have.
+   */
+  private reconcileAfterCommit(roots: number[]) {
+    const scope = currentScope();
+    if (scope?.mode !== "commit") return;
+    let pending = this.pendingCommit.get(scope);
+    if (!pending) {
+      const uids: number[] = [];
+      pending = uids;
+      this.pendingCommit.set(scope, uids);
+      deferToCommit(() => this.reconcile(uids), { first: true });
+    }
+    for (const uid of roots) if (!pending.includes(uid)) pending.push(uid);
+  }
+
+  /** The current transaction scope's overlay, created on first use. */
   private overlay(): TaxonomyOverlay | undefined {
     const scope = currentScope();
     if (!scope) return undefined;

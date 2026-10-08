@@ -79,7 +79,7 @@
     - `updateFact`, `upsertFact(sBatch)`, via `taxonomyChange(before, after)`.
     - `reconcile` recomputes those entities and writes only what changed: each entity's lineage and its subtypes membership diff. It recomputes the subtree below an entity **only when that entity's lineage actually changed** (a descendant's lineage depends only on its ancestors'). It never throws.
     - A new write path that touches 1146/1726 facts must call it too.
-  - Inside a method dry-run (rolled-back scope, #1046), `reconcile` writes to a per-scope overlay that `lineageOf`/`allDescendantsOf`/`hasSubtype` read over Redis. Redis itself is never written.
+  - Inside a transaction scope (a method dry run, #1046, or a real invoke, #1054), `reconcile` writes to a per-scope overlay that `lineageOf`/`allDescendantsOf`/`hasSubtype` read over Redis, so later steps see earlier taxonomy changes. Redis itself is written only after a committing scope's COMMIT: one `reconcile` of every entity the scope touched, from committed Postgres. A dry run or a rollback never writes it.
   - `src/cache/taxonomy-invariant.ts` `checkTaxonomyInvariant(uids, …)` checks the invariant for given entities. The E2E specs use it.
   - **Surgical psql patch** to 1146/1726 facts: run `yarn workspace @relica/archivist taxonomy:reconcile <uid…>` with the lh of every fact you touched. This is the WS action `taxonomy:reconcile`.
   - **Bootstrap** (after a seed or snapshot restore) and **one-time cleanup**: run `yarn workspace @relica/archivist taxonomy:rebuild`, or Prism setup / the rebuild button. These run the `taxonomy:rebuild-start` job, polled through `taxonomy:rebuild-status`, in `TaxonomyRebuildService`:
@@ -97,7 +97,7 @@
     - NOUS unavailable (the first call after Archivist boots, or the client's 30 s cooldown): status `waiting`, the same batch retried every 5 s, `error` after 5 minutes; what was written stays. A batch NOUS refuses as `invalid` counts as failed and the run carries on.
     - It writes a row only if the row still holds the hash it read with the text, and a full run prunes only rows written before it started, so it never undoes the refresh below. `queue()` runs a backfill after the current one (the refresh's collection backfills); `start()` reports a running job instead.
   - Write-path refresh (#964): `EmbeddingRefreshService` (`src/embedding/embedding-refresh.service.ts`) keeps rows in step with writes, off the write's path.
-    - Write paths announce committed changes on `ThingChangeBus` (`src/events/thing-change-bus.service.ts`: creations, edits, renames, collection updates), next to their taxonomy `reconcile`; deletions come from `DeletionEventBus`. Both are silent in a rolled-back scope (dry runs). A new write path that changes names, definitions or defining facts must announce on one of them, or its things stay stale until a backfill. The `reconcile` calls are the right places but not the right filter: they see only 1146/1726, and a synonym, a classification or a definition edit changes a text too.
+    - Write paths announce committed changes on `ThingChangeBus` (`src/events/thing-change-bus.service.ts`: creations, edits, renames, collection updates), next to their taxonomy `reconcile`; deletions come from `DeletionEventBus`. Inside a transaction scope both wait for its COMMIT (`deferToCommit`), so a dry run or a failed invoke announces nothing. A new write path that changes names, definitions or defining facts must announce on one of them, or its things stay stale until a backfill. The `reconcile` calls are the right places but not the right filter: they see only 1146/1726, and a synonym, a classification or a definition edit changes a text too.
     - Which things a change re-words: `src/embedding/affected-things.ts` (a defining fact's, symbol's or self-naming fact's left side; an edit's before and after when a column the text reads changed, a collection move included; a deleted entity and what it defined). A rename adds the things the entity defines, whose text may say "is a <its name>".
     - Changes are collected for 1.5 s (at most 10 s), then each thing is re-read with the backfill's builder (`src/embedding/embed-sync.ts`, shared) and compared with its stored hash: only changed texts reach NOUS, a burst costs a few calls, and a thing no longer embeddable loses its row. At most 5,000 things wait; beyond that they're left to the next backfill.
     - NOUS unavailable, unconfigured or refusing: logged, rows left stale until the next backfill; no retries.
@@ -110,7 +110,7 @@
     - `FactService.deleteFact` sends `FactEvents.DELETED` `{ fact_uids, deletedFacts }`. This covers DSL `deprecate:`, `unrelateByTriple`, `removeDefinition`, and WS single and batch delete. A batch sends one event per fact, since each fact commits on its own.
     - `ConceptService.deleteEntity` sends `ConceptEvents.DELETED` `{ uids, deletedFacts }` with every fact the entity took part in. Those facts get no fact event of their own.
     - `EntityRetrievalService.deleteCollection` sends one `FactEvents.DELETED` event with everything it deleted, in **every** `factHandling` mode, because each mode deletes the collection's 1225. `emptyCollection` (#1288) announces the facts it deletes the same way.
-  - Events are sent after COMMIT (next to the #1047 reconcile), never on rollback or denial, never inside a rolled-back scope (dry run), and never when nothing was deleted. A failing listener is logged, never thrown.
+  - Events are sent after COMMIT (next to the #1047 reconcile), never on rollback or denial, and never when nothing was deleted. Inside a transaction scope they wait for the scope's own COMMIT (#1054), so a dry run or a failed method invoke sends none. A failing listener is logged, never thrown.
   - They carry no `origin` (#995). The payload schemas are in `websocket-contracts` `services/archivist/deletion-events.ts`.
   - A new delete path must announce on the bus after its COMMIT.
 - **A value in use can't lose its link to its kind** (#1122, `src/fact/value-in-use.ts`): `FactService.deleteFact` refuses deleting a 1726 fact (`value > 1726 > kind`) while any other fact mentions the value, on either side or as `uom_uid`; the value's 1726 links to other kinds don't count.
@@ -221,6 +221,16 @@ This is a type-level declaration: "instances of this kind can possess this metho
 ### Key Design Decision
 
 The DSL body lives on the **1225 classification fact** (not the 2069 wiring fact), so multi-kind registration doesn't duplicate the method body. A single method entity can be wired to multiple kinds via separate 2069 facts, all pointing to the same 1225-carrying entity.
+
+## ATOMIC INVOKE (#1054)
+
+A real `MethodRuntimeService.invoke` writes all or nothing: `GraphServicePg.runCommitted(fn, {timeoutMs})` (`src/graph/graph.service.pg.ts`, scope in `src/graph/transaction-scope.ts`) runs the whole invoke, nested `invoke:` steps included, on one transaction and commits it only if the invoke succeeds.
+
+- **Same primitive as the dry run**: one pooled connection held in AsyncLocalStorage; each statement under its own savepoint; a service's own BEGIN/COMMIT/ROLLBACK become savepoints, so nothing is visible to anyone else until the outer COMMIT. Calls nested in any scope join it, so an invoke inside a dry run stays rolled back; a dry run inside a committing run is refused.
+- **After the COMMIT, never before or on rollback** (`deferToCommit`): first one taxonomy `reconcile` of everything the invoke touched, then the `DeletionEventBus`/`ThingChangeBus` announcements in order. They run outside the scope, before `invoke` returns. A new write path gets this by announcing and reconciling as before; nothing at its call site changes.
+- **Time limit**: `INVOKE_TIME_LIMIT_MS` (90 s, the dry runs' budget). Past it the run is rolled back (`ScopeTimeoutError`, nothing written); `SET LOCAL statement_timeout` keeps one statement from outlasting it. Portal's 30 s request timeout still answers the caller first.
+- **Costs**: UIDs drawn by a rolled-back invoke are burned (#926). A committing run holds its connection until it ends (pool of 20, 2 s wait); a warning is logged when 10 hold one at once (`COMMITTING_SCOPES_WARNING`). Row locks are held for the whole invoke.
+- **E2E**: `src/method-runtime/__tests__/method-runtime.atomic-invoke.e2e.spec.ts`.
 
 ## METHOD SCRIPTS (dry run, #1264)
 

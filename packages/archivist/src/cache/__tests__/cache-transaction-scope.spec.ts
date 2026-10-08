@@ -57,4 +57,46 @@ describe("CacheService inside a rolled-back scope (#1046, #1047)", () => {
 
     expect(writesMade()).toEqual(["multi"]);
   });
+
+  describe("inside a committing scope (#1054)", () => {
+    const committing = <T>(fn: () => Promise<T>) =>
+      runInScope({ query: jest.fn() } as any, fn, "commit");
+
+    it("writes nothing before the COMMIT, but later work reads its changes", async () => {
+      const { result } = committing(async () => {
+        await cache.reconcile([5]);
+        return cache.lineageOf(5);
+      });
+
+      expect(await result).toEqual([5, 3, 730000]);
+      expect(writesMade()).toEqual([]);
+    });
+
+    it("reconciles everything it touched once, after the COMMIT, ahead of other work", async () => {
+      const spy = jest.spyOn(cache, "reconcile");
+      const { scope, result } = committing(async () => {
+        await cache.reconcile([5, 4]);
+        await cache.reconcile([4, 9]);
+      });
+      await result;
+      expect(scope.afterCommit).toHaveLength(1);
+      expect(writesMade()).toEqual([]);
+
+      // GraphServicePg runs this after COMMIT, outside the scope
+      await scope.afterCommit[0]();
+
+      expect(spy).toHaveBeenLastCalledWith([5, 4, 9]);
+      expect(writesMade()).toEqual(["multi"]);
+    });
+
+    it("leaves nothing to do when the scope rolls back", async () => {
+      const { scope, result } = runInScope({ query: jest.fn() } as any, () =>
+        cache.reconcile([5]),
+      );
+      await result;
+
+      expect(scope.afterCommit).toHaveLength(0);
+      expect(writesMade()).toEqual([]);
+    });
+  });
 });

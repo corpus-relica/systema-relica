@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 
-import { inRolledBackScope } from "../graph/transaction-scope";
+import { deferToCommit } from "../graph/transaction-scope";
 import type { FactRow } from "../embedding/affected-things";
 
 /** One committed change to the facts, as the write paths announce it. */
@@ -23,7 +23,8 @@ type Listener = (change: ThingChange) => void;
  * the embeddings refresh listens, so a new derived store subscribes once
  * instead of instrumenting every write path (#951).
  *
- * - Nothing is announced inside a rolled-back scope: a dry run commits nothing.
+ * - Inside a transaction scope the change waits for the COMMIT (#1054) and is
+ *   dropped on a rollback, so a dry run or a failed invoke announces nothing.
  * - Nothing is announced when nothing was written.
  * - Announcing never throws: the write has already happened.
  *
@@ -59,14 +60,17 @@ export class ThingChangeBus {
     return () => this.listeners.delete(listener);
   }
 
+  /** Inside a transaction scope, waits for the COMMIT; dropped on a rollback. */
   private announce(change: ThingChange): void {
-    if (inRolledBackScope()) return;
-    for (const listener of this.listeners) {
-      try {
-        listener(change);
-      } catch (error) {
-        this.logger.error("Thing change listener failed", error);
+    const emit = () => {
+      for (const listener of this.listeners) {
+        try {
+          listener(change);
+        } catch (error) {
+          this.logger.error("Thing change listener failed", error);
+        }
       }
-    }
+    };
+    if (!deferToCommit(emit)) emit();
   }
 }

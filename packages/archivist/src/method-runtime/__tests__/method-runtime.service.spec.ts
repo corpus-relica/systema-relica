@@ -1,4 +1,5 @@
 import {
+  INVOKE_TIME_LIMIT_MS,
   MAX_CALL_DEPTH,
   MethodRuntimeService,
 } from "../method-runtime.service";
@@ -16,6 +17,15 @@ const INDIVIDUAL_UID = 920001;
 const PERIOD_KIND_UID = 2064;
 const EVENT_KIND_UID = 193671;
 const EVENT_INSTANCE_UID = 930001;
+
+/** GraphServicePg's transaction scopes, reduced to running the work (#1054). */
+let graphService: { runCommitted: jest.Mock; runRolledBack: jest.Mock };
+beforeEach(() => {
+  graphService = {
+    runCommitted: jest.fn((fn: () => Promise<unknown>) => fn()),
+    runRolledBack: jest.fn((fn: () => Promise<unknown>) => fn()),
+  };
+});
 
 /**
  * In-memory mock that mimics the async MethodRegistry API for unit tests.
@@ -95,7 +105,7 @@ describe("MethodRuntimeService root inheritance", () => {
       gellishBaseService as any,
       cacheService as any,
       {} as any,
-      {} as any,
+      graphService as any,
       resolutionService as any,
       typeDetector as any,
     );
@@ -267,7 +277,7 @@ describe("MethodRuntimeService kind dispatch", () => {
       gellishBaseService as any,
       cacheService as any,
       {} as any,
-      {} as any,
+      graphService as any,
       resolutionService as any,
       typeDetector as any,
     );
@@ -337,7 +347,7 @@ describe("MethodRuntimeService call step dispatch", () => {
       gellishBaseService as any,
       cacheService as any,
       {} as any,
-      {} as any,
+      graphService as any,
       resolutionService as any,
       typeDetector as any,
     );
@@ -404,6 +414,30 @@ describe("MethodRuntimeService call step dispatch", () => {
 
     expect(innerResult).toBeDefined();
     expect(innerResult.raw.returnMap).toEqual({ result: 999999 });
+
+    // One transaction for the whole invoke; the nested call joins it (#1054)
+    expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
+    expect(graphService.runCommitted.mock.calls[0][1]).toEqual({
+      timeoutMs: INVOKE_TIME_LIMIT_MS,
+    });
+  });
+
+  it("lets a failing invoke's error through the transaction, which rolls it back (#1054)", async () => {
+    registry.register(outerMethod);
+    typeDetector.detect.mockResolvedValue({
+      kind: "entity",
+      nature: EntityNature.KIND,
+      quintType: QuintessentialType.OCCURRENCE,
+    });
+    cacheService.lineageOf.mockResolvedValue([EVENT_KIND_UID, ANYTHING_UID]);
+    interpreter.execute.mockRejectedValue(
+      new Error("not found for deprecation"),
+    );
+
+    await expect(
+      service.invoke(EVENT_KIND_UID, "outer", {}, [111]),
+    ).rejects.toThrow("not found for deprecation");
+    expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
   });
 
   it('throws "Method call depth exceeded" when recursion breaches MAX_CALL_DEPTH', async () => {
@@ -515,7 +549,7 @@ describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () 
       gellishBaseService as any,
       cacheService as any,
       {} as any,
-      {} as any,
+      graphService as any,
       resolutionService as any,
       typeDetector as any,
     );

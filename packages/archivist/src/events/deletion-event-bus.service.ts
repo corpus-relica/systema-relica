@@ -5,7 +5,7 @@ import type {
   FactsDeletedEvent,
 } from "@relica/websocket-contracts";
 
-import { inRolledBackScope } from "../graph/transaction-scope";
+import { deferToCommit } from "../graph/transaction-scope";
 
 type Listener<T> = (event: T) => void;
 
@@ -16,7 +16,9 @@ type Listener<T> = (event: T) => void;
  * services rather than the WS handlers covers every caller: methods, unrelate,
  * collection teardown, admin tools.
  *
- * - Nothing is emitted inside a rolled-back scope: a dry run commits nothing.
+ * - Inside a transaction scope the event waits for the COMMIT (#1054: a
+ *   method invoke commits once, at its end) and is dropped on a rollback,
+ *   so a dry run or a failed invoke announces nothing.
  * - Nothing is emitted when nothing was deleted.
  * - Emitting never throws: the delete has already happened, and a listener
  *   error must not report it as failed.
@@ -30,21 +32,25 @@ export class DeletionEventBus {
   /** Facts deleted on their own (deleteFact, collection teardown). */
   factsDeleted(rows: any[]): void {
     const deletedFacts = normalize(rows);
-    if (inRolledBackScope() || deletedFacts.length === 0) return;
-    this.notify(this.factListeners, {
-      fact_uids: deletedFacts.map((row) => row.fact_uid),
-      deletedFacts,
-    });
+    if (deletedFacts.length === 0) return;
+    this.whenCommitted(() =>
+      this.notify(this.factListeners, {
+        fact_uids: deletedFacts.map((row) => row.fact_uid),
+        deletedFacts,
+      }),
+    );
   }
 
   /** Entities deleted, with every fact that touched them. */
   entitiesDeleted(uids: number[], rows: any[]): void {
     const deletedFacts = normalize(rows);
-    if (inRolledBackScope() || deletedFacts.length === 0) return;
-    this.notify(this.entityListeners, {
-      uids: uids.map(Number),
-      deletedFacts,
-    });
+    if (deletedFacts.length === 0) return;
+    this.whenCommitted(() =>
+      this.notify(this.entityListeners, {
+        uids: uids.map(Number),
+        deletedFacts,
+      }),
+    );
   }
 
   onFactsDeleted(listener: Listener<FactsDeletedEvent>): () => void {
@@ -55,6 +61,10 @@ export class DeletionEventBus {
   onEntitiesDeleted(listener: Listener<EntitiesDeletedEvent>): () => void {
     this.entityListeners.add(listener);
     return () => this.entityListeners.delete(listener);
+  }
+
+  private whenCommitted(emit: () => void) {
+    if (!deferToCommit(emit)) emit();
   }
 
   private notify<T>(listeners: Set<Listener<T>>, event: T) {

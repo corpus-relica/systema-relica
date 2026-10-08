@@ -44,6 +44,12 @@ export const MAX_CALL_DEPTH = 10;
  */
 export const SCRIPT_TIME_BUDGET_MS = 90_000;
 
+/**
+ * A real invoke longer than this is rolled back and writes nothing (#1054),
+ * the dry runs' budget.
+ */
+export const INVOKE_TIME_LIMIT_MS = SCRIPT_TIME_BUDGET_MS;
+
 /** Archivist's opaque denials: a script passes them on as errors. */
 const DENIAL_MESSAGES: readonly string[] = [
   DELETE_DENIED_MESSAGE,
@@ -95,6 +101,11 @@ export class MethodRuntimeService {
    * 2. Walk the supertype chain (most-specific first)
    * 3. First registry match wins
    * 4. Execute with MethodContext
+   *
+   * All or nothing (#1054): the whole invoke, nested `invoke:` steps
+   * included, runs on one transaction that commits only if it succeeds. A
+   * failure, or a run longer than INVOKE_TIME_LIMIT_MS, writes nothing. Inside
+   * a dry run it joins the dry run's scope and stays rolled back.
    */
   async invoke(
     entityUid: number,
@@ -106,16 +117,20 @@ export class MethodRuntimeService {
     isAdmin = false,
     ownedCollections: number[] = [],
   ): Promise<ResolvedResult> {
-    return this._invoke(
-      entityUid,
-      methodName,
-      params,
-      visibleCollections,
-      defaultCollectionId,
-      collectionUid,
-      0,
-      isAdmin,
-      ownedCollections,
+    return this.graphService.runCommitted(
+      () =>
+        this._invoke(
+          entityUid,
+          methodName,
+          params,
+          visibleCollections,
+          defaultCollectionId,
+          collectionUid,
+          0,
+          isAdmin,
+          ownedCollections,
+        ),
+      { timeoutMs: INVOKE_TIME_LIMIT_MS },
     );
   }
 

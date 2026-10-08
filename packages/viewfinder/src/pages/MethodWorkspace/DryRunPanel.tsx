@@ -145,9 +145,10 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
         params: testSnapshot.params,
       },
       {
-        // Disarm after execution — a fresh Test is required to re-enable
+        // Disarm after a commit, so the same args can't be committed twice; a
+        // fresh Test re-enables it. A failed commit wrote nothing (a real
+        // invoke is all or nothing, #1054), so Commit stays armed for a retry.
         onSuccess: () => setTestSnapshot(null),
-        onError: () => setTestSnapshot(null),
       },
     );
   };
@@ -168,7 +169,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
     ? "Save method before committing — Commit runs the saved DSL, not the editor draft"
     : !armed
       ? "Run a successful Test first"
-      : "Execute for real with the tested args";
+      : "Execute for real with the tested args (all or nothing: a failure writes nothing)";
 
   return (
     <Box

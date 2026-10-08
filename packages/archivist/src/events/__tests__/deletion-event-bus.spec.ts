@@ -84,6 +84,30 @@ describe("DeletionEventBus (#1050)", () => {
     expect(entities).not.toHaveBeenCalled();
   });
 
+  it("waits for the COMMIT inside a committing scope (#1054)", async () => {
+    const facts = jest.fn();
+    const entities = jest.fn();
+    bus.onFactsDeleted(facts);
+    bus.onEntitiesDeleted(entities);
+
+    const { scope, result } = runInScope(
+      { query: jest.fn() } as any,
+      async () => {
+        bus.factsDeleted([row(10)]);
+        bus.entitiesDeleted([7], [row(20, 7)]);
+      },
+      "commit",
+    );
+    await result;
+    expect(facts).not.toHaveBeenCalled();
+    expect(entities).not.toHaveBeenCalled();
+
+    for (const work of scope.afterCommit) await work();
+    expect(facts).toHaveBeenCalledTimes(1);
+    expect(facts.mock.calls[0][0].fact_uids).toEqual([10]);
+    expect(entities).toHaveBeenCalledTimes(1);
+  });
+
   it("never throws when a listener does, and still reaches the others", () => {
     const second = jest.fn();
     bus.onFactsDeleted(() => {

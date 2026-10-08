@@ -26,6 +26,7 @@ module.exports = {
     "<rootDir>/src/components/SelectionDetails/__tests__/OtherRelations.test.tsx",
     "<rootDir>/src/components/SelectionDetails/__tests__/PhysicalObjectPanel.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/SubmitCheck.test.tsx",
+    "<rootDir>/src/pages/MethodWorkspace/__tests__/DryRunPanelCommit.test.tsx",
   ],
   transform: {
     "^.+\\.tsx?$": [

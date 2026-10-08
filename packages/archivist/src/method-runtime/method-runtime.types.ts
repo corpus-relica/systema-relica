@@ -309,11 +309,9 @@ export interface DSLFactCaptureStep {
  * ref in the current refs map (or falls back to ctx.params).
  *
  * KNOWN LIMITATIONS (documented here, intentionally unfixed in this issue):
- *   1. No transactional rollback for a real invoke. If a call step fails
- *      partway through, facts written by earlier steps (and successful nested
- *      calls) remain. Treat method execution as best-effort until #1054 lands.
- *      A dry run is different: it runs in a rolled-back scope and leaves
- *      nothing behind (#1046).
+ *   1. (Fixed by #1054.) A real invoke runs on one transaction, nested calls
+ *      included: if a call step fails partway through, nothing the invoke
+ *      wrote remains. A dry run runs in a rolled-back scope (#1046).
  *   2. No dynamic method resolution. The method name is a parser-time literal,
  *      not a runtime-computed string.
  *   3. No cycle detection beyond the callDepth limit. Legitimate deep chains

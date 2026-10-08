@@ -57,6 +57,28 @@ describe("ThingChangeBus (#964)", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it("waits for the COMMIT inside a committing scope (#1054)", async () => {
+    const listener = jest.fn();
+    bus.onChange(listener);
+
+    const { scope, result } = runInScope(
+      { query: jest.fn() } as any,
+      async () => {
+        bus.factsCreated([row()]);
+        bus.entityRenamed(7);
+      },
+      "commit",
+    );
+    await result;
+    expect(listener).not.toHaveBeenCalled();
+
+    for (const work of scope.afterCommit) await work();
+    expect(listener.mock.calls.map(([change]) => change.kind)).toEqual([
+      "facts-created",
+      "entity-renamed",
+    ]);
+  });
+
   it("never throws when a listener does, and still reaches the others", () => {
     const second = jest.fn();
     bus.onChange(() => {
