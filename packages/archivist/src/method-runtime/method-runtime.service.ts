@@ -104,6 +104,7 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ): Promise<ResolvedResult> {
     return this._invoke(
       entityUid,
@@ -114,6 +115,7 @@ export class MethodRuntimeService {
       collectionUid,
       0,
       isAdmin,
+      ownedCollections,
     );
   }
 
@@ -131,6 +133,7 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ): Promise<ResolvedResult & { createdFactRows: Record<string, unknown>[] }> {
     const resolved = await this.invoke(
       entityUid,
@@ -140,6 +143,7 @@ export class MethodRuntimeService {
       defaultCollectionId,
       collectionUid,
       isAdmin,
+      ownedCollections,
     );
     // Created fact UIDs live on the raw interpreter result under `raw`
     // (same shape rule as dryRunInvoke — see the comment there).
@@ -180,6 +184,7 @@ export class MethodRuntimeService {
     collectionUid: number | undefined,
     callDepth: number,
     isAdmin: boolean,
+    ownedCollections: number[] = [],
   ): Promise<ResolvedResult> {
     if (callDepth > MAX_CALL_DEPTH) {
       throw new Error(
@@ -209,9 +214,11 @@ export class MethodRuntimeService {
           defaultCollectionId: defaultCollectionId ?? null,
           collectionUid,
           isAdmin,
+          ownedCollections,
           params,
           callDepth,
-          // Nested calls act for the same user, so they inherit isAdmin
+          // Nested calls act for the same user, so they inherit isAdmin and
+          // the owned collections
           invokeMethod: (
             nestedEntityUid,
             nestedMethodName,
@@ -229,6 +236,7 @@ export class MethodRuntimeService {
               nestedCollUid,
               callDepth + 1,
               isAdmin,
+              ownedCollections,
             ),
         };
 
@@ -344,6 +352,7 @@ export class MethodRuntimeService {
     collectionUid?: number,
     dslOverride?: string,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ): Promise<{
     wouldCreate: Record<string, unknown>[];
     wouldDelete: Record<string, unknown>[];
@@ -368,10 +377,21 @@ export class MethodRuntimeService {
             defaultCollectionId: defaultCollectionId ?? null,
             collectionUid,
             isAdmin,
+            ownedCollections,
             params,
             callDepth: 0,
             invokeMethod: (ne, nm, np, nv, nd, nc) =>
-              this._invoke(ne, nm, np, nv, nd, nc, 1, isAdmin),
+              this._invoke(
+                ne,
+                nm,
+                np,
+                nv,
+                nd,
+                nc,
+                1,
+                isAdmin,
+                ownedCollections,
+              ),
           };
           const result = await this.interpreter.execute(dslOverride, ctx);
           resolved = await this.resolutionService.resolve(
@@ -387,6 +407,7 @@ export class MethodRuntimeService {
             defaultCollectionId,
             collectionUid,
             isAdmin,
+            ownedCollections,
           );
         }
 
@@ -438,6 +459,7 @@ export class MethodRuntimeService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ): Promise<MethodDryRunScriptResult> {
     const parsed = MethodScriptSchema.safeParse(steps);
     if (!parsed.success) {
@@ -493,6 +515,7 @@ export class MethodRuntimeService {
             defaultCollectionId,
             collectionUid,
             isAdmin,
+            ownedCollections,
           );
           // The interpreter's own result is under `raw` (#929).
           const raw: MethodResult = (resolved as any).raw ?? resolved;

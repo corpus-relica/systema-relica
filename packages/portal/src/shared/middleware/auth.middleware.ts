@@ -16,6 +16,8 @@ export interface AuthenticatedRequest extends Request {
     isAdmin?: boolean;
     visibleCollections?: number[];
     defaultCollectionId?: number | null;
+    /** Collections the user owns, default included (#1288); interceptor-set. */
+    ownedCollections?: number[];
     personUid?: number | null;
   };
 }

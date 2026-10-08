@@ -47,8 +47,9 @@ export class CreateUserDto {
 /**
  * Account teardown describes itself to Archivist as an admin that sees only
  * the collection being removed, with no default of its own: the account's
- * default collection is exactly what goes away (#1061). Archivist applies
- * its collection-delete rules to this like any other caller.
+ * default collection is exactly what goes away (#1061), and since #1288 each
+ * collection the account owns, one at a time. Archivist applies its
+ * collection-delete rules to this like any other caller.
  */
 function accountTeardownScope(collectionUid: number): DeleteScope {
   return {
@@ -190,6 +191,8 @@ export class UsersController {
         default_collection_id: defaultCollectionId,
         active_environment_id: activeEnvironmentId,
         person_uid: personUid,
+        // Every account owns its default collection (#1288).
+        owned_collection_ids: [defaultCollectionId],
       });
 
       const { password_hash, ...result } = user;
@@ -211,6 +214,7 @@ export class UsersController {
           await this.archivistClient.deleteCollection(
             defaultCollectionId,
             accountTeardownScope(defaultCollectionId),
+            true,
           );
         } catch (cleanupError) {
           this.logger.warn(
@@ -250,18 +254,26 @@ export class UsersController {
 
     const settings = await this.userSettingsService.getUserSettings(userId);
     const defaultCollectionId = settings?.default_collection_id ?? null;
+    // Every collection the account owns goes with it (#1288), the default
+    // last, so a failure part-way leaves the account and its default.
+    const owned = (settings?.owned_collection_ids ?? []).map(Number);
+    const toDelete = [
+      ...owned.filter((uid) => uid !== Number(defaultCollectionId)),
+      ...(defaultCollectionId != null ? [Number(defaultCollectionId)] : []),
+    ];
 
-    if (defaultCollectionId != null) {
-      if (!this.archivistClient.isConnected()) {
-        throw new ServiceUnavailableException(
-          "Archivist is unavailable; cannot safely delete user with personal collection",
-        );
-      }
+    if (toDelete.length > 0 && !this.archivistClient.isConnected()) {
+      throw new ServiceUnavailableException(
+        "Archivist is unavailable; cannot safely delete user with personal collection",
+      );
+    }
 
+    for (const collectionUid of toDelete) {
       try {
         await this.archivistClient.deleteCollection(
-          defaultCollectionId,
-          accountTeardownScope(defaultCollectionId),
+          collectionUid,
+          accountTeardownScope(collectionUid),
+          true,
         );
       } catch (error) {
         // Idempotent behavior: if the collection is already gone, allow user
@@ -272,15 +284,15 @@ export class UsersController {
           error.message.toLowerCase().includes("not found");
         if (!alreadyGone) {
           this.logger.error(
-            `Failed deleting personal collection ${defaultCollectionId} for user ${userId}`,
+            `Failed deleting collection ${collectionUid} for user ${userId}`,
             error,
           );
           throw new InternalServerErrorException(
-            "Failed to delete personal collection; user was not deleted",
+            "Failed to delete the user's collections; user was not deleted",
           );
         }
         this.logger.warn(
-          `Personal collection ${defaultCollectionId} not found during user deletion; continuing with user removal`,
+          `Collection ${collectionUid} not found during user deletion; continuing`,
         );
       }
     }
@@ -289,6 +301,7 @@ export class UsersController {
     return {
       message: "User deleted",
       deleted_collection_id: defaultCollectionId,
+      deleted_collection_ids: toDelete,
     };
   }
 }

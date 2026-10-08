@@ -13,6 +13,8 @@ import {
   EntityCollectionCreateMessage,
   EntityCollectionUpdateMessage,
   EntityCollectionDeleteMessage,
+  EntityCollectionReferencesMessage,
+  EntityCollectionEmptyMessage,
   EntityRenameMessage,
 } from "@relica/websocket-contracts";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
@@ -196,6 +198,7 @@ export class EntityHandlers {
     const result = await this.submissionService.createCollection(
       data.name.trim(),
       data.description?.trim() || undefined,
+      typeof data.author === "string" ? data.author : undefined,
     );
 
     if (!result.success) {
@@ -329,6 +332,7 @@ export class EntityHandlers {
     const result = await this.entityRetrievalService.deleteCollection(
       data.uid,
       requireDeleteScope(data),
+      data.confirmReferences === true,
     );
 
     if (!result.success) {
@@ -344,5 +348,32 @@ export class EntityHandlers {
       deletedCollection: result.deletedCollection,
       affectedFacts: result.affectedFacts,
     };
+  }
+  // What deleting a collection would leave dangling (#1288)
+  async handleEntityCollectionReferences(
+    data: EntityCollectionReferencesMessage,
+    client: Socket,
+  ) {
+    if (!data?.uid || typeof data.uid !== "number") {
+      throw new Error("Collection UID is required and must be a number");
+    }
+    return this.entityRetrievalService.getCollectionReferences(
+      data.uid,
+      requireCallerScope(data),
+    );
+  }
+
+  // Delete a collection's facts, keep the collection (#1288)
+  async handleEntityCollectionEmpty(
+    data: EntityCollectionEmptyMessage,
+    client: Socket,
+  ) {
+    if (!data?.uid || typeof data.uid !== "number") {
+      throw new Error("Collection UID is required and must be a number");
+    }
+    return this.entityRetrievalService.emptyCollection(
+      data.uid,
+      requireCallerScope(data),
+    );
   }
 }

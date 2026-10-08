@@ -334,6 +334,7 @@ describe("FactsController — POST /fact/unrelate", () => {
     expect(unrelateByTriple).toHaveBeenCalledWith(1, 5935, 2, {
       visibleCollections: [1000000000, 500001],
       writableCollections: [1000000000],
+      defaultCollectionId: 1000000000,
       isAdmin: false,
     });
   });
@@ -375,6 +376,7 @@ describe("FactsController — creates describe the caller (#1102)", () => {
   const callerScope = {
     visibleCollections: [500, 600],
     writableCollections: [500],
+    defaultCollectionId: 500,
     isAdmin: false,
   };
 

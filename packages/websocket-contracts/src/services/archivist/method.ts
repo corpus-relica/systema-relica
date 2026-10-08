@@ -149,6 +149,9 @@ export const MethodDryRunScriptPayloadSchema =
   MethodDryRunScriptInputSchema.extend({
     visibleCollections: z.array(z.number()),
     defaultCollectionId: z.number().nullable().optional(),
+    // Collections the caller owns besides the default (#1288): the run may
+    // write into any of them through `collectionUid`.
+    ownedCollections: z.array(z.number()).optional(),
     isAdmin: z.boolean().optional(),
   });
 
@@ -223,6 +226,9 @@ export const MethodInvokeRequestSchema = BaseRequestSchema.extend({
     visibleCollections: z.array(z.number()).optional(),
     defaultCollectionId: z.number().nullable().optional(),
     collectionUid: z.number().nullable().optional(),
+    // Collections the caller owns besides the default (#1288): writes may
+    // target any of them through `collectionUid`.
+    ownedCollections: z.array(z.number()).optional(),
     // Session admin flag, set by Portal (#1045). With visibleCollections and
     // defaultCollectionId it scopes the method's delete:/deprecate: steps.
     isAdmin: z.boolean().optional(),

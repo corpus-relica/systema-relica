@@ -14,3 +14,17 @@ export const useDefaultCollectionId = (): number | null => {
   });
   return data ?? null;
 };
+
+/**
+ * The collections the caller owns, their default included (#1288), from user
+ * settings. Like the default, it only mirrors Archivist's write rules in the
+ * UI; Archivist still decides.
+ */
+export const useOwnedCollectionIds = (): number[] => {
+  const { data } = useQuery({
+    queryKey: ["userSettings", "ownedCollectionIds"],
+    queryFn: async () => (await getUserSettings()).ownedCollectionIds ?? [],
+    staleTime: 60_000,
+  });
+  return data ?? [];
+};

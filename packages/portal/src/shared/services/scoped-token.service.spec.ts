@@ -139,6 +139,7 @@ describe("ScopedTokenService", () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
         visibleCollections: [200, 201],
         defaultCollectionId: 999, // not in the list
+        ownedCollections: [],
         activeEnvironmentId: "env-uuid-123",
       });
 
@@ -155,6 +156,7 @@ describe("ScopedTokenService", () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
         visibleCollections: [100, 101, 102],
         defaultCollectionId: 100,
+        ownedCollections: [],
         activeEnvironmentId: null,
       });
 
@@ -241,6 +243,7 @@ describe("ScopedTokenService", () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
         visibleCollections: [100, 101, 102],
         defaultCollectionId: 100,
+        ownedCollections: [],
         activeEnvironmentId: "env-uuid-123",
         personUid: 1000000081,
       });
@@ -255,6 +258,7 @@ describe("ScopedTokenService", () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
         visibleCollections: [100, 101, 102],
         defaultCollectionId: 100,
+        ownedCollections: [],
         activeEnvironmentId: "env-uuid-123",
         personUid: null,
       });

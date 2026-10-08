@@ -435,6 +435,10 @@ See existing contracts for reference patterns:
 
 Both dry runs (`method:dry-run` and `method:dry-run-script`) also answer `validation` (`DryRunValidationSchema`, #1265): what Submit (`fact:submitBatch`) would say about `wouldCreate`, checked inside the rolled-back scope, so new things have their real UIDs and classifications and every role is checked (stricter than the Modelling preview, where new things carry temp UIDs). Same shape as `fact:validateBatch`, with each error's `fact_uid`. Report only: a failing verdict changes nothing else.
 
+## 🗂 Owned collections
+
+`entity:collection-create|-delete|-references|-empty` (`services/archivist/entities.ts`, #1288): a user creates private collections they own, writes into them (`collectionUid` on method invokes and dry runs, `ownedCollections` in their payloads), and drops or empties them. The caller description (`DeleteScope`) carries `writableCollections` = default + owned and `defaultCollectionId`; without the latter every writable collection counts as the default (`isCallerDefault`), which refuses more, never less. A drop that would leave facts elsewhere pointing at things defined only in the collection is refused (`COLLECTION_REFERENCED_MESSAGE`) unless `confirmReferences`. Rules and API: [`docs/dev/owned-collections.md`](../../docs/dev/owned-collections.md).
+
 ## 🧮 Entity embeddings
 
 `embeddings:backfill-start` / `embeddings:backfill-status` (`services/archivist/embeddings.ts`, #963): Archivist fills `entity_embeddings` from each thing's names and definition, embedded by NOUS (`nous.ai/embed`, #962). Start returns at once (or reports the job already running) and the caller polls; never start again because a request timed out. The start payload picks the whole corpus, one `collectionUid`, or a list of `uids`, and `force` re-embeds unchanged rows. Status `waiting` means NOUS is unavailable and the job is retrying. Internal-network actions (Prism, the Archivist CLI), like the taxonomy rebuild.

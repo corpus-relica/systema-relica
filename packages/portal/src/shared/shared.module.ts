@@ -3,6 +3,7 @@ import { AuthGuard } from "./guards/auth.guard";
 import { CollectionScopeInterceptor } from "./interceptors/collection-scope.interceptor";
 import { AuthMiddleware } from "./middleware/auth.middleware";
 import { CollectionScopeService } from "./services/collection-scope.service";
+import { CollectionsService } from "./services/collections.service";
 import { ScopedTokenService } from "./services/scoped-token.service";
 import { RestClientsModule } from "./services/rest-clients.module";
 import { WebSocketClientsModule } from "./services/websocket-clients.module";
@@ -13,6 +14,7 @@ import { WebSocketClientsModule } from "./services/websocket-clients.module";
     AuthGuard,
     AuthMiddleware,
     CollectionScopeService,
+    CollectionsService,
     CollectionScopeInterceptor,
     ScopedTokenService,
   ],
@@ -20,6 +22,7 @@ import { WebSocketClientsModule } from "./services/websocket-clients.module";
     AuthGuard,
     AuthMiddleware,
     CollectionScopeService,
+    CollectionsService,
     CollectionScopeInterceptor,
     ScopedTokenService,
     RestClientsModule,

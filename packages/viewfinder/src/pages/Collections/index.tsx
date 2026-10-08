@@ -47,6 +47,9 @@ interface Collection {
   description?: string;
   factCount?: number;
   createdAt?: string;
+  // Marked by Portal from the session (#1288)
+  isOwned?: boolean;
+  isDefault?: boolean;
 }
 
 const Collections: React.FC = () => {
@@ -63,6 +66,9 @@ const Collections: React.FC = () => {
 
   // Dialog states
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  // Facts in other collections that use things defined in the one being
+  // deleted (#1288); null while unknown
+  const [deleteReferences, setDeleteReferences] = useState<number | null>(null);
   const [collectionToDelete, setCollectionToDelete] =
     useState<Collection | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -219,11 +225,13 @@ const Collections: React.FC = () => {
       console.log("Deleting collection:", collection);
 
       // Deletes the collection and all its facts. Archivist decides who may
-      // (#1061): admins only, never their own default collection.
+      // (#1061, #1288): its owner or an admin, never one's own default. The
+      // dialog showed what would be left dangling, so deleting confirms it.
       const result = await portalWs.sendRequest(
         EntityActions.COLLECTION_DELETE,
         {
           uid: collection.uid,
+          confirmReferences: (deleteReferences ?? 0) > 0,
         },
       );
 
@@ -248,24 +256,38 @@ const Collections: React.FC = () => {
     }
   };
 
-  // Mirrors Archivist's collection-delete rules (#1061), which still decide:
-  // admins only, never a system collection, never your own default.
+  // Mirrors Archivist's collection-delete rules (#1061, #1288), which still
+  // decide: never a system collection, never your own default; a collection
+  // you own, or any if admin (an owner is also refused one that is public).
   const SYSTEM_COLLECTIONS = [1049, 970178];
   const canDeleteCollection = (collection: Collection) =>
-    authStore.isAdmin &&
+    (authStore.isAdmin || collection.isOwned === true) &&
     !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
     Number(collection.uid) !== Number(savedDefaultCollectionId);
 
-  // Mirrors Archivist's collection-update rules (#1072), which still decide:
-  // never a system collection; your own default, or any visible one if admin.
+  // Mirrors Archivist's collection-update rules (#1072, #1288), which still
+  // decide: never a system collection; your own default or a collection you
+  // own, or any visible one if admin.
   const canEditCollection = (collection: Collection) =>
     !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
     (authStore.isAdmin ||
+      collection.isOwned === true ||
       Number(collection.uid) === Number(savedDefaultCollectionId));
 
-  const confirmDeleteCollection = (collection: Collection) => {
+  const confirmDeleteCollection = async (collection: Collection) => {
     setCollectionToDelete(collection);
+    setDeleteReferences(null);
     setDeleteDialogOpen(true);
+    try {
+      const references = await portalWs.sendRequest(
+        EntityActions.COLLECTION_REFERENCES,
+        { uid: collection.uid },
+      );
+      setDeleteReferences(Number(references?.count ?? 0));
+    } catch (error) {
+      // The delete itself refuses if references were missed
+      console.warn("Could not check the collection's references:", error);
+    }
   };
 
   const handleEditCollection = (collection: Collection) => {
@@ -468,7 +490,8 @@ const Collections: React.FC = () => {
         </Typography>
         <Box display="flex" flexDirection="column" width="50%">
           <Autocomplete
-            options={collections || []}
+            // Only a collection you own can be your default (#1288)
+            options={(collections || []).filter((c) => c.isOwned)}
             getOptionLabel={(option) => option.name}
             value={
               collections?.find((c) => c.uid === localDefaultCollectionId) ||
@@ -640,6 +663,18 @@ const Collections: React.FC = () => {
                 </Typography>
               </Alert>
             )}
+
+          {deleteReferences != null && deleteReferences > 0 && (
+            <Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
+              <Typography variant="body2">
+                <strong>
+                  {deleteReferences} fact{deleteReferences === 1 ? "" : "s"}
+                </strong>{" "}
+                in other collections use things defined in this one. They will
+                stay, pointing at things that no longer exist.
+              </Typography>
+            </Alert>
+          )}
 
           <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
             This action cannot be undone. The collection and its facts will be

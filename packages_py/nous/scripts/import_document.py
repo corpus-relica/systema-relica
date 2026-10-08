@@ -14,7 +14,10 @@ again every 10 minutes (access tokens live 15, a run may take longer). The
 token is never printed or saved.
 
 --collection is the corpus collection: existing individuals are reused only
-from it. Without it nothing existing is reused.
+from it, and the dry run writes into it. Use a collection you own (#1288,
+docs/dev/owned-collections.md), so the import can be committed there and
+dropped when done. Without it nothing existing is reused and the dry run
+writes into your default.
 """
 
 import argparse

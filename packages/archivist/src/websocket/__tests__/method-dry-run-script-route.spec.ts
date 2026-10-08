@@ -47,6 +47,7 @@ describe("method:dry-run-script route", () => {
         500,
         77,
         true,
+        [],
       );
     });
 
@@ -69,6 +70,7 @@ describe("method:dry-run-script route", () => {
         null,
         undefined,
         false,
+        [],
       );
     });
 

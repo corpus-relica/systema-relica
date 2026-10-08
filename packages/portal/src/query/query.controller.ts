@@ -111,6 +111,8 @@ Optionally filter results by text search on name fields:
     }
   }
 
+  // Scope read per request, not from the login token (#1288)
+  @UseInterceptors(CollectionScopeInterceptor)
   @Post("validate")
   @ApiOperation({
     summary: "Validate a GEL query without executing it",

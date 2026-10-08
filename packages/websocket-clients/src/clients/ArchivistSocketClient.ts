@@ -26,6 +26,8 @@ import {
   PushActions,
   MethodActions,
   DeleteScope,
+  CollectionReferences,
+  CollectionEmptied,
   SearchFilter,
   HybridSearchInput,
   HybridSearchResult,
@@ -337,9 +339,12 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.PUBLIC_COLLECTIONS_GET, {});
   }
 
+  // Creates a private collection whose classification lives in itself
+  // (#1288); Portal records its owner in Shutter.
   async createCollection(collectionData: {
     name: string;
     description?: string;
+    author?: string;
   }): Promise<any> {
     return this.sendRequestMessage(
       EntityActions.COLLECTION_CREATE,
@@ -413,9 +418,35 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   // Deletes the collection and all its facts. `deleteScope` describes the
   // caller; Archivist decides (#1061).
-  async deleteCollection(uid: number, deleteScope: DeleteScope): Promise<any> {
-    const payload = { uid, deleteScope };
+  async deleteCollection(
+    uid: number,
+    deleteScope: DeleteScope,
+    confirmReferences = false,
+  ): Promise<any> {
+    const payload = { uid, deleteScope, confirmReferences };
     return this.sendRequestMessage(EntityActions.COLLECTION_DELETE, payload);
+  }
+
+  // Facts elsewhere that use things defined only in this collection (#1288).
+  async getCollectionReferences(
+    uid: number,
+    callerScope: DeleteScope,
+  ): Promise<CollectionReferences> {
+    return this.sendRequestMessage(EntityActions.COLLECTION_REFERENCES, {
+      uid,
+      callerScope,
+    });
+  }
+
+  // Deletes a collection's facts and keeps the collection (#1288).
+  async emptyCollection(
+    uid: number,
+    callerScope: DeleteScope,
+  ): Promise<CollectionEmptied> {
+    return this.sendRequestMessage(EntityActions.COLLECTION_EMPTY, {
+      uid,
+      callerScope,
+    });
   }
 
   // Renames an entity everywhere it is named. `callerScope` describes the
@@ -871,6 +902,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ): Promise<any> {
     const payload = {
       entityUid,
@@ -880,6 +912,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       defaultCollectionId,
       collectionUid,
       isAdmin,
+      ownedCollections,
     };
     return this.sendRequestMessage(MethodActions.INVOKE, payload);
   }
@@ -901,6 +934,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     collectionUid?: number,
     dsl?: string,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ): Promise<any> {
     const payload = {
       entityUid,
@@ -911,6 +945,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       collectionUid,
       dsl,
       isAdmin,
+      ownedCollections,
     };
     return this.sendRequestMessage(
       MethodActions.DRY_RUN,

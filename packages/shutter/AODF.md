@@ -62,6 +62,8 @@
   - Authentication: /api/login, /api/guest-auth, /auth/validate, /auth/profile
   - Token Minting: /auth/mint-scoped-token (internal service use only — loopback IP guard)
   - API Tokens: /api/tokens (CRUD operations)
+  - User settings: /api/user-settings (GET reports `owned_collection_ids`; PUT never takes it, and refuses a `default_collection_id` the user doesn't own, #1288)
+  - Collection owners: /api/internal/collection-owners (GET :userId, POST {user_id, collection_uid}, DELETE :userId/:collectionUid) — loopback-only, called by Portal when it creates or drops a collection (#1288); `user_settings.owned_collection_ids` is the record, one owner per collection, and account teardown deletes every owned collection (docs/dev/owned-collections.md)
 - **Authentication**: JWT Bearer tokens; /api/login and /api/guest-auth are public; /auth/mint-scoped-token is loopback-only
 - **Documentation**: Swagger UI available at http://localhost:3004/api/docs
 

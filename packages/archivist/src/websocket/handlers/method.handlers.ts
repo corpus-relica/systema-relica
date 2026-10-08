@@ -37,6 +37,7 @@ export class MethodHandlers {
       defaultCollectionId,
       collectionUid,
       data.isAdmin === true,
+      ownedOf(data),
     );
   }
 
@@ -147,6 +148,7 @@ export class MethodHandlers {
       collectionUid,
       dsl,
       data.isAdmin === true,
+      ownedOf(data),
     );
   }
 
@@ -174,6 +176,7 @@ export class MethodHandlers {
       defaultCollectionId ?? null,
       collectionUid ?? undefined,
       parsed.data.isAdmin === true,
+      parsed.data.ownedCollections ?? [],
     );
   }
 
@@ -185,4 +188,11 @@ export class MethodHandlers {
     const uid = await this.methodRuntimeService.getMethodDefKindUid();
     return { methodDefKindUid: uid };
   }
+}
+
+/** The caller's owned collections besides the default, as Portal sent them (#1288). */
+function ownedOf(data: any): number[] {
+  return Array.isArray(data?.ownedCollections)
+    ? data.ownedCollections.map(Number).filter(Number.isFinite)
+    : [];
 }

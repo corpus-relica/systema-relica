@@ -351,4 +351,43 @@ return $link`,
     ).rejects.toThrow(CREATE_DENIED_MESSAGE);
     expect(await factsNamed(a)).toBe(0);
   }, 20000);
+
+  it("writes into a collection the caller owns besides the default (#1288)", async () => {
+    if (!servicesReady) return;
+    const a = uniqueName("A");
+    // Some other visible collection than the clone's pick, standing in for
+    // a collection the caller owns
+    const other = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts
+            WHERE collection_uid IS NOT NULL AND collection_uid > 0
+              AND collection_uid <> $1 LIMIT 1`,
+          [collectionUid],
+        )
+      ).rows[0].collection_uid,
+    );
+    const step = [
+      { target: PHYSICAL_OBJECT_UID, method: "fx_make", args: { name: a } },
+    ];
+
+    const owned = await runtime.dryRunScript(
+      step,
+      [collectionUid, other],
+      collectionUid,
+      other,
+      false,
+      [other],
+    );
+    expect(owned.ok).toBe(true);
+    expect(
+      owned.wouldCreate.every((row) => Number(row.collection_uid) === other),
+    ).toBe(true);
+
+    // The same collection, seen but not owned
+    await expect(
+      runtime.dryRunScript(step, [collectionUid, other], collectionUid, other),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
+    expect(await factsNamed(a)).toBe(0);
+  }, 20000);
 });

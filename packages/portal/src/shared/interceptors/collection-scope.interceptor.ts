@@ -26,13 +26,14 @@ export class CollectionScopeInterceptor implements NestInterceptor {
       throw new UnauthorizedException("Authenticated JWT is required");
     }
 
-    const { visibleCollections, defaultCollectionId } =
+    const { visibleCollections, defaultCollectionId, ownedCollections } =
       await this.collectionScopeService.resolveForJwt(jwt);
 
     request.user = {
       ...request.user,
       visibleCollections,
       defaultCollectionId,
+      ownedCollections,
     };
 
     return next.handle();

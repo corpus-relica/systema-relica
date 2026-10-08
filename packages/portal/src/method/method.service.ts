@@ -30,6 +30,7 @@ export class MethodService {
     collectionUid?: number,
     dsl?: string,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ) {
     try {
       this.logger.debug(
@@ -44,6 +45,7 @@ export class MethodService {
         collectionUid,
         dsl,
         isAdmin,
+        ownedCollections,
       );
     } catch (error) {
       this.logger.error(
@@ -90,6 +92,7 @@ export class MethodService {
     defaultCollectionId?: number | null,
     collectionUid?: number,
     isAdmin = false,
+    ownedCollections: number[] = [],
   ) {
     try {
       this.logger.debug(`Invoking method ${methodName} on entity ${entityUid}`);
@@ -101,6 +104,7 @@ export class MethodService {
         defaultCollectionId,
         collectionUid,
         isAdmin,
+        ownedCollections,
       );
     } catch (error) {
       this.logger.error(

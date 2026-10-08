@@ -109,6 +109,7 @@ describe("UsersController", () => {
         default_collection_id: COLLECTION_UID,
         active_environment_id: ENV_ID,
         person_uid: PERSON_UID,
+        owned_collection_ids: [COLLECTION_UID],
       });
       expect(result.person_uid).toBe(PERSON_UID);
       expect(result).not.toHaveProperty("password_hash");
@@ -134,6 +135,7 @@ describe("UsersController", () => {
       expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
         COLLECTION_UID,
         teardownScope,
+        true,
       );
       expect(usersService.delete).toHaveBeenCalledWith(42);
     });
@@ -149,6 +151,7 @@ describe("UsersController", () => {
       expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
         COLLECTION_UID,
         teardownScope,
+        true,
       );
       expect(usersService.delete).toHaveBeenCalledWith(42);
     });
@@ -171,9 +174,31 @@ describe("UsersController", () => {
       expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
         COLLECTION_UID,
         teardownScope,
+        true,
       );
       expect(usersService.delete).toHaveBeenCalledWith(42);
       expect(result.deleted_collection_id).toBe(COLLECTION_UID);
+    });
+
+    it("deletes every collection the user owns, the default last (#1288)", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
+      (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
+        default_collection_id: COLLECTION_UID,
+        owned_collection_ids: [COLLECTION_UID, 7001, 7002],
+      });
+
+      const result = await controller.delete(req, "42");
+
+      const deleted = (
+        archivistClient.deleteCollection as jest.Mock
+      ).mock.calls.map(([uid]) => uid);
+      expect(deleted).toEqual([7001, 7002, COLLECTION_UID]);
+      expect(result.deleted_collection_ids).toEqual([
+        7001,
+        7002,
+        COLLECTION_UID,
+      ]);
+      expect(usersService.delete).toHaveBeenCalledWith(42);
     });
 
     it("still deletes a user with no collection (no cascade attempted)", async () => {

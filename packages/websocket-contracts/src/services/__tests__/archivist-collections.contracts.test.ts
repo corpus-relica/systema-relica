@@ -1,0 +1,56 @@
+import {
+  DeleteScopeSchema,
+  EntityCollectionDeleteMessageSchema,
+  isCallerDefault,
+  MethodDryRunScriptPayloadSchema,
+} from "../archivist";
+
+describe("Caller description (#1288)", () => {
+  const owner = {
+    visibleCollections: [10, 11, 12, 99],
+    writableCollections: [10, 11, 12],
+    isAdmin: false,
+  };
+
+  it("tells the default apart from the other writable collections", () => {
+    const scope = DeleteScopeSchema.parse({
+      ...owner,
+      defaultCollectionId: 10,
+    });
+    expect(isCallerDefault(scope, 10)).toBe(true);
+    expect(isCallerDefault(scope, 11)).toBe(false);
+    expect(isCallerDefault(scope, 99)).toBe(false);
+  });
+
+  it("treats every writable collection as the default when none is named", () => {
+    const scope = DeleteScopeSchema.parse(owner);
+    expect(isCallerDefault(scope, 10)).toBe(true);
+    expect(isCallerDefault(scope, 12)).toBe(true);
+    expect(isCallerDefault(scope, 99)).toBe(false);
+  });
+
+  it("has no default when the caller has none", () => {
+    const scope = DeleteScopeSchema.parse({
+      ...owner,
+      defaultCollectionId: null,
+    });
+    expect(isCallerDefault(scope, 10)).toBe(false);
+  });
+
+  it("carries the delete confirmation and the owned collections", () => {
+    expect(
+      EntityCollectionDeleteMessageSchema.parse({
+        uid: 11,
+        deleteScope: owner,
+        confirmReferences: true,
+      }).confirmReferences,
+    ).toBe(true);
+    expect(
+      MethodDryRunScriptPayloadSchema.parse({
+        steps: [{ target: 1, method: "create" }],
+        visibleCollections: [10],
+        ownedCollections: [11],
+      }).ownedCollections,
+    ).toEqual([11]);
+  });
+});

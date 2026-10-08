@@ -65,7 +65,13 @@ import {
   describeFactCreate,
   FactCreateRefusal,
   toDeleteScope,
+  ownedBesidesDefault,
 } from "../shared/services/collection-scope.service";
+import {
+  CollectionCaller,
+  CollectionCallerRefusal,
+  CollectionsService,
+} from "../shared/services/collections.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 import { assertSearchableCollection } from "../search/search-filter";
 
@@ -96,6 +102,13 @@ interface ConnectedClient {
   socket: Socket;
   visibleCollections?: number[];
   defaultCollectionId?: number | null;
+  /**
+   * Collections this account owns, the default included (#1288). Resolved
+   * at `auth` and kept current by Portal's own collection create and delete
+   * (`updateOwnedCollections`), so a new collection is usable at once on
+   * every socket of its owner.
+   */
+  ownedCollections?: number[];
   /**
    * Graph individual (⊂ person 990010) representing the human behind this
    * session's account (#1019). Mirrors the REST-side req.user.personUid so
@@ -147,8 +160,14 @@ export class PortalGateway extends BaseGateway {
     private readonly archivistClient: ArchivistSocketClient,
     private readonly clarityClient: ClaritySocketClient,
     private readonly collectionScopeService: CollectionScopeService,
+    private readonly collectionsService: CollectionsService,
   ) {
     super("Portal");
+    // A collection created or dropped (over WS or REST) changes what its
+    // owner may see and write on every open socket (#1288).
+    this.collectionsService.onOwnershipChange((userId, uid, change) =>
+      this.updateOwnedCollections(userId, uid, change),
+    );
     // Set up the broadcast forwarding after initialization
     this.prismClient.setPortalGateway(this);
     this.apertureClient.setPortalGateway(this);
@@ -271,6 +290,7 @@ export class PortalGateway extends BaseGateway {
     return toDeleteScope({
       visibleCollections: this.requireVisibleCollections(clientData),
       defaultCollectionId: clientData.defaultCollectionId,
+      ownedCollections: clientData.ownedCollections,
       isAdmin: clientData.isAdmin,
     });
   }
@@ -283,7 +303,48 @@ export class PortalGateway extends BaseGateway {
       if (error instanceof Error && DENIAL_MESSAGES.includes(error.message)) {
         throw WebSocketErrors.forbidden(error.message);
       }
+      if (error instanceof CollectionCallerRefusal) {
+        throw WebSocketErrors.forbidden(error.message);
+      }
       throw error;
+    }
+  }
+
+  /** This socket's session, as collection work needs it (#1288). */
+  private collectionCaller(client: Socket): CollectionCaller {
+    const clientData = this.requireAuth(client);
+    if (clientData.isGuest) {
+      throw WebSocketErrors.forbidden(
+        "Guest sessions cannot manage collections",
+      );
+    }
+    return {
+      ...clientData,
+      visibleCollections: this.requireVisibleCollections(clientData),
+    };
+  }
+
+  /**
+   * Keep every open socket of `userId` current after a collection it owns
+   * was created or dropped (#1288): scope is otherwise read only at `auth`.
+   */
+  private updateOwnedCollections(
+    userId: string,
+    collectionUid: number,
+    change: "added" | "removed",
+  ): void {
+    for (const clientData of this.connectedClients.values()) {
+      if (String(clientData.userId) !== String(userId)) continue;
+      const without = (uids?: number[]) =>
+        (uids ?? []).filter((uid) => Number(uid) !== collectionUid);
+      clientData.ownedCollections =
+        change === "added"
+          ? [...without(clientData.ownedCollections), collectionUid]
+          : without(clientData.ownedCollections);
+      clientData.visibleCollections =
+        change === "added"
+          ? [...without(clientData.visibleCollections), collectionUid]
+          : without(clientData.visibleCollections);
     }
   }
 
@@ -387,6 +448,7 @@ export class PortalGateway extends BaseGateway {
         // Resolve visible collections for this session
         let visibleCollections: number[] = [];
         let defaultCollectionId: number | null = null;
+        let ownedCollections: number[] = [];
         let personUid: number | null = null;
         if (isGuestSession) {
           // Guest JWTs are setup-only. They should not receive general data access.
@@ -397,6 +459,7 @@ export class PortalGateway extends BaseGateway {
             const scope = await this.collectionScopeService.resolveForJwt(jwt);
             visibleCollections = scope.visibleCollections;
             defaultCollectionId = scope.defaultCollectionId;
+            ownedCollections = scope.ownedCollections ?? [];
             personUid = scope.personUid ?? null;
           } catch (error) {
             if (error instanceof ForbiddenException) {
@@ -461,6 +524,7 @@ export class PortalGateway extends BaseGateway {
           socket: client,
           visibleCollections,
           defaultCollectionId,
+          ownedCollections,
           personUid,
           isAdmin: !isGuestSession && authResult.user?.admin === true,
           jwt: isGuestSession ? undefined : forwardableJwt,
@@ -1375,7 +1439,22 @@ export class PortalGateway extends BaseGateway {
           visibleCollections,
         );
 
-        return result;
+        // Marked from the session (#1288): which are the caller's own and
+        // which is their default, so the Collections page can offer what
+        // Archivist would allow
+        const owned = new Set(
+          (clientData.ownedCollections ?? []).map((uid) => Number(uid)),
+        );
+        return Array.isArray(result)
+          ? result.map((collection: any) => ({
+              ...collection,
+              isOwned: owned.has(Number(collection.uid)),
+              isDefault:
+                clientData.defaultCollectionId != null &&
+                Number(collection.uid) ===
+                  Number(clientData.defaultCollectionId),
+            }))
+          : result;
       },
       message,
       client,
@@ -1671,8 +1750,12 @@ export class PortalGateway extends BaseGateway {
           toDeleteScope({
             visibleCollections,
             defaultCollectionId: clientData.defaultCollectionId,
+            ownedCollections: clientData.ownedCollections,
             isAdmin: clientData.isAdmin,
           }),
+        );
+        const owned = new Set(
+          (clientData.ownedCollections ?? []).map((uid) => Number(uid)),
         );
         return Array.isArray(result)
           ? result.map((collection: any) => ({
@@ -1681,6 +1764,7 @@ export class PortalGateway extends BaseGateway {
                 clientData.defaultCollectionId != null &&
                 Number(collection.uid) ===
                   Number(clientData.defaultCollectionId),
+              isOwned: owned.has(Number(collection.uid)),
             }))
           : result;
       },
@@ -1696,10 +1780,15 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        // Forward to Archivist for collection creation
-        const result = await this.archivistClient.createCollection(payload);
-        return result;
+        // A collection the caller owns (#1288); only name and description
+        // are taken from the payload
+        const caller = this.collectionCaller(client);
+        return this.forwardDenial(() =>
+          this.collectionsService.create(caller, {
+            name: payload?.name,
+            description: payload?.description,
+          }),
+        );
       },
       message,
       client,
@@ -1815,7 +1904,7 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         // Authenticate before looking at the payload
-        const deleteScope = this.requireDeleteScope(client);
+        const caller = this.collectionCaller(client);
 
         if (!payload?.uid || typeof payload.uid !== "number") {
           throw WebSocketErrors.validation(
@@ -1823,10 +1912,60 @@ export class PortalGateway extends BaseGateway {
           );
         }
 
-        // Archivist decides who may delete which collection (#1061); only
-        // the uid is taken from the payload
+        // Archivist decides who may delete which collection (#1061, owners
+        // since #1288); only the uid and the confirmation come from the
+        // payload
         return this.forwardDenial(() =>
-          this.archivistClient.deleteCollection(payload.uid, deleteScope),
+          this.collectionsService.drop(
+            caller,
+            payload.uid,
+            payload.confirmReferences === true,
+          ),
+        );
+      },
+      message,
+      client,
+    );
+  }
+  /** What dropping a collection would leave dangling (#1288). */
+  @SubscribeMessage(EntityActions.COLLECTION_REFERENCES)
+  async handleEntityCollectionReferences(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const caller = this.collectionCaller(client);
+        if (!payload?.uid || typeof payload.uid !== "number") {
+          throw WebSocketErrors.validation(
+            "Collection UID is required and must be a number",
+          );
+        }
+        return this.forwardDenial(() =>
+          this.collectionsService.references(caller, payload.uid),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /** Delete a collection's facts and keep the collection (#1288). */
+  @SubscribeMessage(EntityActions.COLLECTION_EMPTY)
+  async handleEntityCollectionEmpty(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const caller = this.collectionCaller(client);
+        if (!payload?.uid || typeof payload.uid !== "number") {
+          throw WebSocketErrors.validation(
+            "Collection UID is required and must be a number",
+          );
+        }
+        return this.forwardDenial(() =>
+          this.collectionsService.empty(caller, payload.uid),
         );
       },
       message,
@@ -2754,6 +2893,7 @@ export class PortalGateway extends BaseGateway {
             clientData.defaultCollectionId,
             payload.collectionUid,
             clientData.isAdmin === true,
+            ownedBesidesDefault(clientData),
           ),
         );
       },
@@ -2797,6 +2937,7 @@ export class PortalGateway extends BaseGateway {
             collectionUid: validation.data.collectionUid,
             visibleCollections,
             defaultCollectionId: clientData.defaultCollectionId,
+            ownedCollections: ownedBesidesDefault(clientData),
             isAdmin: clientData.isAdmin === true,
           }),
         );

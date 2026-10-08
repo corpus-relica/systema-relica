@@ -109,7 +109,7 @@
   - The services announce, not the WS handlers, so every caller is covered (methods, unrelate, collection teardown, admin tools):
     - `FactService.deleteFact` sends `FactEvents.DELETED` `{ fact_uids, deletedFacts }`. This covers DSL `deprecate:`, `unrelateByTriple`, `removeDefinition`, and WS single and batch delete. A batch sends one event per fact, since each fact commits on its own.
     - `ConceptService.deleteEntity` sends `ConceptEvents.DELETED` `{ uids, deletedFacts }` with every fact the entity took part in. Those facts get no fact event of their own.
-    - `EntityRetrievalService.deleteCollection` sends one `FactEvents.DELETED` event with everything it deleted, in **every** `factHandling` mode, because each mode deletes the collection's 1225.
+    - `EntityRetrievalService.deleteCollection` sends one `FactEvents.DELETED` event with everything it deleted, in **every** `factHandling` mode, because each mode deletes the collection's 1225. `emptyCollection` (#1288) announces the facts it deletes the same way.
   - Events are sent after COMMIT (next to the #1047 reconcile), never on rollback or denial, never inside a rolled-back scope (dry run), and never when nothing was deleted. A failing listener is logged, never thrown.
   - They carry no `origin` (#995). The payload schemas are in `websocket-contracts` `services/archivist/deletion-events.ts`.
   - A new delete path must announce on the bus after its COMMIT.
@@ -224,7 +224,7 @@ The DSL body lives on the **1225 classification fact** (not the 2069 wiring fact
 
 ## METHOD SCRIPTS (dry run, #1264)
 
-`MethodRuntimeService.dryRunScript(steps, visibleCollections, defaultCollectionId, collectionUid, isAdmin)` runs a list of method calls in ONE `runRolledBack` scope, each through the normal `invoke` with the caller's scope, so a step sees what earlier steps made (their facts, and new kinds through the taxonomy overlay) and nothing persists.
+`MethodRuntimeService.dryRunScript(steps, visibleCollections, defaultCollectionId, collectionUid, isAdmin, ownedCollections)` runs a list of method calls in ONE `runRolledBack` scope, each through the normal `invoke` with the caller's scope, so a step sees what earlier steps made (their facts, and new kinds through the taxonomy overlay) and nothing persists.
 
 - **Steps**: `{let?, target, method, args?}` (contract `MethodScriptStepSchema`, at most 500, `MAX_SCRIPT_STEPS`). `src/method-runtime/script/script-refs.ts` checks references before anything runs (an unknown or later step, a duplicate name) and fills them in: `$name` is the step's first raw return value (the first item of a list), else the entity it made; `$name.key` a named one. Raw UIDs only (`resolved.raw.returnMap`, #929), never the hydrated return values. Whole strings only; `$$` is a literal `$`.
 - **Answer**: per step `wouldCreate` (read right after it, in the scope), `wouldDelete` (read after the rollback, except rows an earlier step made, kept from the scope), `values` (raw UIDs) and `returnMap` (hydrated); totals netted like `dryRunInvoke` (made then deleted: in neither). Rows are read in one `fact_uid = ANY($1)` query per step.

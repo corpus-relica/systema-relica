@@ -5,13 +5,16 @@ import { z } from "zod";
 // =====================================================
 
 /**
- * The caller's authority for a delete, resolved by Portal from the
- * authenticated session and forwarded to Archivist. Never taken from a
- * client payload.
+ * The caller's authority, resolved by Portal from the authenticated session
+ * and forwarded to Archivist (#1045). Never taken from a client payload.
  *
- * - visibleCollections: what the caller can read (default + public).
- * - writableCollections: where the caller may delete (their own default
- *   collection).
+ * - visibleCollections: what the caller can read (default + owned + public).
+ * - writableCollections: where the caller may write and delete: their own
+ *   default plus the collections they own (#1288).
+ * - defaultCollectionId: the caller's default collection, which collection
+ *   rules treat specially (nobody deletes their own default). When absent,
+ *   every writable collection is treated as the default, which refuses more,
+ *   never less: describers from before #1288 meant exactly that.
  * - isAdmin: may delete in any VISIBLE collection, and global (0/NULL) facts.
  *   Admins get no visibility bypass: a fact in an unseen collection still
  *   denies.
@@ -19,6 +22,7 @@ import { z } from "zod";
 export const DeleteScopeSchema = z.object({
   visibleCollections: z.array(z.number()),
   writableCollections: z.array(z.number()),
+  defaultCollectionId: z.number().nullable().optional(),
   isAdmin: z.boolean(),
 });
 
@@ -48,3 +52,20 @@ export const UPDATE_DENIED_MESSAGE =
  */
 export const CREATE_DENIED_MESSAGE =
   "Write denied: your privileges do not permit adding facts to this collection";
+
+/**
+ * Whether `collectionUid` is the caller's own default (#1288). Without a
+ * `defaultCollectionId`, every writable collection counts as the default.
+ */
+export function isCallerDefault(
+  scope: DeleteScope,
+  collectionUid: number,
+): boolean {
+  if (scope.defaultCollectionId === undefined) {
+    return scope.writableCollections.includes(collectionUid);
+  }
+  return (
+    scope.defaultCollectionId != null &&
+    Number(scope.defaultCollectionId) === collectionUid
+  );
+}

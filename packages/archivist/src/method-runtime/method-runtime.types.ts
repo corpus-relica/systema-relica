@@ -44,6 +44,11 @@ export interface MethodContext {
    * and `deprecate:` steps enforce. Absent means not admin.
    */
   isAdmin?: boolean;
+  /**
+   * Collections the invoking user owns besides their default (#1288): with
+   * the default they are where the method may write and delete.
+   */
+  ownedCollections?: number[];
   params: Record<string, unknown>;
   /** Current recursive call depth for DSL call steps. 0 on top-level invocations. */
   callDepth?: number;

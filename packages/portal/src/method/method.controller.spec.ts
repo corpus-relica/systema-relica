@@ -39,6 +39,7 @@ describe("MethodController — DELETE /method/:uid", () => {
     expect(removeMethodDefinition).toHaveBeenCalledWith(9, {
       visibleCollections: [11, 22],
       writableCollections: [11],
+      defaultCollectionId: 11,
       isAdmin: false,
     });
   });
@@ -116,8 +117,19 @@ describe("MethodController — POST /method/dry-run-script", () => {
       collectionUid: 11,
       visibleCollections: [11, 22],
       defaultCollectionId: 11,
+      ownedCollections: [],
       isAdmin: true,
     });
+  });
+
+  it("passes the collections the caller owns besides the default (#1288)", async () => {
+    await controller.dryRunMethodScript(
+      { ...user, ownedCollections: [11, 44] } as any,
+      { steps, collectionUid: 44 },
+    );
+    expect(dryRunMethodScript).toHaveBeenLastCalledWith(
+      expect.objectContaining({ collectionUid: 44, ownedCollections: [44] }),
+    );
   });
 
   it("answers a malformed script with 400, naming the field", async () => {

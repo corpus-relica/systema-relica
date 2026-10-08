@@ -863,6 +863,7 @@ $entityRef > 1727 > $aspect
       expect(scope).toEqual({
         visibleCollections: [500001, 500002],
         writableCollections: [500001],
+        defaultCollectionId: 500001,
         isAdmin: false,
       });
     });
@@ -1056,6 +1057,7 @@ $ref > 1727 > $kindRef
       const scope = {
         visibleCollections: [11, 22],
         writableCollections: [11],
+        defaultCollectionId: 11,
         isAdmin: false,
       };
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, scope);
@@ -1087,6 +1089,7 @@ $ref > 1727 > $kindRef
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, {
         visibleCollections: [999],
         writableCollections: [],
+        defaultCollectionId: null,
         isAdmin: false,
       });
     });

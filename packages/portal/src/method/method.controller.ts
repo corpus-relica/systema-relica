@@ -27,6 +27,7 @@ import {
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
+  ownedBesidesDefault,
   rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
@@ -127,6 +128,7 @@ export class MethodController {
           defaultCollectionId,
           body.collectionUid,
           user?.isAdmin === true,
+          ownedBesidesDefault(user ?? {}),
         )
         .catch(rethrowDenial);
     } catch (error) {
@@ -179,6 +181,7 @@ export class MethodController {
           body.collectionUid,
           (body as any).dsl,
           user?.isAdmin === true,
+          ownedBesidesDefault(user ?? {}),
         )
         .catch(rethrowDenial);
       return { success: true, data: result };
@@ -255,6 +258,7 @@ export class MethodController {
           collectionUid: parsed.data.collectionUid,
           visibleCollections: user?.visibleCollections || [],
           defaultCollectionId: user?.defaultCollectionId ?? null,
+          ownedCollections: ownedBesidesDefault(user ?? {}),
           isAdmin: user?.isAdmin === true,
         })
         .catch(rethrowDenial);

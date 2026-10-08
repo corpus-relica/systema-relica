@@ -317,46 +317,22 @@ export class SubmissionService {
   };
 
   /**
-   * Create a new collection
+   * Create a collection someone will own (#1288): private, so its
+   * classification lives in the collection itself (only those who can see the
+   * collection see it), classified as a "personal collection of facts" like
+   * every default collection. Never directly under "collection of facts"
+   * (970178): Prism's setup makes every such collection holding facts public.
+   * Portal records the owner in Shutter.
    */
-  async createCollection(name: string, description?: string) {
+  async createCollection(name: string, description?: string, author?: string) {
     this.logger.log(`Creating collection: ${name}`);
-
     try {
-      // Create the collection as an individual classified under "collection of facts" (UID 970178)
-      const collectionFact = {
-        lh_object_uid: 1, // temp UID that will be resolved
-        lh_object_name: name,
-        rel_type_uid: 1225, // "is classified as a" relation
-        rel_type_name: "is classified as a",
-        rh_object_uid: 970178, // "collection of facts"
-        rh_object_name: "collection of facts",
-        collection_uid: null, // no collection assignment for collection creation itself
-        collection_name: null,
-        partial_definition: description || `A collection named "${name}"`,
-        full_definition: description || `A collection named "${name}"`,
-      };
-
-      // Submit the classification fact through the submission service
-      const result = await this.submitBinaryFact(collectionFact);
-
-      if (result.success) {
-        this.logger.log(
-          `✅ Successfully created collection: ${name} with UID ${result.fact.lh_object_uid}`,
-        );
-        this.thingChanges?.thingChanged(result.fact.lh_object_uid);
-
-        return {
-          success: true,
-          collection: {
-            uid: result.fact.lh_object_uid,
-            name: name,
-            description: description,
-          },
-        };
-      } else {
-        throw new Error(result.message);
-      }
+      const collection = await this.insertOwnedCollection(
+        name,
+        description || `Fact collection: ${name}`,
+        author,
+      );
+      return { success: true, collection: { ...collection, description } };
     } catch (error) {
       this.logger.error(`Failed to create collection: ${name}`, error);
       return {
@@ -367,75 +343,17 @@ export class SubmissionService {
   }
 
   /**
-   * Creates a personal fact collection classified under "personal collection of facts"
-   * (a specialization of "collection of facts").
-   * The "personal collection of facts" UID is resolved from the ontology at runtime.
+   * Creates a user's default collection at signup, the same way as any
+   * owned collection (#1288).
    */
   async createPersonalCollection(name: string, description?: string) {
     this.logger.log(`Creating personal collection: ${name}`);
-
     try {
-      // Look up the UID of "personal collection of facts" type. Found by
-      // NAME: entity rename refuses this kind until #1077
-      // (EntityRetrievalService.renameRefusal mirrors this predicate).
-      const typeResult = await this.graphService.execQuery(
-        `SELECT lh_object_uid FROM facts
-         WHERE lh_object_name = 'personal collection of facts'
-           AND rel_type_uid = 1146
-           AND rh_object_uid = 970178
-         LIMIT 1`,
-        [],
+      const collection = await this.insertOwnedCollection(
+        name,
+        description || `Personal fact collection: ${name}`,
       );
-
-      if (!typeResult || typeResult.length === 0) {
-        throw new Error(
-          '"personal collection of facts" type not found — run Prism setup first',
-        );
-      }
-
-      const personalCollTypeUid =
-        typeof typeResult[0].lh_object_uid === "string"
-          ? parseInt(typeResult[0].lh_object_uid, 10)
-          : typeResult[0].lh_object_uid;
-
-      // Create the collection classified as "personal collection of facts"
-      const collectionFact = {
-        lh_object_uid: 1, // temp UID that will be resolved
-        lh_object_name: name,
-        rel_type_uid: 1225,
-        rel_type_name: "is classified as a",
-        rh_object_uid: personalCollTypeUid,
-        rh_object_name: "personal collection of facts",
-        collection_uid: null,
-        collection_name: null,
-        partial_definition: description || `Personal fact collection: ${name}`,
-        full_definition: description || `Personal fact collection: ${name}`,
-      };
-
-      const result = await this.submitBinaryFact(collectionFact);
-
-      if (result.success) {
-        const uid = result.fact.lh_object_uid;
-        this.logger.log(
-          `✅ Created personal collection: ${name} (UID: ${uid})`,
-        );
-
-        // Self-referential scoping: the collection's own fact should belong to itself
-        // Update the fact's collection_uid to point to itself
-        await this.graphService.execWriteQuery(
-          `UPDATE facts SET collection_uid = $1, collection_name = $2
-           WHERE fact_uid = $3`,
-          [uid, name, result.fact.fact_uid],
-        );
-        this.thingChanges?.thingChanged(uid);
-
-        return {
-          success: true,
-          collection: { uid, name, description },
-        };
-      } else {
-        throw new Error(result.message);
-      }
+      return { success: true, collection: { ...collection, description } };
     } catch (error) {
       this.logger.error(`Failed to create personal collection: ${name}`, error);
       return {
@@ -443,5 +361,50 @@ export class SubmissionService {
         message: `Failed to create personal collection: ${error.message}`,
       };
     }
+  }
+
+  /**
+   * One INSERT of `<name> > 1225 > personal collection of facts`, stored in
+   * the collection itself. The UID is reserved first, so the fact is never
+   * global, not even for a moment (it used to be inserted global and then
+   * moved by a second UPDATE).
+   */
+  private async insertOwnedCollection(
+    name: string,
+    definition: string,
+    author?: string,
+  ): Promise<{ uid: number; name: string }> {
+    // Found by NAME: entity rename refuses this kind until #1077
+    // (EntityRetrievalService.renameRefusal mirrors this predicate).
+    const typeResult = await this.graphService.execQuery(
+      `SELECT lh_object_uid FROM facts
+       WHERE lh_object_name = 'personal collection of facts'
+         AND rel_type_uid = 1146
+         AND rh_object_uid = 970178
+       LIMIT 1`,
+      [],
+    );
+    if (!typeResult || typeResult.length === 0) {
+      throw new Error(
+        '"personal collection of facts" type not found — run Prism setup first',
+      );
+    }
+    const kindUid = Number(typeResult[0].lh_object_uid);
+
+    const [uid] = await this.uidService.reserveEntityUID(1);
+    const [factUid] = await this.uidService.reserveFactUID(1);
+    await this.graphService.execWriteQuery(
+      `INSERT INTO facts (
+         fact_uid, lh_object_uid, lh_object_name,
+         rh_object_uid, rh_object_name, rel_type_uid,
+         rel_type_name, partial_definition, full_definition,
+         collection_uid, collection_name, author, latest_update
+       ) VALUES ($1, $2, $3, $4, 'personal collection of facts', 1225,
+                 'is classified as a', $5, $5, $2, $3, $6, NOW())`,
+      [factUid, uid, name, kindUid, definition, author ?? null],
+    );
+    this.logger.log(`✅ Created collection: ${name} (UID: ${uid})`);
+    this.thingChanges?.thingChanged(uid);
+    return { uid, name };
   }
 }

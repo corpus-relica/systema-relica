@@ -18,33 +18,62 @@ import { ShutterRestClientService } from "./shutter-rest-client.service";
 export interface CollectionScopeResult {
   visibleCollections: number[];
   defaultCollectionId: number | null;
+  /** Collections the caller owns, their default included (#1288). */
+  ownedCollections: number[];
   activeEnvironmentId?: string | null;
   personUid?: number | null;
 }
 
 /**
- * The caller's delete authority (#1045), built from session-resolved scope and
- * never from a client payload. Deletes are narrower than writes: a user may
- * delete only in their own default collection, and public collections are
- * read-only to everyone but admins. Archivist enforces it.
+ * The caller description (#1045), built from session-resolved scope and never
+ * from a client payload: a user may write and delete in their own default and
+ * in the collections they own (#1288); public collections are read-only to
+ * everyone but admins. Archivist enforces it.
  */
 export function toDeleteScope(session: {
   visibleCollections?: number[] | null;
   defaultCollectionId?: number | null;
+  ownedCollections?: number[] | null;
   isAdmin?: boolean | null;
 }): DeleteScope {
-  const defaultCollectionId = Number(session.defaultCollectionId);
-  return {
-    visibleCollections: (session.visibleCollections ?? [])
+  const numbers = (uids?: number[] | null) =>
+    (uids ?? [])
       .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid)),
-    writableCollections:
-      session.defaultCollectionId != null &&
-      Number.isFinite(defaultCollectionId)
-        ? [defaultCollectionId]
-        : [],
+      .filter((uid) => Number.isFinite(uid));
+  const defaultCollectionId =
+    session.defaultCollectionId != null &&
+    Number.isFinite(Number(session.defaultCollectionId))
+      ? Number(session.defaultCollectionId)
+      : null;
+  const visible = numbers(session.visibleCollections);
+  return {
+    visibleCollections: visible,
+    // An owned collection only counts once it is visible, so a stale session
+    // never writes where it can't read.
+    writableCollections: Array.from(
+      new Set([
+        ...(defaultCollectionId != null ? [defaultCollectionId] : []),
+        ...numbers(session.ownedCollections).filter((uid) =>
+          visible.includes(uid),
+        ),
+      ]),
+    ),
+    defaultCollectionId,
     isAdmin: session.isAdmin === true,
   };
+}
+
+/** The owned collections other than the default: what methods add (#1288). */
+export function ownedBesidesDefault(session: {
+  defaultCollectionId?: number | null;
+  ownedCollections?: number[] | null;
+}): number[] {
+  return (session.ownedCollections ?? [])
+    .map((uid) => Number(uid))
+    .filter(
+      (uid) =>
+        Number.isFinite(uid) && uid !== Number(session.defaultCollectionId),
+    );
 }
 
 /** Archivist's opaque denials (#1045, #1072, #1102); each maps to 403. */
@@ -156,6 +185,7 @@ export class CollectionScopeService {
       default_collection_id: number | null;
       active_environment_id: string | null;
       person_uid?: number | null;
+      owned_collection_ids?: number[] | null;
     } | null = null;
     let publicCollectionUids: number[] = [];
 
@@ -181,9 +211,20 @@ export class CollectionScopeService {
         ? parsedDefaultCollection
         : null;
 
-    const visibleCollections = Array.from(
+    // Collections the user owns (#1288), recorded by Shutter; the default is
+    // always one of them.
+    const ownedCollections = Array.from(
       new Set([
         ...(defaultCollectionId != null ? [defaultCollectionId] : []),
+        ...(userSettings?.owned_collection_ids ?? [])
+          .map((uid) => Number(uid))
+          .filter((uid) => Number.isFinite(uid)),
+      ]),
+    );
+
+    const visibleCollections = Array.from(
+      new Set([
+        ...ownedCollections,
         ...(publicCollectionUids || [])
           .map((uid) => Number(uid))
           .filter((uid) => Number.isFinite(uid)),
@@ -202,6 +243,7 @@ export class CollectionScopeService {
     return {
       visibleCollections,
       defaultCollectionId,
+      ownedCollections,
       activeEnvironmentId: userSettings?.active_environment_id ?? null,
       personUid:
         parsedPersonUid != null && Number.isFinite(parsedPersonUid)

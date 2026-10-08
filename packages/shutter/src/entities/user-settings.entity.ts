@@ -30,6 +30,13 @@ export class UserSettings {
   @Column({ type: "integer", nullable: true })
   person_uid: number | null;
 
+  // Collections this user owns (#1288): their default and any they created.
+  // Only Portal's internal calls change it (CollectionOwnersController); the
+  // user-settings PUT never takes it. Nothing in the schema stops two users
+  // listing one collection, so UserSettingsService.addOwnedCollection checks.
+  @Column({ type: "integer", array: true, default: () => "'{}'" })
+  owned_collection_ids: number[];
+
   @Column({ type: "uuid", nullable: false })
   active_environment_id: string;
 

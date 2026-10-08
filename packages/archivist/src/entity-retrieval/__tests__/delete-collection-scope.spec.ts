@@ -8,7 +8,8 @@ import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
 /**
  * #1061: collection delete applies the #1045 rules here, at the data. The
  * scope only describes the caller:
- * - a non-admin can delete no collection (refused before any lookup);
+ * - a non-admin can delete no collection they don't own (refused before any
+ *   lookup; owners are covered by owned-collections.e2e, #1288);
  * - an admin may delete a collection they can see, except their own default;
  * - the collection's classification and membership facts, which can sit in
  *   other collections or be global, must be deletable by the caller too;
@@ -58,7 +59,8 @@ describe("EntityRetrievalService.deleteCollection — caller scope (#1061)", () 
     getClient = jest.fn().mockResolvedValue(client);
     service = new EntityRetrievalService(
       { reconcile: jest.fn() } as any,
-      { getClient } as any,
+      // No facts elsewhere use things defined in the collection (#1288)
+      { getClient, execQuery: jest.fn().mockResolvedValue([]) } as any,
       {} as any,
     );
   });
@@ -198,6 +200,7 @@ describe("EntityHandlers collection delete (#1061)", () => {
     expect(entityRetrievalService.deleteCollection).toHaveBeenCalledWith(
       PUBLIC,
       adminScope,
+      false,
     );
     expect(response.success).toBe(true);
   });

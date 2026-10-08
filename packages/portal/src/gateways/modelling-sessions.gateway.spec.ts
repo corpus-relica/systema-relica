@@ -61,6 +61,7 @@ describe("PortalGateway: modelling sessions", () => {
       {} as any,
       clarityClient as any,
       {} as any,
+      { onOwnershipChange: jest.fn() } as any,
     );
     gateway.server = {
       to: (socketId: string) => ({

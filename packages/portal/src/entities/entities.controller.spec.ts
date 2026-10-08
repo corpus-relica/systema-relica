@@ -185,6 +185,7 @@ describe("POST /concept/entities/delete", () => {
     expect(deleteEntities).toHaveBeenCalledWith([42], {
       visibleCollections: [10, 22],
       writableCollections: [10],
+      defaultCollectionId: 10,
       isAdmin: false,
     });
   });

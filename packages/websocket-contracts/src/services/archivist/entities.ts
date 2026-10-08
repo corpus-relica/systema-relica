@@ -209,6 +209,9 @@ export const EntityCollectionsGetResponseSchema = BaseResponseSchema.extend({
         writable: z.boolean().optional(),
         // Marked by Portal from the session: the caller's default (#1102)
         isDefault: z.boolean().optional(),
+        // Marked by Portal from the session: a collection the caller owns
+        // (#1288; their default included)
+        isOwned: z.boolean().optional(),
       }),
     )
     .optional(),
@@ -222,9 +225,16 @@ export type EntityCollectionsGetResponse = z.infer<
 // ENTITY COLLECTION CREATE CONTRACT
 // =====================================================
 
+/**
+ * Create a collection (#1288). It is private: its classification lives in
+ * the collection itself, so only those who can see the collection see it.
+ * Portal records the caller as its owner (in Shutter) once it exists, and
+ * stamps `author` from the session.
+ */
 export const EntityCollectionCreateMessageSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
+  author: z.string().optional(),
 });
 
 export type EntityCollectionCreateMessage = z.infer<
@@ -309,10 +319,15 @@ export type EntityCollectionUpdateResponse = z.infer<
  *
  * `deleteScope` describes the caller (Portal builds it from the session,
  * Shutter describes itself for account teardown); Archivist applies the rules.
+ * Since #1288 an owner may delete a collection they own, except their default
+ * and except while it is public. When facts in other collections point at
+ * things defined only in this one, the delete is refused unless
+ * `confirmReferences` is set (see `entity:collection-references`).
  */
 export const EntityCollectionDeleteMessageSchema = z.object({
   uid: z.number(),
   deleteScope: DeleteScopeSchema,
+  confirmReferences: z.boolean().optional(),
 });
 
 export type EntityCollectionDeleteMessage = z.infer<
@@ -346,6 +361,73 @@ export const EntityCollectionDeleteResponseSchema = BaseResponseSchema.extend({
 export type EntityCollectionDeleteResponse = z.infer<
   typeof EntityCollectionDeleteResponseSchema
 >;
+
+// =====================================================
+// ENTITY COLLECTION REFERENCES CONTRACT (#1288)
+// =====================================================
+
+/**
+ * What would dangle if the collection were deleted: facts in OTHER
+ * collections, among those the caller can see, that use a thing defined only
+ * in this collection (every defining 1146/1225/1726 fact of it sits there).
+ * Same access rule as the delete.
+ */
+export const EntityCollectionReferencesMessageSchema = z.object({
+  uid: z.number(),
+  callerScope: DeleteScopeSchema,
+});
+
+export type EntityCollectionReferencesMessage = z.infer<
+  typeof EntityCollectionReferencesMessageSchema
+>;
+
+export const CollectionReferencesSchema = z.object({
+  uid: z.number(),
+  /** Facts elsewhere that point at things defined only here. */
+  count: z.number(),
+  /** Up to 10 of them, lowest fact UID first. */
+  examples: z.array(
+    z.object({
+      fact_uid: z.number(),
+      collection_uid: z.number().nullable(),
+      lh_object_name: z.string().nullable(),
+      rel_type_name: z.string().nullable(),
+      rh_object_name: z.string().nullable(),
+    }),
+  ),
+});
+
+export type CollectionReferences = z.infer<typeof CollectionReferencesSchema>;
+
+/** The refusal when a delete would leave references and wasn't confirmed. */
+export const COLLECTION_REFERENCED_MESSAGE =
+  "Collection is still referenced: facts in other collections use things defined in it; confirm to delete anyway";
+
+// =====================================================
+// ENTITY COLLECTION EMPTY CONTRACT (#1288)
+// =====================================================
+
+/**
+ * Delete every fact in a collection the caller owns, but keep the collection
+ * (its classification and memberships). Not the caller's default, and not
+ * while it is public.
+ */
+export const EntityCollectionEmptyMessageSchema = z.object({
+  uid: z.number(),
+  callerScope: DeleteScopeSchema,
+});
+
+export type EntityCollectionEmptyMessage = z.infer<
+  typeof EntityCollectionEmptyMessageSchema
+>;
+
+export const CollectionEmptiedSchema = z.object({
+  uid: z.number(),
+  name: z.string(),
+  deletedFactCount: z.number(),
+});
+
+export type CollectionEmptied = z.infer<typeof CollectionEmptiedSchema>;
 
 // =====================================================
 // ENTITY RENAME CONTRACT
@@ -384,6 +466,8 @@ export const EntityActions = {
   COLLECTION_CREATE: "entity:collection-create",
   COLLECTION_UPDATE: "entity:collection-update",
   COLLECTION_DELETE: "entity:collection-delete",
+  COLLECTION_REFERENCES: "entity:collection-references",
+  COLLECTION_EMPTY: "entity:collection-empty",
   RENAME: "entity:rename",
 } as const;
 

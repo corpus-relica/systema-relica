@@ -192,7 +192,24 @@ describe("CollectionScopeService", () => {
 
       expect(result.visibleCollections).toEqual([500001, 1, 2]);
       expect(result.defaultCollectionId).toBe(500001);
+      expect(result.ownedCollections).toEqual([500001]);
       expect(result.activeEnvironmentId).toBe("env-1");
+    });
+
+    it("adds the collections the user owns (#1288)", async () => {
+      const svc = makeService(
+        {
+          default_collection_id: 500001,
+          active_environment_id: "env-1",
+          owned_collection_ids: [500001, 600001],
+        },
+        [1],
+      );
+
+      const result = await svc.resolveForJwt("jwt");
+
+      expect(result.ownedCollections).toEqual([500001, 600001]);
+      expect(result.visibleCollections).toEqual([500001, 600001, 1]);
     });
 
     it("returns personUid when user settings carry person_uid (#1019)", async () => {
@@ -252,7 +269,7 @@ describe("CollectionScopeService", () => {
 });
 
 describe("toDeleteScope (#1045)", () => {
-  it("makes only the default collection writable", () => {
+  it("makes the default collection writable, and names it", () => {
     expect(
       toDeleteScope({
         visibleCollections: [11, 22, 33],
@@ -262,8 +279,19 @@ describe("toDeleteScope (#1045)", () => {
     ).toEqual({
       visibleCollections: [11, 22, 33],
       writableCollections: [11],
+      defaultCollectionId: 11,
       isAdmin: false,
     });
+  });
+
+  it("makes owned collections writable too, once visible (#1288)", () => {
+    const scope = toDeleteScope({
+      visibleCollections: [11, 22, 33, 44],
+      defaultCollectionId: 11,
+      ownedCollections: [11, 44, 55],
+    });
+    expect(scope.writableCollections).toEqual([11, 44]);
+    expect(scope.defaultCollectionId).toBe(11);
   });
 
   it("gives no writable collection without a default", () => {

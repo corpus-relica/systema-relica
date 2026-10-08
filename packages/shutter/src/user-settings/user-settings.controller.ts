@@ -6,6 +6,7 @@ import {
   UseGuards,
   Request,
   BadRequestException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { AuthGuard } from "../auth/auth.guard";
 import { UserSettingsService, UserSettingsData } from "./user-settings.service";
@@ -34,6 +35,7 @@ export class UserSettingsController {
         default_collection_id: null,
         active_environment_id: null,
         person_uid: null,
+        owned_collection_ids: [],
       };
     }
 
@@ -44,6 +46,9 @@ export class UserSettingsController {
       active_environment_id: settings?.active_environment_id || null,
       // Deliberately NOT accepted on PUT: person_uid stays non-client-settable.
       person_uid: settings?.person_uid ?? null,
+      // Deliberately NOT accepted on PUT either: only Portal's internal calls
+      // change ownership (#1288).
+      owned_collection_ids: (settings?.owned_collection_ids ?? []).map(Number),
     };
   }
 
@@ -61,7 +66,18 @@ export class UserSettingsController {
 
     const settings: UserSettingsData = {};
     if (updateDto.default_collection_id !== undefined) {
-      settings.default_collection_id = updateDto.default_collection_id;
+      // Your default is visible and writable to you, so it can only be a
+      // collection you own (#1288); before, any collection could be named.
+      const wanted = updateDto.default_collection_id;
+      if (
+        wanted != null &&
+        !(await this.userSettingsService.ownsCollection(userId, Number(wanted)))
+      ) {
+        throw new ForbiddenException(
+          "Only a collection you own can be your default",
+        );
+      }
+      settings.default_collection_id = wanted;
     }
     if (updateDto.active_environment_id !== undefined) {
       settings.active_environment_id = updateDto.active_environment_id;

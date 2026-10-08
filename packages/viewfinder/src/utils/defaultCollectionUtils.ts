@@ -4,6 +4,8 @@ import { authFetch } from "./authFetch";
 
 export interface CollectionSettings {
   defaultCollectionId: number | null;
+  /** Collections the user owns, the default included (#1288). */
+  ownedCollectionIds?: number[];
 }
 
 export interface Collection {
@@ -28,6 +30,7 @@ export const getUserSettings = async (): Promise<CollectionSettings> => {
       const data = await response.json();
       return {
         defaultCollectionId: data.default_collection_id,
+        ownedCollectionIds: (data.owned_collection_ids ?? []).map(Number),
       };
     }
   } catch (error) {

@@ -1,4 +1,5 @@
 import {
+  MAX_SCRIPT_STEPS,
   CREATE_DENIED_MESSAGE,
   type MethodScriptStep,
 } from "@relica/websocket-contracts";
@@ -144,8 +145,9 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         500,
         77,
         true,
+        [],
       ],
-      [193696, "addPart", { name: "the call" }, [500], 500, 77, true],
+      [193696, "addPart", { name: "the call" }, [500], 500, 77, true, []],
       [
         1002,
         "addParticipant",
@@ -154,6 +156,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         500,
         77,
         true,
+        [],
       ],
     ]);
     expect(events).toEqual([
@@ -350,7 +353,10 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     ).rejects.toThrow("Invalid method script");
     await expect(
       service.dryRunScript(
-        Array.from({ length: 101 }, () => ({ target: 1, method: "m" })),
+        Array.from({ length: MAX_SCRIPT_STEPS + 1 }, () => ({
+          target: 1,
+          method: "m",
+        })),
         [500],
         500,
       ),

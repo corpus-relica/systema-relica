@@ -3,6 +3,7 @@ import {
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
 import { PortalGateway } from "./portal.gateway";
+import { CollectionsService } from "../shared/services/collections.service";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
@@ -116,6 +117,7 @@ describe("PortalGateway", () => {
       archivistClient as any,
       clarityClient as any,
       collectionScopeService as any,
+      new CollectionsService(archivistClient as any, shutterClient as any),
     );
 
     gateway.server = {} as any;
@@ -693,6 +695,7 @@ describe("PortalGateway", () => {
     const callerScope = {
       visibleCollections: [500, 600],
       writableCollections: [500],
+      defaultCollectionId: 500,
       isAdmin: false,
     };
     const withUser = (client: any, overrides: Record<string, any> = {}) =>
@@ -717,6 +720,7 @@ describe("PortalGateway", () => {
         callerScope: {
           visibleCollections: [1],
           writableCollections: [1],
+          defaultCollectionId: 1,
           isAdmin: true,
         },
       };
@@ -1242,6 +1246,7 @@ describe("PortalGateway", () => {
       {
         visibleCollections: [101, 202],
         writableCollections: [11],
+        defaultCollectionId: 11,
         isAdmin: false,
       },
     );
@@ -1345,6 +1350,7 @@ describe("PortalGateway", () => {
       const scope = {
         visibleCollections: [11, 22],
         writableCollections: [11],
+        defaultCollectionId: 11,
         isAdmin: false,
       };
       expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, scope);
@@ -1367,6 +1373,7 @@ describe("PortalGateway", () => {
           deleteScope: {
             visibleCollections: [999],
             writableCollections: [999],
+            defaultCollectionId: 999,
             isAdmin: true,
           },
         }),
@@ -1394,6 +1401,7 @@ describe("PortalGateway", () => {
       expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, {
         visibleCollections: [11, 22, 33],
         writableCollections: [11],
+        defaultCollectionId: 11,
         isAdmin: true,
       });
     });
@@ -1454,7 +1462,7 @@ describe("PortalGateway", () => {
         const guest = await deleteCollection(guestClient);
 
         expect(anon.error).toContain("Not authenticated");
-        expect(guest.error).toContain("Guest sessions cannot delete");
+        expect(guest.error).toContain("Guest sessions cannot");
         expect(archivistClient.deleteCollection).not.toHaveBeenCalled();
       });
 
@@ -1472,11 +1480,42 @@ describe("PortalGateway", () => {
           },
         });
 
-        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(77, {
-          visibleCollections: [11, 22],
-          writableCollections: [11],
-          isAdmin: false,
-        });
+        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
+          77,
+          {
+            visibleCollections: [11, 22],
+            writableCollections: [11],
+            defaultCollectionId: 11,
+            isAdmin: false,
+          },
+          false,
+        );
+      });
+
+      it("drops an owned collection, forgets its owner and updates the owner's sockets (#1288)", async () => {
+        const client = createClient("socket-coll-owned");
+        const otherTab = createClient("socket-coll-owned-2");
+        const owned = {
+          visibleCollections: [11, 22, 77],
+          ownedCollections: [11, 77],
+        };
+        setConnectedClient(client, owned);
+        setConnectedClient(otherTab, owned);
+        shutterClient.removeCollectionOwner = jest.fn().mockResolvedValue([11]);
+
+        await deleteCollection(client, { uid: 77, confirmReferences: true });
+
+        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
+          77,
+          expect.objectContaining({ writableCollections: [11, 77] }),
+          true,
+        );
+        expect(shutterClient.removeCollectionOwner).toHaveBeenCalledWith(7, 77);
+        for (const socket of [client, otherTab]) {
+          const data = (gateway as any).connectedClients.get(socket.id);
+          expect(data.ownedCollections).toEqual([11]);
+          expect(data.visibleCollections).toEqual([11, 22]);
+        }
       });
 
       it("rejects a payload without a numeric uid", async () => {
@@ -1500,6 +1539,79 @@ describe("PortalGateway", () => {
 
         expect(response.success).toBe(false);
         expect(response.error).toBe(DENIED);
+      });
+    });
+
+    describe("collection create (#1288)", () => {
+      const createCollection = (client: any, payload: any) =>
+        gateway.handleEntityCollectionCreate(
+          client,
+          createMessage(payload, "new-coll", "entity:collection-create"),
+        );
+
+      beforeEach(() => {
+        archivistClient.createCollection = jest
+          .fn()
+          .mockResolvedValue({ uid: 88, name: "Import 3" });
+        shutterClient.addCollectionOwner = jest
+          .fn()
+          .mockResolvedValue([11, 88]);
+      });
+
+      it("creates it with the session's author, records the owner and updates every socket", async () => {
+        const client = createClient("socket-new-coll");
+        const otherTab = createClient("socket-new-coll-2");
+        setConnectedClient(client, {
+          username: "benson",
+          ownedCollections: [11],
+        });
+        setConnectedClient(otherTab, { ownedCollections: [11] });
+
+        const response = await createCollection(client, {
+          name: " Import 3 ",
+          author: "someone else",
+        });
+
+        expect(response.success).toBe(true);
+        expect(archivistClient.createCollection).toHaveBeenCalledWith({
+          name: "Import 3",
+          description: undefined,
+          author: "benson",
+        });
+        expect(shutterClient.addCollectionOwner).toHaveBeenCalledWith(7, 88);
+        for (const socket of [client, otherTab]) {
+          const data = (gateway as any).connectedClients.get(socket.id);
+          expect(data.ownedCollections).toEqual([11, 88]);
+          expect(data.visibleCollections).toEqual([11, 22, 88]);
+        }
+      });
+
+      it("deletes the collection again when the owner can't be recorded", async () => {
+        const client = createClient("socket-new-coll-fail");
+        setConnectedClient(client);
+        shutterClient.addCollectionOwner = jest
+          .fn()
+          .mockRejectedValue(new Error("shutter down"));
+        archivistClient.deleteCollection = jest.fn().mockResolvedValue({});
+
+        const response = await createCollection(client, { name: "Import 4" });
+
+        expect(response.success).toBe(false);
+        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
+          88,
+          expect.objectContaining({ visibleCollections: [88], isAdmin: true }),
+          true,
+        );
+      });
+
+      it("refuses guests without calling Archivist", async () => {
+        const guest = createClient("socket-new-coll-guest");
+        setConnectedClient(guest, { isGuest: true });
+
+        const response = await createCollection(guest, { name: "x" });
+
+        expect(response.success).toBe(false);
+        expect(archivistClient.createCollection).not.toHaveBeenCalled();
       });
     });
 
@@ -1550,6 +1662,7 @@ describe("PortalGateway", () => {
           callerScope: {
             visibleCollections: [999],
             writableCollections: [999],
+            defaultCollectionId: 999,
             isAdmin: true,
           },
         });
@@ -1559,6 +1672,7 @@ describe("PortalGateway", () => {
           {
             visibleCollections: [11, 22],
             writableCollections: [11],
+            defaultCollectionId: 11,
             isAdmin: false,
           },
         );
@@ -1636,6 +1750,7 @@ describe("PortalGateway", () => {
           callerScope: {
             visibleCollections: [999],
             writableCollections: [999],
+            defaultCollectionId: 999,
             isAdmin: true,
           },
         });
@@ -1646,6 +1761,7 @@ describe("PortalGateway", () => {
           {
             visibleCollections: [11, 22],
             writableCollections: [11],
+            defaultCollectionId: 11,
             isAdmin: false,
           },
         );
@@ -1802,8 +1918,27 @@ describe("PortalGateway", () => {
         collectionUid: 11,
         visibleCollections: [11, 22],
         defaultCollectionId: 11,
+        ownedCollections: [],
         isAdmin: true,
       });
+    });
+
+    it("lets the script write into a collection the session owns (#1288)", async () => {
+      const client = createClient("socket-script-owned");
+      setConnectedClient(client, {
+        visibleCollections: [11, 22, 44],
+        ownedCollections: [11, 44],
+      });
+
+      await dryRunScript(client, { steps, collectionUid: 44 });
+
+      expect(archivistClient.dryRunMethodScript).toHaveBeenCalledWith(
+        expect.objectContaining({
+          collectionUid: 44,
+          visibleCollections: [11, 22, 44],
+          ownedCollections: [44],
+        }),
+      );
     });
 
     it("answers a failed step as data, not as an error", async () => {

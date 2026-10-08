@@ -1,7 +1,11 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
 import {
+  COLLECTION_REFERENCED_MESSAGE,
+  CollectionEmptied,
+  CollectionReferences,
   DELETE_DENIED_MESSAGE,
   DeleteScope,
+  isCallerDefault,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 
@@ -20,6 +24,9 @@ export const RENAME_METHOD_REFUSAL =
   "Method definitions cannot be renamed yet: callers invoke them by name (#1077)";
 export const RENAME_SYSTEM_KIND_REFUSAL =
   "System kinds cannot be renamed yet: the platform finds them by name (#1077)";
+
+/** Facts about concepts, collection of facts: never renamed, dropped or emptied. */
+const SYSTEM_COLLECTIONS = [1049, 970178];
 
 @Injectable()
 export class EntityRetrievalService {
@@ -120,8 +127,8 @@ export class EntityRetrievalService {
    *
    * The rules, all checked before any write:
    * - system collections are refused for everyone;
-   * - a caller may rename their own default collection (its only writable
-   *   collection), an admin any collection they can see: exactly
+   * - a caller may rename their own default collection and the collections
+   *   they own (#1288), an admin any collection they can see: exactly
    *   `classifyDeleteAccess` on the collection itself. Unlike deleting,
    *   renaming loses nothing, so a caller's own default is allowed;
    * - the collection's 1225 can be stored elsewhere or be global, so it is
@@ -147,7 +154,6 @@ export class EntityRetrievalService {
       `Updating collection ${collectionUid} with name: ${newName}`,
     );
 
-    const SYSTEM_COLLECTIONS = [1049, 970178]; // facts about concepts, collection of facts
     if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
       return {
         success: false,
@@ -438,7 +444,7 @@ export class EntityRetrievalService {
   }
 
   /**
-   * Delete a collection and every fact in it (#1061).
+   * Delete a collection and every fact in it (#1061, owners since #1288).
    *
    * The rules live here, at the data (#1045); `scope` only describes the
    * caller. Portal builds it from the session, Shutter describes itself as an
@@ -446,11 +452,12 @@ export class EntityRetrievalService {
    * in-process internal caller (never accepted over the wire).
    *
    * - a system collection: refused (policy, not identity);
-   * - a non-admin: refused before any lookup. There is no ownership record
-   *   for a non-default collection yet, and nobody may delete their own
-   *   default, so a non-admin can delete nothing;
-   * - an admin: only a collection they can see, and never their own default.
-   *   `writableCollections` is exactly the caller's default (`toDeleteScope`);
+   * - who may: see `mayDropOrEmpty` (an owner their own non-default,
+   *   non-public collection; an admin any collection they can see except
+   *   their own default);
+   * - when facts in other collections use things defined only in this one,
+   *   the delete is refused unless `confirmReferences` (#1288 D3; Shutter's
+   *   account teardown confirms);
    * - every row the delete touches outside the collection's own facts (its
    *   1225 classification and 1227/4730 memberships, which can sit in other
    *   collections or be global) must be deletable by the caller too.
@@ -465,6 +472,7 @@ export class EntityRetrievalService {
   async deleteCollection(
     collectionUid: number,
     scope: DeleteScope | null,
+    confirmReferences = false,
   ): Promise<{
     success: boolean;
     deletedCollection?: {
@@ -479,8 +487,6 @@ export class EntityRetrievalService {
   }> {
     this.logger.log(`Deleting collection ${collectionUid}`);
 
-    // System collection protection - prevent deletion of core collections
-    const SYSTEM_COLLECTIONS = [1049, 970178]; // facts about concepts, collection of facts
     if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
       return {
         success: false,
@@ -489,13 +495,18 @@ export class EntityRetrievalService {
       };
     }
 
-    if (
-      scope !== null &&
-      (!scope.isAdmin ||
-        !scope.visibleCollections.includes(collectionUid) ||
-        scope.writableCollections.includes(collectionUid))
-    ) {
+    if (!(await this.mayDropOrEmpty(collectionUid, scope))) {
       return { success: false, error: DELETE_DENIED_MESSAGE };
+    }
+
+    if (scope !== null && !confirmReferences) {
+      const references = await this.collectionReferencesOf(
+        collectionUid,
+        scope,
+      );
+      if (references.count > 0) {
+        return { success: false, error: COLLECTION_REFERENCED_MESSAGE };
+      }
     }
 
     // Start transaction for atomic deletion
@@ -603,6 +614,156 @@ export class EntityRetrievalService {
       };
     } finally {
       // Always release the client
+      client.release();
+    }
+  }
+
+  /**
+   * Who may drop or empty a collection (#1288): it must be visible to the
+   * caller and not their own default; then an admin may, and a user may if
+   * they own it (it is in their writable collections) and it isn't public,
+   * since others may rely on a public collection. `null` = internal caller.
+   */
+  private async mayDropOrEmpty(
+    collectionUid: number,
+    scope: DeleteScope | null,
+  ): Promise<boolean> {
+    if (scope === null) return true;
+    if (!scope.visibleCollections.includes(collectionUid)) return false;
+    if (isCallerDefault(scope, collectionUid)) return false;
+    if (scope.isAdmin) return true;
+    if (!scope.writableCollections.includes(collectionUid)) return false;
+    const publicUids = (await this.getPublicCollectionUids()).map(Number);
+    return !publicUids.includes(collectionUid);
+  }
+
+  /**
+   * What deleting a collection would leave dangling (#1288): facts in OTHER
+   * collections that use a thing defined only in this one (every 1146/1225/
+   * 1726 fact with it on the left sits here), on any side, as relation, role
+   * or unit. Only facts the caller can see count (their collections and
+   * global facts); the collection's own classification and memberships,
+   * which the delete removes, don't. Same access rule as the delete, except
+   * that it may be asked of one's own default.
+   */
+  async getCollectionReferences(
+    collectionUid: number,
+    scope: DeleteScope,
+  ): Promise<CollectionReferences> {
+    const visible = scope.visibleCollections.includes(collectionUid);
+    if (
+      !visible ||
+      !(scope.isAdmin || scope.writableCollections.includes(collectionUid))
+    ) {
+      throw new Error(DELETE_DENIED_MESSAGE);
+    }
+    return this.collectionReferencesOf(collectionUid, scope);
+  }
+
+  private async collectionReferencesOf(
+    collectionUid: number,
+    scope: DeleteScope,
+  ): Promise<CollectionReferences> {
+    const rows = await this.graphService.execQuery(
+      `WITH defined_here AS (
+         SELECT DISTINCT lh_object_uid AS uid FROM facts
+          WHERE collection_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)
+       ), only_here AS (
+         SELECT d.uid FROM defined_here d
+          WHERE NOT EXISTS (
+            SELECT 1 FROM facts o
+             WHERE o.lh_object_uid = d.uid
+               AND o.rel_type_uid IN (1146, 1225, 1726)
+               AND o.collection_uid IS DISTINCT FROM $1)
+       )
+       SELECT f.fact_uid, f.collection_uid, f.lh_object_name, f.rel_type_name,
+              f.rh_object_name, COUNT(*) OVER () AS total
+         FROM facts f
+        WHERE f.collection_uid IS DISTINCT FROM $1
+          AND (f.collection_uid IS NULL OR f.collection_uid = 0
+               OR f.collection_uid = ANY($2::bigint[]))
+          AND NOT (f.rel_type_uid IN (1227, 4730)
+                   AND (f.lh_object_uid = $1 OR f.rh_object_uid = $1))
+          AND NOT (f.rel_type_uid = 1225 AND f.lh_object_uid = $1)
+          AND (f.lh_object_uid IN (SELECT uid FROM only_here)
+               OR f.rh_object_uid IN (SELECT uid FROM only_here)
+               OR f.rel_type_uid IN (SELECT uid FROM only_here)
+               OR f.lh_role_uid IN (SELECT uid FROM only_here)
+               OR f.rh_role_uid IN (SELECT uid FROM only_here)
+               OR f.uom_uid IN (SELECT uid FROM only_here))
+        ORDER BY f.fact_uid
+        LIMIT 10`,
+      [collectionUid, scope.visibleCollections],
+    );
+    return {
+      uid: collectionUid,
+      count: rows.length ? Number(rows[0].total) : 0,
+      examples: rows.map((row: any) => ({
+        fact_uid: Number(row.fact_uid),
+        collection_uid:
+          row.collection_uid == null ? null : Number(row.collection_uid),
+        lh_object_name: row.lh_object_name ?? null,
+        rel_type_name: row.rel_type_name ?? null,
+        rh_object_name: row.rh_object_name ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Delete every fact in a collection but keep the collection: its
+   * classification and memberships stay (#1288). Who may: as for a delete
+   * (`mayDropOrEmpty`), so never one's own default, which also holds the
+   * account's person (#1019). Caches, deletion events and embeddings follow
+   * as for any delete.
+   */
+  async emptyCollection(
+    collectionUid: number,
+    scope: DeleteScope | null,
+  ): Promise<CollectionEmptied> {
+    if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
+      throw new Error("Cannot empty system collections");
+    }
+    if (!(await this.mayDropOrEmpty(collectionUid, scope))) {
+      throw new DeleteDeniedError();
+    }
+
+    const client = await this.graphService.getClient();
+    try {
+      await client.query("BEGIN");
+      const classification = (
+        await client.query(
+          `SELECT lh_object_name AS name FROM facts
+            WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1`,
+          [collectionUid],
+        )
+      ).rows;
+      if (classification.length === 0) {
+        throw new Error(`Collection not found for UID ${collectionUid}`);
+      }
+      const deleted = await client.query(
+        `DELETE FROM facts
+          WHERE collection_uid = $1
+            AND NOT (rel_type_uid = 1225 AND lh_object_uid = $1)
+            AND NOT (rel_type_uid IN (1227, 4730)
+                     AND (lh_object_uid = $1 OR rh_object_uid = $1))
+          RETURNING *`,
+        [collectionUid],
+      );
+      await client.query("COMMIT");
+      await this.cacheService.reconcile(taxonomyLhUids(deleted.rows));
+      this.deletionEvents?.factsDeleted(deleted.rows);
+      this.logger.log(
+        `Emptied collection ${collectionUid}: ${deleted.rows.length} facts deleted`,
+      );
+      return {
+        uid: collectionUid,
+        name: classification[0].name,
+        deletedFactCount: deleted.rows.length,
+      };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
       client.release();
     }
   }

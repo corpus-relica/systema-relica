@@ -259,6 +259,7 @@ export class ShutterRestClientService {
     default_collection_id: number | null;
     active_environment_id: string | null;
     person_uid: number | null;
+    owned_collection_ids?: number[];
   }> {
     try {
       const config: AxiosRequestConfig = {
@@ -276,6 +277,7 @@ export class ShutterRestClientService {
         default_collection_id: null,
         active_environment_id: null,
         person_uid: null,
+        owned_collection_ids: [],
       };
     }
   }
@@ -314,6 +316,37 @@ export class ShutterRestClientService {
       this.logger.error("Failed to update user settings", error);
       throw new Error("Failed to update user settings");
     }
+  }
+
+  /**
+   * Record that a user owns a collection (#1288). Shutter's internal route,
+   * open only to loopback callers: Portal decides when, never a client.
+   * Returns the user's owned collections afterwards.
+   */
+  async addCollectionOwner(
+    userId: number,
+    collectionUid: number,
+  ): Promise<number[]> {
+    const response = await firstValueFrom(
+      this.httpService.post(`${this.baseUrl}/api/internal/collection-owners`, {
+        user_id: userId,
+        collection_uid: collectionUid,
+      }),
+    );
+    return (response.data?.owned_collection_ids ?? []).map(Number);
+  }
+
+  /** Forget that a user owns a collection, after it is deleted (#1288). */
+  async removeCollectionOwner(
+    userId: number,
+    collectionUid: number,
+  ): Promise<number[]> {
+    const response = await firstValueFrom(
+      this.httpService.delete(
+        `${this.baseUrl}/api/internal/collection-owners/${userId}/${collectionUid}`,
+      ),
+    );
+    return (response.data?.owned_collection_ids ?? []).map(Number);
   }
 
   async listUsers(adminToken: string): Promise<any> {

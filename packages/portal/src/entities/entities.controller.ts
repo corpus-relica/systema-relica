@@ -141,6 +141,8 @@ export class EntitiesController {
     }
   }
 
+  // Scope read per request, not from the login token (#1288)
+  @UseInterceptors(CollectionScopeInterceptor)
   @Get("concept/entities")
   @ApiOperation({ summary: "Resolve UIDs to entity information (GET)" })
   @ApiBearerAuth()
@@ -196,6 +198,8 @@ export class EntitiesController {
     }
   }
 
+  // Scope read per request, not from the login token (#1288)
+  @UseInterceptors(CollectionScopeInterceptor)
   @Post("concept/entities")
   @ApiOperation({ summary: "Resolve UIDs to entity information (POST)" })
   @ApiBearerAuth()
@@ -264,6 +268,8 @@ export class EntitiesController {
     }
   }
 
+  // Scope read per request, not from the login token (#1288)
+  @UseInterceptors(CollectionScopeInterceptor)
   @Get(ENTITY_CATEGORY_ENDPOINT)
   @ApiOperation({ summary: "Retrieve entity category" })
   @ApiBearerAuth()
