@@ -64,6 +64,11 @@ NOUS_SEARCH_LOG = os.getenv('NOUS_SEARCH_LOG', '')
 # return that ''.
 EMBED_PROVIDER = os.getenv('EMBED_PROVIDER') or 'openai'
 EMBED_MODEL = os.getenv('EMBED_MODEL') or 'text-embedding-3-large'
+
+# The document importer's model (#1273), separate from chat's NOUS_AGENT_MODEL:
+# a careful reading of a scene matters more there than speed (operator,
+# 2026-10-08). `or`, not a getenv default: pm2 passes an unset variable as ''.
+IMPORT_MODEL = os.getenv('NOUS_IMPORT_MODEL') or 'anthropic:claude-opus-5-5'
 EMBED_DIMENSIONS = int(os.getenv('EMBED_DIMENSIONS') or '1536')
 # Per provider request. Kept well under the 30 s a caller's socket waits for an
 # answer, and the whole embed call is bounded by EMBED_DEADLINE_SECONDS.

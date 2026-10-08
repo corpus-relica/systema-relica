@@ -214,7 +214,7 @@ export class MethodController {
       type: "object",
       required: ["steps"],
       properties: {
-        steps: { type: "array", maxItems: 100, items: { type: "object" } },
+        steps: { type: "array", maxItems: 500, items: { type: "object" } },
         collectionUid: { type: "number" },
       },
     },

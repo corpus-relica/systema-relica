@@ -95,8 +95,12 @@ export type DryRunResult = z.infer<typeof DryRunResultSchema>;
 // METHOD SCRIPT DRY RUN CONTRACT (#1264)
 // =====================================================
 
-/** The most steps one script may have. Archivist checks it again. */
-export const MAX_SCRIPT_STEPS = 250;
+/**
+ * The most steps one script may have. Archivist checks it again. A guard,
+ * not a capacity: what bounds a run is the 90 s script budget (a 249-step
+ * script dry-runs in ~30 s on dev). 100 in #1264, 250 in #1274, 500 in #1273.
+ */
+export const MAX_SCRIPT_STEPS = 500;
 
 /** A step's `let` name: what later steps write after `$`. */
 export const SCRIPT_STEP_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;

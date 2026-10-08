@@ -60,12 +60,25 @@ class PortalRestClient:
     # -- verbs --------------------------------------------------------------
 
     async def get(
-        self, path: str, jwt: str, params: Dict[str, Any] = None
+        self,
+        path: str,
+        jwt: str,
+        params: Dict[str, Any] = None,
+        timeout: Optional[float] = None,
     ) -> Any:
-        return await self._request("GET", path, jwt, params=params)
+        return await self._request("GET", path, jwt, params=params, timeout=timeout)
 
-    async def post(self, path: str, jwt: str, json: Dict[str, Any] = None) -> Any:
-        return await self._request("POST", path, jwt, json=json)
+    async def post(
+        self,
+        path: str,
+        jwt: str,
+        json: Dict[str, Any] = None,
+        timeout: Optional[float] = None,
+    ) -> Any:
+        """`timeout` overrides the client's for this call only: a method
+        script's dry run may take up to 90 s (#1264), far past the 30 s every
+        read gets."""
+        return await self._request("POST", path, jwt, json=json, timeout=timeout)
 
     # -- plumbing -----------------------------------------------------------
 
@@ -76,6 +89,7 @@ class PortalRestClient:
         jwt: str,
         params: Dict[str, Any] = None,
         json: Dict[str, Any] = None,
+        timeout: Optional[float] = None,
     ) -> Any:
         if not jwt:
             raise PortalAuthError(
@@ -85,6 +99,7 @@ class PortalRestClient:
         client = await self._http()
         # Drop None params rather than sending "None" as a literal.
         clean = {k: v for k, v in (params or {}).items() if v is not None}
+        limit = timeout if timeout is not None else self.timeout
 
         try:
             response = await client.request(
@@ -93,10 +108,11 @@ class PortalRestClient:
                 params=clean or None,
                 json=json,
                 headers={"Authorization": f"Bearer {jwt}"},
+                timeout=limit,
             )
         except httpx.TimeoutException as exc:
             raise PortalUnavailableError(
-                f"Portal did not answer {method} {path} within {self.timeout}s"
+                f"Portal did not answer {method} {path} within {limit}s"
             ) from exc
         except httpx.HTTPError as exc:
             raise PortalUnavailableError(

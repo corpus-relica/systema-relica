@@ -176,3 +176,34 @@ class TestParams:
             "/query/execute", "jwt", json={"query": "?1 > 1146 > 730044"}
         )
         assert b"1146" in seen["body"]
+
+
+class TestTimeout:
+    # A method script's dry run may take up to 90 s (#1264); every other call
+    # keeps the client's 30 s.
+    async def test_a_call_may_wait_longer_than_the_client(self):
+        seen = {}
+
+        def handler(request):
+            seen["timeout"] = request.extensions["timeout"]
+            return httpx.Response(201, json={"success": True, "data": {}})
+
+        await client_returning(handler).post("/method/dry-run-script", "jwt", json={}, timeout=120)
+        assert seen["timeout"]["read"] == 120
+
+    async def test_other_calls_keep_the_client_timeout(self):
+        seen = {}
+
+        def handler(request):
+            seen["timeout"] = request.extensions["timeout"]
+            return httpx.Response(200, json={})
+
+        await client_returning(handler).get("/x", "jwt")
+        assert seen["timeout"]["read"] == 30.0
+
+    async def test_the_timeout_message_names_the_call_limit(self):
+        def handler(request):
+            raise httpx.ReadTimeout("timed out")
+
+        with pytest.raises(PortalUnavailableError, match="within 120s"):
+            await client_returning(handler).post("/x", "jwt", json={}, timeout=120)

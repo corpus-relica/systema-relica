@@ -155,11 +155,12 @@ def agent_temperature() -> Optional[float]:
         return None
 
 
-def build_model(**kwargs: Any):
-    """The chat model the agent runs on."""
+def build_model(name: Optional[str] = None, **kwargs: Any):
+    """The chat model the agent runs on, or the model `name` (a job with a
+    setting of its own, e.g. the document importer's NOUS_IMPORT_MODEL)."""
     configure_tracing()
 
-    name = agent_model_name()
+    name = name or agent_model_name()
 
     temperature = agent_temperature()
     if temperature is not None and "temperature" not in kwargs:

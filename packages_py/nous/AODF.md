@@ -109,6 +109,38 @@ Practical consequences when working here:
       the step's own; confidence is clamped to 0..1; ids are `<stepId>-<n>`.
       A definition proposal goes through `to_clause` like the ✨ button's.
     - Failures reach the person as `error`, in plain words (`SuggestionError`).
+  - DocumentImporter: src/services/importer/ (#1273)
+    - Turns a document into a script of graph method calls for Portal's
+      script runner (#1264), dry-runs it with Submit's check (#1265) and
+      returns it for a person to review. **It never commits**: every call is a
+      read or a dry run. Started from the shell only for now:
+      `./venv/bin/python scripts/import_document.py DOC --out RESULT.json
+      [--collection UID] [--token-command CMD]` (token from
+      `NOUS_IMPORT_TOKEN` or the command, re-run every 10 min); ctx
+      `import-eval/scripts/run_extractor.py` runs it on a reference and scores
+      it (#1274).
+    - One LangGraph ReAct run (`importer.py`) on `NOUS_IMPORT_MODEL`
+      (default `anthropic:claude-opus-5-5`; chat keeps `NOUS_AGENT_MODEL`),
+      recursion limit 500, 45 min. The model builds the script step by step
+      with the run's tools (`tools.py`): `find_kind` (hits with parents, so
+      sense traps show), `find_value`, `find_in_corpus`, `describe_method`,
+      `add_steps`/`replace_steps`, `show_script`, `dry_run`. Tool calls run
+      one at a time under the run's lock, in order, and are traced.
+    - Rules in code: a step's UID (target, or an argument that takes one)
+      must have been shown by a tool in THIS run or be on the menu; no kind is
+      ever made (no tool for it); existing individuals come only from the
+      corpus collection (`--collection`, `search:hybrid` `collectionUID`),
+      matches elsewhere are listed as `possibleMatches`, never usable.
+      `add_steps` checks method, `let`, `$refs` and the 500-step limit at once.
+    - The menu (`menu.py`): the eleven methods the reference import used,
+      params read live from `/method/all`, each with its own usage line
+      (`USES`; most definitions carry no description) and the involvement
+      relations. The prompt (`prompt.py`) is MDR-002 50–56 in plain rules,
+      with examples NOT from the Matrix opening (the importer is scored
+      against that reference); change it with MDR-002.
+    - Whatever stops the agent (finished, step or time limit), the result
+      ends with a dry run of the script as it stands. langgraph 1.x answers
+      "Sorry, need more steps…" at the step limit instead of raising.
   - Health: src/server/health.py
   - **Agent** (#989): src/agent/
     - `agent.py` — the LangGraph loop. `astream(stream_mode="updates")`, NOT
@@ -251,6 +283,7 @@ Practical consequences when working here:
   - `OPENAI_API_KEY`: used by the definition generator and embeddings
   - `EMBED_PROVIDER` / `EMBED_MODEL` / `EMBED_DIMENSIONS`: embeddings (#962), default `openai` / `text-embedding-3-large` / `1536` (the #961 choice); a change means re-embedding every stored vector. `EMBED_TIMEOUT_SECONDS` (12, per provider request), `EMBED_MAX_RETRIES` (1), `EMBED_DEADLINE_SECONDS` (25, the whole call, under the caller's 30 s)
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
+  - `NOUS_IMPORT_MODEL`: the document importer's model (#1273), default `anthropic:claude-opus-5-5`
   - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
   - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. On
     dev, put it in the root `.env.local`

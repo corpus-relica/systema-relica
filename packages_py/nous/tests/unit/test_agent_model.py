@@ -185,3 +185,15 @@ class TestPromptCaching:
         monkeypatch.setenv(MODEL_ENV_VAR, "groq:moonshotai/kimi-k2-instruct")
         kwargs = built_kwargs(monkeypatch)
         assert "cache_control" not in (kwargs.get("model_kwargs") or {})
+
+
+def test_a_job_can_name_its_own_model(monkeypatch):
+    # The document importer runs on NOUS_IMPORT_MODEL, not chat's (#1273).
+    import src.agent.model as model_module
+
+    names = []
+    monkeypatch.setattr(model_module, "init_chat_model", lambda name, **kw: names.append(name) or object())
+    monkeypatch.setenv("NOUS_AGENT_MODEL", "anthropic:claude-sonnet-5")
+    model_module.build_model("anthropic:claude-opus-5-5")
+    model_module.build_model()
+    assert names == ["anthropic:claude-opus-5-5", "anthropic:claude-sonnet-5"]
