@@ -350,6 +350,30 @@ expression"), refuses the asserts ("Unknown assert validator") and silently
 ignores `[language=]`; `addSynonym` invokes `addAlias`, so it would stop
 working too. Independent of 009–011. Nothing else (no taxonomy facts).
 
+## Migration 013: The show Method (data)
+
+**File:** `013_show_method.sql`
+**Issue:** #1274 - Score a document import against a hand-written reference script
+**Date:** 2026-10-08
+
+### What it does:
+- Adds `show(text)` on physical object, called on the screen: text shown on
+  a screen (MDR-002 55), a showing (194490 display, the screen a
+  participant) whose output, the shown text (610425), presents a new content
+  (a value of 910107 message, the text as its definition), named from the
+  screen and its first words. Global like every method, UIDs from the
+  sequences.
+- Gives `createOccurrence` an optional `description`, passed to `create`, so
+  an occurrence keeps the document's word (MDR-002 50); changed only while
+  it still has its old body (the one 011 writes).
+- Idempotent. The report lists `show` with its mount, and "createOccurrence:
+  new body". The same bodies are in `seed_xls/099` and `seed_xls_bak/100`.
+
+### Apply after 012:
+`show` uses `firstWords()` (#1269) and `[definedAs=]` (#1267); no new code.
+Apply it once the environment has #1269's Archivist and migrations 011 and
+012. Nothing else (no taxonomy facts).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

@@ -96,7 +96,7 @@ export type DryRunResult = z.infer<typeof DryRunResultSchema>;
 // =====================================================
 
 /** The most steps one script may have. Archivist checks it again. */
-export const MAX_SCRIPT_STEPS = 100;
+export const MAX_SCRIPT_STEPS = 250;
 
 /** A step's `let` name: what later steps write after `$`. */
 export const SCRIPT_STEP_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
