@@ -2130,4 +2130,48 @@ return
       );
     });
   });
+
+  describe("binding functions (#1269)", () => {
+    it("parses fn($ref, number) into a fn binding", () => {
+      const result = parseMethodDSL(`
+        let $date = dateOf($year, $month, 19)
+        $date > 1225 > $date
+      `);
+
+      expect(result.bindings[0]).toEqual({
+        type: "fn",
+        name: "$date",
+        fn: "dateOf",
+        args: ["$year", "$month", "19"],
+      });
+      expect(result.steps[0].type).toBe("fact");
+    });
+
+    it("refuses a function that isn't in the registry", () => {
+      expect(() =>
+        parseMethodDSL(`
+        let $x = shout($text)
+        $x > 1225 > $x
+      `),
+      ).toThrow(/Unknown binding function shout\(\)/);
+    });
+
+    it("refuses an argument that is neither a $ref nor a number", () => {
+      expect(() =>
+        parseMethodDSL(`
+        let $x = firstWords(hello, 3)
+        $x > 1225 > $x
+      `),
+      ).toThrow(/must be a \$ref or a number/);
+    });
+
+    it("keeps new(), str(), first() and last() as they were", () => {
+      const result = parseMethodDSL(`
+        let $a = new($name)
+        let $b = str($name - x)
+        $a > 1225 > $b
+      `);
+      expect(result.bindings.map((b) => b.type)).toEqual(["new", "str"]);
+    });
+  });
 });

@@ -15,6 +15,10 @@ import {
   DSLReturnStep,
   ParsedMethodDSL,
 } from "../method-runtime.types";
+import { BINDING_FUNCTIONS } from "../native/native-registry";
+
+/** Built-in let forms; a malformed one is an invalid let, not an unknown function. */
+const RESERVED_BINDING_FORMS = new Set(["new", "str", "first", "last", "findOrNew"]);
 
 /**
  * Parse a method DSL definition into structured bindings and steps.
@@ -26,6 +30,9 @@ import {
  *   let $ref = findOrNew($nameExpr, relUid, $var)  — find existing or create new entity
  *   let $ref = str($nameExpr)                      — computed string binding (no entity; uid=0 sentinel) (#699)
  *   let $ref = first($collectionRef)               — extract first element from query result array (#738)
+ *   let $ref = fn($a, 6)                           — binding function (#1269): dateOf($y, $m, $d) → the date's
+ *                                                    UID + MM/DD/YYYY name; firstWords($text, n) → text
+ *                                                    (native/native-registry.ts BINDING_FUNCTIONS)
  *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
  *   let [$f, $e] = query: $lh > relUid > *          — destructured query (factUid + entity arrays)
  *   let $ref = query:                               — block-form GEL query (multi-statement, negation)
@@ -35,7 +42,7 @@ import {
  *     body steps (indented 2+ spaces)               — executed per iteration
  *   $lh > relUid > $rh                             — fact step (GEL-style triple)
  *   $lh > relUid > $rh [k=$ref]                    — fact step with bracket metadata; keys:
- *       uom, lhRole, rhRole, collection             —   a ref: its uid + name (#928)
+ *       uom, lhRole, rhRole, collection, language   —   a ref: its uid + name (#928; language #1269)
  *       definition                                  —   a text in both definition columns (individuals)
  *       definedAs                                   —   the library split: partial = text, full = "is a(n) <RH name> " + text (#1267)
  *       partialDefinition, fullDefinition           —   one column each (#1267)
@@ -240,6 +247,27 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
       nameExpr: newMatch[1],
       tempUid,
     };
+  }
+
+  // fn($a, 6) form — a BINDING_FUNCTIONS entry (#1269): dateOf, firstWords.
+  // new/str/first/last/findOrNew are matched above and keep their meaning.
+  const fnMatch = expr.match(/^([a-zA-Z]\w*)\((.*)\)$/);
+  if (fnMatch && !RESERVED_BINDING_FORMS.has(fnMatch[1])) {
+    const [, fn, argText] = fnMatch;
+    if (!(fn in BINDING_FUNCTIONS)) {
+      throw new Error(
+        `Unknown binding function ${fn}() (known: ${Object.keys(BINDING_FUNCTIONS).join(", ")}): ${line}`,
+      );
+    }
+    const args = argText.trim() === "" ? [] : argText.split(",").map((a) => a.trim());
+    for (const arg of args) {
+      if (!/^\$\w+$/.test(arg) && !/^-?\d+$/.test(arg)) {
+        throw new Error(
+          `Binding function argument must be a $ref or a number: "${arg}" in ${line}`,
+        );
+      }
+    }
+    return { type: "fn", name, fn, args };
   }
 
   // query: $lh > relUid > * form
@@ -893,15 +921,9 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
   if (!varName.startsWith("$")) return null;
   if (!expr.includes(">")) return null;
 
-  // Exclude known non-fact patterns: new(), findOrNew(), first(), last(), query:, $uid.$name
-  if (
-    expr.startsWith("new(") ||
-    expr.startsWith("findOrNew(") ||
-    expr.startsWith("first(") ||
-    expr.startsWith("last(") ||
-    expr.startsWith("query:")
-  )
-    return null;
+  // Exclude known non-fact patterns: new(), findOrNew(), first(), last(),
+  // str(), binding functions (#1269), query:, $uid.$name
+  if (/^[a-zA-Z]\w*\(/.test(expr) || expr.startsWith("query:")) return null;
   if (expr.match(/^\$\w+\.\$\w+/)) return null;
   if (expr.match(/^\d+$/)) return null;
   // Destructured query: [$a, $b] = ...

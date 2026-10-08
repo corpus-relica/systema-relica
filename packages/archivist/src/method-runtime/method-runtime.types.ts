@@ -88,7 +88,7 @@ export interface MethodDefinition {
 
 // --- DSL Intermediate Representation ---
 
-/** A let binding: reference to existing entity, new entity, find-or-create, computed string, first/last-element extraction, or query. */
+/** A let binding: reference to existing entity, new entity, find-or-create, computed string, binding function, first/last-element extraction, or query. */
 export type DSLBinding =
   | {
       type: "ref";
@@ -107,6 +107,8 @@ export type DSLBinding =
       tempUid: number;
     }
   | { type: "str"; name: string; nameExpr: string }
+  /** `let $x = fn($a, 6)`: a BINDING_FUNCTIONS entry; args are `$refs` or numbers (#1269). */
+  | { type: "fn"; name: string; fn: string; args: string[] }
   | { type: "firstElement"; name: string; sourceRef: string }
   | { type: "lastElement"; name: string; sourceRef: string }
   | DSLQueryBinding

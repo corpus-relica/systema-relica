@@ -13,6 +13,7 @@ import { parseMethodDSL } from "./method-dsl-parser";
 import { DeleteScope } from "@relica/websocket-contracts";
 import {
   ASSERT_VALIDATORS,
+  BINDING_FUNCTIONS,
   type AssertVerdict,
 } from "../native/native-registry";
 import { QueryService } from "../../query/query.service";
@@ -36,6 +37,10 @@ const PAIR_METADATA_KEYS: Record<
   lhRole: { uidField: "lh_role_uid", nameField: "lh_role_name" },
   rhRole: { uidField: "rh_role_uid", nameField: "rh_role_name" },
   collection: { uidField: "collection_uid", nameField: "collection_name" },
+  // The fact's language (#1269): a name in another language is written with
+  // its language set, as the library writes translations (#1194). Absent →
+  // FactService's English 910036.
+  language: { uidField: "language_uid", nameField: "language" },
 };
 
 /**
@@ -677,6 +682,22 @@ export class MethodInterpreterService {
         const ref = refs.get(refName)!;
         ref.name = names?.[0] ?? String(ref.uid);
       }
+    }
+
+    // Binding functions (#1269), before the name expressions so a str()/new()
+    // can use their value: `str($speakerName's line: $opening)`.
+    for (const binding of bindings) {
+      if (binding.type !== "fn") continue;
+      const args = binding.args.map((arg) => {
+        if (/^-?\d+$/.test(arg)) return Number(arg);
+        const fromParam = this.resolveVar(arg, params, ctx);
+        if (fromParam !== undefined) return fromParam;
+        const ref = refs.get(arg);
+        if (ref) return ref;
+        throw new Error(`${binding.fn}(): unresolved argument ${arg}`);
+      });
+      const value = BINDING_FUNCTIONS[binding.fn](args);
+      refs.set(binding.name, { uid: value.uid ?? 0, name: value.name });
     }
 
     // Resolve name expressions for new(), findOrNew(), and str() bindings
@@ -1322,6 +1343,11 @@ export class MethodInterpreterService {
           }
         }
       }
+
+      // A text binding (str(), a binding function like firstWords, #1269):
+      // its value. Entity refs keep the *Name convention above.
+      const textRef = refs.get(`$${varName}`);
+      if (textRef && textRef.uid === 0 && textRef.name) return textRef.name;
 
       return varName; // fallback: use the var name as-is
     });

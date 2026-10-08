@@ -59,6 +59,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (5870, 'specification of an individual thing', '1273', '4174 about@1273', '4173 informer@5586', 'is specified by', NULL),
   (5082, 'expected occurrence during period', '4872', '4859 occurring@4872', '640126 occurrence period@4872', NULL, NULL),
   (5083, 'involvement as place of occurrence', '4767', '4773 involver@4767', '5084 place of occurrence@5083', 'has as place of occurrence', NULL),
+  (5198, 'occurrence at a date', '4871', '5210 occurred@4871', '640129 occurrence date@5198', 'occurs at', NULL),
   (5138, 'being located in a physical object', '4668', '5137 reference location@4668', '5361 located@4668', NULL, NULL),
   (5283, 'by definition being a qualification of an intrinsic aspect', '4987', '4903 conceptual compliancy criterion@4902', '4951 conceptually compliant@4902', 'is by definition qualified as', NULL),
   (5343, 'by definition being a role of an individual thing', '4714', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', 'can by definition have a role as a', NULL),

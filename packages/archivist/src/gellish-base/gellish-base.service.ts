@@ -752,11 +752,14 @@ export class GellishBaseService {
       }
     }
 
+    // A thing's own defining names first, then its synonyms: callers take
+    // [0] as THE name, and a value (1726 only) with a synonym was named by the
+    // synonym ("francais" for French, 376 values on dev, #1269).
     const forwardNames = [
       ...specFactNames,
       ...classFactNames,
-      ...synonymsNames,
       ...qualFactNames,
+      ...synonymsNames,
     ];
     const inverseNames = new Set(inverseNamesList);
     const allNames = [...forwardNames, ...inverseNamesList];

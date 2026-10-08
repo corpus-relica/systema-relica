@@ -4237,4 +4237,105 @@ invoke: create($kind, name=$name, parent=$other)
       expect(result.createdFacts).toHaveLength(0);
     });
   });
+
+  describe("binding functions (#1269)", () => {
+    it("dateOf gives the date's UID and MM/DD/YYYY name, written as the fact's lh", async () => {
+      const def = `
+let $date = dateOf($year, $month, $day)
+let $dateKind = 550571
+$date > 1225 > $dateKind
+      `.trim();
+      mockCtx.params = { year: 1996, month: 2, day: 19 };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(submittedFacts[0].lh_object_uid).toBe(19960219);
+      expect(submittedFacts[0].lh_object_name).toBe("02/19/1996");
+      expect(submittedFacts[0].rh_object_uid).toBe(550571);
+    });
+
+    it("dateOf refuses a date that doesn't exist, writing nothing", async () => {
+      const def = `
+let $date = dateOf($year, $month, $day)
+let $dateKind = 550571
+$date > 1225 > $dateKind
+      `.trim();
+      mockCtx.params = { year: 1996, month: 2, day: 30 };
+      submittedFacts = [];
+
+      await expect(interpreter.execute(def, mockCtx)).rejects.toThrow(
+        "February 30, 1996 isn't a date",
+      );
+      expect(submittedFacts).toHaveLength(0);
+    });
+
+    it("firstWords is text that str() and new() can use", async () => {
+      const def = `
+let $speakerRef = $speakerUid.$speakerName
+let $opening = firstWords($text, 3)
+let $lineName = str($speakerName's line: $opening)
+let $content = new($lineName)
+let $statement = 491285
+$content > 1726 > $statement [definedAs=$text]
+      `.trim();
+      mockCtx.params = {
+        speakerUid: 100001,
+        text: "Let's see. Target left work at 5:01 PM.",
+      };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(submittedFacts[0].lh_object_name).toBe(
+        "My Telescope's line: Let's see. Target…",
+      );
+      expect(submittedFacts[0].partial_definition).toBe(
+        "Let's see. Target left work at 5:01 PM.",
+      );
+    });
+
+    it("a firstWords value passes through invoke args as text", async () => {
+      const mockInvokeMethod = jest.fn().mockResolvedValue({
+        type: "passthrough",
+        raw: { createdFacts: [], deletedFacts: [] },
+      });
+      mockCtx.invokeMethod = mockInvokeMethod;
+      const def = `
+let $kind = $kindUid.$kindName
+let $opening = firstWords($text, 2)
+invoke: create($kind, name=$opening)
+      `.trim();
+      mockCtx.params = { kindUid: 2064, kindName: "x", text: "one two three" };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(mockInvokeMethod.mock.calls[0][2]).toEqual({ name: "one two…" });
+    });
+  });
+
+  describe("[language=] (#1269)", () => {
+    const def = `
+let $self = $entityUid.$entityName
+let $lang = $languageUid.$languageName?
+$self > 1981 > $self [lhName=$phrase, language=$lang]
+    `.trim();
+
+    it("sets the fact's language from a ref, its name looked up", async () => {
+      mockCtx.params = { phrase: "Le télescope", languageUid: 100003 };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(submittedFacts[0].lh_object_name).toBe("Le télescope");
+      expect(submittedFacts[0].language_uid).toBe(100003);
+      expect(submittedFacts[0].language).toBe("green");
+    });
+
+    it("leaves the language unset when the optional ref is absent", async () => {
+      mockCtx.params = { phrase: "Scope" };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(submittedFacts[0].lh_object_name).toBe("Scope");
+      expect(submittedFacts[0]).not.toHaveProperty("language_uid");
+    });
+  });
 });

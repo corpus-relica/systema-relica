@@ -314,6 +314,42 @@ which would stop `create` and everything that mints through it.
 Check the report reads "new body" for all 14 and 0 wind-direction
 individuals. Nothing else (no taxonomy fact changes).
 
+## Migration 012: Graph Methods for Document Import (data)
+
+**File:** `012_document_import_methods.sql`
+**Issue:** #1269 - Graph methods for document import: place, date, relate, alias, say
+**Date:** 2026-10-07
+
+### What it does:
+- Adds six graph methods (a 1225 fact into "Relica method definition" with
+  the body, and its 2069/1727 wiring), global like every method
+  `MethodAuthorService` writes, UIDs from the sequences:
+  - `setPlace(placeUid)` on occurrence: `occurrence > 5083 > place`;
+  - `findOrCreateDate(year, month, day)` on date (1727): the date whose UID
+    is the date (19960219, "02/19/1996"), classified 550571 unless the caller
+    already sees it classified;
+  - `setDate(year, month, day)` on occurrence: `occurrence > 5198 > date`;
+  - `relateTo(relationUid, targetUid)` on anything: one fact, checked as
+    Submit checks it (`assert: factMayBeWritten`);
+  - `addAlias(phrase, relationUid, languageUid?)` on anything: a name, Add
+    Name's seven relations (`assert: nameMayBeGiven`), in a language;
+  - `say(speakerUid, text, listenerUid?)` on communication: a spoken line
+    (MDR-002 51), named from the speaker and its first words.
+- Changes `addSynonym` to invoke `addAlias` with 1981, while it still has
+  its old body.
+- Idempotent: a method already there by name is reused (only a missing
+  wiring is added). The report lists each method once with its mount, and
+  "addSynonym: new body". The same bodies are in `seed_xls/099` and
+  `seed_xls_bak/100`.
+
+### Apply AFTER the code:
+Apply it only once the Archivist build with #1269 is deployed on that
+environment: the bodies use `dateOf()`, `firstWords()`, `[language=]` and two
+new asserts. Older code can't parse the first two ("Invalid let
+expression"), refuses the asserts ("Unknown assert validator") and silently
+ignores `[language=]`; `addSynonym` invokes `addAlias`, so it would stop
+working too. Independent of 009–011. Nothing else (no taxonomy facts).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

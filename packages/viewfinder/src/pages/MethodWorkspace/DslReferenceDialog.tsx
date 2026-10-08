@@ -186,6 +186,23 @@ let $value = findOrNew($valueStr, 1726, $scalarKindRef)`}</Code>
 let $label = str(fixed literal text)`}</Code>
           </Sub>
 
+          <Sub title="Binding Functions">
+            <P>
+              A value the DSL can&apos;t compute. Arguments are <Kw>$refs</Kw>{" "}
+              (a param&apos;s value) or numbers.
+            </P>
+            <Code>{`let $date = dateOf($year, $month, $day)   # 19960219 "02/19/1996"
+let $opening = firstWords($text, 6)
+let $name = str($speakerName's line: $opening)`}</Code>
+            <P>
+              <Kw>dateOf</Kw> gives a date&apos;s UID (the date itself) and its
+              MM/DD/YYYY name, and stops the method on a date that doesn&apos;t
+              exist or a year outside 1500–2999. <Kw>firstWords</Kw> gives the
+              first words of a text, with &quot;…&quot; when it left some out;
+              like <Kw>str()</Kw>, it can be used in other names.
+            </P>
+          </Sub>
+
           <Sub title="First / Last Element">
             <P>Extract the first or last item from a query result array.</P>
             <Code>{`let $first = first($queryResults)
@@ -236,16 +253,16 @@ $newKind > 1146 > $superRef [definedAs=$clause]`}</Code>
             <P>
               Relation can be a numeric UID or <Kw>$paramName</Kw>. Bracket
               metadata stores key-value pairs on the fact: <Kw>uom</Kw>,{" "}
-              <Kw>lhRole</Kw>, <Kw>rhRole</Kw> and <Kw>collection</Kw> take a
-              ref (its UID and name); <Kw>definition</Kw> puts a text in both
-              definition columns (an individual&apos;s description);{" "}
-              <Kw>definedAs</Kw> writes a kind&apos;s or value&apos;s definition
-              as the library does (partial = the text, full = &quot;is a(n)
-              &lt;right-hand name&gt; &quot; + the text);{" "}
-              <Kw>partialDefinition</Kw> and <Kw>fullDefinition</Kw> set one
-              column each; <Kw>lhName</Kw> overrides the left-hand name. A
-              text&apos;s <Kw>$x</Kw> is a param, else a binding&apos;s name
-              (e.g. <Kw>str()</Kw>).
+              <Kw>lhRole</Kw>, <Kw>rhRole</Kw>, <Kw>collection</Kw> and{" "}
+              <Kw>language</Kw> take a ref (its UID and name);{" "}
+              <Kw>definition</Kw> puts a text in both definition columns (an
+              individual&apos;s description); <Kw>definedAs</Kw> writes a
+              kind&apos;s or value&apos;s definition as the library does
+              (partial = the text, full = &quot;is a(n) &lt;right-hand name&gt;
+              &quot; + the text); <Kw>partialDefinition</Kw> and{" "}
+              <Kw>fullDefinition</Kw> set one column each; <Kw>lhName</Kw>{" "}
+              overrides the left-hand name. A text&apos;s <Kw>$x</Kw> is a
+              param, else a binding&apos;s name (e.g. <Kw>str()</Kw>).
             </P>
           </Sub>
 
@@ -273,13 +290,19 @@ guard: $endPoint not_exists`}</Code>
             <Code>{`let $occurrenceRoot = 193671
 assert: kindInCategoryOf($kindRef, $occurrenceRoot)
 assert: kindMayBeInstantiated($kindRef)
-assert: reclassificationValid($self, $newKind)`}</Code>
+assert: reclassificationValid($self, $newKind)
+assert: factMayBeWritten($self, $relationUid, $target)
+assert: nameMayBeGiven($self, $relationUid)`}</Code>
             <P>
               <Kw>kindMayBeInstantiated</Kw> refuses a role or relation kind;{" "}
               <Kw>kindInCategoryOf</Kw> asks that the kind be in exactly the
               root&apos;s category (an occurrence is not a state);{" "}
               <Kw>reclassificationValid</Kw> checks the individual&apos;s roles
-              still fit the new kind.
+              still fit the new kind; <Kw>factMayBeWritten</Kw> checks one fact
+              as Submit does (and refuses the taxonomy and name relations, a
+              duplicate, or an end you can&apos;t see); <Kw>nameMayBeGiven</Kw>{" "}
+              allows the Add Name form&apos;s seven name relations, by its
+              rules.
             </P>
           </Sub>
 
