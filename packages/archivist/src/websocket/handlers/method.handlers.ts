@@ -1,6 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
-import { MethodDryRunScriptPayloadSchema } from "@relica/websocket-contracts";
+import {
+  MethodCommitScriptPayloadSchema,
+  MethodDryRunScriptPayloadSchema,
+} from "@relica/websocket-contracts";
 import { MethodRuntimeService } from "../../method-runtime/method-runtime.service";
 import { MethodAuthorService } from "../../method-runtime/method-author.service";
 import { MethodRegistry } from "../../method-runtime/method-registry";
@@ -172,6 +175,40 @@ export class MethodHandlers {
       parsed.data;
     return this.methodRuntimeService.dryRunScript(
       steps,
+      visibleCollections,
+      defaultCollectionId ?? null,
+      collectionUid ?? undefined,
+      parsed.data.isAdmin === true,
+      parsed.data.ownedCollections ?? [],
+    );
+  }
+
+  /**
+   * method:commit-script (#1276): commit a script that was dry-run, with
+   * that dry run's key. A refusal or an uncertain outcome is part of the
+   * answer; a malformed script or a denial is an error.
+   */
+  async handleMethodCommitScript(data: unknown, client: Socket) {
+    const parsed = MethodCommitScriptPayloadSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(
+        `Invalid method:commit-script payload: ${parsed.error.issues
+          .map(
+            (issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`,
+          )
+          .join("; ")}`,
+      );
+    }
+    const {
+      steps,
+      key,
+      visibleCollections,
+      defaultCollectionId,
+      collectionUid,
+    } = parsed.data;
+    return this.methodRuntimeService.commitScript(
+      steps,
+      key,
       visibleCollections,
       defaultCollectionId ?? null,
       collectionUid ?? undefined,

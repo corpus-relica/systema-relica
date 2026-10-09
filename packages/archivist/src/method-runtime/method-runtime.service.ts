@@ -5,7 +5,10 @@ import {
   MethodScriptSchema,
   UPDATE_DENIED_MESSAGE,
   type DryRunValidation,
+  SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
+  type MethodCommitScriptResult,
   type MethodDryRunScriptResult,
+  type ScriptCommitRefusal,
   type MethodInfo,
   type MethodScriptStep,
   type MethodScriptStepResult,
@@ -17,6 +20,8 @@ import {
   fillTarget,
   StepBinding,
 } from "./script/script-refs";
+import { scriptKey } from "./script/script-key";
+import { mintedInScope } from "../graph/transaction-scope";
 import { MethodRegistry } from "./method-registry";
 import { MethodContext, MethodResult } from "./method-runtime.types";
 import { MethodInterpreterService } from "./dsl";
@@ -25,7 +30,11 @@ import { FactService } from "../fact/fact.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
 import { ConceptService } from "../concept/concept.service";
-import { GraphServicePg } from "../graph/graph.service.pg";
+import {
+  CommitOutcomeUnknownError,
+  GraphServicePg,
+  ScopeTimeoutError,
+} from "../graph/graph.service.pg";
 import { MethodResolutionService, TypeDetectorService } from "./resolution";
 import { ResolvedResult, EntityNature } from "./resolution/resolution.types";
 
@@ -49,6 +58,36 @@ export const SCRIPT_TIME_BUDGET_MS = 90_000;
  * the dry runs' budget.
  */
 export const INVOKE_TIME_LIMIT_MS = SCRIPT_TIME_BUDGET_MS;
+
+/**
+ * A script commit is rolled back past this (#1276): the steps' own budget
+ * (SCRIPT_TIME_BUDGET_MS) plus time for Submit's check and the key, still
+ * under Portal's 120 s wait (DRY_RUN_TIMEOUT_MS), so Archivist says what
+ * happened before Portal stops waiting.
+ */
+export const SCRIPT_COMMIT_TIME_LIMIT_MS = 105_000;
+
+/**
+ * Script commits run one at a time (#1276, operator): each holds one of the
+ * pool's database connections for its whole run, 20-60 s for an imported
+ * scene, so a second one is refused at once rather than queued.
+ */
+export const SCRIPT_COMMIT_BUSY_MESSAGE =
+  "Another script is being committed. Nothing was written: try again in a minute.";
+
+/** Thrown inside a script commit to roll it back; answered as `refused`. */
+class ScriptCommitRefused extends Error {
+  constructor(
+    readonly reason: ScriptCommitRefusal,
+    message: string,
+    readonly details: {
+      failedStep?: MethodDryRunScriptResult["failedStep"];
+      validation?: DryRunValidation;
+    } = {},
+  ) {
+    super(message);
+  }
+}
 
 /** Archivist's opaque denials: a script passes them on as errors. */
 const DENIAL_MESSAGES: readonly string[] = [
@@ -74,9 +113,40 @@ const unique = (uids: unknown[]): number[] => [
   ...new Set(uids.map((uid) => Number(uid))),
 ];
 
+/** Who runs a script: the caller description Portal sends. */
+interface ScriptCaller {
+  visibleCollections: number[];
+  defaultCollectionId?: number | null;
+  collectionUid?: number;
+  isAdmin: boolean;
+  ownedCollections: number[];
+}
+
+/** What running a script's steps inside a scope gave (runScript). */
+interface ScriptRun {
+  done: {
+    result: MethodScriptStepResult;
+    createdUids: number[];
+    deletedUids: number[];
+  }[];
+  failedStep?: MethodDryRunScriptResult["failedStep"];
+  /** Every row the run made, as read right after its step. */
+  madeRows: Map<number, Record<string, unknown>>;
+  /** The net created rows, read at the end. */
+  created: Record<string, unknown>[];
+  /** Facts that existed before the run and that it deleted. */
+  deletedBefore: number[];
+  validation: DryRunValidation;
+  /** The run's key (script/script-key.ts), when every step ran. */
+  key?: string;
+}
+
 @Injectable()
 export class MethodRuntimeService {
   private readonly logger = new Logger(MethodRuntimeService.name);
+
+  /** A script commit is running (one at a time, SCRIPT_COMMIT_BUSY_MESSAGE). */
+  private committingScript = false;
 
   constructor(
     private readonly registry: MethodRegistry,
@@ -466,7 +536,8 @@ export class MethodRuntimeService {
    * step made, which only ever existed inside the scope. The totals are
    * netted like dryRunInvoke's: a fact made and then deleted is in neither.
    * `validation` is Submit's verdict on the totals' wouldCreate (#1265,
-   * verdictOf), whether a step failed or not.
+   * verdictOf), whether a step failed or not. `key` is what committing the
+   * script must write (#1276, script/script-key.ts), when every step ran.
    */
   async dryRunScript(
     steps: MethodScriptStep[],
@@ -476,143 +547,306 @@ export class MethodRuntimeService {
     isAdmin = false,
     ownedCollections: number[] = [],
   ): Promise<MethodDryRunScriptResult> {
-    const parsed = MethodScriptSchema.safeParse(steps);
-    if (!parsed.success) {
-      throw new Error(`Invalid method script: ${parsed.error.message}`);
-    }
-    checkScriptRefs(parsed.data);
-
-    const started = this.now();
-    const done: {
-      result: MethodScriptStepResult;
-      createdUids: number[];
-      deletedUids: number[];
-    }[] = [];
-    const outcome: { failedStep?: MethodDryRunScriptResult["failedStep"] } = {};
-    // Rows the run made, read inside the scope; a later step's delete of
-    // one of them can't be read after the rollback.
-    const madeRows = new Map<number, Record<string, unknown>>();
-
-    const totals = await this.graphService.runRolledBack(async () => {
-      const bindings = new Map<string, StepBinding>();
-
-      for (let index = 0; index < parsed.data.length; index++) {
-        const step = parsed.data[index];
-        const fail = (message: string, target: number | string) => {
-          outcome.failedStep = {
-            index,
-            ...(step.let ? { let: step.let } : {}),
-            target,
-            method: step.method,
-            message,
-          };
-        };
-        if (this.now() - started >= SCRIPT_TIME_BUDGET_MS) {
-          fail(
-            `Time budget exceeded (${SCRIPT_TIME_BUDGET_MS / 1000} s) before this step`,
-            step.target,
-          );
-          break;
-        }
-
-        let target: number | string = step.target;
-        try {
-          target = fillTarget(step.target, bindings);
-          const args = fillRefs(step.args ?? {}, bindings) as Record<
-            string,
-            unknown
-          >;
-          const resolved = await this.invoke(
-            target,
-            step.method,
-            args,
-            visibleCollections,
-            defaultCollectionId,
-            collectionUid,
-            isAdmin,
-            ownedCollections,
-          );
-          // The interpreter's own result is under `raw` (#929).
-          const raw: MethodResult = (resolved as any).raw ?? resolved;
-          const binding = bindingOf(raw);
-          if (step.let && binding.primary === undefined) {
-            fail(
-              `Returned nothing for later steps to use as $${step.let}`,
-              target,
-            );
-            break;
-          }
-          if (step.let) bindings.set(step.let, binding);
-
-          const createdUids = unique(raw.createdFacts ?? []);
-          const deletedUids = unique(raw.deletedFacts ?? []);
-          const rows = await this.readFactRows(createdUids);
-          rows.forEach((row, uid) => madeRows.set(uid, row));
-          done.push({
-            createdUids,
-            deletedUids,
-            result: {
-              index,
-              ...(step.let ? { let: step.let } : {}),
-              target,
-              method: step.method,
-              wouldCreate: createdUids
-                .filter((uid) => rows.has(uid))
-                .map((uid) => rows.get(uid)!),
-              wouldDelete: [], // filled in after the rollback
-              ...(Object.keys(binding.values).length
-                ? { values: binding.values }
-                : {}),
-              ...((resolved as any).returnMap
-                ? { returnMap: (resolved as any).returnMap }
-                : {}),
-            },
-          });
-        } catch (error) {
-          const message =
-            error instanceof Error ? error.message : String(error);
-          if (DENIAL_MESSAGES.includes(message)) throw error;
-          fail(message, target);
-          break;
-        }
-      }
-
-      // The totals' created rows are read at the end, so they show what
-      // later steps did to them, and checked here, still inside the scope.
-      const deleted = new Set(done.flatMap((s) => s.deletedUids));
-      const netCreated = unique(done.flatMap((s) => s.createdUids)).filter(
-        (uid) => !deleted.has(uid),
-      );
-      const rows = await this.readFactRows(netCreated);
-      const created = netCreated
-        .filter((uid) => rows.has(uid))
-        .map((uid) => rows.get(uid)!);
-      return { created, validation: await this.verdictOf(created) };
-    });
+    const script = this.parseScript(steps);
+    const run = await this.graphService.runRolledBack(() =>
+      this.runScript(script, {
+        visibleCollections,
+        defaultCollectionId,
+        collectionUid,
+        isAdmin,
+        ownedCollections,
+      }),
+    );
 
     // Facts that existed before the run are back after the rollback.
-    const deletedBefore = unique(done.flatMap((s) => s.deletedUids)).filter(
-      (uid) => !madeRows.has(uid),
-    );
+    const { deletedBefore } = run;
     const deletedRows = await this.readFactRows(deletedBefore);
     const rowOfDeleted = (uid: number) =>
-      madeRows.get(uid) ?? deletedRows.get(uid);
-    for (const step of done) {
+      run.madeRows.get(uid) ?? deletedRows.get(uid);
+    for (const step of run.done) {
       step.result.wouldDelete = step.deletedUids
         .map(rowOfDeleted)
         .filter((row): row is Record<string, unknown> => row !== undefined);
     }
 
-    const { failedStep } = outcome;
+    const { failedStep } = run;
     return {
       ok: failedStep === undefined,
-      steps: done.map((s) => s.result),
+      steps: run.done.map((s) => s.result),
       ...(failedStep ? { failedStep } : {}),
-      wouldCreate: totals.created,
+      wouldCreate: run.created,
       wouldDelete: deletedBefore
         .filter((uid) => deletedRows.has(uid))
         .map((uid) => deletedRows.get(uid)!),
-      validation: totals.validation,
+      validation: run.validation,
+      ...(run.key ? { key: run.key } : {}),
+    };
+  }
+
+  /**
+   * Commit a script of method calls (#1276): the same steps as its dry run
+   * (runScript), in one transaction that commits only if every step ran, the
+   * run's key equals the one its dry run answered (so it writes what was
+   * reviewed), and Submit's check accepts what it wrote. Otherwise nothing is
+   * written and the answer says why (`refused`). Cache upkeep and the
+   * deletion and change announcements wait for the COMMIT (#1054).
+   *
+   * One script commit runs at a time; another one meanwhile is refused as
+   * `busy`. A denial of the caller's access, a malformed script or a
+   * reference to a later step is thrown, as for the dry run. A COMMIT that gets no answer is
+   * `uncertain`: it may have been written, and a second commit would make
+   * every new thing twice.
+   */
+  async commitScript(
+    steps: MethodScriptStep[],
+    key: string,
+    visibleCollections: number[],
+    defaultCollectionId?: number | null,
+    collectionUid?: number,
+    isAdmin = false,
+    ownedCollections: number[] = [],
+  ): Promise<MethodCommitScriptResult> {
+    const script = this.parseScript(steps);
+    const caller: ScriptCaller = {
+      visibleCollections,
+      defaultCollectionId,
+      collectionUid,
+      isAdmin,
+      ownedCollections,
+    };
+
+    if (this.committingScript) {
+      return {
+        outcome: "refused",
+        reason: "busy",
+        message: SCRIPT_COMMIT_BUSY_MESSAGE,
+      };
+    }
+    this.committingScript = true;
+
+    let run: ScriptRun;
+    try {
+      run = await this.graphService.runCommitted(
+        async () => {
+          const run = await this.runScript(script, caller);
+          const { failedStep, validation } = run;
+          if (failedStep) {
+            throw new ScriptCommitRefused(
+              "failed-step",
+              `Step ${failedStep.index + 1} (${failedStep.method}) failed: ${failedStep.message}. Nothing was written.`,
+              { failedStep },
+            );
+          }
+          if (run.key !== key) {
+            throw new ScriptCommitRefused(
+              "changed",
+              "The script, or what it would write, changed since the dry run that was reviewed. Nothing was written: dry-run it again and review it.",
+            );
+          }
+          if (!validation.valid) {
+            throw new ScriptCommitRefused(
+              "invalid",
+              `Submit's check refuses what the script would write${validation.message ? ` (${validation.message})` : ""}. Nothing was written.`,
+              { validation },
+            );
+          }
+          return run;
+        },
+        { timeoutMs: SCRIPT_COMMIT_TIME_LIMIT_MS },
+      );
+    } catch (error) {
+      if (error instanceof ScriptCommitRefused) {
+        return {
+          outcome: "refused",
+          reason: error.reason,
+          message: error.message,
+          ...error.details,
+        };
+      }
+      if (error instanceof ScopeTimeoutError) {
+        return {
+          outcome: "refused",
+          reason: "timeout",
+          message: error.message,
+        };
+      }
+      if (error instanceof CommitOutcomeUnknownError) {
+        this.logger.error(`Script commit: ${error.message}`);
+        return {
+          outcome: "uncertain",
+          message: SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
+        };
+      }
+      throw error;
+    } finally {
+      this.committingScript = false;
+    }
+
+    return {
+      outcome: "committed",
+      steps: run.done.map(({ result, deletedUids }) => ({
+        index: result.index,
+        ...(result.let ? { let: result.let } : {}),
+        target: result.target,
+        method: result.method,
+        created: result.wouldCreate,
+        deleted: deletedUids,
+        ...(result.values ? { values: result.values } : {}),
+        ...(result.returnMap ? { returnMap: result.returnMap } : {}),
+      })),
+      created: run.created,
+      deleted: run.deletedBefore,
+      validation: run.validation,
+    };
+  }
+
+  /** A script checked before anything runs: its shape, then its references. */
+  private parseScript(steps: MethodScriptStep[]): MethodScriptStep[] {
+    const parsed = MethodScriptSchema.safeParse(steps);
+    if (!parsed.success) {
+      throw new Error(`Invalid method script: ${parsed.error.message}`);
+    }
+    checkScriptRefs(parsed.data);
+    return parsed.data;
+  }
+
+  /**
+   * Run a script's steps inside the scope the caller opened: rolled back for
+   * a dry run, committed for a commit (#1276), so both run the same steps the
+   * same way. Every step goes through the public invoke, which joins that
+   * scope.
+   *
+   * A step that fails stops the run and is reported in `failedStep`; a denial
+   * of the caller's access is thrown. A run that reaches
+   * SCRIPT_TIME_BUDGET_MS stops before its next step. Each step's created
+   * rows are read right after it; its deleted rows are left to the caller
+   * (`wouldDelete` is empty here), since only a dry run can read them back
+   * after its rollback. The totals' created rows are netted (a fact made and
+   * then deleted is in neither) and read at the end, so they show what later
+   * steps did to them, then checked with Submit's check (verdictOf).
+   */
+  private async runScript(
+    steps: MethodScriptStep[],
+    caller: ScriptCaller,
+  ): Promise<ScriptRun> {
+    const started = this.now();
+    const done: ScriptRun["done"] = [];
+    let failedStep: ScriptRun["failedStep"];
+    // Rows the run made, read inside the scope; a later step's delete of
+    // one of them can't be read after a rollback.
+    const madeRows = new Map<number, Record<string, unknown>>();
+    const bindings = new Map<string, StepBinding>();
+
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      const fail = (message: string, target: number | string) => {
+        failedStep = {
+          index,
+          ...(step.let ? { let: step.let } : {}),
+          target,
+          method: step.method,
+          message,
+        };
+      };
+      if (this.now() - started >= SCRIPT_TIME_BUDGET_MS) {
+        fail(
+          `Time budget exceeded (${SCRIPT_TIME_BUDGET_MS / 1000} s) before this step`,
+          step.target,
+        );
+        break;
+      }
+
+      let target: number | string = step.target;
+      try {
+        target = fillTarget(step.target, bindings);
+        const args = fillRefs(step.args ?? {}, bindings) as Record<
+          string,
+          unknown
+        >;
+        const resolved = await this.invoke(
+          target,
+          step.method,
+          args,
+          caller.visibleCollections,
+          caller.defaultCollectionId,
+          caller.collectionUid,
+          caller.isAdmin,
+          caller.ownedCollections,
+        );
+        // The interpreter's own result is under `raw` (#929).
+        const raw: MethodResult = (resolved as any).raw ?? resolved;
+        const binding = bindingOf(raw);
+        if (step.let && binding.primary === undefined) {
+          fail(
+            `Returned nothing for later steps to use as $${step.let}`,
+            target,
+          );
+          break;
+        }
+        if (step.let) bindings.set(step.let, binding);
+
+        const createdUids = unique(raw.createdFacts ?? []);
+        const deletedUids = unique(raw.deletedFacts ?? []);
+        const rows = await this.readFactRows(createdUids);
+        rows.forEach((row, uid) => madeRows.set(uid, row));
+        done.push({
+          createdUids,
+          deletedUids,
+          result: {
+            index,
+            ...(step.let ? { let: step.let } : {}),
+            target,
+            method: step.method,
+            wouldCreate: createdUids
+              .filter((uid) => rows.has(uid))
+              .map((uid) => rows.get(uid)!),
+            wouldDelete: [],
+            ...(Object.keys(binding.values).length
+              ? { values: binding.values }
+              : {}),
+            ...((resolved as any).returnMap
+              ? { returnMap: (resolved as any).returnMap }
+              : {}),
+          },
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (DENIAL_MESSAGES.includes(message)) throw error;
+        fail(message, target);
+        break;
+      }
+    }
+
+    const deleted = new Set(done.flatMap((s) => s.deletedUids));
+    const netCreated = unique(done.flatMap((s) => s.createdUids)).filter(
+      (uid) => !deleted.has(uid),
+    );
+    const rows = await this.readFactRows(netCreated);
+    const created = netCreated
+      .filter((uid) => rows.has(uid))
+      .map((uid) => rows.get(uid)!);
+    const deletedBefore = unique(done.flatMap((s) => s.deletedUids)).filter(
+      (uid) => !madeRows.has(uid),
+    );
+    return {
+      done,
+      failedStep,
+      madeRows,
+      created,
+      deletedBefore,
+      validation: await this.verdictOf(created),
+      ...(failedStep
+        ? {}
+        : {
+            key: scriptKey({
+              steps,
+              collectionUid: caller.collectionUid,
+              created,
+              deletedFactUids: deletedBefore,
+              mintedEntityUids: mintedInScope(),
+              createdFactUids: done.flatMap((s) => s.createdUids),
+            }),
+          }),
     };
   }
 

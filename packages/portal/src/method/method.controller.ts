@@ -32,7 +32,10 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
-import { MethodDryRunScriptInputSchema } from "@relica/websocket-contracts";
+import {
+  MethodCommitScriptInputSchema,
+  MethodDryRunScriptInputSchema,
+} from "@relica/websocket-contracts";
 
 @ApiTags("Method")
 @Controller("method")
@@ -256,6 +259,84 @@ export class MethodController {
         .dryRunMethodScript({
           steps: parsed.data.steps,
           collectionUid: parsed.data.collectionUid,
+          visibleCollections: user?.visibleCollections || [],
+          defaultCollectionId: user?.defaultCollectionId ?? null,
+          ownedCollections: ownedBesidesDefault(user ?? {}),
+          isAdmin: user?.isAdmin === true,
+        })
+        .catch(rethrowDenial);
+      return { success: true, data: result };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new HttpException(
+        { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+  }
+
+  @Post("commit-script")
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Commit a dry-run method script, all or nothing (#1276)",
+    description:
+      "Body: the script that was dry-run and the `key` its dry run answered: " +
+      "{ steps, collectionUid?, key }. The steps run again in one transaction, " +
+      "which commits only if every step runs, they write what the dry run " +
+      "showed (same key) and Submit's check accepts it. The answer's " +
+      "`outcome` says what happened, always with a success status (201): " +
+      "`committed` (with the facts written), `refused` (nothing was written; " +
+      "`reason` failed-step, changed, invalid, timeout or busy: one script " +
+      "commit runs at a time) or `uncertain` (it " +
+      "may or may not have been written: check the graph before committing " +
+      "again, or every new thing is made twice).",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["steps", "key"],
+      properties: {
+        steps: { type: "array", maxItems: 500, items: { type: "object" } },
+        collectionUid: { type: "number" },
+        key: { type: "string" },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description: "data.outcome: committed, refused or uncertain",
+  })
+  @ApiResponse({ status: 400, description: "Malformed script or no key" })
+  @ApiResponse({ status: 403, description: "Caller may not write here" })
+  @ApiResponse({
+    status: 422,
+    description:
+      "Script refused before running (e.g. a reference to a later step), or Archivist unreachable",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async commitMethodScript(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: unknown,
+  ) {
+    const parsed = MethodCommitScriptInputSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: parsed.error.issues
+            .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+            .join("; "),
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    try {
+      const result = await this.methodService
+        .commitMethodScript({
+          steps: parsed.data.steps,
+          collectionUid: parsed.data.collectionUid,
+          key: parsed.data.key,
           visibleCollections: user?.visibleCollections || [],
           defaultCollectionId: user?.defaultCollectionId ?? null,
           ownedCollections: ownedBesidesDefault(user ?? {}),

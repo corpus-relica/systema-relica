@@ -25,6 +25,20 @@ export class ScopeTimeoutError extends Error {
   }
 }
 
+/**
+ * The COMMIT statement failed without Postgres saying why (the connection
+ * broke): the transaction may or may not have committed (#1276). A COMMIT
+ * that Postgres refuses (an SQLSTATE) rolled back, and throws that error.
+ */
+export class CommitOutcomeUnknownError extends Error {
+  constructor(readonly cause: unknown) {
+    super(
+      `The commit didn't report back (${cause instanceof Error ? cause.message : String(cause)}); it may or may not have been written`,
+    );
+    this.name = "CommitOutcomeUnknownError";
+  }
+}
+
 @Injectable()
 export class GraphServicePg {
   private readonly logger = new Logger(GraphServicePg.name);
@@ -210,7 +224,9 @@ export class GraphServicePg {
       );
       if (commit) {
         failed = true;
-        failure = error;
+        failure = (error as { code?: unknown })?.code
+          ? error
+          : new CommitOutcomeUnknownError(error);
       }
     }
     client.release(releaseError);

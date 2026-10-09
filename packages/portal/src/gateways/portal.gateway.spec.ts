@@ -2005,4 +2005,66 @@ describe("PortalGateway", () => {
       expect(response.error).toBe(DENIED);
     });
   });
+
+  describe("method script commit (#1276)", () => {
+    const steps = [{ let: "a", target: 730044, method: "create" }];
+    const commitScript = (client: any, payload: any) =>
+      gateway.handleMethodCommitScript(
+        client as any,
+        createMessage(payload, "commit-1", "method:commit-script"),
+      );
+    const committed = {
+      outcome: "committed",
+      steps: [],
+      created: [],
+      deleted: [],
+      validation: { valid: true, validationErrors: [], checked: 0 },
+    };
+
+    beforeEach(() => {
+      archivistClient.commitMethodScript = jest
+        .fn()
+        .mockResolvedValue(committed);
+    });
+
+    it("forwards the script and key with the session's scope, never the payload's", async () => {
+      const client = createClient("socket-commit");
+      setConnectedClient(client, { isAdmin: true });
+
+      const response = await commitScript(client, {
+        steps,
+        key: "k1",
+        collectionUid: 11,
+        visibleCollections: [1],
+        isAdmin: false,
+      });
+
+      expect(response.success).toBe(true);
+      expect(response.data).toEqual(committed);
+      expect(archivistClient.commitMethodScript).toHaveBeenCalledWith({
+        steps,
+        key: "k1",
+        collectionUid: 11,
+        visibleCollections: [11, 22],
+        defaultCollectionId: 11,
+        ownedCollections: [],
+        isAdmin: true,
+      });
+    });
+
+    it("refuses guests and a payload without a key, without calling Archivist", async () => {
+      const guestClient = createClient("socket-commit-guest");
+      setConnectedClient(guestClient, { isGuest: true });
+      const guest = await commitScript(guestClient, { steps, key: "k1" });
+      const client = createClient("socket-commit-nokey");
+      setConnectedClient(client);
+      const noKey = await commitScript(client, { steps });
+
+      expect(guest.success).toBe(false);
+      expect(guest.error).toContain("Guest sessions cannot commit");
+      expect(noKey.success).toBe(false);
+      expect(noKey.error).toContain("key");
+      expect(archivistClient.commitMethodScript).not.toHaveBeenCalled();
+    });
+  });
 });

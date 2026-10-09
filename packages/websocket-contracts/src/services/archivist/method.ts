@@ -206,11 +206,119 @@ export const MethodDryRunScriptResultSchema = z.object({
   wouldCreate: z.array(FactRowSchema),
   wouldDelete: z.array(FactRowSchema),
   validation: DryRunValidationSchema.optional(),
+  /**
+   * What committing this script must write (#1276), present when every step
+   * ran (`ok`). The commit sends it back and is refused if the script, or
+   * the facts it would now write, differ from this run's.
+   */
+  key: z.string().optional(),
 });
 
 export type MethodDryRunScriptResult = z.infer<
   typeof MethodDryRunScriptResultSchema
 >;
+
+// =====================================================
+// METHOD SCRIPT COMMIT (#1276)
+// =====================================================
+
+/**
+ * What a client sends to Portal to commit a script: the script it dry-ran,
+ * and the `key` that dry run answered. Portal adds the caller description.
+ */
+export const MethodCommitScriptInputSchema =
+  MethodDryRunScriptInputSchema.extend({
+    key: z.string().min(1),
+  });
+
+export type MethodCommitScriptInput = z.infer<
+  typeof MethodCommitScriptInputSchema
+>;
+
+/** What Portal sends to Archivist (`method:commit-script`). */
+export const MethodCommitScriptPayloadSchema =
+  MethodDryRunScriptPayloadSchema.extend({
+    key: z.string().min(1),
+  });
+
+export type MethodCommitScriptPayload = z.infer<
+  typeof MethodCommitScriptPayloadSchema
+>;
+
+/** What one committed step wrote. */
+export const MethodCommittedStepSchema = z.object({
+  index: z.number(),
+  let: z.string().optional(),
+  target: z.number(),
+  method: z.string(),
+  /** The facts the step made, as written (real UIDs). */
+  created: z.array(FactRowSchema),
+  /** The UIDs of the facts the step deleted. */
+  deleted: z.array(z.number()),
+  values: z
+    .record(z.string(), z.union([z.number(), z.array(z.number())]))
+    .optional(),
+  returnMap: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type MethodCommittedStep = z.infer<typeof MethodCommittedStepSchema>;
+
+/**
+ * Why a commit wrote nothing:
+ * - `failed-step`: a step failed (`failedStep` says which);
+ * - `changed`: the script, or the facts it would write, differ from the dry
+ *   run whose key was sent; dry-run it again and review;
+ * - `invalid`: Submit's check refuses the facts it would write (`validation`);
+ * - `timeout`: it ran past its time limit and was rolled back;
+ * - `busy`: another script was being committed (one at a time, so long
+ *   commits can't take all of Archivist's database connections); try again.
+ */
+export const ScriptCommitRefusalSchema = z.enum([
+  "failed-step",
+  "changed",
+  "invalid",
+  "timeout",
+  "busy",
+]);
+
+export type ScriptCommitRefusal = z.infer<typeof ScriptCommitRefusalSchema>;
+
+/**
+ * The answer to a commit, by `outcome`:
+ * - `committed`: everything was written, in one transaction;
+ * - `refused`: nothing was written (`reason`, `message`);
+ * - `uncertain`: it may or may not have been written (the commit itself
+ *   didn't report back). Check the graph before committing again: a second
+ *   commit would make every new thing twice.
+ */
+export const MethodCommitScriptResultSchema = z.discriminatedUnion("outcome", [
+  z.object({
+    outcome: z.literal("committed"),
+    steps: z.array(MethodCommittedStepSchema),
+    created: z.array(FactRowSchema),
+    deleted: z.array(z.number()),
+    validation: DryRunValidationSchema,
+  }),
+  z.object({
+    outcome: z.literal("refused"),
+    reason: ScriptCommitRefusalSchema,
+    message: z.string(),
+    failedStep: MethodDryRunScriptResultSchema.shape.failedStep,
+    validation: DryRunValidationSchema.optional(),
+  }),
+  z.object({
+    outcome: z.literal("uncertain"),
+    message: z.string(),
+  }),
+]);
+
+export type MethodCommitScriptResult = z.infer<
+  typeof MethodCommitScriptResultSchema
+>;
+
+/** What an uncertain commit tells the person. */
+export const SCRIPT_COMMIT_UNCERTAIN_MESSAGE =
+  "The commit may or may not have been written: check the graph before committing again, or every new thing would be made twice.";
 
 // =====================================================
 // METHOD INVOKE CONTRACT
@@ -417,6 +525,7 @@ export const MethodActions = {
   GET_DEF_KIND_UID: "method:get-def-kind-uid",
   DRY_RUN: "method:dry-run",
   DRY_RUN_SCRIPT: "method:dry-run-script",
+  COMMIT_SCRIPT: "method:commit-script",
 } as const;
 
 export type MethodActionType =

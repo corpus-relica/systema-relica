@@ -380,4 +380,21 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     });
     expect(result.steps).toHaveLength(1);
   });
+
+  it("answers the run's key only when every step ran (#1276)", async () => {
+    const steps: MethodScriptStep[] = [
+      { target: 990013, method: "create", args: { name: "Trinity" } },
+    ];
+    invoke.mockImplementation(async () => resolvedWith({ createdFacts: [40] }));
+    const ran = await service.dryRunScript(steps, [500], 500);
+    const again = await service.dryRunScript(steps, [500], 500);
+
+    expect(ran.key).toMatch(/^[0-9a-f]{64}$/);
+    expect(again.key).toBe(ran.key);
+
+    invoke.mockRejectedValueOnce(new Error("No such method"));
+    const failed = await service.dryRunScript(steps, [500], 500);
+    expect(failed.ok).toBe(false);
+    expect(failed.key).toBeUndefined();
+  });
 });

@@ -1,5 +1,8 @@
 import { ConfigService } from "@nestjs/config";
-import { MethodActions } from "@relica/websocket-contracts";
+import {
+  MethodActions,
+  SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
+} from "@relica/websocket-contracts";
 import {
   ArchivistSocketClient,
   DRY_RUN_TIMEOUT_MS,
@@ -30,6 +33,59 @@ describe("method dry-run request timeout (#1265)", () => {
       [MethodActions.DRY_RUN, DRY_RUN_TIMEOUT_MS],
       [MethodActions.DRY_RUN_SCRIPT, DRY_RUN_TIMEOUT_MS],
     ]);
+  });
+
+  describe("commitMethodScript (#1276)", () => {
+    const payload = {
+      steps: [{ target: 5, method: "m" }],
+      key: "k",
+      visibleCollections: [500],
+    };
+    const clientWith = (connected: boolean, send: jest.Mock) => {
+      const client = Object.create(
+        ArchivistSocketClient.prototype,
+      ) as ArchivistSocketClient;
+      (client as any).sendRequestMessage = send;
+      (client as any).isConnected = () => connected;
+      return client;
+    };
+
+    it("waits as long as the dry runs", async () => {
+      const send = jest.fn().mockResolvedValue({ outcome: "committed" });
+      await clientWith(true, send).commitMethodScript(payload);
+      expect(send).toHaveBeenCalledWith(
+        MethodActions.COMMIT_SCRIPT,
+        payload,
+        DRY_RUN_TIMEOUT_MS,
+      );
+    });
+
+    it("answers uncertain when Archivist doesn't answer in time", async () => {
+      const send = jest
+        .fn()
+        .mockRejectedValue(new Error("Request timeout for archivist service"));
+      await expect(
+        clientWith(true, send).commitMethodScript(payload),
+      ).resolves.toEqual({
+        outcome: "uncertain",
+        message: SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
+      });
+    });
+
+    it("refuses at once when Archivist isn't connected, never queueing", async () => {
+      const send = jest.fn();
+      await expect(
+        clientWith(false, send).commitMethodScript(payload),
+      ).rejects.toThrow("nothing was committed");
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("passes other failures on", async () => {
+      const send = jest.fn().mockRejectedValue(new Error("Delete denied"));
+      await expect(
+        clientWith(true, send).commitMethodScript(payload),
+      ).rejects.toThrow("Delete denied");
+    });
   });
 
   describe("sendRequestMessage", () => {

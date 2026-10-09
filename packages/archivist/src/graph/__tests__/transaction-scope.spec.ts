@@ -1,4 +1,5 @@
 import {
+  CommitOutcomeUnknownError,
   COMMITTING_SCOPES_WARNING,
   GraphServicePg,
   ScopeTimeoutError,
@@ -8,6 +9,8 @@ import {
   deferToCommit,
   inRolledBackScope,
   inTransactionScope,
+  mintedInScope,
+  noteMinted,
 } from "../transaction-scope";
 
 /**
@@ -275,7 +278,11 @@ describe("GraphServicePg transaction scopes (#1046, #1054)", () => {
       const work = jest.fn();
       client.query.mockImplementation(async (text: string) => {
         statements.push(text.trim());
-        if (text === "COMMIT") throw new Error("serialization failure");
+        if (text === "COMMIT") {
+          throw Object.assign(new Error("serialization failure"), {
+            code: "40001",
+          });
+        }
         return { rows: [] };
       });
 
@@ -287,6 +294,25 @@ describe("GraphServicePg transaction scopes (#1046, #1054)", () => {
 
       expect(work).not.toHaveBeenCalled();
       expect(client.release).toHaveBeenCalledWith(expect.any(Error));
+    });
+
+    it("says it can't tell when the COMMIT gets no answer (#1276)", async () => {
+      const work = jest.fn();
+      client.query.mockImplementation(async (text: string) => {
+        statements.push(text.trim());
+        if (text === "COMMIT") throw new Error("Connection terminated");
+        return { rows: [] };
+      });
+
+      const failure = await graph
+        .runCommitted(async () => {
+          deferToCommit(work);
+        })
+        .catch((error) => error);
+
+      expect(failure).toBeInstanceOf(CommitOutcomeUnknownError);
+      expect(failure.message).toContain("may or may not have been written");
+      expect(work).not.toHaveBeenCalled();
     });
 
     it("joins an enclosing committing scope", async () => {
@@ -372,5 +398,19 @@ describe("GraphServicePg transaction scopes (#1046, #1054)", () => {
       );
       expect(statements).not.toContain("INSERT INTO facts VALUES (2)");
     });
+  });
+
+  it("records the entity UIDs minted inside a scope, and only there (#1276)", async () => {
+    noteMinted([1]);
+    expect(mintedInScope()).toEqual([]);
+
+    const seen = await graph.runRolledBack(async () => {
+      noteMinted([7, 8]);
+      noteMinted([9]);
+      return [...mintedInScope()];
+    });
+
+    expect(seen).toEqual([7, 8, 9]);
+    expect(mintedInScope()).toEqual([]);
   });
 });

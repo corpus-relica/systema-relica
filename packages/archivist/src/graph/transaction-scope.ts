@@ -36,6 +36,8 @@ export interface TransactionScope {
   queue: Promise<unknown>;
   /** Work to run once the transaction has committed, in order. */
   afterCommit: AfterCommitWork[];
+  /** Entity UIDs handed out inside the scope, in order (UIDService). */
+  minted: number[];
 }
 
 export type AfterCommitWork = () => unknown | Promise<unknown>;
@@ -79,6 +81,19 @@ export function deferToCommit(
   return true;
 }
 
+/**
+ * Note entity UIDs handed out inside the current scope, if any, so a method
+ * script can tell the things it made from the things it found (#1276).
+ */
+export function noteMinted(uids: number[]): void {
+  storage.getStore()?.minted.push(...uids);
+}
+
+/** Entity UIDs handed out inside the current scope so far. */
+export function mintedInScope(): readonly number[] {
+  return storage.getStore()?.minted ?? [];
+}
+
 export function runInScope<T>(
   client: PoolClient,
   fn: () => Promise<T>,
@@ -91,6 +106,7 @@ export function runInScope<T>(
     savepointSeq: 0,
     queue: Promise.resolve(),
     afterCommit: [],
+    minted: [],
   };
   return { scope, result: storage.run(scope, fn) };
 }

@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import { noteMinted } from "../graph/transaction-scope";
 
 /**
  * PostgreSQL implementation of UID Service
@@ -57,7 +58,9 @@ export class UIDService implements OnModuleInit {
    * Atomic across processes: allocation is a Postgres nextval.
    */
   async reserveEntityUID(n = 1): Promise<number[]> {
-    return this.allocate(UIDService.ENTITY_SEQ, n);
+    const uids = await this.allocate(UIDService.ENTITY_SEQ, n);
+    noteMinted(uids);
+    return uids;
   }
 
   /**

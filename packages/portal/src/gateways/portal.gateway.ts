@@ -25,6 +25,7 @@ import {
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
   HybridSearchRequestSchema,
+  MethodCommitScriptInputSchema,
   MethodDryRunScriptInputSchema,
   ExecuteUidSearchRequestSchema,
   FactActions,
@@ -2935,6 +2936,52 @@ export class PortalGateway extends BaseGateway {
           this.archivistClient.dryRunMethodScript({
             steps: validation.data.steps,
             collectionUid: validation.data.collectionUid,
+            visibleCollections,
+            defaultCollectionId: clientData.defaultCollectionId,
+            ownedCollections: ownedBesidesDefault(clientData),
+            isAdmin: clientData.isAdmin === true,
+          }),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /**
+   * method:commit-script (#1276): commit a dry-run script with the key its
+   * dry run answered, with this caller's scope. The answer's `outcome` is
+   * committed, refused or uncertain; a malformed script, a guest or a denial
+   * is an error.
+   */
+  @SubscribeMessage(MethodActions.COMMIT_SCRIPT)
+  async handleMethodCommitScript(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        if (clientData.isGuest) {
+          throw WebSocketErrors.forbidden(
+            "Guest sessions cannot commit method scripts",
+          );
+        }
+        const validation = MethodCommitScriptInputSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")}`,
+          );
+        }
+        const visibleCollections = this.requireVisibleCollections(clientData);
+        this.logger.debug(
+          `Portal routing METHOD_COMMIT_SCRIPT to Archivist: ${validation.data.steps.length} steps`,
+        );
+        return this.forwardDenial(() =>
+          this.archivistClient.commitMethodScript({
+            steps: validation.data.steps,
+            collectionUid: validation.data.collectionUid,
+            key: validation.data.key,
             visibleCollections,
             defaultCollectionId: clientData.defaultCollectionId,
             ownedCollections: ownedBesidesDefault(clientData),

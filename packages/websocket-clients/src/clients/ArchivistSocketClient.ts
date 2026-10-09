@@ -34,6 +34,9 @@ import {
   FactValidateBatchResult,
   MethodDryRunScriptPayload,
   MethodDryRunScriptResult,
+  MethodCommitScriptPayload,
+  MethodCommitScriptResult,
+  SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
 } from "@relica/websocket-contracts";
 
 /**
@@ -966,6 +969,43 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       payload,
       DRY_RUN_TIMEOUT_MS,
     );
+  }
+
+  /**
+   * Commit a script that was dry-run, with that dry run's key (#1276).
+   * Archivist answers committed, refused or uncertain. Two cases are decided
+   * here:
+   * - Archivist isn't connected: refused at once (rejects), never queued and
+   *   sent later, when nobody is waiting for the answer;
+   * - no answer within DRY_RUN_TIMEOUT_MS: `uncertain`, since Archivist may
+   *   still commit it (its own limit is shorter, so this is rare).
+   */
+  async commitMethodScript(
+    payload: MethodCommitScriptPayload,
+  ): Promise<MethodCommitScriptResult> {
+    if (!this.isConnected()) {
+      throw new Error(
+        "Archivist isn't connected; nothing was committed. Try again.",
+      );
+    }
+    try {
+      return await this.sendRequestMessage(
+        MethodActions.COMMIT_SCRIPT,
+        payload,
+        DRY_RUN_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Request timeout")
+      ) {
+        return {
+          outcome: "uncertain",
+          message: SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
+        };
+      }
+      throw error;
+    }
   }
 
   async listAllMethods(): Promise<any> {

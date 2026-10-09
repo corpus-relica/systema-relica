@@ -162,3 +162,83 @@ describe("MethodController — POST /method/dry-run-script", () => {
     expect(refused.getStatus()).toBe(422);
   });
 });
+
+// #1276: POST /method/commit-script forwards the script and its key with the
+// session's scope. Every outcome is data (201); a malformed script or a
+// missing key is 400, a denial 403.
+describe("MethodController — POST /method/commit-script", () => {
+  const DENIED =
+    "Write denied: your privileges do not permit adding facts to this collection";
+  let controller: MethodController;
+  let commitMethodScript: jest.Mock;
+
+  const user = {
+    visibleCollections: [11, 22],
+    defaultCollectionId: 11,
+    ownedCollections: [11, 44],
+    isAdmin: false,
+  } as any;
+  const steps = [{ let: "a", target: 730044, method: "create" }];
+
+  beforeEach(async () => {
+    commitMethodScript = jest.fn().mockResolvedValue({
+      outcome: "refused",
+      reason: "changed",
+      message: "dry-run it again",
+    });
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [MethodController],
+      providers: [
+        { provide: MethodService, useValue: { commitMethodScript } },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+    controller = module.get(MethodController);
+  });
+
+  it("forwards the key with the session scope and answers a refusal as data", async () => {
+    const response = await controller.commitMethodScript(user, {
+      steps,
+      collectionUid: 44,
+      key: "k1",
+      visibleCollections: [1],
+      isAdmin: true,
+    });
+
+    expect(response).toEqual({
+      success: true,
+      data: {
+        outcome: "refused",
+        reason: "changed",
+        message: "dry-run it again",
+      },
+    });
+    expect(commitMethodScript).toHaveBeenCalledWith({
+      steps,
+      collectionUid: 44,
+      key: "k1",
+      visibleCollections: [11, 22],
+      defaultCollectionId: 11,
+      ownedCollections: [44],
+      isAdmin: false,
+    });
+  });
+
+  it("answers a script without its dry run's key with 400", async () => {
+    const error = await controller
+      .commitMethodScript(user, { steps })
+      .catch((e) => e);
+
+    expect(error.getStatus()).toBe(400);
+    expect(JSON.stringify(error.getResponse())).toContain("key");
+    expect(commitMethodScript).not.toHaveBeenCalled();
+  });
+
+  it("answers a denial with 403", async () => {
+    commitMethodScript.mockRejectedValueOnce(new Error(DENIED));
+    const denied = await controller
+      .commitMethodScript(user, { steps, key: "k1" })
+      .catch((e) => e);
+    expect(denied).toBeInstanceOf(ForbiddenException);
+  });
+});
