@@ -32,7 +32,7 @@ export const TIME_IN_MS = {
 } as const;
 
 export const TEMPORAL_RELATIONS = {
-  NUMBER: { uid: 5025, phrase: "has on scale as value" },
+  NUMBER: { uid: 5025, phrase: "maps on scale to" },
   BEGINS_AT: { uid: 1384, phrase: "begins at" },
   TERMINATES_AT: { uid: 1281, phrase: "terminates at" },
 } as const;

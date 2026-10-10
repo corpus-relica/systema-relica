@@ -113,7 +113,13 @@ describe("FactService creates — caller scope (#1102)", () => {
       providers: [
         FactService,
         { provide: GraphServicePg, useValue: graphService },
-        { provide: CacheService, useValue: { reconcile: jest.fn() } },
+        {
+          provide: CacheService,
+          useValue: {
+            reconcile: jest.fn(),
+            allDescendantsOf: jest.fn(async () => []),
+          },
+        },
         { provide: UIDService, useValue: uidService },
         { provide: QueryService, useValue: {} },
         { provide: ConceptService, useValue: {} },

@@ -59,3 +59,6 @@ export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
     retiredBy: "#969",
   },
 ];
+
+// A relation's readings by role, shared by Clarity2 and Archivist (#1109).
+export * from "./readings";

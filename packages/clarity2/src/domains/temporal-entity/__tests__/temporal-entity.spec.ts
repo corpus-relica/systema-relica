@@ -81,7 +81,7 @@ const pointBundle = (point: number, value: number, ms: number) => [
     lh_object_uid: point,
     lh_object_name: `${ms}·${TIME_KIND}`,
     rel_type_uid: 5025,
-    rel_type_name: "has on scale as value",
+    rel_type_name: "maps on scale to",
     rh_object_uid: value,
     rh_object_name: `${ms}`,
   },

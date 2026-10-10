@@ -32,7 +32,7 @@ export type AspectPicks = Pick<
 export const INDIVIDUAL_ASPECT_RELATIONS = {
   POSSESSION: { uid: 1727, phrase: "has aspect" },
   QUALITY: { uid: 5020, phrase: "is qualified as" },
-  NUMBER: { uid: 5025, phrase: "has on scale as value" },
+  NUMBER: { uid: 5025, phrase: "maps on scale to" },
 } as const;
 
 /**

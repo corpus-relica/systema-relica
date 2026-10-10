@@ -151,28 +151,8 @@ export class MethodInterpreterService {
     // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Resolve all relation names in parallel (including fact steps inside for_each/if bodies).
-    // Parameterized relUids ($paramName) are resolved against ctx.params first so the
-    // prefetch works the same for literal and parameterized forms. See DSLv2b (#688).
-    // Fact steps inside if: blocks may reference optional params that are absent —
-    // skip those during prefetch; the guarded block won't execute. See #732.
-    const allFactSteps = this.collectFactSteps(parsed.steps);
-    const resolvedRelUids: number[] = [];
-    for (const s of allFactSteps) {
-      try {
-        resolvedRelUids.push(this.resolveRelUid(s.relUid, ctx));
-      } catch {
-        // Parameterized relUid references an absent optional param — skip.
-      }
-    }
-    const uniqueRelUids = [...new Set(resolvedRelUids)];
-    const relNameResults = await Promise.all(
-      uniqueRelUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
-    );
-    const relNameMap = new Map<number, string>();
-    uniqueRelUids.forEach((uid, i) => {
-      relNameMap.set(uid, relNameResults[i]?.[0] ?? "");
-    });
+    // Relation names are left to FactService (#1109): it names each fact's
+    // relation by the forms' reading phrase in the invoker's collections.
 
     // Phase 3: Walk steps in definition order
     const createdFacts: number[] = [];
@@ -267,7 +247,7 @@ export class MethodInterpreterService {
           lh_object_uid: lh.uid,
           lh_object_name: lh.name,
           rel_type_uid: relUid,
-          rel_type_name: relNameMap.get(relUid) ?? "",
+          rel_type_name: "",
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
@@ -423,7 +403,7 @@ export class MethodInterpreterService {
           lh_object_uid: lh.uid,
           lh_object_name: lh.name,
           rel_type_uid: relUid,
-          rel_type_name: relNameMap.get(relUid) ?? "",
+          rel_type_name: "",
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
@@ -1620,23 +1600,5 @@ export class MethodInterpreterService {
         }
       }
     }
-  }
-
-  /**
-   * Recursively collect all DSLFactStep nodes from a step tree,
-   * including those inside for_each bodies.
-   */
-  private collectFactSteps(
-    steps: DSLExecutableStep[],
-  ): { relUid: number | string }[] {
-    const result: { relUid: number | string }[] = [];
-    for (const step of steps) {
-      if (step.type === "fact" || step.type === "factCapture") {
-        result.push(step);
-      } else if (step.type === "for_each" || step.type === "if") {
-        result.push(...this.collectFactSteps(step.body));
-      }
-    }
-    return result;
   }
 }

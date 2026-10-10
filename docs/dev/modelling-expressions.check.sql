@@ -54,7 +54,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (4872, 'occurrence during period', '4800', '4859 occurring@4872', '640126 occurrence period@4872', 'occurs during', NULL),
   (4996, 'presentation of information on physical object', '4719', '4998 presenter of information@4996', '4997 presented information@4996', 'is presenter of', NULL),
   (5020, 'equality of an aspect to a qualitative aspect', '4703', '3846 classified aspect@1287', '4854 qualifying aspect@4703', 'is qualified as', NULL),
-  (5025, 'equality between magnitude of an aspect and number on scale', '5786', '2046 quantified aspect@2044', '2045 quantifier@2044', 'has on scale as value', NULL),
+  (5025, 'equality between magnitude of an aspect and number on scale', '5786', '2046 quantified aspect@2044', '2045 quantifier@2044', 'maps on scale to', NULL),
   (5046, 'inclusion of information about an individual thing', '1273', '4174 about@1273', '4173 informer@5586', 'is described in', NULL),
   (5870, 'specification of an individual thing', '1273', '4174 about@1273', '4173 informer@5586', 'is specified by', NULL),
   (5082, 'expected occurrence during period', '4872', '4859 occurring@4872', '640126 occurrence period@4872', NULL, NULL),

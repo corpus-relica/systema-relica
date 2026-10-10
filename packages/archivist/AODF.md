@@ -253,11 +253,20 @@ A real `MethodRuntimeService.invoke` writes all or nothing: `GraphServicePg.runC
 - **Answer** on success: `{outcome: "committed", steps: [{…, created (rows, real UIDs), deleted (fact UIDs), values, returnMap}], created, deleted, validation}`. Portal answers every outcome with 201; a malformed script or missing key is 400, a denial 403.
 - **E2E**: `src/method-runtime/__tests__/method-runtime.commit-script.e2e.spec.ts` (same facts, caches and events as the steps invoked one by one; nothing left by a failure at step N; a rename between dry run and commit refused as changed).
 
+## FACT NAMES (#1109)
+
+Every fact Archivist writes carries its names: `FactNames.complete` (`src/fact/fact-names.ts`) runs in `submitBinaryFact`, `submitBinaryFacts`, `relateByTriple` and `checkBatch`, so methods, Portal creates, MCP and Clarity2 persist all get it.
+
+- **The relation** is named by the forms' reading phrase (`@relica/types` `relationReadings`, the rule Clarity2's forms and readers use, #1124/#1248): its first phrase reading the stored role first (1981, lowest fact UID; for 5138 and its subtypes still the 1981 phrase), counting global and public phrases and those in the writer's own collections (a `null` scope adds none, like migration 014, so `fact:validateBatch` and `fact:submitBatch` agree), else its name. An empty name gets it, and so does a sent FORMAL name (a 1146 name): both read the same way round. Any other sent name is kept (synonyms, the forms' phrases). The 13 swapped-tag relations keep the formal name: `simpleValidateBinaryFact` reads their role-1-first phrase, tagged 1986, as inverse (until #1146).
+- **The things**: an empty left/right name gets the thing's name from another fact of the batch, its defining names (`getNames`), else any name it carries. A name row (both ends the same thing) keeps its left side, the name; a symbol row (5523) its right side, the symbol. Temporary UIDs 1–100 are the writer's to name.
+- **Method fact steps send no relation name** (the interpreter used to send `getNames()[0]`, the formal name); method definitions are named here too.
+- **Check**: `docs/dev/fact-names.check.sql` (no rows = clean); migration 014 fixed the rows written before.
+
 ## DRY-RUN VALIDATION VERDICT (#1265)
 
 Both dry runs (`dryRunInvoke`, `dryRunScript`) answer `validation` (`DryRunValidationSchema`): what `fact:submitBatch` would say about `wouldCreate`.
 
-- **The check is Submit's own**: `MethodRuntimeService.verdictOf(rows)` runs `FactService.checkBatch` (fill in missing names, then `validateFacts` → `simpleValidateBinaryFact`) on copies of the rows. The same function backs `fact:submitBatch` and `fact:validateBatch` (#1105), so all three agree.
+- **The check is Submit's own**: `MethodRuntimeService.verdictOf(rows)` runs `FactService.checkBatch` (complete the names as a write would, then `validateFacts` → `simpleValidateBinaryFact`) on copies of the rows. The same function backs `fact:submitBatch` and `fact:validateBatch` (#1105), so all three agree.
 - **Inside the rolled-back scope**, after the rows are read: the run's new things exist there with their real UIDs and classifications, and new kinds' lineages are in the taxonomy overlay, so every role is checked (the Modelling preview's temp UIDs 1–99 skip the role checks). An individual of a kind made earlier in the same run is checked against that kind's lineage.
 - **Shape**: `{valid, message?, validationErrors, checked}`, `validationErrors[].index` into `wouldCreate`, each with the fact's `fact_uid`. Nothing to check → `{valid: true, validationErrors: [], checked: 0}` without a check. A check that fails outright is `valid: false` with `message` "Validation error: …" and no errors; it is never thrown.
 - **Report only**: a failing verdict changes nothing else (`ok`, Portal's status codes, the #977 Commit gate). Enforcing it on real invokes is later work.

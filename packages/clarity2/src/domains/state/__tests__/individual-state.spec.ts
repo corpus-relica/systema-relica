@@ -246,7 +246,7 @@ describe("state writer: an individual state's aspects (#1120)", () => {
         2,
         "demoKettle - Hot State-temperature",
         5025,
-        "has on scale as value",
+        "maps on scale to",
         3,
         "100",
       ],

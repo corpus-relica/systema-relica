@@ -158,7 +158,7 @@ describe("individual-physical-object writer (#1117)", () => {
       [2, "Zephyr's phone-colour", 5020, "is qualified as", BLUE, "blue"],
       [3, "Zephyr's phone-mass", 1225, "is classified as a", MASS, "mass"],
       [1, "Zephyr's phone", 1727, "has aspect", 3, "Zephyr's phone-mass"],
-      [3, "Zephyr's phone-mass", 5025, "has on scale as value", 924560, "0.19"],
+      [3, "Zephyr's phone-mass", 5025, "maps on scale to", 924560, "0.19"],
       [
         CHAT,
         "Phone chat, catchup",
@@ -267,7 +267,7 @@ describe("individual-physical-object writer (#1117)", () => {
         928234,
         "rational number with two decimals",
       ],
-      [4, "Zephyr's phone-mass", 5025, "has on scale as value", 5, "0.1875"],
+      [4, "Zephyr's phone-mass", 5025, "maps on scale to", 5, "0.1875"],
     ]);
     expect(facts.find((f) => f.lh_object_name === "teal")).toMatchObject({
       partial_definition: "between green and blue",

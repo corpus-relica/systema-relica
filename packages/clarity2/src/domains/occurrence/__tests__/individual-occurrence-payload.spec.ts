@@ -175,7 +175,7 @@ describe("individual-occurrence writer (#1119)", () => {
         TIME_IN_MS,
         "time in milliseconds",
       ],
-      [3, startPoint, 5025, "has on scale as value", 4, `${START}`],
+      [3, startPoint, 5025, "maps on scale to", 4, `${START}`],
       [2, `period·${START}`, 1384, "begins at", 3, startPoint],
       [5, endPoint, 1225, "is classified as a", 550023, "point in time"],
       [
@@ -186,7 +186,7 @@ describe("individual-occurrence writer (#1119)", () => {
         TIME_IN_MS,
         "time in milliseconds",
       ],
-      [5, endPoint, 5025, "has on scale as value", 6, `${END}`],
+      [5, endPoint, 5025, "maps on scale to", 6, `${END}`],
       [2, `period·${START}`, 1281, "terminates at", 5, endPoint],
       [1, "Tuesday jam session", 4872, "occurs during", 2, `period·${START}`],
       [
@@ -270,7 +270,7 @@ describe("individual-occurrence writer (#1119)", () => {
         "period in time",
       ],
       [3, startPoint, 1225, "is classified as a", 550023, "point in time"],
-      [3, startPoint, 5025, "has on scale as value", 1000009100, `${START}`],
+      [3, startPoint, 5025, "maps on scale to", 1000009100, `${START}`],
       [2, `period·${START}`, 1384, "begins at", 3, startPoint],
       [2, `period·${START}`, 1281, "terminates at", 1000009001, endPoint],
     ]);

@@ -278,7 +278,10 @@ export class FactHandlers {
     // Refused before validation, which would otherwise describe the facts.
     assertCreateAccess(facts, scope);
 
-    const check = await this.factService.checkBatch(facts);
+    const check = await this.factService.checkBatch(
+      facts,
+      scope.visibleCollections,
+    );
     this.logger.log(
       `🔍 Validating batch of ${facts.length} facts before submission`,
     );

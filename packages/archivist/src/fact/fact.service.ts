@@ -43,6 +43,7 @@ import {
   ValueInUseError,
 } from "./value-in-use";
 import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
+import { FactNames } from "./fact-names";
 import { ValidationService } from "../validation/validation.service";
 
 export interface ExportFilterCriteria {
@@ -153,6 +154,17 @@ export class FactService {
     @Optional() private readonly deletionEvents?: DeletionEventBus,
     @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
+
+  /** Fills and normalises every written fact's names (#1109). */
+  private factNamesInstance?: FactNames;
+  private get factNames(): FactNames {
+    this.factNamesInstance ??= new FactNames(
+      this.graphService,
+      this.gellishBaseService,
+      this.cacheService,
+    );
+    return this.factNamesInstance;
+  }
 
   isTempUIDP = (uid) => {
     return parseInt(uid) >= 1 && parseInt(uid) <= 100;
@@ -850,26 +862,6 @@ export class FactService {
     );
     Object.assign(finalFact, this.languageOf(finalFact));
 
-    // Handle rel_type_name resolution
-    if (
-      finalFact.rel_type_uid &&
-      finalFact.rel_type_uid > 99 &&
-      !finalFact.rel_type_name
-    ) {
-      try {
-        const names = await this.gellishBaseService.getNames(
-          finalFact.rel_type_uid,
-        );
-        if (names && names.length > 0) {
-          finalFact.rel_type_name = names[0];
-        }
-      } catch (error) {
-        this.logger.warn(
-          `Failed to resolve rel_type_name for rel_type_uid ${finalFact.rel_type_uid}: ${error.message}`,
-        );
-      }
-    }
-
     // Handle temp UIDs (0-100)
     if (
       parseInt(fact.lh_object_uid) >= 0 &&
@@ -894,6 +886,11 @@ export class FactService {
         rh_object_uid,
       });
     }
+
+    await this.factNames.complete(
+      [finalFact],
+      scope?.visibleCollections ?? null,
+    );
 
     // Create the fact with PostgreSQL
     const params = [
@@ -1002,6 +999,11 @@ export class FactService {
         }),
       );
     }
+
+    await this.factNames.complete(
+      resolvedFacts,
+      scope?.visibleCollections ?? null,
+    );
 
     console.log("$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...");
     console.log(resolvedFacts);
@@ -1231,12 +1233,16 @@ export class FactService {
   /**
    * The check fact:submitBatch runs before writing, shared with the
    * fact:validateBatch dry run (#1105) and the method dry runs' verdict
-   * (#1265), so all three always agree: fill in missing names from UIDs (in
-   * place, on the facts given; pass copies to keep the originals), then
-   * validate every fact. Errors index into `facts`.
+   * (#1265), so all three always agree: complete the names the write would
+   * store (in place, on the facts given; pass copies to keep the originals;
+   * `visible` as for FactNames.complete), then validate every fact. Errors
+   * index into `facts`.
    */
-  checkBatch = async (facts: any[]): Promise<FactValidateBatchResult> => {
-    await this.fillMissingNames(facts);
+  checkBatch = async (
+    facts: any[],
+    visible: number[] | null = null,
+  ): Promise<FactValidateBatchResult> => {
+    await this.factNames.complete(facts, visible);
     const validation = await this.validateFacts(facts);
     if (validation.valid) {
       return { valid: true, validationErrors: [] };
@@ -1248,42 +1254,6 @@ export class FactService {
         []) as FactValidateBatchResult["validationErrors"],
     };
   };
-
-  // Fill in missing names from UIDs where possible, so validation compares
-  // the names the facts will carry.
-  private async fillMissingNames(facts: any[]): Promise<void> {
-    for (const fact of facts) {
-      const {
-        lh_object_uid,
-        rel_type_uid,
-        rh_object_uid,
-        lh_object_name,
-        rel_type_name,
-        rh_object_name,
-      } = fact;
-
-      if (!lh_object_name && lh_object_uid) {
-        const names = await this.gellishBaseService.getNames(lh_object_uid);
-        if (names.length > 0) {
-          fact.lh_object_name = names[0];
-        }
-      }
-
-      if (!rel_type_name && rel_type_uid) {
-        const names = await this.gellishBaseService.getNames(rel_type_uid);
-        if (names.length > 0) {
-          fact.rel_type_name = names[0];
-        }
-      }
-
-      if (!rh_object_name && rh_object_uid) {
-        const names = await this.gellishBaseService.getNames(rh_object_uid);
-        if (names.length > 0) {
-          fact.rh_object_name = names[0];
-        }
-      }
-    }
-  }
 
   /**
    * Pre-commit semantic check for reclassifying an individual to `newKindUid`.
@@ -1823,6 +1793,11 @@ export class FactService {
     if (!finalFact.latest_update) {
       finalFact.latest_update = new Date().toISOString();
     }
+
+    await this.factNames.complete(
+      [finalFact],
+      scope?.visibleCollections ?? null,
+    );
 
     // Create the fact with PostgreSQL
     const params = [

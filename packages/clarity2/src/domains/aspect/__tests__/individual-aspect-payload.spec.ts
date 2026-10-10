@@ -121,7 +121,7 @@ describe("individual-aspect writer (#1118)", () => {
         lh_object_uid: 1,
         lh_object_name: "Marc's phone-mass",
         rel_type_uid: 5025,
-        rel_type_name: "has on scale as value",
+        rel_type_name: "maps on scale to",
         rh_object_uid: 924561,
         rh_object_name: "0.21",
         uom_uid: KG,

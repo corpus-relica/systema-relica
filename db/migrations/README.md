@@ -374,6 +374,33 @@ working too. Independent of 009–011. Nothing else (no taxonomy facts).
 Apply it once the environment has #1269's Archivist and migrations 011 and
 012. Nothing else (no taxonomy facts).
 
+## Migration 014: Fact Names (data)
+
+**File:** `014_fact_names.sql`
+**Issue:** #1109 - Facts written by the method runtime leave name columns empty
+**Date:** 2026-10-10
+
+### What it does:
+- Names each Relica fact's relation (fact UID ≥ 2,000,000,000) the way the
+  forms and, since #1109, Archivist's writers do: a fact whose relation name
+  is empty or one of the relation's formal (1146) names gets the relation's
+  first forward phrase (1981, lowest fact UID) among the global and public
+  phrases and those in the fact's own collection, else the relation's name.
+  The 13 relations with swapped library tags keep the formal name (until
+  #1146). Dev: 2,553 facts (2,440 formal names, 115 empty: the method
+  definitions).
+- Fills empty left- and right-hand names from the thing's defining names,
+  else any name it carries (dev: the 57 method wirings with no kind name,
+  4 old test facts). Name rows keep their left side, symbol rows (5523)
+  their right side.
+- Library facts are untouched. Idempotent. The report shows the empty names
+  before and now (now 0); `docs/dev/fact-names.check.sql` then prints no rows.
+
+### Apply AFTER the code:
+Apply it once the Archivist build with #1109 is deployed on that environment,
+so no new formal names follow. Names only: no taxonomy change, no reconcile.
+Aperture environments show the new names after a reload.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

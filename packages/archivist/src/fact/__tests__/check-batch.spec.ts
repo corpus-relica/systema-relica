@@ -25,13 +25,13 @@ describe("FactService.checkBatch", () => {
   beforeEach(() => {
     validate = jest.fn().mockResolvedValue({ isValid: true });
     service = new FactService(
-      {} as any,
+      { execQuery: jest.fn(async () => []) } as any,
       {
         getNames: jest.fn(async (uid: number) =>
           names[uid] ? [names[uid]] : [],
         ),
       } as any,
-      {} as any,
+      { allDescendantsOf: jest.fn(async () => []) } as any,
       {} as any,
       {} as any,
       { simpleValidateBinaryFact: validate } as any,

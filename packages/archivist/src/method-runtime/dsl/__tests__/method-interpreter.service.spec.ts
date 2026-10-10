@@ -224,7 +224,7 @@ $entityRef > 1727 > $aspect
       expect(result.entityUid).toBeGreaterThan(99); // real UID, not temp
     });
 
-    it("should resolve relation names", async () => {
+    it("leaves relation names to FactService (#1109)", async () => {
       mockCtx.params = {
         aspectKindUid: 100002,
         qualificationUid: 100003,
@@ -232,9 +232,8 @@ $entityRef > 1727 > $aspect
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(submittedFacts[0].rel_type_name).toBe("is classified as a");
-      expect(submittedFacts[1].rel_type_name).toBe("is qualified as");
-      expect(submittedFacts[2].rel_type_name).toBe("has as aspect");
+      // FactService names each relation by its reading phrase.
+      expect(submittedFacts.map((f) => f.rel_type_name)).toEqual(["", "", ""]);
     });
   });
 
@@ -3544,10 +3543,9 @@ $a > 1225 > $b
 
       expect(submittedFacts).toHaveLength(1);
       expect(submittedFacts[0].rel_type_uid).toBe(1225);
-      expect(submittedFacts[0].rel_type_name).toBe("is classified as a");
     });
 
-    it("prefetches rel names for parameterized rels using the resolved numeric UID", async () => {
+    it("resolves a parameterized rel to its numeric UID", async () => {
       const definition = `
 let $a = $aUid.$aName
 let $b = $bUid.$bName
@@ -3564,8 +3562,7 @@ $a > $relUid > $b
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.gellishBaseService.getNames).toHaveBeenCalledWith(1225);
-      expect(submittedFacts[0].rel_type_name).toBe("is classified as a");
+      expect(submittedFacts[0].rel_type_uid).toBe(1225);
     });
   });
 
