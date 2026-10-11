@@ -259,6 +259,8 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
       const pointClass = await findClassificationFactByEntity(pointUid);
       expect(pointClass).toBeDefined();
       expect(Number(pointClass.rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      // the interned point (#1139): <ms>·<time-in-ms UID>
+      expect(pointClass.lh_object_name).toMatch(new RegExp(`^${atMs}·\\d+$`));
 
       // No period facts (4872, 1384, 1281) on the occurrence
       const periodRows = await queryFacts(

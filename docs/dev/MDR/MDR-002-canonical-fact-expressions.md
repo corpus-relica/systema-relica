@@ -49,7 +49,7 @@ Decided on 2026-09-28:
 
 **Where a method differs or misbehaves**, its own issue fixes it:
 - `addQuantitativeAspect` has no dup guard on the value's 1726 (#1138);
-- `setOccurrencePoint` mints a point per call (#1139);
+- `setOccurrencePoint` minted a point per call (#1139; since then it uses the interned point);
 - `addInvolvement` is also mounted on physical object, where it writes object-first (#792);
 - `setOccurrenceEnd` reads the 4872 cone without `=` (#1140).
 

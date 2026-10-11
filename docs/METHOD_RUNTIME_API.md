@@ -240,7 +240,7 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `create` | Create a new occurrence | `kindUid`, `name` | `description` |
 | `createOccurrence` | Create occurrence (alias) | `kindUid`, `name` | `description` |
 | `setOccurrencePeriod` | Set temporal extent | `beginDate`, `endDate` | |
-| `setOccurrencePoint` | Set point in time | `pointDate` | |
+| `setOccurrencePoint` | Anchor at the interned point in time (4800) | `atMs` | |
 | `setOccurrenceBegin` | Set begin timestamp | `beginDate` | |
 | `setOccurrenceEnd` | Set end timestamp | `endDate` | |
 | `addParticipant` | Add participant to occurrence | `participantUid`, `roleUid` | |

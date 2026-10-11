@@ -403,6 +403,27 @@ Apply it once the Archivist build with #1109 is deployed on that environment,
 so no new formal names follow. Names only: no taxonomy change, no reconcile.
 Aperture environments show the new names after a reload.
 
+## Migration 015: setOccurrencePoint Uses the Interned Point (data)
+
+**File:** `015_set_occurrence_point_interned.sql`
+**Issue:** #1139 - Graph methods: setOccurrencePoint mints a new point instead of the interned one
+**Date:** 2026-10-10
+
+### What it does:
+- Replaces `setOccurrencePoint`'s body: it invokes `findOrCreatePoint`, as
+  `reanchorPoint` does, then writes `entity > 4800 > point`, so things at the
+  same millisecond share one point named `<ms>·<time-in-ms UID>` (MDR-002
+  D1). A new millisecond writes 4 facts, as before; an existing one only the
+  4800 fact. `anchorAtPoint` delegates to it and follows. The optional
+  `timeUnit` param, never read, is dropped.
+- Changed only while it still has its old body. Idempotent. The report reads
+  "setOccurrencePoint: new body". The same body is in `seed_xls/099` and
+  `seed_xls_bak/100`.
+- Points made the old way (26 on dev) are left as they are.
+
+### Apply any time:
+No new code needed. Nothing else (no taxonomy facts).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

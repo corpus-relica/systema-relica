@@ -707,8 +707,8 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       );
       const pointRaw = unwrap(pointRes);
 
-      // createdFacts = 4: 3 direct fact steps (1726 qualification, 5025 scale-value, 4800 location-in-time)
-      // + 1 nested invoke: create classification (point)
+      // createdFacts = 4 for a new millisecond: findOrCreatePoint's 1225
+      // classification, 1726 qualification and 5025 scale-value, + the 4800
       expect(pointRaw.createdFacts).toHaveLength(4);
 
       // Occurrence → point (4800)
@@ -719,10 +719,12 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       expect(locationRows).toHaveLength(1);
       const pointUid = Number(locationRows[0].rh_object_uid);
 
-      // Point is classified as point-in-time (550023)
+      // Point is the interned one (MDR-002 D1, #1139): classified as
+      // point-in-time (550023), named <ms>·<time-in-ms UID>
       const pointClassRow = await findClassificationFactByEntity(pointUid);
       expect(pointClassRow).toBeDefined();
       expect(Number(pointClassRow.rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      expect(pointClassRow.lh_object_name).toBe(`${atMs}·${TIME_IN_MS_UID}`);
 
       // Point has scale-value matching atMs
       const scaleVal = await queryFacts(
@@ -748,6 +750,56 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
         [occurrenceUid],
       );
       expect(periodRows).toHaveLength(0);
+    }, 30000);
+
+    // #1139: one point per millisecond, shared
+    it("reuses the interned point for an instant that already has one", async () => {
+      if (!servicesReady) return;
+
+      const occurrenceAt = async (prefix: string) => {
+        const res: any = await runtime.invoke(
+          occurrenceKindUid,
+          "createOccurrence",
+          { name: uniqueName(prefix), kindUid: occurrenceKindUid },
+          [collectionUid],
+          collectionUid,
+        );
+        return Number(unwrap(res).returnMap?.newEntity);
+      };
+      const anchor = async (occurrenceUid: number, atMs: number) =>
+        unwrap(
+          await runtime.invoke(
+            occurrenceUid,
+            "setOccurrencePoint",
+            { atMs },
+            [collectionUid],
+            collectionUid,
+          ),
+        );
+
+      const atMs = Date.now() + 7;
+      const first = await anchor(await occurrenceAt("SharedInstantA"), atMs);
+      const secondOcc = await occurrenceAt("SharedInstantB");
+      const second = await anchor(secondOcc, atMs);
+
+      // Only the 4800 fact is new; both point at the same point
+      expect(first.createdFacts).toHaveLength(4);
+      expect(second.createdFacts).toHaveLength(1);
+      expect(Number(second.returnMap?.point)).toBe(
+        Number(first.returnMap?.point),
+      );
+      const location = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 4800",
+        [secondOcc],
+      );
+      expect(Number(location[0].rh_object_uid)).toBe(
+        Number(first.returnMap?.point),
+      );
+      const points = await queryFacts(
+        "rel_type_uid = 1225 AND rh_object_uid = $1 AND lh_object_name = $2",
+        [POINT_IN_TIME_UID, `${atMs}·${TIME_IN_MS_UID}`],
+      );
+      expect(points).toHaveLength(1);
     }, 30000);
   });
 });
