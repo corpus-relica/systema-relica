@@ -23,6 +23,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for state write methods (#692):
@@ -154,9 +155,10 @@ describe("State write methods — E2E (#692)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,

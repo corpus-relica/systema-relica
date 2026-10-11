@@ -21,6 +21,7 @@ import {
   StepBinding,
 } from "./script/script-refs";
 import { scriptKey } from "./script/script-key";
+import { MethodWritesRefused } from "./invoke-refusal";
 import { mintedInScope } from "../graph/transaction-scope";
 import { MethodRegistry } from "./method-registry";
 import { MethodContext, MethodResult } from "./method-runtime.types";
@@ -54,10 +55,11 @@ export const MAX_CALL_DEPTH = 10;
 export const SCRIPT_TIME_BUDGET_MS = 90_000;
 
 /**
- * A real invoke longer than this is rolled back and writes nothing (#1054),
- * the dry runs' budget.
+ * A real invoke longer than this is rolled back and writes nothing (#1054):
+ * the dry runs' budget plus time for Submit's check before the COMMIT
+ * (#1266), as a script commit has (SCRIPT_COMMIT_TIME_LIMIT_MS).
  */
-export const INVOKE_TIME_LIMIT_MS = SCRIPT_TIME_BUDGET_MS;
+export const INVOKE_TIME_LIMIT_MS = SCRIPT_TIME_BUDGET_MS + 15_000;
 
 /**
  * A script commit is rolled back past this (#1276): the steps' own budget
@@ -176,6 +178,13 @@ export class MethodRuntimeService {
    * included, runs on one transaction that commits only if it succeeds. A
    * failure, or a run longer than INVOKE_TIME_LIMIT_MS, writes nothing. Inside
    * a dry run it joins the dry run's scope and stays rolled back.
+   *
+   * Before the COMMIT, the facts it created go through Submit's check
+   * (#1266); if any fails, nothing is written and it throws
+   * `MethodWritesRefused` with the reasons. Only an invoke that opens its own
+   * transaction is checked: one inside a dry run or a script commit (or a
+   * nested `invoke:` step) leaves it to that scope's owner, which checks
+   * the totals.
    */
   async invoke(
     entityUid: number,
@@ -200,8 +209,28 @@ export class MethodRuntimeService {
           isAdmin,
           ownedCollections,
         ),
-      { timeoutMs: INVOKE_TIME_LIMIT_MS },
+      {
+        timeoutMs: INVOKE_TIME_LIMIT_MS,
+        verify: (resolved) => this.assertWritesAccepted(resolved),
+      },
     );
+  }
+
+  /**
+   * Refuses an invoke whose created facts Submit would refuse (#1266). Runs
+   * inside the committing scope, so it sees the new facts and things as the
+   * COMMIT would keep them; a fact created and deleted in the same run has
+   * no row and isn't checked. A check that fails outright refuses too.
+   */
+  private async assertWritesAccepted(resolved: ResolvedResult): Promise<void> {
+    const raw: any = (resolved as any)?.raw ?? resolved;
+    const uids = unique(raw?.createdFacts ?? []);
+    const rows = await this.readFactRows(uids);
+    const created = uids
+      .filter((uid) => rows.has(uid))
+      .map((uid) => rows.get(uid)!);
+    const validation = await this.verdictOf(created);
+    if (!validation.valid) throw new MethodWritesRefused(validation);
   }
 
   /**
@@ -856,8 +885,10 @@ export class MethodRuntimeService {
    * it inside the rolled-back scope, where the new things exist with their
    * real UIDs and classifications, so every role is checked (stricter than
    * the Modelling preview, whose new things carry temp UIDs that skip the
-   * role checks). Report only: nothing is refused on it. A check that fails
-   * outright is reported as such, never thrown, so the dry run still answers.
+   * role checks). The dry runs only report it; a script commit and a real
+   * invoke (#1266, assertWritesAccepted) refuse on it. A check that fails
+   * outright answers `valid: false` with the reason, never throws, so a dry
+   * run still answers and a commit refuses (fail closed).
    */
   private async verdictOf(
     rows: Record<string, unknown>[],
@@ -879,7 +910,7 @@ export class MethodRuntimeService {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Dry-run validation failed: ${message}`);
+      this.logger.warn(`Submit's check failed to run: ${message}`);
       return {
         valid: false,
         message: `Validation error: ${message}`,

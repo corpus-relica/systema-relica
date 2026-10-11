@@ -16,6 +16,7 @@ import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
 import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
  * #1264: a script of method calls runs in ONE rolled-back scope. Later
@@ -36,7 +37,9 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
   let servicesReady = false;
 
   const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
+  // 5754 "relation between physical objects": any two physical objects may
+  // play its roles, so the fixtures pass Submit's check (#1266).
+  const LINK_REL = 5754;
   let collectionUid: number;
 
   const uniqueName = (prefix: string) =>
@@ -130,9 +133,10 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
         cacheService,
         conceptService,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       const interpreter = new MethodInterpreterService({
         execute: jest.fn().mockResolvedValue({
@@ -188,7 +192,7 @@ return:
         "fx_link",
         `let $self = $entityUid.$entityName
 let $other = $otherUid.$otherName
-let $link = $self > ${CONNECTION_REL} > $other
+let $link = $self > ${LINK_REL} > $other
 return $link`,
       );
       define("fx_unlink", "deprecate: $factUid");
@@ -256,7 +260,7 @@ return $link`,
           Number(row[col]),
         ),
       ),
-    ).toEqual([[aUid, CONNECTION_REL, qUid]]);
+    ).toEqual([[aUid, LINK_REL, qUid]]);
     expect(result.wouldCreate).toHaveLength(4);
     expect(result.wouldDelete).toEqual([]);
 

@@ -22,6 +22,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 describe("Directional causal write methods — E2E (#736)", () => {
   let pgPool: Pool;
@@ -128,9 +129,10 @@ describe("Directional causal write methods — E2E (#736)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,

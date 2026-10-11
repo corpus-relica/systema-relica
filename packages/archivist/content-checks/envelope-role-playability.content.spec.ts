@@ -17,6 +17,7 @@ import { ConceptService } from "../src/concept/concept.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Envelope role kind-authoring — content check (#850)
@@ -134,9 +135,10 @@ describe("Envelope role playability methods — content check (#850)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     const conceptService = new ConceptService(
       graphService,

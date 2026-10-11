@@ -51,8 +51,6 @@ export async function buildMethodServices(
   const uidService = new UIDService(graphService);
   await uidService.onModuleInit();
 
-  // FactService ↔ ValidationService ↔ EntityRetrievalService form a cycle:
-  // build FactService first, then patch the real ValidationService in.
   const conceptService = new ConceptService(
     graphService,
     cacheService,
@@ -67,15 +65,7 @@ export async function buildMethodServices(
     null as any,
     { executeQuery: async () => undefined } as any,
   );
-  const entityRetrieval = new EntityRetrievalService(
-    cacheService,
-    graphService,
-    factService,
-  );
-  (factService as any).validationService = new ValidationService(
-    entityRetrieval,
-    gellishBaseService,
-  );
+  withRealValidation(factService);
 
   const typeDetector = new TypeDetectorService(graphService, cacheService);
   const queryService = new QueryService(
@@ -119,4 +109,26 @@ export async function buildMethodServices(
     runtime,
     resolution,
   };
+}
+
+/**
+ * Gives `factService` the real ValidationService, built from its own graph,
+ * cache and gellish-base services. FactService ↔ ValidationService ↔
+ * EntityRetrievalService form a cycle, so a spec builds FactService with
+ * `null` for the validator and calls this. Every spec that invokes methods
+ * needs it: a real invoke must pass Submit's check (#1266), and a stub
+ * that answers only `canPlayRoleP` makes every fact fail it.
+ */
+export function withRealValidation(
+  factService: FactService,
+): ValidationService {
+  const { graphService, cacheService, gellishBaseService } = factService as any;
+  const entityRetrieval = new EntityRetrievalService(
+    cacheService,
+    graphService,
+    factService,
+  );
+  const validation = new ValidationService(entityRetrieval, gellishBaseService);
+  (factService as any).validationService = validation;
+  return validation;
 }

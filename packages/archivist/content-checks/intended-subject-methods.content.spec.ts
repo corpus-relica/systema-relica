@@ -22,6 +22,7 @@ import {
   insertFacts,
   mintIndividual,
 } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Intended-subject methods — content check (#1016)
@@ -243,9 +244,10 @@ describe("Intended-subject methods — content check (#1016)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     const conceptService = new ConceptService(
       graphService,

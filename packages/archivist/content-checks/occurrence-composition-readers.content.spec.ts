@@ -23,6 +23,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Occurrence composition readers — getSubOccurrences / getWholeOccurrence (#869)
@@ -182,9 +183,10 @@ describe("Occurrence composition readers — content check (#869)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     const conceptService = new ConceptService(
       graphService,

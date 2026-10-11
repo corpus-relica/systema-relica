@@ -17,6 +17,7 @@ import { ConceptService } from "../src/concept/concept.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Graph-borne depiction methods — content check (#937, Capability B)
@@ -198,9 +199,10 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     const conceptService = new ConceptService(
       graphService,

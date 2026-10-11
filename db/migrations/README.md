@@ -245,7 +245,9 @@ template copies the table's structure but not its rows. After applying, fill it:
 
 ### After applying:
 Nothing: 4714 is not a taxonomy fact, so no `taxonomy:reconcile`. Apply on each
-environment.
+environment, BEFORE the Archivist build with #1266 reaches it: since #1266 a
+real invoke must pass Submit's check, so without 009 every method above is
+refused there.
 
 ## Migration 010: Methods Write Definitions as the Library Does (data)
 

@@ -22,6 +22,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for subjectTo compound method (#732).
@@ -138,9 +139,10 @@ describe("subjectTo compound method — E2E (#732)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,
@@ -279,7 +281,7 @@ describe("subjectTo compound method — E2E (#732)", () => {
       "physical object",
       uniqueName("Person"),
     );
-    const customInvolvementRelUid = 4722; // has-as-input — any valid involvement subtype
+    const customInvolvementRelUid = 4785; // involvement as input — any real involvement subtype
 
     const result: any = await runtime.invoke(
       poUid,

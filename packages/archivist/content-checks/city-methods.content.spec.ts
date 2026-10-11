@@ -22,6 +22,7 @@ import {
   insertFacts,
   mintIndividual,
 } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Graph-borne City methods — content check (#929 + #938 + #943, city/media tranche)
@@ -381,9 +382,10 @@ describe("Graph-borne City methods — content check (#929)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     const conceptService = new ConceptService(
       graphService,

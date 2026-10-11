@@ -419,6 +419,7 @@ describe("MethodRuntimeService call step dispatch", () => {
     expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
     expect(graphService.runCommitted.mock.calls[0][1]).toEqual({
       timeoutMs: INVOKE_TIME_LIMIT_MS,
+      verify: expect.any(Function),
     });
   });
 

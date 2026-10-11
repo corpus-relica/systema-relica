@@ -148,13 +148,27 @@ export class GraphServicePg {
    *
    * With `timeoutMs`, a run that takes longer is rolled back and rejects with
    * a `ScopeTimeoutError`; no single statement may outlast it either.
+   *
+   * With `verify`, the run's result is checked after `fn`, inside the scope
+   * and the time limit, before the COMMIT; a throw rolls everything back
+   * (#1266: a real invoke must pass Submit's check). Only the call that
+   * opens the scope verifies: a joining call ignores it, so the scope's
+   * owner decides (a dry run reports, a script commit checks its totals).
    */
   async runCommitted<T>(
     fn: () => Promise<T>,
-    options: { timeoutMs?: number } = {},
+    options: { timeoutMs?: number; verify?: (result: T) => Promise<void> } = {},
   ): Promise<T> {
     if (currentScope()) return fn();
-    return this.runScoped("commit", fn, options.timeoutMs);
+    const { verify } = options;
+    const run = verify
+      ? async () => {
+          const result = await fn();
+          await verify(result);
+          return result;
+        }
+      : fn;
+    return this.runScoped("commit", run, options.timeoutMs);
   }
 
   private openCommittingScopes = 0;

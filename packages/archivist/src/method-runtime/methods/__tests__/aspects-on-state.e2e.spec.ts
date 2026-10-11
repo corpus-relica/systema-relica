@@ -21,6 +21,7 @@ import {
   e2eRedis,
   mintIndividual,
 } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for aspect methods dispatched on State entities (#689).
@@ -144,9 +145,10 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       // Real ConceptService for delete: steps in removeAspect
       conceptService = new ConceptService(

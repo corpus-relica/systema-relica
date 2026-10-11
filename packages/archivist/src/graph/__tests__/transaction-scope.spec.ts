@@ -398,6 +398,76 @@ describe("GraphServicePg transaction scopes (#1046, #1054)", () => {
       );
       expect(statements).not.toContain("INSERT INTO facts VALUES (2)");
     });
+
+    describe("verify (#1266)", () => {
+      it("checks the result inside the scope, then commits", async () => {
+        const seen: unknown[] = [];
+        const value = await graph.runCommitted(
+          async () => {
+            await graph.execWriteQuery("INSERT INTO facts VALUES (1)");
+            return "made";
+          },
+          {
+            verify: async (result) => {
+              seen.push(result, inTransactionScope());
+              await graph.execQuery("SELECT check");
+            },
+          },
+        );
+
+        expect(value).toBe("made");
+        expect(seen).toEqual(["made", true]);
+        expect(statements.indexOf("SELECT check")).toBeLessThan(
+          statements.indexOf("COMMIT"),
+        );
+        expect(statements[statements.length - 1]).toBe("COMMIT");
+      });
+
+      it("rolls back, drops deferred work and rethrows when the check throws", async () => {
+        const work = jest.fn();
+        await expect(
+          graph.runCommitted(
+            async () => {
+              await graph.execWriteQuery("INSERT INTO facts VALUES (1)");
+              deferToCommit(work);
+            },
+            {
+              verify: async () => {
+                throw new Error("refused");
+              },
+            },
+          ),
+        ).rejects.toThrow("refused");
+
+        expect(statements).not.toContain("COMMIT");
+        expect(statements[statements.length - 1]).toBe("ROLLBACK");
+        expect(work).not.toHaveBeenCalled();
+      });
+
+      it("is left to the scope's owner: a joining call doesn't verify", async () => {
+        const verify = jest.fn(async () => {
+          throw new Error("refused");
+        });
+        await graph.runRolledBack(() =>
+          graph.runCommitted(async () => "inner", { verify }),
+        );
+        await graph.runCommitted(() =>
+          graph.runCommitted(async () => "inner", { verify }),
+        );
+
+        expect(verify).not.toHaveBeenCalled();
+      });
+
+      it("counts the check against the time limit", async () => {
+        await expect(
+          graph.runCommitted(async () => "made", {
+            timeoutMs: 20,
+            verify: () => new Promise<void>(() => undefined),
+          }),
+        ).rejects.toThrow(ScopeTimeoutError);
+        expect(statements[statements.length - 1]).toBe("ROLLBACK");
+      });
+    });
   });
 
   it("records the entity UIDs minted inside a scope, and only there (#1276)", async () => {

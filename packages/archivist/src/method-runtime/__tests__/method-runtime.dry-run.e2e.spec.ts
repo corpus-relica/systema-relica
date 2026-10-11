@@ -15,6 +15,7 @@ import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
 import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
  * #1046 regression: a method dry-run leaves Postgres and Redis exactly as it
@@ -38,10 +39,12 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
   let servicesReady = false;
 
   const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
+  // 5754 "relation between physical objects": any two physical objects may
+  // play its roles, so the fixtures pass Submit's check (#1266).
+  const LINK_REL = 5754;
   let collectionUid: number;
 
-  // Fixture: two individuals a and b, each classified, linked a > 1487 > b.
+  // Fixture: two individuals a and b, each classified, linked a > 5754 > b.
   let aUid: number;
   let bUid: number;
   let classBFact: number;
@@ -163,9 +166,10 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
         cacheService,
         conceptService,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       const interpreter = new MethodInterpreterService({
         execute: jest.fn().mockResolvedValue({
@@ -203,7 +207,7 @@ let $a = new($aName)
 let $b = new($bName)
 let $classA = $a > 1225 > $kindRef
 let $classB = $b > 1225 > $kindRef
-let $link = $a > ${CONNECTION_REL} > $b
+let $link = $a > ${LINK_REL} > $b
 return:
   a: $a
   b: $b
@@ -273,7 +277,7 @@ return $self`,
     expect(result.wouldDelete[0]).toMatchObject({
       fact_uid: linkFact,
       lh_object_uid: aUid,
-      rel_type_uid: CONNECTION_REL,
+      rel_type_uid: LINK_REL,
       rh_object_uid: bUid,
     });
   }, 15000);

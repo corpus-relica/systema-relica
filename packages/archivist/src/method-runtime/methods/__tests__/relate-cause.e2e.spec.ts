@@ -22,6 +22,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for causal write methods (#693):
@@ -140,9 +141,10 @@ describe("Causal write methods — E2E (#693)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,

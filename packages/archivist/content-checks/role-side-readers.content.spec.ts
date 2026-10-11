@@ -17,6 +17,7 @@ import { ConceptService } from "../src/concept/concept.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Role-side readers — content check (#871, 4th T2 child of #852)
@@ -166,9 +167,10 @@ describe("Role-side readers — content check (#871)", () => {
       cacheService,
       conceptStub,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     const conceptService = new ConceptService(
       graphService,

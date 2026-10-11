@@ -158,18 +158,24 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
   );
 
   const dslSaved = liveDsl === method.dsl;
+  // A real invoke is refused when Submit's check fails (#1266), so a Test
+  // whose verdict fails can't be committed: Commit would write nothing.
+  const verdictFails = dryRun.data?.validation?.valid === false;
   const armed =
     !!testSnapshot &&
     dryRun.isSuccess &&
+    !verdictFails &&
     shallowEqualRecord(formValues, testSnapshot.formValues) &&
     liveDsl === testSnapshot.dsl &&
     dslSaved;
 
   const commitTooltip = !dslSaved
     ? "Save method before committing — Commit runs the saved DSL, not the editor draft"
-    : !armed
-      ? "Run a successful Test first"
-      : "Execute for real with the tested args (all or nothing: a failure writes nothing)";
+    : testSnapshot && dryRun.isSuccess && verdictFails
+      ? "Submit's check refuses what this would write (see the Test result), so a commit would write nothing"
+      : !armed
+        ? "Run a successful Test first"
+        : "Execute for real with the tested args (all or nothing: a failure writes nothing)";
 
   return (
     <Box
@@ -306,7 +312,11 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
           </Alert>
         )}
         {commit.error && (
-          <Alert severity="error" sx={{ mb: 1, fontSize: "0.75rem" }}>
+          // A refusal by Submit's check lists one fact per line (#1266)
+          <Alert
+            severity="error"
+            sx={{ mb: 1, fontSize: "0.75rem", whiteSpace: "pre-wrap" }}
+          >
             Commit failed:{" "}
             {(commit.error as any)?.response?.data?.message ??
               commit.error.message}

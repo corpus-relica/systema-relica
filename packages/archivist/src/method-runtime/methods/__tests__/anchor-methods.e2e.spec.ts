@@ -17,6 +17,7 @@ import { ConceptService } from "../../../concept/concept.service";
 import { TypeDetectorService } from "../../resolution/type-detector";
 import { ResolvedResult } from "../../resolution/resolution.types";
 import { e2ePool, e2eRedis, mintKind } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for the Vantage-API anchor wrapper methods (#737):
@@ -143,9 +144,10 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,

@@ -24,6 +24,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../test/e2e/harness";
+import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
  * Cheeseburger two-pass — E2E (#784, re-modeled #821)
@@ -218,9 +219,10 @@ describe("Cheeseburger two-pass — E2E (#784, re-modeled #821)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       const conceptService = new ConceptService(
         graphService,

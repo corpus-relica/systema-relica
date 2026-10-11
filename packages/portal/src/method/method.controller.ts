@@ -105,12 +105,12 @@ export class MethodController {
   @ApiBearerAuth()
   @ApiOperation({ summary: "Invoke a method on an entity" })
   @ApiBody({ type: InvokeMethodDto })
-  @ApiResponse({ status: 200, description: "Method invoked successfully" })
+  @ApiResponse({ status: 201, description: "Method invoked successfully" })
   @ApiResponse({ status: 401, description: "Unauthorized" })
   @ApiResponse({
     status: 422,
     description:
-      "Method invocation failed (bad params, unknown method, interpreter error). Response body carries the interpreter error message.",
+      "Method invocation failed, nothing written: bad params, unknown method, an interpreter error, or Submit's check refusing what it would write (#1266; the message lists the refused facts' reasons, one per line). Response body carries the message.",
   })
   @UseInterceptors(CollectionScopeInterceptor)
   async invokeMethod(

@@ -22,6 +22,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * getCurrentStates — envelope T1 gap (#849)
@@ -156,9 +157,10 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     conceptService = new ConceptService(
       graphService,

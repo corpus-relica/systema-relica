@@ -26,6 +26,7 @@ import {
   insertFacts,
   mintIndividual,
 } from "../../../test/e2e/harness";
+import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
  * #1050: every committed deletion is announced exactly once, whoever deletes
@@ -47,7 +48,9 @@ describe("deletion events — E2E (#1050)", () => {
   let entityEvents: EntitiesDeletedEvent[];
 
   const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
+  // 5754 "relation between physical objects": any two physical objects may
+  // play its roles, so the fixtures pass Submit's check (#1266).
+  const LINK_REL = 5754;
   let collectionUid: number;
 
   const uniqueName = (prefix: string) =>
@@ -81,7 +84,7 @@ describe("deletion events — E2E (#1050)", () => {
       collectionUid,
     );
 
-  /** Two classified individuals, linked a > 1487 > b, created for real. */
+  /** Two classified individuals, linked a > 5754 > b, created for real. */
   const seedPair = async () => {
     const result: any = await invoke("e2e_del_seed", {
       aName: uniqueName("A"),
@@ -137,10 +140,11 @@ describe("deletion events — E2E (#1050)", () => {
       cacheService,
       conceptService,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
       bus,
     );
+    withRealValidation(factService);
     entityRetrieval = new EntityRetrievalService(
       cacheService,
       graphService,
@@ -174,7 +178,7 @@ let $a = new($aName)
 let $b = new($bName)
 let $classA = $a > 1225 > $kindRef
 let $classB = $b > 1225 > $kindRef
-let $link = $a > ${CONNECTION_REL} > $b
+let $link = $a > ${LINK_REL} > $b
 return:
   a: $a
   b: $b
@@ -212,7 +216,7 @@ return:
           expect.objectContaining({
             fact_uid: link,
             lh_object_uid: a,
-            rel_type_uid: CONNECTION_REL,
+            rel_type_uid: LINK_REL,
             rh_object_uid: b,
           }),
         ],
@@ -236,7 +240,7 @@ return:
   it("unrelate announces the deleted fact once", async () => {
     const { a, b, link } = await seedPair();
 
-    await factService.unrelateByTriple(a, CONNECTION_REL, b, null);
+    await factService.unrelateByTriple(a, LINK_REL, b, null);
 
     expect(factEvents.map((e) => e.fact_uids)).toEqual([[link]]);
   }, 20000);
@@ -269,7 +273,7 @@ return:
         },
         {
           lh_object_uid: 1,
-          rel_type_uid: CONNECTION_REL,
+          rel_type_uid: LINK_REL,
           rh_object_uid: PHYSICAL_OBJECT_UID,
           collection_uid: collection.uid,
         },

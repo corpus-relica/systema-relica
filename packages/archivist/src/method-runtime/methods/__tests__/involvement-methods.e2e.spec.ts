@@ -22,6 +22,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for dual-perspective involvement methods (#691):
@@ -57,8 +58,8 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
   const OCCURRENCE_UID = 193671;
   const PHYSICAL_OBJECT_UID = 730044;
   const HAS_PARTICIPANT_REL = 5644; // is performer in
-  const HAS_INPUT_REL = 4722; // has as input
-  const HAS_SUBJECT_REL = 5478; // subject of
+  const HAS_INPUT_REL = 4785; // involvement as input
+  const HAS_FOCAL_POINT_REL = 5584; // involvement as focal point
 
   let collectionUid: number;
   let occurrenceKindUid: number;
@@ -149,9 +150,10 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,
@@ -315,7 +317,7 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
   });
 
   describe("multiple involvement subtypes on one occurrence", () => {
-    it("coexist — performer (5644), subject (5478), input (4722) — each reachable by rel UID", async () => {
+    it("coexist — participant (5644), focal point (5584), input (4785) — each reachable by rel UID", async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
@@ -328,10 +330,10 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
         "physical object",
         uniqueName("Performer"),
       );
-      const subjectUid = await createIndividual(
+      const focalPointUid = await createIndividual(
         poKindUid,
         "physical object",
-        uniqueName("Subject"),
+        uniqueName("FocalPoint"),
       );
       const inputUid = await createIndividual(
         poKindUid,
@@ -341,7 +343,7 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
 
       const rels = [
         { rel: HAS_PARTICIPANT_REL, obj: performerUid },
-        { rel: HAS_SUBJECT_REL, obj: subjectUid },
+        { rel: HAS_FOCAL_POINT_REL, obj: focalPointUid },
         { rel: HAS_INPUT_REL, obj: inputUid },
       ];
 
@@ -360,7 +362,7 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
       // All three facts coexist on the same occurrence
       const allRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])",
-        [occUid, [HAS_PARTICIPANT_REL, HAS_SUBJECT_REL, HAS_INPUT_REL]],
+        [occUid, [HAS_PARTICIPANT_REL, HAS_FOCAL_POINT_REL, HAS_INPUT_REL]],
       );
       expect(allRows).toHaveLength(3);
 

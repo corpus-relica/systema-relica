@@ -21,6 +21,7 @@ import {
   EntityNature,
 } from "../resolution/resolution.types";
 import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for `invoke:` call steps through the real
@@ -109,9 +110,10 @@ describe("MethodRuntimeService invoke: — E2E", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       typeDetector = new TypeDetectorService(graphService, cacheService);
       interpreter = new MethodInterpreterService({

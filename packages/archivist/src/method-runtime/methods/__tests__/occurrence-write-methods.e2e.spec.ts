@@ -17,6 +17,7 @@ import { ConceptService } from "../../../concept/concept.service";
 import { TypeDetectorService } from "../../resolution/type-detector";
 import { ResolvedResult } from "../../resolution/resolution.types";
 import { e2ePool, e2eRedis, mintKind } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for the three atomic occurrence write methods (#690):
@@ -57,6 +58,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
   let collectionUid: number;
   let occurrenceKindUid: number;
+  // Only a creation or termination (1341) may play the roles of 2026
+  // "triggering", so the trigger tests' occurrences are of this kind (#1266).
+  let triggerKindUid: number;
   let occurrenceKindClassFactUid: number;
   let occurrenceKindName: string;
 
@@ -196,9 +200,10 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,
@@ -247,6 +252,12 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
           parentName: "occurrence",
           collectionUid,
         }));
+      ({ uid: triggerKindUid } = await mintKind(factService, {
+        name: uniqueName("TestTriggerKind"),
+        parentUid: 1341,
+        parentName: "creation or termination",
+        collectionUid,
+      }));
 
       servicesReady = true;
     } catch (err) {
@@ -585,9 +596,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const nameB = uniqueName("TrigB");
 
       const resA: any = await runtime.invoke(
-        occurrenceKindUid,
+        triggerKindUid,
         "createOccurrence",
-        { name: nameA, kindUid: occurrenceKindUid },
+        { name: nameA, kindUid: triggerKindUid },
         [collectionUid],
         collectionUid,
       );
@@ -595,9 +606,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const occA = Number(rawA.returnMap?.newEntity);
 
       const resB: any = await runtime.invoke(
-        occurrenceKindUid,
+        triggerKindUid,
         "createOccurrence",
-        { name: nameB, kindUid: occurrenceKindUid },
+        { name: nameB, kindUid: triggerKindUid },
         [collectionUid],
         collectionUid,
       );
@@ -631,9 +642,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const nameB = uniqueName("TbB");
 
       const resA: any = await runtime.invoke(
-        occurrenceKindUid,
+        triggerKindUid,
         "createOccurrence",
-        { name: nameA, kindUid: occurrenceKindUid },
+        { name: nameA, kindUid: triggerKindUid },
         [collectionUid],
         collectionUid,
       );
@@ -641,9 +652,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const occA = Number(rawA.returnMap?.newEntity);
 
       const resB: any = await runtime.invoke(
-        occurrenceKindUid,
+        triggerKindUid,
         "createOccurrence",
-        { name: nameB, kindUid: occurrenceKindUid },
+        { name: nameB, kindUid: triggerKindUid },
         [collectionUid],
         collectionUid,
       );

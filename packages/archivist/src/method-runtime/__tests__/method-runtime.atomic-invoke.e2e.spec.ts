@@ -18,6 +18,7 @@ import { UIDService } from "../../uid/uid.service";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
 import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
  * #1054: a real method invoke writes all or nothing. One transaction holds
@@ -43,7 +44,9 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
   let thingChanges: ThingChangeBus;
 
   const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
+  // 5754 "relation between physical objects": any two physical objects may
+  // play its roles, so the fixtures pass Submit's check (#1266).
+  const LINK_REL = 5754;
   let collectionUid: number;
 
   const uniqueName = (prefix: string) =>
@@ -81,7 +84,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       ).rows[0].n,
     );
 
-  /** A linked pair a > 1487 > b, written for real. */
+  /** A linked pair a > 5754 > b, written for real. */
   const seedPair = async () => {
     const result: any = await invoke("fx_seed", {
       aName: uniqueName("A"),
@@ -126,11 +129,12 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       cacheService,
       conceptService,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
       deletionEvents,
       thingChanges,
     );
+    withRealValidation(factService);
 
     registry = new TestMethodRegistry();
     runtime = new MethodRuntimeService(
@@ -164,7 +168,7 @@ let $a = new($aName)
 let $b = new($bName)
 $a > 1225 > $kindRef
 $b > 1225 > $kindRef
-let $link = $a > ${CONNECTION_REL} > $b
+let $link = $a > ${LINK_REL} > $b
 return:
   a: $a
   b: $b

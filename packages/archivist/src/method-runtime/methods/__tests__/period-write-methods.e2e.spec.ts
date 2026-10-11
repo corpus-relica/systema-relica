@@ -17,6 +17,7 @@ import { ConceptService } from "../../../concept/concept.service";
 import { TypeDetectorService } from "../../resolution/type-detector";
 import { ResolvedResult } from "../../resolution/resolution.types";
 import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
+import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * E2E tests for canonical period-in-time write methods (#726):
@@ -111,9 +112,10 @@ describe("Canonical period write methods — E2E (#726)", () => {
         cacheService,
         { deleteEntity: jest.fn() } as any,
         uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+        null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
       );
+      withRealValidation(factService);
 
       conceptService = new ConceptService(
         graphService,

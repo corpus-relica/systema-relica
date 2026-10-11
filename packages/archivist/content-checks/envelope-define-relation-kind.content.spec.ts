@@ -17,6 +17,7 @@ import { ConceptService } from "../src/concept/concept.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
 
 /**
  * Content check for the defineRelationKind envelope method (#851).
@@ -147,9 +148,10 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
+      null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
+    withRealValidation(factService);
 
     conceptService = new ConceptService(
       graphService,
