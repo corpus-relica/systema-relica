@@ -53,14 +53,19 @@ import { withRealValidation } from "../test/e2e/method-services";
  *   getDeclaredElements()           — the kind's 1912-declared element kinds (exact-match:
  *     1912's cone contains 5630, and declaration reads must not sweep subtypes)
  *
- * On 730044 physical object, instance-dispatched (2069) — invoked on the asserter:
+ * On 990157 social entity (a person or an organization), instance-dispatched
+ * (2069) — invoked on the asserter or the driver (#1271; physical object before):
  *   assertClaim(actKindUid, claimKindUid, claimName, aboutUid?) — composite: mint the
  *     assertion act (performer = self via 4761), the claim information individual,
  *     act > 4786 > claim production, optional 1273 aboutness
- *   drives / removeDrivership / getDrivenVehicles / getDriver — the standing drivership
+ *   drives / removeDrivership / getDrivenVehicles — the standing drivership
  *     association (party-first, ⊂ 5542 usage), dup-guarded write + exact-match removal
  *   drove(vehicleUid, beginMs?, endMs?) — composite: a 194168 driving episode with
  *     performer self, participant vehicle, optional 4872 period
+ *
+ * On 670122 vehicle, instance-dispatched (2069) — invoked on the vehicle (#1271):
+ *   getDriver — who drives it (reverse drivership). Relica's car ⊂ motor vehicle ⊂
+ *     vehicle (migration 017; motor vehicle was under artefact).
  *
  * The evidentiary relation UIDs are seed/mint-allocated (#979 taxonomy run) and
  * resolved from the graph by name+parent at setup; the check fails if any is
@@ -73,10 +78,12 @@ import { withRealValidation } from "../test/e2e/method-services";
  */
 
 const INFORMATION_UID = 970002; // mount for the information-side methods
-const PHYSICAL_OBJECT_UID = 730044; // mount for assertClaim + the drivership quartet
+const PHYSICAL_OBJECT_UID = 730044; // where these methods were mounted before #1271
+const SOCIAL_ENTITY_UID = 990157; // mount for assertClaim, drives, drove, … (#1271)
+const VEHICLE_UID = 670122; // mount for getDriver (#1271); motor vehicle's supertype
+const ORGANIZATION_UID = 990008;
 const RELATION_BETWEEN_INDIVIDUALS_UID = 5516; // evidentiary family parent
 const USAGE_REL_UID = 5542; // usage of a physical object by a party — drivership's parent
-const ARTEFACT_UID = 730063;
 const DRIVING_KIND_UID = 194168; // library: driving ⊂ 193831 control
 const PARTICIPANT_REL = 5644; // involvement as participant
 const INCLUDES_REL = 5444;
@@ -113,12 +120,12 @@ const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
   { kindUid: INFORMATION_UID, name: "assertFinding" },
   { kindUid: INFORMATION_UID, name: "instantiateElement" },
   { kindUid: INFORMATION_UID, name: "getDeclaredElements" }, // static (1727)
-  { kindUid: PHYSICAL_OBJECT_UID, name: "assertClaim" },
-  { kindUid: PHYSICAL_OBJECT_UID, name: "drives" },
-  { kindUid: PHYSICAL_OBJECT_UID, name: "removeDrivership" },
-  { kindUid: PHYSICAL_OBJECT_UID, name: "getDrivenVehicles" },
-  { kindUid: PHYSICAL_OBJECT_UID, name: "getDriver" },
-  { kindUid: PHYSICAL_OBJECT_UID, name: "drove" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "assertClaim" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "drives" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "removeDrivership" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "getDrivenVehicles" },
+  { kindUid: VEHICLE_UID, name: "getDriver" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "drove" },
 ];
 
 describe("Tort evidentiary methods — content check (#979)", () => {
@@ -333,7 +340,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const policeReportKind = await resolveKind("police report", 490220);
     const collisionKind = await resolveKind("motor vehicle collision", 190225);
     const drivership = await resolveKind("drivership", USAGE_REL_UID);
-    const motorVehicleKind = await resolveKind("motor vehicle", ARTEFACT_UID);
+    const motorVehicleKind = await resolveKind("motor vehicle", VEHICLE_UID);
     const carKind = motorVehicleKind
       ? await resolveKind("car", motorVehicleKind)
       : null;
@@ -368,7 +375,10 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     for (const kindUid of [
       INFORMATION_UID,
       PHYSICAL_OBJECT_UID,
+      SOCIAL_ENTITY_UID,
+      VEHICLE_UID,
       PERSON_UID,
+      ORGANIZATION_UID,
       ASSERTION_ACT_UID,
       findingKind,
       negligenceClaimKind,
@@ -773,6 +783,54 @@ describe("Tort evidentiary methods — content check (#979)", () => {
 
     const driven = await invokeOn(personUid, "getDrivenVehicles");
     expect(driven.returnMap?.vehicles ?? []).toEqual([]);
+  }, 30000);
+
+  it("offers the driver's methods to people and organizations, getDriver to vehicles, neither to any physical object (#1271)", async () => {
+    const DRIVER_SIDE = [
+      "assertClaim",
+      "drives",
+      "drove",
+      "getDrivenVehicles",
+      "removeDrivership",
+    ];
+    const offered = async (uid: number): Promise<Map<string, number>> =>
+      new Map(
+        (await runtime.listMethods(uid, [collectionUid])).map((m) => [
+          m.name,
+          Number(m.definedOn),
+        ]),
+      );
+    const company = await createIndividual(
+      ORGANIZATION_UID,
+      "organization",
+      uniqueName("TestFleet"),
+    );
+    const thing = await createIndividual(
+      PHYSICAL_OBJECT_UID,
+      "physical object",
+      uniqueName("TestThing"),
+    );
+
+    for (const party of [personUid, company]) {
+      const menu = await offered(party);
+      for (const name of DRIVER_SIDE) {
+        expect([name, menu.get(name)]).toEqual([name, SOCIAL_ENTITY_UID]);
+      }
+      expect(menu.has("getDriver")).toBe(false);
+    }
+
+    const car = await offered(vehicleUid);
+    expect(car.get("getDriver")).toBe(VEHICLE_UID);
+    for (const name of DRIVER_SIDE)
+      expect([name, car.has(name)]).toEqual([name, false]);
+
+    const plain = await offered(thing);
+    for (const name of [...DRIVER_SIDE, "getDriver", "testSystemFlag"]) {
+      expect([name, plain.has(name)]).toEqual([name, false]);
+    }
+    // These two stay on physical object on purpose (#1271).
+    expect(plain.get("getCurrentStates")).toBe(PHYSICAL_OBJECT_UID);
+    expect(plain.get("show")).toBe(PHYSICAL_OBJECT_UID);
   }, 30000);
 
   it("getDeclaredElements on the negligence-claim kind returns the four 1912-declared elements", async () => {

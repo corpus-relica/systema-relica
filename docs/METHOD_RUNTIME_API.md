@@ -204,10 +204,11 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `putIn` | Place in container | `containerUid` | |
 | `takeOut` | Remove from container | `containerUid` | |
 | `locate` | Assign spatial location | `locationUid` | |
-| `removeFromLocation` | Remove spatial location | `locationUid` | |
+| `removeFromLocation` | Remove spatial location (5138 exactly: a sub-relation's fact, e.g. containment, stays; #1271) | `locationUid` | |
 | `enterState` | Entity enters a state | `stateKindUid` | |
 | `addInvolvementPhysicalObject` | Add physical object involvement | `occurrenceUid`, `roleUid` | |
 | `removeInvolvementPhysicalObject` | Remove involvement | `occurrenceUid`, `roleUid` | |
+| `show` | Text shown on a screen (#1274). Stays on physical object until the library has a screen kind (#1271) | `text` | |
 
 #### Read Operations
 
@@ -228,6 +229,7 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `getSubtypes` | Direct subtypes | — | Subtype UIDs |
 | `getStates` | States this entity can occupy | — | State UIDs |
 | `getOccurrencesFor` | Occurrences involving this entity | — | Occurrence UIDs |
+| `getCurrentStates` | States this entity is in now. On physical object on purpose: only a physical object can be in a state (#1271) | — | State UIDs |
 
 ---
 
@@ -289,6 +291,24 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `getAspects` | Aspects of this state | Aspect facts |
 
 ---
+
+### Social Entity (990157)
+
+People and organizations (#1271; on physical object before, so every physical object offered them):
+
+| Method | Description |
+|--------|-------------|
+| `drives` | This party drives a vehicle (`vehicleUid`; drivership, party first) |
+| `removeDrivership` | No longer drives it (`vehicleUid`) |
+| `getDrivenVehicles` | The vehicles this party drives |
+| `drove` | An episode of driving (`vehicleUid`, `beginMs?`, `endMs?`) |
+| `assertClaim` | This party asserts a claim (`actKindUid`, `claimKindUid`, `claimName`, `aboutUid?`) |
+
+### Vehicle (670122)
+
+| Method | Description |
+|--------|-------------|
+| `getDriver` | Who drives this vehicle (#1271). Relica's motor vehicle and car are under vehicle since migration 017 |
 
 ### Anything (730000)
 

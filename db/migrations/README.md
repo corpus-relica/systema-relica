@@ -456,6 +456,38 @@ environment: the bodies use three new asserts, three new binding functions
 (one with an optional `$x?` argument) and the native reader `renameEntity`;
 older code refuses them. Nothing else (no taxonomy facts).
 
+## Migration 017: Graph Method Hygiene (data)
+
+**File:** `017_method_hygiene.sql`
+**Issue:** #1271 - Graph method hygiene: remove testSystemFlag leftovers, remount domain methods off the physical-object root
+**Date:** 2026-10-11
+
+### What it does:
+- Deletes the 11 `testSystemFlag` method definitions (test leftovers, each
+  mounted on physical object; 22 facts) and their embedding rows.
+- Moves methods off physical object (730044), whose every individual offered
+  them, to the kind they are about:
+  - `drives`, `drove`, `removeDrivership`, `getDrivenVehicles`,
+    `assertClaim` → social entity (990157: persons and organizations);
+  - `getDriver` → vehicle (670122).
+  `getCurrentStates` and `show` stay: only a physical object can be in a
+  state, and the library has no screen kind for `show` yet.
+- Puts motor vehicle (1000006646, Relica) under the library's vehicle instead
+  of artefact (it still reaches artefact through vehicle), defined "is a
+  vehicle that is self-propelled and travels on roads".
+- `removeInvolvement`, `removeFromLocation` and `removeOwnership` query their
+  relation with `=`: before, they also deleted facts of a sub-relation
+  between the same two things. Same bodies as `seed_xls/099` and
+  `seed_xls_bak/100` (which has no `removeOwnership`).
+- Each step acts only while the data is in its old state. Idempotent. The
+  reports read 0 testSystemFlag facts, the mounts, motor vehicle's
+  supertype, and "exact relation" for each remove method.
+
+### Apply any time, then reconcile:
+No new code needed. Motor vehicle's supertype is a taxonomy fact, so after
+applying run `yarn workspace @relica/archivist taxonomy:reconcile 1000006646`
+and `yarn workspace @relica/archivist embeddings:backfill --uids 1000006646`.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

@@ -47,6 +47,8 @@ describe("kind-taking methods check the kind's category — content check (#1268
 
   const ANYTHING = 730000;
   const PHYSICAL_OBJECT = 730044;
+  const SOCIAL_ENTITY = 990157; // assertClaim's mount since #1271
+  const PERSON = 990010;
   const ROLE = 160170;
   const RELATION = 2850;
   const OCCURRENCE = 193671;
@@ -69,7 +71,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     { kindUid: INFORMATION, name: "assertFinding" },
     { kindUid: INFORMATION, name: "instantiateElement" },
     { kindUid: INFORMATION, name: "newVersion" },
-    { kindUid: PHYSICAL_OBJECT, name: "assertClaim" },
+    { kindUid: SOCIAL_ENTITY, name: "assertClaim" },
     { kindUid: RELATION, name: "defineRelationKind" },
     { kindUid: CITY, name: "recordWeather" },
   ];
@@ -87,6 +89,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
   let informationKind: number;
   let thing: number; // a poKind individual
   let document: number; // an informationKind individual
+  let someone: number; // a person (assertClaim is called on a social entity)
   let oakland: number;
 
   const kind = async (prefix: string, parentUid: number) =>
@@ -165,6 +168,13 @@ describe("kind-taking methods check the kind's category — content check (#1268
       await mintIndividual(s.factService, {
         name: named("my gadget"),
         kindUid: poKind,
+        collectionUid,
+      })
+    ).uid;
+    someone = (
+      await mintIndividual(s.factService, {
+        name: named("my asserter"),
+        kindUid: PERSON,
         collectionUid,
       })
     ).uid;
@@ -368,7 +378,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
 
     it("assertClaim checks the act (occurrence) and the claim (information)", async () => {
       await refused(
-        thing,
+        someone,
         "assertClaim",
         {
           actKindUid: stateKind,
@@ -378,7 +388,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
         /is a state, not a kind of occurrence/,
       );
       await refused(
-        thing,
+        someone,
         "assertClaim",
         {
           actKindUid: occurrenceKind,
