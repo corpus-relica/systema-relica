@@ -108,6 +108,7 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (493670, 'speech', '431746,5534'),
   (491285, 'statement', '970002'),
   (194490, 'display', '194262'),
+  (70449, 'visual display unit', '70107'),
   (610425, 'text', '610416'),
   (910107, 'message', '910003'),
   (550029, 'angle', '552251'),

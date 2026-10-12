@@ -208,7 +208,7 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `enterState` | Entity enters a state | `stateKindUid` | |
 | `addInvolvementPhysicalObject` | Add physical object involvement | `occurrenceUid`, `roleUid` | |
 | `removeInvolvementPhysicalObject` | Remove involvement | `occurrenceUid`, `roleUid` | |
-| `show` | Text shown on a screen (#1274). Stays on physical object until the library has a screen kind (#1271) | `text` | |
+| `show` | Text shown on a screen (#1274). Mounted on visual display unit 70449, Gellish's screen kind (#1298) | `text` | |
 
 #### Read Operations
 

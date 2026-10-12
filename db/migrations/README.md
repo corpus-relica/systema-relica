@@ -488,6 +488,53 @@ No new code needed. Motor vehicle's supertype is a taxonomy fact, so after
 applying run `yarn workspace @relica/archivist taxonomy:reconcile 1000006646`
 and `yarn workspace @relica/archivist embeddings:backfill --uids 1000006646`.
 
+## Migration 018: A Screen Kind for `show` (data)
+
+**File:** `018_screen_kind_library.sql` (GENERATED; do not edit by hand)
+**Issue:** #1298 - Give `show` a screen kind, and review the kinds behind stage D's methods
+**Date:** 2026-10-12
+
+### What it does:
+- Brings in a screen kind from GELLISH NEW (Oct 2012) file 22 (electrical &
+  instrumentation, never loaded): 5 rows, verbatim with their Gellish fact UIDs,
+  visual display unit (70449) → display (70107, a device; not the act of
+  showing, 194490) → monitor → indicator → instrument → artefact. The library
+  already named monitor and instrument without defining them. Gellish's second
+  supertype of monitor (42935 apparatus, defined in no file we have) is left out.
+- Gellish's synonym "VDU", and a Relica synonym "computer screen" (allocator
+  UID), so the document importer finds the kind by a script's word. Gellish's
+  own "screen" (251481) is a barrier, so plain "screen" is not added.
+- 2 Gellish collection classifications (1225 → 970178) for 252364 "facts about
+  control systems" and 252467 "facts about instruments", made public (1227 →
+  'public fact collections', looked up by name).
+- The same rows are in `seed_xls/035_library taxonomy closure (#1298) -
+  Dictionary-Taxonomy.xlsx` and the late `seed_xls/900_library taxonomy
+  closure, Relica-authored (#1298) - Dictionary-Taxonomy.xlsx`; same generator
+  as 003 (`--run 1298`).
+- Idempotent: re-running adds nothing.
+
+### After applying (IMPORTANT):
+With Archivist running, run
+`yarn workspace @relica/archivist taxonomy:reconcile 70107 70188 70202 70259 70449`
+and `yarn workspace @relica/archivist embeddings:backfill --uids 70107,70188,70202,70259,70449,252364,252467`,
+then check `kinds-not-reaching-730000-anything.sql` (every count 0).
+
+## Migration 019: `show` on Visual Display Unit (data)
+
+**File:** `019_show_on_screen_kind.sql`
+**Issue:** #1298 - Give `show` a screen kind, and review the kinds behind stage D's methods
+**Date:** 2026-10-12
+
+### What it does:
+- Moves `show` (#1274) from physical object (730044), whose every individual
+  offered it, to visual display unit (70449). The 2069 wiring's left side
+  moves, its fact UID stays. Same as `seed_xls/099` and `seed_xls_bak/100`.
+- Refuses to run before 018. Idempotent. The report reads the mount.
+
+### Apply after 018:
+No new code needed, and no restart: `MethodRegistry` reads mounts on every
+lookup.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

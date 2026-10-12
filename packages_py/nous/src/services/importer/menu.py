@@ -30,7 +30,7 @@ USES = {
     "create": "target = the kind (the same UID as kindUid). A new thing: a person, an object, a place. Its `let` stands for the new thing.",
     "createOccurrence": "target = the kind of occurrence (the same UID as kindUid). A new event or activity, or a conversation to put lines in.",
     "say": "target = the conversation (an occurrence under communication). One spoken line, its text as written. Its `let` stands for the line, an occurrence.",
-    "show": "target = the screen. Text shown on it. Its `let` stands for the showing, an occurrence.",
+    "show": "target = the screen, a visual display unit (make a new screen with that kind). Text shown on it. Its `let` stands for the showing, an occurrence.",
     "addInvolvement": "target = the occurrence; objectUid = a thing involved in it, in the role involvementRelUid (below).",
     "addParticipant": "target = the occurrence; participantUid = a thing taking part (who does it: addInvolvement with 4761).",
     "occursBefore": "target = an occurrence (an event, a line or a showing); successorUid = the one that happens next.",
@@ -56,7 +56,9 @@ class MenuError(Exception):
 
 
 def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[int]]:
-    """The menu's text for the prompt, and the UIDs it shows."""
+    """The menu's text for the prompt, and the UIDs it shows: the involvement
+    relations and the kinds the methods are called on (a new screen is made
+    with `show`'s kind, visual display unit, #1298)."""
     by_name: Dict[str, List[Dict[str, Any]]] = {}
     for row in methods:
         by_name.setdefault(row.get("name"), []).append(row)
@@ -65,11 +67,13 @@ def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[int]]:
         raise MenuError(f"The graph has no method {', '.join(missing)} (migrations 012/013?)")
 
     lines = []
+    shown: Set[int] = {uid for uid, _, _ in INVOLVEMENTS}
     for name in MENU_METHODS:
         rows = by_name[name]
         first = rows[0]
         params = ", ".join(_param(p) for p in first.get("params") or [])
         on = ", ".join(sorted({f"{r.get('kindName')} ({r.get('kindUid')})" for r in rows}))
+        shown |= {int(r["kindUid"]) for r in rows if str(r.get("kindUid") or "").isdigit()}
         use = USES.get(name) or _first_sentence(first.get("description"))
         lines.append(f"- {name}({params}), called on {on}. {use}")
 
@@ -77,7 +81,7 @@ def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[int]]:
     lines.append("Involvement relations for addInvolvement's involvementRelUid:")
     for uid, rel, use in INVOLVEMENTS:
         lines.append(f"- {uid} {rel}: {use}")
-    return "\n".join(lines), {uid for uid, _, _ in INVOLVEMENTS}
+    return "\n".join(lines), shown
 
 
 def _param(p: Dict[str, Any]) -> str:

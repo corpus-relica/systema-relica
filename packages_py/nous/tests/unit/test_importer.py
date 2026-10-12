@@ -179,3 +179,12 @@ async def test_a_graph_without_the_menu_methods_is_refused_before_any_model_call
     with pytest.raises(MenuError):
         await imp.run("x")
     assert model.calls == 0
+
+
+def test_the_menu_shows_the_kinds_its_methods_are_called_on():
+    from src.services.importer.menu import build_menu
+    rows = [{"name": n, "kindUid": 193671, "kindName": "occurrence", "params": []} for n in MENU_METHODS if n != "show"]
+    rows.append({"name": "show", "kindUid": 70449, "kindName": "visual display unit", "params": [{"name": "text"}]})
+    text, shown = build_menu(rows)
+    assert "- show(text), called on visual display unit (70449)." in text
+    assert {70449, 193671, 4761} <= shown

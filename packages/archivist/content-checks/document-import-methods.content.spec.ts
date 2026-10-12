@@ -19,7 +19,8 @@ import {
  *   - relateTo(relationUid, targetUid)   one fact, checked as Submit checks it
  *   - addAlias(phrase, relationUid, languageUid?)  Add Name's seven relations
  *   - say(speakerUid, text, listenerUid?) a spoken line (MDR-002 51)
- *   - show(text)                         text shown on a screen (MDR-002 55, #1274)
+ *   - show(text)                         text shown on a screen (MDR-002 55, #1274),
+ *                                        mounted on visual display unit (#1298)
  * and addSynonym gives a synonym through addAlias; createOccurrence keeps a
  * description (MDR-002 50, #1274).
  *
@@ -28,7 +29,7 @@ import {
  * content:check`). It installs nothing, and fails if a method is missing. A
  * failure is a finding about dev content.
  */
-describe("graph methods for document import — content check (#1269, #1274)", () => {
+describe("graph methods for document import — content check (#1269, #1274, #1298)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
@@ -44,6 +45,9 @@ describe("graph methods for document import — content check (#1269, #1274)", (
   const SPEECH = 493670;
   const STATEMENT = 491285;
   const PHYSICAL_OBJECT = 730044;
+  const ARTEFACT = 730063;
+  // Gellish's screen kind (file 22, migration 018); a library UID, the same everywhere
+  const VISUAL_DISPLAY_UNIT = 70449;
   const DISPLAY = 194490;
   const TEXT = 610425;
   const MESSAGE = 910107;
@@ -57,7 +61,7 @@ describe("graph methods for document import — content check (#1269, #1274)", (
     { kindUid: ANYTHING, name: "addSynonym" },
     { kindUid: COMMUNICATION, name: "say" },
     { kindUid: OCCURRENCE, name: "createOccurrence" },
-    { kindUid: PHYSICAL_OBJECT, name: "show" },
+    { kindUid: VISUAL_DISPLAY_UNIT, name: "show" },
   ];
 
   const suffix = `di_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -69,6 +73,7 @@ describe("graph methods for document import — content check (#1269, #1274)", (
   let place: number;
   let french: number;
   let screen: number;
+  let sign: number;
 
   const invoke = (
     target: number,
@@ -125,6 +130,18 @@ describe("graph methods for document import — content check (#1269, #1274)", (
     redis = e2eRedis();
     s = await buildMethodServices(redis);
 
+    const vdu = await pgPool.query(
+      `SELECT 1 FROM facts
+        WHERE lh_object_uid = $1 AND lh_object_name = 'visual display unit'
+          AND rel_type_uid = 1146 AND rh_object_uid = 70107`,
+      [VISUAL_DISPLAY_UNIT],
+    );
+    if (vdu.rows.length === 0) {
+      throw new Error(
+        "Content check: no 'visual display unit' under display in the dev snapshot (migration 018)",
+      );
+    }
+
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
@@ -164,7 +181,8 @@ describe("graph methods for document import — content check (#1269, #1274)", (
     cypher = await individual("Cypher", PERSON);
     place = await individual("Heart O' the City Hotel", 730044);
     call = await individual("Cypher–Trinity call", CONVERSATION);
-    screen = await individual("computer screen", 730063);
+    screen = await individual("computer screen", VISUAL_DISPLAY_UNIT);
+    sign = await individual("neon sign", ARTEFACT);
   }, 60000);
 
   // No data cleanup: the clone is dropped after the file.
@@ -326,6 +344,17 @@ describe("graph methods for document import — content check (#1269, #1274)", (
       });
       expect(second.returnMap.content).not.toEqual(first.returnMap.content);
     }, 30000);
+
+    it("is offered on a screen only, not on any physical object", async () => {
+      for (const target of [sign, place]) {
+        await refused(
+          target,
+          "show",
+          { text: "Trace program: running" },
+          /No method "show" found/,
+        );
+      }
+    }, 20000);
   });
 
   describe("createOccurrence", () => {

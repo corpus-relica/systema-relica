@@ -46,9 +46,10 @@ spoken, the text exactly as written with line breaks and repeated spaces made \
 single (a word split across lines with a hyphen is one word: "check-\npoint" \
 is "checkpoint" or "check-point" as the word is written). Give a listener only when the document says who it is said to; in a \
 conversation of two, each speaks to the other.
-7. Text shown on a screen or sign is shown, not said: `show` on the screen \
-(make the screen first if it's new). What the shown text says is not a fact \
-about anything else: a time in it is not the time of the scene.
+7. Text shown on a screen is shown, not said: `show` on the screen \
+(make the screen first if it's new, as a visual display unit). What the shown \
+text says is not a fact about anything else: a time in it is not the time of \
+the scene.
 8. A voice with no stated speaker is said by a person made for it, named and \
 described by the document's word for the voice ("PA voice", "a voice on the \
 loudspeaker"). People counted but not named ("three guards") are each made, \

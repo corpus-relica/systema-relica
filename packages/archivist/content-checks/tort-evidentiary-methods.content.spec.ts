@@ -825,12 +825,17 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       expect([name, car.has(name)]).toEqual([name, false]);
 
     const plain = await offered(thing);
-    for (const name of [...DRIVER_SIDE, "getDriver", "testSystemFlag"]) {
+    for (const name of [
+      ...DRIVER_SIDE,
+      "getDriver",
+      "testSystemFlag",
+      // on visual display unit since #1298
+      "show",
+    ]) {
       expect([name, plain.has(name)]).toEqual([name, false]);
     }
-    // These two stay on physical object on purpose (#1271).
+    // Stays on physical object on purpose: only a physical object can be in a state (#1271).
     expect(plain.get("getCurrentStates")).toBe(PHYSICAL_OBJECT_UID);
-    expect(plain.get("show")).toBe(PHYSICAL_OBJECT_UID);
   }, 30000);
 
   it("getDeclaredElements on the negligence-claim kind returns the four 1912-declared elements", async () => {
