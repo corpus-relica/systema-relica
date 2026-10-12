@@ -38,7 +38,8 @@ const RESERVED_BINDING_FORMS = new Set([
  *   let $ref = first($collectionRef)               — extract first element from query result array (#738)
  *   let $ref = fn($a, 6)                           — binding function (#1269): dateOf($y, $m, $d) → the date's
  *                                                    UID + MM/DD/YYYY name; firstWords($text, n) → text
- *                                                    (native/native-registry.ts BINDING_FUNCTIONS)
+ *                                                    (native/native-registry.ts BINDING_FUNCTIONS); an argument
+ *                                                    may also be "text" (#1270), e.g. firstWords("…", 3)
  *   let $ref = query: $lh > relUid > *             — query binding (graph pattern match)
  *   let [$f, $e] = query: $lh > relUid > *          — destructured query (factUid + entity arrays)
  *   let $ref = query:                               — block-form GEL query (multi-statement, negation)
@@ -58,6 +59,9 @@ const RESERVED_BINDING_FORMS = new Set([
  *   delete: $ref                                   — delete an entity and all its facts by UID
  *   invoke: method($targetRef, k=$ref)             — call another method on a target entity
  *   let $var = invoke: method($targetRef, k=$ref)  — call + capture first returned entity
+ *     an invoke arg is $ref, $ref? (skipped when absent), a bare UID, or "text" (#1270):
+ *     double-quoted and decoded as a JSON string (\" \\ \n \t \uXXXX), so it may hold
+ *     commas and parentheses; never optional; passed to the callee as written
  *   return $ref                                    — sugar return (key = variable name minus $)
  *   return $ref1, $ref2                            — multi-ref sugar (each becomes its own key)
  *   return:                                        — block-form return with explicit keys
@@ -266,15 +270,19 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
         `Unknown binding function ${fn}() (known: ${Object.keys(BINDING_FUNCTIONS).join(", ")}): ${line}`,
       );
     }
-    const args =
-      argText.trim() === "" ? [] : argText.split(",").map((a) => a.trim());
-    for (const arg of args) {
+    const written = argText.trim() === "" ? [] : splitArgs(argText, line);
+    const args = written.map((arg, k): string | { text: string } => {
+      // A text value, "…" (#1270), decoded here so it is never read as a ref.
+      if (arg.startsWith('"')) {
+        return { text: readStringLiteral(arg, `${k + 1} of ${fn}()`, line) };
+      }
       if (!/^\$\w+\??$/.test(arg) && !/^-?\d+$/.test(arg)) {
         throw new Error(
-          `Binding function argument must be a $ref, an optional $ref? or a number: "${arg}" in ${line}`,
+          `Binding function argument must be a $ref, an optional $ref?, a number or "text": "${arg}" in ${line}`,
         );
       }
-    }
+      return arg;
+    });
     return { type: "fn", name, fn, args };
   }
 
@@ -1172,7 +1180,7 @@ function parseInvokeBody(
   const targetRef = match[2];
   const argsStr = match[3];
 
-  const { args, optionalArgs } = parseInvokeArgs(argsStr, line);
+  const { args, literalArgs, optionalArgs } = parseInvokeArgs(argsStr, line);
 
   return {
     type: "call",
@@ -1180,6 +1188,7 @@ function parseInvokeBody(
     targetRef,
     methodName,
     args,
+    ...(literalArgs ? { literalArgs } : {}),
     ...(optionalArgs ? { optionalArgs } : {}),
   };
 }
@@ -1193,29 +1202,98 @@ function parseInvokeBody(
 function parseInvokeArgs(
   argsStr: string | undefined,
   line: string,
-): { args: Record<string, string>; optionalArgs?: string[] } {
+): {
+  args: Record<string, string>;
+  literalArgs?: Record<string, string>;
+  optionalArgs?: string[];
+} {
   const args: Record<string, string> = {};
+  const literalArgs: Record<string, string> = {};
   const optionalArgs: string[] = [];
   if (!argsStr || argsStr.trim() === "") {
     return { args };
   }
 
-  for (const pair of argsStr.split(",")) {
-    const trimmed = pair.trim();
+  for (const trimmed of splitArgs(argsStr, line)) {
     if (!trimmed) continue;
-    // Accept a $ref, an optional $ref?, or a bare numeric UID literal (e.g. from
+    // A text value, `key="…"` (#1270): kept apart from refs, so text that
+    // looks like `$x` is never read as one.
+    const literalMatch = trimmed.match(/^(\w+)\s*=\s*(".*)$/s);
+    // Else a $ref, an optional $ref?, or a bare numeric UID literal (e.g. from
     // an @{N} seed token resolved to a permanent UID — #790/#821).
-    const pairMatch = trimmed.match(/^(\w+)\s*=\s*(\$\w+|\d+)(\?)?$/);
-    if (!pairMatch) {
+    const pairMatch = literalMatch
+      ? null
+      : trimmed.match(/^(\w+)\s*=\s*(\$\w+|\d+)(\?)?$/);
+    const key = literalMatch?.[1] ?? pairMatch?.[1];
+    if (!key) {
       throw new Error(
-        `Invalid invoke arg "${trimmed}" (expected "key=$ref", "key=$ref?" or "key=<uid>"): ${line}`,
+        `Invalid invoke arg "${trimmed}" (expected "key=$ref", "key=$ref?", "key=<uid>" or 'key="text"'): ${line}`,
       );
     }
-    args[pairMatch[1]] = pairMatch[2];
+    if (key in args || key in literalArgs) {
+      throw new Error(`Invoke arg "${key}" is given twice: ${line}`);
+    }
+    if (literalMatch) {
+      literalArgs[key] = readStringLiteral(literalMatch[2], key, line);
+      continue;
+    }
+    args[key] = pairMatch[2];
     if (pairMatch[3]) {
-      optionalArgs.push(pairMatch[1]);
+      optionalArgs.push(key);
     }
   }
 
-  return { args, ...(optionalArgs.length > 0 ? { optionalArgs } : {}) };
+  return {
+    args,
+    ...(Object.keys(literalArgs).length > 0 ? { literalArgs } : {}),
+    ...(optionalArgs.length > 0 ? { optionalArgs } : {}),
+  };
+}
+
+/**
+ * Split an argument list on the commas outside double-quoted text (#1270),
+ * so a text value may hold commas and parentheses. Parts come back trimmed.
+ */
+function splitArgs(text: string, line: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let inText = false;
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k];
+    if (inText) {
+      if (c === "\\") k++;
+      else if (c === '"') inText = false;
+    } else if (c === '"') {
+      inText = true;
+    } else if (c === ",") {
+      parts.push(text.slice(start, k).trim());
+      start = k + 1;
+    }
+  }
+  const last = text.slice(start).trim();
+  if (inText) {
+    throw new Error(`Unclosed text value in argument ${last}: ${line}`);
+  }
+  parts.push(last);
+  return parts;
+}
+
+/**
+ * Decode a double-quoted text value (#1270) exactly as a JSON string: the
+ * escapes are JSON's (\" \\ \n \t \uXXXX …), so a generator can write it with
+ * its JSON encoder. Anything JSON refuses is refused, naming the argument.
+ */
+function readStringLiteral(token: string, what: string, line: string): string {
+  if (/"\s*\?$/.test(token)) {
+    throw new Error(
+      `A text value can't be optional ("…"?): argument ${what} in ${line}`,
+    );
+  }
+  try {
+    return JSON.parse(token) as string;
+  } catch {
+    throw new Error(
+      `Invalid text value for ${what}: ${token} (write it as a JSON string, e.g. "Neo said \\"hi\\""): ${line}`,
+    );
+  }
 }

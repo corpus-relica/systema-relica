@@ -1615,6 +1615,111 @@ return
     });
   });
 
+  describe("text values as invoke args (#1270)", () => {
+    const callOf = (dsl: string, at: (steps: any[]) => any = (s) => s[0]) =>
+      at(parseMethodDSL(dsl).steps) as DSLCallStep;
+
+    it("puts a text value in literalArgs, refs and UIDs stay in args", () => {
+      const step = callOf(`
+        invoke: create($kindRef, name="Trinity", kindUid=$k, uom=1000000023)
+      `);
+      expect(step.literalArgs).toEqual({ name: "Trinity" });
+      expect(step.args).toEqual({ kindUid: "$k", uom: "1000000023" });
+    });
+
+    it("keeps commas, parentheses, =, $, #, > and spaces inside the text", () => {
+      const step = callOf(`
+        invoke: say($line, text="Wake up, Neo (now) = $x # a > b ", n=$n)
+      `);
+      expect(step.literalArgs).toEqual({
+        text: "Wake up, Neo (now) = $x # a > b ",
+      });
+      expect(step.args).toEqual({ n: "$n" });
+    });
+
+    it("decodes the text as a JSON string", () => {
+      const step = callOf(String.raw`
+        invoke: say($line, a="Neo said \"hi\"", b="back\\slash", c="two\nlines\ttab", d="Zo\u00eb")
+      `);
+      expect(step.literalArgs).toEqual({
+        a: 'Neo said "hi"',
+        b: "back\\slash",
+        c: "two\nlines\ttab",
+        d: "Zoë",
+      });
+    });
+
+    it("keeps digits in quotes as text, and passes an empty text", () => {
+      const step = callOf(`
+        invoke: setValue($aspect, value="3.40", note="")
+      `);
+      expect(step.literalArgs).toEqual({ value: "3.40", note: "" });
+    });
+
+    it("works in the capture forms", () => {
+      const plain = callOf(`
+        let $who = invoke: create($kindRef, name="Trinity")
+      `);
+      expect(plain.varName).toBe("$who");
+      expect(plain.literalArgs).toEqual({ name: "Trinity" });
+
+      const destructured = callOf(`
+        let { toState: $s } = invoke: transitionTo($t, label="a, b")
+      `);
+      expect(destructured.destructuredCaptures).toEqual([
+        { key: "toState", varName: "$s" },
+      ]);
+      expect(destructured.literalArgs).toEqual({ label: "a, b" });
+    });
+
+    it("works inside if: and for_each bodies", () => {
+      const ifStep = parseMethodDSL(`
+        if: $x exists
+          invoke: say($x, text="in if, yes")
+          let $y = invoke: create($k, name="captured")
+      `).steps[0] as DSLIfStep;
+      const loop = parseMethodDSL(`
+        for_each $v in $vs:
+          invoke: say($v, text="in loop, yes")
+      `).steps[0] as DSLForEachStep;
+      expect((ifStep.body[0] as DSLCallStep).literalArgs).toEqual({
+        text: "in if, yes",
+      });
+      expect((ifStep.body[1] as DSLCallStep).literalArgs).toEqual({
+        name: "captured",
+      });
+      expect((loop.body[0] as DSLCallStep).literalArgs).toEqual({
+        text: "in loop, yes",
+      });
+    });
+
+    it("leaves bodies without text values as they were (no literalArgs key)", () => {
+      const step = callOf(`
+        invoke: method($target, optionalParam=$ref?)
+      `);
+      expect(step).toEqual({
+        type: "call",
+        targetRef: "$target",
+        methodName: "method",
+        args: { optionalParam: "$ref" },
+        optionalArgs: ["optionalParam"],
+      });
+    });
+
+    it.each([
+      ['name="Trinity', /Unclosed text value/],
+      ['name="a\\qb"', /Invalid text value for name/],
+      ['name="a"b', /Invalid text value for name/],
+      ['name="a"?', /can't be optional/],
+      ["name=Trinity", /Invalid invoke arg "name=Trinity"/],
+      ['name="a", name=$b', /"name" is given twice/],
+    ])("refuses %s", (arg, message) => {
+      expect(() => parseMethodDSL(`invoke: create($k, ${arg})`)).toThrow(
+        message,
+      );
+    });
+  });
+
   describe("parameterized relation UIDs (DSLv2b)", () => {
     it("parses a fact step with a $paramName relation", () => {
       const result = parseMethodDSL(`
@@ -2162,7 +2267,7 @@ return
         let $x = firstWords(hello, 3)
         $x > 1225 > $x
       `),
-      ).toThrow(/must be a \$ref, an optional \$ref\? or a number/);
+      ).toThrow(/must be a \$ref, an optional \$ref\?, a number or "text"/);
     });
 
     it("keeps an optional $ref? argument as written (#1262)", () => {
@@ -2176,6 +2281,48 @@ return
         fn: "definitionOr",
         args: ["$definition?", "$self", "$from"],
       });
+    });
+
+    it('takes "text" arguments, decoded, beside $refs and numbers (#1270)', () => {
+      const result = parseMethodDSL(`
+        let $o = firstWords("The Matrix, (it) has you", 3)
+        let $p = definitionOr($definition?, "say \\"hi\\"", $from)
+        $o > 1225 > $p
+      `);
+      expect(result.bindings[0]).toEqual({
+        type: "fn",
+        name: "$o",
+        fn: "firstWords",
+        args: [{ text: "The Matrix, (it) has you" }, "3"],
+      });
+      expect(result.bindings[1]).toMatchObject({
+        args: ["$definition?", { text: 'say "hi"' }, "$from"],
+      });
+    });
+
+    it("keeps a text argument that looks like a $ref as text (#1270)", () => {
+      const result = parseMethodDSL(`
+        let $o = firstWords("$name", 1)
+        $o > 1225 > $o
+      `);
+      expect(result.bindings[0]).toMatchObject({
+        args: [{ text: "$name" }, "1"],
+      });
+    });
+
+    it("refuses an unclosed or invalid text argument (#1270)", () => {
+      expect(() =>
+        parseMethodDSL(`
+        let $o = firstWords("The Matrix, 3)
+        $o > 1225 > $o
+      `),
+      ).toThrow(/Unclosed text value/);
+      expect(() =>
+        parseMethodDSL(`
+        let $o = firstWords("a\\qb", 3)
+        $o > 1225 > $o
+      `),
+      ).toThrow(/Invalid text value for 1 of firstWords\(\)/);
     });
 
     it("keeps new(), str(), first() and last() as they were", () => {

@@ -3566,6 +3566,86 @@ $a > $relUid > $b
     });
   });
 
+  describe("text values (#1270)", () => {
+    const passthrough = () =>
+      jest.fn().mockResolvedValue({
+        type: "passthrough",
+        raw: { createdFacts: [], deletedFacts: [] },
+      });
+
+    it("passes an invoke arg's text as written, beside resolved refs", async () => {
+      const mockInvokeMethod = passthrough();
+      mockCtx.invokeMethod = mockInvokeMethod;
+      const definition = `
+let $entityRef = $entityUid.$entityName
+let $kind = $kindUid.$kindName
+invoke: create($kind, name="Trinity, the one", owner=$entityRef, value="3.40", note="", look="$entityRef")
+      `.trim();
+      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        "create",
+        {
+          owner: 100001,
+          name: "Trinity, the one",
+          value: "3.40",
+          note: "",
+          look: "$entityRef",
+        },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+
+    it("passes text inside an if: body", async () => {
+      const mockInvokeMethod = passthrough();
+      mockCtx.invokeMethod = mockInvokeMethod;
+      const definition = `
+let $kind = $kindUid.$kindName
+if: $kind exists
+  invoke: create($kind, name="from the if")
+      `.trim();
+      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        "create",
+        { name: "from the if" },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+
+    it("passes a binding function's text argument to the function", async () => {
+      const mockInvokeMethod = passthrough();
+      mockCtx.invokeMethod = mockInvokeMethod;
+      const definition = `
+let $kind = $kindUid.$kindName
+let $opening = firstWords("The Matrix, has you", 2)
+invoke: create($kind, name=$opening)
+      `.trim();
+      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+
+      await interpreter.execute(definition, mockCtx);
+
+      expect(mockInvokeMethod).toHaveBeenCalledWith(
+        2064,
+        "create",
+        { name: "The Matrix,…" },
+        [999],
+        undefined,
+        undefined,
+      );
+    });
+  });
+
   describe("str() bindings (#699)", () => {
     it("should pass a str()-bound string through invoke args (concatenated name)", async () => {
       const mockInvokeMethod = jest.fn().mockResolvedValue({

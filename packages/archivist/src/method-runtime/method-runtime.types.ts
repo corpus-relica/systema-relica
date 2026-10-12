@@ -118,8 +118,14 @@ export type DSLBinding =
       tempUid: number;
     }
   | { type: "str"; name: string; nameExpr: string }
-  /** `let $x = fn($a, 6)`: a BINDING_FUNCTIONS entry; args are `$refs` or numbers (#1269). */
-  | { type: "fn"; name: string; fn: string; args: string[] }
+  /** `let $x = fn($a, 6, "text")`: a BINDING_FUNCTIONS entry; args are `$refs`,
+   *  numbers (#1269) or decoded text `{ text }` (#1270). */
+  | {
+      type: "fn";
+      name: string;
+      fn: string;
+      args: Array<string | { text: string }>;
+    }
   | { type: "firstElement"; name: string; sourceRef: string }
   | { type: "lastElement"; name: string; sourceRef: string }
   | DSLQueryBinding
@@ -332,8 +338,10 @@ export interface DSLCallStep {
   targetRef: string;
   /** Method name — parser-time literal. */
   methodName: string;
-  /** Argument name → ref value map. Values always start with `$`. */
+  /** Argument name → ref value map: a `$ref` or a bare numeric UID (#821). */
   args: Record<string, string>;
+  /** Argument name → text, from `key="…"` (#1270), already decoded; passed as is. */
+  literalArgs?: Record<string, string>;
   /** Param names whose refs may be absent — skip instead of throwing. */
   optionalArgs?: string[];
   /** Destructured capture: extract multiple keys from nested returnMap.

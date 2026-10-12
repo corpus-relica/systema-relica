@@ -190,10 +190,12 @@ let $label = str(fixed literal text)`}</Code>
             <P>
               A value the DSL can&apos;t compute. Arguments are <Kw>$refs</Kw>{" "}
               (a param&apos;s value), <Kw>$ref?</Kw> (nothing when the param is
-              absent) or numbers.
+              absent), numbers, or <Kw>&quot;text&quot;</Kw> written as in an{" "}
+              <Kw>invoke:</Kw>.
             </P>
             <Code>{`let $date = dateOf($year, $month, $day)   # 19960219 "02/19/1996"
 let $opening = firstWords($text, 6)
+let $greeting = firstWords("Wake up, Neo. The Matrix has you", 3)
 let $name = str($speakerName's line: $opening)
 let $clause = definitionOr($definition?, $self, $from)
 let $partial = carriedPartial($self, $from, $newKind)
@@ -386,7 +388,18 @@ let $newEntity = invoke: create($kindRef)
 let { toState: $new, viaOccurrence: $occ } = invoke: transitionTo($t, toKind=$k)
 
 # Optional argument — skipped if ref is missing
-invoke: method($target, optionalParam=$ref?)`}</Code>
+invoke: method($target, optionalParam=$ref?)
+
+# Text — double-quoted, escaped as in JSON
+invoke: create($kindRef, name="Trinity, \\"the one\\"")`}</Code>
+            <P>
+              A text argument is written in double quotes and read exactly as a
+              JSON string: <Kw>\&quot;</Kw>, <Kw>\\</Kw>, <Kw>\n</Kw>,{" "}
+              <Kw>\t</Kw> and <Kw>\uXXXX</Kw> are its escapes, and it may hold
+              commas and parentheses. It reaches the method as written:{" "}
+              <Kw>&quot;3.40&quot;</Kw> stays text and <Kw>&quot;&quot;</Kw> is
+              passed on. It can&apos;t be optional.
+            </P>
           </Sub>
 
           <Sub title="return">

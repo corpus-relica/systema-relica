@@ -454,6 +454,8 @@ export class MethodInterpreterService {
             resolvedArgs[paramName] = value;
           }
         }
+        // Text values (`key="…"`, #1270) were decoded at parse time.
+        Object.assign(resolvedArgs, step.literalArgs ?? {});
 
         // Dispatch the nested call through the runtime — depth is incremented by the binder
         const callResult = await ctx.invokeMethod(
@@ -654,6 +656,7 @@ export class MethodInterpreterService {
     for (const binding of bindings) {
       if (binding.type !== "fn") continue;
       const args = binding.args.map((written) => {
+        if (typeof written !== "string") return written.text; // "…" (#1270)
         if (/^-?\d+$/.test(written)) return Number(written);
         const optional = written.endsWith("?");
         const arg = optional ? written.slice(0, -1) : written;
