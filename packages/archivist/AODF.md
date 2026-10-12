@@ -274,6 +274,19 @@ Both dry runs (`dryRunInvoke`, `dryRunScript`) answer `validation` (`DryRunValid
 - `validateFacts` catches per fact (#1265): a fact that makes the validator throw (e.g. a relation with no required role) is that fact's `field: "general"` error, for Submit and the preview too.
 - **Cost**: a 50-fact script with its verdict took ~2 s on a dev clone (`method-runtime.dry-run-verdict.e2e.spec.ts`).
 
+## DEFINITION EDITS (#1262)
+
+Changing what a thing IS goes through three graph methods (migration 016), each adding before it removes, checking the end state, and refusing with a reason; under #1054 a refusal writes nothing.
+
+- **`changeSupertype(fromUid, toUid, definition?)`** (1727 on 730000): `assert: supertypeChangeValid` (`src/method-runtime/native/native-registry.ts`: `from` is a current supertype in the caller's collections; `to` a kind reaching 730000, not the kind, `from`, a current supertype or under the kind; the category stays, except leaving a supertype in no category), then `kind > 1146 > to [definedAs=$clause]`, then `deprecate:` the old 1146, then `assert: endsGrounded`. `$clause` is `definitionOr($definition?, $self, $from)`: the given text, else the old fact's `partial_definition`.
+- **`reclassify(fromKindUid, newKindUid)`** (2069 on 730000): `classificationChangeValid`, `kindMayBeInstantiated`, `reclassificationValid`, then the new 1225 with the old one's text (`carriedPartial`/`carriedFull`: "is a <old kind>" made the new kind), then `deprecate:` the old 1225 only (others stay), then `endsGrounded`.
+- **`rename(name)`** (2069 on 730000): the native reader `renameEntity`, `EntityRetrievalService.renameEntity(uid, name, callerScopeOf(ctx))`, so #1074's rules apply. It joins the run's scope (a dry run rolls it back) and creates or deletes no fact, so a dry run lists nothing and a script commit's key doesn't see it. `MethodRuntimeService` takes `EntityRetrievalService` as its last, optional argument and passes it on `MethodContext`.
+- **`endsGrounded($self)`** is the enforcement: `FactService.deleteFact` has no "last supertype" guard. It reads the overlay-aware lineage, so it sees the run's own writes.
+- **Exact in every slot**: the old fact is found with a block-form query, `=$self > =1146 > =$from`. A kind given as a UID also matches its SUBTYPES, so `poodle > 1146 > dog` would find `mini > 1146 > poodle` too, and the delete loop would remove it (the inline `query:` form takes `=` on the relation only).
+- **Dispatch reaches things in no category**: `resolveDispatchChain` asks `TypeDetector.detect` first and, where it throws for want of a quintessential root on the lineage, `TypeDetector.natureOf` (kind, individual or neither); the thing then dispatches along its own lineage, so a kind under "anything" or an upper-ontology kind (95 on dev) and its individuals run the methods mounted on "anything". Hydration still skips such a thing (it needs a category for its Pull spec).
+- **Binding functions read the graph** since #1262: `BindingFunction(args, ctx)` may be async; still never a write (a native write is invisible to dry runs). `$x?` passes undefined for an absent param.
+- **E2E**: `src/method-runtime/__tests__/definition-edit.e2e.spec.ts` (fixture methods with the shipped bodies: caches after a move, multi-parent kinds, rollback on a denied delete or an ungrounded end), `rename-method.e2e.spec.ts`; unit `native/__tests__/edit-validators.spec.ts`, `binding-functions.spec.ts`.
+
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features
 - **Related Files**: 

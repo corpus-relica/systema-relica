@@ -239,7 +239,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
       await refused(
         thing,
         "reclassify",
-        { newKindUid: roleKind },
+        { fromKindUid: poKind, newKindUid: roleKind },
         /is a role, and nothing can be classified as a role/,
       );
     });

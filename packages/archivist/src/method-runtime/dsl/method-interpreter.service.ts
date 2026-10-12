@@ -10,10 +10,10 @@ import {
   QueryResultItem,
 } from "../method-runtime.types";
 import { parseMethodDSL } from "./method-dsl-parser";
-import { DeleteScope } from "@relica/websocket-contracts";
+import { callerScopeOf } from "../caller-scope";
 import {
   ASSERT_VALIDATORS,
-  BINDING_FUNCTIONS,
+  callBindingFunction,
   type AssertVerdict,
 } from "../native/native-registry";
 import { QueryService } from "../../query/query.service";
@@ -103,32 +103,6 @@ interface ResolvedRef {
  */
 export const METHOD_AUTHOR = "system";
 
-/**
- * The invoking user's scope. `delete:` and `deprecate:` steps may remove
- * only what the user could delete directly (#1045), and fact steps may write
- * only where the user could write directly (#1102): their own default
- * collection and the collections they own (#1288), or any visible
- * collection (and global) for admins; never an unseen one. A
- * `[collection=…]` override is checked the same way.
- */
-export function callerScopeOf(ctx: MethodContext): DeleteScope {
-  const defaultCollectionId =
-    ctx.defaultCollectionId != null ? Number(ctx.defaultCollectionId) : null;
-  const owned = (ctx.ownedCollections ?? [])
-    .map(Number)
-    .filter((uid) => ctx.visibleCollections.includes(uid));
-  return {
-    visibleCollections: ctx.visibleCollections,
-    writableCollections: Array.from(
-      new Set([
-        ...(defaultCollectionId != null ? [defaultCollectionId] : []),
-        ...owned,
-      ]),
-    ),
-    defaultCollectionId,
-    isAdmin: ctx.isAdmin === true,
-  };
-}
 @Injectable()
 export class MethodInterpreterService {
   private readonly logger = new Logger(MethodInterpreterService.name);
@@ -679,15 +653,18 @@ export class MethodInterpreterService {
     // can use their value: `str($speakerName's line: $opening)`.
     for (const binding of bindings) {
       if (binding.type !== "fn") continue;
-      const args = binding.args.map((arg) => {
-        if (/^-?\d+$/.test(arg)) return Number(arg);
+      const args = binding.args.map((written) => {
+        if (/^-?\d+$/.test(written)) return Number(written);
+        const optional = written.endsWith("?");
+        const arg = optional ? written.slice(0, -1) : written;
         const fromParam = this.resolveVar(arg, params, ctx);
         if (fromParam !== undefined) return fromParam;
         const ref = refs.get(arg);
         if (ref) return ref;
+        if (optional) return undefined;
         throw new Error(`${binding.fn}(): unresolved argument ${arg}`);
       });
-      const value = BINDING_FUNCTIONS[binding.fn](args);
+      const value = await callBindingFunction(binding.fn, args, ctx);
       refs.set(binding.name, { uid: value.uid ?? 0, name: value.name });
     }
 

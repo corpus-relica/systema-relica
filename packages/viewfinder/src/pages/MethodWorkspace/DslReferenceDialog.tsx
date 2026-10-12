@@ -189,17 +189,27 @@ let $label = str(fixed literal text)`}</Code>
           <Sub title="Binding Functions">
             <P>
               A value the DSL can&apos;t compute. Arguments are <Kw>$refs</Kw>{" "}
-              (a param&apos;s value) or numbers.
+              (a param&apos;s value), <Kw>$ref?</Kw> (nothing when the param is
+              absent) or numbers.
             </P>
             <Code>{`let $date = dateOf($year, $month, $day)   # 19960219 "02/19/1996"
 let $opening = firstWords($text, 6)
-let $name = str($speakerName's line: $opening)`}</Code>
+let $name = str($speakerName's line: $opening)
+let $clause = definitionOr($definition?, $self, $from)
+let $partial = carriedPartial($self, $from, $newKind)
+let $full = carriedFull($self, $from, $newKind)`}</Code>
             <P>
               <Kw>dateOf</Kw> gives a date&apos;s UID (the date itself) and its
               MM/DD/YYYY name, and stops the method on a date that doesn&apos;t
               exist or a year outside 1500–2999. <Kw>firstWords</Kw> gives the
               first words of a text, with &quot;…&quot; when it left some out;
-              like <Kw>str()</Kw>, it can be used in other names.
+              like <Kw>str()</Kw>, it can be used in other names.{" "}
+              <Kw>definitionOr</Kw> gives the given text, else the &quot;that
+              …&quot; clause of the kind&apos;s old supertype fact (for{" "}
+              <Kw>[definedAs=]</Kw>); <Kw>carriedPartial</Kw> and{" "}
+              <Kw>carriedFull</Kw> give an individual&apos;s old classification
+              text, with &quot;is a &lt;old kind&gt;&quot; made the new kind.
+              These read the graph; none writes.
             </P>
           </Sub>
 
@@ -237,6 +247,20 @@ let [$factUids, $entities] = query: * > 1190 > $entityRef`}</Code>
               Negated lines (<Kw>!</Kw>) filter out rows matching the pattern. A
               negated placeholder must first be defined in a positive line.
             </P>
+          </Sub>
+
+          <Sub title="Exact match: =">
+            <P>
+              A UID in a query also matches its subtypes: a relation matches its
+              sub-relations, and a kind its subtypes. <Kw>=</Kw> matches that
+              UID only. The single-line form takes it on the relation; the block
+              form in any slot. Use it in every slot of a query whose results a{" "}
+              <Kw>deprecate:</Kw> deletes, or it deletes facts of the subtypes
+              too.
+            </P>
+            <Code>{`let $period = query: $entityRef > =4872 > *
+let [$oldFacts, $oldKinds] = query:
+  =$self > =1146 > =$from`}</Code>
           </Sub>
         </Section>
 
@@ -292,7 +316,10 @@ assert: kindInCategoryOf($kindRef, $occurrenceRoot)
 assert: kindMayBeInstantiated($kindRef)
 assert: reclassificationValid($self, $newKind)
 assert: factMayBeWritten($self, $relationUid, $target)
-assert: nameMayBeGiven($self, $relationUid)`}</Code>
+assert: nameMayBeGiven($self, $relationUid)
+assert: supertypeChangeValid($self, $from, $to)
+assert: classificationChangeValid($self, $from, $newKind)
+assert: endsGrounded($self)`}</Code>
             <P>
               <Kw>kindMayBeInstantiated</Kw> refuses a role or relation kind;{" "}
               <Kw>kindInCategoryOf</Kw> asks that the kind be in exactly the
@@ -302,7 +329,12 @@ assert: nameMayBeGiven($self, $relationUid)`}</Code>
               as Submit does (and refuses the taxonomy and name relations, a
               duplicate, or an end you can&apos;t see); <Kw>nameMayBeGiven</Kw>{" "}
               allows the Add Name form&apos;s seven name relations, by its
-              rules.
+              rules; <Kw>supertypeChangeValid</Kw> and{" "}
+              <Kw>classificationChangeValid</Kw> check a move from one supertype
+              or kind to another (a current one, to a kind reaching anything, no
+              cycle, the same category); <Kw>endsGrounded</Kw>, after the
+              deletes, refuses a thing left with no supertype or classification
+              reaching anything.
             </P>
           </Sub>
 

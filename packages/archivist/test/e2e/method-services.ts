@@ -85,6 +85,7 @@ export async function buildMethodServices(
     graphService,
     { resolve: async (raw: any) => ({ type: "passthrough", raw }) } as any,
     typeDetector,
+    new EntityRetrievalService(cacheService, graphService, factService),
   );
   const resolution = new MethodResolutionService(
     { pull: async () => undefined } as any,

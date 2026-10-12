@@ -7,6 +7,7 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
 import { ConceptService } from "../concept/concept.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import type { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
 import type { ResolvedResult } from "./resolution/resolution.types";
 
 /**
@@ -33,6 +34,11 @@ export interface MethodContext {
   cacheService: CacheService;
   conceptService: ConceptService;
   graphService: GraphServicePg;
+  /**
+   * For the native `rename` (#1262), which renames through #1074's
+   * `renameEntity`. Absent where a spec builds the runtime without it.
+   */
+  entityRetrievalService?: EntityRetrievalService;
   entityUid: number;
   kindUid: number;
   visibleCollections: number[];

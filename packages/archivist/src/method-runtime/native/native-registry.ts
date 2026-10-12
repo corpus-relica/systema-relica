@@ -1,4 +1,5 @@
 import type { MethodContext } from "../method-runtime.types";
+import { callerScopeOf } from "../caller-scope";
 
 /** Categories with no individuals: roles are played, relations relate (#1268, #1127). */
 const NOT_INSTANTIABLE = new Set(["role", "relation"]);
@@ -63,7 +64,11 @@ async function isVisible(ctx: MethodContext, uid: number): Promise<boolean> {
 const REFUSED_RELATIONS: { uid: number; message: string }[] = [
   { uid: 1726, message: "qualifies a kind with a value: use addQualification" },
   { uid: 1146, message: "makes a kind: use createKind" },
-  { uid: 1225, message: "classifies an individual: use create, createOccurrence or reclassify" },
+  {
+    uid: 1225,
+    message:
+      "classifies an individual: use create, createOccurrence or reclassify",
+  },
   { uid: 1980, message: "gives a thing a name: use addAlias" },
 ];
 
@@ -73,7 +78,10 @@ const REFUSED_RELATIONS: { uid: number; message: string }[] = [
  */
 const NAME_RELATIONS = new Map<
   number,
-  { label: string; names: "anything" | "kind of occurrence" | "kind of relation" }
+  {
+    label: string;
+    names: "anything" | "kind of occurrence" | "kind of relation";
+  }
 >([
   [1981, { label: "A synonym", names: "anything" }],
   [1982, { label: "An abbreviation", names: "anything" }],
@@ -88,6 +96,63 @@ const NAME_RELATIONS = new Map<
 const NATURAL_LANGUAGE = 910035;
 /** 589211 "international": the library's codes are in it. */
 const INTERNATIONAL = 589211;
+
+/** 730000 "anything": the root, which every kind reaches and no fact defines. */
+const ANYTHING = 730000;
+
+/** Like `isVisible`, but the root counts as seen: it has no defining fact. */
+const isSeen = async (ctx: MethodContext, uid: number) =>
+  uid === ANYTHING || isVisible(ctx, uid);
+
+/** The thing reaches the root on its (overlay-aware) lineage, itself first. */
+const reachesAnything = async (ctx: MethodContext, uid: number) =>
+  uid === ANYTHING ||
+  (await ctx.cacheService.lineageOf(uid)).includes(ANYTHING);
+
+/** A fact `lh > rel > rh` with exactly that relation, in the caller's collections. */
+async function hasFact(
+  ctx: MethodContext,
+  lh: number,
+  rel: number,
+  rh?: number,
+): Promise<boolean> {
+  if (ctx.visibleCollections.length === 0) return false;
+  const rows = await ctx.graphService.execQuery(
+    `SELECT 1 FROM facts
+      WHERE lh_object_uid = $1 AND rel_type_uid = $2
+        AND ($3::bigint IS NULL OR rh_object_uid = $3)
+        AND collection_uid = ANY($4::bigint[])
+      LIMIT 1`,
+    [lh, rel, rh ?? null, ctx.visibleCollections],
+  );
+  return (rows?.length ?? 0) > 0;
+}
+
+/** A kind: the root, or something with a 1146 fact (any collection: taxonomy). */
+async function isKind(ctx: MethodContext, uid: number): Promise<boolean> {
+  if (uid === ANYTHING) return true;
+  const rows = await ctx.graphService.execQuery(
+    `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+    [uid],
+  );
+  return (rows?.length ?? 0) > 0;
+}
+
+/**
+ * Why `uid` can't be the new supertype or kind: not a kind, or a kind that
+ * doesn't reach "anything" (its subtypes and individuals would be ungrounded).
+ */
+async function notAGroundedKind(
+  ctx: MethodContext,
+  uid: number,
+): Promise<string | undefined> {
+  if (!(await isKind(ctx, uid)))
+    return `${await thingLabel(ctx, uid)} isn't a kind`;
+  if (!(await reachesAnything(ctx, uid))) {
+    return `${await kindLabel(ctx, uid)} doesn't reach "anything" (${ANYTHING}), so nothing under it would either`;
+  }
+  return undefined;
+}
 
 /**
  * A kind's category, unscoped: whether a kind is a role is taxonomy, the same
@@ -154,6 +219,30 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
     if (role2Fact) returnMap.role2 = Number(role2Fact.fact_uid);
     return returnMap;
   },
+
+  /**
+   * #1262 `rename(name)` on anything: #1074's entity rename as a method, with
+   * the invoker's scope, so its rules apply unchanged (every defining fact in
+   * a collection the caller may write; collections, method definitions and
+   * system kinds refused). It joins the run's transaction, so a dry run rolls
+   * it back and a failing script commit undoes it. A rename creates and
+   * deletes no fact, so a dry run lists nothing; the returned entity carries
+   * the new name.
+   */
+  renameEntity: async (ctx) => {
+    const name = String(ctx.params?.name ?? "").trim();
+    if (name === "") throw new Error("rename: the new name is empty");
+    if (!ctx.entityRetrievalService) {
+      throw new Error("rename: renaming isn't available in this runtime");
+    }
+    const result = await ctx.entityRetrievalService.renameEntity(
+      ctx.entityUid,
+      name,
+      callerScopeOf(ctx),
+    );
+    if (!result.success) throw new Error(result.error ?? "rename failed");
+    return { entity: ctx.entityUid };
+  },
 };
 
 /**
@@ -168,24 +257,43 @@ export interface BindingValue {
 /**
  * A binding function (#1269) computes a value a method body can't: the DSL has
  * no arithmetic or string operations. `let $x = fn($a, 6)` passes each `$ref`
- * resolved (a param's raw value, else the ref's `{uid, name}`) and each number
- * literal as a number. Pure and synchronous; a thrown Error aborts the method
- * with its message, like a false `assert:`.
+ * resolved (a param's raw value, else the ref's `{uid, name}`), `undefined`
+ * for an absent optional `$ref?`, and each number literal as a number. It may
+ * READ the graph through `ctx` (#1262; it runs in the run's scope, so it sees
+ * the run's own writes) but never writes: a native write would be invisible
+ * to dry runs. A thrown Error aborts the method with its message, like a false
+ * `assert:`.
  */
-export type BindingFunction = (args: unknown[]) => BindingValue;
+export type BindingFunction = (
+  args: unknown[],
+  ctx: MethodContext,
+) => BindingValue | Promise<BindingValue>;
 
 const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
 /** Archivist reads a UID from 15,000,000 to 30,000,000 as a date (validation.service.ts). */
 const DATE_YEARS = { min: 1500, max: 2999 };
 
 function wholeNumber(fn: string, what: string, value: unknown): number {
-  const n = typeof value === "number" ? value : Number(String(value ?? "").trim());
+  const n =
+    typeof value === "number" ? value : Number(String(value ?? "").trim());
   if (value == null || String(value).trim() === "" || !Number.isInteger(n)) {
-    throw new Error(`${fn}: the ${what} must be a whole number; got ${JSON.stringify(value)}`);
+    throw new Error(
+      `${fn}: the ${what} must be a whole number; got ${JSON.stringify(value)}`,
+    );
   }
   return n;
 }
@@ -198,13 +306,31 @@ function textOf(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
+/** A UID from a `$ref` (`{uid, name}`) or a param's raw value. */
+function uidOf(fn: string, what: string, value: unknown): number {
+  const raw =
+    value && typeof value === "object" && "uid" in value
+      ? (value as BindingValue).uid
+      : value;
+  const n = Number(raw);
+  if (raw == null || raw === "" || !Number.isInteger(n) || n <= 0) {
+    throw new Error(
+      `${fn}: the ${what} must be a UID; got ${JSON.stringify(value)}`,
+    );
+  }
+  return n;
+}
+
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function expectFnArgs(fn: string, args: unknown[], count: number) {
   if (args.length !== count) {
     throw new Error(`${fn} expects ${count} argument(s); got ${args.length}`);
   }
 }
 
-export const BINDING_FUNCTIONS: Record<string, BindingFunction> = {
+export const BINDING_FUNCTIONS = {
   /**
    * #1269, *Formal English* §7.5.3: a date is a one-day period whose UID is
    * the date itself, named MM/DD/YYYY (Clarity2 `dayDate`, the Create Date
@@ -226,7 +352,9 @@ export const BINDING_FUNCTIONS: Record<string, BindingFunction> = {
     }
     const asDate = new Date(Date.UTC(year, month - 1, day));
     if (day < 1 || asDate.getUTCMonth() !== month - 1) {
-      throw new Error(`dateOf: ${MONTHS[month - 1]} ${day}, ${year} isn't a date`);
+      throw new Error(
+        `dateOf: ${MONTHS[month - 1]} ${day}, ${year} isn't a date`,
+      );
     }
     const pad = (n: number) => String(n).padStart(2, "0");
     return {
@@ -243,13 +371,112 @@ export const BINDING_FUNCTIONS: Record<string, BindingFunction> = {
   firstWords: (args) => {
     expectFnArgs("firstWords", args, 2);
     const count = wholeNumber("firstWords", "word count", args[1]);
-    if (count < 1) throw new Error(`firstWords: the word count must be at least 1; got ${count}`);
+    if (count < 1)
+      throw new Error(
+        `firstWords: the word count must be at least 1; got ${count}`,
+      );
     const words = textOf(args[0]).trim().split(/\s+/).filter(Boolean);
     if (words.length === 0) throw new Error("firstWords: the text is empty");
     const kept = words.slice(0, count).join(" ");
     return { name: words.length > count ? `${kept}…` : kept };
   },
-};
+
+  /**
+   * #1262 `changeSupertype`: the definition the new 1146 gets.
+   * `definitionOr($definition?, $self, $from)` is the given text, else the
+   * "that …" clause of the old `self > =1146 > from` fact in the caller's
+   * collections (`partial_definition`, the library split, #1110), which
+   * `[definedAs=…]` rebuilds as "is a <new supertype> that …". Older Relica
+   * facts hold the whole sentence in both columns (#1144), so a leading
+   * "is a(n) <from>" is dropped. Blank when there's nothing to carry.
+   */
+  definitionOr: async (args, ctx) => {
+    expectFnArgs("definitionOr", args, 3);
+    const given = textOf(args[0]).trim();
+    if (given !== "") return { name: given };
+    const self = uidOf("definitionOr", "thing", args[1]);
+    const from = uidOf("definitionOr", "old supertype", args[2]);
+    if (ctx.visibleCollections.length === 0) return { name: "" };
+    const rows = await ctx.graphService.execQuery(
+      `SELECT partial_definition, rh_object_name FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = 1146 AND rh_object_uid = $2
+          AND collection_uid = ANY($3::bigint[])
+        ORDER BY fact_uid LIMIT 1`,
+      [self, from, ctx.visibleCollections],
+    );
+    const row = rows?.[0];
+    const clause = String(row?.partial_definition ?? "").trim();
+    const fromName = String(row?.rh_object_name ?? "").trim();
+    return { name: replaceLeadingIsA(clause, fromName, "") };
+  },
+
+  /**
+   * #1262 `reclassify`: the description an individual keeps when it moves
+   * from one kind to another. An individual's description is on its 1225
+   * fact (#936: model views read `partial_definition`), so
+   * `carriedPartial($self, $from, $new)` and `carriedFull(…)` give the old
+   * `self > =1225 > from` fact's two columns, read in the caller's
+   * collections, with a leading "is a(n) <from>" made "is a(n) <new>".
+   * Blank when there's nothing to carry (the column is then not written).
+   */
+  carriedPartial: (args, ctx) =>
+    carriedClassificationText(
+      "carriedPartial",
+      "partial_definition",
+      args,
+      ctx,
+    ),
+  carriedFull: (args, ctx) =>
+    carriedClassificationText("carriedFull", "full_definition", args, ctx),
+} satisfies Record<string, BindingFunction>;
+
+/**
+ * `text` with a leading "is a(n) <fromName>" replaced: by "is a(n)
+ * <toName>", or dropped when `toName` is empty. Unchanged otherwise.
+ */
+function replaceLeadingIsA(text: string, fromName: string, toName: string) {
+  if (fromName === "") return text;
+  const sentence = new RegExp(`^is an? ${escapeRegExp(fromName)}(\\s+|$)`, "i");
+  if (!sentence.test(text)) return text;
+  const rest = text.replace(sentence, "").trim();
+  if (toName === "") return rest;
+  const article = /^[aeiou]/i.test(toName) ? "an" : "a";
+  return `is ${article} ${toName}${rest === "" ? "" : ` ${rest}`}`;
+}
+
+async function carriedClassificationText(
+  fn: string,
+  column: "partial_definition" | "full_definition",
+  args: unknown[],
+  ctx: MethodContext,
+): Promise<BindingValue> {
+  expectFnArgs(fn, args, 3);
+  const self = uidOf(fn, "thing", args[0]);
+  const from = uidOf(fn, "old kind", args[1]);
+  const toName = textOf(args[2]).trim();
+  if (ctx.visibleCollections.length === 0) return { name: "" };
+  const rows = await ctx.graphService.execQuery(
+    `SELECT ${column} AS text, rh_object_name FROM facts
+      WHERE lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2
+        AND collection_uid = ANY($3::bigint[])
+      ORDER BY fact_uid LIMIT 1`,
+    [self, from, ctx.visibleCollections],
+  );
+  const row = rows?.[0];
+  const text = String(row?.text ?? "").trim();
+  const fromName = String(row?.rh_object_name ?? "").trim();
+  return { name: replaceLeadingIsA(text, fromName, toName) };
+}
+
+/** Calls binding function `fn` (the parser has checked that it exists). */
+export function callBindingFunction(
+  fn: string,
+  args: unknown[],
+  ctx: MethodContext,
+): Promise<BindingValue> {
+  const f = (BINDING_FUNCTIONS as Record<string, BindingFunction>)[fn];
+  return Promise.resolve(f(args, ctx));
+}
 
 /** Verdict returned by an assert validator; consumed by the `assert:` gate. */
 export interface AssertVerdict {
@@ -355,10 +582,15 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       { lh_object_uid: lhUid, rel_type_uid: relUid, rh_object_uid: rhUid },
     ]);
     if (check.valid) return { valid: true };
-    const reasons = check.validationErrors.map((e) => e.message).filter(Boolean);
+    const reasons = check.validationErrors
+      .map((e) => e.message)
+      .filter(Boolean);
     return {
       valid: false,
-      message: reasons.length > 0 ? reasons.join("; ") : (check.message ?? "the fact is not valid"),
+      message:
+        reasons.length > 0
+          ? reasons.join("; ")
+          : check.message ?? "the fact is not valid",
     };
   },
 
@@ -381,13 +613,15 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       };
     }
     if (relation.names !== "anything") {
-      const isKind = (
-        await ctx.graphService.execQuery(
-          `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
-          [thingUid],
-        )
-      )?.length > 0;
-      const wanted = relation.names === "kind of relation" ? "relation" : "occurrence";
+      const isKind =
+        (
+          await ctx.graphService.execQuery(
+            `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+            [thingUid],
+          )
+        )?.length > 0;
+      const wanted =
+        relation.names === "kind of relation" ? "relation" : "occurrence";
       if (!isKind || (await categoryOf(ctx, thingUid)) !== wanted) {
         return {
           valid: false,
@@ -416,6 +650,150 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       }
     }
     return { valid: true };
+  },
+
+  /**
+   * #1262 `changeSupertype`: `assert: supertypeChangeValid($self, $from, $to)`
+   * before `$self > 1146 > $to` and the deprecate of `$self > =1146 > $from`.
+   * `from` must be a current supertype of the kind in the caller's
+   * collections; `to` a grounded kind (reaches "anything") that isn't the kind,
+   * `from`, a current supertype, or under the kind (a cycle); and the kind keeps
+   * its category: `to` has `from`'s, except that a kind may leave "anything"
+   * (a `from` in no category) for a real one. A thing the caller can't see
+   * gets one opaque refusal (#898).
+   */
+  supertypeChangeValid: async (ctx, argUids) => {
+    expectArgs("supertypeChangeValid", argUids, 3);
+    const [selfUid, fromUid, toUid] = argUids;
+
+    for (const uid of [selfUid, fromUid, toUid]) {
+      if (!(await isSeen(ctx, uid))) {
+        return {
+          valid: false,
+          message: `changeSupertype: your privileges do not permit changing the supertype of ${selfUid}`,
+        };
+      }
+    }
+
+    const self = await kindLabel(ctx, selfUid);
+    if (!(await hasFact(ctx, selfUid, 1146))) {
+      return {
+        valid: false,
+        message: `${await thingLabel(ctx, selfUid)} isn't a kind: an individual is moved with reclassify`,
+      };
+    }
+    if (!(await hasFact(ctx, selfUid, 1146, fromUid))) {
+      return {
+        valid: false,
+        message: `${await kindLabel(ctx, fromUid)} isn't a supertype of ${self}`,
+      };
+    }
+    if (toUid === fromUid) {
+      return {
+        valid: false,
+        message: `${self} is already a subtype of ${await kindLabel(ctx, toUid)}`,
+      };
+    }
+    if (toUid === selfUid) {
+      return { valid: false, message: `${self} can't be its own supertype` };
+    }
+
+    const problem = await notAGroundedKind(ctx, toUid);
+    if (problem) return { valid: false, message: problem };
+
+    const to = await kindLabel(ctx, toUid);
+    if (await hasFact(ctx, selfUid, 1146, toUid)) {
+      return { valid: false, message: `${self} is already a subtype of ${to}` };
+    }
+    if ((await ctx.cacheService.lineageOf(toUid)).includes(selfUid)) {
+      return {
+        valid: false,
+        message: `${to} is under ${self}, so it can't become its supertype (that would be a cycle)`,
+      };
+    }
+
+    const fromCategory = await categoryOf(ctx, fromUid);
+    const toCategory = await categoryOf(ctx, toUid);
+    if (fromCategory !== "anything" && fromCategory !== toCategory) {
+      return {
+        valid: false,
+        message: `${self} is under ${await kindLabel(ctx, fromUid)}, ${withArticle(fromCategory)}, and ${to} is ${toCategory === "anything" ? "in no category" : withArticle(toCategory)}: a kind keeps its category`,
+      };
+    }
+    return { valid: true };
+  },
+
+  /**
+   * #1262 `reclassify`: `assert: classificationChangeValid($self, $from, $new)`
+   * before `$self > 1225 > $new` and the deprecate of `$self > =1225 > $from`.
+   * The thing must be an individual classified as `from` in the caller's
+   * collections, and `new` a grounded kind it isn't classified as yet. Whether
+   * `new` may have individuals is `kindMayBeInstantiated`; whether the thing's
+   * relations survive is `reclassificationValid`.
+   */
+  classificationChangeValid: async (ctx, argUids) => {
+    expectArgs("classificationChangeValid", argUids, 3);
+    const [selfUid, fromUid, newUid] = argUids;
+
+    for (const uid of [selfUid, fromUid, newUid]) {
+      if (!(await isSeen(ctx, uid))) {
+        return {
+          valid: false,
+          message: `reclassify: your privileges do not permit reclassifying ${selfUid}`,
+        };
+      }
+    }
+
+    const self = await thingLabel(ctx, selfUid);
+    if (await hasFact(ctx, selfUid, 1146)) {
+      return {
+        valid: false,
+        message: `${self} is a kind: a kind is moved with changeSupertype`,
+      };
+    }
+    if (!(await hasFact(ctx, selfUid, 1225, fromUid))) {
+      return {
+        valid: false,
+        message: `${self} isn't classified as ${await kindLabel(ctx, fromUid)}`,
+      };
+    }
+
+    const problem = await notAGroundedKind(ctx, newUid);
+    if (problem) return { valid: false, message: problem };
+
+    if (newUid === fromUid || (await hasFact(ctx, selfUid, 1225, newUid))) {
+      return {
+        valid: false,
+        message: `${self} is already classified as ${await kindLabel(ctx, newUid)}`,
+      };
+    }
+    return { valid: true };
+  },
+
+  /**
+   * #1262, #810: the end-state check of the edit methods, after their deletes.
+   * The thing must still be grounded: a kind's lineage (overlay-aware, so it
+   * sees this run's writes) reaches "anything", or an individual keeps a
+   * classification under a kind that does. Reads every collection: grounding
+   * is taxonomy, the same for every caller.
+   */
+  endsGrounded: async (ctx, argUids) => {
+    expectArgs("endsGrounded", argUids, 1);
+    const [selfUid] = argUids;
+    if (await reachesAnything(ctx, selfUid)) return { valid: true };
+    const kinds = await ctx.graphService.execQuery(
+      `SELECT DISTINCT rh_object_uid FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
+      [selfUid],
+    );
+    for (const row of kinds ?? []) {
+      if (await reachesAnything(ctx, Number(row.rh_object_uid)))
+        return { valid: true };
+    }
+    return {
+      valid: false,
+      message: `${await thingLabel(ctx, selfUid)} would be left with no supertype or classification that reaches "anything" (${ANYTHING})`,
+    };
   },
 
   /**

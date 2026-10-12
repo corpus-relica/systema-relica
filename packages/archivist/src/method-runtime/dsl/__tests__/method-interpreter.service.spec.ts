@@ -4310,6 +4310,52 @@ invoke: create($kind, name=$opening)
 
       expect(mockInvokeMethod.mock.calls[0][2]).toEqual({ name: "one two…" });
     });
+
+    describe("definitionOr, an async function that reads the graph (#1262)", () => {
+      const def = `
+let $self = $entityUid.$entityName
+let $from = $fromUid.$fromName
+let $to = $toUid.$toName
+let $clause = definitionOr($definition?, $self, $from)
+$self > 1146 > $to [definedAs=$clause]
+      `.trim();
+
+      it("carries the old fact's clause when no definition is given", async () => {
+        const execQuery = mockCtx.graphService.execQuery as jest.Mock;
+        execQuery.mockResolvedValueOnce([
+          { partial_definition: "that has curly fur", rh_object_name: "dog" },
+        ]);
+        mockCtx.params = { fromUid: 100002, toUid: 100003 };
+
+        await interpreter.execute(def, mockCtx);
+
+        expect(execQuery).toHaveBeenCalledWith(
+          expect.stringContaining("partial_definition"),
+          [100001, 100002, [999]],
+        );
+        expect(submittedFacts[0].partial_definition).toBe("that has curly fur");
+        expect(submittedFacts[0].full_definition).toMatch(
+          /^is an? .+ that has curly fur$/,
+        );
+      });
+
+      it("uses the given definition, reading nothing", async () => {
+        const execQuery = mockCtx.graphService.execQuery as jest.Mock;
+        mockCtx.params = {
+          fromUid: 100002,
+          toUid: 100003,
+          definition: "that is small",
+        };
+
+        await interpreter.execute(def, mockCtx);
+
+        expect(execQuery).not.toHaveBeenCalledWith(
+          expect.stringContaining("partial_definition"),
+          expect.anything(),
+        );
+        expect(submittedFacts[0].partial_definition).toBe("that is small");
+      });
+    });
   });
 
   describe("[language=] (#1269)", () => {

@@ -18,7 +18,13 @@ import {
 import { BINDING_FUNCTIONS } from "../native/native-registry";
 
 /** Built-in let forms; a malformed one is an invalid let, not an unknown function. */
-const RESERVED_BINDING_FORMS = new Set(["new", "str", "first", "last", "findOrNew"]);
+const RESERVED_BINDING_FORMS = new Set([
+  "new",
+  "str",
+  "first",
+  "last",
+  "findOrNew",
+]);
 
 /**
  * Parse a method DSL definition into structured bindings and steps.
@@ -249,7 +255,8 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
     };
   }
 
-  // fn($a, 6) form — a BINDING_FUNCTIONS entry (#1269): dateOf, firstWords.
+  // fn($a, $b?, 6) form — a BINDING_FUNCTIONS entry (#1269): dateOf,
+  // firstWords, definitionOr. `$b?` passes undefined when absent (#1262).
   // new/str/first/last/findOrNew are matched above and keep their meaning.
   const fnMatch = expr.match(/^([a-zA-Z]\w*)\((.*)\)$/);
   if (fnMatch && !RESERVED_BINDING_FORMS.has(fnMatch[1])) {
@@ -259,11 +266,12 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
         `Unknown binding function ${fn}() (known: ${Object.keys(BINDING_FUNCTIONS).join(", ")}): ${line}`,
       );
     }
-    const args = argText.trim() === "" ? [] : argText.split(",").map((a) => a.trim());
+    const args =
+      argText.trim() === "" ? [] : argText.split(",").map((a) => a.trim());
     for (const arg of args) {
-      if (!/^\$\w+$/.test(arg) && !/^-?\d+$/.test(arg)) {
+      if (!/^\$\w+\??$/.test(arg) && !/^-?\d+$/.test(arg)) {
         throw new Error(
-          `Binding function argument must be a $ref or a number: "${arg}" in ${line}`,
+          `Binding function argument must be a $ref, an optional $ref? or a number: "${arg}" in ${line}`,
         );
       }
     }

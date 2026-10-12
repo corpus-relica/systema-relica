@@ -2162,7 +2162,20 @@ return
         let $x = firstWords(hello, 3)
         $x > 1225 > $x
       `),
-      ).toThrow(/must be a \$ref or a number/);
+      ).toThrow(/must be a \$ref, an optional \$ref\? or a number/);
+    });
+
+    it("keeps an optional $ref? argument as written (#1262)", () => {
+      const result = parseMethodDSL(`
+        let $clause = definitionOr($definition?, $self, $from)
+        $self > 1146 > $to [definedAs=$clause]
+      `);
+      expect(result.bindings[0]).toEqual({
+        type: "fn",
+        name: "$clause",
+        fn: "definitionOr",
+        args: ["$definition?", "$self", "$from"],
+      });
     });
 
     it("keeps new(), str(), first() and last() as they were", () => {

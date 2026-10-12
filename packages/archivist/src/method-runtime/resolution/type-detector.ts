@@ -30,6 +30,37 @@ export class TypeDetectorService {
   ) {}
 
   /**
+   * What method dispatch needs, whatever the thing's category (#1262): a kind
+   * (it has a 1146 fact), an individual (a 1225, or a 1726 value), or neither.
+   * `detect` also wants a quintessential root on the lineage and throws
+   * without one, so a kind in no category (under "anything", or under an
+   * upper-ontology kind) and its individuals could run no method, not even
+   * those mounted on "anything". A fact UID is neither.
+   */
+  async natureOf(uid: number): Promise<EntityNature | undefined> {
+    const has = async (sql: string) =>
+      ((await this.graphService.execQuery(sql, [uid])) ?? []).length > 0;
+    if (await has("SELECT 1 FROM facts WHERE fact_uid = $1 LIMIT 1")) {
+      return undefined;
+    }
+    if (
+      await has(
+        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1",
+      )
+    ) {
+      return EntityNature.KIND;
+    }
+    if (
+      await has(
+        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid IN (1225, 1726) LIMIT 1",
+      )
+    ) {
+      return EntityNature.INDIVIDUAL;
+    }
+    return undefined;
+  }
+
+  /**
    * Detect the quintessential type and nature of an entity, or identify a fact UID.
    */
   async detect(uid: number): Promise<TypeDetectionResult> {

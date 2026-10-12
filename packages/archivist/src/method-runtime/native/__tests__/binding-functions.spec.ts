@@ -1,4 +1,5 @@
 import { BINDING_FUNCTIONS } from "../native-registry";
+import type { MethodContext } from "../../method-runtime.types";
 
 /** #1269: binding functions give a `let` a value the DSL can't compute. */
 describe("BINDING_FUNCTIONS", () => {
@@ -6,24 +7,43 @@ describe("BINDING_FUNCTIONS", () => {
     const dateOf = BINDING_FUNCTIONS.dateOf;
 
     it("gives the date's UID and its MM/DD/YYYY name", () => {
-      expect(dateOf([1996, 2, 19])).toEqual({ uid: 19960219, name: "02/19/1996" });
-      expect(dateOf([2026, 10, 1])).toEqual({ uid: 20261001, name: "10/01/2026" });
+      expect(dateOf([1996, 2, 19])).toEqual({
+        uid: 19960219,
+        name: "02/19/1996",
+      });
+      expect(dateOf([2026, 10, 1])).toEqual({
+        uid: 20261001,
+        name: "10/01/2026",
+      });
     });
 
     it("takes numbers given as text (params from a form or script)", () => {
-      expect(dateOf(["1996", "2", "19"])).toEqual({ uid: 19960219, name: "02/19/1996" });
+      expect(dateOf(["1996", "2", "19"])).toEqual({
+        uid: 19960219,
+        name: "02/19/1996",
+      });
     });
 
     it("knows leap years", () => {
       expect(dateOf([2024, 2, 29]).uid).toBe(20240229);
-      expect(() => dateOf([2023, 2, 29])).toThrow("February 29, 2023 isn't a date");
-      expect(() => dateOf([1900, 2, 29])).toThrow("February 29, 1900 isn't a date");
+      expect(() => dateOf([2023, 2, 29])).toThrow(
+        "February 29, 2023 isn't a date",
+      );
+      expect(() => dateOf([1900, 2, 29])).toThrow(
+        "February 29, 1900 isn't a date",
+      );
     });
 
     it("refuses days and months that don't exist", () => {
-      expect(() => dateOf([1996, 2, 30])).toThrow("February 30, 1996 isn't a date");
-      expect(() => dateOf([1996, 4, 31])).toThrow("April 31, 1996 isn't a date");
-      expect(() => dateOf([1996, 1, 0])).toThrow("January 0, 1996 isn't a date");
+      expect(() => dateOf([1996, 2, 30])).toThrow(
+        "February 30, 1996 isn't a date",
+      );
+      expect(() => dateOf([1996, 4, 31])).toThrow(
+        "April 31, 1996 isn't a date",
+      );
+      expect(() => dateOf([1996, 1, 0])).toThrow(
+        "January 0, 1996 isn't a date",
+      );
       expect(() => dateOf([1996, 13, 1])).toThrow("13 isn't a month (1–12)");
     });
 
@@ -37,10 +57,18 @@ describe("BINDING_FUNCTIONS", () => {
     });
 
     it("refuses anything that isn't a whole number", () => {
-      expect(() => dateOf([1996.5, 2, 19])).toThrow("the year must be a whole number");
-      expect(() => dateOf([1996, "Feb", 19])).toThrow("the month must be a whole number");
-      expect(() => dateOf([1996, 2, undefined])).toThrow("the day must be a whole number");
-      expect(() => dateOf([1996, 2])).toThrow("dateOf expects 3 argument(s); got 2");
+      expect(() => dateOf([1996.5, 2, 19])).toThrow(
+        "the year must be a whole number",
+      );
+      expect(() => dateOf([1996, "Feb", 19])).toThrow(
+        "the month must be a whole number",
+      );
+      expect(() => dateOf([1996, 2, undefined])).toThrow(
+        "the day must be a whole number",
+      );
+      expect(() => dateOf([1996, 2])).toThrow(
+        "dateOf expects 3 argument(s); got 2",
+      );
     });
   });
 
@@ -48,23 +76,180 @@ describe("BINDING_FUNCTIONS", () => {
     const firstWords = BINDING_FUNCTIONS.firstWords;
 
     it("keeps the first n words and marks the cut", () => {
-      expect(firstWords(["Let's see. Target left work at 5:01 PM.", 4])).toEqual({
+      expect(
+        firstWords(["Let's see. Target left work at 5:01 PM.", 4]),
+      ).toEqual({
         name: "Let's see. Target left…",
       });
     });
 
     it("adds nothing when the text is short enough, and collapses spaces", () => {
       expect(firstWords(["  Yes.  ", 4])).toEqual({ name: "Yes." });
-      expect(firstWords(["one  two\nthree", 3])).toEqual({ name: "one two three" });
+      expect(firstWords(["one  two\nthree", 3])).toEqual({
+        name: "one two three",
+      });
     });
 
     it("reads a ref's name as its text", () => {
-      expect(firstWords([{ uid: 0, name: "a b c" }, 2])).toEqual({ name: "a b…" });
+      expect(firstWords([{ uid: 0, name: "a b c" }, 2])).toEqual({
+        name: "a b…",
+      });
     });
 
     it("refuses an empty text or a count under 1", () => {
-      expect(() => firstWords(["   ", 3])).toThrow("firstWords: the text is empty");
+      expect(() => firstWords(["   ", 3])).toThrow(
+        "firstWords: the text is empty",
+      );
       expect(() => firstWords(["a", 0])).toThrow("at least 1");
+    });
+  });
+
+  describe("definitionOr (#1262)", () => {
+    const definitionOr = BINDING_FUNCTIONS.definitionOr;
+
+    function ctxWith(
+      rows: Record<string, unknown>[],
+      visibleCollections = [7],
+    ) {
+      const execQuery = jest.fn(async () => rows);
+      const ctx = {
+        graphService: { execQuery },
+        visibleCollections,
+      } as unknown as MethodContext;
+      return { ctx, execQuery };
+    }
+
+    const self = { uid: 31, name: "poodle" };
+    const from = { uid: 30, name: "dog" };
+
+    it("gives the given text, trimmed, without reading the graph", async () => {
+      const { ctx, execQuery } = ctxWith([]);
+      await expect(
+        definitionOr(["  that is small ", self, from], ctx),
+      ).resolves.toEqual({
+        name: "that is small",
+      });
+      expect(execQuery).not.toHaveBeenCalled();
+    });
+
+    it("else carries the old fact's clause, read in the caller's collections", async () => {
+      const { ctx, execQuery } = ctxWith([
+        { partial_definition: "that has curly fur", rh_object_name: "dog" },
+      ]);
+      await expect(definitionOr([undefined, self, from], ctx)).resolves.toEqual(
+        {
+          name: "that has curly fur",
+        },
+      );
+      expect(execQuery).toHaveBeenCalledWith(
+        expect.stringContaining("rel_type_uid = 1146"),
+        [31, 30, [7]],
+      );
+    });
+
+    it("drops a leading 'is a(n) <old supertype>' from an older Relica fact", async () => {
+      const { ctx } = ctxWith([
+        {
+          partial_definition: "is a dog that has curly fur",
+          rh_object_name: "dog",
+        },
+      ]);
+      expect((await definitionOr(["", self, from], ctx)).name).toBe(
+        "that has curly fur",
+      );
+      const { ctx: an } = ctxWith([
+        {
+          partial_definition: "Is an animal (pet) that barks",
+          rh_object_name: "animal (pet)",
+        },
+      ]);
+      expect((await definitionOr(["", self, from], an)).name).toBe(
+        "that barks",
+      );
+    });
+
+    it("is blank when there's nothing to carry, or nothing visible", async () => {
+      const { ctx } = ctxWith([]);
+      expect((await definitionOr([undefined, self, from], ctx)).name).toBe("");
+      const { ctx: empty, execQuery } = ctxWith(
+        [{ partial_definition: "x" }],
+        [],
+      );
+      expect((await definitionOr([undefined, self, from], empty)).name).toBe(
+        "",
+      );
+      expect(execQuery).not.toHaveBeenCalled();
+    });
+
+    it("takes UIDs as params too, and refuses a non-UID", async () => {
+      const { ctx, execQuery } = ctxWith([]);
+      await definitionOr([undefined, "31", 30], ctx);
+      expect(execQuery).toHaveBeenCalledWith(expect.any(String), [31, 30, [7]]);
+      await expect(
+        definitionOr([undefined, "poodle", from], ctx),
+      ).rejects.toThrow("definitionOr: the thing must be a UID");
+    });
+  });
+
+  describe("carriedPartial / carriedFull (#1262)", () => {
+    const partial = BINDING_FUNCTIONS.carriedPartial;
+    const full = BINDING_FUNCTIONS.carriedFull;
+
+    function ctxWith(
+      rows: Record<string, unknown>[],
+      visibleCollections = [7],
+    ) {
+      const execQuery = jest.fn(async () => rows);
+      const ctx = {
+        graphService: { execQuery },
+        visibleCollections,
+      } as unknown as MethodContext;
+      return { ctx, execQuery };
+    }
+
+    const fido = { uid: 50, name: "Fido" };
+    const poodle = { uid: 31, name: "poodle" };
+    const toy = { uid: 32, name: "toy dog" };
+
+    it("carries a description as it is when it doesn't name the old kind", async () => {
+      const { ctx, execQuery } = ctxWith([
+        { text: "the neighbour's dog", rh_object_name: "poodle" },
+      ]);
+      expect(await partial([fido, poodle, toy], ctx)).toEqual({
+        name: "the neighbour's dog",
+      });
+      expect(execQuery).toHaveBeenCalledWith(
+        expect.stringContaining("partial_definition AS text"),
+        [50, 31, [7]],
+      );
+      await full([fido, poodle, toy], ctx);
+      expect(execQuery).toHaveBeenLastCalledWith(
+        expect.stringContaining("full_definition AS text"),
+        [50, 31, [7]],
+      );
+    });
+
+    it("makes a leading 'is a <old kind>' name the new kind", async () => {
+      const { ctx } = ctxWith([
+        { text: "is a poodle that lives next door", rh_object_name: "poodle" },
+      ]);
+      expect((await full([fido, poodle, toy], ctx)).name).toBe(
+        "is a toy dog that lives next door",
+      );
+      const { ctx: an } = ctxWith([
+        { text: "Is a poodle", rh_object_name: "poodle" },
+      ]);
+      expect(
+        (await full([fido, poodle, { uid: 33, name: "Airedale" }], an)).name,
+      ).toBe("is an Airedale");
+    });
+
+    it("is blank when there's nothing to carry, or nothing visible", async () => {
+      const { ctx } = ctxWith([]);
+      expect((await partial([fido, poodle, toy], ctx)).name).toBe("");
+      const { ctx: empty, execQuery } = ctxWith([{ text: "x" }], []);
+      expect((await full([fido, poodle, toy], empty)).name).toBe("");
+      expect(execQuery).not.toHaveBeenCalled();
     });
   });
 });

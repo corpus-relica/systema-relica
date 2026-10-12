@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import {
   CREATE_DENIED_MESSAGE,
   DELETE_DENIED_MESSAGE,
@@ -31,6 +31,7 @@ import { FactService } from "../fact/fact.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
 import { ConceptService } from "../concept/concept.service";
+import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
 import {
   CommitOutcomeUnknownError,
   GraphServicePg,
@@ -160,6 +161,10 @@ export class MethodRuntimeService {
     private readonly graphService: GraphServicePg,
     private readonly resolutionService: MethodResolutionService,
     private readonly typeDetector: TypeDetectorService,
+    // Last and optional: the native `rename` needs it (#1262), and the many
+    // specs that build the runtime by hand don't.
+    @Optional()
+    private readonly entityRetrievalService?: EntityRetrievalService,
   ) {}
 
   async getMethodDefKindUid(): Promise<number> {
@@ -322,6 +327,7 @@ export class MethodRuntimeService {
           cacheService: this.cacheService,
           conceptService: this.conceptService,
           graphService: this.graphService,
+          entityRetrievalService: this.entityRetrievalService,
           entityUid,
           kindUid,
           visibleCollections,
@@ -485,6 +491,7 @@ export class MethodRuntimeService {
             cacheService: this.cacheService,
             conceptService: this.conceptService,
             graphService: this.graphService,
+            entityRetrievalService: this.entityRetrievalService,
             entityUid,
             kindUid,
             visibleCollections,
@@ -938,6 +945,25 @@ export class MethodRuntimeService {
   }
 
   /**
+   * Kind or individual, for dispatch. `detect` decides for everything that
+   * reaches a category; a thing in none (it throws there) dispatches along
+   * its own lineage all the same (#1262), so methods mounted on "anything"
+   * reach it. Undefined: a fact UID or a thing with no defining fact.
+   */
+  private async dispatchNatureOf(
+    entityUid: number,
+  ): Promise<EntityNature | undefined> {
+    try {
+      const detection = await this.typeDetector.detect(entityUid);
+      return detection.kind === "entity" ? detection.nature : undefined;
+    } catch (error) {
+      const nature = await this.typeDetector.natureOf(entityUid);
+      if (nature === undefined) throw error;
+      return nature;
+    }
+  }
+
+  /**
    * Resolve the dispatch chain for an entity.
    *
    * - Individual (has 1225 classification): kindUid from classification, chain = lineageOf(kind)
@@ -946,10 +972,10 @@ export class MethodRuntimeService {
   private async resolveDispatchChain(
     entityUid: number,
   ): Promise<{ kindUid: number; chain: number[] }> {
-    const detection = await this.typeDetector.detect(entityUid);
+    const nature = await this.dispatchNatureOf(entityUid);
 
-    if (detection.kind === "entity") {
-      if (detection.nature === EntityNature.KIND) {
+    if (nature !== undefined) {
+      if (nature === EntityNature.KIND) {
         // Entity is a kind — walk its own supertype chain
         const chain = await this.cacheService.lineageOf(entityUid);
         return { kindUid: entityUid, chain };

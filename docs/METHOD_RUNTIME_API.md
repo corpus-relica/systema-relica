@@ -300,6 +300,9 @@ Methods registered on `ANYTHING` are universally available on all entities:
 | `getKind` | Classification kind |
 | `getSupertypes` | Supertype hierarchy |
 | `getSubtypes` | Direct subtypes |
+| `changeSupertype` | Move a kind from one supertype to another (`fromUid`, `toUid`, `definition?`; static), #1262 |
+| `reclassify` | Move an individual from one kind to another (`fromKindUid`, `newKindUid`), #1262 |
+| `rename` | Rename the thing (`name`; native, entity rename's rules), #1262 |
 
 ---
 

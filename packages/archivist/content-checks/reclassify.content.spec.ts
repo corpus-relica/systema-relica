@@ -27,7 +27,7 @@ import {
 } from "../test/e2e/harness";
 
 /**
- * reclassify(newKindUid) — content check (#868)
+ * reclassify(fromKindUid, newKindUid) — content check (#868, #1262)
  *
  * reclassify swaps an individual's 1225 classification, but ONLY if the roles it
  * plays in its existing lateral relations remain valid under the new kind. The
@@ -43,6 +43,11 @@ import {
  *   - reclassify(ind → kindA2)  → SUCCEEDS (subtype still plays role1)
  *   - reclassify(ind → kindB)   → REJECTED (kindB can't play role1)
  *
+ * Since #1262 it replaces ONE named classification (`fromKindUid`), writes
+ * the new one first with the old one's description, and refuses with a reason
+ * (a kind it isn't classified as, a new kind that isn't a kind reaching
+ * anything); other classifications stay.
+ *
  * This method is instance-wired (2069) to 730000 — any individual can be
  * reclassified.
  *
@@ -51,7 +56,7 @@ import {
  * content:check`). It installs nothing, and fails if a method is missing. A
  * failure is a finding about dev content.
  */
-describe("reclassify(newKindUid) — content check (#868)", () => {
+describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -373,7 +378,10 @@ describe("reclassify(newKindUid) — content check (#868)", () => {
   it("reclassify to a compatible subtype (kindA2) succeeds — swaps 1225", async () => {
     const ind = await freshParticipant("indOK");
 
-    const result = await invoke(ind, "reclassify", { newKindUid: kindA2 });
+    const result = await invoke(ind, "reclassify", {
+      fromKindUid: kindA,
+      newKindUid: kindA2,
+    });
 
     expect(result.guardSkipped).not.toBe(true);
     expect(result.createdFacts).toHaveLength(1);
@@ -392,7 +400,7 @@ describe("reclassify(newKindUid) — content check (#868)", () => {
     const ind = await freshParticipant("indBad");
 
     await expect(
-      invoke(ind, "reclassify", { newKindUid: kindB }),
+      invoke(ind, "reclassify", { fromKindUid: kindA, newKindUid: kindB }),
     ).rejects.toThrow(/reclassify blocked|cannot become|can't play/i);
 
     // classification unchanged — still kindA
@@ -402,5 +410,75 @@ describe("reclassify(newKindUid) — content check (#868)", () => {
     );
     expect(classRows.rows).toHaveLength(1);
     expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA);
+  }, 20000);
+
+  const classifications = async (ind: number) =>
+    (
+      await pgPool.query(
+        `SELECT rh_object_uid, partial_definition, full_definition FROM facts
+          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
+        [ind, CLASSIFICATION],
+      )
+    ).rows.map((r) => ({
+      kind: Number(r.rh_object_uid),
+      partial: r.partial_definition,
+      full: r.full_definition,
+    }));
+
+  it("keeps the individual's description (#1262)", async () => {
+    const { uid: ind } = await mintIndividual(factService, {
+      name: uniqueName("described"),
+      kindUid: kindA,
+      kindName: uniqueName("KindA"),
+      collectionUid,
+      partial_definition: "the one by the door",
+      full_definition: "the one by the door",
+    });
+
+    await invoke(ind, "reclassify", { fromKindUid: kindA, newKindUid: kindA2 });
+
+    expect(await classifications(ind)).toEqual([
+      {
+        kind: kindA2,
+        partial: "the one by the door",
+        full: "the one by the door",
+      },
+    ]);
+  }, 20000);
+
+  it("replaces only the named classification (#1262)", async () => {
+    const ind = await createIndividual(
+      kindA,
+      uniqueName("KindA"),
+      uniqueName("twoKinds"),
+    );
+    await insertFact(
+      ind,
+      uniqueName("twoKinds"),
+      CLASSIFICATION,
+      "is classified as a",
+      kindB,
+      uniqueName("KindB"),
+    );
+
+    await invoke(ind, "reclassify", { fromKindUid: kindA, newKindUid: kindA2 });
+
+    expect((await classifications(ind)).map((c) => c.kind).sort()).toEqual(
+      [kindA2, kindB].sort(),
+    );
+  }, 20000);
+
+  it("refuses a kind it isn't classified as, writing nothing (#1262)", async () => {
+    const ind = await createIndividual(
+      kindA,
+      uniqueName("KindA"),
+      uniqueName("notB"),
+    );
+
+    await expect(
+      invoke(ind, "reclassify", { fromKindUid: kindB, newKindUid: kindA2 }),
+    ).rejects.toThrow(/isn't classified as/);
+
+    expect((await classifications(ind)).map((c) => c.kind)).toEqual([kindA]);
   }, 20000);
 });

@@ -424,6 +424,38 @@ Aperture environments show the new names after a reload.
 ### Apply any time:
 No new code needed. Nothing else (no taxonomy facts).
 
+## Migration 016: Change a Supertype, Rename, Reclassify From One Kind (data)
+
+**File:** `016_definition_edit_methods.sql`
+**Issue:** #1262 - Definition-level edit methods: change a supertype, rename, reclassify, never leaving a thing ungrounded
+**Date:** 2026-10-11
+
+### What it does:
+- Adds two methods on anything (730000), global like every method, UIDs from
+  the sequences:
+  - `changeSupertype(fromUid, toUid, definition?)` (1727, on the kind
+    itself): writes `kind > 1146 > to`, defined with the given clause or the
+    old fact's, then removes `kind > 1146 > from`. Refuses a `from` the kind
+    doesn't have, a `to` that isn't a kind reaching anything, a cycle, and a
+    change of category (leaving a supertype in no category is allowed).
+  - `rename(name)` (2069): the native `renameEntity`, entity rename (#1074)
+    with the caller's scope.
+- Replaces `reclassify`'s body, while it still has its old one: it now takes
+  `fromKindUid` and `newKindUid`, writes the new classification (carrying
+  the description) before removing the old, and keeps other classifications.
+  **Callers must pass `fromKindUid`.**
+- Each edit ends with `assert: endsGrounded`: a thing left with no supertype
+  or classification reaching anything is refused, and nothing is written.
+- Idempotent. The report lists the two methods with their mounts, and
+  "reclassify: new body". The same bodies are in `seed_xls/099` and
+  `seed_xls_bak/100` (which has no `reclassify`).
+
+### Apply AFTER the code:
+Apply it only once the Archivist build with #1262 is deployed on that
+environment: the bodies use three new asserts, three new binding functions
+(one with an optional `$x?` argument) and the native reader `renameEntity`;
+older code refuses them. Nothing else (no taxonomy facts).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every
