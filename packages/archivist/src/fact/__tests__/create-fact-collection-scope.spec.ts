@@ -310,15 +310,22 @@ describe("push:persist creates — caller scope (#1102)", () => {
   });
 });
 
-describe("collections list — writable by the create rule (#1102)", () => {
-  const service = () =>
+describe("collections list — writable by the create rule (#1102), public marked (#1312)", () => {
+  const COLLECTION_ROWS = [
+    { lh_object_uid: OWN, lh_object_name: "Own" },
+    { lh_object_uid: PUBLIC, lh_object_name: "Public" },
+  ];
+  // The public-collections lookup (by name) answers with its own rows;
+  // every other query lists the collections.
+  const service = (publicRows: any[] = [{ lh_object_uid: String(PUBLIC) }]) =>
     new EntityRetrievalService(
       { allDescendantsOf: jest.fn().mockResolvedValue([]) } as any,
       {
-        execQuery: jest.fn().mockResolvedValue([
-          { lh_object_uid: OWN, lh_object_name: "Own" },
-          { lh_object_uid: PUBLIC, lh_object_name: "Public" },
-        ]),
+        execQuery: jest.fn(async (query: string) =>
+          query.includes("public fact collections")
+            ? publicRows
+            : COLLECTION_ROWS,
+        ),
       } as any,
       {} as any,
     );
@@ -336,9 +343,31 @@ describe("collections list — writable by the create rule (#1102)", () => {
     ]);
   });
 
-  it("marks nothing without a caller", async () => {
+  it("marks nothing writable without a caller", async () => {
     const collections = await service().getCollections(false, [OWN, PUBLIC]);
 
     expect(collections[0]).not.toHaveProperty("writable");
+  });
+
+  it.each([
+    ["with a caller", userScope],
+    ["without a caller", undefined],
+  ])("marks which collections are public, %s", async (_label, scope) => {
+    const collections = await service().getCollections(
+      false,
+      [OWN, PUBLIC],
+      scope,
+    );
+
+    expect(collections.map((c) => [c.uid, c.isPublic])).toEqual([
+      [OWN, false],
+      [PUBLIC, true],
+    ]);
+  });
+
+  it("marks none public when there are no public collections", async () => {
+    const collections = await service([]).getCollections(false, [OWN, PUBLIC]);
+
+    expect(collections.map((c) => c.isPublic)).toEqual([false, false]);
   });
 });

@@ -217,3 +217,106 @@ describe("POST /concept/entities/delete", () => {
     expect(res.body).toEqual({ success: false, error: "archivist down" });
   });
 });
+
+describe("GET /retrieveEntity/collections (#1312)", () => {
+  let app: INestApplication;
+  const resolveForJwt = jest.fn();
+  const getEntityCollections = jest.fn();
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [EntitiesController],
+      providers: [
+        EntitiesService,
+        { provide: ArchivistSocketClient, useValue: { getEntityCollections } },
+        { provide: CollectionScopeService, useValue: { resolveForJwt } },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.use((req, _res, next) => {
+      if (req.headers.authorization)
+        req.user = {
+          jwt: req.headers.authorization,
+          isAdmin: req.headers.authorization === "admin",
+          // A claim the session doesn't back is ignored
+          ownedCollections: [99],
+        };
+      next();
+    });
+    await app.init();
+  });
+  afterAll(async () => app.close());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resolveForJwt.mockResolvedValue({
+      visibleCollections: [10, 22, 33],
+      defaultCollectionId: 10,
+      ownedCollections: [10, 22],
+    });
+    // Archivist's marks, as it answers with a caller description
+    getEntityCollections.mockResolvedValue([
+      { uid: 10, name: "Own default", writable: true, isPublic: false },
+      { uid: 22, name: "Owned", writable: true, isPublic: false },
+      { uid: 33, name: "Library", writable: false, isPublic: true },
+      { uid: 44, name: "New", writable: true, isPublic: false },
+    ]);
+  });
+
+  const list = (auth: string | null) => {
+    const req = request(app.getHttpServer()).get("/retrieveEntity/collections");
+    return auth ? req.set("Authorization", auth) : req;
+  };
+
+  it("rejects unauthenticated requests", async () => {
+    expect((await list(null)).status).toBe(401);
+    expect(getEntityCollections).not.toHaveBeenCalled();
+  });
+
+  it("marks the caller's own and default collections, keeping Archivist's marks", async () => {
+    const res = await list("alice");
+
+    expect(res.status).toBe(200);
+    expect(
+      res.body.map((c) => [
+        c.uid,
+        c.isOwned,
+        c.isDefault,
+        c.isPublic,
+        c.writable,
+      ]),
+    ).toEqual([
+      [10, true, true, false, true],
+      [22, true, false, false, true],
+      [33, false, false, true, false],
+      [44, false, false, false, true],
+    ]);
+  });
+
+  it("sends Archivist the caller description from the session", async () => {
+    await list("admin");
+
+    expect(getEntityCollections).toHaveBeenCalledWith(true, [10, 22, 33], {
+      visibleCollections: [10, 22, 33],
+      writableCollections: [10, 22],
+      defaultCollectionId: 10,
+      isAdmin: true,
+    });
+  });
+
+  it("reads ownership fresh on every request, so a new collection is owned at once", async () => {
+    await list("alice");
+    resolveForJwt.mockResolvedValue({
+      visibleCollections: [10, 22, 33, 44],
+      defaultCollectionId: 10,
+      ownedCollections: [10, 22, 44],
+    });
+
+    const res = await list("alice");
+
+    expect(res.body.find((c) => c.uid === 44)).toMatchObject({
+      isOwned: true,
+      isDefault: false,
+    });
+    expect(resolveForJwt).toHaveBeenCalledTimes(2);
+  });
+});

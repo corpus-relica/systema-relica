@@ -30,6 +30,7 @@ import { EntitiesService } from "./entities.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
+  markCollections,
   rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
@@ -304,15 +305,20 @@ export class EntitiesController {
   @ApiBearerAuth()
   @ApiResponse({
     status: 200,
-    description: "Entity collections retrieved successfully",
+    description:
+      "The collections the caller can see, each marked isOwned, isDefault, isPublic and writable (may create facts there)",
   })
   @UseInterceptors(CollectionScopeInterceptor)
   async retrieveEntityCollections(@User() user: AuthenticatedRequest["user"]) {
     try {
       const visibleCollections = user?.visibleCollections || [];
-      const collections =
-        await this.entitiesService.getEntityCollections(visibleCollections);
-      return collections;
+      // Same marks as WS entity:collections-get (#1312): Archivist's
+      // `writable` and `isPublic`, the caller's `isOwned` and `isDefault`
+      const collections = await this.entitiesService.getEntityCollections(
+        visibleCollections,
+        toDeleteScope(user ?? {}),
+      );
+      return markCollections(collections, user ?? {});
     } catch (error) {
       return {
         success: false,

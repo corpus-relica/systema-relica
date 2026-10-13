@@ -40,6 +40,10 @@ import { observer } from "mobx-react-lite";
 import { useStores } from "../../context/RootStoreContext";
 import { authFetch } from "../../utils/authFetch";
 import CreateCollection from "./CreateCollection";
+import {
+  canDeleteCollection as canDeleteRule,
+  canEditCollection as canEditRule,
+} from "./collectionRules";
 
 interface Collection {
   uid: number;
@@ -50,6 +54,8 @@ interface Collection {
   // Marked by Portal from the session (#1288)
   isOwned?: boolean;
   isDefault?: boolean;
+  // Marked by Archivist (#1312)
+  isPublic?: boolean;
 }
 
 const Collections: React.FC = () => {
@@ -256,23 +262,16 @@ const Collections: React.FC = () => {
     }
   };
 
-  // Mirrors Archivist's collection-delete rules (#1061, #1288), which still
-  // decide: never a system collection, never your own default; a collection
-  // you own, or any if admin (an owner is also refused one that is public).
-  const SYSTEM_COLLECTIONS = [1049, 970178];
+  // Archivist still decides; these only hide what it would refuse
+  // (collectionRules.ts, #1312)
+  const caller = {
+    isAdmin: authStore.isAdmin === true,
+    defaultCollectionId: savedDefaultCollectionId,
+  };
   const canDeleteCollection = (collection: Collection) =>
-    (authStore.isAdmin || collection.isOwned === true) &&
-    !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
-    Number(collection.uid) !== Number(savedDefaultCollectionId);
-
-  // Mirrors Archivist's collection-update rules (#1072, #1288), which still
-  // decide: never a system collection; your own default or a collection you
-  // own, or any visible one if admin.
+    canDeleteRule(collection, caller);
   const canEditCollection = (collection: Collection) =>
-    !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
-    (authStore.isAdmin ||
-      collection.isOwned === true ||
-      Number(collection.uid) === Number(savedDefaultCollectionId));
+    canEditRule(collection, caller);
 
   const confirmDeleteCollection = async (collection: Collection) => {
     setCollectionToDelete(collection);

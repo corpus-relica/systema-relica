@@ -46,6 +46,8 @@ export class EntityRetrievalService {
    * With a caller scope, each collection carries `writable`: whether that
    * caller may write facts to it, by the create rule (#1102). The Modelling
    * collection dropdown lists only those, so the rule stays here.
+   * Every collection also carries `isPublic` (#1312): the same for every
+   * caller, so it is marked here rather than from Portal's session.
    */
   async getCollections(
     includeCounts: boolean = false,
@@ -56,6 +58,10 @@ export class EntityRetrievalService {
     foo.push(970178);
     this.logger.verbose("Getting collections");
     this.logger.verbose(foo);
+
+    const publicUids = new Set(
+      (await this.getPublicCollectionUids()).map(Number),
+    );
 
     const result = [];
     for (const uid of foo) {
@@ -78,6 +84,7 @@ export class EntityRetrievalService {
             name: f.lh_object_name,
             uid: f.lh_object_uid,
             description: f.partial_definition || f.full_definition,
+            isPublic: publicUids.has(Number(f.lh_object_uid)),
           };
           if (callerScope) {
             collection.writable =

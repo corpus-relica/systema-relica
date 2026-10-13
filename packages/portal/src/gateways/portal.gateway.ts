@@ -65,6 +65,7 @@ import {
   DENIAL_MESSAGES,
   describeFactCreate,
   FactCreateRefusal,
+  markCollections,
   toDeleteScope,
   ownedBesidesDefault,
 } from "../shared/services/collection-scope.service";
@@ -1443,19 +1444,7 @@ export class PortalGateway extends BaseGateway {
         // Marked from the session (#1288): which are the caller's own and
         // which is their default, so the Collections page can offer what
         // Archivist would allow
-        const owned = new Set(
-          (clientData.ownedCollections ?? []).map((uid) => Number(uid)),
-        );
-        return Array.isArray(result)
-          ? result.map((collection: any) => ({
-              ...collection,
-              isOwned: owned.has(Number(collection.uid)),
-              isDefault:
-                clientData.defaultCollectionId != null &&
-                Number(collection.uid) ===
-                  Number(clientData.defaultCollectionId),
-            }))
-          : result;
+        return markCollections(result, clientData);
       },
       message,
       client,
@@ -1755,19 +1744,7 @@ export class PortalGateway extends BaseGateway {
             isAdmin: clientData.isAdmin,
           }),
         );
-        const owned = new Set(
-          (clientData.ownedCollections ?? []).map((uid) => Number(uid)),
-        );
-        return Array.isArray(result)
-          ? result.map((collection: any) => ({
-              ...collection,
-              isDefault:
-                clientData.defaultCollectionId != null &&
-                Number(collection.uid) ===
-                  Number(clientData.defaultCollectionId),
-              isOwned: owned.has(Number(collection.uid)),
-            }))
-          : result;
+        return markCollections(result, clientData);
       },
       message,
       client,

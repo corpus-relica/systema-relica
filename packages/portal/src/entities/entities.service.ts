@@ -42,11 +42,19 @@ export class EntitiesService {
     }
   }
 
-  async getEntityCollections(visibleCollections?: number[]) {
+  /**
+   * The collections the caller can see; with their caller description,
+   * Archivist marks each `writable` (#1102, #1312).
+   */
+  async getEntityCollections(
+    visibleCollections?: number[],
+    callerScope?: DeleteScope,
+  ) {
     try {
       return await this.archivistClient.getEntityCollections(
         visibleCollections ? true : undefined,
         visibleCollections,
+        callerScope,
       );
     } catch (error) {
       this.logger.error("Failed to get entity collections:", error);

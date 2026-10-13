@@ -63,6 +63,45 @@ export function toDeleteScope(session: {
   };
 }
 
+/** The caller's marks on each listed collection (#1288, #1312). */
+export interface CollectionMarks {
+  isOwned: boolean;
+  isDefault: boolean;
+}
+
+/** A list gets the marks on each entry; anything else is passed through. */
+export type MarkedCollections<T> = T extends readonly (infer E)[]
+  ? (E & CollectionMarks)[]
+  : T;
+
+/**
+ * Mark Archivist's collections list for the caller (#1288, #1312): which
+ * ones they own (`isOwned`) and which is their default (`isDefault`), from the
+ * session. Archivist's own marks (`writable`, `isPublic`) pass through. The
+ * REST list and both WS lists answer through this, so they can't drift.
+ */
+export function markCollections<T>(
+  collections: T,
+  session: {
+    defaultCollectionId?: number | null;
+    ownedCollections?: number[] | null;
+  },
+): MarkedCollections<T> {
+  if (!Array.isArray(collections)) return collections as MarkedCollections<T>;
+  const owned = new Set(
+    (session.ownedCollections ?? []).map((uid) => Number(uid)),
+  );
+  const defaultUid =
+    session.defaultCollectionId != null
+      ? Number(session.defaultCollectionId)
+      : null;
+  return collections.map((collection: any) => ({
+    ...collection,
+    isOwned: owned.has(Number(collection.uid)),
+    isDefault: defaultUid != null && Number(collection.uid) === defaultUid,
+  })) as MarkedCollections<T>;
+}
+
 /** The owned collections other than the default: what methods add (#1288). */
 export function ownedBesidesDefault(session: {
   defaultCollectionId?: number | null;

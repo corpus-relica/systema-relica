@@ -21,6 +21,14 @@ public, since others may rely on it.
 
 ## How to use one
 
+- List them: WS `entity:collections-get` (or `user:getCollections`), or
+  REST `GET /retrieveEntity/collections`. Each collection is marked
+  `isOwned` and `isDefault` (from your session), `isPublic` (from Archivist,
+  for everyone), and, on `entity:collections-get` and REST, `writable` (you
+  may create facts there). A method's `collectionUid` must be your default
+  or one you own; `writable` alone isn't enough, since an admin may write
+  facts to collections they don't own. A non-admin may drop or empty only
+  what is `isOwned && !isPublic && !isDefault` (#1312).
 - Create: WS `entity:collection-create` `{name, description?}`, or REST
   `POST /api/collections`. The answer has its `uid`.
 - Write into it: pass `collectionUid` to `method:invoke`,

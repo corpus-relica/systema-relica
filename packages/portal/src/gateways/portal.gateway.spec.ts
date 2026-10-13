@@ -1252,6 +1252,49 @@ describe("PortalGateway", () => {
     );
   });
 
+  it("marks the caller's own and default collections, keeping Archivist's marks (#1312)", async () => {
+    const client = createClient("socket-collections-marked");
+    setConnectedClient(client, {
+      visibleCollections: [11, 202, 303],
+      ownedCollections: [11, 303],
+    });
+    archivistClient.getEntityCollections.mockResolvedValueOnce([
+      { uid: 11, writable: true, isPublic: false },
+      { uid: 202, writable: false, isPublic: true },
+      { uid: 303, writable: true, isPublic: false },
+    ]);
+
+    const response = await gateway.handleEntityCollectionsGet(
+      client as any,
+      createMessage({}, "collections-3", "entity/collections-get"),
+    );
+
+    expect(response.success).toBe(true);
+    expect(response.data).toEqual([
+      {
+        uid: 11,
+        writable: true,
+        isPublic: false,
+        isOwned: true,
+        isDefault: true,
+      },
+      {
+        uid: 202,
+        writable: false,
+        isPublic: true,
+        isOwned: false,
+        isDefault: false,
+      },
+      {
+        uid: 303,
+        writable: true,
+        isPublic: false,
+        isOwned: true,
+        isDefault: false,
+      },
+    ]);
+  });
+
   it("blocks getEntityCollections when session has no visible collections", async () => {
     const client = createClient("socket-collections-denied");
     setConnectedClient(client, { visibleCollections: [] });

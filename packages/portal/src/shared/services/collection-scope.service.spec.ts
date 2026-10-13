@@ -9,6 +9,7 @@ import {
   describeFactCreate,
   describeFactCreateForRest,
   FactCreateRefusal,
+  markCollections,
   rethrowDenial,
   toDeleteScope,
 } from "./collection-scope.service";
@@ -265,6 +266,71 @@ describe("CollectionScopeService", () => {
         ForbiddenException,
       );
     });
+  });
+});
+
+describe("markCollections (#1312)", () => {
+  const list = [
+    { uid: 10, name: "Own default", writable: true, isPublic: false },
+    { uid: 22, name: "Owned", writable: true, isPublic: false },
+    { uid: "33", name: "Library", writable: false, isPublic: true },
+  ];
+
+  it("marks the caller's own collections and their default", () => {
+    expect(
+      markCollections(list, {
+        defaultCollectionId: 10,
+        ownedCollections: [10, 22],
+      }).map((c) => [c.uid, c.isOwned, c.isDefault]),
+    ).toEqual([
+      [10, true, true],
+      [22, true, false],
+      ["33", false, false],
+    ]);
+  });
+
+  it("keeps Archivist's own marks", () => {
+    const [, , library] = markCollections(list, {
+      defaultCollectionId: 10,
+      ownedCollections: [10],
+    });
+
+    expect(library).toEqual({
+      uid: "33",
+      name: "Library",
+      writable: false,
+      isPublic: true,
+      isOwned: false,
+      isDefault: false,
+    });
+  });
+
+  it("compares uids as numbers", () => {
+    expect(
+      markCollections(list, {
+        defaultCollectionId: "33" as any,
+        ownedCollections: ["33" as any],
+      })[2],
+    ).toMatchObject({ isOwned: true, isDefault: true });
+  });
+
+  it("marks nothing as the default when the session has none", () => {
+    expect(
+      markCollections(list, { ownedCollections: [22] }).map((c) => [
+        c.isOwned,
+        c.isDefault,
+      ]),
+    ).toEqual([
+      [false, false],
+      [true, false],
+      [false, false],
+    ]);
+  });
+
+  it("passes an answer that isn't a list through", () => {
+    const answer = { success: false, error: "down" };
+
+    expect(markCollections(answer, { defaultCollectionId: 10 })).toBe(answer);
   });
 });
 
