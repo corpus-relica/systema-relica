@@ -304,7 +304,7 @@ describe("Causal write methods — E2E (#693)", () => {
   });
 
   describe("unrelateCause — deprecates the fact", () => {
-    it("removes the 1922 fact from PostgreSQL by UID", async () => {
+    it("removes the 1922 fact between the state and the given cause", async () => {
       if (!servicesReady) return;
 
       const stateUid = await createIndividual(
@@ -334,12 +334,12 @@ describe("Causal write methods — E2E (#693)", () => {
       const unrelateResult: any = await runtime.invoke(
         stateUid,
         "unrelateCause",
-        { factUid },
+        { causeUid },
         [collectionUid],
         collectionUid,
       );
       const unrelateRaw = unwrap(unrelateResult);
-      expect(unrelateRaw.deletedFacts).toContain(factUid);
+      expect(unrelateRaw.deletedFacts.map(Number)).toContain(factUid);
 
       const afterRows = await queryFacts("fact_uid = $1", [factUid]);
       expect(afterRows).toHaveLength(0);

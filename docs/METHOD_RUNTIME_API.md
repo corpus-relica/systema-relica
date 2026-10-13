@@ -196,6 +196,8 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 
 Each method below is for the individuals of the kind it's listed under, unless it says **kind** (the kind itself, wired 1727) or **both** (wired both ways), #1304.
 
+No remove method takes a fact UID (#1271, #1305): each takes the other thing, as the method that writes the fact does, and removes only its own relation's fact between the two (not a sub-relation's). With nothing to remove it does nothing, without failing.
+
 ### Physical Object (730044)
 
 #### Write Operations
@@ -207,11 +209,11 @@ Each method below is for the individuals of the kind it's listed under, unless i
 | `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
 | `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
 | `removeAspect` | Remove an aspect | `aspectUid` | |
-| `disconnect` | Remove connection | `targetUid` | |
+| `disconnect` | Remove the connection with another thing (1487 exactly, whichever end is stored first; #1305) | `targetUid` | |
 | `makePartOf` | Establish composition | `wholeUid` | |
-| `removePartOf` | Remove composition | `wholeUid` | |
+| `removePart` | Remove composition (`self > 1190 > whole` exactly; #1305) | `wholeUid` | |
 | `putIn` | Place in container | `containerUid` | |
-| `takeOut` | Remove from container | `containerUid` | |
+| `takeOut` | Remove from container (`self > 4692 > container` exactly; #1305) | `containerUid` | |
 | `locate` | Assign spatial location | `locationUid` | |
 | `removeFromLocation` | Remove spatial location (5138 exactly: a sub-relation's fact, e.g. containment, stays; #1271) | `locationUid` | |
 | `enterState` | Entity enters a state | `stateKindUid` | |
@@ -259,6 +261,8 @@ Each method below is for the individuals of the kind it's listed under, unless i
 | `occursAfter` | This occurrence comes after another (1388) | `predecessorUid` | |
 | `causeBeginOf` | This occurrence causes the begin of a state (4671, the cause is an occurrence) | `stateUid` | |
 | `causeEndOf` | This occurrence causes the end of a state (4672) | `stateUid` | |
+| `removeCauseBeginOf` | Remove that this occurrence causes the begin of a state (4671 exactly; #1305) | `stateUid` | |
+| `removeCauseEndOf` | Remove that this occurrence causes the end of a state (4672 exactly; #1305) | `stateUid` | |
 | `isTriggeringOf` | This occurrence triggers another (2026; its roles want creation or termination events) | `targetUid` | |
 | `isTriggeredBy` | This occurrence is triggered by another (2026) | `triggerUid` | |
 
@@ -288,8 +292,8 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 | `exitState` | End the state lifecycle | — |
 | `setOccurrenceBegin` | Set begin timestamp | `beginDate` |
 | `setOccurrenceEnd` | Set end timestamp | `endDate` |
-| `relateCause` | Establish causal link to another state | `effectStateUid` |
-| `unrelateCause` | Remove causal link | `effectStateUid` |
+| `relateCause` | Record what caused this state (`cause > 1922 > self`) | `causeUid` |
+| `unrelateCause` | Remove that cause (1922 exactly: cause of begin and end stay, see Occurrence; #1305) | `causeUid` |
 | `addQualifiedAspect` | Attach qualitative aspect | `aspectKindUid`, `qualificationUid` |
 | `addQuantitativeAspect` | Attach quantitative aspect | `aspectKindUid`, `valueStr` |
 | `removeAspect` | Remove aspect | `aspectUid` |

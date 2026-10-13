@@ -588,6 +588,31 @@ Older code matches 2069 and 1727 alike, so the data changes nothing for it.
 On stage, apply it before the PR merges (stage deploys on merge); on prod,
 before the release that carries #1304. No restart.
 
+## Migration 022: Remove Methods Find Their Fact by the Two Things (data)
+
+**File:** `022_remove_methods_exact.sql`
+**Issue:** #1305 - disconnect, removePart, takeOut and unrelateCause delete any fact they're given
+**Date:** 2026-10-12
+
+### What it does:
+The four remove methods took a fact UID and deleted any fact it named. Each
+now takes the other thing, as its inverse does, and deletes only its own
+relation's fact (exact, `=rel`) between the two:
+- `disconnect(targetUid)`: 1487, either way round;
+- `removePart(wholeUid)`: `self > 1190 > whole`;
+- `takeOut(containerUid)`: `self > 4692 > container`;
+- `unrelateCause(causeUid)`: `cause > 1922 > self`.
+
+It adds `removeCauseBeginOf(stateUid)` and `removeCauseEndOf(stateUid)` on
+occurrence 193671 (`self > 4671|4672 > state`), the inverses of `causeBeginOf`
+and `causeEndOf`. A method with nothing to remove does nothing. Same as
+`seed_xls/099` and `seed_xls_bak/100`. Idempotent. The report reads each
+method's parameter and mount.
+
+### Apply any time:
+Needs no new code. Callers must pass the other thing instead of a fact UID
+(the SDK and Sightcone: systema-relica-sdk#184, sightcone#514). No restart.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

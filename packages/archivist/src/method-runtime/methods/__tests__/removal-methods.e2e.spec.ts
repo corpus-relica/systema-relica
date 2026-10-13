@@ -16,11 +16,14 @@ import { UIDService } from "../../../uid/uid.service";
 import { e2ePool, e2eRedis, insertFacts } from "../../../../test/e2e/harness";
 
 /**
- * End-to-end tests for removal methods (disconnect, removePart, takeOut).
+ * End-to-end tests for removal methods (disconnect, removePart, takeOut,
+ * removeFromLocation).
  *
  * Manually constructs the real FactService → PostgreSQL → CacheService → Redis
  * pipeline. Seeds facts via submitBinaryFacts, then invokes removal methods
- * and verifies deletion in both PostgreSQL and Redis.
+ * with the OTHER thing (#1305: no method takes a fact UID) and verifies the
+ * deletion in PostgreSQL. Exactness (sub-relations stay) is checked on the
+ * real definitions by content-checks/remove-exact-relation.
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
@@ -36,15 +39,13 @@ describe("Removal methods — E2E", () => {
   let uidService: UIDService;
   let servicesReady = false;
 
-  let disconnectDef: MethodDefinition;
-  let removePartDef: MethodDefinition;
-  let takeOutDef: MethodDefinition;
-  let removeFromLocationDef: MethodDefinition;
+  const defs = new Map<string, MethodDefinition>();
 
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
 
   let instanceUid: number; // an individual Physical Object
+  let otherUid: number; // another one, the other end of each relation
   let occurrenceUid: number; // an individual Occurrence
   let collectionUid: number;
 
@@ -140,14 +141,15 @@ describe("Removal methods — E2E", () => {
 
     // Find an individual Physical Object
     const poRows = await pgPool.query(
-      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = $1 LIMIT 1`,
+      `SELECT DISTINCT lh_object_uid FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = $1 ORDER BY lh_object_uid LIMIT 2`,
       [PHYSICAL_OBJECT_UID],
     );
-    if (poRows.rows.length === 0) {
-      console.warn("Skipping E2E: no Physical Object instance found.");
+    if (poRows.rows.length < 2) {
+      console.warn("Skipping E2E: two Physical Object instances not found.");
       return;
     }
     instanceUid = Number(poRows.rows[0].lh_object_uid);
+    otherUid = Number(poRows.rows[1].lh_object_uid);
 
     // Find an individual Occurrence
     const occRows = await pgPool.query(
@@ -198,18 +200,21 @@ describe("Removal methods — E2E", () => {
       interpreter = new MethodInterpreterService(queryService);
       registry = new MethodRegistry(graphService);
 
-      const lookups = await Promise.all([
-        registry.lookup(PHYSICAL_OBJECT_UID, "disconnect"),
-        registry.lookup(PHYSICAL_OBJECT_UID, "removePart"),
-        registry.lookup(PHYSICAL_OBJECT_UID, "takeOut"),
-        registry.lookup(PHYSICAL_OBJECT_UID, "removeFromLocation"),
-      ]);
-      if (lookups.some((d) => !d)) {
-        console.warn("Skipping E2E: removal methods not found in graph");
-        return;
+      for (const name of [
+        "disconnect",
+        "removePart",
+        "takeOut",
+        "removeFromLocation",
+      ]) {
+        const def = await registry.lookup(PHYSICAL_OBJECT_UID, name);
+        if (!def) {
+          console.warn(
+            `Skipping E2E: removal method ${name} not found in graph`,
+          );
+          return;
+        }
+        defs.set(name, def);
       }
-      [disconnectDef, removePartDef, takeOutDef, removeFromLocationDef] =
-        lookups as MethodDefinition[];
       servicesReady = true;
     } catch (err) {
       console.warn("Skipping E2E: service construction failed.", err.message);
@@ -245,48 +250,41 @@ describe("Removal methods — E2E", () => {
   // Per-method removal tests — seed fact, invoke, verify deleted
   // =====================================================================
 
+  // The method definitions are looked up in beforeAll, so the table names
+  // them; each test reads its definition then.
   const removalMethods = [
     {
-      method: disconnectDef,
       name: "disconnect",
       relTypeUid: CONNECT_REL,
       relTypeName: "is connected to",
-      getEntityUid: () => instanceUid,
-      kindUid: PHYSICAL_OBJECT_UID,
+      otherParam: "targetUid",
     },
     {
-      method: removePartDef,
       name: "removePart",
       relTypeUid: PART_OF_REL,
       relTypeName: "is a part of",
-      getEntityUid: () => instanceUid,
-      kindUid: PHYSICAL_OBJECT_UID,
+      otherParam: "wholeUid",
     },
     {
-      method: takeOutDef,
       name: "takeOut",
       relTypeUid: CONTAINMENT_REL,
       relTypeName: "is contained in",
-      getEntityUid: () => instanceUid,
-      kindUid: PHYSICAL_OBJECT_UID,
+      otherParam: "containerUid",
     },
   ];
 
   describe.each(removalMethods)(
     "$name",
-    ({ method, relTypeUid, relTypeName, getEntityUid, kindUid }) => {
-      it("should delete the seeded fact from PostgreSQL", async () => {
+    ({ name, relTypeUid, relTypeName, otherParam }) => {
+      it("should delete the seeded fact between the entity and the other thing", async () => {
         if (!servicesReady) return;
 
-        const entityUid = getEntityUid();
-        const targetUid = instanceUid; // reuse as target
-
         const factUid = await seedFact(
-          entityUid,
+          instanceUid,
           "e2e_lh_entity",
           relTypeUid,
           relTypeName,
-          targetUid,
+          otherUid,
           "e2e_rh_entity",
         );
 
@@ -294,12 +292,17 @@ describe("Removal methods — E2E", () => {
         const before = await queryFact(factUid);
         expect(before).not.toBeNull();
 
-        // Invoke removal method
-        const ctx = buildContext(entityUid, kindUid, { factUid });
-        const result = await interpreter.execute(method.definition, ctx);
+        // Invoke removal method with the other thing (#1305)
+        const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
+          [otherParam]: otherUid,
+        });
+        const result = await interpreter.execute(
+          defs.get(name)!.definition,
+          ctx,
+        );
 
         expect(result.deletedFacts).toBeDefined();
-        expect(result.deletedFacts).toContain(factUid);
+        expect(result.deletedFacts.map(Number)).toContain(factUid);
 
         // Verify fact is gone from PostgreSQL
         const after = await queryFact(factUid);
@@ -337,7 +340,7 @@ describe("Removal methods — E2E", () => {
       // Invoke — locationUid is the param, entityUid is ambient on context
       const ctx = buildContext(entityUid, PHYSICAL_OBJECT_UID, { locationUid });
       const result = await interpreter.execute(
-        removeFromLocationDef.definition,
+        defs.get("removeFromLocation")!.definition,
         ctx,
       );
 
@@ -359,7 +362,7 @@ describe("Removal methods — E2E", () => {
       });
 
       const result = await interpreter.execute(
-        removeFromLocationDef.definition,
+        defs.get("removeFromLocation")!.definition,
         ctx,
       );
 
@@ -369,21 +372,23 @@ describe("Removal methods — E2E", () => {
   });
 
   // =====================================================================
-  // Invalid fact UID — error handling
+  // Nothing to remove — the other thing isn't related (#1305)
   // =====================================================================
 
-  describe("error handling", () => {
-    it("should throw when deprecating a non-existent fact UID", async () => {
+  describe("nothing to remove", () => {
+    it("disconnect from a thing it isn't connected to deletes nothing and doesn't fail", async () => {
       if (!servicesReady) return;
 
-      const nonExistentUid = 9999999999;
       const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
-        factUid: nonExistentUid,
+        targetUid: 9999999998,
       });
 
-      await expect(
-        interpreter.execute(disconnectDef.definition, ctx),
-      ).rejects.toThrow(/not found for deprecation/);
+      const result = await interpreter.execute(
+        defs.get("disconnect")!.definition,
+        ctx,
+      );
+
+      expect(result.deletedFacts ?? []).toEqual([]);
     });
   });
 });
