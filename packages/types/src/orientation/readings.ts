@@ -1,7 +1,7 @@
 import {
   ORIENTATION_EXCEPTIONS,
   type OrientationExceptionKind,
-} from "./index";
+} from "./exceptions";
 
 /**
  * A relation's readings: its name and its phrases, sorted by which role
