@@ -92,7 +92,9 @@ export class MethodController {
   ) {
     const visibleCollections = user?.visibleCollections || [];
     try {
-      const methods = await this.methodService.listMethods(
+      // Archivist answers `{ entityUid, methods }`; pass on only the list,
+      // or it ends up at data.methods.methods (#1300).
+      const { methods } = await this.methodService.listMethods(
         uid,
         visibleCollections,
         forIndividuals === "true",

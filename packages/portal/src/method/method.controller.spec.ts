@@ -242,3 +242,49 @@ describe("MethodController — POST /method/commit-script", () => {
     expect(denied).toBeInstanceOf(ForbiddenException);
   });
 });
+
+// #1300: GET /method/list/:uid answers the list once, at data.methods.
+describe("MethodController — GET /method/list/:uid", () => {
+  let controller: MethodController;
+  let listMethods: jest.Mock;
+
+  const user = { visibleCollections: [11, 22] } as any;
+  const methods = [
+    { name: "getDriver", definedOn: 670122, params: [], inherited: true },
+  ];
+
+  beforeEach(async () => {
+    // Archivist's method:list answer
+    listMethods = jest.fn().mockResolvedValue({ entityUid: 7, methods });
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [MethodController],
+      providers: [
+        { provide: MethodService, useValue: { listMethods } },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+    controller = module.get(MethodController);
+  });
+
+  it("answers the methods as a list at data.methods", async () => {
+    await expect(controller.listMethods(user, 7)).resolves.toEqual({
+      success: true,
+      data: { entityUid: 7, methods },
+    });
+    expect(listMethods).toHaveBeenCalledWith(7, [11, 22], false);
+  });
+
+  it("asks for a kind's individuals' methods when told", async () => {
+    await controller.listMethods(user, 7, "true");
+    expect(listMethods).toHaveBeenCalledWith(7, [11, 22], true);
+  });
+
+  it("answers a failure with 422", async () => {
+    listMethods.mockRejectedValue(new Error("No such entity"));
+
+    const error = await controller.listMethods(user, 7).catch((e) => e);
+
+    expect(error).toBeInstanceOf(HttpException);
+    expect(error.getStatus()).toBe(422);
+  });
+});
