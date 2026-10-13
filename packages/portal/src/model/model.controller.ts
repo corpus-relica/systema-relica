@@ -517,6 +517,78 @@ export class ModelController {
     }
   }
 
+  @Post("submit")
+  @ApiOperation({
+    summary: "Preview, check and write one modelling payload (#1261)",
+    description:
+      "Takes the same body as POST /model/preview, plus an optional `previewKey` (the preview's `key`). Clarity2 previews the payload again and refuses, writing nothing, when the payload's checks fail, there is nothing to write, Archivist's dry run rejects a fact, or the facts changed since the preview whose key was sent. Otherwise the facts are written as one batch, authored by the session's username. Every outcome answers 201 with `outcome`: `written` (the preview, the written facts and `factIds`), `refused` (`reasons`), or `uncertain` (the write may have happened: look the new things up before submitting again). Read `outcome`, not the status.",
+  })
+  @ApiBearerAuth()
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["model"],
+      properties: {
+        model: {
+          type: "object",
+          description: "A modelling payload, with its modelType",
+        },
+        previewKey: {
+          type: "string",
+          description: "The key of the preview the caller reviewed",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description: "Written, refused or uncertain (see `outcome`)",
+  })
+  @ApiResponse({ status: 400, description: "No model, or a bad previewKey" })
+  @ApiResponse({ status: 401, description: "The session has no username" })
+  @ApiResponse({
+    status: 403,
+    description:
+      "No visible collections, or Archivist denies writing to the collection",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async submitModel(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: { model: any; previewKey?: string },
+  ) {
+    const visibleCollections = user?.visibleCollections || [];
+    if (visibleCollections.length === 0) {
+      throw new ForbiddenException(
+        "No visible collections resolved for this session",
+      );
+    }
+    const model = body?.model;
+    if (!model || typeof model !== "object" || Array.isArray(model)) {
+      throw new BadRequestException("Valid model data is required");
+    }
+    const previewKey = body?.previewKey;
+    if (previewKey !== undefined && typeof previewKey !== "string") {
+      throw new BadRequestException("previewKey must be a string");
+    }
+
+    // Described as any fact create (#1102): authored by the session's
+    // username, written where the payload says, which must be a UID.
+    const caller: Record<string, any> = {
+      collection_uid: model.meta?.collection?.uid,
+    };
+    describeFactCreateForRest(caller, user);
+
+    return this.modelService
+      .submitModel({
+        model,
+        previewKey,
+        visibleCollections,
+        callerScope: toDeleteScope(user),
+        author: caller.author,
+      })
+      .catch(rethrowDenial);
+  }
+
   @Post("pull")
   @ApiOperation({
     summary: "Execute pull specification - Fetch entity with custom shape",

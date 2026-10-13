@@ -24,6 +24,8 @@ export interface StagedPreview {
   facts: any[];
   factCheck?: PreviewFactCheck;
   validation?: ModelValidationSummary;
+  /** Clarity2's key of `facts`, sent with Submit (#1261). */
+  previewKey?: string;
 }
 
 /**

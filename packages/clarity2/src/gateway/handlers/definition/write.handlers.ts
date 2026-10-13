@@ -3,13 +3,17 @@ import { Socket } from "socket.io";
 import { checkModellingPayload } from "@relica/types";
 import { ModelValidator } from "../../../orchestration/definition/validation/model.validator";
 import { FactOrchestrationService } from "../../../orchestration/fact-orchestration.service";
+import { refused } from "../../../orchestration/submit-gate";
 
 /**
  * The caller's collections, which Portal sends from the session with every
  * preview (#1103). The writers look up entity names in them, so a preview
  * without them is refused rather than run with none.
  */
-export function requirePreviewScope(payload: any): number[] {
+export function requirePreviewScope(
+  payload: any,
+  action = "PREVIEW_MODEL",
+): number[] {
   const scope = payload?.visibleCollections;
   if (
     !Array.isArray(scope) ||
@@ -17,7 +21,7 @@ export function requirePreviewScope(payload: any): number[] {
     !scope.every((uid) => typeof uid === "number" && Number.isFinite(uid))
   ) {
     throw new Error(
-      "PREVIEW_MODEL needs the caller's visible collections from Portal",
+      `${action} needs the caller's visible collections from Portal`,
     );
   }
   return scope;
@@ -66,18 +70,10 @@ export class DefinitionWriteHandlers {
       }
       const visibleCollections = requirePreviewScope(message?.payload);
 
-      const shapeErrors = payloadShapeErrors(model);
-      if (shapeErrors) {
-        return this.createValidationErrorResponse(message.id, shapeErrors);
-      }
-
-      // Validate the model
-      const validationResult = await this.modelValidator.validateModel(model);
-      if (!validationResult.valid) {
-        return this.createValidationErrorResponse(
-          message.id,
-          validationResult.errors,
-        );
+      const { problems, validation: validationResult } =
+        await this.precheck(model);
+      if (problems) {
+        return this.createValidationErrorResponse(message.id, problems);
       }
 
       // Generate facts preview using orchestration service
@@ -107,6 +103,61 @@ export class DefinitionWriteHandlers {
     } catch (error) {
       this.logger.error(
         `Error in handlePreviewModel: ${error.message}`,
+        error.stack,
+      );
+      return this.createErrorResponse(message.id, error);
+    }
+  }
+
+  /**
+   * What refuses a model before any writer sees it: an adopted payload of
+   * the wrong shape (#1106), or ModelValidator's rules. Preview answers
+   * these as an error; submit as a refusal.
+   */
+  private async precheck(
+    model: any,
+  ): Promise<{ problems: string[] | null; validation?: any }> {
+    const shapeErrors = payloadShapeErrors(model);
+    if (shapeErrors) return { problems: shapeErrors };
+    const validation = await this.modelValidator.validateModel(model);
+    return {
+      problems: validation.valid ? null : validation.errors,
+      validation,
+    };
+  }
+
+  /**
+   * Handle SUBMIT_MODEL (#1261): one payload previewed, checked and written
+   * here, with the caller Portal describes. A refusal, a write and an
+   * uncertain write are all answered as data; an error means the request
+   * itself was malformed or Archivist denied the caller.
+   */
+  async handleSubmitModel(client: Socket, message: any) {
+    try {
+      const payload = message?.payload ?? {};
+      const model = payload.model;
+      if (!model) {
+        throw new Error("Model is required for SUBMIT_MODEL");
+      }
+      const visibleCollections = requirePreviewScope(payload, "SUBMIT_MODEL");
+      const { callerScope, author, previewKey } = payload;
+      if (!callerScope || typeof author !== "string" || !author) {
+        throw new Error("SUBMIT_MODEL needs the caller Portal describes");
+      }
+
+      const { problems } = await this.precheck(model);
+      const result = problems
+        ? refused(problems)
+        : await this.factOrchestrationService.submitModel(model, {
+            visibleCollections,
+            callerScope,
+            author,
+            previewKey: typeof previewKey === "string" ? previewKey : undefined,
+          });
+      return this.createSuccessResponse(message.id, result);
+    } catch (error) {
+      this.logger.error(
+        `Error in handleSubmitModel: ${error.message}`,
         error.stack,
       );
       return this.createErrorResponse(message.id, error);

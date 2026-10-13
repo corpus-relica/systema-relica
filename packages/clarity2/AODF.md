@@ -314,8 +314,10 @@ All WebSocket operations defined in `@relica/websocket-contracts`:
 ClarityActions.MODEL_GET: 'clarity/model-get'
 ClarityActions.MODEL_GET_BATCH: 'clarity/model-get-batch'
 
-// Modelling forms: preview, then persist exactly the previewed facts
+// Modelling forms: preview, then submit the payload (checked again here)
 ClarityActions.PREVIEW_MODEL: 'modelling/preview'
+ClarityActions.SUBMIT_MODEL: 'modelling/submit'
+// Writes the facts it is given, unchecked (no form uses it since #1261)
 ClarityActions.PERSIST_FACTS: 'modelling/persist-facts'
 
 // Fact operations (Archivist)
@@ -327,7 +329,11 @@ There is no create action: `modelling/create` was a stub that persisted nothing,
 
 ### Preview fact check (#1105)
 
-`modelling/preview` answers `{ preview: { modelType, facts, validation, factCheck? }, validation }`. After generating the facts, `FactOrchestrationService.previewModel` asks Archivist what a submit of them would be told (`ArchivistService.checkFacts` → `fact:validateBatch`, nothing written) and attaches it as `preview.factCheck`: `status: "checked" | "unavailable"`, with `validationErrors` indexed into `preview.facts`. Clarity2 copies none of Archivist's checks, and a check that can't run never fails the preview (Archivist still decides at submit). Viewfinder's `useClarity2Modelling` stages the latest preview with the model it came from and submits only while it matches the form and Archivist accepts it.
+`modelling/preview` answers `{ preview: { modelType, facts, validation, factCheck? }, validation }`. After generating the facts, `FactOrchestrationService.previewModel` asks Archivist what a submit of them would be told (`ArchivistService.checkFacts` → `fact:validateBatch`, nothing written) and attaches it as `preview.factCheck`: `status: "checked" | "unavailable"`, with `validationErrors` indexed into `preview.facts`. Clarity2 copies none of Archivist's checks, and a check that can't run never fails the preview (Archivist still decides at submit). Viewfinder's `useClarity2Modelling` stages the latest preview with the model it came from and offers Submit only while it matches the form and Archivist accepts it; Submit sends the payload and the preview's `key` to `modelling/submit` (#1261).
+
+### Submit (#1261)
+
+`modelling/submit` (Portal `POST /model/submit` and WS `modelling/submit`) writes one payload with Clarity2 deciding: `handleSubmitModel` runs the same checks before the writers as preview (payload shape, `ModelValidator`, one `precheck` helper), then `FactOrchestrationService.submitModel` previews it again and refuses, writing nothing, through `refusalOf` (`orchestration/submit-gate.ts`): the payload's own errors, no facts, or Archivist's dry run rejecting a fact (`describeBatchRejection`'s lines; `unavailable` doesn't refuse, Archivist checks again at write). It also refuses a `previewKey` that no longer matches (a preview's `key` is `factsKey`, a hash of its facts, so a renamed thing changes it), a model no writer handles (never stub facts), and a disconnected Archivist (its client would queue the write and send it after Portal stopped waiting). Otherwise the facts go to Archivist as one batch, author = the session's username, a fact with no collection given the caller's default. Every outcome is data (`SubmitModelResult`: `written`, `refused` with `reasons`, `uncertain` when the write timed out and may have happened); only Archivist's denial of the caller is an error. Session commit (#1163) refuses through the same `refusalOf`, so it too refuses before writing when the dry run rejects a fact. No `facts:persisted` is sent: `handlePersistFacts` broadcasts one, but Portal is Clarity2's only client and a broadcast skips the sender, so it reaches nobody.
 
 ### Form payloads (#1106)
 

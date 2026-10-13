@@ -411,8 +411,15 @@ Request: { facts: FactDraft[] }
 Response: { created: Fact[], updated: Fact[], failed: [] }
 
 POST /model/preview
-Request: { spec: PullSpec, payload: object }
-Response: { facts: FactDraft[], summary }
+Request: { model: { ...payload, modelType } }
+Response: { modelType, facts, validation, factCheck?, key }
+
+POST /model/submit   (#1261)
+Request: { model: { ...payload, modelType }, previewKey?: string }
+Response (201, read `outcome`):
+  { outcome: "written", preview, facts, factIds }
+  | { outcome: "refused", reasons: string[], message }
+  | { outcome: "uncertain", message }   // may have been written: look before retrying
 ```
 
 #### Hierarchy Operations

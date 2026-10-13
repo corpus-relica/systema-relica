@@ -2,6 +2,7 @@
 // Semantic modeling operations - matches Clojure implementation
 
 import type { FactValidationError } from "./archivist/facts";
+import type { DeleteScope } from "./archivist/delete-scope";
 import type { ModellingPayload } from "@relica/types";
 
 // Re-export session event contracts (clarity/ subdirectory)
@@ -44,6 +45,8 @@ export const ClarityActions = {
   // Modelling operations (Phase 1 - Foundation & Infrastructure)
   PREVIEW_MODEL: "modelling/preview",
   PERSIST_FACTS: "modelling/persist-facts", // Direct persistence of pre-generated facts from preview
+  // One payload previewed, checked and written on the server (#1261)
+  SUBMIT_MODEL: "modelling/submit",
 
   // Modelling sessions (#1157); the same strings as SessionActions
   SESSION_INIT: "modelling/session-init",
@@ -248,6 +251,11 @@ export interface ModelPreview {
   facts: any[]; // The facts a submit would persist
   validation?: ModelValidationSummary;
   factCheck?: PreviewFactCheck;
+  /**
+   * A hash of `facts` (#1261). Send it back as `previewKey` on submit to
+   * refuse the submit if what it would write has changed since.
+   */
+  key?: string;
 }
 
 export interface PreviewModelResponse extends BaseResponse {
@@ -256,6 +264,58 @@ export interface PreviewModelResponse extends BaseResponse {
     validation?: ModelValidationSummary;
   };
 }
+
+/**
+ * Submit one modelling payload (#1261): Clarity2 previews it on the server,
+ * refuses on the same rules as session commit (the payload's validation
+ * errors, no facts, or Archivist's dry run rejecting a fact; a dry run that
+ * couldn't run doesn't refuse, Archivist decides at write), and otherwise
+ * writes the facts as one batch. Clients send `{model, previewKey?}`;
+ * Portal adds the rest from the session.
+ */
+export interface SubmitModelRequest {
+  model: ModellingPayload | UnadoptedModellingModel;
+  /** The `key` of the preview the caller reviewed: refuses if it changed. */
+  previewKey?: string;
+}
+
+/** What Portal forwards to Clarity2. */
+export interface SubmitModelPayload extends SubmitModelRequest {
+  visibleCollections: number[];
+  callerScope: DeleteScope;
+  /** The session's username, stamped on every fact. */
+  author: string;
+}
+
+/**
+ * Every outcome is data, never an error, so a caller reads `outcome`:
+ * - `written`: the facts are in the graph;
+ * - `refused`: nothing was written, `reasons` says why;
+ * - `uncertain`: the write didn't answer in time and may have happened.
+ *   Look the new things up before submitting again: a second submit would
+ *   make them twice.
+ * Only a denial of the caller's access is an error (Portal: 403).
+ */
+export type SubmitModelResult =
+  | {
+      success: true;
+      outcome: "written";
+      preview: ModelPreview;
+      facts: any[];
+      factIds: number[];
+    }
+  | {
+      success: false;
+      outcome: "refused";
+      message: string;
+      reasons: string[];
+      preview?: ModelPreview;
+    }
+  | { success: false; outcome: "uncertain"; message: string };
+
+/** What an uncertain submit tells the person. */
+export const SUBMIT_UNCERTAIN_MESSAGE =
+  "The submit may or may not have been written: look the new things up before submitting again, or they would be made twice.";
 
 // New PERSIST_FACTS operation - directly persists facts generated during preview
 export interface PersistFactsRequest {

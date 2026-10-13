@@ -2457,6 +2457,43 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  // Preview, check and write one payload on Clarity2 (#1261); the same
+  // caller description as POST /model/submit.
+  @SubscribeMessage(ClarityActions.SUBMIT_MODEL)
+  async submitModel(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+        const model = payload?.model;
+        if (!model || typeof model !== "object" || Array.isArray(model)) {
+          throw WebSocketErrors.badRequest("Model data is required");
+        }
+        const previewKey = payload?.previewKey;
+        if (previewKey !== undefined && typeof previewKey !== "string") {
+          throw WebSocketErrors.badRequest("previewKey must be a string");
+        }
+        const caller: Record<string, any> = {
+          collection_uid: model.meta?.collection?.uid,
+        };
+        const callerScope = this.describeCreate(client, [caller]);
+        return this.forwardDenial(() =>
+          this.clarityClient.submitModel({
+            model,
+            previewKey,
+            visibleCollections: this.requireVisibleCollections(clientData),
+            callerScope,
+            author: caller.author,
+          }),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
   // Persist pre-generated facts directly without regeneration
   @SubscribeMessage(ClarityActions.PERSIST_FACTS)
   async persistFacts(

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "@jest/globals";
+import { describe, it, expect, jest } from "@jest/globals";
 import type { EntityRef, RowValue } from "@relica/types";
 import { SessionNotFoundError } from "../session/modelling-runtime";
 import { caller, fakeWriter, kg, setup, SCOPE } from "./session-fixtures";
@@ -613,6 +613,75 @@ describe("ModellingRuntime", () => {
           async () => [],
         ),
       ).rejects.toThrow("pick its value");
+    });
+
+    it("refuses before writing when Archivist's dry run rejects a fact (#1261)", async () => {
+      const { runtime, checker } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      checker.checkFacts.mockResolvedValue({
+        status: "checked",
+        valid: false,
+        message: "Batch validation failed: 1 of 1 facts failed validation",
+        validationErrors: [
+          {
+            index: 0,
+            lh_object_name: "e-bike",
+            rel_type_name: "is a specialization of",
+            rh_object_name: "bicycle",
+            message: "role not playable",
+          },
+        ] as any,
+      } as any);
+      const persist = jest.fn(async () => [] as any[]);
+      await expect(
+        runtime.commit(
+          sessionId,
+          {
+            previewKey: pending.preview!.key,
+            collection: { uid: 1, name: "" },
+          },
+          caller(),
+          persist,
+        ),
+      ).rejects.toThrow(
+        "fact 1 (e-bike / is a specialization of / bicycle): role not playable",
+      );
+      expect(persist).not.toHaveBeenCalled();
+      await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
+        status: "pending-commit",
+      });
+    });
+
+    it("still commits when Archivist's dry run couldn't run (#1261)", async () => {
+      const { runtime, checker } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      checker.checkFacts.mockResolvedValue({
+        status: "unavailable",
+        message: "timeout",
+        validationErrors: [],
+      } as any);
+      const persisted = await runtime.commit(
+        sessionId,
+        {
+          previewKey: pending.preview!.key,
+          collection: { uid: 1, name: "" },
+        },
+        caller(),
+        async (facts) => facts,
+      );
+      expect(persisted).toHaveLength(1);
     });
 
     it("keeps the session waiting when Archivist rejects the batch", async () => {

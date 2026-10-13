@@ -35,6 +35,7 @@ import type { StepContextResolver } from "./step-context-resolver";
 import type { SessionPreviewer } from "./session-previewer";
 import type { SessionModel } from "./materialize";
 import { framePurpose } from "./frame-purpose";
+import { refusalOf } from "../../orchestration/submit-gate";
 
 /** Who is asking and what they may read, as Portal described them. */
 export interface SessionCaller {
@@ -244,13 +245,24 @@ export class ModellingRuntime {
           "The session changed since you reviewed it: review it again",
         );
       }
-      if (!materialized || preview.errors.length) {
+      // The same gate as a single form's submit (#1261).
+      const refusal = refusalOf({
+        errors: preview.errors,
+        facts: materialized?.facts ?? [],
+        factCheck: preview.factCheck,
+      });
+      if (refusal?.kind === "invalid") {
         throw new SessionCommitError(
-          `The session can't be committed yet: ${preview.errors.join("; ")}`,
+          `The session can't be committed yet: ${refusal.reasons.join("; ")}`,
         );
       }
-      if (!materialized.facts.length) {
+      if (refusal?.kind === "empty" || !materialized) {
         throw new SessionCommitError("The session has nothing to write");
+      }
+      if (refusal) {
+        throw new SessionCommitError(
+          `Archivist would refuse what the session writes:\n${refusal.reasons.join("\n")}`,
+        );
       }
 
       let persisted: any[];

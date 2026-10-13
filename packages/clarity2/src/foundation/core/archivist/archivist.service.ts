@@ -840,6 +840,15 @@ export class ArchivistService {
   }
 
   /**
+   * Whether Archivist is connected now. While it isn't, the client queues
+   * requests with no timeout and sends them on reconnect, so a write that
+   * must not happen after its caller gave up checks this first (#1261).
+   */
+  isConnected(): boolean {
+    return this.archivistClient.isConnected();
+  }
+
+  /**
    * Create multiple facts in the knowledge graph as a batch
    * @param facts Array of facts to persist
    * @returns Array of created facts with real Neo4j fact_uids

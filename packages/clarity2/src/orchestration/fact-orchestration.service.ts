@@ -1,5 +1,12 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import type { DeleteScope } from "@relica/websocket-contracts";
+import {
+  CREATE_DENIED_MESSAGE,
+  DELETE_DENIED_MESSAGE,
+  SUBMIT_UNCERTAIN_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+  type DeleteScope,
+  type SubmitModelResult,
+} from "@relica/websocket-contracts";
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import { ModelTypeDetectorService } from "../validation/model-type-detector.service";
 import { ModelValidationService } from "../validation/model-validation.service";
@@ -25,6 +32,7 @@ import {
   ModelType,
   FactGenerationOptions,
 } from "../types/fact-generation.types";
+import { factsKey, refusalOf, refused } from "./submit-gate";
 
 /**
  * Fact Orchestration Service
@@ -128,6 +136,15 @@ export class FactOrchestrationService {
     model: any,
     visibleCollections: number[],
   ): Promise<ModelPreview> {
+    const preview = await this.previewFacts(model, visibleCollections);
+    // What a submit with this key would write (#1261).
+    return { ...preview, key: factsKey(preview.facts) };
+  }
+
+  private async previewFacts(
+    model: any,
+    visibleCollections: number[],
+  ): Promise<ModelPreview> {
     this.logger.debug("Generating model preview");
 
     // Detect model type
@@ -163,6 +180,94 @@ export class FactOrchestrationService {
         validation,
       });
     }
+  }
+
+  /**
+   * Submit one payload (#1261): preview it again here, refuse on the same
+   * gate as session commit (`refusalOf`), or on a key that no longer matches
+   * the preview the caller reviewed, and otherwise write the facts as one
+   * batch, each stamped with the session's username. Every outcome is data;
+   * only Archivist's denial of the caller's access is thrown, for Portal to
+   * answer 403. The handler has already run the shape and model checks.
+   */
+  async submitModel(
+    model: any,
+    caller: {
+      visibleCollections: number[];
+      callerScope: DeleteScope;
+      author: string;
+      previewKey?: string;
+    },
+  ): Promise<SubmitModelResult> {
+    const modelType = this.typeDetector.detectModelType(model);
+    if (!this.findGenerator(modelType)) {
+      return refused([`No form writes a ${modelType} model`]);
+    }
+    // Requests to a disconnected Archivist wait, untimed, and go out on
+    // reconnect: a submit must not write after Portal stopped waiting.
+    if (!this.archivistService.isConnected()) return refused([NOT_CONNECTED]);
+    const preview = await this.previewModel(model, caller.visibleCollections);
+    if (caller.previewKey && caller.previewKey !== preview.key) {
+      return refused(
+        [
+          "What this would write changed since you reviewed it: preview it again",
+        ],
+        preview,
+      );
+    }
+    const refusal = refusalOf({
+      errors:
+        preview.validation?.valid === false
+          ? preview.validation.errors?.length
+            ? preview.validation.errors
+            : ["The model isn't valid"]
+          : [],
+      facts: preview.facts,
+      factCheck: preview.factCheck,
+    });
+    if (refusal) return refused(refusal.reasons, preview);
+
+    if (!this.archivistService.isConnected()) {
+      return refused([NOT_CONNECTED], preview);
+    }
+    let written: any[];
+    try {
+      const response = await this.archivistService.createFactBatch(
+        preview.facts.map((fact) => ({
+          ...fact,
+          author: caller.author,
+          // A fact with no collection would be global; the payload's
+          // collection is on every fact, and the default fills a gap, as
+          // Portal does for a direct create (#1102).
+          collection_uid:
+            fact.collection_uid ?? caller.callerScope.defaultCollectionId,
+        })),
+        caller.callerScope,
+      );
+      written = response?.facts ?? [];
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (DENIALS.includes(reason)) throw error;
+      // A timeout may come after Archivist wrote the batch: a retry would
+      // make the new things twice (as session commit, #1163).
+      if (/timed? ?out/i.test(reason)) {
+        return {
+          success: false,
+          outcome: "uncertain",
+          message: SUBMIT_UNCERTAIN_MESSAGE,
+        };
+      }
+      return refused(reason.split("\n"), preview);
+    }
+    this.logger.log(`Submitted ${written.length} ${modelType} facts`);
+    return {
+      success: true,
+      outcome: "written",
+      preview,
+      facts: written,
+      // Archivist's rows carry bigints as text; the contract's are numbers.
+      factIds: written.map((f: any) => Number(f.fact_uid)),
+    };
   }
 
   /**
@@ -380,3 +485,12 @@ export class FactOrchestrationService {
     }
   }
 }
+
+const NOT_CONNECTED = "Archivist isn't connected. Try again.";
+
+/** Archivist's denials of the caller's access, passed on as errors. */
+const DENIALS: readonly string[] = [
+  CREATE_DENIED_MESSAGE,
+  DELETE_DENIED_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+];

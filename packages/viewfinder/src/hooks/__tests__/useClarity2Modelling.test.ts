@@ -1,7 +1,7 @@
 /* eslint-env jest */
 import { act, renderHook } from "@testing-library/react";
 import { ClarityActions } from "@relica/websocket-contracts";
-import { useClarity2Modelling } from "../useClarity2Modelling";
+import { mapFormToModel, useClarity2Modelling } from "../useClarity2Modelling";
 import {
   PREVIEW_DEBOUNCE_MS,
   factCheckNote,
@@ -442,12 +442,81 @@ describe("useClarity2Modelling", () => {
     act(() => {
       persisted = result.current.submitModel(values("2026-09-28"));
     });
-    expect(calls[1].action).toBe(ClarityActions.PERSIST_FACTS);
-    expect(calls[1].payload.facts).toEqual(factsFor("2026-09-28"));
-    calls[1].resolve({ success: true, data: { factIds: [1] } });
-    await act(async () => {
-      await persisted;
+    // #1261: the payload goes, and the server checks it again.
+    expect(calls[1].action).toBe(ClarityActions.SUBMIT_MODEL);
+    expect(calls[1].payload).toEqual({
+      model: mapFormToModel(values("2026-09-28"), "date"),
     });
+    calls[1].resolve({
+      success: true,
+      data: { success: true, outcome: "written", factIds: [1] },
+    });
+    await act(async () => {
+      await expect(persisted).resolves.toMatchObject({ factIds: [1] });
+    });
+    expect(result.current.previewFacts).toEqual([]);
+  });
+
+  it("sends the staged preview's key with Submit (#1261)", async () => {
+    const calls = deferredRequests();
+    const { result } = renderHook(() => useClarity2Modelling("date"));
+
+    act(() => {
+      result.current.generatePreview(values("2026-09-28"));
+    });
+    await debounce();
+    calls[0].resolve({
+      success: true,
+      data: { preview: { facts: factsFor("2026-09-28"), key: "k1" } },
+    });
+    await settle();
+
+    let submitted: Promise<any>;
+    act(() => {
+      submitted = result.current.submitModel(values("2026-09-28"));
+    });
+    expect(calls[1].payload.previewKey).toBe("k1");
+    calls[1].resolve({
+      success: true,
+      data: {
+        success: false,
+        outcome: "refused",
+        message:
+          "Nothing was written:\nWhat this would write changed since you reviewed it: preview it again",
+        reasons: [],
+      },
+    });
+    await act(async () => {
+      await expect(submitted).rejects.toThrow("changed since you reviewed it");
+    });
+    expect(result.current.submitError).toContain("Nothing was written");
+    // A refusal keeps the preview: the person can fix the form.
+    expect(result.current.previewFacts).toEqual(factsFor("2026-09-28"));
+  });
+
+  it("shuts Submit after an uncertain write, so it can't be written twice (#1261)", async () => {
+    const calls = deferredRequests();
+    const { result } = renderHook(() => useClarity2Modelling("date"));
+
+    act(() => {
+      result.current.generatePreview(values("2026-09-28"));
+    });
+    await debounce();
+    calls[0].resolve(previewOf("2026-09-28"));
+    await settle();
+
+    let submitted: Promise<any>;
+    act(() => {
+      submitted = result.current.submitModel(values("2026-09-28"));
+    });
+    calls[1].resolve({
+      success: true,
+      data: { success: false, outcome: "uncertain", message: "may have" },
+    });
+    await act(async () => {
+      await expect(submitted).rejects.toThrow("may have");
+    });
+    expect(result.current.canSubmit(values("2026-09-28")).ok).toBe(false);
   });
 
   it("marks Archivist's rejections and keeps Submit shut", async () => {

@@ -4,6 +4,9 @@ import { BaseWebSocketClient } from "./BaseWebSocketClient";
 import {
   ClarityActions,
   DeleteScope,
+  SUBMIT_UNCERTAIN_MESSAGE,
+  type SubmitModelPayload,
+  type SubmitModelResult,
   type ClientSessionEvent,
   type SessionAbortResponse,
   type SessionCaller,
@@ -16,6 +19,13 @@ import {
   type SessionListResponse,
   type SessionPrefill,
 } from "@relica/websocket-contracts";
+
+/**
+ * How long Portal waits for a submit (#1261): Clarity2 previews (several
+ * Archivist reads), runs Archivist's dry run and then writes, each of which
+ * may take Archivist's own 30 s, so Portal must outwait them all.
+ */
+export const SUBMIT_TIMEOUT_MS = 120_000;
 
 @Injectable()
 export class ClaritySocketClient extends BaseWebSocketClient {
@@ -150,6 +160,39 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   ): Promise<any> {
     const payload = { facts, options, callerScope };
     return this.sendRequestMessage(ClarityActions.PERSIST_FACTS, payload);
+  }
+
+  /**
+   * Preview, check and write one payload on Clarity2 (#1261). A write must
+   * never be queued for later, so this refuses at once when Clarity2 isn't
+   * connected; a timeout means the write may have happened, so it answers
+   * `uncertain`, never a refusal.
+   */
+  async submitModel(payload: SubmitModelPayload): Promise<SubmitModelResult> {
+    if (!this.isConnected()) {
+      throw new Error(
+        "Clarity isn't connected; nothing was written. Try again.",
+      );
+    }
+    try {
+      return await this.sendRequestMessage(
+        ClarityActions.SUBMIT_MODEL,
+        payload,
+        SUBMIT_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Request timeout")
+      ) {
+        return {
+          success: false,
+          outcome: "uncertain",
+          message: SUBMIT_UNCERTAIN_MESSAGE,
+        };
+      }
+      throw error;
+    }
   }
 
   async fetchPull(

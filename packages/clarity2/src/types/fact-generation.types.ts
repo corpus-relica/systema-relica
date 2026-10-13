@@ -59,6 +59,8 @@ export interface ModelPreview {
   validation: ValidationResult;
   // Archivist's verdict on `facts`, without writing them (#1105).
   factCheck?: PreviewFactCheck;
+  // A hash of `facts`, for a submit to check against (#1261).
+  key?: string;
 }
 
 // Model Type Enums

@@ -3,7 +3,11 @@ import {
   ClaritySocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
-import { DeleteScope } from "@relica/websocket-contracts";
+import {
+  DeleteScope,
+  type SubmitModelPayload,
+  type SubmitModelResult,
+} from "@relica/websocket-contracts";
 
 @Injectable()
 export class ModelService {
@@ -175,6 +179,16 @@ export class ModelService {
       this.logger.error(`Failed to scaffold facts:`, error);
       throw error;
     }
+  }
+
+  /**
+   * Preview, check and write one payload on Clarity2 (#1261). Refused,
+   * written and uncertain are all answers; a denial of the caller is thrown.
+   */
+  async submitModel(payload: SubmitModelPayload): Promise<SubmitModelResult> {
+    const result = await this.clarityClient.submitModel(payload);
+    this.logger.debug(`Submit: ${result.outcome}`);
+    return result;
   }
 
   async persistDrafts(drafts: any[], callerScope: DeleteScope) {

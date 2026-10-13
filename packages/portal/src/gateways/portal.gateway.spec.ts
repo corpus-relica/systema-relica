@@ -834,6 +834,76 @@ describe("PortalGateway", () => {
         { x: 1 },
       );
     });
+
+    describe("modelling/submit (#1261)", () => {
+      const model = {
+        modelType: "name",
+        meta: { collection: { uid: 600, name: "Owned" } },
+      };
+
+      it("hands the model to Clarity2 with the session's caller, never the payload's", async () => {
+        const client = createClient("socket-submit");
+        withUser(client);
+        clarityClient.submitModel = jest
+          .fn()
+          .mockResolvedValue({ success: true, outcome: "written" });
+
+        const response = await gateway.submitModel(
+          client as any,
+          createMessage(
+            {
+              model,
+              previewKey: "k",
+              author: "mallory",
+              visibleCollections: [1],
+            },
+            "submit-1",
+            "modelling/submit",
+          ),
+        );
+
+        expect(response.success).toBe(true);
+        expect(clarityClient.submitModel).toHaveBeenCalledWith({
+          model,
+          previewKey: "k",
+          visibleCollections: [500, 600],
+          callerScope,
+          author: "hugo",
+        });
+      });
+
+      it("refuses a guest before anything reaches Clarity2", async () => {
+        const client = createClient("socket-submit-guest");
+        withUser(client, { isGuest: true });
+        clarityClient.submitModel = jest.fn();
+
+        const response = await gateway.submitModel(
+          client as any,
+          createMessage({ model }, "submit-2", "modelling/submit"),
+        );
+
+        expect(response.success).toBe(false);
+        expect(clarityClient.submitModel).not.toHaveBeenCalled();
+      });
+
+      it("refuses a collection that isn't a UID", async () => {
+        const client = createClient("socket-submit-bad");
+        withUser(client);
+        clarityClient.submitModel = jest.fn();
+
+        const response = await gateway.submitModel(
+          client as any,
+          createMessage(
+            { model: { ...model, meta: { collection: { uid: "mine" } } } },
+            "submit-3",
+            "modelling/submit",
+          ),
+        );
+
+        expect(response.success).toBe(false);
+        expect(clarityClient.submitModel).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("model preview (#1103)", () => {

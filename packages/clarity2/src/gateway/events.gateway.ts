@@ -124,6 +124,12 @@ export class EventsGateway
     return this.writeHandlers.handlePreviewModel(client, message);
   }
 
+  // One payload previewed, checked and written here (#1261)
+  @SubscribeMessage(ClarityActions.SUBMIT_MODEL)
+  async submitModel(client: Socket, message: any) {
+    return this.writeHandlers.handleSubmitModel(client, message);
+  }
+
   @SubscribeMessage(ClarityActions.PERSIST_FACTS)
   async persistFacts(client: Socket, message: any) {
     return this.writeHandlers.handlePersistFacts(client, message);

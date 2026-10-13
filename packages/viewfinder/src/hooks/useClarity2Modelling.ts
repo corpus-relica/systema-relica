@@ -1,6 +1,9 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { portalWs } from "../socket";
-import { ClarityActions } from "@relica/websocket-contracts";
+import {
+  ClarityActions,
+  type SubmitModelResult,
+} from "@relica/websocket-contracts";
 import type { ModellingModelType } from "@relica/types";
 import {
   PREVIEW_DEBOUNCE_MS,
@@ -18,9 +21,10 @@ import { toFormPayload } from "../pages/Modelling/payloads";
  * Now quintessential schema aware - maps directly to @relica/types schemas
  *
  * Previews are debounced and sequenced (#1105): only the latest request's
- * answer is staged, with the model it was made from, and Submit writes the
- * staged facts only while they are the preview of what is on screen and
- * Archivist doesn't reject them.
+ * answer is staged, with the model it was made from, and Submit is offered
+ * only while the staged facts are the preview of what is on screen and
+ * Archivist doesn't reject them. Submit sends the payload with the staged
+ * preview's key, and the server checks it again before writing (#1261).
  *
  * @param modelType - The type of model being created/previewed
  * @returns Object with preview state and operations
@@ -138,6 +142,7 @@ const useModelling = (modelType: ModellingModelType) => {
               factCheck: next?.factCheck,
               // Clarity2's verdict on the model (#1110).
               validation: next?.validation,
+              previewKey: next?.key,
             });
             resolve(facts);
           } catch (error) {
@@ -179,8 +184,11 @@ const useModelling = (modelType: ModellingModelType) => {
   );
 
   /**
-   * Persist the staged preview's facts, only while they are the preview of
-   * `formValues` and Archivist doesn't reject them.
+   * Submit the payload of `formValues` (#1261), only while the staged
+   * preview is of these values and Archivist doesn't reject it. The server
+   * previews it again and writes only what it would have shown: the staged
+   * preview's key goes with it, so a change since (e.g. a renamed thing) is
+   * refused rather than written.
    */
   const submitModel = useCallback(
     async (formValues: any) => {
@@ -193,38 +201,31 @@ const useModelling = (modelType: ModellingModelType) => {
         setSubmitError(gate.reason ?? "Nothing to submit");
         throw new Error(gate.reason ?? "Nothing to submit");
       }
-      const previewFacts = stagedRef.current!.facts;
+      const model = mapFormToModel(formValues, modelType);
+      const previewKey = stagedRef.current!.previewKey;
 
       setIsSubmitting(true);
       setSubmitError(null);
 
       try {
-        const result = await portalWs.sendRequest(
-          ClarityActions.PERSIST_FACTS,
-          {
-            facts: previewFacts,
-            options: {
-              collection: formValues.collection?.name || "Generated Models",
-              returnFullFacts: false,
-            },
-          },
+        const response = await portalWs.sendRequest(
+          ClarityActions.SUBMIT_MODEL,
+          { model, ...(previewKey ? { previewKey } : {}) },
         );
-
-        // Handle response from PERSIST_FACTS action
-        if (result.success && result.data) {
-          // Standard wrapped format with facts
-          // Clear preview after successful persistence
-          setStaged(null);
-          return result.data;
-        } else if (result.facts && result.factIds) {
-          // Direct format from Clarity service (unwrapped)
+        const result: SubmitModelResult | undefined = response?.data;
+        if (response?.success === false || !result) {
+          throw new Error(response?.error || "The submit failed");
+        }
+        if (result.outcome === "written") {
           setStaged(null);
           return result;
-        } else {
-          const error = result.error || "Failed to persist facts";
-          setSubmitError(error);
-          throw new Error(error);
         }
+        if (result.outcome === "uncertain") {
+          // It may have been written: no Submit until the form changes and
+          // a new preview is made, so a second click can't write it twice.
+          setStaged(null);
+        }
+        throw new Error(result.message);
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Model creation failed";
@@ -235,7 +236,7 @@ const useModelling = (modelType: ModellingModelType) => {
         setIsSubmitting(false);
       }
     },
-    [keyOf],
+    [keyOf, modelType],
   );
 
   /**
