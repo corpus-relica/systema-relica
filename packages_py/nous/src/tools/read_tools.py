@@ -361,14 +361,27 @@ async def validate_query(ctx: ToolContext, query: str) -> Any:
     description=(
         "List the methods available on an entity — the operations the graph "
         "itself declares for it, resolved through its kind hierarchy. Useful for "
-        "discovering what an entity affords.\n\n"
+        "discovering what an entity affords. A kind and its individuals have "
+        "different methods: on a kind this lists what the kind itself can do "
+        "(name it, place it under a supertype, make an individual of it); set "
+        "forIndividuals to list instead what its individuals can do.\n\n"
         "Listing only: invoking a method is a write and is out of scope."
     ),
-    properties={"uid": UID_PARAM},
+    properties={
+        "uid": UID_PARAM,
+        "forIndividuals": {
+            "type": "boolean",
+            "description": (
+                "Only for a kind: list the methods of its individuals "
+                "instead of the kind's own."
+            ),
+        },
+    },
     required=["uid"],
 )
-async def list_methods(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.get(f"/method/list/{uid}", ctx.jwt)
+async def list_methods(ctx: ToolContext, uid: int, forIndividuals: bool = False) -> Any:
+    params = {"forIndividuals": "true"} if forIndividuals else None
+    return await ctx.rest.get(f"/method/list/{uid}", ctx.jwt, params=params)
 
 
 # --------------------------------------------------------------------------

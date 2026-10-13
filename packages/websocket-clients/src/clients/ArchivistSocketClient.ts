@@ -923,8 +923,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async listMethods(
     entityUid: number,
     visibleCollections: number[],
+    forIndividuals = false,
   ): Promise<any> {
-    const payload = { entityUid, visibleCollections };
+    const payload = { entityUid, visibleCollections, forIndividuals };
     return this.sendRequestMessage(MethodActions.LIST, payload);
   }
 

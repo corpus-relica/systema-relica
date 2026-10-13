@@ -81,12 +81,17 @@ export class MethodService {
     }
   }
 
-  async listMethods(entityUid: number, visibleCollections: number[]) {
+  async listMethods(
+    entityUid: number,
+    visibleCollections: number[],
+    forIndividuals = false,
+  ) {
     try {
       this.logger.debug(`Listing methods for entity ${entityUid}`);
       return await this.archivistClient.listMethods(
         entityUid,
         visibleCollections,
+        forIndividuals,
       );
     } catch (error) {
       this.logger.error(

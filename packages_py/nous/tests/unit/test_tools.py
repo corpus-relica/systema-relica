@@ -221,6 +221,16 @@ class TestEndpointMapping:
             await registry.invoke(name, ctx, {"uid": 730044})
             assert rest.get.call_args.args[0] == path
 
+    async def test_list_methods_asks_for_a_kinds_individuals_only_when_told(
+        self, registry, rest, ctx
+    ):
+        await registry.invoke("list_methods", ctx, {"uid": 670024})
+        assert rest.get.call_args.kwargs["params"] is None
+        await registry.invoke(
+            "list_methods", ctx, {"uid": 670024, "forIndividuals": True}
+        )
+        assert rest.get.call_args.kwargs["params"] == {"forIndividuals": "true"}
+
     async def test_uid_bearing_queries_use_params(self, registry, rest, ctx):
         for name, path in [
             ("get_entity_category", "/retrieveEntity/category"),

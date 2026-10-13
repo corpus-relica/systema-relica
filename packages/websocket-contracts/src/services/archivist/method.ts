@@ -370,6 +370,12 @@ export const MethodListRequestSchema = BaseRequestSchema.extend({
   action: z.literal("method:list"),
   payload: z.object({
     entityUid: z.number(),
+    /**
+     * For a kind: list the methods its individuals have (2069 wirings on its
+     * lineage) instead of the kind's own (1727) (#1304). Refused for an
+     * individual.
+     */
+    forIndividuals: z.boolean().optional(),
   }),
 });
 

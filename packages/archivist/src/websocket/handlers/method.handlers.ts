@@ -55,6 +55,7 @@ export class MethodHandlers {
     const methods = await this.methodRuntimeService.listMethods(
       entityUid,
       visibleCollections,
+      { forIndividuals: data.forIndividuals === true },
     );
 
     return { entityUid, methods };

@@ -76,6 +76,13 @@ export interface MethodResult {
 }
 
 /**
+ * Which side of a kind a method is for (#1304): the kind itself (wired by
+ * 1727) or the kind's individuals (wired by 2069). A kind is sent only the
+ * first, an individual only the second; a method for both is wired twice.
+ */
+export type MethodSide = "kind" | "individual";
+
+/**
  * A method definition registered in the runtime.
  * The `definition` field contains a DSL string that the interpreter executes.
  */

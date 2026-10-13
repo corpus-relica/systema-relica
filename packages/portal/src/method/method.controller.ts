@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   UseInterceptors,
   HttpException,
@@ -17,6 +18,7 @@ import {
   ApiResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiQuery,
 } from "@nestjs/swagger";
 import { MethodService } from "./method.service";
 import {
@@ -76,16 +78,24 @@ export class MethodController {
     description: "Method list returned successfully",
   })
   @ApiResponse({ status: 401, description: "Unauthorized" })
+  @ApiQuery({
+    name: "forIndividuals",
+    required: false,
+    description:
+      "For a kind: list the methods its individuals have instead of the kind's own (#1304)",
+  })
   @UseInterceptors(CollectionScopeInterceptor)
   async listMethods(
     @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
+    @Query("forIndividuals") forIndividuals?: string,
   ) {
     const visibleCollections = user?.visibleCollections || [];
     try {
       const methods = await this.methodService.listMethods(
         uid,
         visibleCollections,
+        forIndividuals === "true",
       );
       return { success: true, data: { entityUid: uid, methods } };
     } catch (error) {

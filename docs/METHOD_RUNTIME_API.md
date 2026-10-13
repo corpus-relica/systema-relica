@@ -92,7 +92,9 @@ The SDK delegates to `POST /method/invoke` internally.
 
 ### REST: `GET /method/list/:uid`
 
-Returns all methods available on the entity, including those inherited from supertypes.
+Returns all methods available on the entity, including those inherited from supertypes. On a kind these are the kind's own methods; on an individual, the methods its kind gives its individuals (see Dispatch Semantics).
+
+**Query:** `forIndividuals=true` (a kind only): list the methods the kind's individuals have instead of the kind's own, e.g. what any car can do, asked of the kind "car". Refused for an individual. WS `method:list` takes the same `forIndividuals` in its payload (#1304).
 
 **Response:**
 
@@ -162,12 +164,18 @@ Resolves which method definition would handle a call without executing it. Usefu
 
 ## Dispatch Semantics
 
-1. The runtime looks up the entity's **classification kind** (via relation 1225).
-2. It retrieves the kind's **supertype lineage** (via relation 1146): `[kind, parent, grandparent, ..., ANYTHING]`.
-3. It walks the chain from most-specific to most-general, checking for a registered method at each level.
-4. First match wins — the method executes with the entity as context.
+A method is wired to a kind one of two ways (#1304):
 
-This means methods defined on a supertype are available to all subtypes (inheritance). A method defined on `PHYSICAL_OBJECT` (730044) is callable on any individual classified under any physical object subtype.
+- **2069** "can have as aspect a": the kind's **individuals** have the method (`getDriver` on vehicle, asked of Zephyr's car).
+- **1727** "has aspect": the **kind itself** has it (`addSynonym` on anything, asked of the kind "car").
+
+A method for both is wired both ways (`rename`). Dispatch:
+
+1. **An individual:** the runtime looks up its **classification kind** (relation 1225) and walks that kind's lineage (relation 1146): `[kind, parent, grandparent, ..., ANYTHING]`, looking only at **2069** wirings.
+2. **A kind:** the runtime walks the kind's own lineage, `[kind, parent, ..., ANYTHING]`, looking only at **1727** wirings.
+3. It walks from most-specific to most-general; the first match wins, and the method executes with the entity as context.
+
+So methods defined on a supertype are inherited: a method wired 2069 on `PHYSICAL_OBJECT` (730044) is callable on any individual classified under any physical object subtype, and one wired 1727 on it on any kind of physical object. A method sent to the wrong side is refused with a hint, e.g. `No method "getDriver" for a kind: it is a method of a kind's individuals, not of the kind itself. Entity 670024 is a kind; send it to one of its individuals.`
 
 ---
 
@@ -186,14 +194,16 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 
 ## Registered Methods
 
+Each method below is for the individuals of the kind it's listed under, unless it says **kind** (the kind itself, wired 1727) or **both** (wired both ways), #1304.
+
 ### Physical Object (730044)
 
 #### Write Operations
 
 | Method | Description | Required Params | Optional Params |
 |--------|-------------|-----------------|-----------------|
-| `create` | Create a new individual | `kindUid`, `name` | `description` |
-| `createKind` | Create a new kind (subtype) | `name` | `description`, `supertypeUid` |
+| `create` | Create a new individual (**kind**: sent to the kind) | `kindUid`, `name` | `description` |
+| `createKind` | Create a new kind (subtype) (**kind**) | `name` | `description`, `supertypeUid` |
 | `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
 | `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
 | `removeAspect` | Remove an aspect | `aspectUid` | |
@@ -219,10 +229,10 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `getContainers` | Containers holding this entity | — | Container UIDs |
 | `getLocated` | Entities at this location | — | Located UIDs |
 | `getLocation` | Where this entity is located | — | Location UIDs |
-| `getEntity` | Full entity model with all facts | — | Entity model |
+| `getEntity` | Full entity model with all facts (**both**) | — | Entity model |
 | `getKind` | Classification kind of entity | — | Kind UID |
-| `getSupertypes` | Supertype hierarchy | — | UID chain |
-| `getSubtypes` | Direct subtypes | — | Subtype UIDs |
+| `getSupertypes` | Supertype hierarchy (**kind**) | — | UID chain |
+| `getSubtypes` | Direct subtypes (**kind**) | — | Subtype UIDs |
 | `getStates` | States this entity can occupy | — | State UIDs |
 | `getOccurrencesFor` | Occurrences involving this entity | — | Occurrence UIDs |
 | `getCurrentStates` | States this entity is in now. On physical object on purpose: only a physical object can be in a state (#1271) | — | State UIDs |
@@ -235,8 +245,8 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 
 | Method | Description | Required Params | Optional Params |
 |--------|-------------|-----------------|-----------------|
-| `create` | Create a new occurrence | `kindUid`, `name` | `description` |
-| `createOccurrence` | Create occurrence (alias) | `kindUid`, `name` | `description` |
+| `create` | Create a new occurrence (**kind**) | `kindUid`, `name` | `description` |
+| `createOccurrence` | Create occurrence (alias) (**kind**) | `kindUid`, `name` | `description` |
 | `setOccurrencePeriod` | Set temporal extent | `beginDate`, `endDate` | |
 | `setOccurrencePoint` | Anchor at the interned point in time (4800) | `atMs` | |
 | `setOccurrenceBegin` | Set begin timestamp | `beginDate` | |
@@ -330,17 +340,21 @@ People and organizations (#1271; on physical object before, so every physical ob
 
 ### Anything (730000)
 
-Methods registered on `ANYTHING` are universally available on all entities:
+Methods registered on `ANYTHING` reach every kind (the **kind** ones) and every individual (the others) whose lineage reaches it:
 
 | Method | Description |
 |--------|-------------|
-| `getEntity` | Full entity model |
+| `getEntity` | Full entity model (**both**) |
 | `getKind` | Classification kind |
-| `getSupertypes` | Supertype hierarchy |
-| `getSubtypes` | Direct subtypes |
-| `changeSupertype` | Move a kind from one supertype to another (`fromUid`, `toUid`, `definition?`; static), #1262 |
+| `getSupertypes` | Supertype hierarchy (**kind**) |
+| `getSubtypes` | Direct subtypes (**kind**) |
+| `changeSupertype` | Move a kind from one supertype to another (`fromUid`, `toUid`, `definition?`; **kind**), #1262 |
+| `addSynonym` | Give a kind a synonym (`phrase`; **kind**); an individual gets one with `addAlias` |
+| `addAlias` | Give a name: synonym, abbreviation, code … (`phrase`, `relationUid`, `languageUid?`; **both**), #1269 |
+| `relateTo` | Write a fact relating the thing to another (**both**), #1269 |
+| `getDescriptions`, `addDepiction`, `getDepictions`, `linkDepiction` | Descriptions and pictures (**both**) |
 | `reclassify` | Move an individual from one kind to another (`fromKindUid`, `newKindUid`), #1262 |
-| `rename` | Rename the thing (`name`; native, entity rename's rules), #1262 |
+| `rename` | Rename the thing (`name`; native, entity rename's rules; **both**), #1262 |
 | `getOwner` | Who owns this thing (`* > 4907 > self`); the owner side is on Social Entity (#1302) |
 
 ---

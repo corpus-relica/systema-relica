@@ -3,7 +3,7 @@ import {
   MAX_CALL_DEPTH,
   MethodRuntimeService,
 } from "../method-runtime.service";
-import { MethodDefinition } from "../method-runtime.types";
+import { MethodDefinition, MethodSide } from "../method-runtime.types";
 import {
   EntityNature,
   QuintessentialType,
@@ -32,24 +32,38 @@ beforeEach(() => {
  * Graph-backed MethodRegistry queries the DB; tests use this instead.
  */
 function createMockRegistry() {
-  const store = new Map<number, Map<string, MethodDefinition>>();
+  // Like TestMethodRegistry: a method is for one side (#1304) or both.
+  const store = new Map<
+    number,
+    Map<string, { method: MethodDefinition; sides: MethodSide[] }>
+  >();
 
   return {
-    register(method: MethodDefinition) {
+    register(method: MethodDefinition, side: MethodSide | "both" = "both") {
       let kindMethods = store.get(method.kindUid);
       if (!kindMethods) {
         kindMethods = new Map();
         store.set(method.kindUid, kindMethods);
       }
-      kindMethods.set(method.name, method);
+      kindMethods.set(method.name, {
+        method,
+        sides: side === "both" ? ["kind", "individual"] : [side],
+      });
     },
-    lookup: jest.fn(async (kindUid: number, methodName: string) => {
-      return store.get(kindUid)?.get(methodName) ?? undefined;
-    }),
-    listForKind: jest.fn(async (kindUid: number) => {
+    lookup: jest.fn(
+      async (kindUid: number, methodName: string, side?: MethodSide) => {
+        const entry = store.get(kindUid)?.get(methodName);
+        return entry && (!side || entry.sides.includes(side))
+          ? entry.method
+          : undefined;
+      },
+    ),
+    listForKind: jest.fn(async (kindUid: number, side?: MethodSide) => {
       const kindMethods = store.get(kindUid);
       if (!kindMethods) return [];
-      return Array.from(kindMethods.values());
+      return Array.from(kindMethods.values())
+        .filter((e) => !side || e.sides.includes(side))
+        .map((e) => e.method);
     }),
   };
 }
@@ -112,7 +126,7 @@ describe("MethodRuntimeService root inheritance", () => {
   });
 
   it("resolve() should inherit a root-registered method for an individual", async () => {
-    registry.register(getEntityMethod);
+    registry.register(getEntityMethod, "individual");
 
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -135,7 +149,7 @@ describe("MethodRuntimeService root inheritance", () => {
   });
 
   it("resolve() should inherit a root-registered method for a kind", async () => {
-    registry.register(getSupertypesMethod);
+    registry.register(getSupertypesMethod, "kind");
 
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -155,7 +169,7 @@ describe("MethodRuntimeService root inheritance", () => {
   });
 
   it("listMethods() should show root methods as inherited from ANYTHING", async () => {
-    registry.register(getEntityMethod);
+    registry.register(getEntityMethod, "individual");
 
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -182,7 +196,7 @@ describe("MethodRuntimeService root inheritance", () => {
   });
 
   it("invoke() should dispatch through ANYTHING when the root method is not defined lower in the chain", async () => {
-    registry.register(getEntityMethod);
+    registry.register(getEntityMethod, "individual");
 
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -211,7 +225,7 @@ describe("MethodRuntimeService root inheritance", () => {
   });
 
   it("invoke() should bind ctx.invokeMethod and callDepth=0 at the top level", async () => {
-    registry.register(getEntityMethod);
+    registry.register(getEntityMethod, "individual");
 
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -284,7 +298,7 @@ describe("MethodRuntimeService kind dispatch", () => {
   });
 
   it("invoke() dispatches directly on a kind entity via lineageOf (no classification lookup)", async () => {
-    registry.register(createMethod);
+    registry.register(createMethod, "kind");
 
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -303,6 +317,141 @@ describe("MethodRuntimeService kind dispatch", () => {
     const calledCtx = interpreter.execute.mock.calls[0][1];
     expect(calledCtx.entityUid).toBe(PERIOD_KIND_UID);
     expect(calledCtx.kindUid).toBe(PERIOD_KIND_UID);
+  });
+});
+
+describe("MethodRuntimeService sides (#1304)", () => {
+  const VEHICLE_UID = 670122;
+  const CAR_KIND_UID = 910002;
+  const ZEPHYRS_CAR_UID = 920002;
+  let registry: ReturnType<typeof createMockRegistry>;
+  let interpreter: { execute: jest.Mock };
+  let typeDetector: { detect: jest.Mock };
+  let cacheService: { lineageOf: jest.Mock };
+  let gellishBaseService: { _getClassificationFactInternal: jest.Mock };
+  let service: MethodRuntimeService;
+
+  const method = (name: string, kindUid: number): MethodDefinition => ({
+    name,
+    kindUid,
+    params: [],
+    definition: "return $entityUid",
+  });
+
+  // The kind "car" (under vehicle) and Zephyr's car, one of its individuals.
+  const asKind = () => {
+    typeDetector.detect.mockResolvedValue({
+      kind: "entity",
+      nature: EntityNature.KIND,
+      quintType: QuintessentialType.PHYSICAL_OBJECT,
+    });
+    cacheService.lineageOf.mockResolvedValue([
+      CAR_KIND_UID,
+      VEHICLE_UID,
+      ANYTHING_UID,
+    ]);
+  };
+  const asIndividual = () => {
+    typeDetector.detect.mockResolvedValue({
+      kind: "entity",
+      nature: EntityNature.INDIVIDUAL,
+      quintType: QuintessentialType.PHYSICAL_OBJECT,
+    });
+    gellishBaseService._getClassificationFactInternal.mockResolvedValue([
+      { rh_object_uid: CAR_KIND_UID },
+    ]);
+    cacheService.lineageOf.mockResolvedValue([
+      CAR_KIND_UID,
+      VEHICLE_UID,
+      ANYTHING_UID,
+    ]);
+  };
+
+  beforeEach(() => {
+    registry = createMockRegistry();
+    interpreter = { execute: jest.fn().mockResolvedValue({ returnMap: {} }) };
+    typeDetector = { detect: jest.fn() };
+    cacheService = { lineageOf: jest.fn() };
+    gellishBaseService = { _getClassificationFactInternal: jest.fn() };
+    service = new MethodRuntimeService(
+      registry as any,
+      interpreter as any,
+      {} as any,
+      gellishBaseService as any,
+      cacheService as any,
+      {} as any,
+      graphService as any,
+      { resolve: jest.fn().mockResolvedValue({ raw: {} }) } as any,
+      typeDetector as any,
+    );
+    registry.register(method("getDriver", VEHICLE_UID), "individual");
+    registry.register(method("addSynonym", ANYTHING_UID), "kind");
+    registry.register(method("rename", ANYTHING_UID), "both");
+  });
+
+  it("a kind is not sent a method of its individuals, and is told so", async () => {
+    asKind();
+    await expect(
+      service.invoke(CAR_KIND_UID, "getDriver", {}, [111]),
+    ).rejects.toThrow(
+      `No method "getDriver" for a kind: it is a method of a kind's individuals, not of the kind itself. Entity ${CAR_KIND_UID} is a kind; send it to one of its individuals.`,
+    );
+    expect(interpreter.execute).not.toHaveBeenCalled();
+  });
+
+  it("an individual is not sent a method of its kind, and is told which kind", async () => {
+    asIndividual();
+    await expect(
+      service.invoke(ZEPHYRS_CAR_UID, "addSynonym", {}, [111]),
+    ).rejects.toThrow(
+      `No method "addSynonym" for an individual: it is a method of a kind itself, not of its individuals. Entity ${ZEPHYRS_CAR_UID} is an individual; send it to its kind (${CAR_KIND_UID}).`,
+    );
+    expect(interpreter.execute).not.toHaveBeenCalled();
+  });
+
+  it("resolve() refuses the wrong side the same way", async () => {
+    asKind();
+    await expect(
+      service.resolve(CAR_KIND_UID, "getDriver", []),
+    ).rejects.toThrow(/No method "getDriver" for a kind/);
+  });
+
+  it("a method on neither side of the chain is simply not found", async () => {
+    asKind();
+    await expect(
+      service.invoke(CAR_KIND_UID, "fly", {}, [111]),
+    ).rejects.toThrow(/No method "fly" found in supertype chain/);
+  });
+
+  it("a method wired for both runs on the kind and on an individual", async () => {
+    asKind();
+    await service.invoke(CAR_KIND_UID, "rename", {}, [111]);
+    asIndividual();
+    await service.invoke(ZEPHYRS_CAR_UID, "rename", {}, [111]);
+    expect(interpreter.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("a kind's menu has the kind's methods; forIndividuals gives its individuals' menu", async () => {
+    asKind();
+    const own = (await service.listMethods(CAR_KIND_UID, [])).map(
+      (m) => m.name,
+    );
+    expect(own.sort()).toEqual(["addSynonym", "rename"]);
+    const theirs = (
+      await service.listMethods(CAR_KIND_UID, [], { forIndividuals: true })
+    ).map((m) => m.name);
+    expect(theirs.sort()).toEqual(["getDriver", "rename"]);
+  });
+
+  it("an individual's menu has its individual methods, and forIndividuals is refused", async () => {
+    asIndividual();
+    const own = (await service.listMethods(ZEPHYRS_CAR_UID, [])).map(
+      (m) => m.name,
+    );
+    expect(own.sort()).toEqual(["getDriver", "rename"]);
+    await expect(
+      service.listMethods(ZEPHYRS_CAR_UID, [], { forIndividuals: true }),
+    ).rejects.toThrow(/is an individual, so it has no individuals/);
   });
 });
 

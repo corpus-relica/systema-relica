@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import {
   METHOD_KIND_UID,
   INSTANCE_METHOD_WIRING_REL_UID,
+  STATIC_METHOD_WIRING_REL_UID,
 } from "../method-definition.constants";
 import { e2ePool } from "../../../test/e2e/harness";
 
@@ -125,7 +126,7 @@ describe("Seed method definitions — E2E verification", () => {
     expect(wiredKinds).toContain(790123); // State
   });
 
-  it("createKind has 5 wiring facts (one per quintessential type)", async () => {
+  it("createKind has 5 kind-side (1727) wiring facts, one per quintessential type (#1304)", async () => {
     if (!servicesReady) return;
 
     const entityResult = await pgPool.query(
@@ -146,7 +147,7 @@ describe("Seed method definitions — E2E verification", () => {
        FROM facts
        WHERE rel_type_uid = $1
          AND rh_object_uid = $2`,
-      [INSTANCE_METHOD_WIRING_REL_UID, methodUid],
+      [STATIC_METHOD_WIRING_REL_UID, methodUid],
     );
 
     const wiredKinds = wiringResult.rows.map((r) => Number(r.lh_object_uid));
@@ -158,7 +159,7 @@ describe("Seed method definitions — E2E verification", () => {
     expect(wiredKinds.length).toBe(5);
   });
 
-  it("create method has 3 wiring facts (Physical Object, Occurrence, Anything)", async () => {
+  it("create method has 3 kind-side (1727) wiring facts: Physical Object, Occurrence, Anything (#1304)", async () => {
     if (!servicesReady) return;
 
     const entityResult = await pgPool.query(
@@ -179,7 +180,7 @@ describe("Seed method definitions — E2E verification", () => {
        FROM facts
        WHERE rel_type_uid = $1
          AND rh_object_uid = $2`,
-      [INSTANCE_METHOD_WIRING_REL_UID, methodUid],
+      [STATIC_METHOD_WIRING_REL_UID, methodUid],
     );
 
     const wiredKinds = wiringResult.rows.map((r) => Number(r.lh_object_uid));

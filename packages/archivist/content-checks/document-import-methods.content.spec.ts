@@ -1,6 +1,11 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  mintIndividual,
+  mintKind,
+} from "../test/e2e/harness";
 import {
   buildMethodServices,
   MethodServices,
@@ -69,6 +74,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
   let trinity: number;
   let cypher: number;
+  let program: number; // a kind (addSynonym is the kind's, #1304)
   let call: number;
   let place: number;
   let french: number;
@@ -179,6 +185,13 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       ).uid;
     trinity = await individual("Trinity", PERSON);
     cypher = await individual("Cypher", PERSON);
+    program = (
+      await mintKind(s.factService, {
+        name: named("program"),
+        parentUid: PERSON,
+        collectionUid,
+      })
+    ).uid;
     place = await individual("Heart O' the City Hotel", 730044);
     call = await individual("Cypher–Trinity call", CONVERSATION);
     screen = await individual("computer screen", VISUAL_DISPLAY_UNIT);
@@ -494,14 +507,14 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       );
     }, 20000);
 
-    it("addSynonym still gives a synonym once", async () => {
-      await invoke(cypher, "addSynonym", { phrase: "Mr. Reagan" });
-      await noOp(cypher, "addSynonym", { phrase: "Mr. Reagan" });
+    it("addSynonym still gives a kind a synonym once", async () => {
+      await invoke(program, "addSynonym", { phrase: "sentient program" });
+      await noOp(program, "addSynonym", { phrase: "sentient program" });
       const rows = await facts(
         `lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1981`,
-        [cypher],
+        [program],
       );
-      expect(rows.map((f) => f.lh_object_name)).toEqual(["Mr. Reagan"]);
+      expect(rows.map((f) => f.lh_object_name)).toEqual(["sentient program"]);
     }, 20000);
   });
 });

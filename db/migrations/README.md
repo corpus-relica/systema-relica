@@ -562,6 +562,32 @@ on #1302). Each moved 2069 wiring keeps its fact UID:
 No new code needed, and no restart: `MethodRegistry` reads mounts on every
 lookup.
 
+## Migration 021: Methods of a Kind, Methods of Its Individuals (data)
+
+**File:** `021_method_sides.sql`
+**Issue:** #1304 - Method menus: keep a kind's methods and its individuals' methods apart
+**Date:** 2026-10-12
+
+### What it does:
+Since #1304 a kind is offered and sent only the methods wired to it by 1727
+("has aspect", the kind itself), and an individual only those wired by 2069
+("can have as aspect a", the kind's individuals). This migration wires each
+method on the side its callers use:
+- `create`, `createKind`, `createOccurrence`, `openPeriod`,
+  `findOrCreatePoint`, `getSupertypes`, `getSubtypes`: 2069 → 1727 (fact UIDs
+  kept). Method bodies, Sightcone and the NOUS importer call them on a kind.
+- `rename`, `addAlias`, `getEntity`, `relateTo`, `getDescriptions`,
+  `addDepiction`, `getDepictions`, `linkDepiction`: a 1727 wiring on anything
+  next to their 2069 one, so kinds and individuals both have them.
+- Same as `seed_xls/099` and `seed_xls_bak/100`. Idempotent. The report reads
+  each method's side.
+
+### Apply BEFORE the code:
+Older code matches 2069 and 1727 alike, so the data changes nothing for it.
+#1304's code without the data refuses `create` and the others on every kind.
+On stage, apply it before the PR merges (stage deploys on merge); on prod,
+before the release that carries #1304. No restart.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

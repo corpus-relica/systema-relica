@@ -3007,6 +3007,7 @@ export class PortalGateway extends BaseGateway {
         return this.archivistClient.listMethods(
           payload.entityUid,
           visibleCollections,
+          payload.forIndividuals === true,
         );
       },
       message,

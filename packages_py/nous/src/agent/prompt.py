@@ -288,8 +288,8 @@ PLATFORM_DELTA = """\
 
 Kinds carry **methods** — named, executable definitions stored as facts, not
 code. `list_methods` on an entity resolves them by walking up its supertype
-chain, so an entity inherits the methods of everything above it. Use it to find
-out what can be computed about something.
+chain, so an entity inherits the methods of everything above it. A kind's
+methods are the kind's own; `forIndividuals` lists its individuals' instead.
 
 (You can list methods. You cannot invoke them — that is a write.)
 

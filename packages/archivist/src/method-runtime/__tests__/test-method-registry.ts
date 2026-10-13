@@ -1,32 +1,49 @@
-import { MethodDefinition } from "../method-runtime.types";
+import { MethodDefinition, MethodSide } from "../method-runtime.types";
 
 /**
  * In-memory registry for tests that need to register method definitions
  * inline (not from the graph). Exposes the same async API as the real
- * MethodRegistry so it can be passed to MethodRuntimeService.
+ * MethodRegistry so it can be passed to MethodRuntimeService. A method is
+ * registered for one side (#1304: the kind itself, or its individuals) or,
+ * by default, both.
  */
 export class TestMethodRegistry {
-  private readonly store = new Map<number, Map<string, MethodDefinition>>();
+  private readonly store = new Map<
+    number,
+    Map<string, { method: MethodDefinition; sides: MethodSide[] }>
+  >();
 
-  register(method: MethodDefinition): void {
+  register(method: MethodDefinition, side: MethodSide | "both" = "both"): void {
     let kindMethods = this.store.get(method.kindUid);
     if (!kindMethods) {
       kindMethods = new Map();
       this.store.set(method.kindUid, kindMethods);
     }
-    kindMethods.set(method.name, method);
+    kindMethods.set(method.name, {
+      method,
+      sides: side === "both" ? ["kind", "individual"] : [side],
+    });
   }
 
   async lookup(
     kindUid: number,
     methodName: string,
+    side?: MethodSide,
   ): Promise<MethodDefinition | undefined> {
-    return this.store.get(kindUid)?.get(methodName) ?? undefined;
+    const entry = this.store.get(kindUid)?.get(methodName);
+    return entry && (!side || entry.sides.includes(side))
+      ? entry.method
+      : undefined;
   }
 
-  async listForKind(kindUid: number): Promise<MethodDefinition[]> {
+  async listForKind(
+    kindUid: number,
+    side?: MethodSide,
+  ): Promise<MethodDefinition[]> {
     const kindMethods = this.store.get(kindUid);
     if (!kindMethods) return [];
-    return Array.from(kindMethods.values());
+    return Array.from(kindMethods.values())
+      .filter((e) => !side || e.sides.includes(side))
+      .map((e) => e.method);
   }
 }

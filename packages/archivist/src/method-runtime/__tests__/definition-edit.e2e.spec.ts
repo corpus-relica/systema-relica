@@ -367,10 +367,18 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
 
     beforeAll(async () => {
       upper = await kind("fx_upper", ANYTHING);
+      // A kind is sent its kind-side methods, an individual its
+      // individual-side ones (#1304): one of each.
       await defineFixtureMethod(s.author, {
         name: "fx_whoAmI",
         kindUid: upper,
         isStatic: true,
+        returns: [{ key: "self" }],
+        dsl: "let $self = $entityUid.$entityName\nreturn $self",
+      });
+      await defineFixtureMethod(s.author, {
+        name: "fx_whoIsIt",
+        kindUid: upper,
         returns: [{ key: "self" }],
         dsl: "let $self = $entityUid.$entityName\nreturn $self",
       });
@@ -398,7 +406,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       ).uid;
 
       const onKind: any = await invoke(gadget, "fx_whoAmI", {});
-      const onThing: any = await invoke(thing, "fx_whoAmI", {});
+      const onThing: any = await invoke(thing, "fx_whoIsIt", {});
 
       expect(Number(onKind.raw.returnMap.self)).toBe(gadget);
       expect(Number(onThing.raw.returnMap.self)).toBe(thing);

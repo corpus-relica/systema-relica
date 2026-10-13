@@ -24,7 +24,12 @@ import { scriptKey } from "./script/script-key";
 import { MethodWritesRefused } from "./invoke-refusal";
 import { mintedInScope } from "../graph/transaction-scope";
 import { MethodRegistry } from "./method-registry";
-import { MethodContext, MethodResult } from "./method-runtime.types";
+import {
+  MethodContext,
+  MethodDefinition,
+  MethodResult,
+  MethodSide,
+} from "./method-runtime.types";
 import { MethodInterpreterService } from "./dsl";
 import { NATIVE_READERS } from "./native/native-registry";
 import { FactService } from "../fact/fact.service";
@@ -312,79 +317,76 @@ export class MethodRuntimeService {
       );
     }
 
-    const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
+    const { kindUid, chain, side } = await this.resolveDispatchChain(entityUid);
 
-    for (const ancestorUid of chain) {
-      const method = await this.registry.lookup(ancestorUid, methodName);
-      if (method) {
-        this.logger.log(
-          `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid}, depth=${callDepth})`,
-        );
+    const found = await this.findOnChain(chain, methodName, side);
+    if (found) {
+      const { method, ancestorUid } = found;
+      this.logger.log(
+        `Dispatching "${methodName}" on entity ${entityUid} (resolved from kind ${ancestorUid}, depth=${callDepth})`,
+      );
 
-        const ctx: MethodContext = {
-          factService: this.factService,
-          gellishBaseService: this.gellishBaseService,
-          cacheService: this.cacheService,
-          conceptService: this.conceptService,
-          graphService: this.graphService,
-          entityRetrievalService: this.entityRetrievalService,
-          entityUid,
-          kindUid,
-          visibleCollections,
-          defaultCollectionId: defaultCollectionId ?? null,
-          collectionUid,
-          isAdmin,
-          ownedCollections,
-          params,
-          callDepth,
-          // Nested calls act for the same user, so they inherit isAdmin and
-          // the owned collections
-          invokeMethod: (
+      const ctx: MethodContext = {
+        factService: this.factService,
+        gellishBaseService: this.gellishBaseService,
+        cacheService: this.cacheService,
+        conceptService: this.conceptService,
+        graphService: this.graphService,
+        entityRetrievalService: this.entityRetrievalService,
+        entityUid,
+        kindUid,
+        visibleCollections,
+        defaultCollectionId: defaultCollectionId ?? null,
+        collectionUid,
+        isAdmin,
+        ownedCollections,
+        params,
+        callDepth,
+        // Nested calls act for the same user, so they inherit isAdmin and
+        // the owned collections
+        invokeMethod: (
+          nestedEntityUid,
+          nestedMethodName,
+          nestedParams,
+          nestedVisibleColls,
+          nestedDefaultColl,
+          nestedCollUid,
+        ) =>
+          this._invoke(
             nestedEntityUid,
             nestedMethodName,
             nestedParams,
             nestedVisibleColls,
             nestedDefaultColl,
             nestedCollUid,
-          ) =>
-            this._invoke(
-              nestedEntityUid,
-              nestedMethodName,
-              nestedParams,
-              nestedVisibleColls,
-              nestedDefaultColl,
-              nestedCollUid,
-              callDepth + 1,
-              isAdmin,
-              ownedCollections,
-            ),
-        };
+            callDepth + 1,
+            isAdmin,
+            ownedCollections,
+          ),
+      };
 
-        let result: MethodResult;
-        if (method.native) {
-          // NATIVE (TS-backed) method (#871): call the registered reader instead
-          // of the DSL interpreter. It returns a returnMap in graph currency
-          // (UID / fact-UID refs), which flows through the SAME resolution layer
-          // below — so its hydrated output is indistinguishable from a DSL
-          // method's by construction.
-          const reader = NATIVE_READERS[method.native];
-          if (!reader) {
-            throw new Error(
-              `Method "${methodName}" is native (${method.native}) but no reader is registered in NATIVE_READERS`,
-            );
-          }
-          const returnMap = await reader(ctx);
-          result = { returnMap };
-        } else {
-          result = await this.interpreter.execute(method.definition, ctx);
+      let result: MethodResult;
+      if (method.native) {
+        // NATIVE (TS-backed) method (#871): call the registered reader instead
+        // of the DSL interpreter. It returns a returnMap in graph currency
+        // (UID / fact-UID refs), which flows through the SAME resolution layer
+        // below — so its hydrated output is indistinguishable from a DSL
+        // method's by construction.
+        const reader = NATIVE_READERS[method.native];
+        if (!reader) {
+          throw new Error(
+            `Method "${methodName}" is native (${method.native}) but no reader is registered in NATIVE_READERS`,
+          );
         }
-        return this.resolutionService.resolve(result, visibleCollections);
+        const returnMap = await reader(ctx);
+        result = { returnMap };
+      } else {
+        result = await this.interpreter.execute(method.definition, ctx);
       }
+      return this.resolutionService.resolve(result, visibleCollections);
     }
 
-    throw new Error(
-      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(", ")}])`,
-    );
+    throw await this.noMethodError(entityUid, methodName, kindUid, chain, side);
   }
 
   /**
@@ -395,14 +397,26 @@ export class MethodRuntimeService {
   async listMethods(
     entityUid: number,
     visibleCollections: number[],
+    options: { forIndividuals?: boolean } = {},
   ): Promise<MethodInfo[]> {
-    const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
+    const { kindUid, chain, side } = await this.resolveDispatchChain(entityUid);
+    // A kind's own menu has the kind's methods; `forIndividuals` asks for the
+    // menu its individuals get instead (#1304), along the same lineage.
+    if (options.forIndividuals && side !== "kind") {
+      throw new Error(
+        `Entity ${entityUid} is an individual, so it has no individuals: list its own methods, or its kind's (${kindUid}) with forIndividuals`,
+      );
+    }
+    const listSide: MethodSide = options.forIndividuals ? "individual" : side;
 
     const methods: MethodInfo[] = [];
     const seen = new Set<string>();
 
     for (const ancestorUid of chain) {
-      const kindMethods = await this.registry.listForKind(ancestorUid);
+      const kindMethods = await this.registry.listForKind(
+        ancestorUid,
+        listSide,
+      );
       for (const method of kindMethods) {
         if (!seen.has(method.name)) {
           seen.add(method.name);
@@ -431,24 +445,20 @@ export class MethodRuntimeService {
     methodName: string,
     visibleCollections: number[],
   ): Promise<ResolveResult> {
-    const { kindUid, chain } = await this.resolveDispatchChain(entityUid);
+    const { kindUid, chain, side } = await this.resolveDispatchChain(entityUid);
 
-    for (const ancestorUid of chain) {
-      const method = await this.registry.lookup(ancestorUid, methodName);
-      if (method) {
-        return {
-          entityUid,
-          methodName,
-          resolvedFrom: ancestorUid,
-          chain,
-          params: method.params,
-        };
-      }
+    const found = await this.findOnChain(chain, methodName, side);
+    if (found) {
+      return {
+        entityUid,
+        methodName,
+        resolvedFrom: found.ancestorUid,
+        chain,
+        params: found.method.params,
+      };
     }
 
-    throw new Error(
-      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(", ")}])`,
-    );
+    throw await this.noMethodError(entityUid, methodName, kindUid, chain, side);
   }
 
   /**
@@ -944,6 +954,43 @@ export class MethodRuntimeService {
     return rows;
   }
 
+  /** The nearest method of that name and side along a dispatch chain. */
+  private async findOnChain(
+    chain: number[],
+    methodName: string,
+    side: MethodSide,
+  ): Promise<{ method: MethodDefinition; ancestorUid: number } | undefined> {
+    for (const ancestorUid of chain) {
+      const method = await this.registry.lookup(ancestorUid, methodName, side);
+      if (method) return { method, ancestorUid };
+    }
+    return undefined;
+  }
+
+  /**
+   * Why nothing answers `methodName` (#1304): when the method is on the chain
+   * for the OTHER side, say so, so the caller sends it to the right thing.
+   */
+  private async noMethodError(
+    entityUid: number,
+    methodName: string,
+    kindUid: number,
+    chain: number[],
+    side: MethodSide,
+  ): Promise<Error> {
+    const other: MethodSide = side === "kind" ? "individual" : "kind";
+    if (await this.findOnChain(chain, methodName, other)) {
+      return new Error(
+        side === "kind"
+          ? `No method "${methodName}" for a kind: it is a method of a kind's individuals, not of the kind itself. Entity ${entityUid} is a kind; send it to one of its individuals.`
+          : `No method "${methodName}" for an individual: it is a method of a kind itself, not of its individuals. Entity ${entityUid} is an individual; send it to its kind (${kindUid}).`,
+      );
+    }
+    return new Error(
+      `No method "${methodName}" found in supertype chain for entity ${entityUid} (kind ${kindUid}, chain: [${chain.join(", ")}])`,
+    );
+  }
+
   /**
    * Kind or individual, for dispatch. `detect` decides for everything that
    * reaches a category; a thing in none (it throws there) dispatches along
@@ -966,19 +1013,21 @@ export class MethodRuntimeService {
   /**
    * Resolve the dispatch chain for an entity.
    *
-   * - Individual (has 1225 classification): kindUid from classification, chain = lineageOf(kind)
-   * - Kind (has 1146 supertype): entity IS a kind, chain = lineageOf(entity) directly
+   * - Individual (has 1225 classification): kindUid from classification, chain = lineageOf(kind),
+   *   side "individual" (2069 wirings)
+   * - Kind (has 1146 supertype): entity IS a kind, chain = lineageOf(entity) directly,
+   *   side "kind" (1727 wirings)
    */
   private async resolveDispatchChain(
     entityUid: number,
-  ): Promise<{ kindUid: number; chain: number[] }> {
+  ): Promise<{ kindUid: number; chain: number[]; side: MethodSide }> {
     const nature = await this.dispatchNatureOf(entityUid);
 
     if (nature !== undefined) {
       if (nature === EntityNature.KIND) {
         // Entity is a kind — walk its own supertype chain
         const chain = await this.cacheService.lineageOf(entityUid);
-        return { kindUid: entityUid, chain };
+        return { kindUid: entityUid, chain, side: "kind" };
       }
 
       // Individual — resolve kind via classification, then walk kind's chain
@@ -993,7 +1042,7 @@ export class MethodRuntimeService {
 
       const kindUid = classificationFacts[0].rh_object_uid;
       const chain = await this.cacheService.lineageOf(kindUid);
-      return { kindUid, chain };
+      return { kindUid, chain, side: "individual" };
     }
 
     throw new Error(

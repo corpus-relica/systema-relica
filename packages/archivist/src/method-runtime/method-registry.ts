@@ -1,11 +1,18 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
-import { MethodDefinition } from "./method-runtime.types";
+import { MethodDefinition, MethodSide } from "./method-runtime.types";
 import {
   METHOD_KIND_UID,
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
 } from "./method-definition.constants";
+
+/** The wiring relations that count for a side; both when none is given. */
+export function wiringRelsFor(side?: MethodSide): number[] {
+  if (side === "kind") return [STATIC_METHOD_WIRING_REL_UID];
+  if (side === "individual") return [INSTANCE_METHOD_WIRING_REL_UID];
+  return [INSTANCE_METHOD_WIRING_REL_UID, STATIC_METHOD_WIRING_REL_UID];
+}
 
 @Injectable()
 export class MethodRegistry {
@@ -41,9 +48,16 @@ export class MethodRegistry {
     return this.methodDefKindUid;
   }
 
+  /**
+   * The method `methodName` mounted on `kindUid`. With a `side` (#1304), only
+   * the wiring for that side counts: "kind" = 1727 (the kind itself),
+   * "individual" = 2069 (its individuals). Without one, either does: that is
+   * for checking a method is mounted, never for dispatch.
+   */
   async lookup(
     kindUid: number,
     methodName: string,
+    side?: MethodSide,
   ): Promise<MethodDefinition | undefined> {
     const defKindUid = await this.resolveMethodDefKindUid();
 
@@ -51,17 +65,16 @@ export class MethodRegistry {
       SELECT f_def.lh_object_uid, f_def.lh_object_name, f_def.full_definition
       FROM facts f_wiring
       JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
-      WHERE f_wiring.rel_type_uid IN ($1, $2)
-        AND f_wiring.lh_object_uid = $3
+      WHERE f_wiring.rel_type_uid = ANY($1)
+        AND f_wiring.lh_object_uid = $2
         AND f_def.rel_type_uid = 1225
-        AND f_def.rh_object_uid = $4
-        AND f_def.lh_object_name = $5
+        AND f_def.rh_object_uid = $3
+        AND f_def.lh_object_name = $4
       LIMIT 1
     `;
 
     const rows = await this.graphService.execQuery(sql, [
-      INSTANCE_METHOD_WIRING_REL_UID,
-      STATIC_METHOD_WIRING_REL_UID,
+      wiringRelsFor(side),
       kindUid,
       defKindUid,
       methodName,
@@ -72,22 +85,25 @@ export class MethodRegistry {
     return this.rowToDefinition(rows[0], kindUid);
   }
 
-  async listForKind(kindUid: number): Promise<MethodDefinition[]> {
+  /** The methods mounted on `kindUid`, for one side or (no `side`) both. */
+  async listForKind(
+    kindUid: number,
+    side?: MethodSide,
+  ): Promise<MethodDefinition[]> {
     const defKindUid = await this.resolveMethodDefKindUid();
 
     const sql = `
       SELECT f_def.lh_object_uid, f_def.lh_object_name, f_def.full_definition
       FROM facts f_wiring
       JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
-      WHERE f_wiring.rel_type_uid IN ($1, $2)
-        AND f_wiring.lh_object_uid = $3
+      WHERE f_wiring.rel_type_uid = ANY($1)
+        AND f_wiring.lh_object_uid = $2
         AND f_def.rel_type_uid = 1225
-        AND f_def.rh_object_uid = $4
+        AND f_def.rh_object_uid = $3
     `;
 
     const rows = await this.graphService.execQuery(sql, [
-      INSTANCE_METHOD_WIRING_REL_UID,
-      STATIC_METHOD_WIRING_REL_UID,
+      wiringRelsFor(side),
       kindUid,
       defKindUid,
     ] as any);
