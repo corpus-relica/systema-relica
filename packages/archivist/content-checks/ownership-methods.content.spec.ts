@@ -27,10 +27,12 @@ import { withRealValidation } from "../test/e2e/method-services";
 /**
  * Ownership method set — owns / removeOwnership / getOwned / getOwner (#870)
  *
- * Envelope §9 (T2). Four thin DSL methods (2 writers + 2 readers) mounted on the
- * universal root 730000 ("anything") via 2069 (instance-dispatched), over rel 4907
+ * Envelope §9 (T2). Four thin DSL methods (2 writers + 2 readers) over rel 4907
  * "ownership", which is owner-first: `owner → 4907 → owned` (role-1 640082 owner,
- * role-2 4906 owned; verified live DB).
+ * role-2 4906 owned; verified live DB). Since #1302 the three called on the
+ * owner (owns, removeOwnership, getOwned) are mounted on social entity 990157
+ * (a person or an organization); getOwner, called on the owned thing, stays on
+ * the universal root 730000 ("anything"). All via 2069 (instance-dispatched).
  *
  *   owns(ownedUid)          — write `$self > 4907 > $owned` (dup-guard; presentOn shape)
  *   removeOwnership(ownedUid) — delete that fact by match (removeFromLocation shape)
@@ -46,14 +48,16 @@ import { withRealValidation } from "../test/e2e/method-services";
  * and fails if a method is missing. A failure is a finding about dev content.
  */
 
-const ANYTHING_UID = 730000; // method mount (universal root)
-const PHYSICAL_OBJECT_UID = 730044; // fixture kind parent (owner/owned are physical objects)
+const ANYTHING_UID = 730000; // getOwner's mount (universal root)
+const SOCIAL_ENTITY_UID = 990157; // the owner-side methods' mount (#1302)
+const PERSON_UID = 990010; // person ⊂ social entity: the owner fixture's kind parent
+const PHYSICAL_OBJECT_UID = 730044; // the owned fixtures' kind parent
 const OWNERSHIP_REL = 4907; // "ownership" — owner-first (owner → 4907 → owned)
 
 const REQUIRED_METHODS = [
-  { kindUid: ANYTHING_UID, name: "owns" },
-  { kindUid: ANYTHING_UID, name: "removeOwnership" },
-  { kindUid: ANYTHING_UID, name: "getOwned" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "owns" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "removeOwnership" },
+  { kindUid: SOCIAL_ENTITY_UID, name: "getOwned" },
   { kindUid: ANYTHING_UID, name: "getOwner" },
 ];
 
@@ -71,7 +75,8 @@ describe("Ownership methods — content check (#870)", () => {
   let collectionUid: number;
 
   // Fixture ontology / individuals (shared across ordered lifecycle tests)
-  let poKindUid: number; // ⊂ 730044 physical object
+  let poKindUid: number; // ⊂ 730044 physical object (the owned things)
+  let personKindUid: number; // ⊂ 990010 person (the owners)
   let ownerUid: number; // the owner individual
   const ownedUids: number[] = []; // three owned individuals
   let lonelyUid: number; // an individual with no ownership facts either way
@@ -226,9 +231,9 @@ describe("Ownership methods — content check (#870)", () => {
     );
 
     // ----------------------------------------------------------------
-    // Fixture: a physical-object kind, an owner, three owned, one lonely.
-    // FactService maintains the kind's lineage cache (dispatch walks it up
-    // to the 730000 mount).
+    // Fixture: a physical-object kind for three owned things, a person kind
+    // for the owner and one lonely owner. FactService maintains the kinds'
+    // lineage caches (dispatch walks them up to the 990157 / 730000 mounts).
     // ----------------------------------------------------------------
     poKindUid = await createKind(
       PHYSICAL_OBJECT_UID,
@@ -236,9 +241,15 @@ describe("Ownership methods — content check (#870)", () => {
       uniqueName("Asset"),
     );
 
+    personKindUid = await createKind(
+      PERSON_UID,
+      "person",
+      uniqueName("Holder"),
+    );
+
     ownerUid = await createIndividual(
-      poKindUid,
-      uniqueName("Asset"),
+      personKindUid,
+      uniqueName("Holder"),
       uniqueName("Owner"),
     );
     for (let i = 1; i <= 3; i++) {
@@ -250,8 +261,8 @@ describe("Ownership methods — content check (#870)", () => {
       ownedUids.push(ownedUid);
     }
     lonelyUid = await createIndividual(
-      poKindUid,
-      uniqueName("Asset"),
+      personKindUid,
+      uniqueName("Holder"),
       uniqueName("Lonely"),
     );
   }, 60000);
@@ -365,5 +376,18 @@ describe("Ownership methods — content check (#870)", () => {
     expect(
       owner === undefined || (Array.isArray(owner) && owner.length === 0),
     ).toBe(true);
+  }, 30000);
+
+  // =====================================================================
+  // Mounts (#1302) — only a social entity is offered the owner side
+  // =====================================================================
+
+  it("a plain physical object is not offered owns, but can be asked its owner", async () => {
+    await expect(
+      invokeOn(ownedUids[1], "owns", { ownedUid: ownedUids[2] }),
+    ).rejects.toThrow(/No method "owns" found/);
+
+    const raw = await invokeOn(ownedUids[1], "getOwner");
+    expect((raw.returnMap?.owner ?? []).map(Number)).toEqual([ownerUid]);
   }, 30000);
 });

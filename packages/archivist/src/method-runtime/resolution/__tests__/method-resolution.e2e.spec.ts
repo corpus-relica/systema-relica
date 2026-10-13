@@ -48,6 +48,7 @@ describe("Method resolution — E2E", () => {
 
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
+  const CONNECTION_ASSEMBLY_UID = 340022; // connect's mount since #1302
   let collectionUid: number;
   let instanceUid: number; // existing Physical Object individual
 
@@ -176,7 +177,7 @@ describe("Method resolution — E2E", () => {
       const lookups = await Promise.all([
         registry.lookup(PHYSICAL_OBJECT_UID, "addQuantitativeAspect"),
         registry.lookup(PHYSICAL_OBJECT_UID, "createKind"),
-        registry.lookup(PHYSICAL_OBJECT_UID, "connect"),
+        registry.lookup(CONNECTION_ASSEMBLY_UID, "connect"),
         registry.lookup(OCCURRENCE_UID, "addInvolvement"),
         registry.lookup(PHYSICAL_OBJECT_UID, "removeAspect"),
       ]);

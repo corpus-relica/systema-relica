@@ -535,6 +535,33 @@ then check `kinds-not-reaching-730000-anything.sql` (every count 0).
 No new code needed, and no restart: `MethodRegistry` reads mounts on every
 lookup.
 
+## Migration 020: Where Each Graph Method Is Mounted (data)
+
+**File:** `020_method_mounts_review.sql`
+**Issue:** #1302 - Review where each graph method is mounted (stage D)
+**Date:** 2026-10-12
+
+### What it does:
+Mounts each reviewed method on the kind its relation's roles allow (decisions
+on #1302). Each moved 2069 wiring keeps its fact UID:
+- `occursBefore`, `occursAfter`, `causeBeginOf`, `causeEndOf`, `getEffects`,
+  `isTriggeringOf`, `isTriggeredBy`: state (790123) → occurrence (193671).
+  1388's ends and 1922's cause are occurrences; every occurrence keeps them,
+  plain states lose them.
+- `connect`, `getConnected`: physical object (730044) → connection assembly
+  (340022), 1487's connecting side.
+- `owns`, `getOwned`, `removeOwnership`: anything (730000) → social entity
+  (990157), called on the owner. `getOwner` stays on anything.
+- Deletes the physical-object wirings of `addInvolvement` and
+  `removeInvolvement` (their occurrence wirings stay).
+- Names `getDescriptions`' wiring "anything" instead of the synonym "something".
+- Same as `seed_xls/099` and `seed_xls_bak/100`. Idempotent. The report reads
+  the mounts.
+
+### Apply any time:
+No new code needed, and no restart: `MethodRegistry` reads mounts on every
+lookup.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

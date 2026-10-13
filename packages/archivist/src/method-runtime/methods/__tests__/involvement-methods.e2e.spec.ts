@@ -25,22 +25,23 @@ import {
 import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
- * End-to-end tests for dual-perspective involvement methods (#691):
- *   - addInvolvement (Occurrence side + Physical Object side)
- *   - removeInvolvement (Occurrence side + Physical Object side)
+ * End-to-end tests for the involvement methods (#691):
+ *   - addInvolvement, removeInvolvement (called on the occurrence)
  *   - addParticipant / removeParticipant (wrappers rewired at #691)
  *
+ * #691 also mounted both on physical object (the "PO side"), but the stored
+ * bodies treat `self` as the occurrence (5644's involver), so #1302 removed
+ * those mounts and their two tests here.
+ *
  * Verifies:
- *   1. Dual-perspective symmetry — creating an involvement fact from either
- *      side produces the identical DB fact shape (occurrence → rel → PO).
- *   2. Cross-perspective removal — a fact created from one side is removable
- *      from the other side.
- *   3. Multiple involvement subtypes coexist on the same occurrence.
+ *   1. An involvement fact written from the occurrence is found from the PO.
+ *   2. Multiple involvement subtypes coexist on the same occurrence.
+ *   3. Add then remove leaves no fact.
  *   4. Participant wrappers delegate correctly via invoke:.
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
-describe("Dual-perspective involvement methods — E2E (#691)", () => {
+describe("Involvement methods — E2E (#691)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
@@ -240,7 +241,7 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
     }
   }, 15000);
 
-  describe("dual-perspective symmetry", () => {
+  describe("one fact, seen from both ends", () => {
     it("Occurrence-side addInvolvement creates a fact visible from PO side", async () => {
       if (!servicesReady) return;
 
@@ -280,39 +281,6 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
       );
       expect(poSideRows).toHaveLength(1);
       expect(Number(poSideRows[0].fact_uid)).toBe(Number(rows[0].fact_uid));
-    }, 15000);
-
-    it("PO-side addInvolvement creates a fact with identical shape (occurrence on lh, PO on rh)", async () => {
-      if (!servicesReady) return;
-
-      const occUid = await createIndividual(
-        occurrenceKindUid,
-        "occurrence",
-        uniqueName("Meeting"),
-      );
-      const poUid = await createIndividual(
-        poKindUid,
-        "physical object",
-        uniqueName("Attendee"),
-      );
-
-      const result: any = await runtime.invoke(
-        poUid,
-        "addInvolvement",
-        { occurrenceUid: occUid, involvementRelUid: HAS_PARTICIPANT_REL },
-        [collectionUid],
-        collectionUid,
-      );
-      const raw = unwrap(result);
-
-      expect(raw.createdFacts).toHaveLength(1);
-
-      const rows = await queryFacts("fact_uid = $1", [raw.createdFacts[0]]);
-      expect(rows).toHaveLength(1);
-      // Same fact shape regardless of perspective
-      expect(Number(rows[0].lh_object_uid)).toBe(occUid);
-      expect(Number(rows[0].rel_type_uid)).toBe(HAS_PARTICIPANT_REL);
-      expect(Number(rows[0].rh_object_uid)).toBe(poUid);
     }, 15000);
   });
 
@@ -421,47 +389,6 @@ describe("Dual-perspective involvement methods — E2E (#691)", () => {
       expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
 
       // Fact is gone after removal
-      const after = await queryFacts("fact_uid = $1", [addedFactUid]);
-      expect(after).toHaveLength(0);
-    }, 15000);
-
-    it("cross-perspective removal — add via Occurrence side, remove via PO side", async () => {
-      if (!servicesReady) return;
-
-      const occUid = await createIndividual(
-        occurrenceKindUid,
-        "occurrence",
-        uniqueName("CrossRm"),
-      );
-      const poUid = await createIndividual(
-        poKindUid,
-        "physical object",
-        uniqueName("Target"),
-      );
-
-      // Add via Occurrence side
-      const addResult: any = await runtime.invoke(
-        occUid,
-        "addInvolvement",
-        { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
-        [collectionUid],
-        collectionUid,
-      );
-      const addRaw = unwrap(addResult);
-      const addedFactUid = Number(addRaw.createdFacts[0]);
-
-      // Remove via PO side — different signature (occurrenceUid instead of objectUid)
-      const rmResult: any = await runtime.invoke(
-        poUid,
-        "removeInvolvement",
-        { occurrenceUid: occUid, involvementRelUid: HAS_PARTICIPANT_REL },
-        [collectionUid],
-        collectionUid,
-      );
-      const rmRaw = unwrap(rmResult);
-      expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
-
-      // Fact gone
       const after = await queryFacts("fact_uid = $1", [addedFactUid]);
       expect(after).toHaveLength(0);
     }, 15000);

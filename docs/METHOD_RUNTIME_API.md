@@ -197,7 +197,6 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
 | `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
 | `removeAspect` | Remove an aspect | `aspectUid` | |
-| `connect` | Create connection between entities | `targetUid` | |
 | `disconnect` | Remove connection | `targetUid` | |
 | `makePartOf` | Establish composition | `wholeUid` | |
 | `removePartOf` | Remove composition | `wholeUid` | |
@@ -206,8 +205,6 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `locate` | Assign spatial location | `locationUid` | |
 | `removeFromLocation` | Remove spatial location (5138 exactly: a sub-relation's fact, e.g. containment, stays; #1271) | `locationUid` | |
 | `enterState` | Entity enters a state | `stateKindUid` | |
-| `addInvolvementPhysicalObject` | Add physical object involvement | `occurrenceUid`, `roleUid` | |
-| `removeInvolvementPhysicalObject` | Remove involvement | `occurrenceUid`, `roleUid` | |
 | `show` | Text shown on a screen (#1274). Mounted on visual display unit 70449, Gellish's screen kind (#1298) | `text` | |
 
 #### Read Operations
@@ -215,8 +212,7 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | Method | Description | Required Params | Returns |
 |--------|-------------|-----------------|---------|
 | `getAspects` | All aspects of entity | — | Aspect facts |
-| `getConnected` | Entities connected from this one | — | Connected entity UIDs |
-| `getConnections` | Entities connected to this one | — | Connected entity UIDs |
+| `getConnections` | Entities connected to this one (the room a doorway connects; `connect` is on connection assembly, #1302) | — | Connected entity UIDs |
 | `getParts` | Components of this entity | — | Part entity UIDs |
 | `getWholes` | Entities this is part of | — | Whole entity UIDs |
 | `getContained` | Entities inside this container | — | Contained UIDs |
@@ -247,8 +243,14 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `setOccurrenceEnd` | Set end timestamp | `endDate` | |
 | `addParticipant` | Add participant to occurrence | `participantUid`, `roleUid` | |
 | `removeParticipant` | Remove participant | `participantUid`, `roleUid` | |
-| `addInvolvementOccurrence` | Add occurrence involvement | `physicalObjectUid`, `roleUid` | |
-| `removeInvolvementOccurrence` | Remove involvement | `physicalObjectUid`, `roleUid` | |
+| `addInvolvement` | Involve a thing in this occurrence (`occurrence > rel > object`, 4767 cone). Occurrence only since #1302 | `objectUid`, `involvementRelUid` | |
+| `removeInvolvement` | Remove that involvement (the relation exactly, #1271) | `objectUid`, `involvementRelUid` | |
+| `occursBefore` | This occurrence comes before another (1388, both occurrences; #1302) | `successorUid` | |
+| `occursAfter` | This occurrence comes after another (1388) | `predecessorUid` | |
+| `causeBeginOf` | This occurrence causes the begin of a state (4671, the cause is an occurrence) | `stateUid` | |
+| `causeEndOf` | This occurrence causes the end of a state (4672) | `stateUid` | |
+| `isTriggeringOf` | This occurrence triggers another (2026; its roles want creation or termination events) | `targetUid` | |
+| `isTriggeredBy` | This occurrence is triggered by another (2026) | `triggerUid` | |
 
 #### Read Operations
 
@@ -260,6 +262,9 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `getPoint` | Point-in-time | Date |
 | `getSuccessorOccurrences` | Chronologically next occurrences | Occurrence UIDs |
 | `getPredecessorOccurrences` | Chronologically previous occurrences | Occurrence UIDs |
+| `getEffects` | What this occurrence causes (1922; #1302) | State UIDs |
+
+The event methods (`occursBefore` … `getEffects`) were on state until #1302. Occurrence is under state, so every occurrence also has the State methods below.
 
 ---
 
@@ -287,10 +292,20 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 | `getTransitionSuccessors` | Possible next states | State UIDs |
 | `getTransitionPredecessors` | Previous states | State UIDs |
 | `getCauses` | Causal predecessors | State UIDs |
-| `getEffects` | Causal successors | State UIDs |
 | `getAspects` | Aspects of this state | Aspect facts |
 
+What is done TO a state stays here (`causedByBegin`, `causedByEnd`, `relateCause`, `getCauses`: the caused side of 1922 is a state). Ordering events and causing are on Occurrence (#1302); how plain states are ordered is #1191.
+
 ---
+
+### Connection Assembly (340022)
+
+Doorways, archways and other things that connect (#1302; on physical object before, so every physical object offered them). The connected room keeps `getConnections` and `disconnect` on Physical Object.
+
+| Method | Description |
+|--------|-------------|
+| `connect` | This assembly connects a physical object (`targetUid`; 1487, the assembly first) |
+| `getConnected` | What this assembly connects |
 
 ### Social Entity (990157)
 
@@ -303,6 +318,9 @@ People and organizations (#1271; on physical object before, so every physical ob
 | `getDrivenVehicles` | The vehicles this party drives |
 | `drove` | An episode of driving (`vehicleUid`, `beginMs?`, `endMs?`) |
 | `assertClaim` | This party asserts a claim (`actKindUid`, `claimKindUid`, `claimName`, `aboutUid?`) |
+| `owns` | This party owns a thing (`ownedUid`; 4907, owner first; a repeat is a no-op). On anything until #1302 |
+| `getOwned` | What this party owns |
+| `removeOwnership` | No longer owns it (`ownedUid`; 4907 exactly, #1271) |
 
 ### Vehicle (670122)
 
@@ -323,6 +341,7 @@ Methods registered on `ANYTHING` are universally available on all entities:
 | `changeSupertype` | Move a kind from one supertype to another (`fromUid`, `toUid`, `definition?`; static), #1262 |
 | `reclassify` | Move an individual from one kind to another (`fromKindUid`, `newKindUid`), #1262 |
 | `rename` | Rename the thing (`name`; native, entity rename's rules), #1262 |
+| `getOwner` | Who owns this thing (`* > 4907 > self`); the owner side is on Social Entity (#1302) |
 
 ---
 

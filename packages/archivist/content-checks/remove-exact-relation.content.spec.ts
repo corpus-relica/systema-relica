@@ -35,7 +35,8 @@ describe("Remove methods delete their exact relation only — content check (#12
   let s: MethodServices;
   let collectionUid: number;
 
-  const ANYTHING = 730000;
+  const SOCIAL_ENTITY = 990157; // removeOwnership's mount (#1302)
+  const PERSON = 990010; // ⊂ social entity: the owner
   const PHYSICAL_OBJECT = 730044;
   const OCCURRENCE = 193671;
   const LOCATED_IN = 5138;
@@ -47,7 +48,7 @@ describe("Remove methods delete their exact relation only — content check (#12
   const REQUIRED_METHODS = [
     { kindUid: PHYSICAL_OBJECT, name: "removeFromLocation" },
     { kindUid: OCCURRENCE, name: "removeInvolvement" },
-    { kindUid: ANYTHING, name: "removeOwnership" },
+    { kindUid: SOCIAL_ENTITY, name: "removeOwnership" },
   ];
 
   const suffix = `rx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -185,7 +186,7 @@ describe("Remove methods delete their exact relation only — content check (#12
         collectionUid,
       })
     ).uid;
-    const owner = await individual("owner", gadget);
+    const owner = await individual("owner", PERSON);
     const owned = await individual("owned", gadget);
     const [ownership, shared] = await relate(
       owner,
