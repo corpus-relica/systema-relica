@@ -553,14 +553,15 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
       expect(seqRaw.createdFacts).toHaveLength(1);
 
-      // Verify the 1388 fact: occB (LH) > 1388 > occA (RH)
+      // Verify the 1388 fact: occA (LH) > 1388 > occB (RH). 1388 puts the
+      // predecessor first ("A occurs before B"), whichever method wrote it (#1332).
       const seqRows = await queryFacts("fact_uid = $1", [
         seqRaw.createdFacts[0],
       ]);
       expect(seqRows).toHaveLength(1);
-      expect(Number(seqRows[0].lh_object_uid)).toBe(occB);
+      expect(Number(seqRows[0].lh_object_uid)).toBe(occA);
       expect(Number(seqRows[0].rel_type_uid)).toBe(1388);
-      expect(Number(seqRows[0].rh_object_uid)).toBe(occA);
+      expect(Number(seqRows[0].rh_object_uid)).toBe(occB);
 
       // Read round-trip: getSuccessorOccurrences on occA → should find occB
       const succRes: any = await runtime.invoke(

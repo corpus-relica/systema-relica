@@ -664,6 +664,28 @@ that can't; they move (fact UIDs kept):
 No restart (`MethodRegistry` reads mounts on every lookup). Without it, the
 #1327 code refuses to update these three methods until they move.
 
+## Migration 025: The Occurrence-Sequence Readers Read 1388 by Its Roles (data)
+
+**File:** `025_occurrence_sequence_readers.sql`
+**Issue:** #1332 - getSuccessorOccurrences and getPredecessorOccurrences read 1388 backwards
+**Date:** 2026-10-13
+
+### What it does:
+1388 puts the predecessor first ("A occurs before B": role 1 temporal
+predecessor, role 2 temporal successor), and every 1388 fact on dev is stored
+that way, as `occursBefore` and `occursAfter` write it. The two readers read it
+the other way round, so each answered the other's question. Now:
+- `getSuccessorOccurrences` on X: `X > =1388 > *`
+- `getPredecessorOccurrences` on X: `* > =1388 > X`
+- Exact (`=`): 1922 cause of begin or end (and 4671/4672) is a subtype of 1388,
+  so a plain 1388 would also list the states an occurrence caused; those stay
+  with `getEffects`/`getCauses`.
+- Same as `seed_xls/099` and `seed_xls_bak/100` (whose `occursAfter` also gets
+  the predecessor-first body dev and 099 already have). Idempotent.
+
+### Apply any time:
+No code and no restart.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every
