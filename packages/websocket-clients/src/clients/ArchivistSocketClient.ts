@@ -441,14 +441,17 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // Deletes a collection's facts and keeps the collection (#1288).
+  // Deletes a collection's facts and keeps the collection (#1288); refused
+  // while referenced unless confirmed, as a delete is (#1314).
   async emptyCollection(
     uid: number,
     callerScope: DeleteScope,
+    confirmReferences = false,
   ): Promise<CollectionEmptied> {
     return this.sendRequestMessage(EntityActions.COLLECTION_EMPTY, {
       uid,
       callerScope,
+      confirmReferences,
     });
   }
 

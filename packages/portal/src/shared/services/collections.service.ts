@@ -141,14 +141,17 @@ export class CollectionsService {
     return result;
   }
 
+  /** Empty a collection (Archivist decides); refused while referenced unless confirmed (#1314). */
   async empty(
     caller: CollectionCaller,
     collectionUid: number,
+    confirmReferences = false,
   ): Promise<CollectionEmptied> {
     this.requireUser(caller);
     return this.archivistClient.emptyCollection(
       collectionUid,
       toDeleteScope(caller),
+      confirmReferences,
     );
   }
 

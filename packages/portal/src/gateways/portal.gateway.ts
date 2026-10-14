@@ -1942,8 +1942,13 @@ export class PortalGateway extends BaseGateway {
             "Collection UID is required and must be a number",
           );
         }
+        // Only the uid and the confirmation come from the payload (#1314)
         return this.forwardDenial(() =>
-          this.collectionsService.empty(caller, payload.uid),
+          this.collectionsService.empty(
+            caller,
+            payload.uid,
+            payload.confirmReferences === true,
+          ),
         );
       },
       message,

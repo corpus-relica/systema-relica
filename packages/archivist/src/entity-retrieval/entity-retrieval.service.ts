@@ -720,18 +720,30 @@ export class EntityRetrievalService {
    * Delete every fact in a collection but keep the collection: its
    * classification and memberships stay (#1288). Who may: as for a delete
    * (`mayDropOrEmpty`), so never one's own default, which also holds the
-   * account's person (#1019). Caches, deletion events and embeddings follow
-   * as for any delete.
+   * account's person (#1019). Like a delete, it is refused when facts in
+   * other collections use things defined only in this one, unless
+   * `confirmReferences` (#1314). Caches, deletion events and embeddings
+   * follow as for any delete.
    */
   async emptyCollection(
     collectionUid: number,
     scope: DeleteScope | null,
+    confirmReferences = false,
   ): Promise<CollectionEmptied> {
     if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
       throw new Error("Cannot empty system collections");
     }
     if (!(await this.mayDropOrEmpty(collectionUid, scope))) {
       throw new DeleteDeniedError();
+    }
+    if (scope !== null && !confirmReferences) {
+      const references = await this.collectionReferencesOf(
+        collectionUid,
+        scope,
+      );
+      if (references.count > 0) {
+        throw new Error(COLLECTION_REFERENCED_MESSAGE);
+      }
     }
 
     const client = await this.graphService.getClient();

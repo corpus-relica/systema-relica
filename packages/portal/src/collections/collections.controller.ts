@@ -87,11 +87,25 @@ export class CollectionsController {
 
   @Post(":uid/empty")
   @ApiOperation({ summary: "Delete a collection's facts, keep the collection" })
+  @ApiQuery({
+    name: "confirmReferences",
+    required: false,
+    description:
+      "Empty even though facts in other collections use things defined in it",
+  })
+  @ApiResponse({ status: 409, description: "Still referenced; not confirmed" })
   async empty(
     @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
+    @Query("confirmReferences") confirmReferences?: string,
   ) {
-    return answer(() => this.collectionsService.empty(callerOf(user), uid));
+    return answer(() =>
+      this.collectionsService.empty(
+        callerOf(user),
+        uid,
+        confirmReferences === "true",
+      ),
+    );
   }
 
   @Delete(":uid")

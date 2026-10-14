@@ -308,6 +308,52 @@ describe("owned collections — E2E (#1288)", () => {
     expect(factsDeleted).toHaveBeenCalledTimes(1);
   }, 20000);
 
+  it("refuses emptying a collection facts elsewhere depend on, unless confirmed (#1314)", async () => {
+    const home = await create();
+    const uid = await create();
+    const ford = await thingIn(uid);
+    const [pointer] = await insertFacts(factService, [
+      {
+        lh_object_uid: 1,
+        lh_object_name: uniqueName("Zephyr's car"),
+        rel_type_uid: 1225,
+        rh_object_uid: PHYSICAL_OBJECT_UID,
+        collection_uid: home,
+      },
+    ]);
+    const [reference] = await insertFacts(factService, [
+      {
+        lh_object_uid: Number(pointer.lh_object_uid),
+        rel_type_uid: CONNECTION_REL,
+        rh_object_uid: ford,
+        collection_uid: home,
+      },
+    ]);
+    factsDeleted.mockClear();
+
+    await expect(
+      entityRetrieval.emptyCollection(uid, owner(home, uid)),
+    ).rejects.toThrow(COLLECTION_REFERENCED_MESSAGE);
+    expect(await rowsIn(uid)).toHaveLength(3);
+    expect(factsDeleted).not.toHaveBeenCalled();
+
+    const result = await entityRetrieval.emptyCollection(
+      uid,
+      owner(home, uid),
+      true,
+    );
+    expect(result.deletedFactCount).toBe(2);
+    expect(await rowsIn(uid)).toHaveLength(1);
+    // The pointing fact stays, an orphan reference, as for a confirmed drop
+    expect(
+      (
+        await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [
+          reference.fact_uid,
+        ])
+      ).rows,
+    ).toHaveLength(1);
+  }, 30000);
+
   it("never empties the caller's default or someone else's collection", async () => {
     const home = await create();
     const other = await create();

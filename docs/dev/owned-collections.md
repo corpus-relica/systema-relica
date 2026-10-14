@@ -37,13 +37,18 @@ public, since others may rely on it.
   (its dry run writes there, and it reuses things only from there).
 - See what would dangle: `entity:collection-references` /
   `GET /api/collections/:uid/references` counts the facts in other
-  collections (that you can see) that use things defined only in this one.
+  collections (that you can see) that use things defined only in this one,
+  before a drop or an empty.
 - Drop it: `entity:collection-delete` `{uid, confirmReferences?}` /
   `DELETE /api/collections/:uid?confirmReferences=true`. When something
   elsewhere still points into the collection, the drop is refused (REST 409)
   unless confirmed; confirmed, those facts stay, pointing at things that no
   longer exist.
-- Empty it: `entity:collection-empty` / `POST /api/collections/:uid/empty`.
+- Empty it: `entity:collection-empty` `{uid, confirmReferences?}` /
+  `POST /api/collections/:uid/empty?confirmReferences=true`. It deletes the
+  same facts a drop would, so it has the same check (#1314): refused (REST
+  409) while something elsewhere points into the collection, unless
+  confirmed.
 
 ## Add vs modify
 

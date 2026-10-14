@@ -374,6 +374,7 @@ export class EntityHandlers {
     return this.entityRetrievalService.emptyCollection(
       data.uid,
       requireCallerScope(data),
+      data.confirmReferences === true,
     );
   }
 }

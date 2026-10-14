@@ -1,6 +1,7 @@
 import {
   DeleteScopeSchema,
   EntityCollectionDeleteMessageSchema,
+  EntityCollectionEmptyMessageSchema,
   isCallerDefault,
   MethodDryRunScriptPayloadSchema,
 } from "../archivist";
@@ -37,11 +38,18 @@ describe("Caller description (#1288)", () => {
     expect(isCallerDefault(scope, 10)).toBe(false);
   });
 
-  it("carries the delete confirmation and the owned collections", () => {
+  it("carries the delete and empty confirmations and the owned collections", () => {
     expect(
       EntityCollectionDeleteMessageSchema.parse({
         uid: 11,
         deleteScope: owner,
+        confirmReferences: true,
+      }).confirmReferences,
+    ).toBe(true);
+    expect(
+      EntityCollectionEmptyMessageSchema.parse({
+        uid: 11,
+        callerScope: owner,
         confirmReferences: true,
       }).confirmReferences,
     ).toBe(true);

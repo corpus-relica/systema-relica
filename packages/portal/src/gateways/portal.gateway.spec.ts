@@ -1655,6 +1655,44 @@ describe("PortalGateway", () => {
       });
     });
 
+    describe("collection empty (#1314)", () => {
+      const emptyCollection = (client: any, payload: any) =>
+        gateway.handleEntityCollectionEmpty(
+          client,
+          createMessage(payload, "empty-coll", "entity:collection-empty"),
+        );
+
+      beforeEach(() => {
+        archivistClient.emptyCollection = jest
+          .fn()
+          .mockResolvedValue({ uid: 77, name: "Import", deletedFactCount: 2 });
+      });
+
+      it("passes the confirmation through only when it is true", async () => {
+        const client = createClient("socket-coll-empty");
+        setConnectedClient(client, {
+          visibleCollections: [11, 22, 77],
+          ownedCollections: [11, 77],
+        });
+
+        await emptyCollection(client, { uid: 77, confirmReferences: true });
+        await emptyCollection(client, { uid: 77, confirmReferences: "yes" });
+
+        expect(
+          (archivistClient.emptyCollection as jest.Mock).mock.calls.map(
+            ([uid, scope, confirm]) => [
+              uid,
+              scope.writableCollections,
+              confirm,
+            ],
+          ),
+        ).toEqual([
+          [77, [11, 77], true],
+          [77, [11, 77], false],
+        ]);
+      });
+    });
+
     describe("collection create (#1288)", () => {
       const createCollection = (client: any, payload: any) =>
         gateway.handleEntityCollectionCreate(

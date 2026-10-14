@@ -399,7 +399,10 @@ export const CollectionReferencesSchema = z.object({
 
 export type CollectionReferences = z.infer<typeof CollectionReferencesSchema>;
 
-/** The refusal when a delete would leave references and wasn't confirmed. */
+/**
+ * The refusal when a delete or an empty (#1314) would leave references and
+ * wasn't confirmed.
+ */
 export const COLLECTION_REFERENCED_MESSAGE =
   "Collection is still referenced: facts in other collections use things defined in it; confirm to delete anyway";
 
@@ -410,11 +413,14 @@ export const COLLECTION_REFERENCED_MESSAGE =
 /**
  * Delete every fact in a collection the caller owns, but keep the collection
  * (its classification and memberships). Not the caller's default, and not
- * while it is public.
+ * while it is public. Like a drop, it is refused with
+ * COLLECTION_REFERENCED_MESSAGE when facts in other collections use things
+ * defined only in this one, unless `confirmReferences` is set (#1314).
  */
 export const EntityCollectionEmptyMessageSchema = z.object({
   uid: z.number(),
   callerScope: DeleteScopeSchema,
+  confirmReferences: z.boolean().optional(),
 });
 
 export type EntityCollectionEmptyMessage = z.infer<

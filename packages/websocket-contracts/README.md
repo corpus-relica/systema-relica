@@ -443,7 +443,7 @@ Both dry runs (`method:dry-run` and `method:dry-run-script`) also answer `valida
 
 ## 🗂 Owned collections
 
-`entity:collection-create|-delete|-references|-empty` (`services/archivist/entities.ts`, #1288): a user creates private collections they own, writes into them (`collectionUid` on method invokes and dry runs, `ownedCollections` in their payloads), and drops or empties them. The caller description (`DeleteScope`) carries `writableCollections` = default + owned and `defaultCollectionId`; without the latter every writable collection counts as the default (`isCallerDefault`), which refuses more, never less. A drop that would leave facts elsewhere pointing at things defined only in the collection is refused (`COLLECTION_REFERENCED_MESSAGE`) unless `confirmReferences`. Rules and API: [`docs/dev/owned-collections.md`](../../docs/dev/owned-collections.md).
+`entity:collection-create|-delete|-references|-empty` (`services/archivist/entities.ts`, #1288): a user creates private collections they own, writes into them (`collectionUid` on method invokes and dry runs, `ownedCollections` in their payloads), and drops or empties them. The caller description (`DeleteScope`) carries `writableCollections` = default + owned and `defaultCollectionId`; without the latter every writable collection counts as the default (`isCallerDefault`), which refuses more, never less. A drop or an empty (#1314) that would leave facts elsewhere pointing at things defined only in the collection is refused (`COLLECTION_REFERENCED_MESSAGE`) unless `confirmReferences`. Rules and API: [`docs/dev/owned-collections.md`](../../docs/dev/owned-collections.md).
 
 ## 🧱 Duplicates and last definitions
 

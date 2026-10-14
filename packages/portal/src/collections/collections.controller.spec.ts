@@ -57,6 +57,17 @@ describe("CollectionsController", () => {
     expect(await statusOf(controller.drop(user, 44))).toBe(409);
   });
 
+  it("passes the empty confirmation only when it is 'true' (#1314)", async () => {
+    await controller.empty(user, 44, "true");
+    await controller.empty(user, 44);
+    expect(service.empty.mock.calls.map(([, , c]) => c)).toEqual([true, false]);
+  });
+
+  it("answers an empty that would leave references with 409 (#1314)", async () => {
+    service.empty.mockRejectedValue(new Error(COLLECTION_REFERENCED_MESSAGE));
+    expect(await statusOf(controller.empty(user, 44))).toBe(409);
+  });
+
   it("answers denials and guests with 403", async () => {
     service.empty.mockRejectedValue(new Error(DELETE_DENIED_MESSAGE));
     expect(await statusOf(controller.empty(user, 44))).toBe(403);
