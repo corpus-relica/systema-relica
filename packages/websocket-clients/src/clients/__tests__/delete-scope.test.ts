@@ -5,6 +5,7 @@ import {
   EntityActions,
   FactActions,
   MethodActions,
+  METHOD_AUTHOR_UNCERTAIN_MESSAGE,
 } from "@relica/websocket-contracts";
 
 // #1045/#1061: every delete forwards the caller's DeleteScope to Archivist.
@@ -22,6 +23,7 @@ describe("Archivist delete client", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (client as any).sendRequestMessage = send;
+    (client as any).isConnected = () => true;
   });
 
   it("forwards the scope on every delete action", async () => {
@@ -29,7 +31,7 @@ describe("Archivist delete client", () => {
     await client.deleteEntity(2, deleteScope);
     await client.deleteEntities([3, 4], deleteScope);
     await client.unrelateByTriple(5, 5935, 6, deleteScope);
-    await client.removeMethodDefinition(7, deleteScope);
+    await client.removeMethodDefinition(7, deleteScope, "k");
     await client.deleteCollection(8, deleteScope);
 
     expect(send.mock.calls).toEqual([
@@ -40,7 +42,10 @@ describe("Archivist delete client", () => {
         FactActions.UNRELATE_BY_TRIPLE,
         { lh_object_uid: 5, rel_type_uid: 5935, rh_object_uid: 6, deleteScope },
       ],
-      [MethodActions.REMOVE_DEFINITION, { methodEntityUid: 7, deleteScope }],
+      [
+        MethodActions.REMOVE_DEFINITION,
+        { methodEntityUid: 7, deleteScope, key: "k" },
+      ],
       [
         EntityActions.COLLECTION_DELETE,
         { uid: 8, deleteScope, confirmReferences: false },
@@ -111,7 +116,7 @@ describe("Archivist entity rename client", () => {
 
 // #1326: only an admin may define or update a method, so both forward the
 // caller description.
-describe("Archivist method author client", () => {
+describe("Archivist method author client (#1326, #1327)", () => {
   const client = Object.create(
     ArchivistSocketClient.prototype,
   ) as ArchivistSocketClient;
@@ -121,38 +126,73 @@ describe("Archivist method author client", () => {
     writableCollections: [500],
     isAdmin: true,
   };
+  const define = {
+    name: "fx_noop",
+    kindUid: 730044,
+    params: [],
+    dsl: "return $self",
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
     (client as any).sendRequestMessage = send;
+    (client as any).isConnected = () => true;
   });
 
-  it("forwards the definition and the scope on a define", async () => {
-    await client.defineMethod(
-      { name: "fx_noop", kindUid: 730044, params: [], dsl: "return $self" },
-      callerScope,
-    );
+  it("previews each write with the scope and no key", async () => {
+    await client.previewDefineMethod(define, callerScope);
+    await client.previewUpdateMethod(9, { dsl: "return $self" }, callerScope);
+    await client.previewRemoveMethod(9, callerScope);
 
-    expect(send).toHaveBeenCalledWith(MethodActions.DEFINE, {
-      name: "fx_noop",
-      kindUid: 730044,
-      params: [],
-      dsl: "return $self",
-      callerScope,
-    });
+    expect(send.mock.calls).toEqual([
+      [MethodActions.PREVIEW_DEFINE, { ...define, callerScope }],
+      [
+        MethodActions.PREVIEW_UPDATE,
+        { methodEntityUid: 9, dsl: "return $self", callerScope },
+      ],
+      [
+        MethodActions.PREVIEW_REMOVE,
+        { methodEntityUid: 9, deleteScope: callerScope },
+      ],
+    ]);
   });
 
-  it("forwards the changes and the scope on an update", async () => {
+  it("sends each write with the scope and the preview's key", async () => {
+    await client.defineMethod(define, callerScope, "k1");
     await client.updateMethodDefinition(
       9,
       { dsl: "return $self" },
       callerScope,
+      "k2",
     );
+    await client.removeMethodDefinition(9, callerScope, "k3");
 
-    expect(send).toHaveBeenCalledWith(MethodActions.UPDATE_DEFINITION, {
-      methodEntityUid: 9,
-      dsl: "return $self",
-      callerScope,
+    expect(send.mock.calls).toEqual([
+      [MethodActions.DEFINE, { ...define, callerScope, key: "k1" }],
+      [
+        MethodActions.UPDATE_DEFINITION,
+        { methodEntityUid: 9, dsl: "return $self", callerScope, key: "k2" },
+      ],
+      [
+        MethodActions.REMOVE_DEFINITION,
+        { methodEntityUid: 9, deleteScope: callerScope, key: "k3" },
+      ],
+    ]);
+  });
+
+  it("refuses a write at once while Archivist is disconnected", async () => {
+    (client as any).isConnected = () => false;
+    await expect(client.defineMethod(define, callerScope, "k")).rejects.toThrow(
+      "Archivist isn't connected; nothing was written",
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("answers uncertain when a write times out", async () => {
+    send.mockRejectedValueOnce(new Error("Request timeout after 30000ms"));
+    expect(await client.removeMethodDefinition(9, callerScope, "k")).toEqual({
+      outcome: "uncertain",
+      message: METHOD_AUTHOR_UNCERTAIN_MESSAGE,
     });
   });
 });

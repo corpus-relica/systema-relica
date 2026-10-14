@@ -433,7 +433,16 @@ See existing contracts for reference patterns:
 
 ## ✍️ Method authoring
 
-`method:define`, `method:update-definition` and `method:remove-definition` (`POST /method/define`, `PATCH /method/:uid`, `DELETE /method/:uid`) are for ADMINS only (#1326): a method definition is global (the method registry ignores collections), so writing one changes what every caller is offered and dispatched. Portal refuses anyone else from the session (REST 403, WS forbidden, `ADMIN_REQUIRED_MESSAGE` "Admin access required"), and Archivist refuses again from the caller description Portal sends: `callerScope` on define and update, `deleteScope` on remove (which also keeps its delete rules, #1045). Running methods (invoke, dry runs, script commits) is open to every signed-in user.
+`method:define`, `method:update-definition` and `method:remove-definition` (`POST /method/define`, `PATCH /method/:uid`, `DELETE /method/:uid?key=…`) are for ADMINS only (#1326): a method definition is global (the method registry ignores collections), so writing one changes what every caller is offered and dispatched. Portal refuses anyone else from the session (REST 403, WS forbidden, `ADMIN_REQUIRED_MESSAGE` "Admin access required"), and Archivist refuses again from the caller description Portal sends: `callerScope` on define and update, `deleteScope` on remove (which also keeps its delete rules, #1045). Running methods (invoke, dry runs, script commits) is open to every signed-in user.
+
+Each write is previewed first and sent with the preview's `key` (#1327), like a script commit. `method:preview-define`, `method:preview-update` and `method:preview-remove` (`POST /method/preview-define`, `POST /method/:uid/preview-update`, `POST /method/:uid/preview-remove`, admins only) run every check and write nothing; the answer (`MethodAuthorPreviewSchema`) has the body that would be stored (`definition`), the `mounts`, the `reasons` it would be refused and `warnings` that don't refuse, and a `key` only when nothing refuses. The checks:
+- the DSL parses and uses only bracket keys and `assert:` validators the interpreter knows (`lintMethodDSL`; the interpreter itself still skips an unknown key);
+- every `invoke:` names a mounted method (or the method itself);
+- define: the kind is a kind, and no method of that name is mounted on it for that side yet (update changes that one; an update can't rename, remount or change side);
+- an individuals'-side (2069) method that writes the called thing into a relation is mounted on a kind whose things can play that relation's role (#1271): a pure reader and a kind-side (1727) method aren't checked, and a relation that declares no role of its own below 2850 (relator/related, playable by anything) only warns;
+- update and remove: not a system method (update: nor a native one); remove: refused while another method calls it and it is the last method of its name (calls go by name, resolved at run time).
+
+The write re-runs the checks; the answer is data (`MethodAuthorResultSchema`, by `outcome`): `written`, `refused` (`reason` `invalid` with the `reasons`, or `changed`: the method or its mounts changed since the preview, so preview again) or `uncertain` (Archivist didn't answer in time: look at the method list before trying again). A write without a key is refused (REST 400). Writes run one at a time per Archivist. In-process callers (E2E fixtures, content checks) still use `MethodAuthorService` directly, unchecked.
 
 ## 📜 Method scripts
 

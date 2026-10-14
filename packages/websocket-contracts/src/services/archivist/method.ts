@@ -422,54 +422,217 @@ export const MethodResolveResponseSchema = BaseResponseSchema.extend({
 export type MethodResolveResponse = z.infer<typeof MethodResolveResponseSchema>;
 
 // =====================================================
-// METHOD DEFINE CONTRACT
+// METHOD AUTHORING (#1326 admins only, #1327 preview then commit with its key)
 // =====================================================
+
+/**
+ * A new method as a client describes it. `isStatic` puts it on the kind
+ * itself (1727) instead of the kind's individuals (2069, the default).
+ */
+export const MethodDefineInputSchema = z.object({
+  name: z.string().min(1),
+  kindUid: z.number(),
+  params: z.array(ParamDefSchema),
+  dsl: z.string(),
+  returns: z.array(MethodReturnEntrySchema).optional(),
+  description: z.string().optional(),
+  isStatic: z.boolean().optional(),
+});
+
+export type MethodDefineInput = z.infer<typeof MethodDefineInputSchema>;
+
+/**
+ * What an update may change. Name, kind and side stay: remove the method and
+ * define it again to change those.
+ */
+export const MethodUpdateInputSchema = z.object({
+  dsl: z.string().optional(),
+  params: z.array(ParamDefSchema).optional(),
+  returns: z.array(MethodReturnEntrySchema).optional(),
+  description: z.string().optional(),
+});
+
+export type MethodUpdateInput = z.infer<typeof MethodUpdateInputSchema>;
+
+/** A preview's key, sent back with the write it previewed. */
+const AuthorKeySchema = z.string().min(1);
+
+// What a client sends Portal (WS); Portal adds who asks from the session.
+
+/** `method:preview-define`: the method. `method:define`: it and the key. */
+export const MethodDefineWithKeyInputSchema = MethodDefineInputSchema.extend({
+  key: AuthorKeySchema,
+});
+
+/** `method:preview-update`: the method and what changes. */
+export const MethodUpdateTargetInputSchema = MethodUpdateInputSchema.extend({
+  methodEntityUid: z.number(),
+});
+
+/** `method:update-definition`: that, and the key. */
+export const MethodUpdateWithKeyInputSchema =
+  MethodUpdateTargetInputSchema.extend({ key: AuthorKeySchema });
+
+/** `method:preview-remove`: the method. */
+export const MethodRemoveInputSchema = z.object({
+  methodEntityUid: z.number(),
+});
+
+/** `method:remove-definition`: the method and the key. */
+export const MethodRemoveWithKeyInputSchema = MethodRemoveInputSchema.extend({
+  key: AuthorKeySchema,
+});
+
+/** Where a method is mounted: the kind, and which side of it (#1304). */
+export const MethodMountSchema = z.object({
+  kindUid: z.number(),
+  kindName: z.string().optional(),
+  side: z.enum(["kind", "individual"]),
+});
+
+export type MethodMount = z.infer<typeof MethodMountSchema>;
+
+/** The stored body of a method (its 1225 fact's `full_definition`). */
+export const MethodBodySchema = z.object({
+  params: z.array(ParamDefSchema),
+  returns: z.array(MethodReturnEntrySchema).optional(),
+  dsl: z.string(),
+  description: z.string().optional(),
+});
+
+export type MethodBody = z.infer<typeof MethodBodySchema>;
+
+/**
+ * A preview of a define, update or remove (#1327). It runs every check the
+ * write runs and writes nothing:
+ * - `definition`: the body that would be stored (define, update), or the one
+ *   that would go (remove);
+ * - `mounts`: where the method would be (define) or is mounted;
+ * - `reasons`: why the write would be refused; empty when it wouldn't;
+ * - `warnings`: worth reading, never refused (e.g. a relation that declares
+ *   no role of its own, so any kind passes the mount check);
+ * - `key`: present only when nothing refuses; the write sends it back and is
+ *   refused if the method or its mounts changed since.
+ */
+export const MethodAuthorPreviewSchema = z.object({
+  op: z.enum(["define", "update", "remove"]),
+  methodEntityUid: z.number().optional(),
+  name: z.string(),
+  definition: MethodBodySchema.optional(),
+  mounts: z.array(MethodMountSchema),
+  reasons: z.array(z.string()),
+  warnings: z.array(z.string()),
+  key: z.string().optional(),
+});
+
+export type MethodAuthorPreview = z.infer<typeof MethodAuthorPreviewSchema>;
+
+/**
+ * Why a write wrote nothing:
+ * - `invalid`: a check refuses it (`reasons`);
+ * - `changed`: the method or its mounts changed since the preview whose key
+ *   was sent; preview it again.
+ */
+export const MethodAuthorRefusalSchema = z.enum(["invalid", "changed"]);
+
+export type MethodAuthorRefusal = z.infer<typeof MethodAuthorRefusalSchema>;
+
+/**
+ * The answer to a define, update or remove, by `outcome`:
+ * - `written`: done;
+ * - `refused`: nothing was written (`reason`, `message`, `reasons`);
+ * - `uncertain`: it may or may not have been written (Archivist didn't answer
+ *   in time). Look at the method list before trying again.
+ */
+export const MethodAuthorResultSchema = z.discriminatedUnion("outcome", [
+  z.object({
+    outcome: z.literal("written"),
+    op: z.enum(["define", "update", "remove"]),
+    methodEntityUid: z.number(),
+    name: z.string(),
+    warnings: z.array(z.string()),
+  }),
+  z.object({
+    outcome: z.literal("refused"),
+    reason: MethodAuthorRefusalSchema,
+    message: z.string(),
+    reasons: z.array(z.string()),
+  }),
+  z.object({
+    outcome: z.literal("uncertain"),
+    message: z.string(),
+  }),
+]);
+
+export type MethodAuthorResult = z.infer<typeof MethodAuthorResultSchema>;
+
+/** What a stale key is refused with. */
+export const METHOD_AUTHOR_CHANGED_MESSAGE =
+  "The method or its mounts changed since you previewed it: preview it again.";
+
+/** What a write that a check refuses says before its reasons. */
+export const METHOD_AUTHOR_INVALID_MESSAGE =
+  "The checks refuse this, so nothing was written.";
+
+/** What an uncertain write tells the person. */
+export const METHOD_AUTHOR_UNCERTAIN_MESSAGE =
+  "The change may or may not have been written: look at the method list before trying again.";
+
+// --- Define ---
+
+/** Portal → Archivist: preview a define. */
+export const PreviewDefineMethodRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("method:preview-define"),
+  payload: MethodDefineInputSchema.extend({
+    /** Who is asking, from the session; only an admin may (#1326). */
+    callerScope: DeleteScopeSchema,
+  }),
+});
+
+export type PreviewDefineMethodRequest = z.infer<
+  typeof PreviewDefineMethodRequestSchema
+>;
 
 export const DefineMethodRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:define"),
-  payload: z.object({
-    name: z.string(),
-    kindUid: z.number(),
-    params: z.array(ParamDefSchema),
-    dsl: z.string(),
-    returns: z.array(MethodReturnEntrySchema).optional(),
-    description: z.string().optional(),
-    isStatic: z.boolean().optional(),
+  payload: MethodDefineInputSchema.extend({
     /** Who is defining it, from the session; only an admin may (#1326). */
     callerScope: DeleteScopeSchema,
+    /** The preview's key (#1327). */
+    key: AuthorKeySchema,
   }),
 });
 
 export type DefineMethodRequest = z.infer<typeof DefineMethodRequestSchema>;
 
-export const DefineMethodResponseSchema = BaseResponseSchema.extend({
-  data: z
-    .object({
-      methodEntityUid: z.number(),
-      name: z.string(),
-      kindUid: z.number(),
-    })
-    .optional(),
+// --- Update ---
+
+/** Portal → Archivist: preview an update. */
+export const PreviewUpdateMethodRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("method:preview-update"),
+  payload: MethodUpdateInputSchema.extend({
+    methodEntityUid: z.number(),
+    /** Who is asking, from the session; only an admin may (#1326). */
+    callerScope: DeleteScopeSchema,
+  }),
 });
 
-export type DefineMethodResponse = z.infer<typeof DefineMethodResponseSchema>;
-
-// =====================================================
-// METHOD UPDATE DEFINITION CONTRACT
-// =====================================================
+export type PreviewUpdateMethodRequest = z.infer<
+  typeof PreviewUpdateMethodRequestSchema
+>;
 
 export const UpdateMethodDefinitionRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:update-definition"),
-  payload: z.object({
+  payload: MethodUpdateInputSchema.extend({
     methodEntityUid: z.number(),
-    dsl: z.string().optional(),
-    params: z.array(ParamDefSchema).optional(),
-    returns: z.array(MethodReturnEntrySchema).optional(),
-    description: z.string().optional(),
     /** Who is updating it, from the session; only an admin may (#1326). */
     callerScope: DeleteScopeSchema,
+    /** The preview's key (#1327). */
+    key: AuthorKeySchema,
   }),
 });
 
@@ -477,48 +640,40 @@ export type UpdateMethodDefinitionRequest = z.infer<
   typeof UpdateMethodDefinitionRequestSchema
 >;
 
-export const UpdateMethodDefinitionResponseSchema = BaseResponseSchema.extend({
-  data: z
-    .object({
-      methodEntityUid: z.number(),
-      name: z.string(),
-    })
-    .optional(),
+// --- Remove ---
+
+/** Portal → Archivist: preview a remove. */
+export const PreviewRemoveMethodRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("method:preview-remove"),
+  payload: z.object({
+    methodEntityUid: z.number(),
+    /** Who is asking, from the session; only an admin may (#1326). */
+    deleteScope: DeleteScopeSchema,
+  }),
 });
 
-export type UpdateMethodDefinitionResponse = z.infer<
-  typeof UpdateMethodDefinitionResponseSchema
+export type PreviewRemoveMethodRequest = z.infer<
+  typeof PreviewRemoveMethodRequestSchema
 >;
-
-// =====================================================
-// METHOD REMOVE DEFINITION CONTRACT
-// =====================================================
 
 export const RemoveMethodDefinitionRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:remove-definition"),
   payload: z.object({
     methodEntityUid: z.number(),
-    /** Who is removing it, from the session; only an admin may (#1326). */
+    /**
+     * Who is removing it, from the session: only an admin may (#1326), and
+     * the delete rules still apply to the facts that go (#1045).
+     */
     deleteScope: DeleteScopeSchema,
+    /** The preview's key (#1327). */
+    key: AuthorKeySchema,
   }),
 });
 
 export type RemoveMethodDefinitionRequest = z.infer<
   typeof RemoveMethodDefinitionRequestSchema
->;
-
-export const RemoveMethodDefinitionResponseSchema = BaseResponseSchema.extend({
-  data: z
-    .object({
-      methodEntityUid: z.number(),
-      removed: z.boolean(),
-    })
-    .optional(),
-});
-
-export type RemoveMethodDefinitionResponse = z.infer<
-  typeof RemoveMethodDefinitionResponseSchema
 >;
 
 // =====================================================
@@ -533,6 +688,9 @@ export const MethodActions = {
   DEFINE: "method:define",
   UPDATE_DEFINITION: "method:update-definition",
   REMOVE_DEFINITION: "method:remove-definition",
+  PREVIEW_DEFINE: "method:preview-define",
+  PREVIEW_UPDATE: "method:preview-update",
+  PREVIEW_REMOVE: "method:preview-remove",
   GET_DEF_KIND_UID: "method:get-def-kind-uid",
   DRY_RUN: "method:dry-run",
   DRY_RUN_SCRIPT: "method:dry-run-script",

@@ -5,9 +5,12 @@ import { MethodService } from "./method.service";
 import { CollectionScopeService } from "../shared/services/collection-scope.service";
 
 // #1326: method definitions are global, so only an admin may define, update
-// or remove one; anyone else gets 403 before Archivist is asked.
-describe("MethodController — method authoring is admin-only (#1326)", () => {
+// or remove one, or preview doing so; anyone else gets 403 before Archivist is
+// asked. #1327: each write is previewed first and sent with the preview's key;
+// a refused write is data, not an error.
+describe("MethodController — checked, admin-only method authoring (#1326, #1327)", () => {
   const ADMIN_REQUIRED = "Admin access required";
+  const DENIED = "Delete denied: your privileges do not permit this deletion";
   let controller: MethodController;
   let service: Record<string, jest.Mock>;
 
@@ -29,16 +32,17 @@ describe("MethodController — method authoring is admin-only (#1326)", () => {
     params: [],
     dsl: "return $self",
   } as any;
+  const written = { outcome: "written", op: "define", methodEntityUid: 9 };
+  const preview = { op: "define", reasons: [], warnings: [], key: "k" };
 
   beforeEach(async () => {
     service = {
-      defineMethod: jest.fn().mockResolvedValue({ methodEntityUid: 9 }),
-      updateMethodDefinition: jest
-        .fn()
-        .mockResolvedValue({ methodEntityUid: 9 }),
-      removeMethodDefinition: jest
-        .fn()
-        .mockResolvedValue({ methodEntityUid: 9, removed: true }),
+      previewDefineMethod: jest.fn().mockResolvedValue(preview),
+      previewUpdateMethod: jest.fn().mockResolvedValue(preview),
+      previewRemoveMethod: jest.fn().mockResolvedValue(preview),
+      defineMethod: jest.fn().mockResolvedValue(written),
+      updateMethodDefinition: jest.fn().mockResolvedValue(written),
+      removeMethodDefinition: jest.fn().mockResolvedValue(written),
     };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MethodController],
@@ -50,141 +54,119 @@ describe("MethodController — method authoring is admin-only (#1326)", () => {
     controller = module.get(MethodController);
   });
 
+  const allCalls = (who: any) => [
+    controller.previewDefineMethod(who, definition),
+    controller.defineMethod(who, { ...definition, key: "k" }),
+    controller.previewUpdateMethod(who, 9, { dsl: "x" } as any),
+    controller.updateMethodDefinition(who, 9, { dsl: "x", key: "k" } as any),
+    controller.previewRemoveMethod(who, 9),
+    controller.removeMethodDefinition(who, 9, "k"),
+  ];
+
   it.each([
     ["a non-admin", user(false)],
     ["a request with no user", undefined],
-  ])("refuses %s on define, update and remove with 403", async (_, who) => {
-    const errors = await Promise.all([
-      controller.defineMethod(who, definition).catch((e) => e),
-      controller
-        .updateMethodDefinition(who, 9, { dsl: "x" } as any)
-        .catch((e) => e),
-      controller.removeMethodDefinition(who, 9).catch((e) => e),
-    ]);
-
+  ])("refuses %s on every preview and write with 403", async (_, who) => {
+    const errors = await Promise.all(
+      allCalls(who).map((call) => call.catch((e) => e)),
+    );
     for (const error of errors) {
       expect(error).toBeInstanceOf(ForbiddenException);
       expect(error.message).toBe(ADMIN_REQUIRED);
     }
-    expect(service.defineMethod).not.toHaveBeenCalled();
-    expect(service.updateMethodDefinition).not.toHaveBeenCalled();
+    for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("previews and writes for an admin, with the session's description and the key", async () => {
+    for (const call of allCalls(user(true))) await call;
+    const fields = {
+      ...definition,
+      returns: undefined,
+      description: undefined,
+      isStatic: undefined,
+    };
+    const update = {
+      dsl: "x",
+      params: undefined,
+      returns: undefined,
+      description: undefined,
+    };
+    expect(service.previewDefineMethod).toHaveBeenCalledWith(
+      fields,
+      scope(true),
+    );
+    expect(service.defineMethod).toHaveBeenCalledWith(fields, scope(true), "k");
+    expect(service.previewUpdateMethod).toHaveBeenCalledWith(
+      9,
+      update,
+      scope(true),
+    );
+    expect(service.updateMethodDefinition).toHaveBeenCalledWith(
+      9,
+      update,
+      scope(true),
+      "k",
+    );
+    expect(service.previewRemoveMethod).toHaveBeenCalledWith(9, scope(true));
+    expect(service.removeMethodDefinition).toHaveBeenCalledWith(
+      9,
+      scope(true),
+      "k",
+    );
+  });
+
+  it("answers a preview and a write as data", async () => {
+    await expect(
+      controller.previewDefineMethod(user(true), definition),
+    ).resolves.toEqual({ success: true, data: preview });
+    const refused = {
+      outcome: "refused",
+      reason: "changed",
+      message: "m",
+      reasons: [],
+    };
+    service.defineMethod.mockResolvedValue(refused);
+    await expect(
+      controller.defineMethod(user(true), { ...definition, key: "old" }),
+    ).resolves.toEqual({ success: true, data: refused });
+  });
+
+  it("refuses a remove without a key with 400, asking Archivist nothing", async () => {
+    const error = await controller
+      .removeMethodDefinition(user(true), 9, undefined)
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(HttpException);
+    expect(error.getStatus()).toBe(400);
     expect(service.removeMethodDefinition).not.toHaveBeenCalled();
   });
 
-  it("lets an admin define, with the session's description", async () => {
-    await expect(
-      controller.defineMethod(user(true), definition),
-    ).resolves.toEqual({ success: true, data: { methodEntityUid: 9 } });
-    expect(service.defineMethod).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "fx_noop", kindUid: 730044 }),
-      scope(true),
-    );
-  });
-
-  it("lets an admin update, sending only the fields an update takes", async () => {
-    await controller.updateMethodDefinition(user(true), 9, {
-      dsl: "return $self",
-      callerScope: scope(false),
-    } as any);
-    expect(service.updateMethodDefinition).toHaveBeenCalledWith(
-      9,
-      {
-        dsl: "return $self",
-        params: undefined,
-        returns: undefined,
-        description: undefined,
-      },
-      scope(true),
-    );
-  });
-
-  it("answers Archivist's own refusal with 403, not 422", async () => {
+  it("answers Archivist's own refusals (admin, delete rules) with 403, not 422", async () => {
     service.defineMethod.mockRejectedValue(new Error(ADMIN_REQUIRED));
-    service.updateMethodDefinition.mockRejectedValue(new Error(ADMIN_REQUIRED));
+    service.previewUpdateMethod.mockRejectedValue(new Error(ADMIN_REQUIRED));
+    service.removeMethodDefinition.mockRejectedValue(new Error(DENIED));
 
     for (const error of [
-      await controller.defineMethod(user(true), definition).catch((e) => e),
       await controller
-        .updateMethodDefinition(user(true), 9, { dsl: "x" } as any)
+        .defineMethod(user(true), { ...definition, key: "k" })
+        .catch((e) => e),
+      await controller
+        .previewUpdateMethod(user(true), 9, { dsl: "x" } as any)
+        .catch((e) => e),
+      await controller
+        .removeMethodDefinition(user(true), 9, "k")
         .catch((e) => e),
     ]) {
       expect(error).toBeInstanceOf(ForbiddenException);
     }
   });
 
-  it("keeps a bad definition as 422", async () => {
-    service.defineMethod.mockRejectedValue(new Error("Invalid DSL"));
-
-    const error = await controller
-      .defineMethod(user(true), definition)
-      .catch((e) => e);
-
-    expect(error).toBeInstanceOf(HttpException);
-    expect(error.getStatus()).toBe(422);
-  });
-});
-
-// #1045: removing a method definition deletes its facts, so the REST route
-// forwards the session's delete scope and answers a denial with 403.
-describe("MethodController — DELETE /method/:uid", () => {
-  const DENIED = "Delete denied: your privileges do not permit this deletion";
-  let controller: MethodController;
-  let removeMethodDefinition: jest.Mock;
-
-  // An admin: anyone else is refused before the delete scope matters (#1326).
-  const user = {
-    visibleCollections: [11, 22],
-    defaultCollectionId: 11,
-    isAdmin: true,
-  } as any;
-
-  beforeEach(async () => {
-    removeMethodDefinition = jest
-      .fn()
-      .mockResolvedValue({ methodEntityUid: 9, removed: true });
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [MethodController],
-      providers: [
-        { provide: MethodService, useValue: { removeMethodDefinition } },
-        { provide: CollectionScopeService, useValue: {} },
-      ],
-    }).compile();
-    controller = module.get(MethodController);
-  });
-
-  it("forwards the session scope", async () => {
-    await expect(controller.removeMethodDefinition(user, 9)).resolves.toEqual({
-      success: true,
-      data: { methodEntityUid: 9, removed: true },
-    });
-    expect(removeMethodDefinition).toHaveBeenCalledWith(9, {
-      visibleCollections: [11, 22],
-      writableCollections: [11],
-      defaultCollectionId: 11,
-      isAdmin: true,
-    });
-  });
-
-  it("answers a denial with 403 and the generic message", async () => {
-    removeMethodDefinition.mockRejectedValue(new Error(DENIED));
-
-    const error = await controller
-      .removeMethodDefinition(user, 9)
-      .catch((e) => e);
-
-    expect(error).toBeInstanceOf(ForbiddenException);
-    expect(error.message).toBe(DENIED);
-  });
-
-  it("keeps other failures as 422", async () => {
-    removeMethodDefinition.mockRejectedValue(
-      new Error("Cannot remove system method"),
+  it("keeps other failures (Archivist unreachable, no such method) as 422", async () => {
+    service.updateMethodDefinition.mockRejectedValue(
+      new Error("Method entity 9 not found"),
     );
-
     const error = await controller
-      .removeMethodDefinition(user, 9)
+      .updateMethodDefinition(user(true), 9, { dsl: "x", key: "k" } as any)
       .catch((e) => e);
-
     expect(error).toBeInstanceOf(HttpException);
     expect(error.getStatus()).toBe(422);
   });

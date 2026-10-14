@@ -49,7 +49,9 @@ export class MethodRegistry {
   }
 
   /**
-   * The method `methodName` mounted on `kindUid`. With a `side` (#1304), only
+   * The method `methodName` mounted on `kindUid`. If two are (authoring
+   * refuses that since #1327, but older data may have it), the lowest entity
+   * UID wins, so every caller gets the same one. With a `side` (#1304), only
    * the wiring for that side counts: "kind" = 1727 (the kind itself),
    * "individual" = 2069 (its individuals). Without one, either does: that is
    * for checking a method is mounted, never for dispatch.
@@ -70,6 +72,7 @@ export class MethodRegistry {
         AND f_def.rel_type_uid = 1225
         AND f_def.rh_object_uid = $3
         AND f_def.lh_object_name = $4
+      ORDER BY f_def.lh_object_uid, f_wiring.fact_uid
       LIMIT 1
     `;
 
@@ -140,6 +143,40 @@ export class MethodRegistry {
       name: rows[0].lh_object_name,
       fullDefinition: rows[0].full_definition,
     };
+  }
+
+  /**
+   * Where a method is mounted (#1327): each 2069/1727 wiring of the method
+   * entity, lowest fact UID first.
+   */
+  async mountsOf(methodEntityUid: number): Promise<
+    Array<{
+      kindUid: number;
+      kindName: string;
+      side: MethodSide;
+      factUid: number;
+    }>
+  > {
+    const rows = await this.graphService.execQuery(
+      `SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid
+       FROM facts
+       WHERE rel_type_uid IN ($1, $2) AND rh_object_uid = $3
+       ORDER BY fact_uid`,
+      [
+        INSTANCE_METHOD_WIRING_REL_UID,
+        STATIC_METHOD_WIRING_REL_UID,
+        methodEntityUid,
+      ] as any,
+    );
+    return rows.map((r: any) => ({
+      kindUid: Number(r.lh_object_uid),
+      kindName: r.lh_object_name,
+      side:
+        Number(r.rel_type_uid) === STATIC_METHOD_WIRING_REL_UID
+          ? ("kind" as const)
+          : ("individual" as const),
+      factUid: Number(r.fact_uid),
+    }));
   }
 
   async listAll(): Promise<

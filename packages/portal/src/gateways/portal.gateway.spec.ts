@@ -1385,48 +1385,60 @@ describe("PortalGateway", () => {
   // #1326: only an admin may define, update or remove a method
   // =====================================================
 
-  describe("method authoring (#1326)", () => {
+  describe("method authoring (#1326, #1327)", () => {
     const ADMIN_REQUIRED = "Admin access required";
+    const methods = [
+      "previewDefineMethod",
+      "defineMethod",
+      "previewUpdateMethod",
+      "updateMethodDefinition",
+      "previewRemoveMethod",
+      "removeMethodDefinition",
+    ];
+    const define = {
+      name: "fx_noop",
+      kindUid: 730044,
+      params: [],
+      dsl: "return $self",
+    };
 
     beforeEach(() => {
-      archivistClient.defineMethod = jest
-        .fn()
-        .mockResolvedValue({ methodEntityUid: 9 });
-      archivistClient.updateMethodDefinition = jest
-        .fn()
-        .mockResolvedValue({ methodEntityUid: 9 });
-      archivistClient.removeMethodDefinition = jest
-        .fn()
-        .mockResolvedValue({ removed: true });
+      for (const name of methods)
+        archivistClient[name] = jest
+          .fn()
+          .mockResolvedValue({ outcome: "written" });
     });
 
     const author = (client: any) => [
+      gateway.handleMethodPreviewDefine(client, createMessage(define)),
       gateway.handleMethodDefine(
         client,
-        createMessage({
-          name: "fx_noop",
-          kindUid: 730044,
-          params: [],
-          dsl: "return $self",
-        }),
+        createMessage({ ...define, key: "k" }),
       ),
-      gateway.handleMethodUpdateDefinition(
+      gateway.handleMethodPreviewUpdate(
         client,
         createMessage({ methodEntityUid: 9, dsl: "return $self" }),
       ),
-      gateway.handleMethodRemoveDefinition(
+      gateway.handleMethodUpdateDefinition(
+        client,
+        createMessage({ methodEntityUid: 9, dsl: "return $self", key: "k" }),
+      ),
+      gateway.handleMethodPreviewRemove(
         client,
         createMessage({ methodEntityUid: 9 }),
+      ),
+      gateway.handleMethodRemoveDefinition(
+        client,
+        createMessage({ methodEntityUid: 9, key: "k" }),
       ),
     ];
 
     const expectNothingSent = () => {
-      expect(archivistClient.defineMethod).not.toHaveBeenCalled();
-      expect(archivistClient.updateMethodDefinition).not.toHaveBeenCalled();
-      expect(archivistClient.removeMethodDefinition).not.toHaveBeenCalled();
+      for (const name of methods)
+        expect(archivistClient[name]).not.toHaveBeenCalled();
     };
 
-    it("refuses a signed-in non-admin on all three", async () => {
+    it("refuses a signed-in non-admin on every preview and write", async () => {
       const client = createClient("socket-author-user");
       setConnectedClient(client, { isAdmin: false });
 
@@ -1455,8 +1467,29 @@ describe("PortalGateway", () => {
       expectNothingSent();
     });
 
-    it("forwards an admin's session description, ignoring the payload's", async () => {
-      const client = createClient("socket-author-admin");
+    it("refuses a write without a key, sending nothing", async () => {
+      const client: any = createClient("socket-author-nokey");
+      setConnectedClient(client, { isAdmin: true });
+
+      for (const response of await Promise.all([
+        gateway.handleMethodDefine(client, createMessage(define)),
+        gateway.handleMethodUpdateDefinition(
+          client,
+          createMessage({ methodEntityUid: 9, dsl: "x" }),
+        ),
+        gateway.handleMethodRemoveDefinition(
+          client,
+          createMessage({ methodEntityUid: 9 }),
+        ),
+      ])) {
+        expect(response.success).toBe(false);
+        expect(response.error).toContain("key");
+      }
+      expectNothingSent();
+    });
+
+    it("forwards an admin's session description and key, ignoring the payload's scope", async () => {
+      const client: any = createClient("socket-author-admin");
       setConnectedClient(client, { isAdmin: true });
       const scope = {
         visibleCollections: [11, 22],
@@ -1464,36 +1497,50 @@ describe("PortalGateway", () => {
         defaultCollectionId: 11,
         isAdmin: true,
       };
+      const forged = { isAdmin: true, visibleCollections: [1] };
 
-      for (const response of await Promise.all(author(client))) {
+      for (const response of await Promise.all(
+        author(client).concat(
+          gateway.handleMethodPreviewDefine(
+            client,
+            createMessage({ ...define, callerScope: forged }),
+          ),
+        ),
+      )) {
         expect(response.success).toBe(true);
       }
 
+      expect(archivistClient.previewDefineMethod).toHaveBeenCalledWith(
+        define,
+        scope,
+      );
+      expect(
+        archivistClient.previewDefineMethod.mock.calls[1][0],
+      ).not.toHaveProperty("callerScope");
       expect(archivistClient.defineMethod).toHaveBeenCalledWith(
-        {
-          name: "fx_noop",
-          kindUid: 730044,
-          params: [],
-          dsl: "return $self",
-          returns: undefined,
-          description: undefined,
-          isStatic: undefined,
-        },
+        define,
+        scope,
+        "k",
+      );
+      expect(archivistClient.previewUpdateMethod).toHaveBeenCalledWith(
+        9,
+        { dsl: "return $self" },
         scope,
       );
       expect(archivistClient.updateMethodDefinition).toHaveBeenCalledWith(
         9,
-        {
-          dsl: "return $self",
-          params: undefined,
-          returns: undefined,
-          description: undefined,
-        },
+        { dsl: "return $self" },
+        scope,
+        "k",
+      );
+      expect(archivistClient.previewRemoveMethod).toHaveBeenCalledWith(
+        9,
         scope,
       );
       expect(archivistClient.removeMethodDefinition).toHaveBeenCalledWith(
         9,
         scope,
+        "k",
       );
     });
 
@@ -1504,12 +1551,7 @@ describe("PortalGateway", () => {
 
       const response = await gateway.handleMethodDefine(
         client as any,
-        createMessage({
-          name: "fx_noop",
-          kindUid: 730044,
-          params: [],
-          dsl: "return $self",
-        }),
+        createMessage({ ...define, key: "k" }),
       );
 
       expect(response.success).toBe(false);

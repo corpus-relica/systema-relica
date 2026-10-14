@@ -30,6 +30,10 @@ import { withRealValidation } from "../test/e2e/method-services";
  *   linkDepiction(imageUid)  → { image }        (private helper: guarded link)
  *   getDepictions()          → { images, urls } (read side)
  *
+ * Since #1327 (migration 024) linkDepiction's instance side is on individual
+ * object 730067, the player of 5046's "about" (every category but relation is
+ * under it); its kind side stays on anything, so a lookup on 730000 still finds it.
+ *
  * addDepiction owns the 3-layer media stack (#936 shape, live-verified):
  *   image ⊂ 492043 (image data set), file ⊂ 490534 (electronic image file),
  *   urlString ⊂ 1000004341 (URL string, entity NAME IS the URL);

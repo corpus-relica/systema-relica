@@ -3,9 +3,11 @@ import axios from "axios";
 import { setupAuthInterceptors } from "../../utils/authFetch";
 import type {
   DryRunValidation,
+  MethodAuthorPreview,
+  MethodAuthorResult,
   MethodDefinitionRecord,
-  ParamDef,
-  MethodReturnEntry,
+  MethodDefineInput,
+  MethodUpdateInput,
 } from "@relica/websocket-contracts";
 
 const api = axios.create({
@@ -23,60 +25,70 @@ export const useAllMethods = () => {
   });
 };
 
-interface DefineMethodParams {
-  name: string;
-  kindUid: number;
-  params: ParamDef[];
-  dsl: string;
-  returns?: MethodReturnEntry[];
-  description?: string;
-  isStatic?: boolean;
-}
+// Method authoring (#1327): every define, update and remove is previewed
+// first (every check, nothing written), then sent with the preview's key.
+// Portal answers both as `{success, data}`; a refused write is data.
+
+/** The method list changes only when a write may have landed. */
+const refreshAfter = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  result: MethodAuthorResult,
+) => {
+  if (result.outcome !== "refused") {
+    queryClient.invalidateQueries({ queryKey: ["allMethods"] });
+  }
+};
+
+export const usePreviewDefineMethod = () =>
+  useMutation<MethodAuthorPreview, Error, MethodDefineInput>({
+    mutationFn: async (body) =>
+      (await api.post("/method/preview-define", body)).data.data,
+  });
 
 export const useDefineMethod = () => {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (body: DefineMethodParams) => {
-      const response = await api.post("/method/define", body);
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["allMethods"] });
-    },
+  return useMutation<
+    MethodAuthorResult,
+    Error,
+    MethodDefineInput & { key: string }
+  >({
+    mutationFn: async (body) =>
+      (await api.post("/method/define", body)).data.data,
+    onSuccess: (result) => refreshAfter(queryClient, result),
   });
 };
 
-interface UpdateMethodParams {
-  uid: number;
-  dsl?: string;
-  params?: ParamDef[];
-  returns?: MethodReturnEntry[];
-  description?: string;
-}
+type UpdateParams = MethodUpdateInput & { uid: number };
+
+export const usePreviewUpdateMethod = () =>
+  useMutation<MethodAuthorPreview, Error, UpdateParams>({
+    mutationFn: async ({ uid, ...body }) =>
+      (await api.post(`/method/${uid}/preview-update`, body)).data.data,
+  });
 
 export const useUpdateMethod = () => {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ uid, ...body }: UpdateMethodParams) => {
-      const response = await api.patch(`/method/${uid}`, body);
-      return response.data;
+  return useMutation<MethodAuthorResult, Error, UpdateParams & { key: string }>(
+    {
+      mutationFn: async ({ uid, ...body }) =>
+        (await api.patch(`/method/${uid}`, body)).data.data,
+      onSuccess: (result) => refreshAfter(queryClient, result),
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["allMethods"] });
-    },
-  });
+  );
 };
+
+export const usePreviewRemoveMethod = () =>
+  useMutation<MethodAuthorPreview, Error, number>({
+    mutationFn: async (uid) =>
+      (await api.post(`/method/${uid}/preview-remove`)).data.data,
+  });
 
 export const useDeleteMethod = () => {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (uid: number) => {
-      const response = await api.delete(`/method/${uid}`);
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["allMethods"] });
-    },
+  return useMutation<MethodAuthorResult, Error, { uid: number; key: string }>({
+    mutationFn: async ({ uid, key }) =>
+      (await api.delete(`/method/${uid}`, { params: { key } })).data.data,
+    onSuccess: (result) => refreshAfter(queryClient, result),
   });
 };
 

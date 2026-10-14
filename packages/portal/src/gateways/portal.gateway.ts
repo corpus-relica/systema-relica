@@ -26,6 +26,12 @@ import {
   ExecuteSearchRequestSchema,
   HybridSearchRequestSchema,
   MethodCommitScriptInputSchema,
+  MethodDefineInputSchema,
+  MethodDefineWithKeyInputSchema,
+  MethodRemoveInputSchema,
+  MethodRemoveWithKeyInputSchema,
+  MethodUpdateTargetInputSchema,
+  MethodUpdateWithKeyInputSchema,
   MethodDryRunScriptInputSchema,
   ExecuteUidSearchRequestSchema,
   FactActions,
@@ -3070,6 +3076,50 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  /**
+   * Method authoring (#1326 admins only, #1327 checked): a preview runs every
+   * check and writes nothing; a write carries the preview's key and answers
+   * `outcome` written, refused or uncertain. Guests and non-admins are
+   * refused here (forbidden); Archivist checks the caller description again.
+   */
+  private authorPayload<T>(
+    schema: {
+      safeParse(data: unknown):
+        | { success: true; data: T }
+        | {
+            success: false;
+            error: { issues: { path: PropertyKey[]; message: string }[] };
+          };
+    },
+    payload: unknown,
+  ): T {
+    const validation = schema.safeParse(payload);
+    if (validation.success === false) {
+      throw WebSocketErrors.validation(
+        `Invalid payload format: ${validation.error.issues.map((i) => `${i.path.map(String).join(".")} ${i.message}`).join(", ")}`,
+      );
+    }
+    return validation.data;
+  }
+
+  @SubscribeMessage(MethodActions.PREVIEW_DEFINE)
+  async handleMethodPreviewDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const callerScope = this.requireMethodAuthor(client);
+        const input = this.authorPayload(MethodDefineInputSchema, payload);
+        return this.forwardDenial(() =>
+          this.archivistClient.previewDefineMethod(input, callerScope),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(MethodActions.DEFINE)
   async handleMethodDefine(
     @ConnectedSocket() client: Socket,
@@ -3078,20 +3128,38 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const callerScope = this.requireMethodAuthor(client);
+        const { key, ...input } = this.authorPayload(
+          MethodDefineWithKeyInputSchema,
+          payload,
+        );
         this.logger.debug(
-          `Portal routing METHOD_DEFINE to Archivist: ${payload.name}`,
+          `Portal routing METHOD_DEFINE to Archivist: ${input.name}`,
         );
         return this.forwardDenial(() =>
-          this.archivistClient.defineMethod(
-            {
-              name: payload.name,
-              kindUid: payload.kindUid,
-              params: payload.params,
-              dsl: payload.dsl,
-              returns: payload.returns,
-              description: payload.description,
-              isStatic: payload.isStatic,
-            },
+          this.archivistClient.defineMethod(input, callerScope, key),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.PREVIEW_UPDATE)
+  async handleMethodPreviewUpdate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const callerScope = this.requireMethodAuthor(client);
+        const { methodEntityUid, ...updates } = this.authorPayload(
+          MethodUpdateTargetInputSchema,
+          payload,
+        );
+        return this.forwardDenial(() =>
+          this.archivistClient.previewUpdateMethod(
+            methodEntityUid,
+            updates,
             callerScope,
           ),
         );
@@ -3109,19 +3177,43 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const callerScope = this.requireMethodAuthor(client);
+        const { methodEntityUid, key, ...updates } = this.authorPayload(
+          MethodUpdateWithKeyInputSchema,
+          payload,
+        );
         this.logger.debug(
-          `Portal routing METHOD_UPDATE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
+          `Portal routing METHOD_UPDATE_DEFINITION to Archivist: ${methodEntityUid}`,
         );
         return this.forwardDenial(() =>
           this.archivistClient.updateMethodDefinition(
-            payload.methodEntityUid,
-            {
-              dsl: payload.dsl,
-              params: payload.params,
-              returns: payload.returns,
-              description: payload.description,
-            },
+            methodEntityUid,
+            updates,
             callerScope,
+            key,
+          ),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.PREVIEW_REMOVE)
+  async handleMethodPreviewRemove(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const deleteScope = this.requireMethodAuthor(client);
+        const { methodEntityUid } = this.authorPayload(
+          MethodRemoveInputSchema,
+          payload,
+        );
+        return this.forwardDenial(() =>
+          this.archivistClient.previewRemoveMethod(
+            methodEntityUid,
+            deleteScope,
           ),
         );
       },
@@ -3138,13 +3230,18 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const deleteScope = this.requireMethodAuthor(client);
+        const { methodEntityUid, key } = this.authorPayload(
+          MethodRemoveWithKeyInputSchema,
+          payload,
+        );
         this.logger.debug(
-          `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
+          `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${methodEntityUid}`,
         );
         return this.forwardDenial(() =>
           this.archivistClient.removeMethodDefinition(
-            payload.methodEntityUid,
+            methodEntityUid,
             deleteScope,
+            key,
           ),
         );
       },

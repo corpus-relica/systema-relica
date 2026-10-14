@@ -28,6 +28,7 @@ import {
   Search as SearchIcon,
   Lock as LockIcon,
   HelpOutline as HelpIcon,
+  FactCheck as CheckIcon,
 } from "@mui/icons-material";
 import CodeMirror from "@uiw/react-codemirror";
 import { javascript } from "@codemirror/lang-javascript";
@@ -36,7 +37,13 @@ import type {
   ParamDef,
   MethodReturnEntry,
 } from "@relica/websocket-contracts";
-import { useDefineMethod, useUpdateMethod } from "./hooks";
+import {
+  useDefineMethod,
+  usePreviewDefineMethod,
+  usePreviewUpdateMethod,
+  useUpdateMethod,
+} from "./hooks";
+import { bodyKey, Checked, nextStep, outcomeNote } from "./authoring";
 import { KindPickerDialog } from "../../components/KindPickerDialog";
 import { DslReferenceDialog } from "./DslReferenceDialog";
 import {
@@ -94,10 +101,20 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   const [kindPickerOpen, setKindPickerOpen] = useState(false);
   const [dslHelpOpen, setDslHelpOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorReasons, setErrorReasons] = useState<string[]>([]);
+  const [warning, setWarning] = useState<string | null>(null);
+  // The last check (#1327): Save writes only what passed it.
+  const [checked, setChecked] = useState<Checked | null>(null);
 
+  const previewDefine = usePreviewDefineMethod();
+  const previewUpdate = usePreviewUpdateMethod();
   const defineMutation = useDefineMethod();
   const updateMutation = useUpdateMethod();
-  const isPending = defineMutation.isPending || updateMutation.isPending;
+  const isPending =
+    previewDefine.isPending ||
+    previewUpdate.isPending ||
+    defineMutation.isPending ||
+    updateMutation.isPending;
 
   useEffect(() => {
     if (initialValues) {
@@ -116,6 +133,9 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
         initialValues.returns?.length ? [...initialValues.returns] : [],
       );
       setError(null);
+      setErrorReasons([]);
+      setWarning(null);
+      setChecked(null);
     }
   }, [initialValues?.entityUid]);
 
@@ -123,35 +143,59 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
     onFormChange?.({ dsl, params });
   }, [dsl, params, onFormChange]);
 
+  const cleanParams = params.filter((p) => p.name.trim());
+  const cleanReturns = returns.filter((r) => r.key.trim());
+  const updates = {
+    dsl,
+    params: cleanParams,
+    returns: cleanReturns.length > 0 ? cleanReturns : undefined,
+    description: description || undefined,
+  };
+  const definition = {
+    name: name.trim(),
+    kindUid: kindUid ?? 0,
+    ...updates,
+    isStatic: wiringType === "static",
+  };
+  const body = bodyKey(isEdit ? updates : definition);
+  const step = nextStep(checked, body);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    const cleanParams = params.filter((p) => p.name.trim());
-    const cleanReturns = returns.filter((r) => r.key.trim());
+    setErrorReasons([]);
+    setWarning(null);
+    if (!isEdit && (!name.trim() || !kindUid || !dsl.trim())) return;
 
     try {
-      if (isEdit) {
-        await updateMutation.mutateAsync({
-          uid: initialValues!.entityUid,
-          dsl,
-          params: cleanParams,
-          returns: cleanReturns.length > 0 ? cleanReturns : undefined,
-          description: description || undefined,
-        });
-      } else {
-        if (!name.trim() || !kindUid || !dsl.trim()) return;
-        await defineMutation.mutateAsync({
-          name: name.trim(),
-          kindUid,
-          params: cleanParams,
-          dsl,
-          returns: cleanReturns.length > 0 ? cleanReturns : undefined,
-          description: description || undefined,
-          isStatic: wiringType === "static",
-        });
+      if (step !== "save") {
+        const preview = isEdit
+          ? await previewUpdate.mutateAsync({
+              uid: initialValues!.entityUid,
+              ...updates,
+            })
+          : await previewDefine.mutateAsync(definition);
+        setChecked({ body, preview });
+        return;
       }
-      onSuccess();
+      const key = checked!.preview.key!;
+      const result = isEdit
+        ? await updateMutation.mutateAsync({
+            uid: initialValues!.entityUid,
+            ...updates,
+            key,
+          })
+        : await defineMutation.mutateAsync({ ...definition, key });
+      setChecked(null);
+      const note = outcomeNote(result);
+      if (note.severity === "success") {
+        onSuccess();
+      } else if (note.severity === "warning") {
+        setWarning(note.text);
+      } else {
+        setError(note.text);
+        setErrorReasons(note.reasons);
+      }
     } catch (err: any) {
       const msg =
         err?.response?.data?.message ?? err?.message ?? "Operation failed";
@@ -552,10 +596,51 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
         )}
       </Box>
 
+      {/* The check of what's on screen (#1327) */}
+      {!readOnly && checked && checked.body === body && (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+          {checked.preview.reasons.length > 0 ? (
+            <Alert severity="error" sx={{ fontSize: "0.8rem" }}>
+              Not saved: the checks refuse it.
+              <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                {checked.preview.reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </Box>
+            </Alert>
+          ) : (
+            <Alert severity="success" sx={{ fontSize: "0.8rem" }}>
+              The checks pass: {isEdit ? "Update" : "Create"} saves it.
+            </Alert>
+          )}
+          {checked.preview.warnings.length > 0 && (
+            <Alert severity="warning" sx={{ fontSize: "0.8rem" }}>
+              <Box component="ul" sx={{ m: 0, pl: 2 }}>
+                {checked.preview.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </Box>
+            </Alert>
+          )}
+        </Box>
+      )}
+
       {/* Error */}
       {error && (
         <Alert severity="error" sx={{ fontSize: "0.8rem" }}>
           {error}
+          {errorReasons.length > 0 && (
+            <Box component="ul" sx={{ m: 0, pl: 2 }}>
+              {errorReasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </Box>
+          )}
+        </Alert>
+      )}
+      {warning && (
+        <Alert severity="warning" sx={{ fontSize: "0.8rem" }}>
+          {warning}
         </Alert>
       )}
 
@@ -568,11 +653,25 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
             size="small"
             disabled={!canSubmit}
             startIcon={
-              isPending ? <CircularProgress size={14} /> : <SaveIcon />
+              isPending ? (
+                <CircularProgress size={14} />
+              ) : step === "save" ? (
+                <SaveIcon />
+              ) : (
+                <CheckIcon />
+              )
             }
             sx={{ textTransform: "none" }}
           >
-            {isPending ? "Saving..." : isEdit ? "Update" : "Create"}
+            {isPending
+              ? "Working..."
+              : step === "save"
+                ? isEdit
+                  ? "Update"
+                  : "Create"
+                : step === "refused"
+                  ? "Check again"
+                  : "Check"}
           </Button>
           <Button
             variant="text"

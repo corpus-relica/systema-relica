@@ -2,8 +2,12 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   DeleteScope,
+  MethodAuthorPreview,
+  MethodAuthorResult,
   MethodCommitScriptPayload,
+  MethodDefineInput,
   MethodDryRunScriptPayload,
+  MethodUpdateInput,
 } from "@relica/websocket-contracts";
 
 @Injectable()
@@ -133,44 +137,60 @@ export class MethodService {
     }
   }
 
-  async defineMethod(
-    definition: {
-      name: string;
-      kindUid: number;
-      params: any[];
-      dsl: string;
-      returns?: any[];
-      description?: string;
-      isStatic?: boolean;
-    },
+  // Method authoring (#1326 admins only, #1327 preview, then write with the
+  // preview's key). Archivist answers the writes as data (`outcome`).
+
+  async previewDefineMethod(
+    definition: MethodDefineInput,
     callerScope: DeleteScope,
-  ) {
+  ): Promise<MethodAuthorPreview> {
+    return this.archivistClient.previewDefineMethod(definition, callerScope);
+  }
+
+  async defineMethod(
+    definition: MethodDefineInput,
+    callerScope: DeleteScope,
+    key: string,
+  ): Promise<MethodAuthorResult> {
     const { name, kindUid } = definition;
     try {
       this.logger.debug(`Defining method '${name}' on kind ${kindUid}`);
-      return await this.archivistClient.defineMethod(definition, callerScope);
+      return await this.archivistClient.defineMethod(
+        definition,
+        callerScope,
+        key,
+      );
     } catch (error) {
       this.logger.error(`Failed to define method '${name}':`, error);
       throw error;
     }
   }
 
+  async previewUpdateMethod(
+    methodEntityUid: number,
+    updates: MethodUpdateInput,
+    callerScope: DeleteScope,
+  ): Promise<MethodAuthorPreview> {
+    return this.archivistClient.previewUpdateMethod(
+      methodEntityUid,
+      updates,
+      callerScope,
+    );
+  }
+
   async updateMethodDefinition(
     methodEntityUid: number,
-    updates: {
-      dsl?: string;
-      params?: any[];
-      returns?: any[];
-      description?: string;
-    },
+    updates: MethodUpdateInput,
     callerScope: DeleteScope,
-  ) {
+    key: string,
+  ): Promise<MethodAuthorResult> {
     try {
       this.logger.debug(`Updating method definition ${methodEntityUid}`);
       return await this.archivistClient.updateMethodDefinition(
         methodEntityUid,
         updates,
         callerScope,
+        key,
       );
     } catch (error) {
       this.logger.error(
@@ -181,15 +201,27 @@ export class MethodService {
     }
   }
 
+  async previewRemoveMethod(
+    methodEntityUid: number,
+    deleteScope: DeleteScope,
+  ): Promise<MethodAuthorPreview> {
+    return this.archivistClient.previewRemoveMethod(
+      methodEntityUid,
+      deleteScope,
+    );
+  }
+
   async removeMethodDefinition(
     methodEntityUid: number,
     deleteScope: DeleteScope,
-  ) {
+    key: string,
+  ): Promise<MethodAuthorResult> {
     try {
       this.logger.debug(`Removing method definition ${methodEntityUid}`);
       return await this.archivistClient.removeMethodDefinition(
         methodEntityUid,
         deleteScope,
+        key,
       );
     } catch (error) {
       this.logger.error(

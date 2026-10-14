@@ -3,11 +3,17 @@ import { Socket } from "socket.io";
 import {
   ADMIN_REQUIRED_MESSAGE,
   type DeleteScope,
+  DefineMethodRequestSchema,
   MethodCommitScriptPayloadSchema,
   MethodDryRunScriptPayloadSchema,
+  PreviewDefineMethodRequestSchema,
+  PreviewRemoveMethodRequestSchema,
+  PreviewUpdateMethodRequestSchema,
+  RemoveMethodDefinitionRequestSchema,
+  UpdateMethodDefinitionRequestSchema,
 } from "@relica/websocket-contracts";
 import { MethodRuntimeService } from "../../method-runtime/method-runtime.service";
-import { MethodAuthorService } from "../../method-runtime/method-author.service";
+import { MethodAuthoringGate } from "../../method-runtime/authoring/method-authoring-gate";
 import { MethodRegistry } from "../../method-runtime/method-registry";
 
 import {
@@ -17,15 +23,61 @@ import {
 
 /**
  * Method definitions are global (the registry ignores collections), so only
- * an admin may define, update or remove one (#1326). Portal checks the
- * session too; this is the same rule on the caller description Portal sends,
- * so it doesn't rest on Portal alone. In-process callers (E2E fixtures,
- * content checks) use MethodAuthorService directly and are not checked.
+ * an admin may define, update or remove one, or preview doing so (#1326).
+ * Portal checks the session too; this is the same rule on the caller
+ * description Portal sends, so it doesn't rest on Portal alone. Every write
+ * goes through MethodAuthoringGate's checks and needs a preview's key
+ * (#1327); in-process callers (E2E fixtures, content checks) use
+ * MethodAuthorService directly and are not checked.
  */
 function requireAdmin(scope: DeleteScope): DeleteScope {
   if (scope.isAdmin !== true) throw new Error(ADMIN_REQUIRED_MESSAGE);
   return scope;
 }
+
+/** The payload, or an error naming each field that doesn't fit. */
+function payloadOf<T>(
+  schema: {
+    safeParse(data: unknown):
+      | { success: true; data: T }
+      | {
+          success: false;
+          error: { issues: { path: PropertyKey[]; message: string }[] };
+        };
+  },
+  data: unknown,
+  action: string,
+): T {
+  const parsed = schema.safeParse(data);
+  if (parsed.success === false) {
+    throw new Error(
+      `Invalid ${action} payload: ${parsed.error.issues
+        .map(
+          (issue) =>
+            `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`,
+        )
+        .join("; ")}`,
+    );
+  }
+  return parsed.data;
+}
+
+/** The method fields of a define or update payload, without the rest. */
+const defineInputOf = (p: any) => ({
+  name: p.name,
+  kindUid: p.kindUid,
+  params: p.params,
+  dsl: p.dsl,
+  returns: p.returns,
+  description: p.description,
+  isStatic: p.isStatic,
+});
+const updateInputOf = (p: any) => ({
+  dsl: p.dsl,
+  params: p.params,
+  returns: p.returns,
+  description: p.description,
+});
 
 @Injectable()
 export class MethodHandlers {
@@ -33,7 +85,7 @@ export class MethodHandlers {
 
   constructor(
     private readonly methodRuntimeService: MethodRuntimeService,
-    private readonly methodAuthorService: MethodAuthorService,
+    private readonly authoringGate: MethodAuthoringGate,
     private readonly methodRegistry: MethodRegistry,
   ) {}
 
@@ -97,55 +149,71 @@ export class MethodHandlers {
     );
   }
 
+  async handleMethodPreviewDefine(data: any, client: Socket) {
+    requireAdmin(requireCallerScope(data));
+    const p = payloadOf(
+      PreviewDefineMethodRequestSchema.shape.payload,
+      data,
+      "method:preview-define",
+    );
+    return this.authoringGate.previewDefine(defineInputOf(p));
+  }
+
   async handleMethodDefine(data: any, client: Socket) {
     requireAdmin(requireCallerScope(data));
-    const { name, kindUid, params, dsl, returns, description, isStatic } = data;
+    const p = payloadOf(
+      DefineMethodRequestSchema.shape.payload,
+      data,
+      "method:define",
+    );
+    return this.authoringGate.define(defineInputOf(p), p.key);
+  }
 
-    if (!name) throw new Error("name is required for method:define");
-    if (!kindUid) throw new Error("kindUid is required for method:define");
-    if (!params) throw new Error("params is required for method:define");
-    if (!dsl) throw new Error("dsl is required for method:define");
-
-    return this.methodAuthorService.defineMethod(
-      name,
-      kindUid,
-      params,
-      dsl,
-      returns,
-      description,
-      isStatic,
+  async handleMethodPreviewUpdate(data: any, client: Socket) {
+    requireAdmin(requireCallerScope(data));
+    const p = payloadOf(
+      PreviewUpdateMethodRequestSchema.shape.payload,
+      data,
+      "method:preview-update",
+    );
+    return this.authoringGate.previewUpdate(
+      p.methodEntityUid,
+      updateInputOf(p),
     );
   }
 
   async handleMethodUpdateDefinition(data: any, client: Socket) {
     requireAdmin(requireCallerScope(data));
-    const { methodEntityUid, dsl, params, returns, description } = data;
+    const p = payloadOf(
+      UpdateMethodDefinitionRequestSchema.shape.payload,
+      data,
+      "method:update-definition",
+    );
+    return this.authoringGate.update(
+      p.methodEntityUid,
+      updateInputOf(p),
+      p.key,
+    );
+  }
 
-    if (!methodEntityUid) {
-      throw new Error(
-        "methodEntityUid is required for method:update-definition",
-      );
-    }
-
-    return this.methodAuthorService.updateDefinition(methodEntityUid, {
-      dsl,
-      params,
-      returns,
-      description,
-    });
+  async handleMethodPreviewRemove(data: any, client: Socket) {
+    requireAdmin(requireDeleteScope(data));
+    const p = payloadOf(
+      PreviewRemoveMethodRequestSchema.shape.payload,
+      data,
+      "method:preview-remove",
+    );
+    return this.authoringGate.previewRemove(p.methodEntityUid);
   }
 
   async handleMethodRemoveDefinition(data: any, client: Socket) {
     const scope = requireAdmin(requireDeleteScope(data));
-    const { methodEntityUid } = data;
-
-    if (!methodEntityUid) {
-      throw new Error(
-        "methodEntityUid is required for method:remove-definition",
-      );
-    }
-
-    return this.methodAuthorService.removeDefinition(methodEntityUid, scope);
+    const p = payloadOf(
+      RemoveMethodDefinitionRequestSchema.shape.payload,
+      data,
+      "method:remove-definition",
+    );
+    return this.authoringGate.remove(p.methodEntityUid, scope, p.key);
   }
 
   async handleMethodDryRun(data: any, client: Socket) {

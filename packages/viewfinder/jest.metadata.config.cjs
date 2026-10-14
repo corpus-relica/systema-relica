@@ -29,6 +29,7 @@ module.exports = {
     "<rootDir>/src/pages/MethodWorkspace/__tests__/SubmitCheck.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/DryRunPanelCommit.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/MethodListAuthoring.test.tsx",
+    "<rootDir>/src/pages/MethodWorkspace/__tests__/MethodAuthoring.test.ts",
   ],
   transform: {
     "^.+\\.tsx?$": [

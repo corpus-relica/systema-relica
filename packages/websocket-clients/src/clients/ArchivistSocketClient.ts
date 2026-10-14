@@ -37,6 +37,11 @@ import {
   MethodCommitScriptPayload,
   MethodCommitScriptResult,
   SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
+  MethodDefineInput,
+  MethodUpdateInput,
+  MethodAuthorPreview,
+  MethodAuthorResult,
+  METHOD_AUTHOR_UNCERTAIN_MESSAGE,
 } from "@relica/websocket-contracts";
 
 /**
@@ -1032,44 +1037,109 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(MethodActions.RESOLVE, payload);
   }
 
-  /** Only an admin may define a method (#1326); `callerScope` says who asks. */
-  async defineMethod(
-    definition: {
-      name: string;
-      kindUid: number;
-      params: any[];
-      dsl: string;
-      returns?: any[];
-      description?: string;
-      isStatic?: boolean;
-    },
+  /**
+   * Method authoring (#1326 admins only, #1327 checked): preview a define,
+   * update or remove (every check, nothing written), then send the write
+   * with the preview's key. `callerScope` / `deleteScope` say who asks.
+   */
+  async previewDefineMethod(
+    definition: MethodDefineInput,
     callerScope: DeleteScope,
-  ): Promise<any> {
-    const payload = { ...definition, callerScope };
-    return this.sendRequestMessage(MethodActions.DEFINE, payload);
+  ): Promise<MethodAuthorPreview> {
+    return this.sendRequestMessage(MethodActions.PREVIEW_DEFINE, {
+      ...definition,
+      callerScope,
+    });
   }
 
-  /** Only an admin may update a method (#1326); `callerScope` says who asks. */
+  async defineMethod(
+    definition: MethodDefineInput,
+    callerScope: DeleteScope,
+    key: string,
+  ): Promise<MethodAuthorResult> {
+    return this.authorWrite(MethodActions.DEFINE, {
+      ...definition,
+      callerScope,
+      key,
+    });
+  }
+
+  async previewUpdateMethod(
+    methodEntityUid: number,
+    updates: MethodUpdateInput,
+    callerScope: DeleteScope,
+  ): Promise<MethodAuthorPreview> {
+    return this.sendRequestMessage(MethodActions.PREVIEW_UPDATE, {
+      methodEntityUid,
+      ...updates,
+      callerScope,
+    });
+  }
+
   async updateMethodDefinition(
     methodEntityUid: number,
-    updates: {
-      dsl?: string;
-      params?: any[];
-      returns?: any[];
-      description?: string;
-    },
+    updates: MethodUpdateInput,
     callerScope: DeleteScope,
-  ): Promise<any> {
-    const payload = { methodEntityUid, ...updates, callerScope };
-    return this.sendRequestMessage(MethodActions.UPDATE_DEFINITION, payload);
+    key: string,
+  ): Promise<MethodAuthorResult> {
+    return this.authorWrite(MethodActions.UPDATE_DEFINITION, {
+      methodEntityUid,
+      ...updates,
+      callerScope,
+      key,
+    });
+  }
+
+  async previewRemoveMethod(
+    methodEntityUid: number,
+    deleteScope: DeleteScope,
+  ): Promise<MethodAuthorPreview> {
+    return this.sendRequestMessage(MethodActions.PREVIEW_REMOVE, {
+      methodEntityUid,
+      deleteScope,
+    });
   }
 
   async removeMethodDefinition(
     methodEntityUid: number,
     deleteScope: DeleteScope,
-  ): Promise<any> {
-    const payload = { methodEntityUid, deleteScope };
-    return this.sendRequestMessage(MethodActions.REMOVE_DEFINITION, payload);
+    key: string,
+  ): Promise<MethodAuthorResult> {
+    return this.authorWrite(MethodActions.REMOVE_DEFINITION, {
+      methodEntityUid,
+      deleteScope,
+      key,
+    });
+  }
+
+  /**
+   * A method write, decided here in two cases, as for a script commit:
+   * Archivist isn't connected → refused at once (rejects), never queued and
+   * sent later; no answer in time → `uncertain`, since it may still land.
+   */
+  private async authorWrite(
+    action: string,
+    payload: Record<string, unknown>,
+  ): Promise<MethodAuthorResult> {
+    if (!this.isConnected()) {
+      throw new Error(
+        "Archivist isn't connected; nothing was written. Try again.",
+      );
+    }
+    try {
+      return await this.sendRequestMessage(action, payload);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Request timeout")
+      ) {
+        return {
+          outcome: "uncertain",
+          message: METHOD_AUTHOR_UNCERTAIN_MESSAGE,
+        };
+      }
+      throw error;
+    }
   }
 
   async getMethodDefKindUid(): Promise<{ methodDefKindUid: number }> {

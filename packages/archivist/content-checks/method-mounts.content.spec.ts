@@ -25,6 +25,8 @@ import {
  *     social entity; getOwner stays on anything;
  * and removed the physical-object mounts of addInvolvement / removeInvolvement
  * (both are called on the occurrence).
+ * Migration 024 (#1327) then moved isTriggeringOf / isTriggeredBy on to
+ * creation or termination (1341), the only kind 2026 lets play its roles.
  *
  * The menus are read for fixture individuals the way an agent reads them
  * (`listMethods`), and one dry run per moved group shows Submit's check
@@ -44,6 +46,7 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
   const PHYSICAL_OBJECT = 730044;
   const STATE = 790123;
   const OCCURRENCE = 193671;
+  const CREATION_OR_TERMINATION = 1341;
   const CONNECTION_ASSEMBLY = 340022;
   const SOCIAL_ENTITY = 990157;
   const PERSON = 990010;
@@ -54,14 +57,20 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
     "causeBeginOf",
     "causeEndOf",
     "getEffects",
-    "isTriggeringOf",
-    "isTriggeredBy",
   ];
+  // #1327 (migration 024): 2026 grants triggering and triggered to creation
+  // or termination 1341 only, so these moved on from occurrence.
+  const TRIGGER_METHODS = ["isTriggeringOf", "isTriggeredBy"];
   const CONNECT_METHODS = ["connect", "getConnected"];
   const OWNER_METHODS = ["owns", "getOwned", "removeOwnership"];
 
   const MOUNTS: { name: string; on: number; notOn: number }[] = [
     ...EVENT_METHODS.map((name) => ({ name, on: OCCURRENCE, notOn: STATE })),
+    ...TRIGGER_METHODS.map((name) => ({
+      name,
+      on: CREATION_OR_TERMINATION,
+      notOn: OCCURRENCE,
+    })),
     ...CONNECT_METHODS.map((name) => ({
       name,
       on: CONNECTION_ASSEMBLY,
@@ -118,6 +127,8 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
   let weather: number; // a plain state
   let storm: number; // an occurrence
   let thaw: number; // a second occurrence
+  let opening: number; // a creation or termination
+  let closing: number; // a second one
   let doorway: number; // a connection assembly
   let hall: number; // a plain physical object (a room)
   let chair: number; // a plain physical object
@@ -148,6 +159,9 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
     const event = await kind("happening", OCCURRENCE);
     storm = await individual("storm", event);
     thaw = await individual("thaw", event);
+    const change = await kind("changeover", CREATION_OR_TERMINATION);
+    opening = await individual("opening", change);
+    closing = await individual("closing", change);
     doorway = await individual(
       "front door",
       await kind("doorway", CONNECTION_ASSEMBLY),
@@ -197,6 +211,14 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
     );
   }, 30000);
 
+  it("only a creation or termination is offered the trigger methods (#1327)", async () => {
+    expect(await menu(opening)).toEqual(
+      expect.arrayContaining([...TRIGGER_METHODS, ...EVENT_METHODS]),
+    );
+    const plain = await menu(storm);
+    for (const name of TRIGGER_METHODS) expect(plain).not.toContain(name);
+  }, 30000);
+
   it("only a connection assembly is offered connect; a room still finds its connections", async () => {
     expect(await menu(doorway)).toEqual(
       expect.arrayContaining([...CONNECT_METHODS, "getConnections"]),
@@ -228,6 +250,10 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
         await dryRun(storm, "occursBefore", { successorUid: thaw }),
       ],
       ["causeEndOf", await dryRun(storm, "causeEndOf", { stateUid: weather })],
+      [
+        "isTriggeringOf",
+        await dryRun(opening, "isTriggeringOf", { targetUid: closing }),
+      ],
       ["connect", await dryRun(doorway, "connect", { targetUid: hall })],
       ["owns", await dryRun(owner, "owns", { ownedUid: chair })],
     ];

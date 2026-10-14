@@ -6,6 +6,7 @@ import {
   IsObject,
   IsBoolean,
   IsArray,
+  IsNotEmpty,
 } from "class-validator";
 
 /**
@@ -112,4 +113,24 @@ export class UpdateMethodDefinitionDto {
   @IsOptional()
   @IsString()
   description?: string;
+}
+
+/** The preview's key, sent with the write it previewed (#1327). */
+const KEY_DOC = {
+  description:
+    "The `key` the matching preview answered; the write is refused as `changed` if the method or its mounts changed since",
+};
+
+export class DefineMethodWithKeyDto extends DefineMethodDto {
+  @ApiProperty(KEY_DOC)
+  @IsString()
+  @IsNotEmpty()
+  key: string;
+}
+
+export class UpdateMethodDefinitionWithKeyDto extends UpdateMethodDefinitionDto {
+  @ApiProperty(KEY_DOC)
+  @IsString()
+  @IsNotEmpty()
+  key: string;
 }

@@ -11,6 +11,7 @@ import { MethodAuthorService } from "./method-author.service";
 import { MethodInterpreterService } from "./dsl";
 import { MethodResolutionService } from "./resolution";
 import { TypeDetectorService } from "./resolution";
+import { MethodAuthoringGate } from "./authoring/method-authoring-gate";
 
 @Module({
   imports: [
@@ -28,7 +29,13 @@ import { TypeDetectorService } from "./resolution";
     MethodInterpreterService,
     MethodResolutionService,
     TypeDetectorService,
+    MethodAuthoringGate,
   ],
-  exports: [MethodRegistry, MethodRuntimeService, MethodAuthorService],
+  exports: [
+    MethodRegistry,
+    MethodRuntimeService,
+    MethodAuthorService,
+    MethodAuthoringGate,
+  ],
 })
 export class MethodRuntimeModule {}

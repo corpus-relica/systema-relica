@@ -641,6 +641,29 @@ deleted, so the bodies need the #1315 code. On stage, apply it after the
 merge deploys; on prod, after the release that carries #1315. No restart.
 Callers pass `aspectUid` only (systema-relica-sdk#184).
 
+## Migration 024: Three Methods Move to the Kind Their Role Allows (data)
+
+**File:** `024_mounts_the_roles_allow.sql`
+**Issue:** #1327 - Checked method authoring: preview, then define, update or remove with its key
+**Date:** 2026-10-13
+
+### What it does:
+Since #1327 defining or updating an instance method checks its mount: a method
+that writes the thing it's called on into a relation must be mounted on a kind
+that can play that relation's role. A sweep of every method on dev found three
+that can't; they move (fact UIDs kept):
+- `isTriggeringOf`, `isTriggeredBy`: occurrence (193671) → creation or
+  termination (1341). 2026 grants its two roles to 1341 only.
+- `linkDepiction`'s 2069 wiring: anything (730000) → individual object
+  (730067), the player of 5046's role "about" (every category but relation is
+  under it). Its 1727 wiring on anything stays.
+- Same as `seed_xls/099` and `seed_xls_bak/100`. Idempotent. The report reads
+  the mounts.
+
+### Apply any time:
+No restart (`MethodRegistry` reads mounts on every lookup). Without it, the
+#1327 code refuses to update these three methods until they move.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every
