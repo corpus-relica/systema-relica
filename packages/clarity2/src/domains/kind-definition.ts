@@ -3,8 +3,8 @@
  * (#1110, #1111; docs/dev/modelling-expressions.md).
  */
 
-/** Temporary UIDs run from 1 to 99; Archivist allocates real ones at Submit. */
-export const MAX_TEMP_UID = 99;
+/** Temporary UIDs run from 1 to 99 (#1263); Archivist allocates real ones at Submit. */
+export { MAX_TEMP_UID } from "@relica/types";
 
 export type Named = { uid: number; name: string };
 export type Relation = { uid: number; phrase: string };

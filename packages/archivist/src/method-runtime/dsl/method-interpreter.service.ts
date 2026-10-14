@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { isTempUid } from "@relica/types";
 import {
   MethodContext,
   MethodResult,
@@ -155,7 +156,7 @@ export class MethodInterpreterService {
       }
 
       // Build temp→real UID map from submitted vs returned facts
-      // submitBinaryFacts replaces temp UIDs (1-100) with real UIDs
+      // submitBinaryFacts replaces temp UIDs (1–99, #1263) with real UIDs
       const tempToReal = new Map<number, number>();
       for (
         let i = 0;
@@ -166,20 +167,12 @@ export class MethodInterpreterService {
         const returned = returnedFacts[i];
         const submittedLh = Number(submitted.lh_object_uid);
         const returnedLh = Number(returned.lh_object_uid);
-        if (
-          submittedLh !== returnedLh &&
-          submittedLh >= 1 &&
-          submittedLh <= 100
-        ) {
+        if (submittedLh !== returnedLh && isTempUid(submittedLh)) {
           tempToReal.set(submittedLh, returnedLh);
         }
         const submittedRh = Number(submitted.rh_object_uid);
         const returnedRh = Number(returned.rh_object_uid);
-        if (
-          submittedRh !== returnedRh &&
-          submittedRh >= 1 &&
-          submittedRh <= 100
-        ) {
+        if (submittedRh !== returnedRh && isTempUid(submittedRh)) {
           tempToReal.set(submittedRh, returnedRh);
         }
       }

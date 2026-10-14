@@ -230,3 +230,6 @@ export * from "./modelling";
 
 // Export fact orientation exceptions (#1248)
 export * from "./orientation";
+
+// Export the temporary-UID range (#1263)
+export * from "./temp-uids";

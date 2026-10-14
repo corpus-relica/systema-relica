@@ -3,6 +3,7 @@ import type {
   ModelValidationSummary,
   PreviewFactCheck,
 } from "@relica/websocket-contracts";
+import { isTempUid } from "@relica/types";
 import { describeBatchRejection } from "../utils/batchRejection";
 
 /**
@@ -117,13 +118,10 @@ export const PREVIEW_INDEX = "__previewIndex";
 
 /**
  * Whether a preview fact's UID is a new entity's temporary UID, 1–99
- * (Clarity2's `MAX_TEMP_UID`; Archivist treats the same range as
- * temporary). Any other UID names an entity that already exists.
+ * (`@relica/types` `isTempUid`, #1263). Any other UID names an entity that
+ * already exists.
  */
-export const isNewUid = (uid: unknown): boolean => {
-  const n = Number(uid);
-  return Number.isInteger(n) && n >= 1 && n <= 99;
-};
+export const isNewUid = (uid: unknown): boolean => isTempUid(uid);
 
 /** A point a new period begins or ends at that already exists (#1126). */
 export interface ExistingPoint {

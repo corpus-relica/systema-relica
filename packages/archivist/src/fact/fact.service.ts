@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import { Fact } from "@relica/types";
+import { Fact, isTempUid } from "@relica/types";
 import { UIDService } from "../uid/uid.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { QueryService } from "../query/query.service";
@@ -172,10 +172,6 @@ export class FactService {
     );
     return this.factNamesInstance;
   }
-
-  isTempUIDP = (uid) => {
-    return parseInt(uid) >= 1 && parseInt(uid) <= 100;
-  };
 
   getSupertypes = async (uid: number, visibleCollections: number[]) => {
     if (visibleCollections.length === 0) return [];
@@ -897,11 +893,8 @@ export class FactService {
     );
     Object.assign(finalFact, this.languageOf(finalFact));
 
-    // Handle temp UIDs (0-100)
-    if (
-      parseInt(fact.lh_object_uid) >= 0 &&
-      parseInt(fact.lh_object_uid) <= 100
-    ) {
+    // A temporary UID (1–99, #1263) on either side is a new thing
+    if (isTempUid(fact.lh_object_uid)) {
       finalFact = Object.assign({}, finalFact, {
         lh_object_uid,
       });
@@ -913,10 +906,7 @@ export class FactService {
       // For date UIDs, use the provided UID as-is
     }
 
-    if (
-      parseInt(fact.rh_object_uid) >= 0 &&
-      parseInt(fact.rh_object_uid) <= 100
-    ) {
+    if (isTempUid(fact.rh_object_uid)) {
       finalFact = Object.assign({}, finalFact, {
         rh_object_uid,
       });
@@ -990,9 +980,9 @@ export class FactService {
     const tempUIDs = Array.from(
       facts
         .reduce((acc, fact) => {
-          if (this.isTempUIDP(fact.lh_object_uid)) acc.add(fact.lh_object_uid);
-          if (this.isTempUIDP(fact.rh_object_uid)) acc.add(fact.rh_object_uid);
-          if (this.isTempUIDP(fact.rel_type_uid)) acc.add(fact.rel_type_uid);
+          if (isTempUid(fact.lh_object_uid)) acc.add(fact.lh_object_uid);
+          if (isTempUid(fact.rh_object_uid)) acc.add(fact.rh_object_uid);
+          if (isTempUid(fact.rel_type_uid)) acc.add(fact.rel_type_uid);
           return acc;
         }, new Set())
         .values(),
@@ -1023,13 +1013,13 @@ export class FactService {
       resolvedFacts.push(
         Object.assign({}, fact, {
           fact_uid,
-          lh_object_uid: this.isTempUIDP(lh_object_uid)
+          lh_object_uid: isTempUid(lh_object_uid)
             ? newUIDMap[lh_object_uid]
             : lh_object_uid,
-          rh_object_uid: this.isTempUIDP(rh_object_uid)
+          rh_object_uid: isTempUid(rh_object_uid)
             ? newUIDMap[rh_object_uid]
             : rh_object_uid,
-          rel_type_uid: this.isTempUIDP(rel_type_uid)
+          rel_type_uid: isTempUid(rel_type_uid)
             ? newUIDMap[rel_type_uid]
             : rel_type_uid,
         }),

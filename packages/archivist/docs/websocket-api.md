@@ -210,7 +210,7 @@ socket.on('fact:error', (error) => {
 
 **Atomic Transactions**: Batch submissions are atomic - either all facts are created successfully or none are created.
 
-**Temporary UIDs**: Facts can reference temporary UIDs (1-100) which are resolved to permanent UIDs during submission.
+**Temporary UIDs**: Facts can reference temporary UIDs (1–99, `@relica/types` `isTempUid`, #1263), each resolved to one new permanent UID across the batch. Any other UID (0, 100 and up) names an existing thing.
 
 ### Retrieve Facts
 

@@ -8,7 +8,6 @@ import { CacheService } from "../cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
-import { SubmissionService } from "../../submission/submission.service";
 import { ConceptService } from "../../concept/concept.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { checkTaxonomyInvariant } from "../taxonomy-invariant";
@@ -38,7 +37,6 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
   let linearization: LinearizationService;
   let cache: CacheService;
   let factService: FactService;
-  let submissionService: SubmissionService;
   let conceptService: ConceptService;
   let gellishBaseService: GellishBaseService;
   let entityRetrieval: EntityRetrievalService;
@@ -100,7 +98,6 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
       { executeQuery: jest.fn() } as any,
     );
-    submissionService = new SubmissionService(cache, graphService, uidService);
     conceptService = new ConceptService(
       graphService,
       cache,
@@ -238,37 +235,6 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
         "physical object",
       );
       await expectInvariant([aspectBranch, shallowPhysical]);
-    });
-
-    it("SubmissionService.submitBinaryFacts: a diamond", async () => {
-      const root = await kind("Root", PHYSICAL_OBJECT);
-      const a = await kind("A", root);
-      const b = await kind("B", root);
-
-      const result = await submissionService.submitBinaryFacts([
-        {
-          lh_object_uid: 1,
-          lh_object_name: uniqueName("Diamond"),
-          rel_type_uid: SPECIALIZATION,
-          rh_object_uid: a,
-        },
-        {
-          lh_object_uid: 1,
-          lh_object_name: uniqueName("Diamond"),
-          rel_type_uid: SPECIALIZATION,
-          rh_object_uid: b,
-        },
-      ]);
-      expect(result.success).toBe(true);
-      const diamond = Number(result.facts![0].lh_object_uid);
-
-      expect((await cache.lineageOf(diamond)).slice(0, 4)).toEqual([
-        diamond,
-        a,
-        b,
-        root,
-      ]);
-      await expectInvariant([root]);
     });
 
     it("a 1726 qualification joins the taxonomy like a specialization", async () => {

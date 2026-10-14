@@ -1,4 +1,5 @@
 import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { isTempUid } from "@relica/types";
 
 import { ANYTHING, APPLICATION_CONTEXT } from "../bootstrapping";
 import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
@@ -160,10 +161,9 @@ export class ValidationService {
     return facts.some((f) => f.rh_object_uid === ALIAS_FOR_A_TERM);
   }
 
+  /** A temporary UID (1–99, #1263): a new thing in the batch. */
   private isTempUID(uid) {
-    // Check if the UID is a temporary one (1-99)
-    const uidInt = parseInt(uid);
-    return uidInt >= 1 && uidInt <= 99;
+    return isTempUid(uid);
   }
 
   async simpleValidateBinaryFact(fact, kindOverride?: Map<number, number>) {

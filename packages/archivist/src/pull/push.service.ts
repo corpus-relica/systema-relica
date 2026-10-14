@@ -7,6 +7,7 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 import { parsePullSpec } from "./pull.parse";
 import { DeleteScope } from "@relica/websocket-contracts";
+import { MAX_TEMP_UID, isTempUid } from "@relica/types";
 import { assertCreateAccess } from "../fact/create-access";
 
 import {
@@ -62,13 +63,13 @@ export class PushService {
     const tempUids = new Set<number>();
 
     for (const draft of drafts) {
-      if (draft.fact_uid >= 1 && draft.fact_uid <= 99) {
+      if (isTempUid(draft.fact_uid)) {
         tempUids.add(draft.fact_uid);
       }
-      if (draft.lh_object_uid >= 1 && draft.lh_object_uid <= 99) {
+      if (isTempUid(draft.lh_object_uid)) {
         tempUids.add(draft.lh_object_uid);
       }
-      if (draft.rh_object_uid >= 1 && draft.rh_object_uid <= 99) {
+      if (isTempUid(draft.rh_object_uid)) {
         tempUids.add(draft.rh_object_uid);
       }
     }
@@ -114,17 +115,17 @@ export class PushService {
 
     // Validate no temp UIDs (1-99) are being persisted
     for (const { isNew, ...draft } of draftsWithFlags) {
-      if (draft.fact_uid >= 1 && draft.fact_uid <= 99) {
+      if (isTempUid(draft.fact_uid)) {
         throw new Error(
           `Cannot persist temp fact_uid ${draft.fact_uid}. Call resolveTempUids() first.`,
         );
       }
-      if (draft.lh_object_uid >= 1 && draft.lh_object_uid <= 99) {
+      if (isTempUid(draft.lh_object_uid)) {
         throw new Error(
           `Cannot persist temp lh_object_uid ${draft.lh_object_uid}. Call resolveTempUids() first.`,
         );
       }
-      if (draft.rh_object_uid >= 1 && draft.rh_object_uid <= 99) {
+      if (isTempUid(draft.rh_object_uid)) {
         throw new Error(
           `Cannot persist temp rh_object_uid ${draft.rh_object_uid}. Call resolveTempUids() first.`,
         );
@@ -174,7 +175,7 @@ export class PushService {
    * @returns Entity name or undefined if not found
    */
   private async fetchEntityName(uid: number): Promise<string | undefined> {
-    if (!this.graphService || uid < 100) {
+    if (!this.graphService || uid <= MAX_TEMP_UID) {
       // Don't lookup placeholder UIDs or if no graph service
       return undefined;
     }
@@ -205,8 +206,8 @@ export class PushService {
       return nameMap;
     }
 
-    // Filter to only existing entities (UIDs >= 100)
-    const existingUIDs = [...new Set(uids.filter((uid) => uid >= 100))];
+    // Filter to only existing entities (UIDs > MAX_TEMP_UID)
+    const existingUIDs = [...new Set(uids.filter((uid) => uid > MAX_TEMP_UID))];
 
     if (existingUIDs.length === 0) {
       return nameMap;
@@ -238,20 +239,20 @@ export class PushService {
     // Step 0: Snapshot new/existing state BEFORE mutating fact UIDs
     const draftsWithFlags = drafts.map((draft) => ({
       ...draft,
-      isNew: draft.fact_uid >= 1 && draft.fact_uid <= 99,
+      isNew: isTempUid(draft.fact_uid),
     }));
 
     // Step 1: Collect all temp UIDs (1-99 range)
     const tempUids = new Set<number>();
 
     for (const draft of draftsWithFlags) {
-      if (draft.fact_uid >= 1 && draft.fact_uid <= 99) {
+      if (isTempUid(draft.fact_uid)) {
         tempUids.add(draft.fact_uid);
       }
-      if (draft.lh_object_uid >= 1 && draft.lh_object_uid <= 99) {
+      if (isTempUid(draft.lh_object_uid)) {
         tempUids.add(draft.lh_object_uid);
       }
-      if (draft.rh_object_uid >= 1 && draft.rh_object_uid <= 99) {
+      if (isTempUid(draft.rh_object_uid)) {
         tempUids.add(draft.rh_object_uid);
       }
     }
@@ -319,7 +320,7 @@ export class PushService {
     }
 
     // Check if root entity is new
-    const isRootNew = rootUid >= 1 && rootUid <= 99;
+    const isRootNew = isTempUid(rootUid);
 
     // Extract root entity's _factUid if provided
     const rootFactUid =
@@ -408,7 +409,7 @@ export class PushService {
     const uidsToResolve = new Set<number>();
     for (const fact of facts) {
       // Collect lh_object_uid if it's an existing entity and name not already set
-      if (fact.lh_object_uid >= 100) {
+      if (fact.lh_object_uid > MAX_TEMP_UID) {
         const cachedName = entityNames.get(fact.lh_object_uid);
         // Resolve if name is not set AND (not in cache OR cache has empty value)
         if (!fact.lh_object_name && (!cachedName || cachedName === "")) {
@@ -416,7 +417,7 @@ export class PushService {
         }
       }
       // Collect rh_object_uid if it's an existing entity and name not already set
-      if (fact.rh_object_uid >= 100) {
+      if (fact.rh_object_uid > MAX_TEMP_UID) {
         const cachedName = entityNames.get(fact.rh_object_uid);
         // Resolve if name is not set AND (not in cache OR cache has empty value)
         if (!fact.rh_object_name && (!cachedName || cachedName === "")) {
@@ -439,14 +440,14 @@ export class PushService {
       // Update all facts with resolved names
       for (const fact of facts) {
         // Populate lh_object_name if not already set
-        if (fact.lh_object_uid >= 100 && !fact.lh_object_name) {
+        if (fact.lh_object_uid > MAX_TEMP_UID && !fact.lh_object_name) {
           const name = entityNames.get(fact.lh_object_uid);
           if (name) {
             fact.lh_object_name = name;
           }
         }
         // Populate rh_object_name if not already set
-        if (fact.rh_object_uid >= 100 && !fact.rh_object_name) {
+        if (fact.rh_object_uid > MAX_TEMP_UID && !fact.rh_object_name) {
           const name = entityNames.get(fact.rh_object_uid);
           if (name) {
             fact.rh_object_name = name;
@@ -458,7 +459,7 @@ export class PushService {
     // Batch resolve rel_type_name for all facts with missing relation type names
     const relTypeUidsToResolve = new Set<number>();
     for (const fact of facts) {
-      if (fact.rel_type_uid >= 100 && !fact.rel_type_name) {
+      if (fact.rel_type_uid > MAX_TEMP_UID && !fact.rel_type_name) {
         relTypeUidsToResolve.add(fact.rel_type_uid);
       }
     }
@@ -469,7 +470,7 @@ export class PushService {
       );
 
       for (const fact of facts) {
-        if (fact.rel_type_uid >= 100 && !fact.rel_type_name) {
+        if (fact.rel_type_uid > MAX_TEMP_UID && !fact.rel_type_name) {
           const name = resolvedRelTypeNames.get(fact.rel_type_uid);
           if (name) {
             fact.rel_type_name = name;
@@ -644,9 +645,9 @@ export class PushService {
       // Root is existing - need to find the classification fact
       // Root fields are metadata on the classification fact (e.g., lh_object_name on "entity is classified as type" fact)
 
-      // Only look up classification fact for existing entities (UID > 99)
+      // Only look up classification fact for existing entities (UID > MAX_TEMP_UID)
       // New entities (placeholder UIDs 1-99) don't have classification facts yet
-      const isRootNew = rootUid >= 1 && rootUid <= 99;
+      const isRootNew = isTempUid(rootUid);
 
       if (isRootNew) {
         // This shouldn't happen - new entities should have classificationDraft
@@ -826,7 +827,7 @@ export class PushService {
     if (isPlaceholder(childUid)) {
       allocator.reserve(childUid);
     }
-    const isNewEntity = childUid >= 1 && childUid <= 99;
+    const isNewEntity = isTempUid(childUid);
     const entrySegments =
       typeof arrayIndex === "number"
         ? adjustSegmentsForArray(pathSegments, childUid, arrayIndex)
@@ -988,7 +989,7 @@ export class PushService {
         !node.array &&
         node.fieldColumn &&
         this.graphService &&
-        parentUid > 99
+        parentUid > MAX_TEMP_UID
       ) {
         // Singular relationship - look up by (lh_object_uid, rel_type_uid) only
         const existingFact = await this.graphService.findFactByRelationship(
@@ -1126,9 +1127,7 @@ export class PushService {
       // Generate classification fact if the rh_object entity is new (placeholder UID)
       // regardless of whether the fact itself was existing or new
       const isNewEntity =
-        draft.rh_object_uid !== undefined &&
-        draft.rh_object_uid >= 1 &&
-        draft.rh_object_uid <= 99;
+        draft.rh_object_uid !== undefined && isTempUid(draft.rh_object_uid);
       if (node.type && isNewEntity) {
         classificationSpec = node.type;
         classificationTargetUid = draft.rh_object_uid;
@@ -1385,7 +1384,7 @@ class PlaceholderAllocator implements IdAllocator {
 }
 
 function isPlaceholder(uid: number | undefined): uid is number {
-  return typeof uid === "number" && uid >= 1 && uid <= 99;
+  return typeof uid === "number" && isTempUid(uid);
 }
 
 async function resolveFactUid(params: {
@@ -1417,7 +1416,7 @@ async function resolveFactUid(params: {
   if (typeof providedFactUid === "number") {
     // UIDs 1-99 are placeholders for new facts
     // UIDs 100+ are existing facts
-    const isNew = providedFactUid >= 1 && providedFactUid <= 99;
+    const isNew = isTempUid(providedFactUid);
     if (isNew) {
       allocator.reserve(providedFactUid);
     }
@@ -1428,7 +1427,7 @@ async function resolveFactUid(params: {
   const key = composePathKey(pathSegments);
   const existing = factRefs.get(key);
   if (existing) {
-    const isNew = existing >= 1 && existing <= 99;
+    const isNew = isTempUid(existing);
     return { factUid: existing, wasExisting: !isNew };
   }
 
@@ -1437,9 +1436,9 @@ async function resolveFactUid(params: {
   if (
     graphService &&
     lh_object_uid &&
-    lh_object_uid > 99 &&
+    lh_object_uid > MAX_TEMP_UID &&
     rel_type_uid &&
-    rel_type_uid > 99 &&
+    rel_type_uid > MAX_TEMP_UID &&
     field_name &&
     field_value
   ) {
@@ -1464,11 +1463,11 @@ async function resolveFactUid(params: {
   else if (
     graphService &&
     lh_object_uid &&
-    lh_object_uid > 99 &&
+    lh_object_uid > MAX_TEMP_UID &&
     rel_type_uid &&
-    rel_type_uid > 99 &&
+    rel_type_uid > MAX_TEMP_UID &&
     rh_object_uid &&
-    rh_object_uid > 99
+    rh_object_uid > MAX_TEMP_UID
   ) {
     const existingFactUid = await graphService.findFactByTriplet(
       lh_object_uid,

@@ -6,7 +6,6 @@ import { QueryHandlers } from "./handlers/query.handlers";
 import { ValidationHandlers } from "./handlers/validation.handlers";
 import { ConceptHandlers } from "./handlers/concept.handlers";
 import { KindHandlers } from "./handlers/kind.handlers";
-import { SubmissionHandlers } from "./handlers/submission.handlers";
 import { UIDHandlers } from "./handlers/uid.handlers";
 import { LineageHandlers } from "./handlers/lineage.handlers";
 import { EntityHandlers } from "./handlers/entity.handlers";
@@ -58,7 +57,6 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     ValidationHandlers,
     ConceptHandlers,
     KindHandlers,
-    SubmissionHandlers,
     UIDHandlers,
     LineageHandlers,
     EntityHandlers,

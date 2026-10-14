@@ -3,6 +3,7 @@ import {
   FORWARD_PHRASE,
   ORIENTATION_EXCEPTIONS,
   exceptionKindOf,
+  isTempUid,
   relationReadings,
   type OrientationExceptionKind,
   type RelationReadings,
@@ -39,8 +40,8 @@ export const SYMBOL_RELATION = 5523;
 export const NAME_TAGS_SWAPPED = new Set([1985]);
 const SPECIALIZATION = 1146;
 
-/** UIDs 1–100 are a batch's temporary UIDs (`FactService.isTempUIDP`). */
-const isTemp = (uid: number) => uid >= 1 && uid <= 100;
+/** A batch's temporary UIDs (1–99, `@relica/types` `isTempUid`, #1263). */
+const isTemp = (uid: number) => isTempUid(uid);
 
 /** A relation's names and phrases, from the graph and the batch. */
 interface RelationWording {
@@ -115,7 +116,7 @@ export class FactNames {
    * in one of `visible`, the writer's collections (`null` for internal
    * writers and the scope-less dry run: none of their own), so a check and
    * the write it precedes agree, as migration 014 does.
-   * Temporary UIDs (1–100) are skipped: the writer names those.
+   * Temporary UIDs (1–99) are skipped: the writer names those.
    */
   async complete(facts: any[], visible: number[] | null): Promise<void> {
     if (!facts.length) return;

@@ -15,6 +15,7 @@ import {
   DSLReturnStep,
   ParsedMethodDSL,
 } from "../method-runtime.types";
+import { MAX_TEMP_UID } from "@relica/types";
 import { BINDING_FUNCTIONS } from "../native/native-registry";
 
 /** Built-in let forms; a malformed one is an invalid let, not an unknown function. */
@@ -121,6 +122,13 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       const binding = parseLetBinding(line, nextTempUid);
       bindings.push(binding);
       if (binding.type === "new" || binding.type === "findOrNew") {
+        // Each takes a temporary UID; past MAX_TEMP_UID one would read as an
+        // existing thing (#1263).
+        if (nextTempUid > MAX_TEMP_UID) {
+          throw new Error(
+            `A method body can make at most ${MAX_TEMP_UID} new things (new or findOrNew bindings): ${line}`,
+          );
+        }
         nextTempUid++;
       }
       i++;

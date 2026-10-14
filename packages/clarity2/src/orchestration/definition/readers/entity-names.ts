@@ -6,6 +6,8 @@
  * that Archivist later rejects.
  */
 
+import { MAX_TEMP_UID } from "@relica/types";
+
 export class UnresolvedEntityError extends Error {
   constructor(readonly uids: number[]) {
     super(
@@ -24,10 +26,10 @@ interface DefinitiveFactsSource {
   ): Promise<{ uid: number; facts: { lh_object_name?: string }[] }[]>;
 }
 
-// Archivist's temporary UIDs (1-100) stand for entities the model itself is
-// creating; they have no stored name (fact.service.ts isTempUIDP).
+// Temporary UIDs (1–99, #1263) stand for entities the model itself is
+// creating; they have no stored name.
 const isStoredUid = (uid: unknown): uid is number =>
-  typeof uid === "number" && Number.isInteger(uid) && uid > 100;
+  typeof uid === "number" && Number.isInteger(uid) && uid > MAX_TEMP_UID;
 
 /**
  * Names for the stored entities among `uids`, in the caller's collections.

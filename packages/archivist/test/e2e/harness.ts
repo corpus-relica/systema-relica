@@ -48,7 +48,7 @@ export function e2eRedis(options: RedisOptions = {}): Redis {
   return new Redis(redisUrl(), { ...options, db: e2eRedisDb() });
 }
 
-/** Anything FactService.submitBinaryFacts accepts. UIDs 1–100 are temp UIDs. */
+/** Anything FactService.submitBinaryFacts accepts. UIDs 1–99 are temp UIDs (#1263). */
 export interface FactDraft {
   lh_object_uid: number;
   rel_type_uid: number;
@@ -66,7 +66,7 @@ interface FactWriter {
 
 /**
  * Insert facts through FactService and return the stored rows in draft
- * order. Temp UIDs (1–100) are replaced by freshly reserved entity UIDs, the
+ * order. Temp UIDs (1–99) are replaced by freshly reserved entity UIDs, the
  * same UID across the batch for the same temp UID.
  */
 export async function insertFacts(

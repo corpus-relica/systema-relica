@@ -1,4 +1,4 @@
-import type { RelationReadings } from "@relica/types";
+import { isTempUid, type RelationReadings } from "@relica/types";
 
 /**
  * A fact is a duplicate (#810) when a fact of the same relation already
@@ -87,11 +87,8 @@ export const storedFactsQuery = `
   ORDER BY n.idx, f.fact_uid
 `;
 
-/** Temporary UIDs 1–100 name things that don't exist yet (mirrors isTempUIDP). */
-const isTemp = (uid: unknown) => {
-  const n = Number(uid);
-  return n >= 1 && n <= 100;
-};
+/** Temporary UIDs (1–99, #1263) name things that don't exist yet. */
+const isTemp = isTempUid;
 
 const text = (value: unknown) => (value == null ? "" : String(value));
 

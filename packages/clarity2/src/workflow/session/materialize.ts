@@ -6,7 +6,7 @@ import {
   type PreviewFact,
 } from "@relica/types";
 import { DraftRef, withDrafts } from "../../foundation/core/drafts/draft-scope";
-import { MAX_TEMP_UID } from "../../domains/kind-definition";
+import { MAX_TEMP_UID, isTempUid } from "@relica/types";
 import { draftUidsIn } from "./draft-model-session";
 
 /**
@@ -270,7 +270,7 @@ function mapDraftUids(value: unknown, map: (uid: number) => number): unknown {
 
 const tempsIn = (fact: any): number[] =>
   [fact.lh_object_uid, fact.rh_object_uid].filter(
-    (uid) => typeof uid === "number" && uid >= 1 && uid <= MAX_TEMP_UID,
+    (uid) => typeof uid === "number" && isTempUid(uid),
   );
 
 /**
@@ -302,7 +302,7 @@ function harvestValues(
     const rh = fact.rh_object_uid;
     if (
       fact.rel_type_uid !== 1726 ||
-      !(lh >= 1 && lh <= MAX_TEMP_UID) ||
+      !isTempUid(lh) ||
       !(typeof rh === "number" && rh > 0)
     ) {
       continue;

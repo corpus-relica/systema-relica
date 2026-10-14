@@ -44,12 +44,21 @@ describe("resolveEntityNames", () => {
 
     const names = await resolveEntityNames(
       source,
-      [1, 100, 40018, undefined, { uid: 5 }, NaN, "40018"],
+      [1, 99, 40018, undefined, { uid: 5 }, NaN, "40018"],
       [500],
     );
 
     expect(source.getDefinitiveFactsBatch).toHaveBeenCalledWith([40018], [500]);
     expect(names).toEqual(new Map([[40018, "car"]]));
+  });
+
+  it("looks up 100: temporary UIDs end at 99 (#1263)", async () => {
+    const source = archivist({ 100: "entity one hundred" });
+
+    const names = await resolveEntityNames(source, [99, 100], [500]);
+
+    expect(source.getDefinitiveFactsBatch).toHaveBeenCalledWith([100], [500]);
+    expect(names).toEqual(new Map([[100, "entity one hundred"]]));
   });
 
   it("asks Archivist nothing when there is nothing to look up", async () => {

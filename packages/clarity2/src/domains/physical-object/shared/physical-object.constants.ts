@@ -77,6 +77,3 @@ export const PHYSICAL_OBJECT_MODEL_TYPES = {
   INDIVIDUAL_PHYSICAL_OBJECT: "individual-physical-object",
   PHYSICAL_OBJECT: "physical-object",
 } as const;
-
-// Temporary UID range for generated entities
-export const TEMP_UID_START = 9000000;

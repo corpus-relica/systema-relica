@@ -17,6 +17,7 @@ import {
   ApiTags,
   ApiBody,
 } from "@nestjs/swagger";
+import { isTempUid } from "@relica/types";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
@@ -924,7 +925,7 @@ export class ModelController {
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
     for (const draft of drafts) {
-      const isNew = draft?.fact_uid >= 1 && draft?.fact_uid <= 99;
+      const isNew = isTempUid(draft?.fact_uid);
       if (isNew) {
         // A new fact: Portal describes the caller, Archivist decides (#1102).
         describeFactCreateForRest(draft, user);

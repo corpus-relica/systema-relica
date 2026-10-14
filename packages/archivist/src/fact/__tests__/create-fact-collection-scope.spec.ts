@@ -210,6 +210,27 @@ describe("FactService creates — caller scope (#1102)", () => {
     expect(insertParams().slice(11, 13)).toEqual([910037, "Dutch"]);
   });
 
+  it("gives temporary UIDs 1–99 new UIDs and keeps 100 as it is (#1263)", async () => {
+    await factService.submitBinaryFacts(
+      [draft(OWN, { lh_object_uid: 99, rh_object_uid: 100 })],
+      userScope,
+    );
+
+    expect(insertParams().slice(1, 3)).toEqual([1900000000, 100]);
+  });
+
+  it("keeps a single fact's 0 and 100: only 1–99 are new things (#1263)", async () => {
+    await factService.submitBinaryFact(
+      draft(OWN, { lh_object_uid: 0, rh_object_uid: 100 }),
+      userScope,
+    );
+
+    const [, params] = graphService.execWriteQuery.mock.calls.find(
+      ([, p]) => Array.isArray(p) && p.length > 20,
+    );
+    expect(params.slice(1, 3)).toEqual([0, 100]);
+  });
+
   it("writes anywhere for an internal (null) caller", async () => {
     await factService.submitBinaryFacts([draft(HIDDEN)], null);
 

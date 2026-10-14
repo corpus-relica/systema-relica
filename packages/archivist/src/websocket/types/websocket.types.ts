@@ -77,12 +77,6 @@ export interface EntityRetrievalMessage {
   options?: any;
 }
 
-// Submission message types
-export interface SubmissionMessage {
-  facts: FactCreateMessage[];
-  metadata?: any;
-}
-
 // Definition message types
 export interface DefinitionMessage {
   uid: number;

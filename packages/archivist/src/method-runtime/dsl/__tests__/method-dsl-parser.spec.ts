@@ -59,6 +59,22 @@ describe("parseMethodDSL", () => {
       ).toBe(2);
     });
 
+    it("allows 99 new things in one body and refuses a 100th (#1263)", () => {
+      const lets = (n: number) =>
+        Array.from({ length: n }, (_, i) => `let $t${i} = new($n${i})`).join(
+          "\n",
+        );
+      const body = (n: number) => `${lets(n)}\n$t0 > 1225 > $t1`;
+
+      const ok = parseMethodDSL(body(99));
+      expect(ok.bindings[98].type === "new" && ok.bindings[98].tempUid).toBe(
+        99,
+      );
+      expect(() => parseMethodDSL(body(100))).toThrow(
+        "A method body can make at most 99 new things",
+      );
+    });
+
     it("should not increment temp UIDs for ref bindings", () => {
       const result = parseMethodDSL(`
         let $ref1 = $uid1.$name1
