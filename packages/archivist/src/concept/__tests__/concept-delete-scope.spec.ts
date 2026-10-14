@@ -8,6 +8,7 @@ import {
   allFactsInvolvingEntity,
   deleteEntityQuery,
 } from "../../graph/queries.pg";
+import { staysDefinedQuery } from "../../fact/grounding";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 
 /**
@@ -49,13 +50,20 @@ describe("ConceptService entity deletes — caller scope (#1045)", () => {
     factsByEntity = {};
     graphService = {
       execQuery: jest.fn(async (sql, [uid, scope]) => {
+        // What the delete would leave undefined (#810): nothing here.
+        if (sql === staysDefinedQuery)
+          return [{ defined: true, mentioned: true }];
         expect(sql).toBe(allFactsInvolvingEntity);
         expect(scope).toBeNull(); // enumeration must be unscoped
         return factsByEntity[uid] ?? [];
       }),
       execWriteQuery: jest.fn().mockResolvedValue([]),
     };
-    const cacheService = { reconcile: jest.fn() };
+    // No defining relations, so the #810 check finds nothing to look up.
+    const cacheService = {
+      reconcile: jest.fn(),
+      allDescendantsOf: jest.fn(async () => []),
+    };
     service = new ConceptService(
       graphService as any,
       cacheService as any,
@@ -125,7 +133,8 @@ describe("ConceptService entity deletes — caller scope (#1045)", () => {
     factsByEntity[42] = [fact(1, 1225, HIDDEN)];
 
     await expect(service.deleteEntity(42, null)).resolves.toBeDefined();
-    expect(graphService.execQuery).not.toHaveBeenCalled();
+    // Only what it would leave undefined (#810) is looked at: once.
+    expect(graphService.execQuery).toHaveBeenCalledTimes(1);
   });
 
   it("batch: one denied entity leaves the whole batch untouched", async () => {
@@ -162,7 +171,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
   beforeEach(() => {
     log = [];
     graphService = {
-      execQuery: jest.fn(),
+      execQuery: jest.fn(async () => []),
       execWriteQuery: jest.fn(async (sql, params) => {
         log.push(sql === deleteEntityQuery ? `DELETE ${params[0]}` : sql);
         return rows;
@@ -180,7 +189,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
     bus.onFactsDeleted(() => log.push("facts"));
     service = new ConceptService(
       graphService as any,
-      { reconcile } as any,
+      { reconcile, allDescendantsOf: jest.fn(async () => []) } as any,
       {} as any,
       bus,
     );

@@ -55,12 +55,18 @@ const CATEGORIES: Record<number, string> = {
 };
 const LANGUAGES = new Set([910040]); // French > 1726 > natural language
 
-function makeCtx(opts: {
-  existing?: Record<string, unknown>[];
-  verdict?: { valid: boolean; message?: string; validationErrors: { message: string }[] };
-  params?: Record<string, unknown>;
-  visibleCollections?: number[];
-} = {}) {
+function makeCtx(
+  opts: {
+    existing?: Record<string, unknown>[];
+    verdict?: {
+      valid: boolean;
+      message?: string;
+      validationErrors: { message: string }[];
+    };
+    params?: Record<string, unknown>;
+    visibleCollections?: number[];
+  } = {},
+) {
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
     const uid = params[0] as number;
     if (sql.includes("SELECT lh_object_name")) {
@@ -70,7 +76,6 @@ function makeCtx(opts: {
       const scope = params[1] as number[];
       return scope.includes(DEFINED_IN[uid]) ? [{ "?column?": 1 }] : [];
     }
-    if (sql.includes("((lh_object_uid")) return opts.existing ?? [];
     if (sql.includes("rel_type_uid = 1146 LIMIT 1")) {
       return KINDS.has(uid) ? [{ "?column?": 1 }] : [];
     }
@@ -80,14 +85,28 @@ function makeCtx(opts: {
     throw new Error(`unexpected query: ${sql}`);
   });
   const checkBatch = jest.fn(
-    async (_facts: unknown[]) => opts.verdict ?? { valid: true, validationErrors: [] },
+    async (_facts: unknown[]) =>
+      opts.verdict ?? { valid: true, validationErrors: [] },
   );
   const ctx = {
     graphService: { execQuery },
-    factService: { checkBatch },
-    cacheService: { lineageOf: jest.fn(async (uid: number) => LINEAGES[uid] ?? []) },
+    factService: {
+      checkBatch,
+      // FactService's duplicate rule (#810), pinned in duplicates.spec.
+      duplicatesOf: jest.fn(async () =>
+        (opts.existing ?? []).map((row) => ({
+          index: 0,
+          message: `${row.lh_object_name} ${row.rel_type_name} ${row.rh_object_name} already exists (fact ${row.fact_uid})`,
+        })),
+      ),
+    },
+    cacheService: {
+      lineageOf: jest.fn(async (uid: number) => LINEAGES[uid] ?? []),
+    },
     gellishBaseService: {
-      _getCategoryInternal: jest.fn(async (uid: number) => CATEGORIES[uid] ?? "anything"),
+      _getCategoryInternal: jest.fn(
+        async (uid: number) => CATEGORIES[uid] ?? "anything",
+      ),
     },
     visibleCollections: opts.visibleCollections ?? [CALLER],
     params: opts.params ?? {},
@@ -101,7 +120,9 @@ const mayBeGiven = ASSERT_VALIDATORS.nameMayBeGiven;
 describe("factMayBeWritten (#1269)", () => {
   it("lets a fact Submit accepts through, checking exactly that fact", async () => {
     const { ctx, checkBatch } = makeCtx();
-    await expect(mayBeWritten(ctx, [10, 5644, 11])).resolves.toEqual({ valid: true });
+    await expect(mayBeWritten(ctx, [10, 5644, 11])).resolves.toEqual({
+      valid: true,
+    });
     expect(checkBatch).toHaveBeenCalledWith([
       { lh_object_uid: 10, rel_type_uid: 5644, rh_object_uid: 11 },
     ]);
@@ -110,16 +131,22 @@ describe("factMayBeWritten (#1269)", () => {
   it.each([
     [1146, "makes a kind: use createKind"],
     [5151, "makes a kind: use createKind"],
-    [1225, "classifies an individual: use create, createOccurrence or reclassify"],
+    [
+      1225,
+      "classifies an individual: use create, createOccurrence or reclassify",
+    ],
     [1981, "gives a thing a name: use addAlias"],
     [1726, "qualifies a kind with a value: use addQualification"],
-  ])("refuses relation %s and its subtypes, pointing at their method", async (rel, msg) => {
-    const { ctx, checkBatch } = makeCtx();
-    const verdict = await mayBeWritten(ctx, [10, rel, 11]);
-    expect(verdict.valid).toBe(false);
-    expect(verdict.message).toContain(msg);
-    expect(checkBatch).not.toHaveBeenCalled();
-  });
+  ])(
+    "refuses relation %s and its subtypes, pointing at their method",
+    async (rel, msg) => {
+      const { ctx, checkBatch } = makeCtx();
+      const verdict = await mayBeWritten(ctx, [10, rel, 11]);
+      expect(verdict.valid).toBe(false);
+      expect(verdict.message).toContain(msg);
+      expect(checkBatch).not.toHaveBeenCalled();
+    },
+  );
 
   it("refuses opaquely when an end isn't visible, naming neither", async () => {
     const { ctx } = makeCtx();
@@ -159,7 +186,10 @@ describe("factMayBeWritten (#1269)", () => {
         valid: false,
         message: "Batch validation failed",
         validationErrors: [
-          { message: "(Trinity) can't play role1 (part) of relation (is a part of)" },
+          {
+            message:
+              "(Trinity) can't play role1 (part) of relation (is a part of)",
+          },
         ],
       },
     });
@@ -171,10 +201,15 @@ describe("factMayBeWritten (#1269)", () => {
 });
 
 describe("nameMayBeGiven (#1269)", () => {
-  it.each([1981, 1982, 1983, 5523])("lets relation %s name anything", async (rel) => {
-    const { ctx } = makeCtx();
-    await expect(mayBeGiven(ctx, [10, rel])).resolves.toEqual({ valid: true });
-  });
+  it.each([1981, 1982, 1983, 5523])(
+    "lets relation %s name anything",
+    async (rel) => {
+      const { ctx } = makeCtx();
+      await expect(mayBeGiven(ctx, [10, rel])).resolves.toEqual({
+        valid: true,
+      });
+    },
+  );
 
   it("refuses a relation that isn't a name relation", async () => {
     const { ctx } = makeCtx();
@@ -205,13 +240,22 @@ describe("nameMayBeGiven (#1269)", () => {
 
   it("checks a given language is one", async () => {
     expect(
-      await mayBeGiven(makeCtx({ params: { languageUid: 910040 } }).ctx, [10, 1981]),
+      await mayBeGiven(
+        makeCtx({ params: { languageUid: 910040 } }).ctx,
+        [10, 1981],
+      ),
     ).toEqual({ valid: true });
     expect(
-      await mayBeGiven(makeCtx({ params: { languageUid: 589211 } }).ctx, [10, 1983]),
+      await mayBeGiven(
+        makeCtx({ params: { languageUid: 589211 } }).ctx,
+        [10, 1983],
+      ),
     ).toEqual({ valid: true });
     expect(
-      await mayBeGiven(makeCtx({ params: { languageUid: 42 } }).ctx, [10, 1981]),
+      await mayBeGiven(
+        makeCtx({ params: { languageUid: 42 } }).ctx,
+        [10, 1981],
+      ),
     ).toEqual({ valid: false, message: `"blue" (42) isn't a language` });
   });
 });

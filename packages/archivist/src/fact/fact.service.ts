@@ -43,6 +43,13 @@ import {
   ValueInUseError,
 } from "./value-in-use";
 import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
+import { assertNoDuplicates, findDuplicates, Readings } from "./duplicates";
+import {
+  assertStaysDefined,
+  definingRelations,
+  LastDefinitionError,
+  staysDefinedQuery,
+} from "./grounding";
 import { FactNames } from "./fact-names";
 import { ValidationService } from "../validation/validation.service";
 
@@ -736,8 +743,9 @@ export class FactService {
    * the caller can't see answers exactly like a missing fact (`false`); a
    * visible but unwritable one throws DeleteDeniedError. A value's link to
    * its kind (1726) is refused while another fact mentions the value
-   * (ValueInUseError, #1122); `alsoDeleting` names the facts of the same
-   * batch, which don't count.
+   * (ValueInUseError, #1122), and a thing's last defining fact while other
+   * facts still mention the thing (LastDefinitionError, #810);
+   * `alsoDeleting` names the facts of the same batch, which don't count.
    */
   deleteFact = async (
     uid,
@@ -776,6 +784,15 @@ export class FactService {
         ]);
         assertValueUnused(fact.lh_object_name, uses, scope);
       }
+      const defining = await definingRelations(this.cacheService);
+      if (defining.includes(Number(fact.rel_type_uid))) {
+        const { rows } = await client.query(staysDefinedQuery, [
+          fact.lh_object_uid,
+          defining,
+          [fact.fact_uid, ...alsoDeleting],
+        ]);
+        assertStaysDefined(fact.lh_object_name, rows[0]);
+      }
 
       await client.query(deleteFactQuery, [fact.fact_uid]);
       await client.query("COMMIT");
@@ -783,7 +800,10 @@ export class FactService {
       await client.query("ROLLBACK");
       if (error instanceof DeleteDeniedError) {
         this.logger.warn(`Delete of fact ${uid} denied by caller scope`);
-      } else if (error instanceof ValueInUseError) {
+      } else if (
+        error instanceof ValueInUseError ||
+        error instanceof LastDefinitionError
+      ) {
         this.logger.warn(`Delete of fact ${uid} refused: ${error.message}`);
       } else {
         this.logger.error(`Error deleting fact ${uid}:`, error);
@@ -828,6 +848,21 @@ export class FactService {
         batch,
       ]);
       assertValueUnused(fact.lh_object_name, uses, scope);
+    }
+    // A thing left undefined by the batch but still mentioned outside it
+    // refuses the whole batch (#810).
+    const defining = await definingRelations(this.cacheService);
+    for (const fact of facts) {
+      if (!fact || !defining.includes(Number(fact.rel_type_uid))) continue;
+      if (classifyDeleteAccess(fact.collection_uid, scope) === "unseen") {
+        continue;
+      }
+      const [state] = await this.graphService.execQuery(staysDefinedQuery, [
+        fact.lh_object_uid,
+        defining,
+        batch,
+      ]);
+      assertStaysDefined(fact.lh_object_name, state);
     }
 
     const results = await Promise.all(
@@ -891,6 +926,7 @@ export class FactService {
       [finalFact],
       scope?.visibleCollections ?? null,
     );
+    await this.refuseDuplicates([finalFact], scope?.visibleCollections ?? null);
 
     // Create the fact with PostgreSQL
     const params = [
@@ -1001,6 +1037,10 @@ export class FactService {
     }
 
     await this.factNames.complete(
+      resolvedFacts,
+      scope?.visibleCollections ?? null,
+    );
+    await this.refuseDuplicates(
       resolvedFacts,
       scope?.visibleCollections ?? null,
     );
@@ -1241,19 +1281,85 @@ export class FactService {
   checkBatch = async (
     facts: any[],
     visible: number[] | null = null,
+    duplicatesIn?: number[],
   ): Promise<FactValidateBatchResult> => {
     await this.factNames.complete(facts, visible);
     const validation = await this.validateFacts(facts);
-    if (validation.valid) {
+    // A fact that already exists in `duplicatesIn` (the caller's visible
+    // collections), or is given twice, is refused at write (#810); without a
+    // caller there is no telling what they can see, so it isn't looked for.
+    const duplicates = duplicatesIn
+      ? await this.duplicatesOf(facts, duplicatesIn)
+      : [];
+    if (validation.valid && !duplicates.length) {
       return { valid: true, validationErrors: [] };
     }
+    const errors = [
+      ...((validation.errors ??
+        []) as FactValidateBatchResult["validationErrors"]),
+      ...duplicates.map(({ index, message }) => {
+        const fact = facts[index];
+        return {
+          index,
+          lh_object_uid: fact.lh_object_uid,
+          lh_object_name: fact.lh_object_name,
+          rel_type_uid: fact.rel_type_uid,
+          rel_type_name: fact.rel_type_name,
+          rh_object_uid: fact.rh_object_uid,
+          rh_object_name: fact.rh_object_name,
+          field: "general",
+          message,
+        };
+      }),
+    ].sort((a, b) => a.index - b.index);
+    // A validator that failed outright keeps its own reason (#1265).
+    const crashed = !validation.valid && !validation.errors?.length;
+    const failed = new Set(errors.map((e) => e.index)).size;
     return {
       valid: false,
-      message: `Batch validation failed: ${validation.message}`,
-      validationErrors: (validation.errors ??
-        []) as FactValidateBatchResult["validationErrors"],
+      message: `Batch validation failed: ${
+        crashed
+          ? validation.message
+          : `${failed} of ${facts.length} facts failed validation`
+      }`,
+      validationErrors: errors as FactValidateBatchResult["validationErrors"],
     };
   };
+
+  /**
+   * The duplicates among `facts` where `visible` can see (#810), facts
+   * compared by role (each relation's readings, as FactNames reads them).
+   * Expects the names filled in. Runs on the scope's client when in one.
+   */
+  duplicatesOf = async (facts: any[], visible: number[] | null) =>
+    findDuplicates(
+      facts,
+      visible,
+      this.lookUp,
+      await this.readingsOf(facts, visible),
+    );
+
+  /** Refuse writing `facts` if any is a duplicate, naming each (#810). */
+  private refuseDuplicates = async (facts: any[], visible: number[] | null) =>
+    assertNoDuplicates(
+      facts,
+      visible,
+      this.lookUp,
+      await this.readingsOf(facts, visible),
+    );
+
+  private readingsOf = async (
+    facts: any[],
+    visible: number[] | null,
+  ): Promise<Readings> => {
+    const wordings = await this.factNames.relationWordings(facts, visible);
+    return new Map(
+      [...wordings].map(([relation, wording]) => [relation, wording.readings]),
+    );
+  };
+
+  private lookUp = (sql: string, params: unknown[]) =>
+    this.graphService.execQuery(sql, params);
 
   /**
    * Pre-commit semantic check for reclassifying an individual to `newKindUid`.
@@ -1798,6 +1904,9 @@ export class FactService {
       [finalFact],
       scope?.visibleCollections ?? null,
     );
+    // The same fact the other way round (or written meanwhile) is refused;
+    // the same way round was answered above.
+    await this.refuseDuplicates([finalFact], scope?.visibleCollections ?? null);
 
     // Create the fact with PostgreSQL
     const params = [
@@ -1859,11 +1968,21 @@ export class FactService {
     rel_type_uid: number,
     rh_object_uid: number,
     scope: DeleteScope | null,
-  ): Promise<{ success: boolean; fact_uid?: number; message: string }> {
+  ): Promise<{
+    success: boolean;
+    fact_uid?: number;
+    message: string;
+    matches?: Array<{
+      fact_uid: number;
+      lh_object_name: string;
+      rel_type_name: string;
+      rh_object_name: string;
+    }>;
+  }> {
     // Find the fact by triple. With a scope, only facts the caller can see
     // are candidates, so a hidden duplicate can't shadow a visible one.
     const query = `
-      SELECT fact_uid
+      SELECT fact_uid, lh_object_name, rel_type_name, rh_object_name
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
@@ -1872,7 +1991,7 @@ export class FactService {
              OR collection_uid = ANY($4)
              OR collection_uid IS NULL
              OR collection_uid = 0)
-      LIMIT 1
+      ORDER BY fact_uid
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -1891,7 +2010,33 @@ export class FactService {
       return notFound;
     }
 
-    const fact_uid = result[0].fact_uid;
+    // Several facts share the triple (#810): which one goes is the caller's
+    // choice, by fact UID, never an arbitrary pick. A name fact (a thing
+    // related to itself) shares its triple with every other name of the
+    // thing, so its name tells them apart.
+    if (result.length > 1) {
+      const matches = result.map((row: any) => ({
+        fact_uid: Number(row.fact_uid),
+        lh_object_name: row.lh_object_name ?? "",
+        rel_type_name: row.rel_type_name ?? "",
+        rh_object_name: row.rh_object_name ?? "",
+      }));
+      return {
+        success: false,
+        message:
+          `${matches.length} facts match (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid}); ` +
+          `delete the one you mean by its fact UID: ` +
+          matches
+            .map(
+              (m) =>
+                `${m.fact_uid} (${m.lh_object_name} ${m.rel_type_name} ${m.rh_object_name})`,
+            )
+            .join(", "),
+        matches,
+      };
+    }
+
+    const fact_uid = Number(result[0].fact_uid);
 
     // Delete the fact; `false` means it vanished or is unseen
     const deleted = await this.deleteFact(fact_uid, scope);

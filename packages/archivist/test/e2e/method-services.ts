@@ -31,6 +31,7 @@ export interface MethodServices {
   cacheService: CacheService;
   gellishBaseService: GellishBaseService;
   factService: FactService;
+  conceptService: ConceptService;
   registry: MethodRegistry;
   author: MethodAuthorService;
   /** invoke() returns `{ type: 'passthrough', raw }`: the interpreter's result. */
@@ -105,6 +106,7 @@ export async function buildMethodServices(
     cacheService,
     gellishBaseService,
     factService,
+    conceptService,
     registry,
     author,
     runtime,

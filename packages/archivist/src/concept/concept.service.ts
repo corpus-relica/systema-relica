@@ -10,6 +10,11 @@ import { DeleteScope } from "@relica/websocket-contracts";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { QUALIFICATION_UID } from "../fact/value-in-use";
+import {
+  definingRelations,
+  LastDefinitionError,
+  staysDefinedQuery,
+} from "../fact/grounding";
 
 @Injectable()
 export class ConceptService {
@@ -65,15 +70,75 @@ export class ConceptService {
   }
 
   /**
+   * Refuse, before anything is deleted, if deleting `uids` (with every fact
+   * they take part in) would leave another thing without a defining fact
+   * while other facts still mention it (#810): deleting the kind "gizmo"
+   * takes "mini-gizmo is a specialization of gizmo" and "my gizmo is
+   * classified as a gizmo" with it. A thing that only those facts mention
+   * goes with them. Counted across all collections, like the facts deleted;
+   * the refusal names things the caller saw on facts they may delete
+   * (assertEntityDeletable runs first), never what else mentions them.
+   */
+  private async assertLeavesOthersDefined(uids: number[]) {
+    const going = new Set(uids.map(Number));
+    const facts = (
+      await Promise.all(
+        [...going].map((uid) =>
+          this.graphService.execQuery(allFactsInvolvingEntity, [uid, null]),
+        ),
+      )
+    ).flat();
+    const defining = await definingRelations(this.cacheService);
+    const others = new Map<number, string>();
+    for (const fact of facts) {
+      const lh = Number(fact.lh_object_uid);
+      if (going.has(lh) || !defining.includes(Number(fact.rel_type_uid))) {
+        continue;
+      }
+      others.set(lh, fact.lh_object_name);
+    }
+    if (!others.size) return;
+
+    const deleted = [...new Set(facts.map((fact) => Number(fact.fact_uid)))];
+    const orphaned: string[] = [];
+    for (const [uid, name] of others) {
+      const [state] = await this.graphService.execQuery(staysDefinedQuery, [
+        uid,
+        defining,
+        deleted,
+      ]);
+      if (state && !state.defined && state.mentioned) orphaned.push(name);
+    }
+    if (!orphaned.length) return;
+
+    const listed = orphaned.slice(0, 3).map((name) => `"${name}"`);
+    const more = orphaned.length - listed.length;
+    throw new LastDefinitionError(
+      `Deleting this would leave ${listed.join(", ")}${
+        more ? ` and ${more} more` : ""
+      } without a supertype or classification. Give ${
+        orphaned.length === 1 ? "it" : "them"
+      } a new one first, or delete ${orphaned.length === 1 ? "it" : "them"} too.`,
+    );
+  }
+
+  /**
    * Delete an entity and every fact it takes part in. `scope` is the caller's
    * delete authority; `null` only for internal callers not acting for a user.
+   * Refused if it would leave another thing undefined (#810); `alsoDeleting`
+   * names the entities going in the same batch, which don't count.
    * The facts come from Postgres in one statement, which is atomic (#1044).
    * Its subtypes lose it as a parent, so they are reconciled with it (#1047).
    * The deletion is announced as the entity's, facts included (#1050); its
    * facts get no fact-deletion event of their own.
    */
-  async deleteEntity(uid, scope: DeleteScope | null) {
+  async deleteEntity(
+    uid,
+    scope: DeleteScope | null,
+    alsoDeleting: number[] = [],
+  ) {
     if (scope !== null) await this.assertEntityDeletable(uid, scope);
+    await this.assertLeavesOthersDefined([uid, ...alsoDeleting]);
 
     const deletedFacts = await this.graphService.execWriteQuery(
       deleteEntityQuery,
@@ -87,13 +152,15 @@ export class ConceptService {
 
   /**
    * Delete several entities. Every entity is checked before any is deleted,
-   * so one denial leaves the whole batch untouched. Each delete re-checks, so
-   * a fact added between the two passes still can't slip through.
+   * so one denial (or one thing the batch would leave undefined, #810)
+   * leaves the whole batch untouched. Each delete re-checks, so a fact added
+   * between the two passes still can't slip through.
    */
   async deleteEntities(uids: number[], scope: DeleteScope | null) {
     if (scope !== null) {
       for (const uid of uids) await this.assertEntityDeletable(uid, scope);
     }
-    return Promise.all(uids.map((uid) => this.deleteEntity(uid, scope)));
+    await this.assertLeavesOthersDefined(uids);
+    return Promise.all(uids.map((uid) => this.deleteEntity(uid, scope, uids)));
   }
 }

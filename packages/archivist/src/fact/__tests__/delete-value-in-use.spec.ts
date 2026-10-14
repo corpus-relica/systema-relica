@@ -12,6 +12,7 @@ import { ConceptService } from "../../concept/concept.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
 import { deleteFactQuery } from "../../graph/queries.pg";
+import { staysDefinedQuery } from "../grounding";
 import {
   assertValueUnused,
   valueUsesQuery,
@@ -107,14 +108,22 @@ describe("FactService deletes — a value in use (#1122)", () => {
     uses = [];
     client = {
       query: jest.fn(async (sql: string) =>
-        sql === valueUsesQuery ? { rows: uses } : {},
+        sql === valueUsesQuery
+          ? { rows: uses }
+          : sql === staysDefinedQuery
+            ? { rows: [{ defined: true, mentioned: true }] }
+            : {},
       ),
       release: jest.fn(),
     };
     graphService = {
       getClient: jest.fn().mockResolvedValue(client),
       execQuery: jest.fn(async (sql: string) =>
-        sql === valueUsesQuery ? uses : [],
+        sql === valueUsesQuery
+          ? uses
+          : sql === staysDefinedQuery
+            ? [{ defined: true, mentioned: true }]
+            : [],
       ),
     };
     getFactInternal = jest.fn();
@@ -123,7 +132,13 @@ describe("FactService deletes — a value in use (#1122)", () => {
       providers: [
         FactService,
         { provide: GraphServicePg, useValue: graphService },
-        { provide: CacheService, useValue: { reconcile: jest.fn() } },
+        {
+          provide: CacheService,
+          useValue: {
+            reconcile: jest.fn(),
+            allDescendantsOf: jest.fn(async () => []),
+          },
+        },
         { provide: UIDService, useValue: {} },
         { provide: QueryService, useValue: {} },
         { provide: ConceptService, useValue: {} },

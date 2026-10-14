@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpException,
@@ -979,7 +980,10 @@ export class FactsController {
     summary: "Delete a relationship fact between two entities",
     description:
       "Removes a semantic relationship by deleting the fact with the specified triple. " +
-      "Internally looks up the fact_uid from the triple and deletes it.",
+      "Internally looks up the fact_uid from the triple and deletes it. When " +
+      "several facts share the triple (duplicates, or a thing's names), nothing " +
+      "is deleted: the answer lists them as `matches`, to delete by fact UID " +
+      "(DELETE /fact/{uid}).",
   })
   @ApiBearerAuth()
   @ApiBody({
@@ -1022,6 +1026,12 @@ export class FactsController {
           description: "UID of deleted fact (if found)",
         },
         message: { type: "string" },
+        matches: {
+          type: "array",
+          description:
+            "When several facts share the triple: each one's fact_uid and names",
+          items: { type: "object" },
+        },
       },
     },
   })
@@ -1068,6 +1078,51 @@ export class FactsController {
       return {
         success: false,
         error: error.message || "Failed to delete relationship fact",
+      };
+    }
+  }
+
+  @Delete(":uid")
+  @ApiOperation({
+    summary: "Delete one fact by its fact UID",
+    description:
+      "Deletes exactly the fact named, e.g. one of several facts that share a " +
+      "triple (#810). Archivist decides: the caller may delete only where they " +
+      "may write, a fact they can't see answers like a missing one, and a " +
+      "delete that would leave a thing without a supertype or classification " +
+      "while other facts mention it, or a value still in use, is refused " +
+      "(success: false with the reason).",
+  })
+  @ApiBearerAuth()
+  @ApiParam({ name: "uid", description: "fact_uid of the fact to delete" })
+  @ApiResponse({
+    status: 200,
+    description: "Fact deleted, or refused with the reason",
+  })
+  @ApiResponse({ status: 403, description: "Delete access denied" })
+  @ApiResponse({ status: 404, description: "Fact not found" })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async deleteFact(
+    @User() user: AuthenticatedRequest["user"],
+    @Param("uid", ParseIntPipe) uid: number,
+  ) {
+    try {
+      const result = await this.archivistClient
+        .deleteFact(uid, toDeleteScope(user ?? {}))
+        .catch(rethrowDenial);
+      // Archivist answers `success: false` for a fact that is missing or
+      // that the caller can't see, alike (#1045).
+      if (!result?.success) {
+        throw new NotFoundException(`Fact ${uid} not found`);
+      }
+      return { success: true, fact_uid: uid };
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      return {
+        success: false,
+        error: error.message || "Failed to delete fact",
       };
     }
   }

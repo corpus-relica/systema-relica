@@ -109,7 +109,10 @@ describe("FactService deletes — caller scope (#1045)", () => {
         { provide: GraphServicePg, useValue: graphService },
         {
           provide: CacheService,
-          useValue: { reconcile: jest.fn() },
+          useValue: {
+            reconcile: jest.fn(),
+            allDescendantsOf: jest.fn(async () => []),
+          },
         },
         { provide: UIDService, useValue: {} },
         { provide: QueryService, useValue: {} },
@@ -263,6 +266,52 @@ describe("FactService deletes — caller scope (#1045)", () => {
       );
 
       expect(result).toMatchObject({ success: true, fact_uid: 1 });
+    });
+
+    it("refuses a triple several facts share, listing them by fact UID (#810)", async () => {
+      graphService.execQuery.mockResolvedValue([
+        {
+          fact_uid: "2000000254",
+          lh_object_name: "living room",
+          rel_type_name: "is a part of",
+          rh_object_name: "Apt 302",
+        },
+        {
+          fact_uid: "2000000277",
+          lh_object_name: "living room",
+          rel_type_name: "is a part of",
+          rh_object_name: "Apt 302",
+        },
+      ]);
+
+      const result = await factService.unrelateByTriple(
+        1001,
+        1190,
+        1002,
+        userScope,
+      );
+
+      expect(result).toEqual({
+        success: false,
+        message:
+          "2 facts match (1001, 1190, 1002); delete the one you mean by its fact UID: " +
+          "2000000254 (living room is a part of Apt 302), 2000000277 (living room is a part of Apt 302)",
+        matches: [
+          {
+            fact_uid: 2000000254,
+            lh_object_name: "living room",
+            rel_type_name: "is a part of",
+            rh_object_name: "Apt 302",
+          },
+          {
+            fact_uid: 2000000277,
+            lh_object_name: "living room",
+            rel_type_name: "is a part of",
+            rh_object_name: "Apt 302",
+          },
+        ],
+      });
+      expect(deleteQueries()).toHaveLength(0);
     });
   });
 });

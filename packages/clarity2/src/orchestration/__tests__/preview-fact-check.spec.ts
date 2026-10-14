@@ -53,7 +53,7 @@ describe("Clarity2 preview fact check (#1105)", () => {
 
     const preview = await service.previewModel({ name: "sports car" }, [500]);
 
-    expect(client.validateFactBatch).toHaveBeenCalledWith(facts);
+    expect(client.validateFactBatch).toHaveBeenCalledWith(facts, [500]); // duplicates in the caller's view (#810)
     expect(preview.facts).toBe(facts);
     expect(preview.factCheck).toEqual({
       status: "checked",

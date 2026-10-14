@@ -646,9 +646,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   /**
    * What submitFactBatch would say about these facts, without writing them
    * (#1105). A rejection resolves as `{ valid: false, … }`; it doesn't throw.
+   * With the caller's `visibleCollections`, duplicates are reported too (#810).
    */
-  async validateFactBatch(facts: any[]): Promise<FactValidateBatchResult> {
-    return this.sendRequestMessage(FactActions.VALIDATE_BATCH, { facts });
+  async validateFactBatch(
+    facts: any[],
+    visibleCollections?: number[],
+  ): Promise<FactValidateBatchResult> {
+    return this.sendRequestMessage(FactActions.VALIDATE_BATCH, {
+      facts,
+      ...(visibleCollections ? { visibleCollections } : {}),
+    });
   }
 
   // =====================================================

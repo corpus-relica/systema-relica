@@ -1,4 +1,5 @@
 import { FactService } from "../fact.service";
+import { storedFactsQuery } from "../duplicates";
 
 /**
  * The one check behind fact:submitBatch, the fact:validateBatch dry run
@@ -97,5 +98,71 @@ describe("FactService.checkBatch", () => {
         message: "Validation error: no required role",
       }),
     ]);
+  });
+
+  describe("duplicates (#810)", () => {
+    const stored = (lh: number, rh: number) => ({
+      lh_object_uid: lh,
+      lh_object_name: "Marc's living room",
+      rel_type_uid: 1190,
+      rel_type_name: "is a part of",
+      rh_object_uid: rh,
+      rh_object_name: "Apt 302",
+    });
+
+    it("isn't looked for without the caller's collections", async () => {
+      const result = await service.checkBatch([draft(), draft()]);
+      expect(result).toEqual({ valid: true, validationErrors: [] });
+    });
+
+    it("reports a fact given twice, and one that exists where the caller can see it", async () => {
+      const execQuery = jest.fn(async (sql: string) =>
+        sql !== storedFactsQuery
+          ? []
+          : [
+              {
+                idx: 1,
+                fact_uid: "2000000254",
+                lh_object_uid: "2001",
+                rh_object_uid: "2002",
+                lh_object_name: "Marc's living room",
+                rel_type_name: "is a part of",
+                rh_object_name: "Apt 302",
+              },
+            ],
+      );
+      (service as any).graphService = { execQuery };
+
+      const result = await service.checkBatch(
+        [stored(2001, 2002), draft(), draft()],
+        [500],
+        [500, 600],
+      );
+
+      expect(result).toEqual({
+        valid: false,
+        message: "Batch validation failed: 2 of 3 facts failed validation",
+        validationErrors: [
+          expect.objectContaining({
+            index: 0,
+            field: "general",
+            message:
+              "Marc's living room is a part of Apt 302 already exists (fact 2000000254)",
+          }),
+          expect.objectContaining({
+            index: 2,
+            field: "general",
+            message:
+              "teapot is a specialization of physical object is given twice (also fact 2 of this batch)",
+          }),
+        ],
+      });
+      // Only facts whose UIDs all exist are looked up, in the caller's view.
+      const [, params] = (
+        execQuery.mock.calls as unknown as [string, unknown[]][]
+      ).find(([sql]) => sql === storedFactsQuery)!;
+      expect(params[0]).toEqual([2001]);
+      expect(params[5]).toEqual([500, 600]);
+    });
   });
 });

@@ -498,10 +498,13 @@ export type FactSubmitBatchResponse = z.infer<
  * A dry run of fact:submitBatch's check: the same name fill-in and the same
  * validation, with nothing written and no UID reserved. Facts may carry
  * temporary UIDs (new entities) and need no fact_uid yet. No caller scope:
- * who may write where is decided at submit.
+ * who may write where is decided at submit. `visibleCollections` (the
+ * caller's) also reports a fact that already exists there, which Submit
+ * refuses as a duplicate (#810); without it duplicates aren't looked for.
  */
 export const FactValidateBatchMessageSchema = z.object({
   facts: z.array(FactSchema.partial({ fact_uid: true })),
+  visibleCollections: z.array(z.number()).optional(),
 });
 
 export type FactValidateBatchMessage = z.infer<
@@ -734,11 +737,25 @@ export type FactUnrelateByTripleRequest = z.infer<
   typeof FactUnrelateByTripleRequestSchema
 >;
 
+/**
+ * A triple several facts share (duplicates, or a thing's names) is refused,
+ * listing them as `matches`; delete the one meant by its fact UID (#810).
+ */
 export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
   data: z.object({
     success: z.boolean(),
     fact_uid: z.number().optional(),
     message: z.string(),
+    matches: z
+      .array(
+        z.object({
+          fact_uid: z.number(),
+          lh_object_name: z.string(),
+          rel_type_name: z.string(),
+          rh_object_name: z.string(),
+        }),
+      )
+      .optional(),
   }),
 });
 

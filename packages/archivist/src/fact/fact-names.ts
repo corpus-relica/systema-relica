@@ -5,6 +5,7 @@ import {
   exceptionKindOf,
   relationReadings,
   type OrientationExceptionKind,
+  type RelationReadings,
 } from "@relica/types";
 
 import type { CacheService } from "../cache/cache.service";
@@ -47,6 +48,8 @@ interface RelationWording {
   formal: Set<string>;
   /** What a fact of it is stored with. */
   preferred: string;
+  /** Which of its phrases read which role first, as the readers read it. */
+  readings: RelationReadings;
 }
 
 // The relations' 1146 names (any collection: the name is the name) and
@@ -196,6 +199,13 @@ export class FactNames {
       const name = formal[0] ?? synonyms[0];
       wordings.set(relation, {
         formal: new Set(formal),
+        readings: relationReadings(
+          relation,
+          name,
+          synonyms,
+          inverses,
+          kinds.get(relation),
+        ),
         preferred:
           kind === "tags-swapped"
             ? name

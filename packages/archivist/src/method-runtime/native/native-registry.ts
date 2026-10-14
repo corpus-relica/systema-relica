@@ -596,22 +596,12 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       }
     }
 
-    const existing = await ctx.graphService.execQuery(
-      `SELECT fact_uid, lh_object_name, rel_type_name, rh_object_name FROM facts
-        WHERE rel_type_uid = $1
-          AND ((lh_object_uid = $2 AND rh_object_uid = $3)
-            OR (lh_object_uid = $3 AND rh_object_uid = $2))
-          AND collection_uid = ANY($4::bigint[])
-        ORDER BY fact_uid LIMIT 1`,
-      [relUid, lhUid, rhUid, ctx.visibleCollections],
+    // Submit's duplicate rule (#810), so the refusal names the fact.
+    const [dup] = await ctx.factService.duplicatesOf(
+      [{ lh_object_uid: lhUid, rel_type_uid: relUid, rh_object_uid: rhUid }],
+      ctx.visibleCollections,
     );
-    const dup = existing?.[0];
-    if (dup) {
-      return {
-        valid: false,
-        message: `${dup.lh_object_name} ${dup.rel_type_name} ${dup.rh_object_name} already exists (fact ${dup.fact_uid})`,
-      };
-    }
+    if (dup) return { valid: false, message: dup.message };
 
     const check = await ctx.factService.checkBatch([
       { lh_object_uid: lhUid, rel_type_uid: relUid, rh_object_uid: rhUid },

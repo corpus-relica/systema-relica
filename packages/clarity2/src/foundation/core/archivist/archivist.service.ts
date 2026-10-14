@@ -815,11 +815,18 @@ export class ArchivistService {
    * Archivist's verdict on facts, without writing them (#1105): what
    * createFactBatch would be told about the same facts. Never throws: if the
    * check can't run, the status is "unavailable", and Archivist still decides
-   * at submit.
+   * at submit. With the caller's collections it also reports facts that
+   * already exist there, which submit refuses (#810).
    */
-  async checkFacts(facts: any[]): Promise<PreviewFactCheck> {
+  async checkFacts(
+    facts: any[],
+    visibleCollections?: number[],
+  ): Promise<PreviewFactCheck> {
     try {
-      const result = await this.archivistClient.validateFactBatch(facts);
+      const result = await this.archivistClient.validateFactBatch(
+        facts,
+        visibleCollections,
+      );
       if (typeof result?.valid !== "boolean") {
         throw new Error("Archivist returned no verdict");
       }

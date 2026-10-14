@@ -14,7 +14,10 @@ import {
 
 /** Archivist's dry run of a batch (#1105): never throws. */
 export interface FactChecker {
-  checkFacts(facts: any[]): Promise<SessionFactCheck>;
+  checkFacts(
+    facts: any[],
+    visibleCollections?: number[],
+  ): Promise<SessionFactCheck>;
 }
 
 /**
@@ -51,7 +54,10 @@ export class SessionPreviewer {
       };
     }
     const factCheck = materialized.facts.length
-      ? await this.checker.checkFacts(materialized.facts)
+      ? await this.checker.checkFacts(
+          materialized.facts,
+          readContext.visibleCollections,
+        )
       : undefined;
     return {
       preview: {

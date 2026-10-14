@@ -92,4 +92,32 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     ).rejects.toThrow("Invalid batch data format");
     expect(factService.checkBatch).not.toHaveBeenCalled();
   });
+
+  it("looks for duplicates in the collections the caller sends (#810)", async () => {
+    await handlers.handleFactValidateBatch(
+      { facts: [draft()], visibleCollections: [500, "600"] },
+      {} as any,
+    );
+    expect(factService.checkBatch.mock.calls[0].slice(1)).toEqual([
+      null,
+      [500, 600],
+    ]);
+
+    await handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any);
+    expect(factService.checkBatch.mock.calls[1].slice(1)).toEqual([
+      null,
+      undefined,
+    ]);
+  });
+
+  it("submit refuses duplicates in the caller's own view (#810)", async () => {
+    await handlers.handleFactSubmitBatch(
+      { facts: [draft()], callerScope: scope },
+      {} as any,
+    );
+    expect(factService.checkBatch.mock.calls[0].slice(1)).toEqual([
+      [500],
+      [500],
+    ]);
+  });
 });

@@ -30,7 +30,10 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
     new FactService(
       { getClient: jest.fn().mockResolvedValue(client) } as any,
       { _getFactInternal: jest.fn().mockResolvedValue(row) } as any,
-      { reconcile: jest.fn(async () => log.push("reconcile")) } as any,
+      {
+        reconcile: jest.fn(async () => log.push("reconcile")),
+        allDescendantsOf: jest.fn(async () => []),
+      } as any,
       {} as any,
       {} as any,
       {} as any,

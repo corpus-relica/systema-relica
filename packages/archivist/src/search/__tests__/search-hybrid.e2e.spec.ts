@@ -101,20 +101,19 @@ describe("search:hybrid — E2E (#959)", () => {
     });
 
     await kind("stone", "quorvanite", PHYSICAL_OBJECT_UID);
-    // A second defining fact, with the definition, on a higher fact UID.
-    await insertFacts(factService, [
-      {
-        lh_object_uid: uid.stone,
-        lh_object_name: "quorvanite",
-        rel_type_uid: 1146,
-        rel_type_name: "is a specialization of",
-        rh_object_uid: PHYSICAL_OBJECT_UID,
-        rh_object_name: "physical object",
-        partial_definition: "that glows faintly",
-        full_definition: "is a physical object that glows faintly",
-        collection_uid: visible,
-      },
-    ]);
+    // A second defining fact, with the definition, on a higher fact UID: a
+    // legacy duplicate, which the write path refuses since #810, so it is
+    // planted the way the library's were. Same parent, so no cache changes.
+    await pgPool.query(
+      // e2e-policy-exception: a duplicate fact (#810 refuses writing one) is the scenario under test
+      `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid,
+         rel_type_name, rh_object_uid, rh_object_name, partial_definition,
+         full_definition, collection_uid)
+       VALUES (nextval('fact_uid_seq'), $1, 'quorvanite', 1146,
+         'is a specialization of', $2, 'physical object', 'that glows faintly',
+         'is a physical object that glows faintly', $3)`,
+      [uid.stone, PHYSICAL_OBJECT_UID, visible],
+    );
     // Named on its defining fact, as real writes are: hits read parents' names
     // from there (#1208).
     uid.pump = (

@@ -281,6 +281,7 @@ export class FactHandlers {
     const check = await this.factService.checkBatch(
       facts,
       scope.visibleCollections,
+      scope.visibleCollections,
     );
     this.logger.log(
       `🔍 Validating batch of ${facts.length} facts before submission`,
@@ -312,7 +313,9 @@ export class FactHandlers {
   // Dry run of fact:submitBatch's check (#1105): the same name fill-in and
   // validation, on copies of the facts. Nothing is written and no UID is
   // reserved; temporary UIDs are fine. No caller scope: who may write where
-  // is decided at submit. A rejection is data, like submitBatch's.
+  // is decided at submit. With `visibleCollections`, a fact that already
+  // exists there is reported as Submit would refuse it (#810). A rejection
+  // is data, like submitBatch's.
   async handleFactValidateBatch(
     data: any,
     client: Socket,
@@ -321,7 +324,14 @@ export class FactHandlers {
     if (!Array.isArray(facts)) {
       throw new Error("Invalid batch data format");
     }
-    return this.factService.checkBatch(facts.map((fact) => ({ ...fact })));
+    const visible = Array.isArray(data?.visibleCollections)
+      ? data.visibleCollections.map(Number)
+      : undefined;
+    return this.factService.checkBatch(
+      facts.map((fact) => ({ ...fact })),
+      null,
+      visible,
+    );
   }
 
   // Export filtering methods

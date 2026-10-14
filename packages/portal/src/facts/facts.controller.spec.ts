@@ -358,6 +358,75 @@ describe("FactsController — POST /fact/unrelate", () => {
   });
 });
 
+describe("FactsController — DELETE /fact/:uid (#810)", () => {
+  const DENIED = "Delete denied: your privileges do not permit this deletion";
+  let controller: FactsController;
+  let deleteFact: jest.Mock;
+
+  const user = {
+    email: "test@example.com",
+    visibleCollections: [1000000000, 500001],
+    defaultCollectionId: 1000000000,
+    isAdmin: false,
+  } as any;
+
+  beforeEach(async () => {
+    deleteFact = jest.fn().mockResolvedValue({
+      fact_uid: 2000000277,
+      success: { result: "success", uid: 2000000277 },
+    });
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [FactsController],
+      providers: [
+        { provide: FactsService, useValue: {} },
+        { provide: ArchivistSocketClient, useValue: { deleteFact } },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+    controller = module.get(FactsController);
+  });
+
+  it("deletes the fact named, with the session scope", async () => {
+    await expect(controller.deleteFact(user, 2000000277)).resolves.toEqual({
+      success: true,
+      fact_uid: 2000000277,
+    });
+    expect(deleteFact).toHaveBeenCalledWith(2000000277, {
+      visibleCollections: [1000000000, 500001],
+      writableCollections: [1000000000],
+      defaultCollectionId: 1000000000,
+      isAdmin: false,
+    });
+  });
+
+  it("answers 404 for a fact that is missing or unseen", async () => {
+    deleteFact.mockResolvedValue({ fact_uid: 2000000277, success: false });
+
+    await expect(
+      controller.deleteFact(user, 2000000277),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("turns a denial into ForbiddenException", async () => {
+    deleteFact.mockRejectedValue(new Error(DENIED));
+
+    await expect(
+      controller.deleteFact(user, 2000000277),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("answers a refusal as data, with Archivist's reason", async () => {
+    const reason =
+      '"gizmo" would be left without a supertype or classification. Add its new one first, or delete the whole thing.';
+    deleteFact.mockRejectedValue(new Error(reason));
+
+    await expect(controller.deleteFact(user, 2000000277)).resolves.toEqual({
+      success: false,
+      error: reason,
+    });
+  });
+});
+
 describe("FactsController — creates describe the caller (#1102)", () => {
   let controller: FactsController;
   let archivistClient: {

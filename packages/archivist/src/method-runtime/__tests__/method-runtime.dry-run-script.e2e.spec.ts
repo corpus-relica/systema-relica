@@ -292,7 +292,10 @@ return $link`,
     );
     const beforeLink = before.raw.returnMap.link as number;
 
+    // The existing link goes first: making the same link while it exists
+    // would be a duplicate (#810).
     const result = await dryRunScript([
+      { target: sUid, method: "fx_unlink", args: { factUid: beforeLink } },
       {
         let: "link",
         target: sUid,
@@ -300,13 +303,12 @@ return $link`,
         args: { otherUid: tUid },
       },
       { target: sUid, method: "fx_unlink", args: { factUid: "$link" } },
-      { target: sUid, method: "fx_unlink", args: { factUid: beforeLink } },
     ]);
 
-    const madeLink = result.steps[0].values!.link as number;
-    expect(uids(result.steps[0].wouldCreate)).toEqual([madeLink]);
-    expect(uids(result.steps[1].wouldDelete)).toEqual([madeLink]);
-    expect(uids(result.steps[2].wouldDelete)).toEqual([beforeLink]);
+    const madeLink = result.steps[1].values!.link as number;
+    expect(uids(result.steps[0].wouldDelete)).toEqual([beforeLink]);
+    expect(uids(result.steps[1].wouldCreate)).toEqual([madeLink]);
+    expect(uids(result.steps[2].wouldDelete)).toEqual([madeLink]);
     expect(result.wouldCreate).toEqual([]);
     expect(uids(result.wouldDelete)).toEqual([beforeLink]);
 

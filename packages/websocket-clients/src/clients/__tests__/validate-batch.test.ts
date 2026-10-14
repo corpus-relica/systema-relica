@@ -23,4 +23,16 @@ describe("Archivist validateFactBatch", () => {
     await expect(client.validateFactBatch(facts)).resolves.toBe(verdict);
     expect(send.mock.calls).toEqual([[FactActions.VALIDATE_BATCH, { facts }]]);
   });
+
+  it("sends the caller's collections when given, so duplicates are reported (#810)", async () => {
+    const facts = [
+      { lh_object_uid: 2001, rel_type_uid: 1190, rh_object_uid: 2002 },
+    ];
+    send.mockResolvedValue({ valid: true, validationErrors: [] });
+
+    await client.validateFactBatch(facts, [500, 600]);
+    expect(send.mock.calls).toEqual([
+      [FactActions.VALIDATE_BATCH, { facts, visibleCollections: [500, 600] }],
+    ]);
+  });
 });

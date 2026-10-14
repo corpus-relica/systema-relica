@@ -156,6 +156,7 @@ export class FactOrchestrationService {
     if (generator) {
       return this.withFactCheck(
         await this.writeModel(model, visibleCollections),
+        visibleCollections,
       );
     } else {
       // Fallback to stub facts for unsupported types
@@ -174,11 +175,14 @@ export class FactOrchestrationService {
       }
       console.log(facts);
 
-      return this.withFactCheck({
-        modelType: modelType,
-        facts,
-        validation,
-      });
+      return this.withFactCheck(
+        {
+          modelType: modelType,
+          facts,
+          validation,
+        },
+        visibleCollections,
+      );
     }
   }
 
@@ -302,11 +306,17 @@ export class FactOrchestrationService {
    * them (#1105). Clarity2 copies none of Archivist's checks; the preview
    * carries both its own validation and Archivist's verdict.
    */
-  private async withFactCheck(preview: ModelPreview): Promise<ModelPreview> {
+  private async withFactCheck(
+    preview: ModelPreview,
+    visibleCollections: number[],
+  ): Promise<ModelPreview> {
     if (!preview.facts?.length) return preview;
     return {
       ...preview,
-      factCheck: await this.archivistService.checkFacts(preview.facts),
+      factCheck: await this.archivistService.checkFacts(
+        preview.facts,
+        visibleCollections,
+      ),
     };
   }
 

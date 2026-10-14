@@ -1,3 +1,4 @@
+import { LastDefinitionError } from "../../fact/grounding";
 import { Pool } from "pg";
 import Redis from "ioredis";
 import { ConfigService } from "@nestjs/config";
@@ -358,16 +359,48 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       await expectInvariant([root, b]);
     });
 
-    it("deleteFact: removing the only parent of a kind with descendants", async () => {
+    it("deleteFact: a kind with descendants keeps its last parent (#810); moved, its cone follows", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
+      const other = await kind("Other", PHYSICAL_OBJECT);
       const a = await kind("A", root);
       const b = await kind("B", a);
       const leaf = await kind("Leaf", b);
+      const before = await cache.lineageOf(leaf);
+
+      await expect(
+        factService.deleteFact(await taxonomyFact(a, root), null),
+      ).rejects.toBeInstanceOf(LastDefinitionError);
+      expect(await cache.lineageOf(leaf)).toEqual(before);
+
+      await factService.relateByTriple(
+        a,
+        SPECIALIZATION,
+        other,
+        undefined,
+        null,
+      );
+      await factService.deleteFact(await taxonomyFact(a, root), null);
+
+      expect((await cache.lineageOf(leaf)).slice(0, 4)).toEqual([
+        leaf,
+        b,
+        a,
+        other,
+      ]);
+      expect(await cache.allDescendantsOf(root)).toEqual([]);
+      expect(await cache.allDescendantsOf(other)).toEqual(
+        expect.arrayContaining([a, b, leaf]),
+      );
+      await expectInvariant([root, other, a]);
+    });
+
+    it("deleteFact: removing the only parent of a kind nothing else mentions", async () => {
+      const root = await kind("Root", PHYSICAL_OBJECT);
+      const a = await kind("A", root);
 
       await factService.deleteFact(await taxonomyFact(a, root), null);
 
       expect(await cache.lineageOf(a)).toEqual([]);
-      expect(await cache.lineageOf(leaf)).toEqual([leaf, b, a]);
       expect(await cache.allDescendantsOf(root)).toEqual([]);
       await expectInvariant([root, a]);
     });
@@ -417,8 +450,17 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
 
     it("ConceptService.deleteEntity: its facts go from Postgres and its subtypes lose it", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
+      const other = await kind("Other", PHYSICAL_OBJECT);
       const a = await kind("A", root);
       const b = await kind("B", a);
+      // B keeps a parent once A goes: a delete may not leave it undefined (#810).
+      await factService.relateByTriple(
+        b,
+        SPECIALIZATION,
+        other,
+        undefined,
+        null,
+      );
       const leaf = await kind("Leaf", b);
       await mintIndividual(factService, {
         name: uniqueName("Instance"),
@@ -430,11 +472,15 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       expect(result.deletedFacts).toHaveLength(3); // parent, child, instance
       expect(await factCount(a)).toBe(0);
       expect(await cache.lineageOf(a)).toEqual([]);
-      expect(await cache.lineageOf(b)).toEqual([]);
-      expect(await cache.lineageOf(leaf)).toEqual([leaf, b]);
+      expect((await cache.lineageOf(b)).slice(0, 2)).toEqual([b, other]);
+      expect((await cache.lineageOf(leaf)).slice(0, 3)).toEqual([
+        leaf,
+        b,
+        other,
+      ]);
       expect(await cache.allDescendantsOf(root)).toEqual([]);
       expect(await cache.allDescendantsOf(a)).toEqual([]);
-      await expectInvariant([root, a, b]);
+      await expectInvariant([root, a, b, other]);
     });
 
     it("deleteCollection with delete_facts: the collection taxonomy facts leave the caches", async () => {

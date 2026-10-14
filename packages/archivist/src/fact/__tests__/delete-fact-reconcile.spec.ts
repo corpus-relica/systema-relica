@@ -1,6 +1,7 @@
 import { FactService } from "../fact.service";
 import { deleteFactQuery } from "../../graph/queries.pg";
 import { valueUsesQuery } from "../value-in-use";
+import { staysDefinedQuery } from "../grounding";
 
 /**
  * #1047: deleting a 1146/1726 fact changes the taxonomy, so deleteFact
@@ -15,7 +16,7 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
     new FactService(
       { getClient: jest.fn().mockResolvedValue(client) } as any,
       { _getFactInternal: jest.fn().mockResolvedValue(row) } as any,
-      { reconcile } as any,
+      { reconcile, allDescendantsOf: jest.fn(async () => []) } as any,
       {} as any,
       {} as any,
       {} as any,
@@ -39,9 +40,16 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
             ? "DELETE"
             : sql === valueUsesQuery
               ? "USES"
-              : sql,
+              : sql === staysDefinedQuery
+                ? "DEFINED"
+                : sql,
         );
-        return { rows: [] };
+        return {
+          rows:
+            sql === staysDefinedQuery
+              ? [{ defined: true, mentioned: true }]
+              : [],
+        };
       }),
       release: jest.fn(),
     };
@@ -53,26 +61,40 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
   it("reconciles the lh of a deleted 1146 fact after COMMIT", async () => {
     await serviceFor(fact(1146)).deleteFact(9, null);
 
-    expect(log).toEqual(["BEGIN", "DELETE", "COMMIT", "reconcile 101"]);
+    expect(log).toEqual([
+      "BEGIN",
+      "DEFINED",
+      "DELETE",
+      "COMMIT",
+      "reconcile 101",
+    ]);
   });
 
   // A value's link is checked for uses first (#1122).
   it('reconciles the lh of a deleted "1726" fact after COMMIT', async () => {
     await serviceFor(fact("1726")).deleteFact(9, null);
 
-    expect(log).toEqual(["BEGIN", "USES", "DELETE", "COMMIT", "reconcile 101"]);
+    expect(log).toEqual([
+      "BEGIN",
+      "USES",
+      "DEFINED",
+      "DELETE",
+      "COMMIT",
+      "reconcile 101",
+    ]);
   });
 
   it("reconciles nothing for a fact outside the taxonomy", async () => {
     await serviceFor(fact(1225)).deleteFact(9, null);
 
-    expect(log).toEqual(["BEGIN", "DELETE", "COMMIT", "reconcile "]);
+    // A classification is a defining fact (#810), not a taxonomy one.
+    expect(log).toEqual(["BEGIN", "DEFINED", "DELETE", "COMMIT", "reconcile "]);
   });
 
   it("reconciles nothing when the delete rolls back", async () => {
     client.query.mockImplementation(async (sql: string) => {
       if (sql === deleteFactQuery) throw new Error("boom");
-      return { rows: [] };
+      return { rows: [{ defined: true, mentioned: true }] };
     });
 
     await expect(serviceFor(fact(1146)).deleteFact(9, null)).rejects.toThrow(
