@@ -35,6 +35,8 @@ export interface MethodListProps {
   onSelect: (method: MethodDefinitionRecord) => void;
   onCreate: () => void;
   onDelete: (method: MethodDefinitionRecord) => void;
+  /** Only admins may create or delete methods (#1326). */
+  canAuthor: boolean;
 }
 
 export const MethodList: React.FC<MethodListProps> = ({
@@ -43,6 +45,7 @@ export const MethodList: React.FC<MethodListProps> = ({
   onSelect,
   onCreate,
   onDelete,
+  canAuthor,
 }) => {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "domain" | "system">("all");
@@ -84,9 +87,11 @@ export const MethodList: React.FC<MethodListProps> = ({
           <Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>
             Methods
           </Typography>
-          <IconButton size="small" onClick={onCreate} title="New method">
-            <AddIcon sx={{ fontSize: "1rem" }} />
-          </IconButton>
+          {canAuthor && (
+            <IconButton size="small" onClick={onCreate} title="New method">
+              <AddIcon sx={{ fontSize: "1rem" }} />
+            </IconButton>
+          )}
         </Box>
 
         <TextField
@@ -189,7 +194,7 @@ export const MethodList: React.FC<MethodListProps> = ({
                 </Box>
               }
             />
-            {!m.isSystem && (
+            {canAuthor && !m.isSystem && (
               <IconButton
                 size="small"
                 onClick={(e) => {

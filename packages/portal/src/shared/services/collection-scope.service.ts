@@ -9,6 +9,7 @@ import {
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   CREATE_DENIED_MESSAGE,
+  ADMIN_REQUIRED_MESSAGE,
   DELETE_DENIED_MESSAGE,
   DeleteScope,
   UPDATE_DENIED_MESSAGE,
@@ -115,8 +116,12 @@ export function ownedBesidesDefault(session: {
     );
 }
 
-/** Archivist's opaque denials (#1045, #1072, #1102); each maps to 403. */
+/**
+ * Archivist's opaque denials (#1045, #1072, #1102) and its refusal of a
+ * non-admin method author (#1326); each maps to 403.
+ */
 export const DENIAL_MESSAGES: readonly string[] = [
+  ADMIN_REQUIRED_MESSAGE,
   DELETE_DENIED_MESSAGE,
   UPDATE_DENIED_MESSAGE,
   CREATE_DENIED_MESSAGE,

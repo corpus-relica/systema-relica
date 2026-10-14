@@ -47,6 +47,7 @@ import {
   ValidateQueryRequestSchema,
   MethodActions,
   DeleteScope,
+  ADMIN_REQUIRED_MESSAGE,
 } from "@relica/websocket-contracts";
 import type {
   EnvironmentChangeOrigin,
@@ -295,6 +296,18 @@ export class PortalGateway extends BaseGateway {
       ownedCollections: clientData.ownedCollections,
       isAdmin: clientData.isAdmin,
     });
+  }
+
+  /**
+   * The caller description for defining, updating or removing a method: only
+   * an admin may (#1326; guests never are). Archivist checks it again.
+   */
+  private requireMethodAuthor(client: Socket): DeleteScope {
+    const scope = this.requireDeleteScope(client, "author methods");
+    if (!scope.isAdmin) {
+      throw WebSocketErrors.forbidden(ADMIN_REQUIRED_MESSAGE);
+    }
+    return scope;
   }
 
   /** Surface Archivist's opaque delete/update/create denial as forbidden. */
@@ -3064,23 +3077,23 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const clientData = this.requireAuth(client);
-        if (clientData.isGuest) {
-          throw WebSocketErrors.forbidden(
-            "Guest sessions cannot define methods",
-          );
-        }
+        const callerScope = this.requireMethodAuthor(client);
         this.logger.debug(
           `Portal routing METHOD_DEFINE to Archivist: ${payload.name}`,
         );
-        return this.archivistClient.defineMethod(
-          payload.name,
-          payload.kindUid,
-          payload.params,
-          payload.dsl,
-          payload.returns,
-          payload.description,
-          payload.isStatic,
+        return this.forwardDenial(() =>
+          this.archivistClient.defineMethod(
+            {
+              name: payload.name,
+              kindUid: payload.kindUid,
+              params: payload.params,
+              dsl: payload.dsl,
+              returns: payload.returns,
+              description: payload.description,
+              isStatic: payload.isStatic,
+            },
+            callerScope,
+          ),
         );
       },
       message,
@@ -3095,23 +3108,21 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const clientData = this.requireAuth(client);
-        if (clientData.isGuest) {
-          throw WebSocketErrors.forbidden(
-            "Guest sessions cannot update method definitions",
-          );
-        }
+        const callerScope = this.requireMethodAuthor(client);
         this.logger.debug(
           `Portal routing METHOD_UPDATE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
         );
-        return this.archivistClient.updateMethodDefinition(
-          payload.methodEntityUid,
-          {
-            dsl: payload.dsl,
-            params: payload.params,
-            returns: payload.returns,
-            description: payload.description,
-          },
+        return this.forwardDenial(() =>
+          this.archivistClient.updateMethodDefinition(
+            payload.methodEntityUid,
+            {
+              dsl: payload.dsl,
+              params: payload.params,
+              returns: payload.returns,
+              description: payload.description,
+            },
+            callerScope,
+          ),
         );
       },
       message,
@@ -3126,7 +3137,7 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const deleteScope = this.requireDeleteScope(client);
+        const deleteScope = this.requireMethodAuthor(client);
         this.logger.debug(
           `Portal routing METHOD_REMOVE_DEFINITION to Archivist: ${payload.methodEntityUid}`,
         );

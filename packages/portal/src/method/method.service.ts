@@ -134,25 +134,21 @@ export class MethodService {
   }
 
   async defineMethod(
-    name: string,
-    kindUid: number,
-    params: any[],
-    dsl: string,
-    returns?: any[],
-    description?: string,
-    isStatic?: boolean,
+    definition: {
+      name: string;
+      kindUid: number;
+      params: any[];
+      dsl: string;
+      returns?: any[];
+      description?: string;
+      isStatic?: boolean;
+    },
+    callerScope: DeleteScope,
   ) {
+    const { name, kindUid } = definition;
     try {
       this.logger.debug(`Defining method '${name}' on kind ${kindUid}`);
-      return await this.archivistClient.defineMethod(
-        name,
-        kindUid,
-        params,
-        dsl,
-        returns,
-        description,
-        isStatic,
-      );
+      return await this.archivistClient.defineMethod(definition, callerScope);
     } catch (error) {
       this.logger.error(`Failed to define method '${name}':`, error);
       throw error;
@@ -167,12 +163,14 @@ export class MethodService {
       returns?: any[];
       description?: string;
     },
+    callerScope: DeleteScope,
   ) {
     try {
       this.logger.debug(`Updating method definition ${methodEntityUid}`);
       return await this.archivistClient.updateMethodDefinition(
         methodEntityUid,
         updates,
+        callerScope,
       );
     } catch (error) {
       this.logger.error(

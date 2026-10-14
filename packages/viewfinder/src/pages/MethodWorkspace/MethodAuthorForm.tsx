@@ -51,6 +51,12 @@ export interface MethodAuthorFormProps {
   onSuccess: () => void;
   onCancel: () => void;
   onFormChange?: (state: { dsl: string; params: ParamDef[] }) => void;
+  /**
+   * Whether the viewer may save methods: only admins may (#1326, Portal's
+   * method controller and Archivist's method handlers). When false the form
+   * is read-only, like a system method's.
+   */
+  canAuthor?: boolean;
 }
 
 const emptyParam = (): ParamDef => ({ name: "", type: "uid", required: true });
@@ -61,9 +67,11 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   onSuccess,
   onCancel,
   onFormChange,
+  canAuthor = true,
 }) => {
   const isEdit = !!initialValues;
   const isSystem = initialValues?.isSystem ?? false;
+  const readOnly = isSystem || !canAuthor;
 
   const [name, setName] = useState(initialValues?.name ?? "");
   const [kindUid, setKindUid] = useState<number | null>(
@@ -168,7 +176,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   };
 
   const canSubmit =
-    !isSystem &&
+    !readOnly &&
     !isPending &&
     (isEdit || (name.trim() && kindUid && dsl.trim()));
 
@@ -190,14 +198,20 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
         <Typography variant="h6" sx={{ fontSize: "1rem", fontWeight: 600 }}>
           {isSystem
             ? "View System Method"
-            : isEdit
-              ? "Edit Method"
-              : "Create Method"}
+            : readOnly
+              ? "View Method"
+              : isEdit
+                ? "Edit Method"
+                : "Create Method"}
         </Typography>
-        {isSystem && (
+        {readOnly && (
           <Chip
             icon={<LockIcon sx={{ fontSize: "0.8rem" }} />}
-            label="System (read-only)"
+            label={
+              isSystem
+                ? "System (read-only)"
+                : "Read-only: only admins edit methods"
+            }
             size="small"
             color="warning"
             sx={{ height: 22, fontSize: "0.7rem" }}
@@ -211,7 +225,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
         size="small"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        disabled={isEdit || isSystem}
+        disabled={isEdit || readOnly}
         required={!isEdit}
         fullWidth
       />
@@ -231,7 +245,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           disabled
           fullWidth
           InputProps={{
-            endAdornment: !isEdit && !isSystem && (
+            endAdornment: !isEdit && !readOnly && (
               <IconButton size="small" onClick={() => setKindPickerOpen(true)}>
                 <SearchIcon sx={{ fontSize: "1rem" }} />
               </IconButton>
@@ -241,7 +255,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
       </Box>
 
       {/* Wiring Type */}
-      <FormControl disabled={isEdit || isSystem} size="small">
+      <FormControl disabled={isEdit || readOnly} size="small">
         <FormLabel sx={{ fontSize: "0.8rem" }}>Wiring Type</FormLabel>
         <RadioGroup
           row
@@ -278,7 +292,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
         maxRows={4}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
-        disabled={isSystem}
+        disabled={readOnly}
         fullWidth
       />
 
@@ -301,21 +315,21 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
             border: `1px solid ${BORDER_MEDIUM}`,
             borderRadius: 1,
             overflow: "hidden",
-            opacity: isSystem ? 0.7 : 1,
+            opacity: readOnly ? 0.7 : 1,
           }}
         >
           <CodeMirror
             value={dsl}
             onChange={(val) => setDsl(val)}
             extensions={[javascript()]}
-            editable={!isSystem}
+            editable={!readOnly}
             theme="dark"
             minHeight="150px"
             maxHeight="400px"
             basicSetup={{
               lineNumbers: true,
               foldGutter: false,
-              highlightActiveLine: !isSystem,
+              highlightActiveLine: !readOnly,
             }}
           />
         </Box>
@@ -327,7 +341,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           <Typography sx={{ fontSize: "0.8rem", fontWeight: 600 }}>
             Parameters
           </Typography>
-          {!isSystem && (
+          {!readOnly && (
             <IconButton
               size="small"
               onClick={() => setParams((prev) => [...prev, emptyParam()])}
@@ -362,7 +376,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                 >
                   Description
                 </TableCell>
-                {!isSystem && (
+                {!readOnly && (
                   <TableCell
                     sx={{
                       fontSize: "0.7rem",
@@ -382,7 +396,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                       size="small"
                       value={p.name}
                       onChange={(e) => updateParam(i, "name", e.target.value)}
-                      disabled={isSystem}
+                      disabled={readOnly}
                       variant="standard"
                       inputProps={{ style: { fontSize: "0.75rem" } }}
                     />
@@ -392,7 +406,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                       size="small"
                       value={p.type}
                       onChange={(e) => updateParam(i, "type", e.target.value)}
-                      disabled={isSystem}
+                      disabled={readOnly}
                       variant="standard"
                       inputProps={{ style: { fontSize: "0.75rem" } }}
                     />
@@ -404,7 +418,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                       onChange={(e) =>
                         updateParam(i, "required", e.target.checked)
                       }
-                      disabled={isSystem}
+                      disabled={readOnly}
                     />
                   </TableCell>
                   <TableCell sx={{ py: 0.5 }}>
@@ -414,12 +428,12 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                       onChange={(e) =>
                         updateParam(i, "description", e.target.value)
                       }
-                      disabled={isSystem}
+                      disabled={readOnly}
                       variant="standard"
                       inputProps={{ style: { fontSize: "0.75rem" } }}
                     />
                   </TableCell>
-                  {!isSystem && (
+                  {!readOnly && (
                     <TableCell sx={{ py: 0.5 }}>
                       <IconButton
                         size="small"
@@ -444,7 +458,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
           <Typography sx={{ fontSize: "0.8rem", fontWeight: 600 }}>
             Returns
           </Typography>
-          {!isSystem && (
+          {!readOnly && (
             <IconButton
               size="small"
               onClick={() => setReturns((prev) => [...prev, emptyReturn()])}
@@ -470,7 +484,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                   >
                     Description
                   </TableCell>
-                  {!isSystem && (
+                  {!readOnly && (
                     <TableCell
                       sx={{
                         fontSize: "0.7rem",
@@ -490,7 +504,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                         size="small"
                         value={r.key}
                         onChange={(e) => updateReturn(i, "key", e.target.value)}
-                        disabled={isSystem}
+                        disabled={readOnly}
                         variant="standard"
                         inputProps={{ style: { fontSize: "0.75rem" } }}
                       />
@@ -502,12 +516,12 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
                         onChange={(e) =>
                           updateReturn(i, "description", e.target.value)
                         }
-                        disabled={isSystem}
+                        disabled={readOnly}
                         variant="standard"
                         inputProps={{ style: { fontSize: "0.75rem" } }}
                       />
                     </TableCell>
-                    {!isSystem && (
+                    {!readOnly && (
                       <TableCell sx={{ py: 0.5 }}>
                         <IconButton
                           size="small"
@@ -546,7 +560,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
       )}
 
       {/* Actions */}
-      {!isSystem && (
+      {!readOnly && (
         <Box sx={{ display: "flex", gap: 1, pt: 1 }}>
           <Button
             type="submit"

@@ -1032,27 +1032,24 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(MethodActions.RESOLVE, payload);
   }
 
+  /** Only an admin may define a method (#1326); `callerScope` says who asks. */
   async defineMethod(
-    name: string,
-    kindUid: number,
-    params: any[],
-    dsl: string,
-    returns?: any[],
-    description?: string,
-    isStatic?: boolean,
+    definition: {
+      name: string;
+      kindUid: number;
+      params: any[];
+      dsl: string;
+      returns?: any[];
+      description?: string;
+      isStatic?: boolean;
+    },
+    callerScope: DeleteScope,
   ): Promise<any> {
-    const payload = {
-      name,
-      kindUid,
-      params,
-      dsl,
-      returns,
-      description,
-      isStatic,
-    };
+    const payload = { ...definition, callerScope };
     return this.sendRequestMessage(MethodActions.DEFINE, payload);
   }
 
+  /** Only an admin may update a method (#1326); `callerScope` says who asks. */
   async updateMethodDefinition(
     methodEntityUid: number,
     updates: {
@@ -1061,8 +1058,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       returns?: any[];
       description?: string;
     },
+    callerScope: DeleteScope,
   ): Promise<any> {
-    const payload = { methodEntityUid, ...updates };
+    const payload = { methodEntityUid, ...updates, callerScope };
     return this.sendRequestMessage(MethodActions.UPDATE_DEFINITION, payload);
   }
 

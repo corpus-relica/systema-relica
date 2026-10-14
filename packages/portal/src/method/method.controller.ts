@@ -11,6 +11,7 @@ import {
   UseInterceptors,
   HttpException,
   HttpStatus,
+  ForbiddenException,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -35,9 +36,22 @@ import {
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import {
+  ADMIN_REQUIRED_MESSAGE,
   MethodCommitScriptInputSchema,
   MethodDryRunScriptInputSchema,
 } from "@relica/websocket-contracts";
+
+/**
+ * Method definitions are global (the registry ignores collections), so only
+ * an admin may define, update or remove one (#1326), as `admin.controller.ts`
+ * guards its routes. Archivist checks the same rule on the caller description.
+ * Viewfinder's Methods page hides New, Save and Delete from non-admins to match.
+ */
+function requireAdmin(user: AuthenticatedRequest["user"] | undefined) {
+  if (user?.isAdmin !== true) {
+    throw new ForbiddenException(ADMIN_REQUIRED_MESSAGE);
+  }
+}
 
 @ApiTags("Method")
 @Controller("method")
@@ -370,25 +384,33 @@ export class MethodController {
   @ApiBearerAuth()
   @ApiOperation({ summary: "Define a new method on a kind" })
   @ApiBody({ type: DefineMethodDto })
-  @ApiResponse({ status: 200, description: "Method defined successfully" })
+  @ApiResponse({ status: 201, description: "Method defined successfully" })
+  @ApiResponse({ status: 403, description: "Admin access required" })
   @ApiResponse({ status: 422, description: "Invalid DSL or definition" })
   @UseInterceptors(CollectionScopeInterceptor)
   async defineMethod(
     @User() user: AuthenticatedRequest["user"],
     @Body() body: DefineMethodDto,
   ) {
+    requireAdmin(user);
     try {
-      const result = await this.methodService.defineMethod(
-        body.name,
-        body.kindUid,
-        body.params,
-        body.dsl,
-        body.returns,
-        body.description,
-        body.isStatic,
-      );
+      const result = await this.methodService
+        .defineMethod(
+          {
+            name: body.name,
+            kindUid: body.kindUid,
+            params: body.params,
+            dsl: body.dsl,
+            returns: body.returns,
+            description: body.description,
+            isStatic: body.isStatic,
+          },
+          toDeleteScope(user ?? {}),
+        )
+        .catch(rethrowDenial);
       return { success: true, data: result };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new HttpException(
         { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
@@ -402,6 +424,7 @@ export class MethodController {
   @ApiOperation({ summary: "Update an existing method definition" })
   @ApiBody({ type: UpdateMethodDefinitionDto })
   @ApiResponse({ status: 200, description: "Method definition updated" })
+  @ApiResponse({ status: 403, description: "Admin access required" })
   @ApiResponse({ status: 422, description: "Invalid update or system method" })
   @UseInterceptors(CollectionScopeInterceptor)
   async updateMethodDefinition(
@@ -409,10 +432,23 @@ export class MethodController {
     @Param("uid", ParseIntPipe) uid: number,
     @Body() body: UpdateMethodDefinitionDto,
   ) {
+    requireAdmin(user);
     try {
-      const result = await this.methodService.updateMethodDefinition(uid, body);
+      const result = await this.methodService
+        .updateMethodDefinition(
+          uid,
+          {
+            dsl: body.dsl,
+            params: body.params,
+            returns: body.returns,
+            description: body.description,
+          },
+          toDeleteScope(user ?? {}),
+        )
+        .catch(rethrowDenial);
       return { success: true, data: result };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new HttpException(
         { statusCode: HttpStatus.UNPROCESSABLE_ENTITY, message },
@@ -425,12 +461,17 @@ export class MethodController {
   @ApiBearerAuth()
   @ApiOperation({ summary: "Remove a non-system method definition" })
   @ApiResponse({ status: 200, description: "Method definition removed" })
+  @ApiResponse({
+    status: 403,
+    description: "Admin access required, or the delete is denied",
+  })
   @ApiResponse({ status: 422, description: "Cannot remove system method" })
   @UseInterceptors(CollectionScopeInterceptor)
   async removeMethodDefinition(
     @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
   ) {
+    requireAdmin(user);
     try {
       const result = await this.methodService
         .removeMethodDefinition(uid, toDeleteScope(user ?? {}))

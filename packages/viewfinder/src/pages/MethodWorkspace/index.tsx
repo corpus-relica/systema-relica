@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Title } from "react-admin";
 import { Box, Typography, CircularProgress } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
+import { observer } from "mobx-react-lite";
 import type {
   MethodDefinitionRecord,
   ParamDef,
@@ -12,11 +13,16 @@ import { MethodList } from "./MethodList";
 import { MethodAuthorForm } from "./MethodAuthorForm";
 import { DryRunPanel } from "./DryRunPanel";
 import { DeleteMethodDialog } from "./DeleteMethodDialog";
+import { useStores } from "../../context/RootStoreContext";
 
 type Mode = "view" | "create" | "edit";
 
-const MethodWorkspace: React.FC = () => {
+const MethodWorkspace: React.FC = observer(() => {
   const [searchParams, setSearchParams] = useSearchParams();
+  // Only admins may define, update or remove methods (#1326); everyone may
+  // Test and Commit (run) them. The server refuses the rest anyway.
+  const { authStore } = useStores();
+  const canAuthor = authStore.isAdmin;
   const { data: methods = [], isLoading, refetch } = useAllMethods();
 
   const [mode, setMode] = useState<Mode>("view");
@@ -120,6 +126,7 @@ const MethodWorkspace: React.FC = () => {
             onSelect={handleSelect}
             onCreate={handleCreate}
             onDelete={setDeleteTarget}
+            canAuthor={canAuthor}
           />
         </Box>
 
@@ -131,7 +138,7 @@ const MethodWorkspace: React.FC = () => {
             borderRight: `1px solid ${BORDER_SUBTLE}`,
           }}
         >
-          {mode === "create" ? (
+          {mode === "create" && canAuthor ? (
             <MethodAuthorForm
               onSuccess={handleSuccess}
               onCancel={handleCancel}
@@ -144,6 +151,7 @@ const MethodWorkspace: React.FC = () => {
               onSuccess={handleSuccess}
               onCancel={handleCancel}
               onFormChange={handleFormChange}
+              canAuthor={canAuthor}
             />
           ) : (
             <Box
@@ -155,7 +163,9 @@ const MethodWorkspace: React.FC = () => {
               }}
             >
               <Typography sx={{ color: TEXT_PLACEHOLDER, fontSize: "0.9rem" }}>
-                Select a method to edit, or create a new one
+                {canAuthor
+                  ? "Select a method to edit, or create a new one"
+                  : "Select a method to view and test it"}
               </Typography>
             </Box>
           )}
@@ -186,6 +196,6 @@ const MethodWorkspace: React.FC = () => {
       />
     </Box>
   );
-};
+});
 
 export default MethodWorkspace;

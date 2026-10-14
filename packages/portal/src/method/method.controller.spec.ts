@@ -4,6 +4,126 @@ import { MethodController } from "./method.controller";
 import { MethodService } from "./method.service";
 import { CollectionScopeService } from "../shared/services/collection-scope.service";
 
+// #1326: method definitions are global, so only an admin may define, update
+// or remove one; anyone else gets 403 before Archivist is asked.
+describe("MethodController — method authoring is admin-only (#1326)", () => {
+  const ADMIN_REQUIRED = "Admin access required";
+  let controller: MethodController;
+  let service: Record<string, jest.Mock>;
+
+  const user = (isAdmin: boolean) =>
+    ({
+      visibleCollections: [11, 22],
+      defaultCollectionId: 11,
+      isAdmin,
+    }) as any;
+  const scope = (isAdmin: boolean) => ({
+    visibleCollections: [11, 22],
+    writableCollections: [11],
+    defaultCollectionId: 11,
+    isAdmin,
+  });
+  const definition = {
+    name: "fx_noop",
+    kindUid: 730044,
+    params: [],
+    dsl: "return $self",
+  } as any;
+
+  beforeEach(async () => {
+    service = {
+      defineMethod: jest.fn().mockResolvedValue({ methodEntityUid: 9 }),
+      updateMethodDefinition: jest
+        .fn()
+        .mockResolvedValue({ methodEntityUid: 9 }),
+      removeMethodDefinition: jest
+        .fn()
+        .mockResolvedValue({ methodEntityUid: 9, removed: true }),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [MethodController],
+      providers: [
+        { provide: MethodService, useValue: service },
+        { provide: CollectionScopeService, useValue: {} },
+      ],
+    }).compile();
+    controller = module.get(MethodController);
+  });
+
+  it.each([
+    ["a non-admin", user(false)],
+    ["a request with no user", undefined],
+  ])("refuses %s on define, update and remove with 403", async (_, who) => {
+    const errors = await Promise.all([
+      controller.defineMethod(who, definition).catch((e) => e),
+      controller
+        .updateMethodDefinition(who, 9, { dsl: "x" } as any)
+        .catch((e) => e),
+      controller.removeMethodDefinition(who, 9).catch((e) => e),
+    ]);
+
+    for (const error of errors) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error.message).toBe(ADMIN_REQUIRED);
+    }
+    expect(service.defineMethod).not.toHaveBeenCalled();
+    expect(service.updateMethodDefinition).not.toHaveBeenCalled();
+    expect(service.removeMethodDefinition).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin define, with the session's description", async () => {
+    await expect(
+      controller.defineMethod(user(true), definition),
+    ).resolves.toEqual({ success: true, data: { methodEntityUid: 9 } });
+    expect(service.defineMethod).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "fx_noop", kindUid: 730044 }),
+      scope(true),
+    );
+  });
+
+  it("lets an admin update, sending only the fields an update takes", async () => {
+    await controller.updateMethodDefinition(user(true), 9, {
+      dsl: "return $self",
+      callerScope: scope(false),
+    } as any);
+    expect(service.updateMethodDefinition).toHaveBeenCalledWith(
+      9,
+      {
+        dsl: "return $self",
+        params: undefined,
+        returns: undefined,
+        description: undefined,
+      },
+      scope(true),
+    );
+  });
+
+  it("answers Archivist's own refusal with 403, not 422", async () => {
+    service.defineMethod.mockRejectedValue(new Error(ADMIN_REQUIRED));
+    service.updateMethodDefinition.mockRejectedValue(new Error(ADMIN_REQUIRED));
+
+    for (const error of [
+      await controller.defineMethod(user(true), definition).catch((e) => e),
+      await controller
+        .updateMethodDefinition(user(true), 9, { dsl: "x" } as any)
+        .catch((e) => e),
+    ]) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+    }
+  });
+
+  it("keeps a bad definition as 422", async () => {
+    service.defineMethod.mockRejectedValue(new Error("Invalid DSL"));
+
+    const error = await controller
+      .defineMethod(user(true), definition)
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(HttpException);
+    expect(error.getStatus()).toBe(422);
+  });
+});
+
 // #1045: removing a method definition deletes its facts, so the REST route
 // forwards the session's delete scope and answers a denial with 403.
 describe("MethodController — DELETE /method/:uid", () => {
@@ -11,10 +131,11 @@ describe("MethodController — DELETE /method/:uid", () => {
   let controller: MethodController;
   let removeMethodDefinition: jest.Mock;
 
+  // An admin: anyone else is refused before the delete scope matters (#1326).
   const user = {
     visibleCollections: [11, 22],
     defaultCollectionId: 11,
-    isAdmin: false,
+    isAdmin: true,
   } as any;
 
   beforeEach(async () => {
@@ -40,7 +161,7 @@ describe("MethodController — DELETE /method/:uid", () => {
       visibleCollections: [11, 22],
       writableCollections: [11],
       defaultCollectionId: 11,
-      isAdmin: false,
+      isAdmin: true,
     });
   });
 

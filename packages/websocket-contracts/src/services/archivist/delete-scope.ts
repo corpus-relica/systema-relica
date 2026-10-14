@@ -54,6 +54,14 @@ export const CREATE_DENIED_MESSAGE =
   "Write denied: your privileges do not permit adding facts to this collection";
 
 /**
+ * The refusal for defining, updating or removing a method when the caller is
+ * not an admin (#1326). Method definitions are global (the registry ignores
+ * collections), so only admins may write them. Portal checks the session and
+ * Archivist checks the caller description; Portal matches on it to answer 403.
+ */
+export const ADMIN_REQUIRED_MESSAGE = "Admin access required";
+
+/**
  * Whether `collectionUid` is the caller's own default (#1288). Without a
  * `defaultCollectionId`, every writable collection counts as the default.
  */

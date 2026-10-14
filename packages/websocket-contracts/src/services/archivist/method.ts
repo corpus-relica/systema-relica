@@ -436,6 +436,8 @@ export const DefineMethodRequestSchema = BaseRequestSchema.extend({
     returns: z.array(MethodReturnEntrySchema).optional(),
     description: z.string().optional(),
     isStatic: z.boolean().optional(),
+    /** Who is defining it, from the session; only an admin may (#1326). */
+    callerScope: DeleteScopeSchema,
   }),
 });
 
@@ -466,6 +468,8 @@ export const UpdateMethodDefinitionRequestSchema = BaseRequestSchema.extend({
     params: z.array(ParamDefSchema).optional(),
     returns: z.array(MethodReturnEntrySchema).optional(),
     description: z.string().optional(),
+    /** Who is updating it, from the session; only an admin may (#1326). */
+    callerScope: DeleteScopeSchema,
   }),
 });
 
@@ -495,6 +499,7 @@ export const RemoveMethodDefinitionRequestSchema = BaseRequestSchema.extend({
   action: z.literal("method:remove-definition"),
   payload: z.object({
     methodEntityUid: z.number(),
+    /** Who is removing it, from the session; only an admin may (#1326). */
     deleteScope: DeleteScopeSchema,
   }),
 });

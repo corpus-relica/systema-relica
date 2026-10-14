@@ -1,6 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
 import {
+  ADMIN_REQUIRED_MESSAGE,
+  type DeleteScope,
   MethodCommitScriptPayloadSchema,
   MethodDryRunScriptPayloadSchema,
 } from "@relica/websocket-contracts";
@@ -8,7 +10,23 @@ import { MethodRuntimeService } from "../../method-runtime/method-runtime.servic
 import { MethodAuthorService } from "../../method-runtime/method-author.service";
 import { MethodRegistry } from "../../method-runtime/method-registry";
 
-import { requireDeleteScope } from "../../fact/delete-access";
+import {
+  requireCallerScope,
+  requireDeleteScope,
+} from "../../fact/delete-access";
+
+/**
+ * Method definitions are global (the registry ignores collections), so only
+ * an admin may define, update or remove one (#1326). Portal checks the
+ * session too; this is the same rule on the caller description Portal sends,
+ * so it doesn't rest on Portal alone. In-process callers (E2E fixtures,
+ * content checks) use MethodAuthorService directly and are not checked.
+ */
+function requireAdmin(scope: DeleteScope): DeleteScope {
+  if (scope.isAdmin !== true) throw new Error(ADMIN_REQUIRED_MESSAGE);
+  return scope;
+}
+
 @Injectable()
 export class MethodHandlers {
   private readonly logger = new Logger(MethodHandlers.name);
@@ -80,6 +98,7 @@ export class MethodHandlers {
   }
 
   async handleMethodDefine(data: any, client: Socket) {
+    requireAdmin(requireCallerScope(data));
     const { name, kindUid, params, dsl, returns, description, isStatic } = data;
 
     if (!name) throw new Error("name is required for method:define");
@@ -99,6 +118,7 @@ export class MethodHandlers {
   }
 
   async handleMethodUpdateDefinition(data: any, client: Socket) {
+    requireAdmin(requireCallerScope(data));
     const { methodEntityUid, dsl, params, returns, description } = data;
 
     if (!methodEntityUid) {
@@ -116,6 +136,7 @@ export class MethodHandlers {
   }
 
   async handleMethodRemoveDefinition(data: any, client: Socket) {
+    const scope = requireAdmin(requireDeleteScope(data));
     const { methodEntityUid } = data;
 
     if (!methodEntityUid) {
@@ -124,10 +145,7 @@ export class MethodHandlers {
       );
     }
 
-    return this.methodAuthorService.removeDefinition(
-      methodEntityUid,
-      requireDeleteScope(data),
-    );
+    return this.methodAuthorService.removeDefinition(methodEntityUid, scope);
   }
 
   async handleMethodDryRun(data: any, client: Socket) {

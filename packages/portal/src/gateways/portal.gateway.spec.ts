@@ -1382,6 +1382,142 @@ describe("PortalGateway", () => {
   });
 
   // =====================================================
+  // #1326: only an admin may define, update or remove a method
+  // =====================================================
+
+  describe("method authoring (#1326)", () => {
+    const ADMIN_REQUIRED = "Admin access required";
+
+    beforeEach(() => {
+      archivistClient.defineMethod = jest
+        .fn()
+        .mockResolvedValue({ methodEntityUid: 9 });
+      archivistClient.updateMethodDefinition = jest
+        .fn()
+        .mockResolvedValue({ methodEntityUid: 9 });
+      archivistClient.removeMethodDefinition = jest
+        .fn()
+        .mockResolvedValue({ removed: true });
+    });
+
+    const author = (client: any) => [
+      gateway.handleMethodDefine(
+        client,
+        createMessage({
+          name: "fx_noop",
+          kindUid: 730044,
+          params: [],
+          dsl: "return $self",
+        }),
+      ),
+      gateway.handleMethodUpdateDefinition(
+        client,
+        createMessage({ methodEntityUid: 9, dsl: "return $self" }),
+      ),
+      gateway.handleMethodRemoveDefinition(
+        client,
+        createMessage({ methodEntityUid: 9 }),
+      ),
+    ];
+
+    const expectNothingSent = () => {
+      expect(archivistClient.defineMethod).not.toHaveBeenCalled();
+      expect(archivistClient.updateMethodDefinition).not.toHaveBeenCalled();
+      expect(archivistClient.removeMethodDefinition).not.toHaveBeenCalled();
+    };
+
+    it("refuses a signed-in non-admin on all three", async () => {
+      const client = createClient("socket-author-user");
+      setConnectedClient(client, { isAdmin: false });
+
+      for (const response of await Promise.all(author(client))) {
+        expect(response.success).toBe(false);
+        expect(response.error).toContain(ADMIN_REQUIRED);
+      }
+      expectNothingSent();
+    });
+
+    it("refuses guests and unauthenticated sockets", async () => {
+      const guest = createClient("socket-author-guest");
+      setConnectedClient(guest, {
+        isGuest: true,
+        visibleCollections: [22],
+        defaultCollectionId: null,
+      });
+      const anon = createClient("socket-author-anon");
+
+      for (const response of await Promise.all([
+        ...author(guest),
+        ...author(anon),
+      ])) {
+        expect(response.success).toBe(false);
+      }
+      expectNothingSent();
+    });
+
+    it("forwards an admin's session description, ignoring the payload's", async () => {
+      const client = createClient("socket-author-admin");
+      setConnectedClient(client, { isAdmin: true });
+      const scope = {
+        visibleCollections: [11, 22],
+        writableCollections: [11],
+        defaultCollectionId: 11,
+        isAdmin: true,
+      };
+
+      for (const response of await Promise.all(author(client))) {
+        expect(response.success).toBe(true);
+      }
+
+      expect(archivistClient.defineMethod).toHaveBeenCalledWith(
+        {
+          name: "fx_noop",
+          kindUid: 730044,
+          params: [],
+          dsl: "return $self",
+          returns: undefined,
+          description: undefined,
+          isStatic: undefined,
+        },
+        scope,
+      );
+      expect(archivistClient.updateMethodDefinition).toHaveBeenCalledWith(
+        9,
+        {
+          dsl: "return $self",
+          params: undefined,
+          returns: undefined,
+          description: undefined,
+        },
+        scope,
+      );
+      expect(archivistClient.removeMethodDefinition).toHaveBeenCalledWith(
+        9,
+        scope,
+      );
+    });
+
+    it("surfaces Archivist's refusal as forbidden", async () => {
+      const client = createClient("socket-author-refused");
+      setConnectedClient(client, { isAdmin: true });
+      archivistClient.defineMethod.mockRejectedValue(new Error(ADMIN_REQUIRED));
+
+      const response = await gateway.handleMethodDefine(
+        client as any,
+        createMessage({
+          name: "fx_noop",
+          kindUid: 730044,
+          params: [],
+          dsl: "return $self",
+        }),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain(ADMIN_REQUIRED);
+    });
+  });
+
+  // =====================================================
   // #1045: delete paths require auth and forward the session's delete scope
   // =====================================================
 
@@ -1455,10 +1591,6 @@ describe("PortalGateway", () => {
 
       await deleteEntity(client as any, 42);
       await deleteFact(client as any, 5);
-      await gateway.handleMethodRemoveDefinition(
-        client as any,
-        createMessage({ methodEntityUid: 9 }),
-      );
 
       const scope = {
         visibleCollections: [11, 22],
@@ -1468,10 +1600,6 @@ describe("PortalGateway", () => {
       };
       expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, scope);
       expect(archivistClient.deleteFact).toHaveBeenCalledWith(5, scope);
-      expect(archivistClient.removeMethodDefinition).toHaveBeenCalledWith(
-        9,
-        scope,
-      );
     });
 
     it("ignores any scope a client puts in the payload", async () => {

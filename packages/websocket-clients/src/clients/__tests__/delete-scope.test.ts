@@ -41,7 +41,10 @@ describe("Archivist delete client", () => {
         { lh_object_uid: 5, rel_type_uid: 5935, rh_object_uid: 6, deleteScope },
       ],
       [MethodActions.REMOVE_DEFINITION, { methodEntityUid: 7, deleteScope }],
-      [EntityActions.COLLECTION_DELETE, { uid: 8, deleteScope }],
+      [
+        EntityActions.COLLECTION_DELETE,
+        { uid: 8, deleteScope, confirmReferences: false },
+      ],
     ]);
   });
 });
@@ -101,6 +104,54 @@ describe("Archivist entity rename client", () => {
     expect(send).toHaveBeenCalledWith(EntityActions.RENAME, {
       entity_uid: 42,
       new_name: "gadget",
+      callerScope,
+    });
+  });
+});
+
+// #1326: only an admin may define or update a method, so both forward the
+// caller description.
+describe("Archivist method author client", () => {
+  const client = Object.create(
+    ArchivistSocketClient.prototype,
+  ) as ArchivistSocketClient;
+  const send = jest.fn();
+  const callerScope: DeleteScope = {
+    visibleCollections: [500],
+    writableCollections: [500],
+    isAdmin: true,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (client as any).sendRequestMessage = send;
+  });
+
+  it("forwards the definition and the scope on a define", async () => {
+    await client.defineMethod(
+      { name: "fx_noop", kindUid: 730044, params: [], dsl: "return $self" },
+      callerScope,
+    );
+
+    expect(send).toHaveBeenCalledWith(MethodActions.DEFINE, {
+      name: "fx_noop",
+      kindUid: 730044,
+      params: [],
+      dsl: "return $self",
+      callerScope,
+    });
+  });
+
+  it("forwards the changes and the scope on an update", async () => {
+    await client.updateMethodDefinition(
+      9,
+      { dsl: "return $self" },
+      callerScope,
+    );
+
+    expect(send).toHaveBeenCalledWith(MethodActions.UPDATE_DEFINITION, {
+      methodEntityUid: 9,
+      dsl: "return $self",
       callerScope,
     });
   });
