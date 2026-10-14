@@ -252,4 +252,71 @@ describe("BINDING_FUNCTIONS", () => {
       expect(execQuery).not.toHaveBeenCalled();
     });
   });
+
+  describe("unusedValueOf (#1315)", () => {
+    const unusedValueOf = BINDING_FUNCTIONS.unusedValueOf;
+    const car = { uid: 40, name: "Zephyr's car" };
+    const aspect = { uid: 41, name: "Zephyr's car-mass" };
+
+    function ctxWith(
+      rows: Record<string, unknown>[],
+      onlyUsed: (value: number) => boolean,
+      visibleCollections = [7],
+    ) {
+      const execQuery = jest.fn(async () => rows);
+      const onlyUsedBy = jest.fn(async (value: number) => onlyUsed(value));
+      const ctx = {
+        graphService: { execQuery },
+        conceptService: { onlyUsedBy },
+        visibleCollections,
+        defaultCollectionId: 7,
+        params: {},
+      } as unknown as MethodContext;
+      return { ctx, execQuery, onlyUsedBy };
+    }
+
+    it("gives the aspect's number when nothing else uses it", async () => {
+      const { ctx, execQuery, onlyUsedBy } = ctxWith(
+        [{ value: "1000000267", name: "1250" }],
+        () => true,
+      );
+
+      await expect(unusedValueOf([car, aspect], ctx)).resolves.toEqual({
+        uid: 1000000267,
+        name: "1250",
+      });
+      expect(execQuery).toHaveBeenCalledWith(
+        expect.stringContaining("p.rel_type_uid = 1727"),
+        [40, 41, [7]],
+      );
+      expect(onlyUsedBy).toHaveBeenCalledWith(
+        1000000267,
+        41,
+        expect.objectContaining({ writableCollections: [7] }),
+      );
+    });
+
+    it("gives nothing when the number is used elsewhere", async () => {
+      const { ctx } = ctxWith([{ value: 267, name: "1250" }], () => false);
+      await expect(unusedValueOf([car, aspect], ctx)).resolves.toBeNull();
+    });
+
+    it("gives nothing when the thing doesn't have the aspect, or sees nothing", async () => {
+      const { ctx } = ctxWith([], () => true);
+      await expect(unusedValueOf([car, aspect], ctx)).resolves.toBeNull();
+
+      const { ctx: empty, execQuery } = ctxWith([], () => true, []);
+      await expect(unusedValueOf([car, aspect], empty)).resolves.toBeNull();
+      expect(execQuery).not.toHaveBeenCalled();
+    });
+
+    it("takes UIDs given as params", async () => {
+      const { ctx, execQuery } = ctxWith([], () => true);
+      await unusedValueOf(["40", 41], ctx);
+      expect(execQuery).toHaveBeenCalledWith(expect.any(String), [40, 41, [7]]);
+      await expect(unusedValueOf(["car", 41], ctx)).rejects.toThrow(
+        "unusedValueOf: the owner must be a UID",
+      );
+    });
+  });
 });

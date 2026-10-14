@@ -131,6 +131,8 @@ export class MethodInterpreterService {
     // Phase 3: Walk steps in definition order
     const createdFacts: number[] = [];
     const deletedFacts: number[] = [];
+    // The deleted facts' rows, so a method can return what it deleted (#1315).
+    const deletedRows: Record<string, unknown>[] = [];
     const returnMap: Record<string, number | number[]> = {};
     let firstNewEntityUid: number | undefined;
     let pendingFacts: Record<string, any>[] = [];
@@ -259,6 +261,8 @@ export class MethodInterpreterService {
         }
 
         deletedFacts.push(factUid);
+        if (deleteResult?.deletedFact)
+          deletedRows.push(deleteResult.deletedFact);
       } else if (step.type === "guard") {
         // Flush any pending fact batch before evaluating guard
         await flushFactBatch();
@@ -350,6 +354,7 @@ export class MethodInterpreterService {
         ) {
           for (const fact of deleteResult.deletedFacts) {
             deletedFacts.push(Number(fact.fact_uid));
+            deletedRows.push(fact);
           }
         }
       } else if (step.type === "for_each") {
@@ -399,25 +404,40 @@ export class MethodInterpreterService {
         // Flush pending batch before resolving return refs
         await flushFactBatch();
 
+        // A key given twice in one return: block joins its values into one
+        // list (#1315: disconnect's `removed` covers both directions).
+        const given = new Set<string>();
+        const put = (key: string, value: number | number[]) => {
+          const prev = returnMap[key];
+          returnMap[key] =
+            given.has(key) && prev !== undefined
+              ? ([] as number[]).concat(prev, value)
+              : value;
+          given.add(key);
+        };
         for (const { key, ref: refName } of step.entries) {
           const ref = refs.get(refName);
           if (ref) {
-            returnMap[key] = ref.uid;
+            put(key, ref.uid);
           } else if (queryResults.has(refName)) {
             const items = queryResults.get(refName)!;
-            returnMap[key] = items.map((item) => item.uid);
+            put(
+              key,
+              items.map((item) => item.uid),
+            );
           } else if (collections.has(refName)) {
             // Destructured query halves ([$facts, $entities]) live in
             // collections, not queryResults — fact-uid halves return fact
             // refs (graph currency, #871), entity halves return entity uids.
             const col = collections.get(refName)!;
-            returnMap[key] = col.map((item) =>
-              typeof item === "number" ? item : item.uid,
+            put(
+              key,
+              col.map((item) => (typeof item === "number" ? item : item.uid)),
             );
           } else {
             const paramVal = this.resolveVar(refName, ctx.params, ctx);
             if (typeof paramVal === "number") {
-              returnMap[key] = paramVal;
+              put(key, paramVal);
             } else {
               this.logger.warn(
                 `Return ref ${refName} (key: ${key}) could not be resolved to a UID`,
@@ -483,6 +503,9 @@ export class MethodInterpreterService {
             ...rawResult.deletedFacts.map((n: any) => Number(n)),
           );
         }
+        if (Array.isArray(rawResult?.deletedRows)) {
+          deletedRows.push(...rawResult.deletedRows);
+        }
 
         // Capture returned entities into the caller's ref map
         if (step.destructuredCaptures) {
@@ -530,6 +553,7 @@ export class MethodInterpreterService {
         return {
           createdFacts,
           deletedFacts,
+          ...(deletedRows.length > 0 ? { deletedRows } : {}),
           entityUid: firstNewEntityUid,
           ...(Object.keys(returnMap).length > 0 ? { returnMap } : {}),
           guardSkipped: true,
@@ -550,6 +574,7 @@ export class MethodInterpreterService {
     return {
       createdFacts,
       deletedFacts,
+      ...(deletedRows.length > 0 ? { deletedRows } : {}),
       entityUid: firstNewEntityUid,
       ...(Object.keys(returnMap).length > 0 ? { returnMap } : {}),
       ...(queryResults.size > 0 ? { queryResults: queryResultsObj } : {}),
@@ -668,6 +693,7 @@ export class MethodInterpreterService {
         throw new Error(`${binding.fn}(): unresolved argument ${arg}`);
       });
       const value = await callBindingFunction(binding.fn, args, ctx);
+      if (value === null) continue; // "nothing": `if: $x exists` is false (#1315)
       refs.set(binding.name, { uid: value.uid ?? 0, name: value.name });
     }
 

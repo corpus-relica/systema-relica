@@ -9,6 +9,7 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { DeleteScope } from "@relica/websocket-contracts";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { QUALIFICATION_UID } from "../fact/value-in-use";
 
 @Injectable()
 export class ConceptService {
@@ -37,6 +38,30 @@ export class ConceptService {
       (fact) => classifyDeleteAccess(fact.collection_uid, scope) !== "allowed",
     );
     if (denied) throw new DeleteDeniedError();
+  }
+
+  /**
+   * Whether deleting `uid` would take only facts that `byUid` takes part in,
+   * or `uid`'s own 1726 links, all of which the caller may delete (#1315):
+   * `removeAspect` deletes the aspect's number only then. Built on the same
+   * unscoped enumeration as `assertEntityDeletable` and answers a boolean
+   * only, so a fact the caller can't see means "no" and is never revealed.
+   */
+  async onlyUsedBy(uid: number, byUid: number, scope: DeleteScope) {
+    const facts = await this.graphService.execQuery(allFactsInvolvingEntity, [
+      uid,
+      null,
+    ]);
+    return facts.every((fact) => {
+      const lh = Number(fact.lh_object_uid);
+      const ownQualification =
+        lh === uid && Number(fact.rel_type_uid) === QUALIFICATION_UID;
+      const byOther = lh === byUid || Number(fact.rh_object_uid) === byUid;
+      return (
+        (ownQualification || byOther) &&
+        classifyDeleteAccess(fact.collection_uid, scope) === "allowed"
+      );
+    });
   }
 
   /**

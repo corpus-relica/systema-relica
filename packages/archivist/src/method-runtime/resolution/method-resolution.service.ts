@@ -52,6 +52,11 @@ export class MethodResolutionService {
 
     const entities: ResolvedEntity[] = [];
     const facts: ResolvedFact[] = [];
+    // A fact the run deleted is gone from the table: it is answered from the
+    // row the delete handed back (#1315), so a remove can say what it removed.
+    const deleted = new Map(
+      (result.deletedRows ?? []).map((row) => [Number(row.fact_uid), row]),
+    );
     const returnMap: Record<
       string,
       ResolvedReturnValue | ResolvedReturnValue[]
@@ -66,6 +71,7 @@ export class MethodResolutionService {
             visibleCollections,
             entities,
             facts,
+            deleted,
           );
           if (item) resolved.push(item);
         }
@@ -76,6 +82,7 @@ export class MethodResolutionService {
           visibleCollections,
           entities,
           facts,
+          deleted,
         );
         if (item) returnMap[key] = item;
       }
@@ -89,7 +96,28 @@ export class MethodResolutionService {
     visibleCollections: number[],
     entities: ResolvedEntity[],
     facts: ResolvedFact[],
+    deleted: Map<number, Record<string, unknown>> = new Map(),
   ): Promise<ResolvedReturnValue | undefined> {
+    const gone = deleted.get(Number(uid));
+    if (gone) {
+      const fact: ResolvedFact = {
+        _factUid: Number(gone.fact_uid),
+        lh: {
+          _uid: Number(gone.lh_object_uid),
+          name: String(gone.lh_object_name ?? ""),
+        },
+        rel: {
+          _uid: Number(gone.rel_type_uid),
+          name: String(gone.rel_type_name ?? ""),
+        },
+        rh: {
+          _uid: Number(gone.rh_object_uid),
+          name: String(gone.rh_object_name ?? ""),
+        },
+      };
+      facts.push(fact);
+      return fact;
+    }
     try {
       const detection = await this.typeDetector.detect(uid);
 

@@ -613,6 +613,34 @@ method's parameter and mount.
 Needs no new code. Callers must pass the other thing instead of a fact UID
 (the SDK and Sightcone: systema-relica-sdk#184, sightcone#514). No restart.
 
+## Migration 023: removeAspect Takes the Aspect; Removes Answer What They Removed (data)
+
+**File:** `023_remove_methods_answer_removed.sql`
+**Issue:** #1315 - removeAspect still takes a fact UID
+**Date:** 2026-10-13
+
+### What it does:
+`removeAspect(factUid, aspectUid)` deprecated any fact it was given and
+deleted the aspect's number, which other aspects often share (numbers are
+interned by name). Now `removeAspect(aspectUid)`, called on the owner,
+deletes the aspect when `self > 1727 > aspect` (exact), and its number only
+when nothing else uses it and the caller may delete it (the binding function
+`unusedValueOf`). Not this thing's aspect: does nothing.
+
+removeAspect and #1305's six removes (`disconnect`, `removePart`, `takeOut`,
+`unrelateCause`, `removeCauseBeginOf`, `removeCauseEndOf`) now answer
+`removed`: the facts they deleted, empty when nothing matched. The six
+partial definitions lose their commas (the seed loader strips them, so live
+and a reseed read differently). Same as `seed_xls/099` and
+`seed_xls_bak/100`. Idempotent.
+
+### Apply AFTER the code (and after 022):
+Older Archivist code refuses the unknown binding function `unusedValueOf`
+when it parses removeAspect's body, and drops returned facts that the run
+deleted, so the bodies need the #1315 code. On stage, apply it after the
+merge deploys; on prod, after the release that carries #1315. No restart.
+Callers pass `aspectUid` only (systema-relica-sdk#184).
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

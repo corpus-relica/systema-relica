@@ -262,12 +262,13 @@ export interface BindingValue {
  * READ the graph through `ctx` (#1262; it runs in the run's scope, so it sees
  * the run's own writes) but never writes: a native write would be invisible
  * to dry runs. A thrown Error aborts the method with its message, like a false
- * `assert:`.
+ * `assert:`. `null` means "nothing" (#1315): the `let` stays unset, so
+ * `if: $x exists` is false and the body can skip a step.
  */
 export type BindingFunction = (
   args: unknown[],
   ctx: MethodContext,
-) => BindingValue | Promise<BindingValue>;
+) => BindingValue | null | Promise<BindingValue | null>;
 
 const MONTHS = [
   "January",
@@ -428,6 +429,40 @@ export const BINDING_FUNCTIONS = {
     ),
   carriedFull: (args, ctx) =>
     carriedClassificationText("carriedFull", "full_definition", args, ctx),
+
+  /**
+   * #1315 `removeAspect`: `unusedValueOf($self, $aspect)` gives the aspect's
+   * number (its `aspect > 5025 > value`) when `self > 1727 > aspect` holds in
+   * the caller's collections and nothing but the aspect uses the number, all
+   * of it deletable by the caller (`ConceptService.onlyUsedBy`); else nothing,
+   * so the body's `if: $x exists` keeps the number. Numbers are interned by
+   * name, so other aspects often share one. Read before the aspect is
+   * deleted, which is why the aspect's own facts don't count as uses.
+   */
+  unusedValueOf: async (args, ctx) => {
+    expectFnArgs("unusedValueOf", args, 2);
+    const self = uidOf("unusedValueOf", "owner", args[0]);
+    const aspect = uidOf("unusedValueOf", "aspect", args[1]);
+    if (ctx.visibleCollections.length === 0) return null;
+    const rows = await ctx.graphService.execQuery(
+      `SELECT v.rh_object_uid AS value, v.rh_object_name AS name
+         FROM facts p
+         JOIN facts v ON v.lh_object_uid = p.rh_object_uid AND v.rel_type_uid = 5025
+        WHERE p.lh_object_uid = $1 AND p.rel_type_uid = 1727 AND p.rh_object_uid = $2
+          AND p.collection_uid = ANY($3::bigint[])
+          AND v.collection_uid = ANY($3::bigint[])
+        ORDER BY v.fact_uid`,
+      [self, aspect, ctx.visibleCollections],
+    );
+    const scope = callerScopeOf(ctx);
+    for (const row of rows ?? []) {
+      const value = Number(row.value);
+      if (await ctx.conceptService.onlyUsedBy(value, aspect, scope)) {
+        return { uid: value, name: String(row.name ?? value) };
+      }
+    }
+    return null;
+  },
 } satisfies Record<string, BindingFunction>;
 
 /**
@@ -473,7 +508,7 @@ export function callBindingFunction(
   fn: string,
   args: unknown[],
   ctx: MethodContext,
-): Promise<BindingValue> {
+): Promise<BindingValue | null> {
   const f = (BINDING_FUNCTIONS as Record<string, BindingFunction>)[fn];
   return Promise.resolve(f(args, ctx));
 }

@@ -106,4 +106,48 @@ describe("MethodResolutionService — fact resolution", () => {
     if (result.type !== "passthrough") return;
     expect(result.raw.createdFacts).toEqual([123]);
   });
+
+  it("answers a returned fact the run deleted from the row the delete handed back (#1315)", async () => {
+    const result = await resolutionService.resolve(
+      {
+        deletedFacts: [2000000777],
+        deletedRows: [
+          {
+            fact_uid: "2000000777", // pg answers bigints as text
+            lh_object_uid: "50012",
+            lh_object_name: "door",
+            rel_type_uid: 1487,
+            rel_type_name: "is connected to",
+            rh_object_uid: "50045",
+            rh_object_name: "room",
+          },
+        ],
+        returnMap: { removed: [2000000777] },
+      },
+      [1],
+    );
+
+    expect(mockTypeDetector.detect).not.toHaveBeenCalled(); // it's gone
+    expect(result.type).toBe("resolved");
+    if (result.type !== "resolved") return;
+    expect(result.returnMap.removed).toEqual([
+      {
+        _factUid: 2000000777,
+        lh: { _uid: 50012, name: "door" },
+        rel: { _uid: 1487, name: "is connected to" },
+        rh: { _uid: 50045, name: "room" },
+      },
+    ]);
+  });
+
+  it("answers an empty list when nothing was removed", async () => {
+    const result = await resolutionService.resolve(
+      { deletedFacts: [], returnMap: { removed: [] } },
+      [1],
+    );
+
+    expect(result.type).toBe("resolved");
+    if (result.type !== "resolved") return;
+    expect(result.returnMap.removed).toEqual([]);
+  });
 });

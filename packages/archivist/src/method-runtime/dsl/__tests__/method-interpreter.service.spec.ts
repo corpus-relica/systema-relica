@@ -1,5 +1,6 @@
 import { MethodInterpreterService } from "../method-interpreter.service";
 import { MethodContext } from "../../method-runtime.types";
+import { BINDING_FUNCTIONS } from "../../native/native-registry";
 
 const gelResult = (facts: any[]) => ({
   facts,
@@ -2811,6 +2812,38 @@ return $entity, $f
   });
 
   describe("return statement", () => {
+    it("joins a key given twice in a return: block into one list (#1315)", async () => {
+      const row = (fact_uid: number, rh: number) => ({
+        fact_uid,
+        lh_object_uid: 100001,
+        lh_object_name: "door",
+        rh_object_uid: rh,
+        rh_object_name: "room",
+      });
+      mockQueryExecute
+        .mockResolvedValueOnce(gelResult([row(7001, 200001)]))
+        .mockResolvedValueOnce(gelResult([]))
+        .mockResolvedValueOnce(gelResult([row(7003, 200003)]));
+      const definition = [
+        "let [$a, $ae] = query: $entityUid > 1487 > *",
+        "let [$b, $be] = query: $entityUid > 1190 > *",
+        "let [$c, $ce] = query: $entityUid > 4692 > *",
+        "return:",
+        "  removed: $a",
+        "  removed: $b",
+        "  removed: $c",
+        "  kept: $ce",
+      ].join("\n");
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.returnMap).toEqual({
+        removed: [7001, 7003],
+        kept: [200003],
+      });
+    });
+
     it("should populate returnMap from return $ref after new() entity", async () => {
       const definition = `
 let $entity = new(TestEntity)
@@ -4435,6 +4468,75 @@ $self > 1146 > $to [definedAs=$clause]
         );
         expect(submittedFacts[0].partial_definition).toBe("that is small");
       });
+    });
+  });
+
+  describe("deleted rows (#1315)", () => {
+    it("keeps the rows deprecate: and delete: hand back, so the run can return what it deleted", async () => {
+      const definition = ["deprecate: $factUid", "delete: $targetEntity"].join(
+        "\n",
+      );
+      mockCtx.params = { factUid: 88888, targetEntity: 100099 };
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual([88888, 5001, 5002]);
+      expect(
+        (result.deletedRows ?? []).map((row) => Number(row.fact_uid)),
+      ).toEqual([88888, 5001, 5002]);
+    });
+
+    it("leaves deletedRows out when the run deleted nothing", async () => {
+      mockCtx.params = { factUid: 88888 };
+      const result = await interpreter.execute(
+        [
+          "let $entityRef = $entityUid.$entityName",
+          "if: $entityRef not_exists",
+          "  deprecate: $factUid",
+        ].join("\n"),
+        mockCtx,
+      );
+      expect(result.deletedFacts).toEqual([]);
+      expect(result.deletedRows).toBeUndefined();
+    });
+  });
+
+  describe("a binding function that answers nothing (#1315)", () => {
+    // A test-only function: the parser looks names up in BINDING_FUNCTIONS.
+    const registry = BINDING_FUNCTIONS as Record<string, unknown>;
+    beforeAll(() => {
+      registry.fxMaybe = (args: unknown[]) =>
+        args[0] === "yes" ? { uid: 100099, name: "the number" } : null;
+    });
+    afterAll(() => {
+      delete registry.fxMaybe;
+    });
+
+    const def = [
+      "let $target = fxMaybe($answer)",
+      "if: $target exists",
+      "  delete: $target",
+      "deprecate: $factUid",
+    ].join("\n");
+
+    it("leaves the let unset, so its if: block is skipped", async () => {
+      mockCtx.params = { answer: "no", factUid: 88888 };
+
+      const result = await interpreter.execute(def, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).not.toHaveBeenCalled();
+      expect(result.deletedFacts).toEqual([88888]);
+    });
+
+    it("runs the block when it answers a thing", async () => {
+      mockCtx.params = { answer: "yes", factUid: 88888 };
+
+      await interpreter.execute(def, mockCtx);
+
+      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+        100099,
+        expect.anything(),
+      );
     });
   });
 

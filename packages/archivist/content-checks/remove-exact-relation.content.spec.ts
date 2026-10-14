@@ -32,12 +32,18 @@ import {
  * relation to a third thing all stay; disconnect works from either end; and
  * nothing to remove deletes nothing, without failing.
  *
+ * #1315 (migration 023): removeAspect takes the aspect, not the 1727 fact's
+ * UID, and deletes it only when `self > =1727 > aspect`. Numbers are
+ * interned by name, so aspects share them: the aspect's number goes only
+ * when nothing else uses it, a use the caller can't see included. All seven
+ * answer `removed`: the facts they deleted, empty when nothing matched.
+ *
  * Content check (#1056): checks the methods as stored on dev, on a throwaway
  * clone of the dev snapshot (`yarn workspace @relica/archivist
  * content:check`). It installs nothing, and fails if a method is missing. A
  * failure is a finding about dev content.
  */
-describe("Remove methods delete their exact relation only — content check (#1271, #1305)", () => {
+describe("Remove methods delete their exact relation only — content check (#1271, #1305, #1315)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
@@ -72,6 +78,8 @@ describe("Remove methods delete their exact relation only — content check (#12
     { kindUid: STATE, name: "unrelateCause" },
     { kindUid: OCCURRENCE, name: "removeCauseBeginOf" },
     { kindUid: OCCURRENCE, name: "removeCauseEndOf" },
+    { kindUid: PHYSICAL_OBJECT, name: "removeAspect" },
+    { kindUid: PHYSICAL_OBJECT, name: "addQuantitativeAspect" },
   ];
 
   const suffix = `rx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -117,6 +125,20 @@ describe("Remove methods delete their exact relation only — content check (#12
       collectionUid,
       collectionUid,
     );
+
+  /**
+   * What a remove answers as `removed` (#1315), hydrated by the real resolver
+   * (the harness's runtime answers passthrough): deleted facts come from the
+   * rows the run deleted.
+   */
+  const answered = async (result: any): Promise<any[]> => {
+    const resolved: any = await s.resolution.resolve(result.raw, [
+      collectionUid,
+    ]);
+    return resolved.returnMap?.removed;
+  };
+  const removedOf = async (result: any): Promise<number[]> =>
+    ((await answered(result)) ?? []).map((f: any) => Number(f._factUid));
 
   const remaining = async (factUids: number[]): Promise<number[]> =>
     (
@@ -252,8 +274,9 @@ describe("Remove methods delete their exact relation only — content check (#12
       );
       const [toHall] = await relate(door, [CONNECTION], hall);
 
-      await invoke(door, "disconnect", { targetUid: room });
+      const result = await invoke(door, "disconnect", { targetUid: room });
 
+      expect(await removedOf(result)).toEqual([connection]);
       expect(await remaining([connection, logical, toHall])).toEqual([
         logical,
         toHall,
@@ -265,8 +288,9 @@ describe("Remove methods delete their exact relation only — content check (#12
       const room = await individual("kitchen", gadget);
       const [connection] = await relate(door, [CONNECTION], room);
 
-      await invoke(room, "disconnect", { targetUid: door });
+      const result = await invoke(room, "disconnect", { targetUid: door });
 
+      expect(await removedOf(result)).toEqual([connection]);
       expect(await remaining([connection])).toEqual([]);
     }, 30000);
 
@@ -281,8 +305,9 @@ describe("Remove methods delete their exact relation only — content check (#12
       );
       const [inOther] = await relate(part, [PART_OF], other);
 
-      await invoke(part, "removePart", { wholeUid: whole });
+      const result = await invoke(part, "removePart", { wholeUid: whole });
 
+      expect(await removedOf(result)).toEqual([partOf]);
       expect(await remaining([partOf, ofCollection, inOther])).toEqual([
         ofCollection,
         inOther,
@@ -300,8 +325,9 @@ describe("Remove methods delete their exact relation only — content check (#12
       );
       const [inBox] = await relate(keys, [CONTAINED_IN], box);
 
-      await invoke(keys, "takeOut", { containerUid: drawer });
+      const result = await invoke(keys, "takeOut", { containerUid: drawer });
 
+      expect(await removedOf(result)).toEqual([contained]);
       expect(await remaining([contained, furnishing, inBox])).toEqual([
         furnishing,
         inBox,
@@ -319,8 +345,11 @@ describe("Remove methods delete their exact relation only — content check (#12
       );
       const [otherCause] = await relate(leak, [CAUSE], flooded);
 
-      await invoke(flooded, "unrelateCause", { causeUid: burst });
+      const result = await invoke(flooded, "unrelateCause", {
+        causeUid: burst,
+      });
 
+      expect(await removedOf(result)).toEqual([cause]);
       expect(await remaining([cause, ofBegin, otherCause])).toEqual([
         ofBegin,
         otherCause,
@@ -339,8 +368,11 @@ describe("Remove methods delete their exact relation only — content check (#12
       );
       const [otherState] = await relate(storm, [CAUSE_OF_BEGIN], cold);
 
-      await invoke(storm, "removeCauseBeginOf", { stateUid: wet });
+      const result = await invoke(storm, "removeCauseBeginOf", {
+        stateUid: wet,
+      });
 
+      expect(await removedOf(result)).toEqual([ofBegin]);
       expect(await remaining([ofBegin, sudden, ofEnd, otherState])).toEqual([
         sudden,
         ofEnd,
@@ -358,8 +390,11 @@ describe("Remove methods delete their exact relation only — content check (#12
         frozen,
       );
 
-      await invoke(thaw, "removeCauseEndOf", { stateUid: frozen });
+      const result = await invoke(thaw, "removeCauseEndOf", {
+        stateUid: frozen,
+      });
 
+      expect(await removedOf(result)).toEqual([ofEnd]);
       expect(await remaining([ofEnd, sudden, ofBegin])).toEqual([
         sudden,
         ofBegin,
@@ -375,11 +410,12 @@ describe("Remove methods delete their exact relation only — content check (#12
       const result = await invoke(keys, "takeOut", { containerUid: vase });
 
       expect(result.raw.deletedFacts ?? []).toEqual([]);
+      expect(await answered(result)).toEqual([]); // the caller can tell
       expect(await remaining([contained])).toEqual([contained]);
     }, 30000);
 
     it("none of them takes a fact UID any more", async () => {
-      for (const { kindUid, name } of REQUIRED_METHODS.slice(3)) {
+      for (const { kindUid, name } of REQUIRED_METHODS.slice(3, -1)) {
         const method = await s.registry.lookup(kindUid, name);
         expect([name, method!.params.map((p) => p.name)]).toEqual([
           name,
@@ -391,10 +427,139 @@ describe("Remove methods delete their exact relation only — content check (#12
               unrelateCause: "causeUid",
               removeCauseBeginOf: "stateUid",
               removeCauseEndOf: "stateUid",
+              removeAspect: "aspectUid",
             }[name],
           ],
         ]);
       }
     });
+  });
+
+  describe("#1315: removeAspect takes the aspect, and keeps a number something else uses", () => {
+    const ASPECT = 790229;
+    let heft: number; // an aspect kind
+    let otherCollection: number;
+
+    beforeAll(async () => {
+      heft = (
+        await mintKind(s.factService, {
+          name: named("heft"),
+          parentUid: ASPECT,
+          collectionUid,
+        })
+      ).uid;
+      otherCollection = Number(
+        (
+          await pgPool.query(
+            `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 AND collection_uid <> $1 LIMIT 1`,
+            [collectionUid],
+          )
+        ).rows[0].collection_uid,
+      );
+    }, 30000);
+
+    /** owner gets a heft aspect valued `valueStr`; the aspect and its number. */
+    const weigh = async (
+      owner: number,
+      valueStr: string,
+      visible = [collectionUid],
+      defaultCollection = collectionUid,
+    ) => {
+      const result: any = await s.runtime.invoke(
+        owner,
+        "addQuantitativeAspect",
+        { aspectKindUid: heft, valueStr },
+        visible,
+        defaultCollection,
+        defaultCollection,
+      );
+      const aspect = Number(result.raw.returnMap.aspect);
+      const number = Number(
+        (
+          await pgPool.query(
+            `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 5025`,
+            [aspect],
+          )
+        ).rows[0].rh_object_uid,
+      );
+      return { aspect, number };
+    };
+
+    const factsOf = async (uid: number) =>
+      Number(
+        (
+          await pgPool.query(
+            `SELECT count(*) FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
+            [uid],
+          )
+        ).rows[0].count,
+      );
+
+    const unique = () => `${Math.floor(Math.random() * 1e6)}.37`;
+
+    it("removes the aspect, and its number only once the last aspect using it goes", async () => {
+      const anvil = await individual("anvil", gadget);
+      const crate = await individual("crate", gadget);
+      const value = unique();
+      const first = await weigh(anvil, value);
+      const second = await weigh(crate, value);
+      expect(second.number).toBe(first.number); // interned by name
+
+      const result = await invoke(anvil, "removeAspect", {
+        aspectUid: first.aspect,
+      });
+
+      expect(await answered(result)).toEqual([
+        expect.objectContaining({
+          lh: expect.objectContaining({ _uid: anvil }),
+          rel: expect.objectContaining({ _uid: 1727 }),
+          rh: expect.objectContaining({ _uid: first.aspect }),
+        }),
+      ]);
+      expect(await factsOf(first.aspect)).toBe(0);
+      expect(await factsOf(first.number)).toBeGreaterThan(0);
+
+      await invoke(crate, "removeAspect", { aspectUid: second.aspect });
+
+      expect(await factsOf(second.aspect)).toBe(0);
+      expect(await factsOf(second.number)).toBe(0);
+    }, 60000);
+
+    it("keeps a number an aspect in a collection the caller can't see uses", async () => {
+      const mine = await individual("my scale", gadget);
+      const theirs = await individual("their scale", gadget);
+      const value = unique();
+      const own = await weigh(mine, value);
+      // Someone who sees both collections weighs theirs in the other one,
+      // reusing the number.
+      const other = await weigh(
+        theirs,
+        value,
+        [otherCollection, collectionUid],
+        otherCollection,
+      );
+      expect(other.number).toBe(own.number);
+
+      await invoke(mine, "removeAspect", { aspectUid: own.aspect });
+
+      expect(await factsOf(own.aspect)).toBe(0);
+      expect(await factsOf(own.number)).toBeGreaterThan(0);
+    }, 60000);
+
+    it("called on something that doesn't have the aspect, deletes nothing", async () => {
+      const owner = await individual("barbell", gadget);
+      const stranger = await individual("feather", gadget);
+      const { aspect, number } = await weigh(owner, unique());
+      const before = await factsOf(aspect);
+
+      const result = await invoke(stranger, "removeAspect", {
+        aspectUid: aspect,
+      });
+
+      expect(result.raw.deletedFacts ?? []).toEqual([]);
+      expect(await answered(result)).toEqual([]);
+      expect(await factsOf(aspect)).toBe(before);
+      expect(await factsOf(number)).toBeGreaterThan(0);
+    }, 60000);
   });
 });

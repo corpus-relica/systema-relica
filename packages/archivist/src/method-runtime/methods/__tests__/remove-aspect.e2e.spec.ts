@@ -20,7 +20,9 @@ import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
  * End-to-end tests for removeAspect method.
  *
  * Lifecycle tests: create an aspect via addQualifiedAspect / addQuantitativeAspect,
- * then remove it via removeAspect, verifying complete cleanup in PostgreSQL and Redis.
+ * then remove it via removeAspect(aspectUid) on its owner (#1315), verifying
+ * cleanup in PostgreSQL. A number is interned by name, so another aspect may
+ * share it: removeAspect deletes the number only when nothing else uses it.
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */
@@ -48,6 +50,10 @@ describe("removeAspect — E2E", () => {
   let aspectKindUid: number; // e.g. colour
   let qualificationUid: number; // e.g. green
 
+  // A number no other aspect on the clone has, so it is new (interned by name).
+  const uniqueNumber = () =>
+    `${Math.floor(Math.random() * 1e6)}.${Math.floor(Math.random() * 90) + 10}`;
+
   const uniqueName = (prefix: string) =>
     `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -63,13 +69,16 @@ describe("removeAspect — E2E", () => {
     return queryFacts("lh_object_uid = $1 OR rh_object_uid = $1", [entityUid]);
   };
 
-  const buildContext = (params: Record<string, unknown>): MethodContext => ({
+  const buildContext = (
+    params: Record<string, unknown>,
+    entityUid = instanceUid,
+  ): MethodContext => ({
     factService: factService as any,
     gellishBaseService: gellishBaseService as any,
     cacheService: cacheService as any,
     conceptService: conceptService as any,
     graphService: graphService as any,
-    entityUid: instanceUid,
+    entityUid,
     kindUid: PHYSICAL_OBJECT_UID,
     visibleCollections: [collectionUid],
     defaultCollectionId: collectionUid,
@@ -260,22 +269,20 @@ describe("removeAspect — E2E", () => {
       const aspectFactsBefore = await queryFactsByEntity(aspectUid);
       expect(aspectFactsBefore.length).toBeGreaterThanOrEqual(3);
 
-      // Step 2: Remove the aspect via removeAspect
-      const removeCtx = buildContext({
-        factUid: relationFactUid,
-        aspectUid,
-      });
+      // Step 2: Remove the aspect via removeAspect, on its owner
       const removeResult = await interpreter.execute(
         removeAspectDef.definition,
-        removeCtx,
+        buildContext({ aspectUid }),
       );
 
-      expect(removeResult.deletedFacts).toBeDefined();
       expect(removeResult.deletedFacts!).toContain(relationFactUid);
 
       // Step 3: Verify all facts involving the aspect entity are gone from PG
       const aspectFactsAfter = await queryFactsByEntity(aspectUid);
       expect(aspectFactsAfter).toHaveLength(0);
+
+      // The quality is shared vocabulary: it stays
+      expect(await queryFactsByEntity(qualificationUid)).not.toHaveLength(0);
     });
   });
 
@@ -290,7 +297,7 @@ describe("removeAspect — E2E", () => {
       // Step 1: Create the quantitative aspect via addQuantitativeAspect
       const addCtx = buildContext({
         aspectKindUid,
-        valueStr: "42.00",
+        valueStr: uniqueNumber(),
         scalarKind: 928234, // rational number 2 decimals
       });
       const addResult = await interpreter.execute(
@@ -323,45 +330,93 @@ describe("removeAspect — E2E", () => {
       const valueFactsBefore = await queryFactsByEntity(valueUid);
       expect(valueFactsBefore.length).toBeGreaterThanOrEqual(1);
 
-      // Step 2: Remove the aspect via removeAspect
-      const removeCtx = buildContext({
-        factUid: relationFactUid,
-        aspectUid,
-      });
+      // Step 2: Remove the aspect via removeAspect, on its owner
       const removeResult = await interpreter.execute(
         removeAspectDef.definition,
-        removeCtx,
+        buildContext({ aspectUid }),
       );
 
-      expect(removeResult.deletedFacts).toBeDefined();
       expect(removeResult.deletedFacts!).toContain(relationFactUid);
 
       // Step 3: Verify all facts involving the aspect entity are gone from PG
       const aspectFactsAfter = await queryFactsByEntity(aspectUid);
       expect(aspectFactsAfter).toHaveLength(0);
 
-      // Step 4: Verify all facts involving the value entity are gone from PG (orphan cleanup)
+      // Step 4: Nothing else used the number, so it is gone too
       const valueFactsAfter = await queryFactsByEntity(valueUid);
       expect(valueFactsAfter).toHaveLength(0);
     });
   });
 
   // =====================================================================
-  // Error handling
+  // A shared number, and the wrong owner (#1315)
   // =====================================================================
 
-  describe("error handling", () => {
-    it("should throw when deprecating a non-existent factUid", async () => {
+  const addNumber = async (valueStr: string) => {
+    const result = await interpreter.execute(
+      addQuantitativeAspectDef.definition,
+      buildContext({ aspectKindUid, valueStr, scalarKind: 928234 }),
+    );
+    const facts = await Promise.all(
+      result.createdFacts!.map(
+        async (uid) => (await queryFacts("fact_uid = $1", [uid]))[0],
+      ),
+    );
+    const aspectUid = Number(
+      facts.find((f) => Number(f.rel_type_uid) === 1727).rh_object_uid,
+    );
+    const valueUid = Number(
+      facts.find((f) => Number(f.rel_type_uid) === 5025).rh_object_uid,
+    );
+    return { aspectUid, valueUid };
+  };
+
+  describe("a number two aspects share", () => {
+    it("stays while the other aspect uses it, and goes with the last one", async () => {
       if (!servicesReady) return;
+      const valueStr = uniqueNumber();
+      const first = await addNumber(valueStr);
+      const second = await addNumber(valueStr);
+      expect(second.valueUid).toBe(first.valueUid); // interned by name
 
-      const removeCtx = buildContext({
-        factUid: 9999999999,
-        aspectUid: instanceUid, // valid entity, but factUid doesn't exist
-      });
+      await interpreter.execute(
+        removeAspectDef.definition,
+        buildContext({ aspectUid: first.aspectUid }),
+      );
 
-      await expect(
-        interpreter.execute(removeAspectDef.definition, removeCtx),
-      ).rejects.toThrow(/not found for deprecation/);
+      expect(await queryFactsByEntity(first.aspectUid)).toHaveLength(0);
+      const kept = await queryFacts(
+        "rel_type_uid = 5025 AND rh_object_uid = $1",
+        [first.valueUid],
+      );
+      expect(kept.map((f) => Number(f.lh_object_uid))).toEqual([
+        second.aspectUid,
+      ]);
+
+      await interpreter.execute(
+        removeAspectDef.definition,
+        buildContext({ aspectUid: second.aspectUid }),
+      );
+
+      expect(await queryFactsByEntity(second.aspectUid)).toHaveLength(0);
+      expect(await queryFactsByEntity(first.valueUid)).toHaveLength(0);
+    });
+  });
+
+  describe("an aspect of something else", () => {
+    it("deletes nothing and doesn't fail", async () => {
+      if (!servicesReady) return;
+      const { aspectUid, valueUid } = await addNumber(uniqueNumber());
+      const before = await queryFactsByEntity(aspectUid);
+
+      const result = await interpreter.execute(
+        removeAspectDef.definition,
+        buildContext({ aspectUid }, PHYSICAL_OBJECT_UID), // not its owner
+      );
+
+      expect(result.deletedFacts ?? []).toHaveLength(0);
+      expect(await queryFactsByEntity(aspectUid)).toHaveLength(before.length);
+      expect(await queryFactsByEntity(valueUid)).not.toHaveLength(0);
     });
   });
 });

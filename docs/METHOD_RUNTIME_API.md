@@ -196,7 +196,7 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 
 Each method below is for the individuals of the kind it's listed under, unless it says **kind** (the kind itself, wired 1727) or **both** (wired both ways), #1304.
 
-No remove method takes a fact UID (#1271, #1305): each takes the other thing, as the method that writes the fact does, and removes only its own relation's fact between the two (not a sub-relation's). With nothing to remove it does nothing, without failing.
+No remove method takes a fact UID (#1271, #1305, #1315): each takes the other thing, as the method that writes the fact does, and removes only its own relation's fact between the two (not a sub-relation's). With nothing to remove it does nothing, without failing. `removeAspect` and #1305's six (`disconnect`, `removePart`, `takeOut`, `unrelateCause`, `removeCauseBeginOf`, `removeCauseEndOf`) answer `removed`: the facts they deleted, empty when nothing matched, so a caller can tell the two apart (#1315).
 
 ### Physical Object (730044)
 
@@ -208,7 +208,7 @@ No remove method takes a fact UID (#1271, #1305): each takes the other thing, as
 | `createKind` | Create a new kind (subtype) (**kind**) | `name` | `description`, `supertypeUid` |
 | `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
 | `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
-| `removeAspect` | Remove an aspect | `aspectUid` | |
+| `removeAspect` | Remove an aspect this thing has (`self > 1727 > aspect` exactly; nothing if it isn't this thing's). Its number goes too only when nothing else uses it (numbers are shared by name; #1315) | `aspectUid` | |
 | `disconnect` | Remove the connection with another thing (1487 exactly, whichever end is stored first; #1305) | `targetUid` | |
 | `makePartOf` | Establish composition | `wholeUid` | |
 | `removePart` | Remove composition (`self > 1190 > whole` exactly; #1305) | `wholeUid` | |
@@ -296,7 +296,7 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 | `unrelateCause` | Remove that cause (1922 exactly: cause of begin and end stay, see Occurrence; #1305) | `causeUid` |
 | `addQualifiedAspect` | Attach qualitative aspect | `aspectKindUid`, `qualificationUid` |
 | `addQuantitativeAspect` | Attach quantitative aspect | `aspectKindUid`, `valueStr` |
-| `removeAspect` | Remove aspect | `aspectUid` |
+| `removeAspect` | Remove an aspect this state has, and its number when nothing else uses it (#1315) | `aspectUid` |
 
 #### Read Operations
 

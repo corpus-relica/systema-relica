@@ -69,6 +69,13 @@ export interface MethodContext {
 export interface MethodResult {
   createdFacts?: number[];
   deletedFacts?: number[];
+  /**
+   * The rows of the facts the run deleted (#1315), in memory for this call
+   * only, so a method can return what it deleted: the resolution layer
+   * hydrates a returned fact UID that's gone from these. Absent when the
+   * run deleted nothing.
+   */
+  deletedRows?: Record<string, unknown>[];
   entityUid?: number;
   /** Keyed return values declared by DSL `return` / `return:` statement. Single-ref returns produce a scalar number; query-result refs produce number[]. Resolution layer hydrates these via Pull. */
   returnMap?: Record<string, number | number[]>;

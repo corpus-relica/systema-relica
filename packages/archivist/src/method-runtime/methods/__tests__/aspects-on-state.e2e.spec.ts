@@ -307,18 +307,18 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
       expect(results).toContain(createdAspectUid);
     }, 15000);
 
-    it("removeAspect on the state instance deprecates the possession fact and deletes the aspect", async () => {
+    it("removeAspect on the state instance deletes the aspect and its possession fact", async () => {
       if (!servicesReady) return;
 
       await runtime.invoke(
         stateInstanceUid,
         "removeAspect",
-        { factUid: possessionFactUid, aspectUid: createdAspectUid },
+        { aspectUid: createdAspectUid },
         [collectionUid],
         collectionUid,
       );
 
-      // The 1727 possession fact should be gone (deprecated → removed from facts table)
+      // The 1727 possession fact should be gone (with the aspect)
       const posAfter = await pgPool.query(
         `SELECT fact_uid FROM facts WHERE fact_uid = $1`,
         [possessionFactUid],

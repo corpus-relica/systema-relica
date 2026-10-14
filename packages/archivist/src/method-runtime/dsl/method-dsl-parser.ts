@@ -67,6 +67,7 @@ const RESERVED_BINDING_FORMS = new Set([
  *   return:                                        — block-form return with explicit keys
  *     toState: $newState                           —   key: $ref pairs (indented)
  *     viaOccurrence: $occ
+ *     (a key given twice joins its values into one list, #1315)
  *
  * Example:
  *   let $aspect = new($entityName-$aspectKindName)
@@ -260,7 +261,8 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
   }
 
   // fn($a, $b?, 6) form — a BINDING_FUNCTIONS entry (#1269): dateOf,
-  // firstWords, definitionOr. `$b?` passes undefined when absent (#1262).
+  // firstWords, definitionOr, unusedValueOf (#1315). `$b?` passes undefined
+  // when absent (#1262).
   // new/str/first/last/findOrNew are matched above and keep their meaning.
   const fnMatch = expr.match(/^([a-zA-Z]\w*)\((.*)\)$/);
   if (fnMatch && !RESERVED_BINDING_FORMS.has(fnMatch[1])) {

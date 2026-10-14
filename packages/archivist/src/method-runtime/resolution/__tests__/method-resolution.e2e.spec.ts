@@ -407,8 +407,8 @@ describe("Method resolution — E2E", () => {
   // Deletion method passthrough
   // =====================================================================
 
-  describe("deletion method passthrough", () => {
-    it("should return passthrough for removeAspect (no return statement)", async () => {
+  describe("deletion method answer", () => {
+    it("answers removeAspect's `removed` as a list, empty when nothing matched (#1315)", async () => {
       if (!servicesReady) return;
 
       // First create an aspect to remove
@@ -439,17 +439,15 @@ describe("Method resolution — E2E", () => {
       );
       const aspectUid = createResult.entityUid!;
 
-      // Find the 1727 fact linking entity → aspect
+      // The 1727 fact linking entity → aspect
       const aspectFacts = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
         [instanceUid, aspectUid],
       );
       expect(aspectFacts).toHaveLength(1);
-      const factUid = Number(aspectFacts[0].fact_uid);
 
-      // Remove aspect via resolution
+      // Remove aspect via resolution, on its owner (#1315)
       const removeCtx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
-        factUid,
         aspectUid,
       });
       const resolved = await executeAndResolve(
@@ -457,19 +455,15 @@ describe("Method resolution — E2E", () => {
         removeCtx,
       );
 
-      // Should be passthrough (removeAspect has no return statement)
-      expect(resolved.type).toBe("passthrough");
-      if (resolved.type !== "passthrough") return;
-
-      expect(resolved.raw.deletedFacts).toBeDefined();
-      expect(resolved.raw.deletedFacts!.length).toBeGreaterThanOrEqual(1);
-
-      // Verify PG: 1727 fact deleted
-      const afterFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
-        [instanceUid, aspectUid],
-      );
-      expect(afterFacts).toHaveLength(0);
+      // removeAspect answers `removed` (#1315). This spec's QueryService is a
+      // stub that matches nothing, so it finds no aspect and removes nothing:
+      // the answer says so with an empty list. The deletes, and a non-empty
+      // `removed`, are checked in remove-aspect.e2e and the content check
+      // remove-exact-relation.
+      expect(resolved.type).toBe("resolved");
+      if (resolved.type !== "resolved") return;
+      expect(resolved.returnMap.removed).toEqual([]);
+      expect(resolved.raw.deletedFacts).toEqual([]);
     });
   });
 
