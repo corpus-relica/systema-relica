@@ -74,12 +74,9 @@ jobs:
           RELEASE_SHA: ${{ steps.sha.outputs.sha }}
         run: ./scripts/ci/build-release.sh
 
-      - name: Upload release tarball as workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-${{ steps.sha.outputs.sha }}
-          path: release-${{ steps.sha.outputs.sha }}.tar.gz
-          retention-days: 14
+      # The tarball is NOT uploaded as a workflow artifact (#1335): the deploy
+      # below ships it from this runner with scp and nothing downloads it, and
+      # each ~143 MB copy counted against the org's 2 GB storage quota.
 
       - name: Set up SSH key
         env:
