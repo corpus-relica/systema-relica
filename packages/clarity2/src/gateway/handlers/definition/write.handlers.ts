@@ -194,15 +194,6 @@ export class DefinitionWriteHandlers {
         callerScope,
       );
 
-      // Emit success event to all connected clients
-      if (result.factIds && result.factIds.length > 0) {
-        client.broadcast.emit("facts:persisted", {
-          factIds: result.factIds,
-          collection: result.collection,
-          count: result.factIds.length,
-        });
-      }
-
       return this.createSuccessResponse(message.id, {
         facts: result.facts,
         factIds: result.factIds,

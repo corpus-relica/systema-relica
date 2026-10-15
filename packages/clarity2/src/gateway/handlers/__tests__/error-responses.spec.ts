@@ -1,4 +1,4 @@
-import { describe, it, expect, jest } from "@jest/globals";
+import { describe, it, expect } from "@jest/globals";
 
 import { DefinitionWriteHandlers } from "../definition/write.handlers";
 import { DefinitionReadHandlers } from "../definition/read.handlers";
@@ -60,21 +60,47 @@ describe("Clarity2 error responses", () => {
       },
     });
 
-    const response: any = await handlers.handlePersistFacts(
-      { broadcast: { emit: jest.fn() } } as any,
-      {
-        id: "m2",
-        payload: {
-          facts: [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 }],
-        },
+    const response: any = await handlers.handlePersistFacts(client, {
+      id: "m2",
+      payload: {
+        facts: [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 }],
       },
-    );
+    });
 
     expect(response).toEqual({
       id: "m2",
       type: "response",
       success: false,
       error: "fact 1 (widget / is a specialization of / thing): no such kind",
+    });
+  });
+
+  // Persisting answers the requester only: no event goes to other sockets
+  // (#1317), so a client without `broadcast` is enough.
+  it("persist-facts answers with what was written and emits nothing", async () => {
+    const fact = { lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 };
+    const handlers = writeHandlers({
+      persistFacts: async () => ({
+        facts: [{ ...fact, fact_uid: 5 }],
+        factIds: [5],
+        collection: "Benson's Facts",
+      }),
+    });
+
+    const response: any = await handlers.handlePersistFacts(client, {
+      id: "m5",
+      payload: { facts: [fact] },
+    });
+
+    expect(response).toEqual({
+      id: "m5",
+      type: "response",
+      success: true,
+      data: {
+        facts: [{ ...fact, fact_uid: 5 }],
+        factIds: [5],
+        collection: "Benson's Facts",
+      },
     });
   });
 
