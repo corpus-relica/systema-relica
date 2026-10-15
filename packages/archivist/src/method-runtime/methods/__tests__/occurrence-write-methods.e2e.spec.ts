@@ -26,9 +26,10 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  *   - setOccurrencePoint
  *
  * Exercises the full dispatch path through MethodRuntimeService.invoke,
- * including the nested `invoke: create(...)` dispatches to the universally-
- * registered `create` method. Verifies that the full set of facts
- * (direct + nested) is produced with the correct rel-type signature.
+ * including nested `invoke:` dispatches (since #1338 createOccurrence and
+ * openPeriod classify their new thing themselves, not through `create`).
+ * Verifies that the full set of facts (direct + nested) is produced with the
+ * correct rel-type signature.
  *
  * Fact accounting: the interpreter merges nested `invoke:` createdFacts into
  * the outer method's `createdFacts` array, so `result.createdFacts.length`
@@ -324,10 +325,10 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
   });
 
   describe("setOccurrencePeriod", () => {
-    it("wires a 10-fact period chain onto an existing occurrence (3 via nested invoke: create, 7 direct)", async () => {
+    it("wires a 10-fact period chain onto an existing occurrence", async () => {
       if (!servicesReady) return;
 
-      // Step 1: create an occurrence (1 fact via nested invoke)
+      // Step 1: create an occurrence (1 fact)
       const name = uniqueName("PeriodMeeting");
       const createRes: any = await runtime.invoke(
         occurrenceKindUid,
@@ -356,7 +357,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const periodRaw = unwrap(periodRes);
 
       // createdFacts = 10 (#727 composition):
-      //   openPeriod: create(period) [1] + findOrCreatePoint(begin) [3] + 1384 [1] = 5
+      //   openPeriod: period 1225 [1] + findOrCreatePoint(begin) [3] + 1384 [1] = 5
       //   closePeriod: findOrCreatePoint(end) [3] + 1281 [1] = 4
       //   setOccurrencePeriod direct: 4872 [1] = 1
       expect(periodRaw.createdFacts).toHaveLength(10);

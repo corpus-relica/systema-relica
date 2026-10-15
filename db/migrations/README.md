@@ -686,6 +686,36 @@ the other way round, so each answered the other's question. Now:
 ### Apply any time:
 No code and no restart.
 
+## Migration 026: `create` Makes Physical Objects; Every Other Maker Classifies Its Own (data)
+
+**File:** `026_create_makes_physical_objects.sql`
+**Issue:** #1338 - `create` on an aspect kind makes an individual aspect with no possessor (and #1337)
+**Date:** 2026-10-15
+
+### What it does:
+`create` was mounted on anything, occurrence and physical object, so it was
+offered on every kind: on an aspect kind it made an aspect that belongs to
+nothing, and on a role or relation kind it was offered and always refused.
+Each category has its own maker (createOccurrence, enterState,
+addQualifiedAspect/addQuantitativeAspect, instantiateElement/newVersion/
+assertFinding/assertClaim, openPeriod/findOrCreatePoint/findOrCreateDate),
+but most classified their new thing by invoking `create`. Now:
+- `createOccurrence`, `enterState`, `openPeriod`, `instantiateElement`,
+  `newVersion`, `assertFinding` and `assertClaim` (the claim) classify their
+  new thing themselves (`new()` + 1225).
+- `drove`, `changeInto`, `endState` and `assertClaim` (the act) call
+  `createOccurrence`.
+- `create` asks for a physical-object kind (`kindInCategoryOf` 730044), and
+  its 1727 wirings on anything (730000) and occurrence (193671) are deleted:
+  it is offered on physical-object kinds only.
+- Every maker writes the same facts as before. Same as `seed_xls/099` and
+  `seed_xls_bak/100` (for the methods they hold). Idempotent. The report reads
+  the bodies and create's mounts.
+
+### Apply any time after 011:
+It uses only #1268's validators. No restart. After it, `create` on an
+occurrence kind isn't offered: call `createOccurrence`.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

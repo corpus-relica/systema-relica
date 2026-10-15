@@ -27,7 +27,7 @@ MENU_METHODS = [
 # Most method definitions carry no description, and those that do are
 # written for modellers, not for choosing a call.
 USES = {
-    "create": "target = the kind (the same UID as kindUid). A new thing: a person, an object, a place. Its `let` stands for the new thing.",
+    "create": "target = the kind (the same UID as kindUid), a kind of physical object. A new thing: a person, an object, a place. Not an event (createOccurrence) or an aspect (addQualifiedAspect on its owner). Its `let` stands for the new thing.",
     "createOccurrence": "target = the kind of occurrence (the same UID as kindUid). A new event or activity, or a conversation to put lines in.",
     "say": "target = the conversation (an occurrence under communication). One spoken line, its text as written. Its `let` stands for the line, an occurrence.",
     "show": "target = the screen, a visual display unit (make a new screen with that kind). Text shown on it. Its `let` stands for the showing, an occurrence.",

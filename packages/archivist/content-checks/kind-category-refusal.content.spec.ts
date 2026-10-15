@@ -17,7 +17,10 @@ import {
  * A method that takes a kind used to trust it: `create` on "automobile
  * manufacturer" (a role) wrote "Volkswagen is classified as automobile
  * manufacturer". Since #1268 each of these methods asserts, before any write:
- *   - create, reclassify             kindMayBeInstantiated (no role/relation)
+ *   - create                         since #1338 (migration 026): offered on
+ *                                    physical-object kinds only, and asks for one
+ *   - reclassify                     kindMayBeInstantiated (no role/relation);
+ *                                    since #1338 it keeps the category first
  *   - addQualifiedAspect,
  *     addQuantitativeAspect          aspect
  *   - createOccurrence               occurrence
@@ -60,7 +63,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
   const ANGLE = 550029;
 
   const REQUIRED_METHODS = [
-    { kindUid: ANYTHING, name: "create" },
+    { kindUid: PHYSICAL_OBJECT, name: "create" },
     { kindUid: ANYTHING, name: "reclassify" },
     { kindUid: PHYSICAL_OBJECT, name: "addQualifiedAspect" },
     { kindUid: PHYSICAL_OBJECT, name: "addQuantitativeAspect" },
@@ -87,6 +90,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
   let stateKind: number;
   let aspectKind: number;
   let informationKind: number;
+  let upperKind: number;
   let thing: number; // a poKind individual
   let document: number; // an informationKind individual
   let someone: number; // a person (assertClaim is called on a social entity)
@@ -163,6 +167,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     stateKind = await kind("being warm", STATE);
     aspectKind = await kind("sheen", ASPECT);
     informationKind = await kind("memo", INFORMATION);
+    upperKind = await kind("upper notion", ANYTHING);
 
     thing = (
       await mintIndividual(s.factService, {
@@ -214,24 +219,51 @@ describe("kind-taking methods check the kind's category — content check (#1268
     expect(await categoryOf(stateKind)).toBe("state");
     expect(await categoryOf(aspectKind)).toBe("aspect");
     expect(await categoryOf(informationKind)).toBe("information");
+    expect(await categoryOf(upperKind)).toBe("anything");
   });
 
-  describe("create", () => {
-    it("refuses a role kind, naming it", async () => {
+  describe("create (#1338: physical objects only)", () => {
+    const offered = async (kindUid: number) =>
+      (await s.runtime.listMethods(kindUid, [collectionUid])).some(
+        (m) => m.name === "create",
+      );
+
+    it("is offered on a physical-object kind, and on no other", async () => {
+      expect(await offered(poKind)).toBe(true);
+      for (const k of [
+        roleKind,
+        relationKind,
+        occurrenceKind,
+        stateKind,
+        aspectKind,
+        informationKind,
+        upperKind,
+      ]) {
+        expect(await offered(k)).toBe(false);
+      }
+    });
+
+    it("isn't sent to an aspect kind, so no aspect belongs to nothing", async () => {
+      await refused(
+        aspectKind,
+        "create",
+        { name: named("a sheen of nothing"), kindUid: aspectKind },
+        /No method "create" found/,
+      );
+    });
+
+    it("isn't sent to a role or relation kind", async () => {
       await refused(
         roleKind,
         "create",
         { name: named("Volkswagen"), kindUid: roleKind },
-        `"${named("maker role")}" (${roleKind}) is a role, and nothing can be classified as a role`,
+        /No method "create" found/,
       );
-    });
-
-    it("refuses a relation kind", async () => {
       await refused(
         relationKind,
         "create",
         { name: named("a link"), kindUid: relationKind },
-        /is a relation, and nothing can be classified as a relation/,
+        /No method "create" found/,
       );
     });
 
@@ -245,12 +277,12 @@ describe("kind-taking methods check the kind's category — content check (#1268
   });
 
   describe("reclassify", () => {
-    it("refuses a role as the new kind", async () => {
+    it("refuses a role as the new kind: an individual keeps its category (#1338)", async () => {
       await refused(
         thing,
         "reclassify",
         { fromKindUid: poKind, newKindUid: roleKind },
-        /is a role, and nothing can be classified as a role/,
+        /is a role: an individual keeps its category/,
       );
     });
   });

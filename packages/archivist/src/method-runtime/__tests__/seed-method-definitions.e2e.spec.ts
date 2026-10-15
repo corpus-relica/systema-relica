@@ -159,7 +159,7 @@ describe("Seed method definitions — E2E verification", () => {
     expect(wiredKinds.length).toBe(5);
   });
 
-  it("create method has 3 kind-side (1727) wiring facts: Physical Object, Occurrence, Anything (#1304)", async () => {
+  it("create method has one kind-side (1727) wiring fact, on Physical Object (#1304, #1338)", async () => {
     if (!servicesReady) return;
 
     const entityResult = await pgPool.query(
@@ -183,11 +183,10 @@ describe("Seed method definitions — E2E verification", () => {
       [STATIC_METHOD_WIRING_REL_UID, methodUid],
     );
 
+    // Since #1338 create makes physical objects only; every other category
+    // has its own maker (createOccurrence, enterState, ...).
     const wiredKinds = wiringResult.rows.map((r) => Number(r.lh_object_uid));
-    expect(wiredKinds).toContain(730044); // Physical Object
-    expect(wiredKinds).toContain(193671); // Occurrence
-    expect(wiredKinds).toContain(730000); // Anything
-    expect(wiredKinds.length).toBe(3);
+    expect(wiredKinds).toEqual([730044]); // Physical Object
   });
 
   it("enterState method entity has valid DSL in full_definition", async () => {

@@ -41,6 +41,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
 
   const PHYSICAL_OBJECT = 730044;
   const ROLE = 160170;
+  const ASPECT = 790229;
   const ANYTHING = 730000;
 
   let animal: number;
@@ -48,6 +49,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
   let toy: number;
   let cat: number;
   let barker: number;
+  let priority: number;
 
   const CHANGE_SUPERTYPE = [
     "let $self = $entityUid.$entityName",
@@ -165,6 +167,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     toy = await kind("fx_toy", animal);
     cat = await kind("fx_cat", animal);
     barker = await kind("fx_barker", ROLE);
+    priority = await kind("fx_priority", ASPECT);
 
     const uid = { name: "fromUid", type: "uid", required: true };
     await defineFixtureMethod(s.author, {
@@ -393,6 +396,16 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
         returns: [{ key: "self" }],
         dsl: CHANGE_SUPERTYPE,
       });
+      await defineFixtureMethod(s.author, {
+        name: "fx_reclassifyUp",
+        kindUid: upper,
+        params: [
+          { name: "fromKindUid", type: "uid", required: true },
+          { name: "newKindUid", type: "uid", required: true },
+        ],
+        returns: [{ key: "newClassFact" }],
+        dsl: RECLASSIFY,
+      });
     }, 30000);
 
     it("dispatches to a kind and an individual in no category", async () => {
@@ -422,6 +435,24 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
 
       expect((await supertypeFacts(widget)).map((f) => f.to)).toEqual([animal]);
       expect(await s.cacheService.lineageOf(widget)).toContain(PHYSICAL_OBJECT);
+    }, 30000);
+
+    it("lets an individual move out of no category into a real kind (#1338)", async () => {
+      const gizmo = await kind("fx_gizmo", upper);
+      const thing = (
+        await mintIndividual(s.factService, {
+          name: "fx a gizmo",
+          kindUid: gizmo,
+          collectionUid: mine,
+        })
+      ).uid;
+
+      await invoke(thing, "fx_reclassifyUp", {
+        fromKindUid: gizmo,
+        newKindUid: dog,
+      });
+
+      expect((await classifications(thing)).map((c) => c.kind)).toEqual([dog]);
     }, 30000);
   });
 
@@ -497,12 +528,19 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       );
     }, 30000);
 
-    it("refuses a role, or a kind it isn't classified as, writing nothing", async () => {
+    it("refuses another category, or a kind it isn't classified as, writing nothing", async () => {
       const spot = await individual("fx Spot", dog);
 
       await expect(
         invoke(spot, "fx_reclassify", { fromKindUid: dog, newKindUid: barker }),
-      ).rejects.toThrow(/nothing can be classified as a role/);
+      ).rejects.toThrow(/is a role: an individual keeps its category/);
+      // #1338: an aspect would belong to nothing
+      await expect(
+        invoke(spot, "fx_reclassify", {
+          fromKindUid: dog,
+          newKindUid: priority,
+        }),
+      ).rejects.toThrow(/is an aspect: an individual keeps its category/);
       await expect(
         invoke(spot, "fx_reclassify", { fromKindUid: cat, newKindUid: toy }),
       ).rejects.toThrow(/isn't classified as "fx_cat"/);

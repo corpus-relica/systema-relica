@@ -21,11 +21,12 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
 
 /**
  * E2E tests for canonical period-in-time write methods (#726):
- *   - openPeriod  (create period + wire begin point)
+ *   - openPeriod  (classify a new period + wire begin point)
  *   - closePeriod (wire end point onto existing period, guard double-close)
  *
  * Exercises full dispatch through MethodRuntimeService.invoke including
- * nested invoke: create(...) and invoke: findOrCreatePoint(...).
+ * nested invoke: findOrCreatePoint(...) (openPeriod classifies its period
+ * itself since #1338, not through create).
  *
  * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
  */

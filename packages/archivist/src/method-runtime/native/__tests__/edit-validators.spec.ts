@@ -32,6 +32,7 @@ const FACTS: Row[] = [
   { lh: 36, rel: 1146, rh: 730044, coll: HIDDEN, name: "hidden kind" },
   { lh: 37, rel: 1146, rh: ANYTHING, coll: CALLER, name: "gadget" },
   { lh: 38, rel: 1146, rh: 37, coll: CALLER, name: "widget" },
+  { lh: 39, rel: 1146, rh: 790229, coll: CALLER, name: "priority" },
   { lh: 40, rel: 1726, rh: 41, coll: CALLER, name: "blue" },
   { lh: 50, rel: 1225, rh: 31, coll: CALLER, name: "Fido" },
   { lh: 51, rel: 1225, rh: 31, coll: CALLER, name: "Rex" },
@@ -50,6 +51,7 @@ const LINEAGES: Record<number, number[]> = {
   36: [36, 730044, ANYTHING],
   37: [37, ANYTHING],
   38: [38, 37, ANYTHING],
+  39: [39, 790229, ANYTHING],
   730044: [730044, ANYTHING],
   [ANYTHING]: [ANYTHING],
 };
@@ -61,6 +63,7 @@ const CATEGORIES: Record<number, string> = {
   33: "physical object",
   35: "role",
   36: "physical object",
+  39: "aspect",
   730044: "physical object",
 };
 
@@ -283,6 +286,29 @@ describe("classificationChangeValid (#1262)", () => {
     expect((await classification(ctx, [50, 31, 34])).message).toMatch(
       /"orphan kind" \(34\) doesn't reach "anything"/,
     );
+  });
+
+  it("refuses a change of category (#1338)", async () => {
+    const { ctx } = makeCtx();
+    // a dog can't become a role, nor an aspect that would belong to nothing
+    expect((await classification(ctx, [50, 31, 35])).message).toBe(
+      '"Fido" (50) is classified as "poodle" (31), a physical object, and "barker" (35) is a role: an individual keeps its category',
+    );
+    expect((await classification(ctx, [50, 31, 39])).message).toBe(
+      '"Fido" (50) is classified as "poodle" (31), a physical object, and "priority" (39) is an aspect: an individual keeps its category',
+    );
+    // nor move into no category
+    expect((await classification(ctx, [50, 31, 37])).message).toMatch(
+      /"gadget" \(37\) is in no category: an individual keeps its category/,
+    );
+  });
+
+  it("lets an individual of a kind in no category move to a real one", async () => {
+    const { ctx } = makeCtx();
+    // Stray: orphan kind (no category) → poodle
+    await expect(classification(ctx, [53, 34, 31])).resolves.toEqual({
+      valid: true,
+    });
   });
 
   it("refuses opaquely when the caller can't see one of the three", async () => {

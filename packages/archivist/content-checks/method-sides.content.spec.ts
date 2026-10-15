@@ -19,7 +19,8 @@ import {
  * a kind is offered and sent only the first, an individual only the second.
  * Migration 021 wired each method on the side its callers use:
  *   - create, createKind, createOccurrence, openPeriod, findOrCreatePoint,
- *     getSupertypes, getSubtypes are the kind's (1727);
+ *     getSupertypes, getSubtypes are the kind's (1727); since #1338 create
+ *     is wired on physical object only (migration 026);
  *   - rename, addAlias, getEntity, relateTo, getDescriptions and the
  *     depiction methods are wired both ways.
  *
@@ -267,11 +268,11 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
         }),
       ],
       [
-        "setOccurrenceBegin (openPeriod, create, findOrCreatePoint on kinds)",
+        "setOccurrenceBegin (openPeriod, findOrCreatePoint on kinds)",
         await dryRun(storm, "setOccurrenceBegin", { atMs: 1760000000000 }),
       ],
       [
-        "enterState (create on a state kind)",
+        "enterState (classifies its state itself, #1338)",
         await dryRun(widget, "enterState", { stateKindUid: mood }),
       ],
       [

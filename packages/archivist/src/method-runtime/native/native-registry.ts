@@ -752,9 +752,10 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
    * #1262 `reclassify`: `assert: classificationChangeValid($self, $from, $new)`
    * before `$self > 1225 > $new` and the deprecate of `$self > =1225 > $from`.
    * The thing must be an individual classified as `from` in the caller's
-   * collections, and `new` a grounded kind it isn't classified as yet. Whether
-   * `new` may have individuals is `kindMayBeInstantiated`; whether the thing's
-   * relations survive is `reclassificationValid`.
+   * collections, and `new` a grounded kind it isn't classified as yet, in
+   * `from`'s category unless `from` is in none (#1338). Whether `new` may have
+   * individuals is `kindMayBeInstantiated`; whether the thing's relations
+   * survive is `reclassificationValid`.
    */
   classificationChangeValid: async (ctx, argUids) => {
     expectArgs("classificationChangeValid", argUids, 3);
@@ -790,6 +791,19 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       return {
         valid: false,
         message: `${self} is already classified as ${await kindLabel(ctx, newUid)}`,
+      };
+    }
+
+    // #1338: an individual keeps its category, as a kind does in
+    // changeSupertype: a car can become a sports car, not a meeting or a
+    // priority (an aspect that would belong to nothing). One classified as a
+    // kind in no category may move to a real one.
+    const fromCategory = await categoryOf(ctx, fromUid);
+    const newCategory = await categoryOf(ctx, newUid);
+    if (fromCategory !== "anything" && fromCategory !== newCategory) {
+      return {
+        valid: false,
+        message: `${self} is classified as ${await kindLabel(ctx, fromUid)}, ${withArticle(fromCategory)}, and ${await kindLabel(ctx, newUid)} is ${newCategory === "anything" ? "in no category" : withArticle(newCategory)}: an individual keeps its category`,
       };
     }
     return { valid: true };
