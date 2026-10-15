@@ -470,6 +470,19 @@ A delete is refused when it would leave a thing with **no defining fact** (1146/
 
 `search:hybrid` / `user:hybridSearch` (`services/archivist/search.ts`, #965) use them for meaning matches: name matches come first, then things whose meaning is close to the term. `vectors: false` asks for names only, and the answer's `retrieval.vectors` (`used | skipped | unavailable`) says whether meaning matches were part of it; `unavailable` (NOUS down, slow or unconfigured) is never an error. Each hit's `sources` says which side found it; `score` only orders one answer.
 
+## 🔁 Pull specs
+
+`pull:fetch` (`services/archivist/pull.ts`; Portal `POST /model/pull` through Clarity2) answers one thing in the shape a spec gives: `{rootUid, spec, visibleCollections}`, with `spec` untyped (`z.any()`). The directives (`_via`, `_reverse`, `_array`, `_field`, `_cone`, `_category`, `_type`, `_recurse`) are listed in [`docs/dev/ADR/supporting-docs/PULL_API_DESIGN.md`](../../docs/dev/ADR/supporting-docs/PULL_API_DESIGN.md) ("Directives as built").
+
+`_recurse: true | n` (#1344) repeats the enclosing node's shape along a node's `_via`, so one node follows a chain or tree of unknown length (1388, 1190, 1146). The pull's answer:
+- marks a loop `_loop: true`;
+- shows a shared thing in full under each route;
+- stops at 500 steps along a chain and 2000 things in all;
+- marks where a cap cut (`_truncated`, `_truncatedReason: "depth" | "budget"`);
+- puts `_pull: {truncated, reason?, nodes}` on the root.
+
+A cut is data, never an error, so check `_pull.truncated` before treating an answer as whole.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

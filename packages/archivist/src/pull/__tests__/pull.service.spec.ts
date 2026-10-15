@@ -1,5 +1,5 @@
 import { PullService } from "../pull.service";
-import { PullEntity, PullNode, PullScalar, PullSpec } from "../pull.types";
+import { PullEntity, PullScalar, PullSpec } from "../pull.types";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 
 // Minimal GellishBaseService stub for the PullService constructor. getCategory is
@@ -1361,11 +1361,11 @@ describe("PullService — _category directive (#825)", () => {
   });
 });
 
-function isEntity(node: PullNode | number | undefined): node is PullEntity {
+function isEntity(node: PullEntity[string]): node is PullEntity {
   return !!node && typeof node === "object" && !Array.isArray(node);
 }
 
-function isScalar(node: PullNode | number | undefined): node is PullScalar {
+function isScalar(node: PullEntity[string]): node is PullScalar {
   return (
     !!node &&
     typeof node === "object" &&

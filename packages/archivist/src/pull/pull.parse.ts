@@ -51,8 +51,40 @@ function serializeStep(step: PathStep): string {
   return `${step.reverse ? "R" : "F"}${step.relTypeUid}`;
 }
 
-function serializePath(path: PathStep[]): string {
+export function serializePath(path: PathStep[]): string {
   return path.map(serializeStep).join(".");
+}
+
+// Keys a `_recurse` node may carry: the step it takes. Its shape is its
+// enclosing node's (#1344).
+const RECURSE_STEP_KEYS = new Set<string>([
+  "_via",
+  "_reverse",
+  "_array",
+  "_cone",
+  "_recurse",
+]);
+
+function nodeName(node: ParsedNode): string {
+  return node.key === "__root__" ? "the root" : `'${node.key}'`;
+}
+
+function parseRecurse(
+  key: string,
+  raw: unknown,
+): { max: number | null } | undefined {
+  if (raw === undefined || raw === false) {
+    return undefined;
+  }
+  if (raw === true) {
+    return { max: null };
+  }
+  if (typeof raw === "number" && Number.isInteger(raw) && raw > 0) {
+    return { max: raw };
+  }
+  throw new Error(
+    `Node '${key}': _recurse must be true or a positive whole number, not ${JSON.stringify(raw)}.`,
+  );
 }
 
 export function parsePullSpec(spec: PullSpec): ParsedSpec {
@@ -65,6 +97,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     children: [],
     fields: [],
   };
+  let recursive = false;
 
   const addEdge = (
     pathPrefix: PathStep[],
@@ -115,6 +148,28 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
       throw new Error(`Node '${key}' requires a numeric _via.`);
     }
 
+    const recurse = parseRecurse(key, value._recurse);
+    if (recurse) {
+      const own = Object.keys(value).filter(
+        (k) => !RECURSE_STEP_KEYS.has(k) && value[k] !== undefined,
+      );
+      if (own.length) {
+        throw new Error(
+          `Node '${key}' has _recurse, so it repeats the shape of ${nodeName(parent)} and can't have keys of its own: ${own.join(", ")}.`,
+        );
+      }
+      if (parent.type) {
+        throw new Error(
+          `Node '${key}' can't repeat ${nodeName(parent)}: _recurse doesn't repeat a node with _type.`,
+        );
+      }
+      if (parent.recursion) {
+        throw new Error(
+          `${nodeName(parent)} has two _recurse nodes ('${parent.recursion.key}' and '${key}'); only one is allowed.`,
+        );
+      }
+    }
+
     const reverse = value._reverse === true;
     const nodePath = [...pathPrefix, { relTypeUid: value._via, reverse }];
     addEdge(pathPrefix, value._via, reverse, value._cone === true);
@@ -135,6 +190,13 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
       fields: [],
       scalar: false,
     };
+
+    if (recurse) {
+      node.recurse = recurse;
+      node.recurseOf = parent;
+      parent.recursion = node;
+      recursive = true;
+    }
 
     // Add classification edge when _type constraint is present
     // This allows the query to fetch classification facts for type filtering
@@ -184,6 +246,12 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
       return;
     }
 
+    if (key === "_recurse") {
+      throw new Error(
+        "_recurse goes on a child node: the child's _via is the step, and the node holding it is the shape repeated.",
+      );
+    }
+
     // Root-level _category directive: attach the root entity's category to the
     // result (mirrors the per-node `_category` directive, applied to the root).
     if (key === "_category") {
@@ -216,10 +284,48 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     root: rootNode,
     allowedEdges,
     maxDepth,
+    recursive,
   };
 }
 
-export function buildPullQuery(edges: AllowedEdge[], maxDepth: number): string {
+/**
+ * The edges below `prefix`, with `prefix` taken off, so the subtree of the node
+ * at `prefix` can be pulled from other things (#1344: each `_recurse` step pulls
+ * its enclosing node's shape from the things it reached). Copies keep the edges'
+ * match sets, so call this after the `_cone` pre-pass.
+ */
+export function edgesBelow(
+  edges: AllowedEdge[],
+  prefix: PathStep[],
+): { edges: AllowedEdge[]; maxDepth: number } {
+  const head = serializePath(prefix);
+  const below = edges
+    .filter(
+      (edge) =>
+        edge.pathPrefix.length >= prefix.length &&
+        serializePath(edge.pathPrefix.slice(0, prefix.length)) === head,
+    )
+    .map((edge) => ({
+      ...edge,
+      pathPrefix: edge.pathPrefix.slice(prefix.length),
+      relTypeUids: [...edge.relTypeUids],
+    }));
+  const maxDepth = below.reduce(
+    (acc, edge) => Math.max(acc, edge.pathPrefix.length + 1),
+    0,
+  );
+  return { edges: below, maxDepth };
+}
+
+/**
+ * `anchors: "many"` binds `$1` to an array of UIDs and pulls from each of them
+ * (#1344); the default pulls from the one UID in `$1`, as before.
+ */
+export function buildPullQuery(
+  edges: AllowedEdge[],
+  maxDepth: number,
+  anchors: "one" | "many" = "one",
+): string {
   if (edges.length === 0) {
     return "";
   }
@@ -238,6 +344,7 @@ export function buildPullQuery(edges: AllowedEdge[], maxDepth: number): string {
     .join(",\n    ");
 
   const depthLimit = Math.max(maxDepth, 1);
+  const anchor = anchors === "many" ? "= ANY($1::bigint[])" : "= $1";
 
-  return `WITH RECURSIVE allowed_edges(path_prefix, rel_type_uid, rel_type_uids, reverse) AS (\n    VALUES\n    ${allowedValues}\n  ),\n  pull_tree AS (\n    SELECT\n      f.fact_uid,\n      f.lh_object_uid,\n      f.lh_object_name,\n      f.rel_type_uid,\n      f.rel_type_name,\n      f.rh_object_uid,\n      f.rh_object_name,\n      f.rh_role_uid,\n      f.rh_role_name,\n      f.uom_uid,\n      f.uom_name,\n      f.partial_definition,\n      f.full_definition,\n      f.language_uid,\n      f.language,\n      f.collection_uid,\n      f.collection_name,\n      f.created_at,\n      f.updated_at,\n      CASE WHEN ae.reverse THEN f.lh_object_uid ELSE f.rh_object_uid END AS current_uid,\n      ARRAY[(CASE WHEN ae.reverse THEN 'R' ELSE 'F' END) || ae.rel_type_uid::text]::text[] AS path,\n      1 AS depth\n    FROM facts f\n    JOIN allowed_edges ae\n      ON cardinality(ae.path_prefix) = 0\n     AND f.rel_type_uid = ANY(ae.rel_type_uids)\n    WHERE (ae.reverse = false AND f.lh_object_uid = $1)\n       OR (ae.reverse = true AND f.rh_object_uid = $1)\n\n    UNION ALL\n\n    SELECT\n      f.fact_uid,\n      f.lh_object_uid,\n      f.lh_object_name,\n      f.rel_type_uid,\n      f.rel_type_name,\n      f.rh_object_uid,\n      f.rh_object_name,\n      f.rh_role_uid,\n      f.rh_role_name,\n      f.uom_uid,\n      f.uom_name,\n      f.partial_definition,\n      f.full_definition,\n      f.language_uid,\n      f.language,\n      f.collection_uid,\n      f.collection_name,\n      f.created_at,\n      f.updated_at,\n      CASE WHEN ae.reverse THEN f.lh_object_uid ELSE f.rh_object_uid END AS current_uid,\n      pt.path || ARRAY[(CASE WHEN ae.reverse THEN 'R' ELSE 'F' END) || ae.rel_type_uid::text],\n      pt.depth + 1\n    FROM pull_tree pt\n    JOIN allowed_edges ae\n      ON ae.path_prefix = pt.path\n    JOIN facts f\n      ON f.rel_type_uid = ANY(ae.rel_type_uids)\n     AND (\n        (ae.reverse = false AND f.lh_object_uid = pt.current_uid)\n        OR (ae.reverse = true AND f.rh_object_uid = pt.current_uid)\n      )\n    WHERE cardinality(pt.path) < ${depthLimit}\n  )\nSELECT\n  fact_uid,\n  lh_object_uid,\n  lh_object_name,\n  rel_type_uid,\n  rel_type_name,\n  rh_object_uid,\n  rh_object_name,\n  rh_role_uid,\n  rh_role_name,\n  uom_uid,\n  uom_name,\n  partial_definition,\n  full_definition,\n  language_uid,\n  language,\n  collection_uid,\n  collection_name,\n  created_at,\n  updated_at,\n  path\nFROM pull_tree\nORDER BY path, fact_uid;`;
+  return `WITH RECURSIVE allowed_edges(path_prefix, rel_type_uid, rel_type_uids, reverse) AS (\n    VALUES\n    ${allowedValues}\n  ),\n  pull_tree AS (\n    SELECT\n      f.fact_uid,\n      f.lh_object_uid,\n      f.lh_object_name,\n      f.rel_type_uid,\n      f.rel_type_name,\n      f.rh_object_uid,\n      f.rh_object_name,\n      f.rh_role_uid,\n      f.rh_role_name,\n      f.uom_uid,\n      f.uom_name,\n      f.partial_definition,\n      f.full_definition,\n      f.language_uid,\n      f.language,\n      f.collection_uid,\n      f.collection_name,\n      f.created_at,\n      f.updated_at,\n      CASE WHEN ae.reverse THEN f.lh_object_uid ELSE f.rh_object_uid END AS current_uid,\n      ARRAY[(CASE WHEN ae.reverse THEN 'R' ELSE 'F' END) || ae.rel_type_uid::text]::text[] AS path,\n      1 AS depth\n    FROM facts f\n    JOIN allowed_edges ae\n      ON cardinality(ae.path_prefix) = 0\n     AND f.rel_type_uid = ANY(ae.rel_type_uids)\n    WHERE (ae.reverse = false AND f.lh_object_uid ${anchor})\n       OR (ae.reverse = true AND f.rh_object_uid ${anchor})\n\n    UNION ALL\n\n    SELECT\n      f.fact_uid,\n      f.lh_object_uid,\n      f.lh_object_name,\n      f.rel_type_uid,\n      f.rel_type_name,\n      f.rh_object_uid,\n      f.rh_object_name,\n      f.rh_role_uid,\n      f.rh_role_name,\n      f.uom_uid,\n      f.uom_name,\n      f.partial_definition,\n      f.full_definition,\n      f.language_uid,\n      f.language,\n      f.collection_uid,\n      f.collection_name,\n      f.created_at,\n      f.updated_at,\n      CASE WHEN ae.reverse THEN f.lh_object_uid ELSE f.rh_object_uid END AS current_uid,\n      pt.path || ARRAY[(CASE WHEN ae.reverse THEN 'R' ELSE 'F' END) || ae.rel_type_uid::text],\n      pt.depth + 1\n    FROM pull_tree pt\n    JOIN allowed_edges ae\n      ON ae.path_prefix = pt.path\n    JOIN facts f\n      ON f.rel_type_uid = ANY(ae.rel_type_uids)\n     AND (\n        (ae.reverse = false AND f.lh_object_uid = pt.current_uid)\n        OR (ae.reverse = true AND f.rh_object_uid = pt.current_uid)\n      )\n    WHERE cardinality(pt.path) < ${depthLimit}\n  )\nSELECT\n  fact_uid,\n  lh_object_uid,\n  lh_object_name,\n  rel_type_uid,\n  rel_type_name,\n  rh_object_uid,\n  rh_object_name,\n  rh_role_uid,\n  rh_role_name,\n  uom_uid,\n  uom_name,\n  partial_definition,\n  full_definition,\n  language_uid,\n  language,\n  collection_uid,\n  collection_name,\n  created_at,\n  updated_at,\n  path\nFROM pull_tree\nORDER BY path, fact_uid;`;
 }

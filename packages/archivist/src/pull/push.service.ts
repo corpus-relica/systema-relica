@@ -295,6 +295,11 @@ export class PushService {
     console.log("Options:", JSON.stringify(options, null, 2));
 
     const parsed = parsePullSpec(spec);
+    if (parsed.recursive) {
+      throw new Error(
+        "_recurse is for pull only: a push writes the tree it is given.",
+      );
+    }
 
     const input = payload ?? {};
     const allocator = this.createAllocator(options);

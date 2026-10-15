@@ -12,6 +12,9 @@ export interface PullNodeSpec {
   _cone?: boolean; // opt-in: match the _via relation's subtype cone (parent + descendants)
   _category?: boolean; // opt-in: attach this node's quintessential category to the result
   _type?: [number, number]; // [relation_uid, type_uid] for classification (Push only)
+  // Repeat the ENCLOSING node's shape along this node's `_via` (#1344): `true`
+  // up to the server caps, a number at most that many steps. Pull only.
+  _recurse?: boolean | number;
   [key: string]:
     | PullSpecEntry
     | number
@@ -59,12 +62,20 @@ export interface ParsedNode {
   path: PathStep[];
   children: ParsedNode[];
   fields: ParsedField[];
+  // On a `_recurse` node (#1344): how many steps the spec allows (null = `true`)
+  // and the enclosing node whose shape each step repeats. A recursive node has
+  // no children or fields of its own.
+  recurse?: { max: number | null };
+  recurseOf?: ParsedNode;
+  // On an enclosing node: its one `_recurse` child.
+  recursion?: ParsedNode;
 }
 
 export interface ParsedSpec {
   root: ParsedNode;
   allowedEdges: AllowedEdge[];
   maxDepth: number;
+  recursive: boolean; // the spec has at least one `_recurse` node
 }
 
 export interface PullScalar {
@@ -78,11 +89,30 @@ export interface CategoryRef {
   name: string;
 }
 
+export type TruncationReason = "depth" | "budget";
+
+/** What a pull with `_recurse` did (#1344), on the root of its answer. */
+export interface PullSummary {
+  truncated: boolean;
+  reason?: TruncationReason; // "budget" when the node budget cut anything, else "depth"
+  nodes: number; // things reached by a `_recurse` step, loop marks included
+}
+
 export interface PullEntity {
   _uid?: number;
   _factUid?: number;
   _category?: CategoryRef; // present when the spec node sets `_category: true`
-  [key: string]: PullNode | number | undefined;
+  _loop?: boolean; // a `_recurse` step came back to a thing on its own path (#1344)
+  _truncated?: boolean; // a `_recurse` step stopped here at a server cap (#1344)
+  _truncatedReason?: TruncationReason;
+  _pull?: PullSummary; // root only, when the spec has `_recurse`
+  [key: string]:
+    | PullNode
+    | number
+    | boolean
+    | TruncationReason
+    | PullSummary
+    | undefined;
 }
 
 export type PullNode =

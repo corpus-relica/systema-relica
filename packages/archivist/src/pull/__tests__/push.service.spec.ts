@@ -60,6 +60,20 @@ describe("PushService", () => {
     mockUidService.reserveEntityUID.mockImplementation(batchUids(1000000000));
   });
 
+  it("refuses a spec with _recurse: a push writes the tree it is given (#1344)", async () => {
+    const service = new PushService(mockUidService);
+
+    await expect(
+      service.scaffold(
+        {
+          name: { _field: "lh_object_name" },
+          next: { _via: 1388, _recurse: true },
+        },
+        { _uid: 200, name: "beat" },
+      ),
+    ).rejects.toThrow(/_recurse is for pull only/);
+  });
+
   it("generates scaffolded object with inline fact UIDs and draft facts", async () => {
     const service = new PushService(mockUidService);
 
