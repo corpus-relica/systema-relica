@@ -196,7 +196,7 @@ The chosen collection must be in the user's `visibleCollections` (enforced by th
 
 Each method below is for the individuals of the kind it's listed under, unless it says **kind** (the kind itself, wired 1727) or **both** (wired both ways), #1304.
 
-No remove method takes a fact UID (#1271, #1305, #1315): each takes the other thing, as the method that writes the fact does, and removes only its own relation's fact between the two (not a sub-relation's). With nothing to remove it does nothing, without failing. `removeAspect` and #1305's six (`disconnect`, `removePart`, `takeOut`, `unrelateCause`, `removeCauseBeginOf`, `removeCauseEndOf`) answer `removed`: the facts they deleted, empty when nothing matched, so a caller can tell the two apart (#1315).
+No remove method takes a fact UID (#1271, #1305, #1315): each takes the other thing, as the method that writes the fact does, and removes only its own relation's fact between the two (not a sub-relation's). With nothing to remove it does nothing, without failing. Every remove answers `removed`: the facts it deleted, empty when nothing matched, so a caller can tell the two apart (#1315, #1343).
 
 ### Physical Object (730044)
 
@@ -204,7 +204,7 @@ No remove method takes a fact UID (#1271, #1305, #1315): each takes the other th
 
 | Method | Description | Required Params | Optional Params |
 |--------|-------------|-----------------|-----------------|
-| `create` | Create a new individual (**kind**: sent to the kind) | `kindUid`, `name` | `description` |
+| `create` | Create a new physical object of this kind (**kind**: sent to the kind; physical-object kinds only, #1338) | `kindUid`, `name` | `description` |
 | `createKind` | Create a new kind (subtype) (**kind**) | `name` | `description`, `supertypeUid` |
 | `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
 | `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
@@ -247,14 +247,13 @@ No remove method takes a fact UID (#1271, #1305, #1315): each takes the other th
 
 | Method | Description | Required Params | Optional Params |
 |--------|-------------|-----------------|-----------------|
-| `create` | Create a new occurrence (**kind**) | `kindUid`, `name` | `description` |
-| `createOccurrence` | Create occurrence (alias) (**kind**) | `kindUid`, `name` | `description` |
+| `createOccurrence` | Create an occurrence of this kind (**kind**; `create` is for physical objects only, #1338) | `kindUid`, `name` | `description` |
 | `setOccurrencePeriod` | Set temporal extent | `beginDate`, `endDate` | |
 | `setOccurrencePoint` | Anchor at the interned point in time (4800) | `atMs` | |
 | `setOccurrenceBegin` | Set begin timestamp | `beginDate` | |
 | `setOccurrenceEnd` | Set end timestamp | `endDate` | |
-| `addParticipant` | Add participant to occurrence | `participantUid`, `roleUid` | |
-| `removeParticipant` | Remove participant | `participantUid`, `roleUid` | |
+| `addParticipant` | Add participant to occurrence (5644) | `participantUid` | |
+| `removeParticipant` | Remove that participant (5644 exactly) | `participantUid` | |
 | `addInvolvement` | Involve a thing in this occurrence (`occurrence > rel > object`, 4767 cone). Occurrence only since #1302 | `objectUid`, `involvementRelUid` | |
 | `removeInvolvement` | Remove that involvement (the relation exactly, #1271) | `objectUid`, `involvementRelUid` | |
 | `occursBefore` | This occurrence comes before another (1388, both occurrences; #1302) | `successorUid` | |

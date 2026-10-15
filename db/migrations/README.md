@@ -716,6 +716,30 @@ but most classified their new thing by invoking `create`. Now:
 It uses only #1268's validators. No restart. After it, `create` on an
 occurrence kind isn't offered: call `createOccurrence`.
 
+## Migration 027: The Last Four Removes Answer `removed` (data)
+
+**File:** `027_last_removes_answer_removed.sql`
+**Issue:** #1343 - removeFromLocation, removeInvolvement and removeOwnership answer removed
+**Date:** 2026-10-15
+
+### What it does:
+023 (#1315) made seven removes answer `removed`: the facts they deleted, empty
+when nothing matched. `removeFromLocation`, `removeInvolvement`,
+`removeOwnership` and `removeParticipant` answered nothing; now they answer
+`removed` too, so every remove does.
+- What they delete is unchanged (017: the exact relation only), and a call
+  that matches nothing still doesn't fail.
+- `removeParticipant` called `removeInvolvement`; it now queries
+  `self > =5644 > participant` itself, since a call can pass on one value,
+  never a list.
+- Each gets a short definition, as 023's did.
+- Same as `seed_xls/099` and `seed_xls_bak/100` (which has no
+  `removeOwnership`). Idempotent. The report reads the bodies.
+
+### Apply any time after 023:
+No restart. Before 023's code (#1315) a returned fact the run deleted hydrates
+to nothing.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

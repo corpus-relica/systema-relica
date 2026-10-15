@@ -38,12 +38,16 @@ import {
  * when nothing else uses it, a use the caller can't see included. All seven
  * answer `removed`: the facts they deleted, empty when nothing matched.
  *
+ * #1343 (migration 027): so do the first three and removeParticipant
+ * (removeInvolvement with 5644, which now queries its own facts), so all
+ * eleven answer `removed`.
+ *
  * Content check (#1056): checks the methods as stored on dev, on a throwaway
  * clone of the dev snapshot (`yarn workspace @relica/archivist
  * content:check`). It installs nothing, and fails if a method is missing. A
  * failure is a finding about dev content.
  */
-describe("Remove methods delete their exact relation only — content check (#1271, #1305, #1315)", () => {
+describe("Remove methods delete their exact relation only — content check (#1271, #1305, #1315, #1343)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
@@ -72,6 +76,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     { kindUid: PHYSICAL_OBJECT, name: "removeFromLocation" },
     { kindUid: OCCURRENCE, name: "removeInvolvement" },
     { kindUid: SOCIAL_ENTITY, name: "removeOwnership" },
+    { kindUid: OCCURRENCE, name: "removeParticipant" },
     { kindUid: PHYSICAL_OBJECT, name: "disconnect" },
     { kindUid: PHYSICAL_OBJECT, name: "removePart" },
     { kindUid: PHYSICAL_OBJECT, name: "takeOut" },
@@ -218,8 +223,11 @@ describe("Remove methods delete their exact relation only — content check (#12
       place,
     );
 
-    await invoke(thing, "removeFromLocation", { locationUid: place });
+    const result = await invoke(thing, "removeFromLocation", {
+      locationUid: place,
+    });
 
+    expect(await removedOf(result)).toEqual([located]);
     expect(await remaining([located, contained])).toEqual([contained]);
   }, 30000);
 
@@ -232,11 +240,29 @@ describe("Remove methods delete their exact relation only — content check (#12
       thing,
     );
 
-    await invoke(meeting, "removeInvolvement", {
+    const result = await invoke(meeting, "removeInvolvement", {
       objectUid: thing,
       involvementRelUid: PARTICIPANT,
     });
 
+    expect(await removedOf(result)).toEqual([participant]);
+    expect(await remaining([participant, stakeholder])).toEqual([stakeholder]);
+  }, 30000);
+
+  it("removeParticipant leaves a stakeholder involvement (⊂ participant) of the same thing", async () => {
+    const meeting = await individual("standup", doing);
+    const thing = await individual("speaker", gadget);
+    const [participant, stakeholder] = await relate(
+      meeting,
+      [PARTICIPANT, STAKEHOLDER],
+      thing,
+    );
+
+    const result = await invoke(meeting, "removeParticipant", {
+      participantUid: thing,
+    });
+
+    expect(await removedOf(result)).toEqual([participant]);
     expect(await remaining([participant, stakeholder])).toEqual([stakeholder]);
   }, 30000);
 
@@ -257,9 +283,39 @@ describe("Remove methods delete their exact relation only — content check (#12
       owned,
     );
 
-    await invoke(owner, "removeOwnership", { ownedUid: owned });
+    const result = await invoke(owner, "removeOwnership", { ownedUid: owned });
 
+    expect(await removedOf(result)).toEqual([ownership]);
     expect(await remaining([ownership, shared])).toEqual([shared]);
+  }, 30000);
+
+  it("#1343: with nothing to remove, the first three and removeParticipant answer [] and don't fail", async () => {
+    const thing = await individual("lamp", gadget);
+    const place = await individual("attic", gadget);
+    const meeting = await individual("review", doing);
+    const owner = await individual("collector", PERSON);
+    const [contained] = await relate(thing, [CONTAINED_IN], place);
+    const [stakeholder] = await relate(meeting, [STAKEHOLDER], thing);
+
+    const calls: [number, string, Record<string, unknown>][] = [
+      [thing, "removeFromLocation", { locationUid: place }],
+      [
+        meeting,
+        "removeInvolvement",
+        { objectUid: thing, involvementRelUid: PARTICIPANT },
+      ],
+      [meeting, "removeParticipant", { participantUid: thing }],
+      [owner, "removeOwnership", { ownedUid: thing }],
+    ];
+    for (const [target, method, params] of calls) {
+      const result = await invoke(target, method, params);
+      expect([method, result.raw.deletedFacts ?? []]).toEqual([method, []]);
+      expect([method, await answered(result)]).toEqual([method, []]);
+    }
+    expect(await remaining([contained, stakeholder])).toEqual([
+      contained,
+      stakeholder,
+    ]);
   }, 30000);
 
   describe("#1305: the other thing, not a fact UID", () => {
@@ -415,7 +471,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     }, 30000);
 
     it("none of them takes a fact UID any more", async () => {
-      for (const { kindUid, name } of REQUIRED_METHODS.slice(3, -1)) {
+      for (const { kindUid, name } of REQUIRED_METHODS.slice(4, -1)) {
         const method = await s.registry.lookup(kindUid, name);
         expect([name, method!.params.map((p) => p.name)]).toEqual([
           name,
