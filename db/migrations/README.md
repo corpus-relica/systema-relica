@@ -2,6 +2,11 @@
 
 This directory contains SQL migration scripts for the Systema Relica database.
 
+A migration that changes method definitions patches the seed too, so a reseed
+matches: `seed_xls/099` (Prism loads `seed_xls/` only). `seed_xls_bak/` was
+removed in #1356, since nothing loaded it. Earlier entries that also name
+`seed_xls_bak/100` describe what those migrations did at the time.
+
 ## Migration 001: API Access Tokens
 
 **File:** `001_add_access_tokens_table.sql`  

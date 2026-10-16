@@ -22,7 +22,6 @@ secrets/
 
 seed_csv/
 seed_csv_bak/
-seed_xls_bak/
 
 # Claude Code agent worktrees (local, ephemeral)
 .claude/worktrees/
