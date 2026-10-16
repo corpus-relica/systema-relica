@@ -84,4 +84,86 @@ describe("information panels", () => {
     expect(screen.getByText("the roof")).toBeInTheDocument();
     expect(screen.getByText("notes.pdf")).toBeInTheDocument();
   });
+
+  // A draft's versions as a tree (#1186): v2 and v3 were both made from v1.
+  it("shows a piece of information's version tree, status and parts", () => {
+    const draft = { uid: 10, name: "TheProposalDraft" };
+    const v1 = { uid: 11, name: "TheProposalDraft v1" };
+    const v2 = { uid: 12, name: "TheProposalDraft v2" };
+    const v3 = { uid: 13, name: "TheProposalDraft v3" };
+    const underReview = {
+      uid: 31,
+      name: "v3 review status",
+      value: { uid: 41, name: "under review" },
+    };
+    render(
+      <KindSections
+        data={{
+          uid: v3.uid,
+          name: v3.name,
+          nature: "qualification",
+          category: "information",
+          values: [],
+          values_total: 0,
+          value_of: [{ uid: 970101, name: "document" }],
+          status: underReview,
+          versions: [
+            { ...draft, status: null, next_of: [] },
+            { ...v1, status: null, next_of: [draft] },
+            { ...v2, status: null, next_of: [v1] },
+            { ...v3, status: underReview, next_of: [v1] },
+          ],
+          current_versions: [v2, v3],
+          includes: [{ uid: 21, name: "a finding" }],
+          included_in: [],
+          output_of: [{ uid: 20, name: "ProposalReview" }],
+          input_to: [],
+          possessed_by: [],
+          about: [],
+          carriers: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Status")).toBeInTheDocument();
+    expect(screen.getAllByText("under review")).toHaveLength(1);
+    expect(screen.getByText("Versions")).toBeInTheDocument();
+    expect(screen.getByText("(after TheProposalDraft)")).toBeInTheDocument();
+    expect(
+      screen.getByText("(current, after TheProposalDraft v1)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "(this one, current, under review, after TheProposalDraft v1)",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Includes")).toBeInTheDocument();
+    expect(screen.getByText("a finding")).toBeInTheDocument();
+    expect(screen.getByText("Output of")).toBeInTheDocument();
+    expect(screen.queryByText("Included in")).not.toBeInTheDocument();
+    expect(screen.queryByText("Aspect of")).not.toBeInTheDocument();
+  });
+
+  it("shows no information sections for a value that has none (a colour)", () => {
+    render(
+      <KindSections
+        data={{
+          uid: 1000004351,
+          name: "overcast",
+          nature: "qualification",
+          category: "aspect",
+          values: [],
+          values_total: 0,
+          value_of: [{ uid: 1000004336, name: "sky condition" }],
+          status: null,
+          versions: [],
+          current_versions: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Value of")).toBeInTheDocument();
+    expect(screen.queryByText("Status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Versions")).not.toBeInTheDocument();
+  });
 });

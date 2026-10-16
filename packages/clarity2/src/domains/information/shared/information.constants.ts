@@ -12,6 +12,11 @@ export const INFORMATION_RELATION_UIDS = {
   // 5444 "inclusion of information" — includer-first: whole > 5444 > piece;
   // a piece is a version only when 1393 says so (#1156)
   INCLUDES: 5444,
+  // 5630 "inclusion of qualitative information in larger information" —
+  // whole > 5630 "includes as information" > piece (role 1 is 1912's
+  // conceptual includer): how a piece stored as a value is part of a larger
+  // one (Part 4 §7.1.3; #1186)
+  INCLUDES_AS_INFORMATION: 5630,
   // 1393 "is a next version of" — version-first: newer > 1393 > older (#863),
   // or edition > 1393 > the work, as the library's editions of standards
   SUCCESSION: 1393,

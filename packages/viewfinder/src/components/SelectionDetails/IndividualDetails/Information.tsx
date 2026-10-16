@@ -1,15 +1,10 @@
 import React from "react";
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
+import { EntityRefList, NamedRef } from "../shared/EntityRefList";
 import {
-  EntityRefLink,
-  EntityRefList,
-  NamedRef,
-} from "../shared/EntityRefList";
-
-interface InformationStatus extends NamedRef {
-  value: NamedRef | null;
-}
+  InformationStatus,
+  InformationStatusSection,
+  statusText,
+} from "../shared/InformationStatus";
 
 interface InformationVersion extends NamedRef {
   status: InformationStatus | null;
@@ -30,10 +25,6 @@ interface IndividualInformationDetailsProps {
   methodDefinition?: unknown;
   [key: string]: any;
 }
-
-/** A status by its value's name ("under review"), else the aspect's name. */
-const statusText = (status: InformationStatus) =>
-  status.value?.name || status.name;
 
 /**
  * A piece of information: its status (its own, else its current version's),
@@ -63,33 +54,7 @@ const IndividualInformationDetails: React.FC<
   );
   return (
     <>
-      <Box>
-        <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
-          Status
-        </Typography>
-        {status ? (
-          <Typography variant="body2" sx={{ ml: 1 }}>
-            {status.value ? (
-              <EntityRefLink entity={status.value} />
-            ) : (
-              <EntityRefLink entity={status} />
-            )}
-            {statusVersion && (
-              <>
-                {" "}
-                (of <EntityRefLink entity={statusVersion} />)
-              </>
-            )}
-          </Typography>
-        ) : (
-          <Typography
-            variant="body2"
-            sx={{ ml: 1, fontStyle: "italic", opacity: 0.5 }}
-          >
-            None
-          </Typography>
-        )}
-      </Box>
+      <InformationStatusSection status={status} of={statusVersion} />
       <EntityRefList
         title="Versions"
         refs={versions}

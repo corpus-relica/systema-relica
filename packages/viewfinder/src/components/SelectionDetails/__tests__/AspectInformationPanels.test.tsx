@@ -93,38 +93,33 @@ describe("kind panels", () => {
     expect(screen.getByText("and 8 more")).toBeInTheDocument();
   });
 
-  it("lists a standard's editions, and what an edition is a version of", () => {
-    const { unmount } = render(
+  it("shows a standard's editions as a tree whose ends are both current (#1186)", () => {
+    const standard = { uid: 491997, name: "MSS SP-75" };
+    const e1993 = { uid: 491998, name: "MSS SP-75, 1993 edition" };
+    const e1998 = { uid: 491999, name: "MSS SP-75, 1998 edition" };
+    render(
       <InformationKindDetails
+        uid={e1998.uid}
         nature="qualification"
         values={[]}
         values_total={0}
         value_of={[{ uid: 1, name: "MSS standard" }]}
         versions={[
-          { uid: 491998, name: "MSS SP-75, 1993 edition" },
-          { uid: 491999, name: "MSS SP-75, 1998 edition" },
+          { ...standard, status: null, next_of: [] },
+          { ...e1993, status: null, next_of: [standard] },
+          { ...e1998, status: null, next_of: [standard] },
         ]}
-        version_of={[]}
+        current_versions={[e1993, e1998]}
+        version_of={[standard]}
       />,
     );
     expect(screen.getByText("Versions")).toBeInTheDocument();
-    expect(screen.getByText("MSS SP-75, 1998 edition")).toBeInTheDocument();
-    expect(screen.queryByText("Version of")).not.toBeInTheDocument();
-    unmount();
-
-    render(
-      <InformationKindDetails
-        nature="qualification"
-        values={[]}
-        values_total={0}
-        value_of={[{ uid: 1, name: "MSS standard" }]}
-        versions={[]}
-        version_of={[{ uid: 491997, name: "MSS SP-75" }]}
-      />,
-    );
-    expect(screen.getByText("Version of")).toBeInTheDocument();
     expect(screen.getByText("MSS SP-75")).toBeInTheDocument();
-    expect(screen.queryByText("Versions")).not.toBeInTheDocument();
+    expect(screen.getByText("(current, after MSS SP-75)")).toBeInTheDocument();
+    expect(
+      screen.getByText("(this one, current, after MSS SP-75)"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Version of")).not.toBeInTheDocument();
   });
 
   it("loads a value in the graph when it is clicked", () => {

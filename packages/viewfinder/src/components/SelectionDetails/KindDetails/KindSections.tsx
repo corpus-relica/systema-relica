@@ -6,7 +6,7 @@ import RelationKindDetails from "./Relation";
 import OccurrenceKindDetails from "./Occurrence";
 import StateKindDetails from "./State";
 import InformationKindDetails from "./Information";
-import { EntityRefList } from "../shared/EntityRefList";
+import ValueInformation from "./ValueInformation";
 
 /** Categories whose kinds exist to have values: an empty list says "None". */
 const VALUE_CATEGORIES = ["aspect", "information"];
@@ -18,9 +18,11 @@ interface KindSectionsProps {
 
 /**
  * What a kind's panel shows below its common part (#1226):
- * - a value (nature "qualification") shows only what it is a value of, and
- *   its own values if it has any, whatever its category (a unit like ohm
- *   used to get the relation panel);
+ * - a value (nature "qualification") shows what it is a value of, its own
+ *   values if it has any, and what it says as a piece of information (a
+ *   piece made the Gellish way is a value, #1121/#1186: status, versions,
+ *   parts, subjects, carriers), whatever its category (a unit like ohm used
+ *   to get the relation panel);
  * - a kind shows its category's section, then its values, which every kind
  *   model carries. Aspect and information kinds say "None" when they have
  *   none; for the other categories an empty list is hidden.
@@ -38,13 +40,10 @@ const KindSections: React.FC<KindSectionsProps> = ({ data }) => {
     />
   );
   if (nature === "qualification") {
-    // A piece of information made on the Information form is a value
-    // (#1121): what it is about and what carries it (#1233).
     return (
       <>
         {values}
-        <EntityRefList title="About" refs={data.about} hideWhenEmpty />
-        <EntityRefList title="Carriers" refs={data.carriers} hideWhenEmpty />
+        <ValueInformation {...data} />
       </>
     );
   }

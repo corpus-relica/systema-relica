@@ -399,10 +399,17 @@ describe("ModelReader routing", () => {
         values_total: 0,
         value_of: [{ uid: 1000004336, name: "sky condition" }],
         versions: [],
+        current_versions: [],
         version_of: [],
         names: [],
         about: [],
         carriers: [],
+        status: null,
+        includes: [],
+        included_in: [],
+        output_of: [],
+        input_to: [],
+        possessed_by: [],
         other_relations: [],
       });
       expect(archivistService.getKindValues).toHaveBeenCalledWith(
@@ -413,42 +420,189 @@ describe("ModelReader routing", () => {
       expect(aspectReader.retrieveKindOfAspectModel).not.toHaveBeenCalled();
     });
 
-    it("lists a standard's editions, and what an edition is a version of", async () => {
+    it("reads a standard's editions as a tree whose ends are both current (#1186)", async () => {
       archivistService.getEntityCategory.mockResolvedValue("information");
       // The library: "MSS SP-75, 1998 edition" > 1393 > "MSS SP-75", and the
       // 1993 edition likewise; the two editions aren't linked to each other.
       archivistService.getAllRelatedFacts.mockResolvedValue([
         {
+          fact_uid: 1,
           lh_object_uid: 491999,
           lh_object_name: "MSS SP-75, 1998 edition",
           rel_type_uid: 1393,
+          rel_type_name: "is a next version of",
           rh_object_uid: 491997,
           rh_object_name: "MSS SP-75",
         },
         {
+          fact_uid: 2,
           lh_object_uid: 491998,
           lh_object_name: "MSS SP-75, 1993 edition",
           rel_type_uid: 1393,
+          rel_type_name: "is a next version of",
           rh_object_uid: 491997,
           rh_object_name: "MSS SP-75",
         },
       ]);
+      const standardRef = { uid: 491997, name: "MSS SP-75" };
+      const tree = [
+        { ...standardRef, status: null, next_of: [] },
+        {
+          uid: 491998,
+          name: "MSS SP-75, 1993 edition",
+          status: null,
+          next_of: [standardRef],
+        },
+        {
+          uid: 491999,
+          name: "MSS SP-75, 1998 edition",
+          status: null,
+          next_of: [standardRef],
+        },
+      ];
+      const ends = [
+        { uid: 491998, name: "MSS SP-75, 1993 edition" },
+        { uid: 491999, name: "MSS SP-75, 1998 edition" },
+      ];
 
       const standard = await reader.readModel(491997, [1]);
       expectReadModel(standard);
       expect(standard).toMatchObject({
-        versions: [
-          { uid: 491998, name: "MSS SP-75, 1993 edition" },
-          { uid: 491999, name: "MSS SP-75, 1998 edition" },
-        ],
+        versions: tree,
+        current_versions: ends,
         version_of: [],
       });
 
+      // An edition reads the same tree, and what it is a version of.
       const edition = await reader.readModel(491999, [1]);
       expectReadModel(edition);
       expect(edition).toMatchObject({
-        versions: [],
-        version_of: [{ uid: 491997, name: "MSS SP-75" }],
+        versions: tree,
+        current_versions: ends,
+        version_of: [standardRef],
+      });
+    });
+
+    describe("a piece of information stored as a value (#1186)", () => {
+      // TheProposalDraft <- v1 <- v2, and v3 made from v1 too: a branch.
+      // v1 and v3 have a status; v1 is an output of a session and includes a
+      // finding (whole > 5630 > piece); v2 is an aspect of a project.
+      const DRAFT = 10;
+      const V1 = 11;
+      const V2 = 12;
+      const V3 = 13;
+      const named: Record<number, string> = {
+        [DRAFT]: "TheProposalDraft",
+        [V1]: "TheProposalDraft v1",
+        [V2]: "TheProposalDraft v2",
+        [V3]: "TheProposalDraft v3",
+        20: "DeepWorkSession",
+        21: "a finding",
+        22: "the project",
+        30: "v1 review status",
+        31: "v3 review status",
+        40: "in progress",
+        41: "under review",
+      };
+      const fact = (
+        factUid: number,
+        lh: number,
+        rel: number,
+        relName: string,
+        rh: number,
+      ) => ({
+        fact_uid: factUid,
+        lh_object_uid: lh,
+        lh_object_name: named[lh],
+        rel_type_uid: rel,
+        rel_type_name: relName,
+        rh_object_uid: rh,
+        rh_object_name: named[rh],
+      });
+      const next = (factUid: number, newer: number, older: number) =>
+        fact(factUid, newer, 1393, "is a next version of", older);
+      const facts: Record<number, any[]> = {
+        [DRAFT]: [next(1, V1, DRAFT)],
+        [V1]: [
+          next(1, V1, DRAFT),
+          next(2, V2, V1),
+          next(3, V3, V1),
+          fact(4, V1, 1727, "has aspect", 30),
+          fact(5, 20, 4786, "has as output", V1),
+          fact(6, V1, 5630, "includes as information", 21),
+        ],
+        [V2]: [next(2, V2, V1), fact(7, 22, 1727, "has aspect", V2)],
+        [V3]: [next(3, V3, V1), fact(8, V3, 1727, "has aspect", 31)],
+        30: [fact(9, 30, 5020, "is qualified as", 40)],
+        31: [fact(10, 31, 5020, "is qualified as", 41)],
+        21: [fact(6, V1, 5630, "includes as information", 21)],
+      };
+
+      beforeEach(() => {
+        archivistService.getEntityCategory.mockResolvedValue("information");
+        archivistService.getEntityName.mockImplementation(
+          async (uid: number) => named[uid],
+        );
+        archivistService.getAllRelatedFacts.mockImplementation(
+          async (uid: number) => facts[uid] ?? [],
+        );
+      });
+
+      it("reads the version tree oldest first, every end current, each version's status", async () => {
+        const model = (await reader.readModel(V2, [1])) as any;
+        expectReadModel(model);
+
+        const ref = (uid: number) => ({ uid, name: named[uid] });
+        expect(model.versions).toEqual([
+          { ...ref(DRAFT), status: null, next_of: [] },
+          {
+            ...ref(V1),
+            status: { ...ref(30), value: ref(40) },
+            next_of: [ref(DRAFT)],
+          },
+          { ...ref(V2), status: null, next_of: [ref(V1)] },
+          {
+            ...ref(V3),
+            status: { ...ref(31), value: ref(41) },
+            next_of: [ref(V1)],
+          },
+        ]);
+        expect(model.current_versions).toEqual([ref(V2), ref(V3)]);
+        expect(model.version_of).toEqual([ref(V1)]);
+        expect(model.status).toBeNull();
+        expect(model.possessed_by).toEqual([ref(22)]);
+        expect(model.other_relations).toEqual([]);
+      });
+
+      it("reads its status, its parts and what it is an output of", async () => {
+        const model = (await reader.readModel(V1, [1])) as any;
+        expectReadModel(model);
+
+        const ref = (uid: number) => ({ uid, name: named[uid] });
+        expect(model.status).toEqual({ ...ref(30), value: ref(40) });
+        expect(model.includes).toEqual([ref(21)]);
+        expect(model.included_in).toEqual([]);
+        expect(model.output_of).toEqual([ref(20)]);
+        expect(model.version_of).toEqual([ref(DRAFT)]);
+        expect(model.other_relations).toEqual([]);
+
+        const part = (await reader.readModel(21, [1])) as any;
+        expect(part.included_in).toEqual([ref(V1)]);
+        expect(part.versions).toEqual([]);
+        expect(part.current_versions).toEqual([]);
+      });
+
+      it("cuts a loop of versions where it closes, with no current version", async () => {
+        const loop = [next(2, V2, V1), next(11, V1, V2)];
+        archivistService.getAllRelatedFacts.mockImplementation(
+          async (uid: number) => (uid === V1 || uid === V2 ? loop : []),
+        );
+
+        const model = (await reader.readModel(V1, [1])) as any;
+        expectReadModel(model);
+
+        expect(model.versions.map((v: any) => v.uid)).toEqual([V1, V2]);
+        expect(model.current_versions).toEqual([]);
       });
     });
 

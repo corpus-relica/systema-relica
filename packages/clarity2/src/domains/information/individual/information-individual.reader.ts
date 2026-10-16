@@ -7,21 +7,19 @@ import {
   INFORMATION_UID,
   INFORMATION_RELATION_UIDS,
 } from "../shared/information.constants";
-import type { InformationStatus, NamedRef } from "@relica/types";
-import { aspectValue } from "../../aspect/individual/aspect-individual.reader";
+import type { NamedRef } from "@relica/types";
 import {
   ASPECT_VALUE_RELATIONS,
   type ReadingsBook,
-  factsPlaying,
   loadReadings,
-  otherEnd,
   otherRelations,
   relatedAs,
   relationsIn,
 } from "../../one-step";
+import { statusOf } from "../shared/information-reads";
 
-/** "is included in", piece first: the other way to store an inclusion. */
-const INCLUDED_IN = 5630;
+/** 5630, the other way an inclusion is stored. */
+const INCLUDED_IN = INFORMATION_RELATION_UIDS.INCLUDES_AS_INFORMATION;
 
 const R = INFORMATION_RELATION_UIDS;
 
@@ -170,7 +168,8 @@ export class InformationIndividualReader {
       const includedIn = whatIncludes(uid, allRelated, book);
       const versionStatuses = await Promise.all(
         versions.map(async (version) =>
-          this.getStatus(
+          statusOf(
+            this.archivistService,
             version.uid,
             await this.archivistService.getAllRelatedFacts(
               version.uid,
@@ -182,7 +181,8 @@ export class InformationIndividualReader {
         ),
       );
       const carriers = carriersOf(uid, allRelated, book);
-      const ownStatus = await this.getStatus(
+      const ownStatus = await statusOf(
+        this.archivistService,
         uid,
         allRelated,
         book,
@@ -347,38 +347,6 @@ export class InformationIndividualReader {
       currentVersion:
         chain && chain.length > 0 ? named(chain[chain.length - 1]) : null,
       includes,
-    };
-  }
-
-  /**
-   * Status aspect possessed by this entity: exactly 1727 (its cone holds
-   * the temporal anchors) with the entity as role 1, the possessor, read
-   * from the entity's facts; the lowest fact UID if there are several, with
-   * its value's name (aspect > 5020 > quality). Status semantics stay
-   * uninterpreted (#885).
-   */
-  private async getStatus(
-    uid: number,
-    facts: any[],
-    book: ReadingsBook,
-    visibleCollections: number[],
-  ): Promise<InformationStatus | null> {
-    const statusFact = factsPlaying(uid, facts, R.POSSESSION, 1, book)[0];
-    if (!statusFact) return null;
-
-    const aspect = otherEnd(uid, statusFact);
-    const value = aspectValue(
-      aspect.uid,
-      await this.archivistService.getAllRelatedFacts(
-        aspect.uid,
-        visibleCollections,
-      ),
-      book,
-    );
-    return {
-      uid: aspect.uid,
-      name: aspect.name,
-      value: value ? { uid: value.uid, name: value.name } : null,
     };
   }
 

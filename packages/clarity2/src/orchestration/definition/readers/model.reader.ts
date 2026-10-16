@@ -28,18 +28,24 @@ import {
 import { ENTITY_TYPES, ENTITY_CATEGORIES } from "../../../constants";
 import { namesOf } from "../../../foundation/core/entity/entity-names";
 import {
+  ASPECT_VALUE_RELATIONS,
   loadReadings,
   otherRelations,
   relatedAs,
   relationsIn,
 } from "../../../domains/one-step";
 import { aboutRelations } from "../../../domains/information/individual/information-individual.reader";
+import {
+  statusOf,
+  versionTree,
+} from "../../../domains/information/shared/information-reads";
+import { INFORMATION_RELATION_UIDS as INFO } from "../../../domains/information/shared/information.constants";
 
 /** carrier > 4996 > information (#865). */
-const PRESENTED_ON = 4996;
+const PRESENTED_ON = INFO.PRESENTATION;
 
 /** 1393 "is a next version of": version > 1393 > original. */
-const VERSION_OF = 1393;
+const VERSION_OF = INFO.SUCCESSION;
 
 /** Things by UID. */
 const byUid = (refs: NamedRef[]): NamedRef[] =>
@@ -149,9 +155,14 @@ export class ModelReader {
    * A value (value > 1726 > kind, no 1146 or 1225): its name, its
    * definitions (from its 1726 facts), and the kinds it is a value of, plus
    * its own values if it has any (#1156). The category is its kinds'.
-   * Its versions (version > 1393 > self) and what it is a version of
-   * (self > 1393 > original), by UID: the library's standards and their
-   * editions are values ("MSS SP-75, 1998 edition" > 1393 > "MSS SP-75").
+   * The version tree it belongs to, oldest first, with every end of the
+   * tree current, and what it is a next version of (#1186): the library's
+   * standards and their editions are values ("MSS SP-75, 1998 edition" >
+   * 1393 > "MSS SP-75"), and so is a piece of information made on the
+   * Information form (#1121). Such a piece also reads what an individual one
+   * did: its status, the pieces it includes and what includes it (5630),
+   * the occurrences it is an output or input of, and what it is an aspect
+   * of (#1186).
    */
   private async readValueModel(
     uid: number,
@@ -170,12 +181,32 @@ export class ModelReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
         aboutRelations(this.archivistService, visibleCollections),
       ]);
-    // Which role the value plays in each fact (#1248).
+    // Which role the value plays in each fact (#1248); 1393 and 1727 are
+    // read on its versions too, so they are always looked up.
     const book = await loadReadings(
       this.archivistService,
-      relationsIn(related, VERSION_OF, aboutRels, PRESENTED_ON),
+      [
+        ...relationsIn(related, aboutRels, PRESENTED_ON, [
+          INFO.INCLUDES_AS_INFORMATION,
+          INFO.OUTPUT_OF,
+          INFO.INPUT_TO,
+        ]),
+        VERSION_OF,
+        INFO.POSSESSION,
+        ...ASPECT_VALUE_RELATIONS,
+      ],
       visibleCollections,
     );
+    const [tree, status] = await Promise.all([
+      versionTree(
+        this.archivistService,
+        uid,
+        related,
+        book,
+        visibleCollections,
+      ),
+      statusOf(this.archivistService, uid, related, book, visibleCollections),
+    ]);
     return {
       uid,
       name: name || `Entity ${uid}`,
@@ -186,7 +217,8 @@ export class ModelReader {
       values_total: total,
       value_of: valueOf,
       // 1393: the version (role 1) is a next version of the original (role 2).
-      versions: byUid(relatedAs(uid, related, VERSION_OF, 2, book)),
+      versions: tree.versions,
+      current_versions: tree.current,
       version_of: byUid(relatedAs(uid, related, VERSION_OF, 1, book)),
       // A unit's symbols ("Mohm"), a value's synonyms (#1227).
       names: namesOf(uid, related),
@@ -194,12 +226,31 @@ export class ModelReader {
       // (#1121): what it is about, what carries it (#1233).
       about: relatedAs(uid, related, aboutRels, 2, book),
       carriers: relatedAs(uid, related, PRESENTED_ON, 2, book),
+      status,
+      // whole > 5630 > piece: the whole plays role 1, the includer.
+      includes: relatedAs(uid, related, INFO.INCLUDES_AS_INFORMATION, 1, book),
+      included_in: relatedAs(
+        uid,
+        related,
+        INFO.INCLUDES_AS_INFORMATION,
+        2,
+        book,
+      ),
+      output_of: relatedAs(uid, related, INFO.OUTPUT_OF, 2, book),
+      input_to: relatedAs(uid, related, INFO.INPUT_TO, 2, book),
+      possessed_by: relatedAs(uid, related, INFO.POSSESSION, 2, book),
       other_relations: otherRelations(
         uid,
         related,
         [
-          { rels: VERSION_OF, plays: "either" },
-          { rels: [...aboutRels, PRESENTED_ON], plays: 2 },
+          {
+            rels: [VERSION_OF, INFO.INCLUDES_AS_INFORMATION, INFO.POSSESSION],
+            plays: "either",
+          },
+          {
+            rels: [...aboutRels, PRESENTED_ON, INFO.OUTPUT_OF, INFO.INPUT_TO],
+            plays: 2,
+          },
         ],
         new Set(),
         book,

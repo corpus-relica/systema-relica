@@ -155,6 +155,22 @@ export const IndividualEntitySchema = EntityBaseSchema.extend({
   methodDefinition: MethodDefinitionInfoSchema.optional(),
 });
 
+// A status: the aspect possessed (entity > 1727 > aspect) and its value's
+// name, if it has one (aspect > 5020 > quality); no semantics interpreted.
+export const InformationStatusSchema = NamedRefSchema.extend({
+  value: NamedRefSchema.nullable(),
+});
+
+export const InformationVersionSchema = NamedRefSchema.extend({
+  status: InformationStatusSchema.nullable(),
+});
+
+// A version in a version tree (#1186): the versions it is a next version
+// of (version > 1393 > older; more than one only where branches merge).
+export const InformationVersionNodeSchema = InformationVersionSchema.extend({
+  next_of: z.array(NamedRefSchema),
+});
+
 // A value (value > 1726 > kind, no 1146 or 1225), e.g. "overcast" or a
 // piece of information made on the Information form (#1121). Its definitions
 // come from its 1726 facts; value_of names the kinds it is a value of
@@ -169,10 +185,26 @@ export const ValueModelSchema = EntityBaseSchema.extend({
   about: z.array(NamedRefSchema).optional(),
   carriers: z.array(NamedRefSchema).optional(),
   other_relations: z.array(OtherRelationSchema).optional(),
-  // version > 1393 > self, and self > 1393 > original: the library's
-  // standards and their editions are values (#1156).
-  versions: z.array(NamedRefSchema).optional(),
+  // The version tree it belongs to (#1186; Part 4 §7.1.4): everything
+  // linked to it through 1393 (version > 1393 > older), either way, oldest
+  // first, each with its status and what it is a next version of. The
+  // library's standards and their editions are values (#1156). A version may
+  // have several next versions (a branch), so every end of the tree is a
+  // current version. version_of: what this one is a next version of.
+  versions: z.array(InformationVersionNodeSchema).optional(),
+  current_versions: z.array(NamedRefSchema).optional(),
   version_of: z.array(NamedRefSchema).optional(),
+  // What a piece of information stored as a value reads like an individual
+  // one did (#1186): its status (self > 1727 > aspect > 5020 > quality),
+  // the pieces it includes and what includes it (whole > 5630 > piece), the
+  // occurrences it is an output (4786) or input (4785) of, and what it is
+  // an aspect of (thing > 1727 > self).
+  status: InformationStatusSchema.nullable().optional(),
+  includes: z.array(NamedRefSchema).optional(),
+  included_in: z.array(NamedRefSchema).optional(),
+  output_of: z.array(NamedRefSchema).optional(),
+  input_to: z.array(NamedRefSchema).optional(),
+  possessed_by: z.array(NamedRefSchema).optional(),
 });
 
 // ============================================================================
@@ -269,16 +301,6 @@ export const KindOfInformationSchema = KindOfEntitySchema.extend({
   // What it is by definition information about (kind > 5620 > subject
   // kind, information first, #1233).
   about: z.array(NamedRefSchema).optional(),
-});
-
-// A status: the aspect possessed (entity > 1727 > aspect) and its value's
-// name, if it has one (aspect > 5020 > quality); no semantics interpreted.
-export const InformationStatusSchema = NamedRefSchema.extend({
-  value: NamedRefSchema.nullable(),
-});
-
-export const InformationVersionSchema = NamedRefSchema.extend({
-  status: InformationStatusSchema.nullable(),
 });
 
 export const IndividualInformationSchema = IndividualEntitySchema.extend({
@@ -523,6 +545,9 @@ export type PeriodInTimeIndividualAspect = z.infer<
 export type KindOfInformation = z.infer<typeof KindOfInformationSchema>;
 export type InformationStatus = z.infer<typeof InformationStatusSchema>;
 export type InformationVersion = z.infer<typeof InformationVersionSchema>;
+export type InformationVersionNode = z.infer<
+  typeof InformationVersionNodeSchema
+>;
 export type IndividualInformation = z.infer<typeof IndividualInformationSchema>;
 
 export type KindOfState = z.infer<typeof KindOfStateSchema>;
