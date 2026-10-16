@@ -1,5 +1,6 @@
 /**
- * Canonical Pull specs for the 12 quintessential type × nature combinations.
+ * Canonical Pull specs for the 12 quintessential type × nature combinations,
+ * and one for a piece of information stored as a value (#1360).
  *
  * Each spec defines the graph traversal shape that Pull uses to hydrate
  * an entity into a rich semantic model. Adapted from SDK specs at:
@@ -9,6 +10,7 @@
  *   1146 = is a specialization of
  *   1190 = is part of
  *   1225 = is classified as individual thing
+ *   1273 = is described by information (and its cone: 5046, 5870)
  *   1281 = terminates at
  *   1384 = begins at
  *   1487 = is connected to
@@ -17,6 +19,7 @@
  *   2850 = relation (root)
  *   4692 = is contained in
  *   4872 = occurrence during period
+ *   4996 = is presenter of (carrier first)
  *   5020 = is qualified as
  *   5025 = has on scale as value
  *   5138 = is located in
@@ -200,6 +203,47 @@ export const INDIVIDUAL_STATE_SPEC: PullSpec = {
   succession: {
     _via: 1199,
     name: { _field: "rh_object_name" },
+  },
+};
+
+// =====================================================
+// VALUE SPECS
+// =====================================================
+
+/**
+ * A piece of information, stored as a value (#1121, #1186): its text, the
+ * information kinds it is a value of, what it is about and what presents it
+ * (#1360). Picked by the resolver for a value that dispatches as information,
+ * not by category and nature. The root fields read its 1726 fact, which
+ * holds the text (partial = the text). Subjects and carriers are read as
+ * stored: subject first (`subject > 1273 cone > info`), carrier first
+ * (`carrier > 4996 > info`), as every Relica writer stores them.
+ */
+export const INFORMATION_SPEC: PullSpec = {
+  name: { _field: "lh_object_name" },
+  text: { _field: "partial_definition" },
+  kinds: {
+    _via: 1726,
+    _array: true,
+    uid: { _field: "rh_object_uid" },
+    name: { _field: "rh_object_name" },
+  },
+  subjects: {
+    _via: 1273,
+    _cone: true,
+    _reverse: true,
+    _array: true,
+    uid: { _field: "lh_object_uid" },
+    name: { _field: "lh_object_name" },
+    relationUid: { _field: "rel_type_uid" },
+    relation: { _field: "rel_type_name" },
+  },
+  carriers: {
+    _via: 4996,
+    _reverse: true,
+    _array: true,
+    uid: { _field: "lh_object_uid" },
+    name: { _field: "lh_object_name" },
   },
 };
 

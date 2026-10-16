@@ -1039,7 +1039,8 @@ export class MethodRuntimeService {
         entityUid,
       );
       if ("refusal" in dispatch) throw new Error(dispatch.refusal);
-      return { ...dispatch, side: "individual" };
+      const { kindUid, chain } = dispatch;
+      return { kindUid, chain, side: "individual" };
     }
 
     throw new Error(

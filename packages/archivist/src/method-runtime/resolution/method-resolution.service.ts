@@ -4,8 +4,11 @@ import { CacheService } from "../../cache/cache.service";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { MethodResult } from "../method-runtime.types";
 import { TypeDetectorService } from "./type-detector";
-import { getCanonicalSpec } from "./canonical-specs";
-import { individualDispatchOf } from "./individual-dispatch";
+import { getCanonicalSpec, INFORMATION_SPEC } from "./canonical-specs";
+import {
+  IndividualDispatch,
+  individualDispatchOf,
+} from "./individual-dispatch";
 import {
   EntityNature,
   ResolvedEntity,
@@ -139,7 +142,13 @@ export class MethodResolutionService {
         this.logger.debug(
           `Resolving UID ${uid}: ${detection.nature} ${detection.quintType}`,
         );
-        const spec = getCanonicalSpec(detection.quintType, detection.nature);
+        const dispatch = await this.dispatchOf(uid, detection.nature);
+        // A piece of information stored as a value has its own shape (#1360);
+        // everything else is shaped by its category and nature.
+        const spec =
+          dispatch && "value" in dispatch && dispatch.value
+            ? INFORMATION_SPEC
+            : getCanonicalSpec(detection.quintType, detection.nature);
         const model = await this.pullService.pull(
           uid,
           spec,
@@ -149,7 +158,11 @@ export class MethodResolutionService {
         // Enrich with _taxonomy so SDK consumers can resolve behavior methods.
         // Individuals: classification kind + its lineage; Kinds: own lineage.
         try {
-          const taxonomy = await this.buildTaxonomy(uid, detection.nature);
+          const taxonomy = await this.buildTaxonomy(
+            uid,
+            detection.nature,
+            dispatch,
+          );
           if (taxonomy.length > 0) {
             (model as any)._taxonomy = taxonomy;
           }
@@ -176,21 +189,43 @@ export class MethodResolutionService {
     }
   }
 
+  /**
+   * What a thing that isn't a kind dispatches by (#1186), read once for its
+   * spec and its taxonomy; a kind has none. A failed read is logged and
+   * leaves the thing with its category's spec and no taxonomy.
+   */
+  private async dispatchOf(
+    uid: number,
+    nature: EntityNature,
+  ): Promise<IndividualDispatch | undefined> {
+    if (nature === EntityNature.KIND) return undefined;
+    try {
+      return await individualDispatchOf(
+        this.graphService,
+        this.cacheService,
+        uid,
+      );
+    } catch (e) {
+      this.logger.warn(
+        `Failed to read what ${uid} dispatches by: ${e.message}`,
+      );
+      return undefined;
+    }
+  }
+
   private async buildTaxonomy(
     uid: number,
     nature: EntityNature,
+    dispatch: IndividualDispatch | undefined,
   ): Promise<number[]> {
     if (nature === EntityNature.KIND) {
       return this.cacheService.lineageOf(uid);
     }
     // Individual, or a piece of information stored as a value (#1186): the
     // kind it dispatches by, then that kind's chain. Other values have none.
-    const dispatch = await individualDispatchOf(
-      this.graphService,
-      this.cacheService,
-      uid,
-    );
-    if ("refusal" in dispatch) return [];
-    return [dispatch.kindUid, ...dispatch.chain];
+    // The chain already starts with the kind (a lineage starts with its own
+    // kind), so each kind is listed once (#1360).
+    if (!dispatch || "refusal" in dispatch) return [];
+    return [...new Set([dispatch.kindUid, ...dispatch.chain])];
   }
 }

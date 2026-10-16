@@ -15,6 +15,7 @@ const ALLOWED_FIELD_COLUMNS = new Set<string>([
   "lh_object_name",
   "rh_object_uid",
   "lh_object_uid",
+  "rel_type_uid",
   "rel_type_name",
   "uom_name",
   "uom_uid",

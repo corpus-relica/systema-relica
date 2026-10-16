@@ -2,9 +2,13 @@ import { INFORMATION_UID } from "../../bootstrapping";
 import { CacheService } from "../../cache/cache.service";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 
-/** What a thing that isn't a kind dispatches by, or why it can't. */
+/**
+ * What a thing that isn't a kind dispatches by, or why it can't. `value` is
+ * set for a piece of information stored as a value (no 1225), which the
+ * resolver hydrates with its own spec (#1360).
+ */
 export type IndividualDispatch =
-  | { kindUid: number; chain: number[] }
+  | { kindUid: number; chain: number[]; value?: true }
   | { refusal: string };
 
 /**
@@ -52,7 +56,11 @@ export async function individualDispatchOf(
     for (const row of qualified) {
       const kindUid = Number(row.rh_object_uid);
       if ((await cacheService.lineageOf(kindUid)).includes(INFORMATION_UID)) {
-        return { kindUid, chain: lineage.filter((u) => u !== uid) };
+        return {
+          kindUid,
+          chain: lineage.filter((u) => u !== uid),
+          value: true,
+        };
       }
     }
   }

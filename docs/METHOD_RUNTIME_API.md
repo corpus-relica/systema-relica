@@ -86,6 +86,23 @@ The SDK delegates to `POST /method/invoke` internally.
 
 **Response event:** `method:invoked` with same shape as REST response.
 
+### Returned things
+
+Every UID a method returns is hydrated before it reaches the caller (`MethodResolutionService`, `src/method-runtime/resolution/`):
+- a fact UID → `{_factUid, lh, rel, rh}`;
+- anything else → `{uid, quintType, nature, model}`, where `model` is pulled with the canonical spec of its category and nature (`canonical-specs.ts`) and carries `_taxonomy`:
+  - for a kind: its lineage;
+  - for an individual, or a piece of information: the kind it dispatches by, then that kind's chain, each kind once (#1360).
+
+A piece of information (a value of an information kind, #1121) has its own model (#1360), so `getEntity` on a note answers:
+- `name`;
+- `text` (its 1726 fact's partial definition);
+- `kinds` (`{uid, name}` for each kind it is a value of);
+- `subjects` (`{uid, name, relationUid, relation}`, everything that is `subject > 1273 cone > info`, with the stored phrase, e.g. "is described in");
+- `carriers` (`{uid, name}`, `carrier > 4996 > info`).
+
+Each field is a pull scalar (`{_factUid, value}`).
+
 ---
 
 ## List Methods

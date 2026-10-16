@@ -6,6 +6,7 @@ import {
   INDIVIDUAL_ROLE_SPEC,
   INDIVIDUAL_RELATION_SPEC,
   INDIVIDUAL_STATE_SPEC,
+  INFORMATION_SPEC,
   KIND_PHYSICAL_OBJECT_SPEC,
   KIND_ASPECT_SPEC,
   KIND_OCCURRENCE_SPEC,
@@ -104,6 +105,45 @@ describe("canonical specs", () => {
     it.each(kindSpecs)("$name: has name and description fields", ({ spec }) => {
       expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.description).toEqual({ _field: "full_definition" });
+    });
+  });
+
+  describe("piece of information spec (#1360)", () => {
+    it("answers its name and its text, from its 1726 fact", () => {
+      expect(INFORMATION_SPEC.name).toEqual({ _field: "lh_object_name" });
+      expect(INFORMATION_SPEC.text).toEqual({ _field: "partial_definition" });
+    });
+
+    it("answers each kind it is a value of", () => {
+      expect(INFORMATION_SPEC.kinds).toEqual({
+        _via: 1726,
+        _array: true,
+        uid: { _field: "rh_object_uid" },
+        name: { _field: "rh_object_name" },
+      });
+    });
+
+    it("answers what it is about, subject first, along the 1273 cone, with each relation", () => {
+      expect(INFORMATION_SPEC.subjects).toEqual({
+        _via: 1273,
+        _cone: true,
+        _reverse: true,
+        _array: true,
+        uid: { _field: "lh_object_uid" },
+        name: { _field: "lh_object_name" },
+        relationUid: { _field: "rel_type_uid" },
+        relation: { _field: "rel_type_name" },
+      });
+    });
+
+    it("answers what presents it, carrier first (4996)", () => {
+      expect(INFORMATION_SPEC.carriers).toEqual({
+        _via: 4996,
+        _reverse: true,
+        _array: true,
+        uid: { _field: "lh_object_uid" },
+        name: { _field: "lh_object_name" },
+      });
     });
   });
 });
