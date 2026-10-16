@@ -408,7 +408,7 @@ describe("changeInto compound method — E2E (#733)", () => {
     expect(beginRows).toHaveLength(1);
   });
 
-  it("changeInto with atMs but no pre-established period guard-skips end, still opens newState", async () => {
+  it("changeInto with atMs but no pre-established period gives fromState a period that only ends, and opens newState (#1349)", async () => {
     if (!servicesReady) return;
 
     const { stateUid: fromStateUid } = await createPOWithState();
@@ -438,12 +438,23 @@ describe("changeInto compound method — E2E (#733)", () => {
     );
     expect(causeEndRows).toHaveLength(1);
 
-    // fromState should have NO period (setOccurrenceEnd guard-skipped)
+    // fromState gets a period that ends at atMs and has no begin (#1349)
     const fromPeriodRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [fromStateUid, OCCURRED_DURING_REL],
     );
-    expect(fromPeriodRows).toHaveLength(0);
+    expect(fromPeriodRows).toHaveLength(1);
+    const fromPeriodUid = Number(fromPeriodRows[0].rh_object_uid);
+    const fromBeginRows = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid = $2",
+      [fromPeriodUid, BEGINS_AT_REL],
+    );
+    expect(fromBeginRows).toHaveLength(0);
+    const fromEndRows = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid = $2",
+      [fromPeriodUid, TERMINATES_AT_REL],
+    );
+    expect(fromEndRows).toHaveLength(1);
 
     // newState SHOULD have a period (setOccurrenceBegin ran)
     const newPeriodRows = await queryFacts(

@@ -836,6 +836,55 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
   },
 
   /**
+   * #1349 `closePeriod`: a period has one end. Refuses a period that already
+   * ends (1281) in the caller's collections, naming what it is the period of
+   * (`* > 4872 > period`, else the period) and the end it has; moving an end
+   * is reanchorEnd's job. An empty scope passes, as the body's own scoped
+   * reads see nothing either.
+   */
+  periodMayEnd: async (ctx, argUids) => {
+    expectArgs("periodMayEnd", argUids, 1);
+    const [periodUid] = argUids;
+    if (ctx.visibleCollections.length === 0) return { valid: true };
+    const ends = await ctx.graphService.execQuery(
+      `SELECT e.rh_object_uid AS point, v.rh_object_name AS ms
+         FROM facts e
+         LEFT JOIN facts v
+           ON v.lh_object_uid = e.rh_object_uid AND v.rel_type_uid = 5025
+          AND v.collection_uid = ANY($2::bigint[])
+        WHERE e.lh_object_uid = $1 AND e.rel_type_uid = 1281
+          AND e.collection_uid = ANY($2::bigint[])
+        ORDER BY e.fact_uid
+        LIMIT 1`,
+      [periodUid, ctx.visibleCollections],
+    );
+    const end = ends?.[0];
+    if (!end) return { valid: true };
+    const owners = await ctx.graphService.execQuery(
+      `SELECT lh_object_uid FROM facts
+        WHERE rh_object_uid = $1 AND rel_type_uid = 4872
+          AND collection_uid = ANY($2::bigint[])
+        ORDER BY fact_uid
+        LIMIT 1`,
+      [periodUid, ctx.visibleCollections],
+    );
+    const ownerUid = owners?.[0]?.lh_object_uid;
+    const label = await thingLabel(
+      ctx,
+      ownerUid != null ? Number(ownerUid) : periodUid,
+    );
+    const ms = Number(end.ms);
+    const when =
+      end.ms != null && Number.isFinite(ms)
+        ? new Date(ms).toISOString()
+        : `point ${end.point}`;
+    return {
+      valid: false,
+      message: `${label} already ends at ${when}. reanchorEnd moves an end.`,
+    };
+  },
+
+  /**
    * #868 reclassify gate. Delta-checked: a fact counts as a violation only if
    * the swap flips it valid→invalid, so pre-existing bad data never blocks.
    * Lives in FactService (needs getAllRelatedFacts + validationService).

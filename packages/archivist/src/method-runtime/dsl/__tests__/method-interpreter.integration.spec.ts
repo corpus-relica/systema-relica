@@ -1272,10 +1272,10 @@ describe("MethodInterpreterService — live integration", () => {
       expect(result.createdFacts!.length).toBeGreaterThanOrEqual(4);
     });
 
-    it("closePeriod — guard passes (no existing 1281), wires 1281", async () => {
+    it("closePeriod — no existing 1281: periodMayEnd passes, wires 1281", async () => {
       if (!environmentReady) return;
 
-      // Period entity with NO existing 1281 fact → guard passes
+      // Period entity with NO existing 1281 fact → periodMayEnd passes (#1349)
       const periodUid = 1900000070 + testSuffix;
 
       const ctx = buildContext({ endMs: 1686581500000 });
@@ -1322,10 +1322,10 @@ describe("MethodInterpreterService — live integration", () => {
       expect(result.guardSkipped).toBeFalsy();
     });
 
-    it("closePeriod — guard triggers on double-close (existing 1281 fact)", async () => {
+    it("closePeriod — refused on double-close (existing 1281 fact, #1349)", async () => {
       if (!environmentReady) return;
 
-      // Seed a 1281 fact so the guard query finds it
+      // Seed a 1281 fact so periodMayEnd finds it
       const periodUid = 1900000075 + testSuffix;
       const existingEndPoint = 1900000076 + testSuffix;
       await seedFact({
@@ -1341,31 +1341,23 @@ describe("MethodInterpreterService — live integration", () => {
       const ctx = buildContext({ endMs: 1686581600000 });
       ctx.entityUid = periodUid;
       ctx.kindUid = PERIOD_IN_TIME_UID;
-
-      // invokeMethod is called for findOrCreatePoint even when guard will skip
-      // (Phase B resolves before step execution), but no facts should be written
       ctx.invokeMethod = jest
         .fn()
         .mockImplementation(async (_entityUid: number, methodName: string) => {
-          if (methodName === "findOrCreatePoint") {
-            return {
-              type: "passthrough" as const,
-              raw: { returnMap: { point: existingEndPoint }, createdFacts: [] },
-            };
-          }
           throw new Error(`Unexpected invoke: ${methodName}`);
         });
 
-      const definition = closePeriodDsl;
-      const result = await interpreter.execute(definition, ctx);
+      // The period has no name fact and its end point no time value, so the
+      // refusal names both by UID
+      await expect(interpreter.execute(closePeriodDsl, ctx)).rejects.toThrow(
+        `thing ${periodUid} already ends at point ${existingEndPoint}. reanchorEnd moves an end.`,
+      );
 
-      // Guard skipped — no direct facts submitted
-      expect(result.guardSkipped).toBe(true);
-      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock
-        .calls;
-      if (submitCalls.length > 0) {
-        expect(submitCalls[0][0]).toHaveLength(0);
-      }
+      // Refused before the end point is made or any fact submitted
+      expect(ctx.invokeMethod as jest.Mock).not.toHaveBeenCalled();
+      expect(
+        ctx.factService.submitBinaryFacts as jest.Mock,
+      ).not.toHaveBeenCalled();
     });
   });
 

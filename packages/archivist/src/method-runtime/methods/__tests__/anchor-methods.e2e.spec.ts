@@ -404,7 +404,7 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
       expect(endRows).toHaveLength(1);
     }, 30000);
 
-    it("guard-skips when occurrence has no open period", async () => {
+    it("gives an occurrence with no period one that only ends (#1349)", async () => {
       if (!servicesReady) return;
 
       const occUid = await createOccurrence("AnchorEndNoPeriod");
@@ -418,7 +418,24 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
       );
       const raw = unwrap(res);
 
-      expect(raw.createdFacts).toHaveLength(0);
+      // periodUntil: period 1225 + new point (3) + 1281, then 4872 = 6
+      expect(raw.createdFacts).toHaveLength(6);
+      const duringRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 4872",
+        [occUid],
+      );
+      expect(duringRows).toHaveLength(1);
+      const periodUid = Number(duringRows[0].rh_object_uid);
+      const beginRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        [periodUid],
+      );
+      expect(beginRows).toHaveLength(0);
+      const endRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        [periodUid],
+      );
+      expect(endRows).toHaveLength(1);
     }, 30000);
   });
 });

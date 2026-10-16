@@ -22,7 +22,8 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
 /**
  * E2E tests for canonical period-in-time write methods (#726):
  *   - openPeriod  (classify a new period + wire begin point)
- *   - closePeriod (wire end point onto existing period, guard double-close)
+ *   - closePeriod (wire end point onto existing period, refuse double-close, #1349)
+ *   - periodUntil (classify a new period + wire end point, no begin, #1349)
  *
  * Exercises full dispatch through MethodRuntimeService.invoke including
  * nested invoke: findOrCreatePoint(...) (openPeriod classifies its period
@@ -262,6 +263,60 @@ describe("Canonical period write methods — E2E (#726)", () => {
     }, 20000);
   });
 
+  describe("periodUntil (#1349)", () => {
+    it("creates a period entity with an end point wired via 1281 and no begin", async () => {
+      if (!servicesReady) return;
+
+      const endMs = Date.now() + Math.floor(Math.random() * 1000000);
+
+      const result: any = await runtime.invoke(
+        PERIOD_IN_TIME_UID,
+        "periodUntil",
+        { endMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const raw = unwrap(result);
+
+      // period 1225 + findOrCreatePoint (3, a new point) + 1281
+      expect(raw.createdFacts).toHaveLength(5);
+      const periodUid = Number(raw.returnMap.period);
+
+      // A period in time, named for its end
+      const classFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        [periodUid, PERIOD_IN_TIME_UID],
+      );
+      expect(classFacts).toHaveLength(1);
+      expect(classFacts[0].lh_object_name).toBe(`period·until ${endMs}`);
+
+      // End point: 1281 → a point in time whose value is endMs
+      const endFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        [periodUid],
+      );
+      expect(endFacts).toHaveLength(1);
+      const endPointUid = Number(endFacts[0].rh_object_uid);
+      const pointClass = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        [endPointUid, POINT_IN_TIME_UID],
+      );
+      expect(pointClass.length).toBeGreaterThanOrEqual(1);
+      const scaleFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 5025",
+        [endPointUid],
+      );
+      expect(scaleFacts[0].rh_object_name).toBe(String(endMs));
+
+      // No begin: it isn't known
+      const beginFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        [periodUid],
+      );
+      expect(beginFacts).toHaveLength(0);
+    }, 20000);
+  });
+
   describe("closePeriod", () => {
     let openPeriodUid: number;
     let beginMs: number;
@@ -327,22 +382,24 @@ describe("Canonical period write methods — E2E (#726)", () => {
       expect(scaleFacts[0].rh_object_name).toBe(String(endMs));
     }, 20000);
 
-    it("double-close returns guardSkipped with zero new facts", async () => {
+    it("double-close is refused, naming the end the period has (#1349)", async () => {
       if (!servicesReady) return;
 
+      const endMs = beginMs + 3600_000;
       const endMs2 = beginMs + 7200_000;
 
-      const result: any = await runtime.invoke(
-        openPeriodUid,
-        "closePeriod",
-        { endMs: endMs2 },
-        [collectionUid],
-        collectionUid,
+      // The period is the period of nothing, so the refusal names the period
+      await expect(
+        runtime.invoke(
+          openPeriodUid,
+          "closePeriod",
+          { endMs: endMs2 },
+          [collectionUid],
+          collectionUid,
+        ),
+      ).rejects.toThrow(
+        `"period·${beginMs}" (${openPeriodUid}) already ends at ${new Date(endMs).toISOString()}. reanchorEnd moves an end.`,
       );
-      const raw = unwrap(result);
-
-      expect(raw.guardSkipped).toBe(true);
-      expect(raw.createdFacts?.length ?? 0).toBe(0);
 
       // Still only one 1281 fact (from the first close)
       const endFacts = await queryFacts(

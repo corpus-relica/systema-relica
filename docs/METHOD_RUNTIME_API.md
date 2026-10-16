@@ -248,10 +248,10 @@ No remove method takes a fact UID (#1271, #1305, #1315): each takes the other th
 | Method | Description | Required Params | Optional Params |
 |--------|-------------|-----------------|-----------------|
 | `createOccurrence` | Create an occurrence of this kind (**kind**; `create` is for physical objects only, #1338) | `kindUid`, `name` | `description` |
-| `setOccurrencePeriod` | Set temporal extent | `beginDate`, `endDate` | |
+| `setOccurrencePeriod` | Set temporal extent: a period with both ends (4872) | `beginMs`, `endMs` | |
 | `setOccurrencePoint` | Anchor at the interned point in time (4800) | `atMs` | |
-| `setOccurrenceBegin` | Set begin timestamp | `beginDate` | |
-| `setOccurrenceEnd` | Set end timestamp | `endDate` | |
+| `setOccurrenceBegin` | Set begin timestamp: a new period that begins then (4872) | `atMs` | |
+| `setOccurrenceEnd` | Record when it ended: closes its period, or gives it one that only ends; refused if its period already ends (see [Ending at a time](#ending-at-a-time-1349)) | `atMs` | |
 | `addParticipant` | Add participant to occurrence (5644) | `participantUid` | |
 | `removeParticipant` | Remove that participant (5644 exactly) | `participantUid` | |
 | `addInvolvement` | Involve a thing in this occurrence (`occurrence > rel > object`, 4767 cone). Occurrence only since #1302 | `objectUid`, `involvementRelUid` | |
@@ -288,9 +288,9 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 | Method | Description | Required Params |
 |--------|-------------|-----------------|
 | `transitionState` | Transition to a successor state | `toStateUid` |
-| `exitState` | End the state lifecycle | — |
-| `setOccurrenceBegin` | Set begin timestamp | `beginDate` |
-| `setOccurrenceEnd` | Set end timestamp | `endDate` |
+| `exitState` | End the state: `atMs?` records when (as `setOccurrenceEnd`), `viaOccurrenceUid?` writes the cause of end (4672); with neither it writes nothing | — |
+| `setOccurrenceBegin` | Set begin timestamp: a new period that begins then (4872) | `atMs` |
+| `setOccurrenceEnd` | Record when it ended: closes its period, or gives it one that only ends; refused if its period already ends | `atMs` |
 | `relateCause` | Record what caused this state (`cause > 1922 > self`) | `causeUid` |
 | `unrelateCause` | Remove that cause (1922 exactly: cause of begin and end stay, see Occurrence; #1305) | `causeUid` |
 | `addQualifiedAspect` | Attach qualitative aspect | `aspectKindUid`, `qualificationUid` |
@@ -308,6 +308,29 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 | `getAspects` | Aspects of this state | Aspect facts |
 
 What is done TO a state stays here (`causedByBegin`, `causedByEnd`, `relateCause`, `getCauses`: the caused side of 1922 is a state). Ordering events and causing are on Occurrence (#1302); how plain states are ordered is #1191.
+
+#### Ending at a time (#1349)
+
+Every method that takes an end time records it through `setOccurrenceEnd`: `exitState` and `endState` (`atMs`), `anchorEnd`, `transitionState` and `changeInto`/`transitionTo` (`atMs`: the old state ends then), and `drove` (`endMs`).
+- **It has an open period** (`self > 4872 > period`, begun by `setOccurrenceBegin` or `enterStateAt`): the period is closed, `period > 1281 > point`.
+- **It has no period** (entered with `enterState`, no time): it gets a period that ends then and has no begin, because the begin isn't known (`periodUntil`, named `period·until <ms>`).
+- **Its period already ends**: refused, and nothing is written. The 422 names the end it has: `"kitchen light - on" (1000123) already ends at 2026-10-15T10:00:00.000Z. reanchorEnd moves an end.` Inside `changeInto` or `transitionTo` the whole call is refused; in a script it is the failed step.
+
+Before #1349 the last two answered success and wrote nothing.
+
+`exitState(atMs)` without `viaOccurrenceUid` writes no cause of end (4672), so `getCurrentStates` (which reads 4672) still lists the state.
+
+---
+
+### Period in time (2064)
+
+| Method | Description | Required Params |
+|--------|-------------|-----------------|
+| `openPeriod` | A new period that begins at `beginMs` (1384), named `period·<ms>` (**kind**) | `beginMs` |
+| `periodUntil` | A new period that ends at `endMs` (1281) and has no begin, named `period·until <ms>` (**kind**; #1349) | `endMs` |
+| `closePeriod` | This period ends at `endMs` (1281); refused if it already ends (#1349) | `endMs` |
+
+The begin and end points are interned by name (`findOrCreatePoint`); periods are not.
 
 ---
 

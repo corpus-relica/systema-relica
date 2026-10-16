@@ -15,8 +15,9 @@ import {
 /**
  * Platform: a nested `invoke:` whose callee guard-skips is swallowed (#727),
  * exercised through fixture methods (#1056). The caller carries on with no
- * facts from that call and no error, which is what lets a lifecycle method
- * call something like setOccurrenceEnd when there may be nothing to end.
+ * facts from that call and no error, so a method may call another that may
+ * have nothing to do. (setOccurrenceEnd was the example until #1349: it now
+ * always records the end, or refuses.)
  */
 describe("nested invoke with a guard-skipping callee — platform E2E (#1056)", () => {
   let pgPool: Pool;

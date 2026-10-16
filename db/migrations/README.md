@@ -740,6 +740,36 @@ when nothing matched. `removeFromLocation`, `removeInvolvement`,
 No restart. Before 023's code (#1315) a returned fact the run deleted hydrates
 to nothing.
 
+## Migration 028: Ending Something at a Time Always Records It (data)
+
+**File:** `028_ending_at_a_time_records_it.sql`
+**Issue:** #1349 - exitState(atMs) on a state with no open period quietly records nothing
+**Date:** 2026-10-15
+
+### What it does:
+`setOccurrenceEnd(atMs)` closed the thing's period. A thing with no period (a
+state entered with `enterState`, no begin time) kept nothing, and the call
+answered success. A period that already ended kept its old end, also without
+a word. Every method that ends something at a time goes through it: `exitState`,
+`endState`, `anchorEnd`, `transitionState`, `changeInto` (and `transitionTo`)
+and `drove`. Now:
+- New `periodUntil(endMs)`, 1727 on period in time 2064, called on the kind
+  like `openPeriod`. It makes a period named `period·until <ms>` with an end
+  (1281) and no begin, because the begin isn't known.
+- `setOccurrenceEnd` closes the period, or gives the thing a `periodUntil`
+  period (`self > 4872 > period`).
+- `closePeriod` refuses a period that already ends (`assert: periodMayEnd`),
+  naming its end. `reanchorEnd` moves an end.
+- `exitState` keeps its body and gets a description, as the other three do.
+- Same as `seed_xls/099` and `seed_xls_bak/100`. Idempotent. Stops if
+  `openPeriod` names a time unit other than 1000000023. The report reads the
+  bodies and the mounts.
+
+### Apply after #1349's code:
+`closePeriod`'s body uses the assert validator `periodMayEnd`. Older code
+refuses it ("Unknown assert validator"), so every period close would fail. No
+restart.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

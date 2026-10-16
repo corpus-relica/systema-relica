@@ -86,6 +86,16 @@ describe("State write methods — E2E (#692)", () => {
     return res.rows;
   };
 
+  /** The ms a period's end points stand for (1281 → point, 5025 → value named "<ms>"). */
+  const endMsOf = async (periodUid: number): Promise<number[]> => {
+    const rows = await queryFacts(
+      `rel_type_uid = 5025 AND lh_object_uid IN
+         (SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2)`,
+      [periodUid, TERMINATES_AT_REL],
+    );
+    return rows.map((r) => Number(r.rh_object_name));
+  };
+
   /** Seed a synthetic individual entity classified under a given kind. */
   const createIndividual = async (
     kindUid: number,
@@ -439,8 +449,8 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
   });
 
-  describe("setOccurrenceEnd guard-skip — no prior period (#728)", () => {
-    it("returns 0 facts when entity has no open period", async () => {
+  describe("setOccurrenceEnd with no period (#1349)", () => {
+    it("gives the entity a period that ends at atMs and has no begin — 6 facts", async () => {
       if (!servicesReady) return;
 
       const stateUid = await createIndividual(
@@ -448,29 +458,98 @@ describe("State write methods — E2E (#692)", () => {
         "state",
         uniqueName("S-noPeriod"),
       );
+      const atMs = Date.now();
 
       const result: any = await runtime.invoke(
         stateUid,
         "setOccurrenceEnd",
-        { atMs: Date.now() },
+        { atMs },
         [collectionUid],
         collectionUid,
       );
       const raw = unwrap(result);
 
-      expect(raw.createdFacts).toHaveLength(0);
+      // periodUntil: period 1225 + findOrCreatePoint (3, new end point) + 1281 (1),
+      // then 4872 (1) = 6
+      expect(raw.createdFacts).toHaveLength(6);
 
-      // No period, begin, or end facts exist
       const periodRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid IN ($2, $3, $4)",
-        [
-          stateUid,
-          OCCURRED_DURING_PERIOD_REL,
-          BEGINS_AT_REL,
-          TERMINATES_AT_REL,
-        ],
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
-      expect(periodRows).toHaveLength(0);
+      expect(periodRows).toHaveLength(1);
+      const periodUid = Number(periodRows[0].rh_object_uid);
+      expect(Number(raw.returnMap.period)).toBe(periodUid);
+
+      // A period in time, named for its end: the begin isn't known
+      const classRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = 1225",
+        [periodUid],
+      );
+      expect(classRows).toHaveLength(1);
+      expect(Number(classRows[0].rh_object_uid)).toBe(2064);
+      expect(classRows[0].lh_object_name).toBe(`period·until ${atMs}`);
+
+      const beginRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [periodUid, BEGINS_AT_REL],
+      );
+      expect(beginRows).toHaveLength(0);
+      expect(await endMsOf(periodUid)).toEqual([atMs]);
+    }, 15000);
+  });
+
+  describe("setOccurrenceEnd on a period that already ends (#1349)", () => {
+    it("is refused, naming the end it has, and writes nothing", async () => {
+      if (!servicesReady) return;
+
+      const name = uniqueName("S-ended");
+      const stateUid = await createIndividual(stateKindUid, "state", name);
+      const t0 = Date.now() - 20_000;
+      const t1 = Date.now() - 10_000;
+
+      await runtime.invoke(
+        stateUid,
+        "setOccurrenceBegin",
+        { atMs: t0 },
+        [collectionUid],
+        collectionUid,
+      );
+      await runtime.invoke(
+        stateUid,
+        "setOccurrenceEnd",
+        { atMs: t1 },
+        [collectionUid],
+        collectionUid,
+      );
+      const periodRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [stateUid, OCCURRED_DURING_PERIOD_REL],
+      );
+      expect(periodRows).toHaveLength(1);
+      const periodUid = Number(periodRows[0].rh_object_uid);
+      const before = await queryFacts("lh_object_uid = ANY($1::bigint[])", [
+        [stateUid, periodUid],
+      ]);
+
+      await expect(
+        runtime.invoke(
+          stateUid,
+          "setOccurrenceEnd",
+          { atMs: Date.now() },
+          [collectionUid],
+          collectionUid,
+        ),
+      ).rejects.toThrow(
+        `"${name}" (${stateUid}) already ends at ${new Date(t1).toISOString()}. reanchorEnd moves an end.`,
+      );
+
+      // Nothing written: the period keeps its one end, at t1
+      const after = await queryFacts("lh_object_uid = ANY($1::bigint[])", [
+        [stateUid, periodUid],
+      ]);
+      expect(after).toHaveLength(before.length);
+      expect(await endMsOf(periodUid)).toEqual([t1]);
     }, 15000);
   });
 
@@ -627,8 +706,8 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
   });
 
-  describe("transitionState (with atMs) — fromState has no prior period (#727)", () => {
-    it("wires 3 structural + 0 (setOccurrenceEnd guard-skips) + 6 (setOccurrenceBegin) = 9 facts", async () => {
+  describe("transitionState (with atMs) — fromState has no prior period (#727, #1349)", () => {
+    it("wires 3 structural + 6 (fromState's period that only ends) + 3 (toState's begin, point shared) = 12 facts", async () => {
       if (!servicesReady) return;
 
       const fromStateUid = await createIndividual(
@@ -657,15 +736,24 @@ describe("State write methods — E2E (#692)", () => {
       );
       const raw = unwrap(result);
 
-      // 3 structural + 0 (setOccurrenceEnd guard-skips: no open period) + 6 (setOccurrenceBegin) = 9
-      expect(raw.createdFacts).toHaveLength(9);
+      // 3 structural
+      // + 6 setOccurrenceEnd: periodUntil (period 1225, new point 3, 1281) + 4872
+      // + 3 setOccurrenceBegin: period 1225, 1384, 4872 (the point is reused)
+      expect(raw.createdFacts).toHaveLength(12);
 
-      // fromState has NO period (setOccurrenceEnd guard-skipped — no prior open period)
+      // fromState gets a period that ends at transitionMs and has no begin (#1349)
       const fromPeriodRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [fromStateUid, OCCURRED_DURING_PERIOD_REL],
       );
-      expect(fromPeriodRows).toHaveLength(0);
+      expect(fromPeriodRows).toHaveLength(1);
+      const fromPeriodUid = Number(fromPeriodRows[0].rh_object_uid);
+      const fromBeginRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [fromPeriodUid, BEGINS_AT_REL],
+      );
+      expect(fromBeginRows).toHaveLength(0);
+      expect(await endMsOf(fromPeriodUid)).toEqual([transitionMs]);
 
       // toState has begin-period (1384)
       const toPeriodRows = await queryFacts(
@@ -884,6 +972,90 @@ describe("State write methods — E2E (#692)", () => {
       expect(endRows).toHaveLength(1);
 
       // No cause-of-end
+      const causeRows = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [IS_CAUSE_OF_END_OF_REL, stateUid],
+      );
+      expect(causeRows).toHaveLength(0);
+    }, 15000);
+
+    it("exitState(atMs only) with no period — the state gets one that ends at atMs and has no begin (#1349)", async () => {
+      if (!servicesReady) return;
+
+      // Entered with no time, as enterState does: no 4872 period
+      const stateUid = await createIndividual(
+        stateKindUid,
+        "state",
+        uniqueName("S-untimed"),
+      );
+      const atMs = Date.now();
+
+      const result: any = await runtime.invoke(
+        stateUid,
+        "exitState",
+        { atMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const raw = unwrap(result);
+
+      // setOccurrenceEnd → periodUntil: period 1225 + new point (3) + 1281, then 4872 = 6
+      expect(raw.createdFacts).toHaveLength(6);
+
+      const periodRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [stateUid, OCCURRED_DURING_PERIOD_REL],
+      );
+      expect(periodRows).toHaveLength(1);
+      const periodUid = Number(periodRows[0].rh_object_uid);
+      const beginRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [periodUid, BEGINS_AT_REL],
+      );
+      expect(beginRows).toHaveLength(0);
+      expect(await endMsOf(periodUid)).toEqual([atMs]);
+    }, 15000);
+
+    it("exitState(atMs) on a state that already ended — refused, nothing written (#1349)", async () => {
+      if (!servicesReady) return;
+
+      const name = uniqueName("S-exited");
+      const stateUid = await createIndividual(stateKindUid, "state", name);
+      const viaOccurrenceUid = await createIndividual(
+        occurrenceKindUid,
+        "occurrence",
+        uniqueName("SecondShutdown"),
+      );
+      const firstExitMs = Date.now() - 10_000;
+
+      await runtime.invoke(
+        stateUid,
+        "exitState",
+        { atMs: firstExitMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const periodRows = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [stateUid, OCCURRED_DURING_PERIOD_REL],
+      );
+      expect(periodRows).toHaveLength(1);
+      const periodUid = Number(periodRows[0].rh_object_uid);
+
+      // A second exit, with a cause: refused as a whole, so the cause isn't written either
+      await expect(
+        runtime.invoke(
+          stateUid,
+          "exitState",
+          { atMs: Date.now(), viaOccurrenceUid },
+          [collectionUid],
+          collectionUid,
+        ),
+      ).rejects.toThrow(
+        `"${name}" (${stateUid}) already ends at ${new Date(firstExitMs).toISOString()}. reanchorEnd moves an end.`,
+      );
+
+      expect(await endMsOf(periodUid)).toEqual([firstExitMs]);
       const causeRows = await queryFacts(
         "rel_type_uid = $1 AND rh_object_uid = $2",
         [IS_CAUSE_OF_END_OF_REL, stateUid],

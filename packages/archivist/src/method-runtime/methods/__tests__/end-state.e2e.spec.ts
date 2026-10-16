@@ -318,7 +318,7 @@ describe("endState compound method — E2E (#739)", () => {
     expect(endRows).toHaveLength(1);
   });
 
-  it("endState with atMs but no pre-established period guard-skips temporal anchoring", async () => {
+  it("endState with atMs but no pre-established period gives the state a period that only ends (#1349)", async () => {
     if (!servicesReady) return;
 
     const stateUid = await createIndividual(
@@ -336,9 +336,8 @@ describe("endState compound method — E2E (#739)", () => {
     );
     const raw = unwrap(result);
 
-    // Should still get at least 2 facts (create classification + 4672)
-    // but setOccurrenceEnd guard-skips with 0 period facts
-    expect(raw.createdFacts.length).toBeGreaterThanOrEqual(2);
+    // The via-occurrence's facts + 4672, and setOccurrenceEnd's period
+    expect(raw.createdFacts.length).toBeGreaterThanOrEqual(5);
 
     // 4672 fact should still exist
     const causalRows = await queryFacts(
@@ -347,12 +346,24 @@ describe("endState compound method — E2E (#739)", () => {
     );
     expect(causalRows).toHaveLength(1);
 
-    // No period should exist on this state (no 4872 fact)
+    // setOccurrenceEnd made a period (4872) that ends at atMs and has no begin
     const periodRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [stateUid, OCCURRED_DURING_REL],
     );
-    expect(periodRows).toHaveLength(0);
+    expect(periodRows).toHaveLength(1);
+    const periodUid = Number(periodRows[0].rh_object_uid);
+    const beginRows = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid = 1384",
+      [periodUid],
+    );
+    expect(beginRows).toHaveLength(0);
+    const endValues = await queryFacts(
+      `rel_type_uid = 5025 AND lh_object_uid IN
+         (SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2)`,
+      [periodUid, TERMINATES_AT_REL],
+    );
+    expect(endValues.map((r) => r.rh_object_name)).toEqual(["1000000120000"]);
   });
 
   it("returned UID is the state, not the via-occurrence", async () => {

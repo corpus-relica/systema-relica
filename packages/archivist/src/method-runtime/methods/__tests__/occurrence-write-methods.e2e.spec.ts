@@ -451,8 +451,8 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
     }, 30000);
   });
 
-  describe("closePeriod double-close guard (#728)", () => {
-    it("returns 0 facts when period already has a 1281 (terminates at) fact", async () => {
+  describe("closePeriod double-close (#728, #1349)", () => {
+    it("is refused when the period already has a 1281 (terminates at) fact", async () => {
       if (!servicesReady) return;
 
       // Create an occurrence with a fully-closed period
@@ -493,17 +493,18 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       );
       expect(preEndRows).toHaveLength(1);
 
-      // Attempt to close again — guard should block
-      const doubleCloseRes: any = await runtime.invoke(
-        periodUid,
-        "closePeriod",
-        { endMs: endMs + 1000 },
-        [collectionUid],
-        collectionUid,
+      // Attempt to close again: refused, naming the occurrence and its end (#1349)
+      await expect(
+        runtime.invoke(
+          periodUid,
+          "closePeriod",
+          { endMs: endMs + 1000 },
+          [collectionUid],
+          collectionUid,
+        ),
+      ).rejects.toThrow(
+        `"${name}" (${occurrenceUid}) already ends at ${new Date(endMs).toISOString()}. reanchorEnd moves an end.`,
       );
-      const doubleCloseRaw = unwrap(doubleCloseRes);
-
-      expect(doubleCloseRaw.createdFacts).toHaveLength(0);
 
       // Still exactly 1 terminates-at fact (no duplicate)
       const postEndRows = await queryFacts(
