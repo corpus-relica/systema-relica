@@ -30,7 +30,9 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  *   - unrelateCause (on State; inverse of relateCause)
  *
  * Verifies:
- *   1. `relateCause` creates a single 1922 `has as cause` fact when invoked on a state entity
+ *   1. `relateCause` creates a single 1922 fact when invoked on a state
+ *      entity, stored cause first (`cause > 1922 > effect`: 1922's role 1 is
+ *      the cause)
  *   2. `relateCause` dispatch works for occurrence entities (supertype walk —
  *      Occurrence (193671) is a subtype of State (790123))
  *   3. `unrelateCause` deprecates the 1922 fact by UID
@@ -234,7 +236,7 @@ describe("Causal write methods — E2E (#693)", () => {
   }, 15000);
 
   describe("relateCause — state as effect", () => {
-    it("creates exactly one 1922 fact with $effect lh and $cause rh", async () => {
+    it("creates exactly one 1922 fact with $cause lh and $effect rh", async () => {
       if (!servicesReady) return;
 
       const stateUid = await createIndividual(
@@ -261,7 +263,7 @@ describe("Causal write methods — E2E (#693)", () => {
 
       const rows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-        [stateUid, HAS_AS_CAUSE_REL, causeUid],
+        [causeUid, HAS_AS_CAUSE_REL, stateUid],
       );
       expect(rows).toHaveLength(1);
     }, 15000);
@@ -297,7 +299,7 @@ describe("Causal write methods — E2E (#693)", () => {
 
       const rows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-        [effectUid, HAS_AS_CAUSE_REL, causeUid],
+        [causeUid, HAS_AS_CAUSE_REL, effectUid],
       );
       expect(rows).toHaveLength(1);
     }, 15000);

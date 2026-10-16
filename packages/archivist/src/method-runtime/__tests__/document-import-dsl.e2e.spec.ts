@@ -158,14 +158,19 @@ describe("document-import DSL — platform E2E (#1269)", () => {
   }, 15000);
 
   describe("factMayBeWritten", () => {
-    it("writes a fact Submit accepts, then refuses it again either way round", async () => {
+    it("writes a fact Submit accepts, refuses it again, and writes the other way round", async () => {
       await invoke(trinity, "fx_relate", { relationUid: knows, targetUid: neo });
       expect(await factsBetween(knows, trinity, neo)).toBe(1);
 
       await expect(
-        invoke(neo, "fx_relate", { relationUid: knows, targetUid: trinity }),
+        invoke(trinity, "fx_relate", { relationUid: knows, targetUid: neo }),
       ).rejects.toThrow(/fx_Trinity .* fx_Neo already exists \(fact \d+\)/);
       expect(await factsBetween(knows, trinity, neo)).toBe(1);
+
+      // A duplicate is the same relation relating the same two things in the
+      // same roles (#810), so "Neo knows Trinity" is another fact.
+      await invoke(neo, "fx_relate", { relationUid: knows, targetUid: trinity });
+      expect(await factsBetween(knows, trinity, neo)).toBe(2);
     }, 30000);
 
     it("refuses with Submit's role reasons, writing nothing", async () => {

@@ -567,7 +567,7 @@ describe("Temporal/causal read methods — E2E (#694)", () => {
       expect(totalValues).toBeGreaterThanOrEqual(2);
     }, 15000);
 
-    it("returns period anchor for a period-anchored occurrence (GEL descendant expansion includes 4872 under 4800)", async () => {
+    it("returns no point for an occurrence anchored only by a period (=4800 leaves out the 4872 period, #1015)", async () => {
       if (!servicesReady) return;
 
       const occUid = await createIndividual(
@@ -584,9 +584,10 @@ describe("Temporal/causal read methods — E2E (#694)", () => {
         collectionUid,
       );
 
-      // With GEL routing (#762), query `occ > 4800 > ?` includes descendant
-      // relations of 4800. Since 4872 (occurred during period) specializes
-      // 4800 (location in time), getPoint now finds the period anchor.
+      // GEL expands a relation to its subtypes (#762), and 4872 (occurred
+      // during period) specializes 4800 (location in time), so a bare 4800
+      // query would find the period. getPoint reads `=4800` since #1015: a
+      // period is not a point, so it answers none here.
       const readRes: any = await runtime.invoke(
         occUid,
         "getPoint",
@@ -595,9 +596,7 @@ describe("Temporal/causal read methods — E2E (#694)", () => {
         collectionUid,
       );
       const readRaw = unwrap(readRes);
-      expect(
-        Object.values(readRaw.returnMap ?? {}).flat().length,
-      ).toBeGreaterThan(0);
+      expect(Object.values(readRaw.returnMap ?? {}).flat()).toEqual([]);
     }, 15000);
   });
 });
