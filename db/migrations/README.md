@@ -768,7 +768,32 @@ and `drove`. Now:
 ### Apply after #1349's code:
 `closePeriod`'s body uses the assert validator `periodMayEnd`. Older code
 refuses it ("Unknown assert validator"), so every period close would fail. No
-restart.
+restart. On stage and prod, 028 leaves `setOccurrenceEnd` alone (its body
+there predates #1140), so apply 029 after it.
+
+## Migration 029: #1140 Reaches Stage and Prod (data)
+
+**File:** `029_1140_reaches_stage_and_prod.sql`
+**Issue:** #1349 follow-up (#1140)
+**Date:** 2026-10-16
+
+### What it does:
+#1140 made `setOccurrenceEnd`, `getPeriod` and `getPopulationHistory` read 4872
+exactly (`> =4872 >`), so 4872's subtypes (5078, 5080, 5082) don't match. It
+reached dev by a script and the seeds, never by a migration, so stage and prod
+kept the bare `> 4872 >` bodies.
+- That is harmless today: no fact uses the subtypes.
+- But 028 replaces `setOccurrenceEnd` only where it finds dev's body, so on
+  stage and prod a thing with no period still lost its end time.
+
+Now:
+- `getPeriod` and `getPopulationHistory` get dev's `=4872` bodies.
+- `setOccurrenceEnd` goes from the pre-#1140 body straight to 028's new one.
+- On dev it changes nothing. Idempotent. The report reads the bodies.
+
+### Apply after 028:
+`setOccurrenceEnd`'s new body calls `periodUntil`, which 028 adds. This
+migration stops if `periodUntil` isn't there. No restart.
 
 ## How to Apply Migrations
 
