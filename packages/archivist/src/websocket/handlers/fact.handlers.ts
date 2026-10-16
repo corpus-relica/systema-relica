@@ -13,6 +13,7 @@ import {
   FactDeleteMessage,
   FactValidateBatchResult,
   FactGetPossibleRolePlayersMessageSchema,
+  FactGetRelationTreeMessageSchema,
 } from "@relica/websocket-contracts";
 import { Fact } from "@relica/types";
 import {
@@ -500,6 +501,19 @@ export class FactHandlers {
       FactGetPossibleRolePlayersMessageSchema.parse(data);
     return await this.gellishBaseService.getPossibleRolePlayers(
       uid,
+      visibleCollections,
+    );
+  }
+
+  // #1358: the tree a thing belongs to along one relation, read by role in
+  // the caller's collections (Clarity2's value model reads 1393 with it, as
+  // getVersions/getCurrentVersions do). An empty scope answers nothing.
+  async handleGetRelationTree(data: unknown, client: Socket) {
+    const { uid, relationUid, visibleCollections } =
+      FactGetRelationTreeMessageSchema.parse(data);
+    return await this.factService.relationTree(
+      uid,
+      relationUid,
       visibleCollections,
     );
   }

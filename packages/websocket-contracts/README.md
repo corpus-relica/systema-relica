@@ -470,6 +470,16 @@ A delete is refused when it would leave a thing with **no defining fact** (1146/
 
 `search:hybrid` / `user:hybridSearch` (`services/archivist/search.ts`, #965) use them for meaning matches: name matches come first, then things whose meaning is close to the term. `vectors: false` asks for names only, and the answer's `retrieval.vectors` (`used | skipped | unavailable`) says whether meaning matches were part of it; `unavailable` (NOUS down, slow or unconfigured) is never an error. Each hit's `sources` says which side found it; `score` only orders one answer.
 
+## 🌳 Relation trees
+
+`fact:getRelationTree` (`services/archivist/facts.ts`, #1358) answers the tree a thing belongs to along one relation. Send `FactGetRelationTreeMessageSchema` (`{uid, relationUid, visibleCollections}`); the answer is `RelationTreeSchema`:
+- `members`: the thing and everything reached through facts of exactly that relation, either way, in the caller's collections and global facts, at most 100. In order: by steps from the members that are role 1 of no link (each step from a link's role 2 to its role 1), then by UID; a loop's members come last. A thing in no such fact is a tree of one.
+- `links`: each fact between members, read by role from its phrase (#1248), with its stored names.
+- `ends`: the members that are role 2 of no fact at all, even one reaching past the cap.
+- `truncated`: the cap left something out.
+
+It knows nothing of what the relation means. Clarity2's value model reads 1393 with it (`versions`, `current_versions`), as the `getVersions`/`getCurrentVersions` methods do, so the details panel and the methods answer alike. An empty scope answers nothing. Internal (Clarity2 → Archivist); Portal doesn't expose it.
+
 ## 🔁 Pull specs
 
 `pull:fetch` (`services/archivist/pull.ts`; Portal `POST /model/pull` through Clarity2) answers one thing in the shape a spec gives: `{rootUid, spec, visibleCollections}`, with `spec` untyped (`z.any()`). The directives (`_via`, `_reverse`, `_array`, `_field`, `_cone`, `_category`, `_type`, `_recurse`) are listed in [`docs/dev/ADR/supporting-docs/PULL_API_DESIGN.md`](../../docs/dev/ADR/supporting-docs/PULL_API_DESIGN.md) ("Directives as built").

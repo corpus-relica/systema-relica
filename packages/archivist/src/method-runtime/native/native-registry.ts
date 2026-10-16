@@ -1,6 +1,5 @@
 import type { MethodContext } from "../method-runtime.types";
 import { callerScopeOf } from "../caller-scope";
-import { versionTreeOf } from "./version-tree";
 
 /** Categories with no individuals: roles are played, relations relate (#1268, #1127). */
 const NOT_INSTANTIABLE = new Set(["role", "relation"]);
@@ -204,6 +203,20 @@ export type NativeReader = (
   ctx: MethodContext,
 ) => Promise<Record<string, number | number[]>>;
 
+/**
+ * 1393 "is a next version of" (Gellish Part 4 §7.1.3): each version is its
+ * own piece of information, role 1 the next version, role 2 the one before.
+ */
+export const NEXT_VERSION_OF = 1393;
+
+/** The version tree the called piece of information belongs to (#1358). */
+const versionTreeOf = (ctx: MethodContext) =>
+  ctx.factService.relationTree(
+    ctx.entityUid,
+    NEXT_VERSION_OF,
+    ctx.visibleCollections,
+  );
+
 export const NATIVE_READERS: Record<string, NativeReader> = {
   /**
    * Surface #841's required-role resolver as a dispatchable envelope method on
@@ -249,19 +262,20 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
    * #1186 `getVersions()` on information: every version in the tree the
    * piece of information belongs to (1393 either way, scoped, at most 100),
    * oldest first, itself included. A tree because versions branch; the DSL
-   * can't walk one.
+   * can't walk one. The walk is Archivist's relation tree (#1358), the same
+   * one Clarity2's value model reads.
    */
   getVersions: async (ctx) => ({
-    versions: (await versionTreeOf(ctx, ctx.entityUid)).versions,
+    versions: (await versionTreeOf(ctx)).members,
   }),
 
   /**
    * #1186 `getCurrentVersions()` on information: the tree's branch ends, the
-   * versions nothing is a next version of. One for a chain, several when it
-   * branched, none in an empty scope.
+   * versions nothing is a next version of (even one past the cap). One for a
+   * chain, several when it branched, none in an empty scope.
    */
   getCurrentVersions: async (ctx) => ({
-    current: (await versionTreeOf(ctx, ctx.entityUid)).current,
+    current: (await versionTreeOf(ctx)).ends,
   }),
 };
 

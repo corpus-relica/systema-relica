@@ -749,6 +749,23 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
+  /**
+   * #1358: the tree `uid` belongs to along `relationUid` (members in order,
+   * links by role, ends), in the caller's collections. Clarity2's value model
+   * reads 1393 with it, as the version methods do.
+   */
+  async getRelationTree(
+    uid: number,
+    relationUid: number,
+    visibleCollections: number[],
+  ): Promise<any> {
+    return this.sendRequestMessage(FactActions.GET_RELATION_TREE, {
+      uid,
+      relationUid,
+      visibleCollections,
+    });
+  }
+
   async getRolePlayers(
     relTypeUid: number,
     visibleCollections: number[],

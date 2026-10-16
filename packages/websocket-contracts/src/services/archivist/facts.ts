@@ -806,6 +806,49 @@ export type FactGetPossibleRolePlayersMessage = z.infer<
   typeof FactGetPossibleRolePlayersMessageSchema
 >;
 
+// The tree a thing belongs to along one relation (#1358): every thing
+// reached through facts of exactly `relationUid`, either way, in the caller's
+// collections and global facts, each fact read by role from its phrase. The
+// caller's scope is required; an empty one answers nothing. The version
+// readers (getVersions/getCurrentVersions) and Clarity2's value model read
+// 1393 with it, so they answer alike.
+export const FactGetRelationTreeMessageSchema = z.object({
+  uid: z.number(),
+  relationUid: z.number(),
+  visibleCollections: z.array(z.number()),
+});
+
+export type FactGetRelationTreeMessage = z.infer<
+  typeof FactGetRelationTreeMessageSchema
+>;
+
+const RelationTreeEndSchema = z.object({ uid: z.number(), name: z.string() });
+
+export const RelationTreeLinkSchema = z.object({
+  factUid: z.number(),
+  role1: RelationTreeEndSchema,
+  role2: RelationTreeEndSchema,
+});
+
+export type RelationTreeLink = z.infer<typeof RelationTreeLinkSchema>;
+
+export const RelationTreeSchema = z.object({
+  // The thing and everything reached, at most 100, in order: by steps from
+  // the members that are role 1 of no link (each step from a link's role 2
+  // to its role 1), then by UID; a loop's members come last. A thing in no
+  // fact of the relation is a tree of one.
+  members: z.array(z.number()),
+  // The facts between members, by role, with their stored names.
+  links: z.array(RelationTreeLinkSchema),
+  // The members that are role 2 of no fact at all, even one reaching past
+  // the cap (for 1393, the current versions).
+  ends: z.array(z.number()),
+  // The cap left something out.
+  truncated: z.boolean(),
+});
+
+export type RelationTree = z.infer<typeof RelationTreeSchema>;
+
 // Fact instances of a relation kind (#948): rows where rel_type_uid matches
 // the given kind (or its subtype cone), collection-scoped and paginated.
 export const FactGetFactInstancesMessageSchema = z.object({
@@ -872,6 +915,7 @@ export const FactActions = {
   GET_FACTS_ABOUT_RELATION: "fact:getFactsAboutRelation",
   GET_REQUIRED_ROLES: "fact:getRequiredRoles",
   GET_POSSIBLE_ROLE_PLAYERS: "fact:getPossibleRolePlayers",
+  GET_RELATION_TREE: "fact:getRelationTree",
   GET_FACT_INSTANCES: "fact:getFactInstances",
   GET_FACTS_RELATING_ENTITIES: "fact:getFactsRelatingEntities",
   DELETE_BATCH: "fact:deleteBatch",

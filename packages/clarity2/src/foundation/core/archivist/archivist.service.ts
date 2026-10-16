@@ -5,6 +5,7 @@ import type {
   DeleteScope,
   FactValidationError,
   PreviewFactCheck,
+  RelationTree,
 } from "@relica/websocket-contracts";
 import type { NamedRef } from "@relica/types";
 
@@ -656,6 +657,25 @@ export class ArchivistService {
       visibleCollections,
     );
     return asArray(response?.data ?? response);
+  }
+
+  /**
+   * The tree `uid` belongs to along `relationUid` (#1358,
+   * `fact:getRelationTree`): members in order, links by role with their
+   * stored names, ends. The value model reads its version tree (1393) with
+   * it, the same walk as getVersions/getCurrentVersions. Errors propagate.
+   */
+  async getRelationTree(
+    uid: number,
+    relationUid: number,
+    visibleCollections: number[],
+  ): Promise<RelationTree> {
+    const response = await this.archivistClient.getRelationTree(
+      uid,
+      relationUid,
+      visibleCollections,
+    );
+    return (response?.data ?? response) as RelationTree;
   }
 
   async getConeUids(

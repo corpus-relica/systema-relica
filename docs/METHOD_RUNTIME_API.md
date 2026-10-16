@@ -337,7 +337,7 @@ The begin and end points are interned by name (`findOrCreatePoint`); periods are
 
 ### Information (970002)
 
-Pieces of information are values of an information kind (`note > 1726 > note kind`, #1121), and these methods run on them as on individuals of that kind (#1186). See `docs/dev/modelling-expressions.md` "Information" for the facts each writes.
+Pieces of information are values of an information kind (`note > 1726 > note kind`, #1121), and these methods run on them as on individuals of that kind (#1186). See `docs/dev/modelling-expressions.md` "Information" for the facts each writes. `getVersions` and `getCurrentVersions` read Archivist's relation tree along 1393 (`fact:getRelationTree`, #1358), the same one a value's model reads for the details panel, so both name the same versions and current versions.
 
 | Method | Description | Required Params |
 |--------|-------------|-----------------|
@@ -345,8 +345,8 @@ Pieces of information are values of an information kind (`note > 1726 > note kin
 | `describes` | This information describes a subject (`subject > 5046 > self`) | `subjectUid` |
 | `presentOn`, `getCarriers`, `removeFromCarrier` | Its carriers (`carrier > 4996 > self`) | `carrierUid` / — / `factUid` |
 | `newVersion` | A next version: a new piece of information of the same kind, `new > 1393 > self`; versions may branch | `name` (`text?`) |
-| `getVersions` | Every version in its tree (1393 either way), oldest first (native) | — |
-| `getCurrentVersions` | The tree's branch ends, the versions nothing is a next version of: one, or several when it branched (native; `getCurrentVersion` until #1186) | — |
+| `getVersions` | Every version in its tree (1393 either way), oldest first, at most 100 (native) | — |
+| `getCurrentVersions` | The tree's branch ends, the versions nothing is a next version of (even one past the cap): one, or several when it branched (native; `getCurrentVersion` until #1186) | — |
 | `include`, `getIncluded`, `getIncluders` | Parts: `whole > 5630 "includes as information" > part`, the whole first | `includedUid` / — / — |
 | `assertFinding` | A finding in this record: a new piece of information of the finding kind, `record > 5630 > finding`, optionally `about > 1273 > finding` | `findingKindUid`, `findingName` (`aboutUid?`, `text?`) |
 | `instantiateElement` | An element of this claim, `claim > 5630 > element` | `elementKindUid`, `elementName` (`text?`) |

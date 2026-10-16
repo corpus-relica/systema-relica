@@ -51,6 +51,7 @@ import {
   staysDefinedQuery,
 } from "./grounding";
 import { FactNames } from "./fact-names";
+import { relationTreeOf } from "./relation-tree";
 import { ValidationService } from "../validation/validation.service";
 
 export interface ExportFilterCriteria {
@@ -1340,8 +1341,8 @@ export class FactService {
 
   /**
    * How each relation of `facts` is read (FactNames' readings), for reading
-   * them by role (`roleOneOnLeft`): duplicates (#810), the version tree
-   * (#1186).
+   * them by role (`roleOneOnLeft`): duplicates (#810), relation trees
+   * (#1186, #1358).
    */
   readingsOf = async (
     facts: any[],
@@ -1355,6 +1356,14 @@ export class FactService {
 
   private lookUp = (sql: string, params: unknown[]) =>
     this.graphService.execQuery(sql, params);
+
+  /**
+   * The tree `uid` belongs to along `relationUid`, read by role, in the
+   * caller's collections (#1358, `relationTreeOf`). The version readers and
+   * Clarity2's value model read 1393 with it (`fact:getRelationTree`).
+   */
+  relationTree = (uid: number, relationUid: number, visible: number[]) =>
+    relationTreeOf(this.lookUp, this.readingsOf, uid, relationUid, visible);
 
   /**
    * Pre-commit semantic check for reclassifying an individual to `newKindUid`.

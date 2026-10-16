@@ -24,6 +24,23 @@ import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readi
  * the dedicated information readers (NOT the #866 aspect-reader stopgap),
  * while genuine aspects keep routing to the aspect readers.
  */
+/** Archivist's relation tree (#1358), as `fact:getRelationTree` answers it. */
+const relationTree = (
+  members: number[],
+  links: [number, number][],
+  ends: number[],
+  names: Record<number, string>,
+) => ({
+  members,
+  links: links.map(([role1, role2], i) => ({
+    factUid: i + 1,
+    role1: { uid: role1, name: names[role1] ?? "" },
+    role2: { uid: role2, name: names[role2] ?? "" },
+  })),
+  ends,
+  truncated: false,
+});
+
 describe("ModelReader routing", () => {
   let reader: ModelReader;
   let archivistService: {
@@ -35,6 +52,7 @@ describe("ModelReader routing", () => {
     getDefinitions: jest.Mock;
     getKindValues: jest.Mock;
     getAllRelatedFacts: jest.Mock;
+    getRelationTree: jest.Mock;
     getConeUids: jest.Mock;
   };
   let aspectReader: { retrieveKindOfAspectModel: jest.Mock };
@@ -60,6 +78,13 @@ describe("ModelReader routing", () => {
       getDefinitions: jest.fn().mockResolvedValue([]),
       getKindValues: jest.fn(),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
+      // Archivist's tree of one: no 1393 fact (#1358).
+      getRelationTree: jest.fn(async (uid: number) => ({
+        members: [uid],
+        links: [],
+        ends: [uid],
+        truncated: false,
+      })),
       ...devReadings(),
       getConeUids: jest.fn(async (uid: number) =>
         uid === 1273 ? new Set([1273, 5046]) : new Set([uid]),
@@ -445,6 +470,21 @@ describe("ModelReader routing", () => {
         },
       ]);
       const standardRef = { uid: 491997, name: "MSS SP-75" };
+      archivistService.getRelationTree.mockResolvedValue(
+        relationTree(
+          [491997, 491998, 491999],
+          [
+            [491999, 491997],
+            [491998, 491997],
+          ],
+          [491998, 491999],
+          {
+            491997: "MSS SP-75",
+            491998: "MSS SP-75, 1993 edition",
+            491999: "MSS SP-75, 1998 edition",
+          },
+        ),
+      );
       const tree = [
         { ...standardRef, status: null, next_of: [] },
         {
@@ -546,6 +586,23 @@ describe("ModelReader routing", () => {
         archivistService.getAllRelatedFacts.mockImplementation(
           async (uid: number) => facts[uid] ?? [],
         );
+        // Archivist's tree along 1393 (#1358): the same for each version,
+        // a tree of one for anything else.
+        archivistService.getRelationTree.mockImplementation(
+          async (uid: number) =>
+            [DRAFT, V1, V2, V3].includes(uid)
+              ? relationTree(
+                  [DRAFT, V1, V2, V3],
+                  [
+                    [V1, DRAFT],
+                    [V2, V1],
+                    [V3, V1],
+                  ],
+                  [V2, V3],
+                  named,
+                )
+              : relationTree([uid], [], [uid], named),
+        );
       });
 
       it("reads the version tree oldest first, every end current, each version's status", async () => {
@@ -568,6 +625,11 @@ describe("ModelReader routing", () => {
           },
         ]);
         expect(model.current_versions).toEqual([ref(V2), ref(V3)]);
+        expect(archivistService.getRelationTree).toHaveBeenCalledWith(
+          V2,
+          1393,
+          [1],
+        );
         expect(model.version_of).toEqual([ref(V1)]);
         expect(model.status).toBeNull();
         expect(model.possessed_by).toEqual([ref(22)]);
@@ -597,6 +659,35 @@ describe("ModelReader routing", () => {
         archivistService.getAllRelatedFacts.mockImplementation(
           async (uid: number) => (uid === V1 || uid === V2 ? loop : []),
         );
+        archivistService.getRelationTree.mockResolvedValue(
+          relationTree(
+            [V1, V2],
+            [
+              [V2, V1],
+              [V1, V2],
+            ],
+            [],
+            named,
+          ),
+        );
+
+        const model = (await reader.readModel(V1, [1])) as any;
+        expectReadModel(model);
+
+        expect(model.versions.map((v: any) => v.uid)).toEqual([V1, V2]);
+        expect(model.versions[0].next_of).toEqual([
+          { uid: V2, name: named[V2] },
+        ]);
+        expect(model.current_versions).toEqual([]);
+      });
+
+      it("takes the current versions from Archivist's tree: one with a next version past the cap isn't current", async () => {
+        // The cap cut the tree after V2, whose next version Archivist read
+        // but left out: V2 is no end, so nothing is current (#1358 D2).
+        archivistService.getRelationTree.mockResolvedValue({
+          ...relationTree([V1, V2], [[V2, V1]], [], named),
+          truncated: true,
+        });
 
         const model = (await reader.readModel(V1, [1])) as any;
         expectReadModel(model);
