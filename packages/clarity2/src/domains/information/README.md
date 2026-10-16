@@ -12,7 +12,7 @@ information/
 │   ├── qualify-information.writer.ts     # QualifyInformationWriter: Qualify Information
 │   └── piece-of-information.writer.ts    # PieceOfInformationWriter: Information (#1121)
 ├── individual/
-│   └── information-individual.reader.ts  # versions, carriers, status (#885)
+│   └── information-individual.reader.ts  # carriers, status, about, outputs (#885, #1186)
 ├── shared/
 │   ├── information.constants.ts          # the relations the readers and the writer use
 │   └── information.validator.ts          # the three forms' content checks
@@ -54,4 +54,4 @@ Writes the Information form's `piece-of-information` payload (#1121): one piece 
 | `subject > R > info`    | what it is about: an individual subject, R in the 1273 cone (5046 "is described in" by default), read with R's first forward phrase (`domains/forward-phrase.ts`) |
 | `carrier > 4996 > info` | what it is presented on: an individual physical object, "is presenter of"                                                                                         |
 
-`checkModel` → `InformationValidator.checkPieceOfInformation`: a name the picked kinds don't have yet, at least one kind (information or under it, by ancestors, as Qualify Information takes them), each subject an individual with a relation under 1273, and each carrier an individual physical object. "is depicted in" (Relica's, ⊂ 5046, found by name) is refused until file management exists. A missing text is only a warning. The information methods (versions, carriers, `describes`) run on individuals, so they don't reach information made this way.
+`checkModel` → `InformationValidator.checkPieceOfInformation`: a name the picked kinds don't have yet, at least one kind (information or under it, by ancestors, as Qualify Information takes them), each subject an individual with a relation under 1273, and each carrier an individual physical object. "is depicted in" (Relica's, ⊂ 5046, found by name) is refused until file management exists. A missing text is only a warning. Since #1186 the information methods run on information made this way (a value of an information kind dispatches as an individual of that kind), and `recordInformation` makes one from a method.

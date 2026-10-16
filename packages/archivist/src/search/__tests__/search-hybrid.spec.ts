@@ -62,6 +62,7 @@ describe("SearchService.searchHybrid", () => {
       temporalKinds,
       limit,
       matchCollections,
+      informationKinds,
     ] = values;
     return {
       query,
@@ -77,6 +78,7 @@ describe("SearchService.searchHybrid", () => {
       temporalKinds,
       limit,
       matchCollections,
+      informationKinds,
     };
   };
 
@@ -94,6 +96,8 @@ describe("SearchService.searchHybrid", () => {
     expect(p.valueKinds).toBeNull();
     expect(p.limit).toBe(20);
     expect(p.matchCollections).toBeNull();
+    // Pieces of information are values, found by default (#1186).
+    expect(p.informationKinds).toEqual([970002]);
   });
 
   describe("narrowed to one collection (#1217)", () => {
@@ -432,6 +436,7 @@ describe("SearchService.searchHybrid", () => {
         [550571, 553136, 550023, 2064],
         [1000006985],
         0.35,
+        [970002],
       ]);
       expect(settings).toEqual(VECTOR_SEARCH_SETTINGS);
     });

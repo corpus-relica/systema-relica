@@ -22,32 +22,36 @@ import { withRealValidation } from "../test/e2e/method-services";
 /**
  * Tort / evidentiary methods — inclusion, evidence, assertion composites (#979)
  *
+ * Since #1186 every piece of information here (report, finding, claim,
+ * element) is a value of its information kind (`x > 1726 > finding`, #1121),
+ * and the methods run on it as on an individual of that kind.
+ *
  * The motor-vehicle tort model (ADRs 0001–0005 in the vault) leans on:
- *   - 5444 inclusion of information (record → its findings; claim → its
- *     element instances) — plain inclusion, deliberately WITHOUT the 1393
- *     succession machinery of the #863 version methods (versions are
- *     5444 *plus* 1393; consumers must not conflate the two).
+ *   - 5630 "includes as information", whole first (record → its findings;
+ *     claim → its elements): a part, never a version (versions are 1393,
+ *     #1156, #1186).
  *   - the #979-minted evidentiary family: "is evidence bearing on" ⊂ 5516
  *     with `supports` / `contradicts` subtypes (evidence-first orientation:
  *     evidence > rel > proposition, role-1 evidence / role-2 evidenced).
- *   - the assertion shape (ADR-0003): act --4786 involvement as output-->
- *     information, performer via 4761.
+ *   - the assertion shape, as `say` records a line (#1186, Formal English
+ *     §2.4): act --4786 output--> the words (an assertion expression, 970025)
+ *     --4996 presents--> the claim; performer via 4761.
  *
  * Methods checked here:
  *
  * On 970002 information, instance-dispatched (2069):
- *   include(includedUid)            — self 5444-includes an information individual (dup-guarded)
- *   getIncluded()                   — what self 5444-includes
- *   getIncluders()                  — what 5444-includes self
+ *   include(includedUid)            — self 5630-includes a piece of information (dup-guarded)
+ *   getIncluded()                   — what self 5630-includes
+ *   getIncluders()                  — what 5630-includes self
  *   supportProposition(propositionUid)    — self `supports` the proposition (dup-guarded)
  *   contradictProposition(propositionUid) — self `contradicts` the proposition (dup-guarded)
  *   getEvidenceBearingOn()          — evidence bearing on self (family cone: both directions)
  *   getSupportingEvidence()         — supporting evidence only
  *   getContradictingEvidence()      — contradicting evidence only
- *   assertFinding(findingKindUid, findingName, aboutUid?)   — composite: mint finding,
- *     include it under self (the record), optional 1273 aboutness
- *   instantiateElement(elementKindUid, elementName)         — composite: mint element
- *     instance classified under the element kind, include it under self (the claim)
+ *   assertFinding(findingKindUid, findingName, aboutUid?, text?) — composite: a new
+ *     finding (a value), included in self (the record), optional 1273 aboutness
+ *   instantiateElement(elementKindUid, elementName, text?)       — composite: a new
+ *     element (a value of the element kind), included in self (the claim)
  *
  * On 970002 information, static-dispatched (1727) — invoked on a claim KIND:
  *   getDeclaredElements()           — the kind's 1912-declared element kinds (exact-match:
@@ -55,9 +59,10 @@ import { withRealValidation } from "../test/e2e/method-services";
  *
  * On 990157 social entity (a person or an organization), instance-dispatched
  * (2069) — invoked on the asserter or the driver (#1271; physical object before):
- *   assertClaim(actKindUid, claimKindUid, claimName, aboutUid?) — composite: mint the
- *     assertion act (performer = self via 4761), the claim information individual,
- *     act > 4786 > claim production, optional 1273 aboutness
+ *   assertClaim(actKindUid, claimKindUid, claimName, aboutUid?, text?) — composite: the
+ *     assertion act (performer = self via 4761), its words ("<claim> - words",
+ *     970025: act > 4786 > words), the claim (a value) the words present
+ *     (words > 4996 > claim), optional 1273 aboutness
  *   drives / removeDrivership / getDrivenVehicles — the standing drivership
  *     association (party-first, ⊂ 5542 usage), dup-guarded write + exact-match removal
  *   drove(vehicleUid, beginMs?, endMs?) — composite: a 194168 driving episode with
@@ -86,7 +91,10 @@ const RELATION_BETWEEN_INDIVIDUALS_UID = 5516; // evidentiary family parent
 const USAGE_REL_UID = 5542; // usage of a physical object by a party — drivership's parent
 const DRIVING_KIND_UID = 194168; // library: driving ⊂ 193831 control
 const PARTICIPANT_REL = 5644; // involvement as participant
-const INCLUDES_REL = 5444;
+const INCLUDES_REL = 5630; // includes as information, whole first (#1186)
+const QUALIFICATION_OF_REL = 1726; // a piece of information is a value of its kind
+const PRESENTATION_REL = 4996; // words > 4996 > claim
+const WORDS_KIND_UID = 970025; // assertion (expression): what an assertion act outputs
 const ABOUTNESS_REL = 1273;
 const PERFORMER_REL = 4761; // involvement as performer
 const OUTPUT_REL = 4786; // involvement as output (act > 4786 > produced information)
@@ -109,6 +117,7 @@ interface EvidentiaryUids {
 
 /** Methods that must exist on dev, on the mount each is wired to. */
 const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+  { kindUid: INFORMATION_UID, name: "recordInformation" }, // static (1727)
   { kindUid: INFORMATION_UID, name: "include" },
   { kindUid: INFORMATION_UID, name: "getIncluded" },
   { kindUid: INFORMATION_UID, name: "getIncluders" },
@@ -143,7 +152,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   let uids: EvidentiaryUids;
 
   // Fixture individuals (shared across ordered tests)
-  let reportUid: number; // a police report individual
+  let reportUid: number; // a police report (a value, via recordInformation)
   let collisionUid: number; // a motor vehicle collision individual
   let personUid: number; // the asserter (and test driver)
   let vehicleUid: number; // a car individual (drivership tests)
@@ -398,11 +407,16 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     // ----------------------------------------------------------------
     // Fixture individuals.
     // ----------------------------------------------------------------
-    reportUid = await createIndividual(
-      policeReportKind,
-      "police report",
-      uniqueName("TestReport"),
+    reportUid = Number(
+      (
+        await invokeOn(policeReportKind, "recordInformation", {
+          name: uniqueName("TestReport"),
+        })
+      ).returnMap?.information,
     );
+    if (!(reportUid > 0)) {
+      throw new Error("Content check: recordInformation made no police report");
+    }
     collisionUid = await createIndividual(
       collisionKind,
       "motor vehicle collision",
@@ -458,15 +472,16 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     // finding is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe("finding");
 
-    // classified as finding
+    // a value of finding, not an individual
     const classRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2",
-      [finding1Uid, CLASSIFICATION_REL],
+      "lh_object_uid = $1 AND rel_type_uid IN ($2, $3)",
+      [finding1Uid, CLASSIFICATION_REL, QUALIFICATION_OF_REL],
     );
     expect(classRows.length).toBe(1);
+    expect(Number(classRows[0].rel_type_uid)).toBe(QUALIFICATION_OF_REL);
     expect(Number(classRows[0].rh_object_uid)).toBe(uids.findingKind);
 
-    // report > 5444 > finding, fact UID returned
+    // report > 5630 > finding, fact UID returned
     const inclusionRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [reportUid, INCLUDES_REL, finding1Uid],
@@ -505,11 +520,13 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   // include — dup-guarded atomic
   // =====================================================================
 
-  it("include writes the 5444 fact once and dup-guards the repeat call", async () => {
-    finding3Uid = await createIndividual(
-      uids.findingKind,
-      "finding",
-      uniqueName("finding_manual"),
+  it("include writes the 5630 fact once and dup-guards the repeat call", async () => {
+    finding3Uid = Number(
+      (
+        await invokeOn(uids.findingKind, "recordInformation", {
+          name: uniqueName("finding_manual"),
+        })
+      ).returnMap?.information,
     );
 
     const first = await invokeOn(reportUid, "include", {
@@ -552,7 +569,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   // assertClaim — composite on the asserter (ADR-0003 assertion shape)
   // =====================================================================
 
-  it("assertClaim mints act + claim, wires performer and production, records aboutness", async () => {
+  it("assertClaim records the act, the words it outputs, and the claim they present (#1186)", async () => {
     const raw = await invokeOn(personUid, "assertClaim", {
       actKindUid: ASSERTION_ACT_UID,
       claimKindUid: uids.negligenceClaimKind,
@@ -568,7 +585,11 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     // claim is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe("claim");
 
-    // act classified as assertion, claim classified as negligence claim
+    const wordsUid = Number(raw.returnMap?.words);
+    expect(wordsUid).toBeGreaterThan(0);
+
+    // act classified as assertion; the words as an assertion expression,
+    // named after the claim; the claim a value of negligence claim
     const actClass = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [actUid, CLASSIFICATION_REL],
@@ -576,14 +597,26 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(actClass.length).toBe(1);
     expect(Number(actClass[0].rh_object_uid)).toBe(ASSERTION_ACT_UID);
 
-    const claimClass = await queryFacts(
+    const wordsClass = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
-      [claimUid, CLASSIFICATION_REL],
+      [wordsUid, CLASSIFICATION_REL],
+    );
+    expect(wordsClass.length).toBe(1);
+    expect(Number(wordsClass[0].rh_object_uid)).toBe(WORDS_KIND_UID);
+    expect(wordsClass[0].lh_object_name).toBe(
+      `${uniqueName("ClaimA")} - words`,
+    );
+
+    const claimClass = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid IN ($2, $3)",
+      [claimUid, CLASSIFICATION_REL, QUALIFICATION_OF_REL],
     );
     expect(claimClass.length).toBe(1);
+    expect(Number(claimClass[0].rel_type_uid)).toBe(QUALIFICATION_OF_REL);
     expect(Number(claimClass[0].rh_object_uid)).toBe(uids.negligenceClaimKind);
 
-    // act > 4761 > person (performer), act > 4786 > claim (production)
+    // act > 4761 > person (performer), act > 4786 > words (production),
+    // words > 4996 > claim (presentation); the act outputs no claim itself
     const performerRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [actUid, PERFORMER_REL, personUid],
@@ -591,12 +624,23 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(performerRows.length).toBe(1);
 
     const productionRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-      [actUid, OUTPUT_REL, claimUid],
+      "lh_object_uid = $1 AND rel_type_uid = $2",
+      [actUid, OUTPUT_REL],
     );
-    expect(productionRows.length).toBe(1);
+    expect(productionRows.map((r) => Number(r.rh_object_uid))).toEqual([
+      wordsUid,
+    ]);
     expect(Number(raw.returnMap.production)).toBe(
       Number(productionRows[0].fact_uid),
+    );
+
+    const presentationRows = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+      [wordsUid, PRESENTATION_REL, claimUid],
+    );
+    expect(presentationRows.length).toBe(1);
+    expect(Number(raw.returnMap.presentation)).toBe(
+      Number(presentationRows[0].fact_uid),
     );
 
     // collision > 1273 > claim (subject-first)
@@ -611,7 +655,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   // instantiateElement — composite on the claim
   // =====================================================================
 
-  it("instantiateElement mints a breach instance and includes it under the claim", async () => {
+  it("instantiateElement makes a breach element and includes it in the claim", async () => {
     const raw = await invokeOn(claimUid, "instantiateElement", {
       elementKindUid: uids.breachKind,
       elementName: uniqueName("ClaimA_breach"),
@@ -621,10 +665,11 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(elementUid).toBeGreaterThan(0);
 
     const classRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2",
-      [elementUid, CLASSIFICATION_REL],
+      "lh_object_uid = $1 AND rel_type_uid IN ($2, $3)",
+      [elementUid, CLASSIFICATION_REL, QUALIFICATION_OF_REL],
     );
     expect(classRows.length).toBe(1);
+    expect(Number(classRows[0].rel_type_uid)).toBe(QUALIFICATION_OF_REL);
     expect(Number(classRows[0].rh_object_uid)).toBe(uids.breachKind);
 
     const inclusionRows = await queryFacts(

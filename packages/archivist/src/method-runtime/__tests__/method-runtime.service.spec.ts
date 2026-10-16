@@ -19,11 +19,17 @@ const EVENT_KIND_UID = 193671;
 const EVENT_INSTANCE_UID = 930001;
 
 /** GraphServicePg's transaction scopes, reduced to running the work (#1054). */
-let graphService: { runCommitted: jest.Mock; runRolledBack: jest.Mock };
+/** And its queries: an individual's classification (1225), a value's 1726. */
+let graphService: {
+  runCommitted: jest.Mock;
+  runRolledBack: jest.Mock;
+  execQuery: jest.Mock;
+};
 beforeEach(() => {
   graphService = {
     runCommitted: jest.fn((fn: () => Promise<unknown>) => fn()),
     runRolledBack: jest.fn((fn: () => Promise<unknown>) => fn()),
+    execQuery: jest.fn().mockResolvedValue([]),
   };
 });
 
@@ -74,7 +80,7 @@ describe("MethodRuntimeService root inheritance", () => {
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
   let cacheService: { lineageOf: jest.Mock };
-  let gellishBaseService: { _getClassificationFactInternal: jest.Mock };
+  let gellishBaseService: Record<string, jest.Mock>;
   let service: MethodRuntimeService;
 
   const getEntityMethod: MethodDefinition = {
@@ -110,7 +116,7 @@ describe("MethodRuntimeService root inheritance", () => {
     };
     typeDetector = { detect: jest.fn() };
     cacheService = { lineageOf: jest.fn() };
-    gellishBaseService = { _getClassificationFactInternal: jest.fn() };
+    gellishBaseService = {};
 
     service = new MethodRuntimeService(
       registry as any,
@@ -133,7 +139,7 @@ describe("MethodRuntimeService root inheritance", () => {
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
-    gellishBaseService._getClassificationFactInternal.mockResolvedValue([
+    graphService.execQuery.mockResolvedValue([
       { rh_object_uid: PHYSICAL_OBJECT_UID },
     ]);
     cacheService.lineageOf.mockResolvedValue([
@@ -176,7 +182,7 @@ describe("MethodRuntimeService root inheritance", () => {
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
-    gellishBaseService._getClassificationFactInternal.mockResolvedValue([
+    graphService.execQuery.mockResolvedValue([
       { rh_object_uid: PHYSICAL_OBJECT_UID },
     ]);
     cacheService.lineageOf.mockResolvedValue([
@@ -203,7 +209,7 @@ describe("MethodRuntimeService root inheritance", () => {
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
-    gellishBaseService._getClassificationFactInternal.mockResolvedValue([
+    graphService.execQuery.mockResolvedValue([
       { rh_object_uid: PHYSICAL_OBJECT_UID },
     ]);
     cacheService.lineageOf.mockResolvedValue([
@@ -232,7 +238,7 @@ describe("MethodRuntimeService root inheritance", () => {
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
-    gellishBaseService._getClassificationFactInternal.mockResolvedValue([
+    graphService.execQuery.mockResolvedValue([
       { rh_object_uid: PHYSICAL_OBJECT_UID },
     ]);
     cacheService.lineageOf.mockResolvedValue([
@@ -254,7 +260,7 @@ describe("MethodRuntimeService kind dispatch", () => {
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
   let cacheService: { lineageOf: jest.Mock };
-  let gellishBaseService: { _getClassificationFactInternal: jest.Mock };
+  let gellishBaseService: Record<string, jest.Mock>;
   let service: MethodRuntimeService;
 
   const createMethod: MethodDefinition = {
@@ -282,7 +288,7 @@ describe("MethodRuntimeService kind dispatch", () => {
     };
     typeDetector = { detect: jest.fn() };
     cacheService = { lineageOf: jest.fn() };
-    gellishBaseService = { _getClassificationFactInternal: jest.fn() };
+    gellishBaseService = {};
 
     service = new MethodRuntimeService(
       registry as any,
@@ -310,9 +316,7 @@ describe("MethodRuntimeService kind dispatch", () => {
     await service.invoke(PERIOD_KIND_UID, "create", {}, [111]);
 
     expect(cacheService.lineageOf).toHaveBeenCalledWith(PERIOD_KIND_UID);
-    expect(
-      gellishBaseService._getClassificationFactInternal,
-    ).not.toHaveBeenCalled();
+    expect(graphService.execQuery).not.toHaveBeenCalled();
 
     const calledCtx = interpreter.execute.mock.calls[0][1];
     expect(calledCtx.entityUid).toBe(PERIOD_KIND_UID);
@@ -328,7 +332,7 @@ describe("MethodRuntimeService sides (#1304)", () => {
   let interpreter: { execute: jest.Mock };
   let typeDetector: { detect: jest.Mock };
   let cacheService: { lineageOf: jest.Mock };
-  let gellishBaseService: { _getClassificationFactInternal: jest.Mock };
+  let gellishBaseService: Record<string, jest.Mock>;
   let service: MethodRuntimeService;
 
   const method = (name: string, kindUid: number): MethodDefinition => ({
@@ -357,9 +361,7 @@ describe("MethodRuntimeService sides (#1304)", () => {
       nature: EntityNature.INDIVIDUAL,
       quintType: QuintessentialType.PHYSICAL_OBJECT,
     });
-    gellishBaseService._getClassificationFactInternal.mockResolvedValue([
-      { rh_object_uid: CAR_KIND_UID },
-    ]);
+    graphService.execQuery.mockResolvedValue([{ rh_object_uid: CAR_KIND_UID }]);
     cacheService.lineageOf.mockResolvedValue([
       CAR_KIND_UID,
       VEHICLE_UID,
@@ -372,7 +374,7 @@ describe("MethodRuntimeService sides (#1304)", () => {
     interpreter = { execute: jest.fn().mockResolvedValue({ returnMap: {} }) };
     typeDetector = { detect: jest.fn() };
     cacheService = { lineageOf: jest.fn() };
-    gellishBaseService = { _getClassificationFactInternal: jest.fn() };
+    gellishBaseService = {};
     service = new MethodRuntimeService(
       registry as any,
       interpreter as any,
@@ -455,13 +457,159 @@ describe("MethodRuntimeService sides (#1304)", () => {
   });
 });
 
+describe("MethodRuntimeService values (#1186)", () => {
+  const INFORMATION_UID = 970002;
+  const ASPECT_UID = 790229;
+  const NOTE_KIND_UID = 490217;
+  const COLOUR_KIND_UID = 910003;
+  const A_NOTE_UID = 940001;
+  const TEAL_UID = 940002;
+  let registry: ReturnType<typeof createMockRegistry>;
+  let interpreter: { execute: jest.Mock };
+  let typeDetector: { detect: jest.Mock };
+  let cacheService: { lineageOf: jest.Mock };
+  let service: MethodRuntimeService;
+
+  const method = (name: string, kindUid: number): MethodDefinition => ({
+    name,
+    kindUid,
+    params: [],
+    definition: "return $entityUid",
+  });
+
+  // A value: no 1225, the given 1726 rows (lowest fact UID first).
+  const asValue = (...kinds: [number, string][]) => {
+    graphService.execQuery.mockImplementation(async (sql: string) =>
+      sql.includes("rel_type_uid = 1726")
+        ? kinds.map(([uid, name]) => ({
+            lh_object_name: "the value",
+            rh_object_uid: String(uid),
+            rh_object_name: name,
+          }))
+        : [],
+    );
+  };
+
+  beforeEach(() => {
+    registry = createMockRegistry();
+    interpreter = { execute: jest.fn().mockResolvedValue({ returnMap: {} }) };
+    typeDetector = {
+      detect: jest.fn().mockResolvedValue({
+        kind: "entity",
+        nature: EntityNature.INDIVIDUAL,
+        quintType: QuintessentialType.ASPECT,
+      }),
+    };
+    const lineages: Record<number, number[]> = {
+      [A_NOTE_UID]: [
+        A_NOTE_UID,
+        NOTE_KIND_UID,
+        INFORMATION_UID,
+        ASPECT_UID,
+        ANYTHING_UID,
+      ],
+      [NOTE_KIND_UID]: [
+        NOTE_KIND_UID,
+        INFORMATION_UID,
+        ASPECT_UID,
+        ANYTHING_UID,
+      ],
+      [TEAL_UID]: [TEAL_UID, COLOUR_KIND_UID, ASPECT_UID, ANYTHING_UID],
+      [COLOUR_KIND_UID]: [COLOUR_KIND_UID, ASPECT_UID, ANYTHING_UID],
+    };
+    cacheService = {
+      lineageOf: jest.fn(async (uid: number) => lineages[uid] ?? []),
+    };
+    service = new MethodRuntimeService(
+      registry as any,
+      interpreter as any,
+      {} as any,
+      {} as any,
+      cacheService as any,
+      {} as any,
+      graphService as any,
+      { resolve: jest.fn().mockResolvedValue({ raw: {} }) } as any,
+      typeDetector as any,
+    );
+    registry.register(method("describes", INFORMATION_UID), "individual");
+    registry.register(method("recordInformation", INFORMATION_UID), "kind");
+  });
+
+  it("a piece of information stored as a value runs its kind's individual methods", async () => {
+    asValue([NOTE_KIND_UID, "note"]);
+
+    await service.invoke(A_NOTE_UID, "describes", {}, [111]);
+
+    const ctx = interpreter.execute.mock.calls[0][1];
+    expect(ctx.entityUid).toBe(A_NOTE_UID);
+    expect(ctx.kindUid).toBe(NOTE_KIND_UID);
+    expect(
+      (await service.listMethods(A_NOTE_UID, [])).map((m) => m.name),
+    ).toEqual(["describes"]);
+  });
+
+  it("dispatches along the value's own lineage, by the kind under information", async () => {
+    asValue([COLOUR_KIND_UID, "colour"], [NOTE_KIND_UID, "note"]);
+    cacheService.lineageOf.mockImplementation(async (uid: number) =>
+      uid === A_NOTE_UID
+        ? [
+            A_NOTE_UID,
+            NOTE_KIND_UID,
+            INFORMATION_UID,
+            COLOUR_KIND_UID,
+            ASPECT_UID,
+            ANYTHING_UID,
+          ]
+        : uid === NOTE_KIND_UID
+          ? [NOTE_KIND_UID, INFORMATION_UID, ASPECT_UID, ANYTHING_UID]
+          : [COLOUR_KIND_UID, ASPECT_UID, ANYTHING_UID],
+    );
+
+    const resolved = await service.resolve(A_NOTE_UID, "describes", []);
+
+    expect(resolved.chain).toEqual([
+      NOTE_KIND_UID,
+      INFORMATION_UID,
+      COLOUR_KIND_UID,
+      ASPECT_UID,
+      ANYTHING_UID,
+    ]);
+    await service.invoke(A_NOTE_UID, "describes", {}, [111]);
+    expect(interpreter.execute.mock.calls[0][1].kindUid).toBe(NOTE_KIND_UID);
+  });
+
+  it("a value of any other kind takes no methods, and is told what it is a value of", async () => {
+    asValue([COLOUR_KIND_UID, "colour"]);
+
+    await expect(
+      service.invoke(TEAL_UID, "describes", {}, [111]),
+    ).rejects.toThrow(
+      `Entity "the value" (${TEAL_UID}) is a value of "colour" (${COLOUR_KIND_UID}), so it takes no methods: of the values, only pieces of information do`,
+    );
+    await expect(service.listMethods(TEAL_UID, [])).rejects.toThrow(
+      /takes no methods/,
+    );
+    expect(interpreter.execute).not.toHaveBeenCalled();
+  });
+
+  it("a method of the kind sent to a value is redirected to the kind", async () => {
+    asValue([NOTE_KIND_UID, "note"]);
+
+    await expect(
+      service.invoke(A_NOTE_UID, "recordInformation", {}, [111]),
+    ).rejects.toThrow(
+      `it is a method of a kind itself, not of its individuals. Entity ${A_NOTE_UID} is an individual; send it to its kind (${NOTE_KIND_UID}).`,
+    );
+  });
+});
+
 describe("MethodRuntimeService call step dispatch", () => {
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
   let cacheService: { lineageOf: jest.Mock };
-  let gellishBaseService: { _getClassificationFactInternal: jest.Mock };
+  let gellishBaseService: Record<string, jest.Mock>;
   let service: MethodRuntimeService;
 
   const outerMethod: MethodDefinition = {
@@ -487,7 +635,7 @@ describe("MethodRuntimeService call step dispatch", () => {
     };
     typeDetector = { detect: jest.fn() };
     cacheService = { lineageOf: jest.fn() };
-    gellishBaseService = { _getClassificationFactInternal: jest.fn() };
+    gellishBaseService = {};
 
     service = new MethodRuntimeService(
       registry as any,
@@ -636,10 +784,7 @@ describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () 
   let resolutionService: { resolve: jest.Mock };
   let typeDetector: { detect: jest.Mock };
   let cacheService: { lineageOf: jest.Mock };
-  let gellishBaseService: {
-    getNames: jest.Mock;
-    _getClassificationFactInternal: jest.Mock;
-  };
+  let gellishBaseService: { getNames: jest.Mock };
   let factService: { submitBinaryFacts: jest.Mock };
   let executeSpy: jest.SpyInstance;
   let service: MethodRuntimeService;
@@ -683,7 +828,6 @@ describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () 
       getNames: jest
         .fn()
         .mockImplementation(async (uid: number) => [`entity-${uid}`]),
-      _getClassificationFactInternal: jest.fn(),
     };
 
     factService = {

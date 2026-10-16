@@ -13,8 +13,6 @@ export const statusText = (status: InformationStatus) =>
 
 interface InformationStatusSectionProps {
   status?: InformationStatus | null;
-  /** The version the status was read from, when it isn't the thing's own. */
-  of?: NamedRef;
   /** Show nothing when there is no status, instead of "None". */
   hideWhenNone?: boolean;
 }
@@ -25,7 +23,7 @@ interface InformationStatusSectionProps {
  */
 export const InformationStatusSection: React.FC<
   InformationStatusSectionProps
-> = ({ status, of, hideWhenNone }) => {
+> = ({ status, hideWhenNone }) => {
   if (!status && hideWhenNone) return null;
   return (
     <Box>
@@ -35,12 +33,6 @@ export const InformationStatusSection: React.FC<
       {status ? (
         <Typography variant="body2" sx={{ ml: 1 }}>
           <EntityRefLink entity={status.value ?? status} />
-          {of && (
-            <>
-              {" "}
-              (of <EntityRefLink entity={of} />)
-            </>
-          )}
         </Typography>
       ) : (
         <Typography

@@ -32,6 +32,7 @@ import {
 } from "./method-runtime.types";
 import { MethodInterpreterService } from "./dsl";
 import { NATIVE_READERS } from "./native/native-registry";
+import { individualDispatchOf } from "./resolution/individual-dispatch";
 import { FactService } from "../fact/fact.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
@@ -1013,10 +1014,12 @@ export class MethodRuntimeService {
   /**
    * Resolve the dispatch chain for an entity.
    *
-   * - Individual (has 1225 classification): kindUid from classification, chain = lineageOf(kind),
-   *   side "individual" (2069 wirings)
    * - Kind (has 1146 supertype): entity IS a kind, chain = lineageOf(entity) directly,
    *   side "kind" (1727 wirings)
+   * - Anything else that is classified (1225), or a piece of information
+   *   stored as a value (1726, #1186): `individualDispatchOf` decides the
+   *   kind and chain, side "individual" (2069 wirings); other values are
+   *   refused there
    */
   private async resolveDispatchChain(
     entityUid: number,
@@ -1030,19 +1033,13 @@ export class MethodRuntimeService {
         return { kindUid: entityUid, chain, side: "kind" };
       }
 
-      // Individual — resolve kind via classification, then walk kind's chain
-      const classificationFacts =
-        await this.gellishBaseService._getClassificationFactInternal(entityUid);
-
-      if (!classificationFacts || classificationFacts.length === 0) {
-        throw new Error(
-          `Entity ${entityUid} has no classification fact — cannot determine kind for method dispatch`,
-        );
-      }
-
-      const kindUid = classificationFacts[0].rh_object_uid;
-      const chain = await this.cacheService.lineageOf(kindUid);
-      return { kindUid, chain, side: "individual" };
+      const dispatch = await individualDispatchOf(
+        this.graphService,
+        this.cacheService,
+        entityUid,
+      );
+      if ("refusal" in dispatch) throw new Error(dispatch.refusal);
+      return { ...dispatch, side: "individual" };
     }
 
     throw new Error(

@@ -27,7 +27,8 @@ import {
  *   - enterState                     state (an occurrence kind is refused)
  *   - changeInto, endState           "via" kind: occurrence
  *   - assertFinding,
- *     instantiateElement, newVersion information
+ *     instantiateElement             information (newVersion takes no kind
+ *                                    since #1186: a version is of its own kind)
  *   - assertClaim                    act: occurrence; claim: information
  *   - defineRelationKind             supertype: relation
  * and recordWeather writes its wind direction as an angle (550029), since
@@ -73,7 +74,6 @@ describe("kind-taking methods check the kind's category — content check (#1268
     { kindUid: STATE, name: "endState" },
     { kindUid: INFORMATION, name: "assertFinding" },
     { kindUid: INFORMATION, name: "instantiateElement" },
-    { kindUid: INFORMATION, name: "newVersion" },
     { kindUid: SOCIAL_ENTITY, name: "assertClaim" },
     { kindUid: RELATION, name: "defineRelationKind" },
     { kindUid: CITY, name: "recordWeather" },
@@ -92,7 +92,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
   let informationKind: number;
   let upperKind: number;
   let thing: number; // a poKind individual
-  let document: number; // an informationKind individual
+  let document: number; // a value of informationKind (#1186)
   let someone: number; // a person (assertClaim is called on a social entity)
   let oakland: number;
 
@@ -183,10 +183,13 @@ describe("kind-taking methods check the kind's category — content check (#1268
         collectionUid,
       })
     ).uid;
+    // A piece of information is a value of its kind (#1121, #1186).
     document = (
-      await mintIndividual(s.factService, {
+      await mintKind(s.factService, {
         name: named("my memo"),
-        kindUid: informationKind,
+        parentUid: informationKind,
+        relTypeUid: 1726,
+        relTypeName: "is a qualification of",
         collectionUid,
       })
     ).uid;
@@ -379,7 +382,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
   });
 
   describe("information methods", () => {
-    it("assertFinding, instantiateElement and newVersion refuse a kind that is not information", async () => {
+    it("assertFinding and instantiateElement refuse a kind that is not information", async () => {
       await refused(
         document,
         "assertFinding",
@@ -391,12 +394,6 @@ describe("kind-taking methods check the kind's category — content check (#1268
         "instantiateElement",
         { elementKindUid: poKind, elementName: named("e") },
         /is a physical object, not a kind of information/,
-      );
-      await refused(
-        document,
-        "newVersion",
-        { sliceKindUid: roleKind, sliceName: named("v") },
-        /is a role, not a kind of information/,
       );
     });
 

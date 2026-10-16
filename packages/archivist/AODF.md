@@ -131,7 +131,7 @@
   - **`search:general`** (`searchGeneral`) matches `ILIKE '%term%'` on it (index-served), as fact rows sorted by name.
   - **`search:hybrid`** (`searchHybrid`, `hybridSearchQuery`) is ranked:
     - **Ranking:** `word_similarity` with the index's `<%` at 0.5 (`TRIGRAM_THRESHOLD`, set per query with `set_config`, because `<%` reads the setting; Postgres's default 0.6 missed half the typos, #953); one hit per thing; ties by whole-name `similarity`, then own name over alias. A term under 3 letters matches names starting with it.
-    - **Values** (a 1726 fact and no 1146 fact, decided per thing, in scope) are left out unless `valuesOf` asks for one kind's. Units and currencies are values too.
+    - **Values** (a 1726 fact and no 1146 fact, decided per thing, in scope) are left out unless `valuesOf` asks for one kind's. Units and currencies are values too. Pieces of information are the exception (#1186): a value of a kind under information (970002) is found by default, by name and by meaning, unless a constraint cone (a kind picker) is asked for (`thingRules`' `kindCone` and `informationKinds`).
     - **Numbers** (the number, numeric array and representation-of-time cones) match by exact name only. Dates, points and periods never match.
     - **Each hit** carries nature and category (`getEntitiesMetadata`) and the defining fact's `partial_definition` (3,299 library `full_definition`s are "0").
     - **Parents (#1208):** each hit also carries `parents`, the other side of each of its defining facts in the caller's collections, as `{uid, name, via}`: a kind's supertypes (1146), an individual's kind (1225), a value's kind (1726), lowest fact UID first, each once. The same query (`entityDefinitionsQuery`) reads the definition and the parents; the names are the facts' stored `rh_object_name`.
@@ -297,6 +297,16 @@ Changing what a thing IS goes through three graph methods (migration 016), each 
 - **Dispatch reaches things in no category**: `resolveDispatchChain` asks `TypeDetector.detect` first and, where it throws for want of a quintessential root on the lineage, `TypeDetector.natureOf` (kind, individual or neither); the thing then dispatches along its own lineage, so a kind under "anything" or an upper-ontology kind (95 on dev) and its individuals run the methods mounted on "anything". Hydration still skips such a thing (it needs a category for its Pull spec).
 - **Binding functions read the graph** since #1262: `BindingFunction(args, ctx)` may be async; still never a write (a native write is invisible to dry runs). `$x?` passes undefined for an absent param.
 - **E2E**: `src/method-runtime/__tests__/definition-edit.e2e.spec.ts` (fixture methods with the shipped bodies: caches after a move, multi-parent kinds, rollback on a denied delete or an ungrounded end), `rename-method.e2e.spec.ts`; unit `native/__tests__/edit-validators.spec.ts`, `binding-functions.spec.ts`.
+
+## INFORMATION AS VALUES (#1186)
+
+A piece of information is a value of an information kind (`note > 1726 > kind`, #1121), and the information methods make and read values (migration 030); dev's hand-made information individuals became values (migration 031).
+
+- **Dispatch on a value** (`src/method-runtime/resolution/individual-dispatch.ts`, `individualDispatchOf`, used by `resolveDispatchChain` and the resolver's `buildTaxonomy`): a thing that isn't a kind dispatches on side "individual" by its 1225 (lowest fact UID), or, with no 1225, as a value whose lineage reaches information: by its lowest-fact-UID 1726 kind under information, along its own lineage without itself. Any other value is refused naming what it is a value of (`… is a value of "colour" (550003), so it takes no methods: of the values, only pieces of information do`).
+- **Version tree readers** (`src/method-runtime/native/version-tree.ts`, `versionTreeOf`; `NATIVE_READERS.getVersions` / `getCurrentVersions`): 1393 either way, in the caller's collections and global facts, at most 100 versions, each fact read by role (`FactService.readingsOf` + `roleOneOnLeft`). Oldest first by steps from a first version, then UID; a loop's versions last. The ends are the versions nothing is a next version of; one with a next version past the cap isn't an end.
+- **Search** finds pieces of information by default (see Name search).
+- **Exceptions**: method definitions and image data sets stay individuals. Nothing refuses an information individual at write time; `docs/dev/information-individuals.check.sql` reports any (0 rows = clean).
+- **Tests**: unit `method-runtime.service.spec.ts` (values), `native/__tests__/version-tree.spec.ts`; E2E `information-value-dispatch.e2e.spec.ts`, `search-hybrid.e2e.spec.ts`; content checks `information-values`, `envelope-document-version-lifecycle`, `tort-evidentiary-methods`.
 
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features

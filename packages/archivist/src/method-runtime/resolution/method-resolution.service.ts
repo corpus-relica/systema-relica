@@ -5,6 +5,7 @@ import { GraphServicePg } from "../../graph/graph.service.pg";
 import { MethodResult } from "../method-runtime.types";
 import { TypeDetectorService } from "./type-detector";
 import { getCanonicalSpec } from "./canonical-specs";
+import { individualDispatchOf } from "./individual-dispatch";
 import {
   EntityNature,
   ResolvedEntity,
@@ -182,14 +183,14 @@ export class MethodResolutionService {
     if (nature === EntityNature.KIND) {
       return this.cacheService.lineageOf(uid);
     }
-    // Individual: find classification kind, then walk its lineage.
-    const rows = await this.graphService.execQuery(
-      "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1",
-      [uid],
+    // Individual, or a piece of information stored as a value (#1186): the
+    // kind it dispatches by, then that kind's chain. Other values have none.
+    const dispatch = await individualDispatchOf(
+      this.graphService,
+      this.cacheService,
+      uid,
     );
-    if (!rows || rows.length === 0) return [];
-    const kindUid = Number(rows[0].rh_object_uid);
-    const lineage = await this.cacheService.lineageOf(kindUid);
-    return [kindUid, ...lineage];
+    if ("refusal" in dispatch) return [];
+    return [dispatch.kindUid, ...dispatch.chain];
   }
 }

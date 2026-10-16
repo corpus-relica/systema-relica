@@ -23,6 +23,7 @@ import {
 import { MERGE, mergeHybrid, VectorMatch } from "./merge-hybrid";
 import { QueryEmbedder } from "./query-embedder.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { INFORMATION_UID } from "../bootstrapping";
 import {
   NAME_FAMILY_UID,
   NUMBER_KINDS,
@@ -434,13 +435,20 @@ export class SearchService {
       }
     }
 
-    const [relTypes, nameRelTypes, numberKinds, temporalKinds] =
-      await Promise.all([
-        this.namingRelTypes(false),
-        this.coneOf(NAME_FAMILY_UID),
-        this.conesOf(NUMBER_KINDS),
-        this.conesOf(TEMPORAL_KINDS),
-      ]);
+    const [
+      relTypes,
+      nameRelTypes,
+      numberKinds,
+      temporalKinds,
+      informationKinds,
+    ] = await Promise.all([
+      this.namingRelTypes(false),
+      this.coneOf(NAME_FAMILY_UID),
+      this.conesOf(NUMBER_KINDS),
+      this.conesOf(TEMPORAL_KINDS),
+      // Pieces of information are values (#1121), found by default (#1186).
+      this.coneOf(INFORMATION_UID),
+    ]);
     const valueKinds =
       input.valuesOf != null ? await this.coneOf(input.valuesOf) : null;
     // A number kind's values match by exact name; a kind that only holds
@@ -481,6 +489,7 @@ export class SearchService {
         temporalKinds,
         limit,
         collectionUID != null ? [collectionUID] : null,
+        informationKinds,
       ],
       { "pg_trgm.word_similarity_threshold": TRIGRAM_THRESHOLD },
     );
@@ -508,6 +517,7 @@ export class SearchService {
             valueKinds,
             numberKinds,
             temporalKinds,
+            informationKinds,
             collectionUID,
           })
         : null;
@@ -539,6 +549,7 @@ export class SearchService {
       valueKinds: number[] | null;
       numberKinds: number[];
       temporalKinds: number[];
+      informationKinds: number[];
       collectionUID?: number;
     },
   ): Promise<VectorMatch[] | null> {
@@ -559,6 +570,7 @@ export class SearchService {
           rules.temporalKinds,
           rules.collectionUID != null ? [rules.collectionUID] : null,
           VECTOR_MIN_SIMILARITY,
+          rules.informationKinds,
         ],
         VECTOR_SEARCH_SETTINGS,
       );

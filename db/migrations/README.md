@@ -795,6 +795,75 @@ Now:
 `setOccurrenceEnd`'s new body calls `periodUntil`, which 028 adds. This
 migration stops if `periodUntil` isn't there. No restart.
 
+## Migration 030: The Information Methods Make and Read Values (data)
+
+**File:** `030_information_methods_make_values.sql`
+**Issue:** #1186 - Information methods and the dev notes assume individual information
+**Date:** 2026-10-16
+
+### What it does:
+A piece of information is a value of an information kind (`x > 1726 > note`,
+#1121), and since #1186's code a method runs on it as on an individual of that
+kind. The information methods now make and read values:
+- New `recordInformation(name, text?)`, 1727 on information 970002, called on
+  the kind (note, report …). It makes a new value every time, with the text as
+  its definition.
+- `newVersion(name, text?)` makes a new value of the same kind and writes
+  `new > 1393 > self`. Versions may branch.
+- `getVersions` and `getCurrentVersions` are native readers of the version
+  tree. `getCurrentVersions` answers every branch end, so it is renamed from
+  `getCurrentVersion` (the method keeps its UID).
+- `include`, `getIncluded` and `getIncluders` use 5630 "includes as
+  information", whole first, instead of 5444.
+- `instantiateElement` and `assertFinding` make a value and include it with
+  5630, instead of a 1225 individual and 5444.
+- `assertClaim` follows `say`: the act outputs the words ("<claim> - words",
+  970025), which present the claim, a value (`act > 4786 > words > 4996 >
+  claim`).
+- `supportProposition` and `contradictProposition` get new descriptions only.
+- Same as `seed_xls/099` for the methods it carries (the version methods), and
+  `recordInformation` in `seed_xls_bak/100` too. Idempotent. The report reads
+  the bodies and the mounts.
+
+### Apply after #1186's code:
+`getVersions` and `getCurrentVersions` are native readers older code doesn't
+have, and older dispatch refuses every value. No restart.
+
+## Migration 031: Dev's Information Individuals Become Values (data)
+
+**File:** `031_information_individuals_become_values.sql`
+**Issue:** #1186 - Information methods and the dev notes assume individual information
+**Date:** 2026-10-16
+
+### What it does:
+29 pieces of information made before #1121 are individuals
+(`x > 1225 > note`), all in Marc's Facts: the #863 version runbook, the #979
+tort scenario and 5 Sightcone capture notes. Each takes the value shapes:
+- `x > 1225 > K` becomes `x > 1726 > K` on the same fact. The definition
+  follows the library split (partial = the text, full = "is a(n) <K> " + the
+  text).
+- 12 `whole > 5444 > part` facts become `whole > 5630 > part`, the same sides.
+- TheProposalDraft's two version slices (`> 5444 >` v1 and v2) are deleted,
+  and `v1 > 1393 > TheProposalDraft` makes the draft the first version.
+- The 8 `act > 4786 > record` facts point at a new expression instead, which
+  presents the record (`expression > 4996 > record`). It is
+  "<record> - words", an assertion (970025), for the 3 assertions, and
+  "<record> - document", a physical document (490535), for the other 5. It
+  lives in the 4786 fact's collection.
+- Subjects, carriers, aspects, inputs and the evidence relations are kept.
+- Method definitions, image data sets, the library's website and the
+  Minecraft lab's "Boss" stay individuals (see
+  `docs/dev/information-individuals.check.sql`).
+- Guarded by each fact's UID and old triple. The report counts each step and
+  lists the new expressions.
+
+### Apply after 030, then reconcile and re-embed:
+```bash
+yarn workspace @relica/archivist taxonomy:reconcile <the 29 UIDs, in the file's header>
+yarn workspace @relica/archivist embeddings:backfill --uids <the 29 and the report's expressions>
+```
+The 29 gain a lineage (1726 is a taxonomy relation), so the caches must know.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

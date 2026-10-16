@@ -1338,7 +1338,12 @@ export class FactService {
       await this.readingsOf(facts, visible),
     );
 
-  private readingsOf = async (
+  /**
+   * How each relation of `facts` is read (FactNames' readings), for reading
+   * them by role (`roleOneOnLeft`): duplicates (#810), the version tree
+   * (#1186).
+   */
+  readingsOf = async (
     facts: any[],
     visible: number[] | null,
   ): Promise<Readings> => {

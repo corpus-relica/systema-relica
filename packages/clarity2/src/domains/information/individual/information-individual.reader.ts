@@ -18,9 +18,6 @@ import {
 } from "../../one-step";
 import { statusOf } from "../shared/information-reads";
 
-/** 5630, the other way an inclusion is stored. */
-const INCLUDED_IN = INFORMATION_RELATION_UIDS.INCLUDES_AS_INFORMATION;
-
 const R = INFORMATION_RELATION_UIDS;
 
 /**
@@ -39,42 +36,6 @@ export async function aboutRelations(
 }
 
 /**
- * Order versions oldest → newest along their 1393 edges (newer → older),
- * or null when the edges don't make one linear chain through all of them.
- */
-export function linearChain(
-  versions: number[],
-  edges: Array<[number, number]>,
-): number[] | null {
-  if (versions.length === 0) return [];
-  const predecessorOf = new Map<number, number>();
-  const superseded = new Set<number>();
-  for (const [newer, older] of edges) {
-    if (predecessorOf.has(newer) || superseded.has(older)) return null;
-    predecessorOf.set(newer, older);
-    superseded.add(older);
-  }
-  const heads = versions.filter((v) => !superseded.has(v));
-  if (heads.length !== 1) return null;
-  const newestFirst: number[] = [];
-  let cursor: number | undefined = heads[0];
-  while (cursor !== undefined && newestFirst.length <= versions.length) {
-    newestFirst.push(cursor);
-    cursor = predecessorOf.get(cursor);
-  }
-  return newestFirst.length === versions.length ? newestFirst.reverse() : null;
-}
-
-/** What includes this piece of information: 5444 with it as role 2. */
-function whatIncludes(
-  uid: number,
-  allRelated: any[],
-  book: ReadingsBook,
-): NamedRef[] {
-  return relatedAs(uid, allRelated, R.INCLUDES, 2, book);
-}
-
-/**
  * Physical carriers presenting this information: 4996 with the carrier as
  * role 1 and the information as role 2 (carrier > 4996 > information).
  */
@@ -89,24 +50,18 @@ function carriersOf(
 /**
  * Information Individual Reader Service
  *
- * Handles retrieval operations for individual information entities
- * (documents, notes, datasets, ...). Surfaces the information-specific
- * structure established by #863 (version slices) and #865 (carriers):
+ * Reads an individual piece of information. Since #1186 a piece of
+ * information is a value of its kind (#1121), read by the value model with
+ * its versions (1393) and parts (5630); the individuals left are the
+ * platform's own, method definitions and image data sets (#863's work and
+ * version slices were migrated to values by migration 031). So this reads:
  *
- * - versions: decided by 1393 "is a next version of" alone (#1156, Gellish
- *   Part 4 §7.1.4): included pieces (self > 5444 > piece) that take part in
- *   a 1393 succession with another included piece (#863's slices), and
- *   anything that is a version of this one (version > 1393 > self, the
- *   library's editions); oldest → newest when they form one chain
- * - current_version: the head of that chain (never superseded); none when
- *   the versions don't form one chain
- * - includes: every other included piece (a finding in a record, an element
- *   of a claim; Part 4 §7.1.3), and included_in: what includes this one
  * - carriers: physical objects presenting this information (carrier > 4996 > self)
  * - status: possessed status aspect (self > 1727 > aspect) and its value's name
- *   (aspect > 5020 > quality), no semantics interpreted; a work's status is
- *   its own, else its current version's (#1156: statuses sit on the slices)
+ *   (aspect > 5020 > quality), no semantics interpreted
+ * - about, output_of, input_to, method_for_instances_of, possessed_by (#1233)
  *
+ * A 1393 or 5444 fact on an individual is left to Other relations.
  * Every reference carries its name (#1156), for the details panel.
  */
 @Injectable()
@@ -141,72 +96,34 @@ export class InformationIndividualReader {
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
         aboutRelations(this.archivistService, visibleCollections),
       ]);
-      // Which role it plays in each fact (#1248); 1393 and 1727 are read
-      // on its versions too, so they are always looked up.
+      // Which role it plays in each fact (#1248); 1727 and the aspect value
+      // relations are read on its status aspect too.
       const book = await loadReadings(
         this.archivistService,
         [
           ...relationsIn(
             allRelated,
             aboutRels,
-            [R.INCLUDES, INCLUDED_IN, R.PRESENTATION],
+            [R.PRESENTATION],
             [R.OUTPUT_OF, R.INPUT_TO, R.METHOD_FOR_INSTANCES],
           ),
-          R.SUCCESSION,
           R.POSSESSION,
           ...ASPECT_VALUE_RELATIONS,
         ],
         visibleCollections,
       );
-      const { versions, currentVersion, includes } =
-        await this.getVersionsAndParts(
-          uid,
-          allRelated,
-          book,
-          visibleCollections,
-        );
-      const includedIn = whatIncludes(uid, allRelated, book);
-      const versionStatuses = await Promise.all(
-        versions.map(async (version) =>
-          statusOf(
-            this.archivistService,
-            version.uid,
-            await this.archivistService.getAllRelatedFacts(
-              version.uid,
-              visibleCollections,
-            ),
-            book,
-            visibleCollections,
-          ),
-        ),
-      );
       const carriers = carriersOf(uid, allRelated, book);
-      const ownStatus = await statusOf(
+      const status = await statusOf(
         this.archivistService,
         uid,
         allRelated,
         book,
         visibleCollections,
       );
-      const currentStatus =
-        versionStatuses[
-          versions.findIndex((v) => v.uid === currentVersion?.uid)
-        ];
-      const status = ownStatus ?? currentStatus ?? null;
 
       return {
         ...baseModel,
         category: "information",
-        versions:
-          versions.length > 0
-            ? versions.map((version, i) => ({
-                ...version,
-                status: versionStatuses[i],
-              }))
-            : undefined,
-        current_version: currentVersion ?? undefined,
-        includes: includes.length > 0 ? includes : undefined,
-        included_in: includedIn.length > 0 ? includedIn : undefined,
         carriers: carriers.length > 0 ? carriers : undefined,
         status: status ?? undefined,
         // #1233: what it is about, what it is an output or input of, and
@@ -227,10 +144,7 @@ export class InformationIndividualReader {
           uid,
           allRelated,
           [
-            {
-              rels: [R.INCLUDES, INCLUDED_IN, R.SUCCESSION, R.POSSESSION],
-              plays: "either",
-            },
+            { rels: [R.POSSESSION], plays: "either" },
             { rels: aboutRels, plays: 2 },
             {
               rels: [
@@ -253,101 +167,6 @@ export class InformationIndividualReader {
       );
       throw error;
     }
-  }
-
-  /**
-   * Tell a work's versions from the pieces it includes. Both may be stored
-   * with 5444 (self > 5444 > piece), so 1393 decides (#1156): an included
-   * piece is a version when it succeeds, or is succeeded by, another
-   * included piece (piece > 1393 > olderPiece, successor-first); anything
-   * that is a version of this one (version > 1393 > self) is a version too.
-   * Every other included piece is a part.
-   *
-   * Versions are ordered oldest → newest along the 1393 edges between them
-   * when those form one linear chain, whose head is the current version.
-   * Otherwise (editions not linked to each other, a fork, a cycle) they are
-   * listed by UID with no current version, rather than failing the model.
-   */
-  private async getVersionsAndParts(
-    uid: number,
-    allRelated: any[],
-    book: ReadingsBook,
-    visibleCollections: number[],
-  ): Promise<{
-    versions: NamedRef[];
-    currentVersion: NamedRef | null;
-    includes: NamedRef[];
-  }> {
-    const names = new Map<number, string>();
-    // what it includes: 5444 with it as role 1 (the includer)
-    const included: number[] = [];
-    for (const piece of relatedAs(uid, allRelated, R.INCLUDES, 1, book)) {
-      names.set(piece.uid, piece.name);
-      included.push(piece.uid);
-    }
-    // versions of this one: 1393 with it as role 2, the original (the
-    // library's editions: edition > 1393 > standard)
-    const versionsOfSelf: number[] = [];
-    for (const version of relatedAs(uid, allRelated, R.SUCCESSION, 2, book)) {
-      if (version.uid === uid || versionsOfSelf.includes(version.uid)) {
-        continue;
-      }
-      names.set(version.uid, version.name);
-      versionsOfSelf.push(version.uid);
-    }
-
-    // newer → older edges among the candidates: the version (role 1) and
-    // the one it is a next version of (role 2). Each candidate's own
-    // succession facts are read, so a fact between two candidates is met
-    // whichever of them it is stored under.
-    const candidates = new Set([...included, ...versionsOfSelf]);
-    const edges: Array<[number, number]> = [];
-    const successionFacts = await Promise.all(
-      [...candidates].map((piece) =>
-        this.archivistService.getRelatedFacts(
-          piece,
-          INFORMATION_RELATION_UIDS.SUCCESSION,
-          visibleCollections,
-        ),
-      ),
-    );
-    for (const facts of successionFacts) {
-      for (const f of facts) {
-        if (Number(f.rel_type_uid) !== INFORMATION_RELATION_UIDS.SUCCESSION) {
-          continue;
-        }
-        const { role1: newer, role2: older } = book.orientationOf(f);
-        if (newer === older) continue;
-        if (!candidates.has(newer) || !candidates.has(older)) continue;
-        if (edges.some(([n, o]) => n === newer && o === older)) continue;
-        edges.push([newer, older]);
-      }
-    }
-
-    const inChain = new Set(edges.flat());
-    const versionUids = [...candidates].filter(
-      (piece) => inChain.has(piece) || versionsOfSelf.includes(piece),
-    );
-    const named = (piece: number): NamedRef => ({
-      uid: piece,
-      name: names.get(piece) ?? "",
-    });
-    const includes = included
-      .filter((piece) => !versionUids.includes(piece))
-      .map(named);
-
-    const chain = linearChain(versionUids, edges);
-    if (chain === null && versionUids.length > 0) {
-      this.logger.warn(
-        `Versions of ${uid} don't form one 1393 chain; listing them by UID`,
-      );
-    }
-    return {
-      versions: (chain ?? [...versionUids].sort((a, b) => a - b)).map(named),
-      currentVersion:
-        chain && chain.length > 0 ? named(chain[chain.length - 1]) : null,
-      includes,
-    };
   }
 
   /**

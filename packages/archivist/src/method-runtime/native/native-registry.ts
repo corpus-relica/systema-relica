@@ -1,5 +1,6 @@
 import type { MethodContext } from "../method-runtime.types";
 import { callerScopeOf } from "../caller-scope";
+import { versionTreeOf } from "./version-tree";
 
 /** Categories with no individuals: roles are played, relations relate (#1268, #1127). */
 const NOT_INSTANTIABLE = new Set(["role", "relation"]);
@@ -243,6 +244,25 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
     if (!result.success) throw new Error(result.error ?? "rename failed");
     return { entity: ctx.entityUid };
   },
+
+  /**
+   * #1186 `getVersions()` on information: every version in the tree the
+   * piece of information belongs to (1393 either way, scoped, at most 100),
+   * oldest first, itself included. A tree because versions branch; the DSL
+   * can't walk one.
+   */
+  getVersions: async (ctx) => ({
+    versions: (await versionTreeOf(ctx, ctx.entityUid)).versions,
+  }),
+
+  /**
+   * #1186 `getCurrentVersions()` on information: the tree's branch ends, the
+   * versions nothing is a next version of. One for a chain, several when it
+   * branched, none in an empty scope.
+   */
+  getCurrentVersions: async (ctx) => ({
+    current: (await versionTreeOf(ctx, ctx.entityUid)).current,
+  }),
 };
 
 /**

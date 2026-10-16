@@ -152,15 +152,21 @@ interface ThingRuleParams {
   individualsOnly: string;
   /** kinds those individuals are classified under, NULL = any */
   individualKinds: string;
-  /** the values of these kinds only, NULL = no values at all */
+  /** the values of these kinds only, NULL = no values but information's */
   valuesOf: string;
+  /** kinds the thing must be (a constraint cone), NULL = any */
+  kindCone: string;
+  /** information and the kinds under it: their values are found by default */
+  informationKinds: string;
 }
 
 /**
  * What a found thing must be, for name and meaning matches alike (#959,
  * #965): never a date or a temporal individual; an individual (of those
  * kinds) when asked; a value only when its kind's values are asked for, and
- * then nothing but those values. Read across all the caller's collections.
+ * then nothing but those values, or when it is a piece of information (a
+ * value of a kind under information, #1186) and no kind cone is asked for (a
+ * kind picker lists kinds). Read across all the caller's collections.
  */
 const thingRules = (uid: string, p: ThingRuleParams) => `
     ${uid} NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
@@ -172,6 +178,8 @@ const thingRules = (uid: string, p: ThingRuleParams) => `
     AND (
       CASE
         WHEN ${p.valuesOf}::bigint[] IS NULL THEN NOT ${isValue(uid, p.scope)}
+          OR (${p.kindCone}::bigint[] IS NULL
+            AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.informationKinds}::bigint[])`, p.scope)})
         ELSE ${isValue(uid, p.scope)}
           AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.valuesOf}::bigint[])`, p.scope)}
       END
@@ -197,7 +205,8 @@ const thingRules = (uid: string, p: ThingRuleParams) => `
  *   $6 kinds the thing must be (a constraint cone), NULL = any
  *   $7 only individuals (individuals-of)
  *   $8 kinds those individuals are classified under, NULL = any kind
- *   $9 the values of these kinds only (valuesOf), NULL = no values at all
+ *   $9 the values of these kinds only (valuesOf), NULL = no values but
+ *      pieces of information (when $6 is NULL too)
  *   $10 number kinds: their values are never fuzzy-matched
  *   $11 temporal kinds (dates, points and periods): their individuals are
  *       never matched, nor are date UIDs (15,000,000–29,999,999)
@@ -205,6 +214,8 @@ const thingRules = (uid: string, p: ThingRuleParams) => `
  *   $13 the collections names are matched in (collectionUID, #1217), NULL =
  *       all of $4; global names don't count then. Only matching narrows:
  *       what a thing is (value, individual, temporal) still reads all of $4
+ *   $14 information and the kinds under it: their values are found when
+ *       neither $6 nor $9 is given (#1186)
  */
 export const hybridSearchQuery = `
   WITH matches AS (
@@ -247,6 +258,8 @@ export const hybridSearchQuery = `
     individualsOnly: "$7",
     individualKinds: "$8",
     valuesOf: "$9",
+    kindCone: "$6",
+    informationKinds: "$14",
   })}
     AND (
       $5 = 'exact'
@@ -275,12 +288,15 @@ export const hybridSearchQuery = `
  *   $5 kinds the thing must be (a constraint cone), NULL = any
  *   $6 only individuals (individuals-of)
  *   $7 kinds those individuals are classified under, NULL = any kind
- *   $8 the values of these kinds only (valuesOf), NULL = no values at all
+ *   $8 the values of these kinds only (valuesOf), NULL = no values but
+ *      pieces of information (when $5 is NULL too)
  *   $9 number kinds: their values never match
  *   $10 temporal kinds: their individuals never match
  *   $11 the collection the thing must be defined in (collectionUID, #1217),
  *       NULL = any of $4
  *   $12 the lowest cosine similarity that counts
+ *   $13 information and the kinds under it: their values match when neither
+ *       $5 nor $8 is given (#1186)
  */
 export const vectorSearchQuery = `
   WITH near AS (
@@ -300,6 +316,8 @@ export const vectorSearchQuery = `
         individualsOnly: "$6",
         individualKinds: "$7",
         valuesOf: "$8",
+        kindCone: "$5",
+        informationKinds: "$13",
       })}
       AND NOT ${has("e.uid", "1726", " AND h.rh_object_uid = ANY($9::bigint[])")}
     ORDER BY e.embedding <=> $1::vector

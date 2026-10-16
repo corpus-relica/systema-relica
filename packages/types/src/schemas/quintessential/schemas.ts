@@ -303,20 +303,14 @@ export const KindOfInformationSchema = KindOfEntitySchema.extend({
   about: z.array(NamedRefSchema).optional(),
 });
 
+// A piece of information is a value of its kind since #1186 (#1121), read by
+// the value model with its versions and parts. Individuals of information are
+// the platform's own (method definitions, image data sets), which have none.
 export const IndividualInformationSchema = IndividualEntitySchema.extend({
   category: z.literal("information"),
-  // Versions, decided by 1393 alone (#1156): included pieces that succeed
-  // one another (newer > 1393 > older) and versions of this one
-  // (version > 1393 > self); oldest → newest when they form one chain.
-  versions: z.array(InformationVersionSchema).optional(),
-  // The head of that chain; absent when the versions don't form one.
-  current_version: NamedRefSchema.nullable().optional(),
-  // The other pieces it includes (self > 5444 > piece), and what includes it.
-  includes: z.array(NamedRefSchema).optional(),
-  included_in: z.array(NamedRefSchema).optional(),
   // Physical carriers (rel 4996, carrier-first: carrier > 4996 > information).
   carriers: z.array(NamedRefSchema).optional(),
-  // The work's own status, else its current version's (#1156).
+  // Its status (self > 1727 > aspect, read by the aspect's value).
   status: InformationStatusSchema.nullable().optional(),
   // #1233: what it is about (subject > R > information, R in the 1273 cone
   // or 5586), the occurrences it is an output (4786) or input (4785) of,

@@ -24,11 +24,14 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  *   quorvanite period, a period individual (never matched)
  *   quorvanite secret ⊂ physical object, in a hidden collection
  *   a number kind ⊂ number with the value 77.25
+ *   plombix memo ⊂ information, with the value vellistrade minutes, a piece
+ *     of information stored the Gellish way (#1121, #1186)
  */
 describe("search:hybrid — E2E (#959)", () => {
   const PHYSICAL_OBJECT_UID = 730044;
   const NUMBER_UID = 910132;
   const PERIOD_UID = 2064;
+  const INFORMATION_UID = 970002;
 
   let pgPool: Pool;
   let redis: Redis;
@@ -128,6 +131,8 @@ describe("search:hybrid — E2E (#959)", () => {
     await kind("secret", "quorvanite secret", PHYSICAL_OBJECT_UID, hidden);
     await kind("numbers", "plinkle count", NUMBER_UID);
     await kind("number", "77.25", uid.numbers, visible, 1726);
+    await kind("memoKind", "plombix memo", INFORMATION_UID);
+    await kind("memo", "vellistrade minutes", uid.memoKind, visible, 1726);
     uid.dabbo = (
       await mintIndividual(factService, {
         name: "Dabbo's quorvanite",
@@ -271,6 +276,26 @@ describe("search:hybrid — E2E (#959)", () => {
   it("leaves values out, even through their synonyms", async () => {
     expect(await uids({ query: "zentrish" })).not.toContain(uid.value);
     expect(await uids({ query: "zentrisk" })).not.toContain(uid.value);
+  });
+
+  it("finds a piece of information, a value of an information kind (#1186)", async () => {
+    expect(await uids({ query: "vellistrade minutes" })).toContain(uid.memo);
+    expect(await uids({ query: "velistrade" })).toContain(uid.memo);
+  });
+
+  it("lists no piece of information in a kind picker (#1186)", async () => {
+    expect(
+      await uids({
+        query: "vellistrade minutes",
+        filter: { type: "constraint", uid: INFORMATION_UID },
+      }),
+    ).not.toContain(uid.memo);
+    expect(
+      await uids({
+        query: "plombix",
+        filter: { type: "constraint", uid: INFORMATION_UID },
+      }),
+    ).toEqual([uid.memoKind]);
   });
 
   it("finds one kind's values on request, typos included", async () => {

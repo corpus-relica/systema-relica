@@ -182,45 +182,22 @@ describe("individual aspect panel", () => {
 });
 
 describe("individual information panel", () => {
-  const v1 = {
-    uid: 1000003836,
-    name: "TheProposalDraft-v1",
-    status: {
-      uid: 1000003837,
-      name: "TheProposalDraft-v1-review status",
-      value: { uid: 1000003802, name: "in progress" },
-    },
-  };
-  const v2 = {
-    uid: 1000003846,
-    name: "TheProposalDraft-v2",
-    status: {
-      uid: 1000003847,
-      name: "TheProposalDraft-v2-review status",
-      value: { uid: 1000003805, name: "under review" },
-    },
-  };
-
-  it("shows the current version's status, the versions and the carriers", () => {
+  it("shows its status and carriers (#1186: versions and parts are on the value panel)", () => {
     render(
       <IndividualInformationDetails
-        versions={[v1, v2]}
-        current_version={{ uid: v2.uid, name: v2.name }}
-        carriers={[{ uid: 1000003811, name: "TheProposalFile" }]}
-        status={v2.status}
+        carriers={[{ uid: 1000004362, name: "skyline.jpg" }]}
+        status={{
+          uid: 880001,
+          name: "review status",
+          value: { uid: 1000003805, name: "under review" },
+        }}
       />,
     );
 
     expect(screen.getByText("under review")).toBeInTheDocument();
-    expect(
-      screen.getByText("(in progress)", { exact: false }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("(current, under review)", { exact: false }),
-    ).toBeInTheDocument();
-    // v2 appears in the status line ("of v2") and in the versions list
-    expect(screen.getAllByText("TheProposalDraft-v2")).toHaveLength(2);
-    expect(screen.getByText("TheProposalFile")).toBeInTheDocument();
+    expect(screen.getByText("skyline.jpg")).toBeInTheDocument();
+    expect(screen.queryByText("Versions")).not.toBeInTheDocument();
+    expect(screen.queryByText("Includes")).not.toBeInTheDocument();
   });
 
   it("shows a status with no value by the aspect's name", () => {
@@ -233,27 +210,10 @@ describe("individual information panel", () => {
     expect(screen.getByText("draft status")).toBeInTheDocument();
   });
 
-  it("lists the parts it includes and what includes it", () => {
-    render(
-      <IndividualInformationDetails
-        includes={[{ uid: 1000006763, name: "Blake: Reyes ran the red light" }]}
-        included_in={[{ uid: 1000006709, name: "TheCollision file" }]}
-      />,
-    );
-
-    expect(screen.getByText("Includes")).toBeInTheDocument();
-    expect(
-      screen.getByText("Blake: Reyes ran the red light"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Included in")).toBeInTheDocument();
-    expect(screen.getByText("TheCollision file")).toBeInTheDocument();
-  });
-
-  it("shows None for an information individual with no versions, carriers or status", () => {
+  it("shows None for an information individual with no carriers or status", () => {
     render(<IndividualInformationDetails />);
 
-    expect(screen.getAllByText("None")).toHaveLength(3);
-    expect(screen.queryByText("Includes")).not.toBeInTheDocument();
-    expect(screen.queryByText("Included in")).not.toBeInTheDocument();
+    expect(screen.getAllByText("None")).toHaveLength(2);
+    expect(screen.queryByText("Versions")).not.toBeInTheDocument();
   });
 });

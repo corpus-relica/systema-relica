@@ -32,43 +32,13 @@ describe("InformationIndividualReader", () => {
     classifiers: [{ uid: 970100, name: "kind 970100" }],
   };
 
-  // Configure the fact graph the mocked ArchivistService serves.
-  // slices: work > 5444 > slice; succession: newerSlice > 1393 > olderSlice;
-  // status: entity > 1727 > aspect. An entity's own facts (both sides) come
-  // from getAllRelatedFacts; the 1393 edges between candidates from each
-  // candidate's getRelatedFacts (#1248).
-  function stubGraph(opts: {
-    slices?: number[];
-    succession?: Array<[number, number]>;
-    statusByUid?: Record<number, number>;
-  }) {
-    const { slices = [], succession = [], statusByUid = {} } = opts;
-    const successionFacts = succession.map(([newer, older], i) => ({
-      fact_uid: 1900000000 + i,
-      lh_object_uid: newer,
-      lh_object_name: `v${newer}`,
-      rel_type_uid: 1393,
-      rel_type_name: "is a next version of",
-      rh_object_uid: older,
-      rh_object_name: `v${older}`,
-    }));
+  // Configure the fact graph the mocked ArchivistService serves: each
+  // entity's own status, entity > 1727 > aspect, from getAllRelatedFacts.
+  function stubGraph(opts: { statusByUid?: Record<number, number> }) {
+    const { statusByUid = {} } = opts;
     archivistService.getAllRelatedFacts.mockImplementation(
-      async (uid: number) => [
-        ...(uid === WORK_UID
-          ? slices.map((s, i) => ({
-              fact_uid: 1800000000 + i,
-              lh_object_uid: WORK_UID,
-              lh_object_name: "TheTuesday minutes",
-              rel_type_uid: 5444,
-              rel_type_name: "includes",
-              rh_object_uid: s,
-              rh_object_name: `v${s}`,
-            }))
-          : []),
-        ...successionFacts.filter(
-          (f) => f.lh_object_uid === uid || f.rh_object_uid === uid,
-        ),
-        ...(statusByUid[uid] !== undefined
+      async (uid: number) =>
+        statusByUid[uid] !== undefined
           ? [
               {
                 fact_uid: 2000000000 + uid,
@@ -79,13 +49,6 @@ describe("InformationIndividualReader", () => {
                 rh_object_name: `status of ${uid}`,
               },
             ]
-          : []),
-      ],
-    );
-    archivistService.getRelatedFacts.mockImplementation(
-      async (uid: number, relTypeUid: number) =>
-        relTypeUid === 1393
-          ? successionFacts.filter((f) => f.lh_object_uid === uid)
           : [],
     );
   }
@@ -134,8 +97,6 @@ describe("InformationIndividualReader", () => {
     expect(model.nature).toBe("individual");
     expect(model.category).toBe("information");
     expect(model.classifiers).toEqual([{ uid: 970100, name: "kind 970100" }]);
-    expect(model.versions).toBeUndefined();
-    expect(model.current_version).toBeUndefined();
     expect(model.carriers).toBeUndefined();
     expect(model.status).toBeUndefined();
   });
@@ -180,152 +141,36 @@ describe("InformationIndividualReader", () => {
     expect(archivistService.getConeUids).toHaveBeenCalledWith(1273, VC);
   });
 
-  it("an included piece with no 1393 is a part, not a version (#1156)", async () => {
-    // Shaped like Blake statement > 5444 > "Blake: Reyes ran the red light".
-    stubGraph({ slices: [1001] });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions).toBeUndefined();
-    expect(model.current_version).toBeUndefined();
-    expect(model.includes).toEqual([{ uid: 1001, name: "v1001" }]);
-  });
-
-  it("tells chained versions from the other parts", async () => {
-    stubGraph({ slices: [1001, 1002, 2001], succession: [[1002, 1001]] });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions).toEqual([
-      { uid: 1001, name: "v1001", status: null },
-      { uid: 1002, name: "v1002", status: null },
-    ]);
-    expect(model.current_version).toEqual({ uid: 1002, name: "v1002" });
-    expect(model.includes).toEqual([{ uid: 2001, name: "v2001" }]);
-  });
-
-  it("lists several unchained parts without failing (#1156)", async () => {
-    // Shaped like Police Report 26-4411 and its three findings.
-    stubGraph({ slices: [2001, 2002, 2003] });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions).toBeUndefined();
-    expect(model.includes?.map((p) => p.uid)).toEqual([2001, 2002, 2003]);
-  });
-
-  it("takes versions of this one (version > 1393 > self) as versions, by UID when unchained", async () => {
-    // Shaped like the library's "MSS SP-75, 1993 edition" and "1998 edition".
+  it("leaves versions and parts to Other relations: a piece of information is a value (#1186)", async () => {
+    // A 5444 part and a 1393 version on an individual: since #1186 the value
+    // model reads them, and migration 031 moved dev's to values.
     archivistService.getAllRelatedFacts.mockResolvedValue([
       {
-        lh_object_uid: 3002,
-        lh_object_name: "1998 edition",
-        rel_type_uid: 1393,
-        rh_object_uid: WORK_UID,
-      },
-      {
-        lh_object_uid: 3001,
-        lh_object_name: "1993 edition",
-        rel_type_uid: 1393,
-        rh_object_uid: WORK_UID,
-      },
-    ]);
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions?.map((v) => v.name)).toEqual([
-      "1993 edition",
-      "1998 edition",
-    ]);
-    expect(model.current_version).toBeUndefined();
-  });
-
-  it("says what includes this piece", async () => {
-    archivistService.getAllRelatedFacts.mockResolvedValue([
-      {
-        lh_object_uid: 1000006762,
-        lh_object_name: "Blake statement",
+        fact_uid: 11,
+        lh_object_uid: WORK_UID,
+        lh_object_name: "TheTuesday minutes",
         rel_type_uid: 5444,
+        rel_type_name: "includes",
+        rh_object_uid: 1001,
+        rh_object_name: "a finding",
+      },
+      {
+        fact_uid: 12,
+        lh_object_uid: 1002,
+        lh_object_name: "the next minutes",
+        rel_type_uid: 1393,
+        rel_type_name: "is a next version of",
         rh_object_uid: WORK_UID,
+        rh_object_name: "TheTuesday minutes",
       },
     ]);
 
     const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
     expectReadModel(model);
 
-    expect(model.included_in).toEqual([
-      { uid: 1000006762, name: "Blake statement" },
+    expect(model.other_relations?.map((group) => group.relation.uid)).toEqual([
+      1393, 5444,
     ]);
-  });
-
-  it("orders a three-slice chain oldest → newest and picks the 1393-head as current", async () => {
-    // v3 > 1393 > v2, v2 > 1393 > v1 — head is v3
-    stubGraph({
-      slices: [1002, 1001, 1003], // deliberately unordered from 5444
-      succession: [
-        [1003, 1002],
-        [1002, 1001],
-      ],
-    });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
-    expect(model.current_version?.uid).toBe(1003);
-  });
-
-  it("ignores 1393 edges pointing outside the slice set", async () => {
-    stubGraph({
-      slices: [1001, 1002],
-      succession: [
-        [1002, 1001],
-        [1002, 9999], // foreign succession target — not a slice of this work
-      ],
-    });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
-    expect(model.current_version?.uid).toBe(1002);
-  });
-
-  it("lists a forked chain by UID with no current version", async () => {
-    // v2 and v3 both supersede v1 → two heads
-    stubGraph({
-      slices: [1001, 1002, 1003],
-      succession: [
-        [1002, 1001],
-        [1003, 1001],
-      ],
-    });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002, 1003]);
-    expect(model.current_version).toBeUndefined();
-  });
-
-  it("lists a 1393 cycle by UID with no current version", async () => {
-    stubGraph({
-      slices: [1001, 1002],
-      succession: [
-        [1002, 1001],
-        [1001, 1002],
-      ],
-    });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions?.map((v) => v.uid)).toEqual([1001, 1002]);
-    expect(model.current_version).toBeUndefined();
   });
 
   it("finds carriers via the bidirectional lookup, filtering rh === self", async () => {
@@ -363,7 +208,7 @@ describe("InformationIndividualReader", () => {
   });
 
   // The status aspect's value: aspect > 5020 > quality.
-  // Adds the aspects' values to the facts stubGraph serves.
+  // Adds the aspect's value to the facts stubGraph serves.
   function stubStatusValues(valueByAspect: Record<number, string>) {
     const graph = archivistService.getAllRelatedFacts.getMockImplementation();
     archivistService.getAllRelatedFacts.mockImplementation(
@@ -394,40 +239,6 @@ describe("InformationIndividualReader", () => {
       name: `status of ${WORK_UID}`,
       value: { uid: 99, name: "approved" },
     });
-  });
-
-  it("gives each version its status, and the work the current version's (#1156)", async () => {
-    // Shaped like TheProposalDraft: the statuses sit on the slices.
-    stubGraph({
-      slices: [1001, 1002],
-      succession: [[1002, 1001]],
-      statusByUid: { 1001: 880001, 1002: 880002 },
-    });
-    stubStatusValues({ 880001: "in progress", 880002: "under review" });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.versions?.map((v) => v.status?.value?.name)).toEqual([
-      "in progress",
-      "under review",
-    ]);
-    expect(model.status?.uid).toBe(880002);
-    expect(model.status?.value?.name).toBe("under review");
-  });
-
-  it("keeps the work's own status over its current version's", async () => {
-    stubGraph({
-      slices: [1001, 1002],
-      succession: [[1002, 1001]],
-      statusByUid: { [WORK_UID]: 880000, 1002: 880002 },
-    });
-
-    const model = await reader.retrieveIndividualInformationModel(WORK_UID, VC);
-    expectReadModel(model);
-
-    expect(model.status?.uid).toBe(880000);
-    expect(model.status?.value).toBeNull();
   });
 
   it("doesn't take a temporal anchor (in 1727's cone) as a status", async () => {

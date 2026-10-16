@@ -1,52 +1,30 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../src/method-runtime/method-registry";
-import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
-import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
-import { QueryService } from "../src/query/query.service";
-import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../src/query/query-result-processor.service";
-import { GraphServicePg } from "../src/graph/graph.service.pg";
-import { FactService } from "../src/fact/fact.service";
-import { CacheService } from "../src/cache/cache.service";
-import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
-import { LinearizationService } from "../src/linearization/linearization.service";
-import { UIDService } from "../src/uid/uid.service";
-import { ConceptService } from "../src/concept/concept.service";
-import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
-import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
 import {
-  e2ePool,
-  e2eRedis,
-  insertFacts,
-  mintIndividual,
-  mintKind,
-} from "../test/e2e/harness";
-import { withRealValidation } from "../test/e2e/method-services";
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
- * Document version lifecycle — newVersion + version readers (#863)
+ * Document versions — recordInformation, newVersion and the version readers
+ * (#863, #1186)
  *
- * Envelope §5 document lifecycle model: a document is a stable **work** node
- * (information) that **5444-includes** its **version slices** (append-only),
- * ordered by **1393** succession. Each slice carries a frozen status aspect
- * (set separately, via addQualifiedAspect — newVersion is status-agnostic).
+ * A piece of information is a value of an information kind (`x > 1726 >
+ * document`, #1121), and a method runs on it as on an individual of that
+ * kind (#1186). Versions follow Gellish Part 4 §7.1.3: each version is its
+ * own piece of information, `next > 1393 "is a next version of" > previous`,
+ * with no "work" holding them; versions may branch.
  *
- * Three instance methods (2069-wired) dispatching on the information root
- * 970002:
+ *   recordInformation(name, text?)  1727 on 970002, called on the kind: a new
+ *     value every time, the text as its definition (library split)
+ *   newVersion(name, text?)         2069 on 970002: a new value of self's
+ *     kind, new > 1393 > self
+ *   getVersions()                   the tree, oldest first (native)
+ *   getCurrentVersions()            its branch ends (native)
  *
- *   newVersion(sliceKindUid, sliceName) — mint a slice, 5444-include it under
- *     the work (append-only), and 1393-chain it to the current head (absent
- *     for the first slice). Status-agnostic.
- *   getVersions()        — the work's included version slices (5444 targets)
- *   getCurrentVersion()  — the 1393-head slice (the one no other slice succeeds)
- *
- * Task 0 (prerequisite): the possessor-side aspect methods are wired to
- * 730044/790123, which information does not reach. On dev they are also
- * mounted on 730067 (individual object — an ancestor of information:
- * information → aspect → individual object), so any information individual
- * can carry a status aspect. The first test checks that mount.
+ * Each version carries its own status aspect (addQualifiedAspect, reached
+ * through the 730067 mount: information ⊂ aspect ⊂ individual object).
  *
  * Content check (#1056): checks these methods as stored on dev, on a
  * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
@@ -54,479 +32,255 @@ import { withRealValidation } from "../test/e2e/method-services";
  * failure is a finding about dev content.
  */
 
-const INFORMATION_UID = 970002; // method mount for the 3 lifecycle methods
-const INDIVIDUAL_OBJECT_UID = 730067; // Task-0 aspect-method mount point
+const INFORMATION_UID = 970002;
+const INDIVIDUAL_OBJECT_UID = 730067; // the aspect methods' mount information reaches
 const ASPECT_ROOT_UID = 790229;
-const DOCUMENT_UID = 490211; // the work + slice kind
-const NOTE_UID = 490217; // throwaway note kind (proves Task-0 mount)
+const DOCUMENT_UID = 490211;
 
-const INCLUDES_REL = 5444; // work → slice (append-only inclusion)
-const SUCCESSION_REL = 1393; // newer-slice → older-slice
+const SUCCESSION_REL = 1393; // newer > 1393 > older
 const CLASSIFICATION_REL = 1225;
 const QUALIFICATION_REL = 5020; // is qualified as
 const QUALIFICATION_OF_REL = 1726; // is a qualification of
-const POSSESSION_REL = 1727; // has as aspect
 
-/**
- * Methods that must exist on dev: the three lifecycle methods on 970002, the
- * four aspect methods mounted on 730067 (Task 0), the possessor-side
- * addQualifiedAspect on 730044, and the getQualification reader on 790229
- * used to read back each slice's status.
- */
 const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+  { kindUid: INFORMATION_UID, name: "recordInformation" },
   { kindUid: INFORMATION_UID, name: "newVersion" },
   { kindUid: INFORMATION_UID, name: "getVersions" },
-  { kindUid: INFORMATION_UID, name: "getCurrentVersion" },
+  { kindUid: INFORMATION_UID, name: "getCurrentVersions" },
   { kindUid: INDIVIDUAL_OBJECT_UID, name: "addQualifiedAspect" },
-  { kindUid: INDIVIDUAL_OBJECT_UID, name: "addQuantitativeAspect" },
-  { kindUid: INDIVIDUAL_OBJECT_UID, name: "removeAspect" },
-  { kindUid: INDIVIDUAL_OBJECT_UID, name: "getAspects" },
-  { kindUid: 730044, name: "addQualifiedAspect" },
   { kindUid: ASPECT_ROOT_UID, name: "getQualification" },
 ];
 
-describe("Document version lifecycle — content check (#863)", () => {
+describe("Document versions — content check (#863, #1186)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let uidService: UIDService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-
+  let s: MethodServices;
   let collectionUid: number;
 
-  // Fixture ontology
-  let reviewStatusKindUid: number; // ⊂ 790229 aspect
-  let inProgressUid: number; // qualification ⊂ review status
-  let underReviewUid: number; // qualification ⊂ review status
+  // Fixture: a review-status aspect kind and two of its values.
+  let reviewStatusKindUid: number;
+  let inProgressUid: number;
+  let underReviewUid: number;
 
-  // Fixture individuals / lifecycle state (shared across ordered tests)
-  let workUid: number; // a document (490211) individual
-  let slice1Uid: number;
-  let slice2Uid: number;
-  let slice1StatusAspectUid: number;
-  let slice2StatusAspectUid: number;
+  // The versions (shared across the ordered tests): v2 and v3 are both next
+  // versions of v1; v4 is a next version of v2.
+  let v1: number;
+  let v2: number;
+  let v3: number;
+  let v4: number;
+  let v1Status: number;
+  let v2Status: number;
 
-  const suffix = `env863_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
+  const suffix = `env1186_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const named = (prefix: string) => `${prefix}_${suffix}`;
 
-  const unwrap = (result: any) => result?.raw ?? result;
-
-  const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const res = await pgPool.query(
-      `SELECT * FROM facts WHERE ${where}`,
-      params,
-    );
-    return res.rows;
-  };
-
-  const createKind = async (
-    parentKindUid: number,
-    parentKindName: string,
-    name: string,
-  ): Promise<number> => {
-    const { uid } = await mintKind(factService, {
-      name,
-      parentUid: parentKindUid,
-      parentName: parentKindName,
-      collectionUid,
-    });
-    return uid;
-  };
-
-  const createFact = async (
-    lhUid: number,
-    lhName: string,
-    relUid: number,
-    relName: string,
-    rhUid: number,
-    rhName: string,
-  ): Promise<number> => {
-    const [row] = await insertFacts(factService, [
-      {
-        lh_object_uid: lhUid,
-        lh_object_name: lhName,
-        rel_type_uid: relUid,
-        rel_type_name: relName,
-        rh_object_uid: rhUid,
-        rh_object_name: rhName,
-        collection_uid: collectionUid,
-      },
-    ]);
-    return Number(row.fact_uid);
-  };
-
-  const createIndividual = async (
-    kindUid: number,
-    kindName: string,
-    name: string,
-  ): Promise<number> => {
-    const { uid } = await mintIndividual(factService, {
-      name,
-      kindUid,
-      kindName,
-      collectionUid,
-    });
-    return uid;
-  };
+  const factsWhere = async (where: string, params: any[]): Promise<any[]> =>
+    (await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params)).rows;
 
   const invokeOn = async (
     entityUid: number,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
-    const result: ResolvedResult = await runtime.invoke(
+    const result: any = await s.runtime.invoke(
       entityUid,
       methodName,
       params,
       [collectionUid],
       collectionUid,
+      collectionUid,
     );
-    return unwrap(result);
+    return result?.raw ?? result;
   };
+
+  const uidsOf = (values: unknown): number[] =>
+    (Array.isArray(values) ? values : [values]).map(Number);
 
   beforeAll(async () => {
     pgPool = e2ePool();
-
-    redis = e2eRedis({ lazyConnect: true });
-
-    await pgPool.query("SELECT 1");
-
-    await redis.connect();
-    await redis.ping();
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
-    );
-    if (collRows.rows.length === 0) {
-      throw new Error("Content check: no collection found in the dev snapshot");
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
-
-    const configService = new ConfigService();
-    graphService = new GraphServicePg(configService);
-    await graphService.execQuery("SELECT 1");
-
-    const linearizationService = new LinearizationService(
-      graphService,
-      null as any,
-    );
-    cacheService = new CacheService(redis, linearizationService);
-    gellishBaseService = new GellishBaseService(graphService, cacheService);
-    (linearizationService as any).gellishBaseService = gellishBaseService;
-
-    uidService = new UIDService(graphService);
-    await uidService.onModuleInit();
-
-    factService = new FactService(
-      graphService,
-      gellishBaseService,
-      cacheService,
-      { deleteEntity: jest.fn() } as any,
-      uidService,
-      null as any, // validationService: the real one, below
-      { executeQuery: jest.fn() } as any,
-    );
-    withRealValidation(factService);
-
-    const conceptService = new ConceptService(
-      graphService,
-      cacheService,
-      gellishBaseService,
-    );
-    const typeDetector = new TypeDetectorService(graphService, cacheService);
-    const converter = new GellishToSQLConverter({} as any);
-    const processor = new QueryResultProcessor();
-    const queryService = new QueryService(
-      graphService,
-      gellishBaseService,
-      converter,
-      processor,
-    );
-    const interpreter = new MethodInterpreterService(queryService);
-    registry = new MethodRegistry(graphService);
-
-    const defKindUid = await registry.resolveMethodDefKindUid();
-    if (!defKindUid) {
-      throw new Error(
-        "Content check: Relica method definition kind not found in the dev snapshot",
-      );
-    }
-
-    const passthroughResolution = {
-      resolve: async (raw: any): Promise<ResolvedResult> => ({
-        type: "passthrough",
-        raw,
-      }),
-    };
-
-    runtime = new MethodRuntimeService(
-      registry,
-      interpreter,
-      factService,
-      gellishBaseService,
-      cacheService,
-      conceptService as any,
-      graphService,
-      passthroughResolution as any,
-      typeDetector,
-    );
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
     for (const { kindUid, name } of REQUIRED_METHODS) {
-      if (!(await registry.lookup(kindUid, name))) {
+      if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
           `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
         );
       }
     }
 
-    // ----------------------------------------------------------------
-    // Fixture ontology: a review-status aspect kind + two qualifications.
-    // FactService maintains their lineage caches.
-    // ----------------------------------------------------------------
-    reviewStatusKindUid = await createKind(
-      ASPECT_ROOT_UID,
-      "aspect",
-      uniqueName("review status"),
-    );
-    inProgressUid = await createKind(
-      reviewStatusKindUid,
-      uniqueName("review status"),
-      uniqueName("in progress"),
-    );
-    underReviewUid = await createKind(
-      reviewStatusKindUid,
-      uniqueName("review status"),
-      uniqueName("under review"),
-    );
-    await createFact(
-      inProgressUid,
-      uniqueName("in progress"),
-      QUALIFICATION_OF_REL,
-      "is a qualification of",
-      reviewStatusKindUid,
-      uniqueName("review status"),
-    );
-    await createFact(
-      underReviewUid,
-      uniqueName("under review"),
-      QUALIFICATION_OF_REL,
-      "is a qualification of",
-      reviewStatusKindUid,
-      uniqueName("review status"),
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
 
-    // The work: a document (490211) individual
-    workUid = await createIndividual(
-      DOCUMENT_UID,
-      "document",
-      uniqueName("TheWork"),
-    );
+    const kind = async (name: string, parentUid: number) =>
+      (
+        await mintKind(s.factService, {
+          name: named(name),
+          parentUid,
+          collectionUid,
+        })
+      ).uid;
+    reviewStatusKindUid = await kind("review status", ASPECT_ROOT_UID);
+    const valueOfReviewStatus = async (name: string) => {
+      const [row] = await insertFacts(s.factService, [
+        {
+          lh_object_uid: 1,
+          lh_object_name: named(name),
+          rel_type_uid: QUALIFICATION_OF_REL,
+          rel_type_name: "is a qualification of",
+          rh_object_uid: reviewStatusKindUid,
+          rh_object_name: named("review status"),
+          collection_uid: collectionUid,
+        },
+      ]);
+      return Number(row.lh_object_uid);
+    };
+    inProgressUid = await valueOfReviewStatus("in progress");
+    underReviewUid = await valueOfReviewStatus("under review");
   }, 60000);
 
   // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
+  }, 15000);
+
+  it("recordInformation makes a value of the kind it is called on, the text its definition", async () => {
+    const raw = await invokeOn(DOCUMENT_UID, "recordInformation", {
+      name: named("The proposal"),
+      text: "that proposes a plan",
+    });
+    v1 = Number(raw.returnMap?.information);
+    expect(v1).toBeGreaterThan(0);
+
+    const defining = await factsWhere(
+      "lh_object_uid = $1 AND rel_type_uid IN (1225, 1726)",
+      [v1],
+    );
+    expect(defining).toEqual([
+      expect.objectContaining({
+        rel_type_uid: String(QUALIFICATION_OF_REL),
+        rh_object_uid: String(DOCUMENT_UID),
+        partial_definition: "that proposes a plan",
+        full_definition: "is a document that proposes a plan",
+      }),
+    ]);
   }, 30000);
 
-  // =====================================================================
-  // Task 0 proof: aspect methods reachable from an information individual
-  // =====================================================================
+  it("recordInformation never reuses a piece of information by its name", async () => {
+    const again = await invokeOn(DOCUMENT_UID, "recordInformation", {
+      name: named("The proposal"),
+    });
+    const other = Number(again.returnMap?.information);
+    expect(other).toBeGreaterThan(0);
+    expect(other).not.toBe(v1);
+  }, 30000);
 
-  it("addQualifiedAspect dispatches on an information individual after the 730067 mount", async () => {
-    // A throwaway note (490217) individual — information, not a physical object.
-    const noteUid = await createIndividual(
-      NOTE_UID,
-      "note",
-      uniqueName("scratchNote"),
-    );
-
-    const raw = await invokeOn(noteUid, "addQualifiedAspect", {
+  it("addQualifiedAspect gives a piece of information stored as a value its status", async () => {
+    const raw = await invokeOn(v1, "addQualifiedAspect", {
       aspectKindUid: reviewStatusKindUid,
       qualificationUid: inProgressUid,
     });
-
-    const aspectUid = Number(raw.returnMap?.aspect);
-    expect(aspectUid).toBeGreaterThan(0);
-
-    // The status aspect was actually written: a 5020 fact to in-progress
-    const qualFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2",
-      [aspectUid, QUALIFICATION_REL],
-    );
-    expect(qualFacts.length).toBe(1);
-    expect(Number(qualFacts[0].rh_object_uid)).toBe(inProgressUid);
-
-    // ...and the note possesses it (1727)
-    const possessionFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-      [noteUid, POSSESSION_REL, aspectUid],
-    );
-    expect(possessionFacts.length).toBe(1);
+    v1Status = Number(raw.returnMap?.aspect);
+    expect(v1Status).toBeGreaterThan(0);
+    expect(
+      await factsWhere(
+        "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
+        [v1, v1Status],
+      ),
+    ).toHaveLength(1);
   }, 30000);
 
-  // =====================================================================
-  // newVersion — first slice (no succession)
-  // =====================================================================
-
-  it("newVersion mints slice 1, 5444-includes it, and writes NO 1393 (first slice)", async () => {
-    const raw = await invokeOn(workUid, "newVersion", {
-      sliceKindUid: DOCUMENT_UID,
-      sliceName: uniqueName("v1"),
+  it("newVersion makes a next version of the same kind: v2 > 1393 > v1", async () => {
+    const raw = await invokeOn(v1, "newVersion", {
+      name: named("The proposal v2"),
+      text: "that proposes a better plan",
     });
+    v2 = Number(raw.returnMap?.version);
+    expect(v2).toBeGreaterThan(0);
+    // version is the first return key (non-destructured capture contract)
+    expect(Object.keys(raw.returnMap)[0]).toBe("version");
 
-    slice1Uid = Number(raw.returnMap?.newSlice);
-    expect(slice1Uid).toBeGreaterThan(0);
-
-    // newSlice is the first return key (non-destructured capture contract)
-    expect(Object.keys(raw.returnMap)[0]).toBe("newSlice");
-
-    // The slice is classified under the document kind
-    const classRows = await queryFacts(
+    expect(
+      await factsWhere("lh_object_uid = $1 AND rel_type_uid = $2", [
+        v2,
+        CLASSIFICATION_REL,
+      ]),
+    ).toHaveLength(0);
+    const [qualification] = await factsWhere(
       "lh_object_uid = $1 AND rel_type_uid = $2",
-      [slice1Uid, CLASSIFICATION_REL],
+      [v2, QUALIFICATION_OF_REL],
     );
-    expect(classRows.length).toBe(1);
-    expect(Number(classRows[0].rh_object_uid)).toBe(DOCUMENT_UID);
+    expect(Number(qualification.rh_object_uid)).toBe(DOCUMENT_UID);
+    expect(qualification.full_definition).toBe(
+      "is a document that proposes a better plan",
+    );
 
-    // work > 5444 > slice1 exists (and the inclusion fact UID is returned)
-    const inclusionRows = await queryFacts(
+    const succession = await factsWhere(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-      [workUid, INCLUDES_REL, slice1Uid],
+      [v2, SUCCESSION_REL, v1],
     );
-    expect(inclusionRows.length).toBe(1);
-    expect(Number(raw.returnMap.inclusion)).toBe(
-      Number(inclusionRows[0].fact_uid),
-    );
-
-    // No 1393 succession fact references slice1 (first slice)
-    const successionRows = await queryFacts(
-      "rel_type_uid = $1 AND (lh_object_uid = $2 OR rh_object_uid = $2)",
-      [SUCCESSION_REL, slice1Uid],
-    );
-    expect(successionRows.length).toBe(0);
-    expect(raw.returnMap.succession).toBeUndefined();
-  }, 30000);
-
-  it("addQualifiedAspect sets slice 1 status to in-progress (slice is information)", async () => {
-    const raw = await invokeOn(slice1Uid, "addQualifiedAspect", {
-      aspectKindUid: reviewStatusKindUid,
-      qualificationUid: inProgressUid,
-    });
-    slice1StatusAspectUid = Number(raw.returnMap?.aspect);
-    expect(slice1StatusAspectUid).toBeGreaterThan(0);
-
-    const qualFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2",
-      [slice1StatusAspectUid, QUALIFICATION_REL],
-    );
-    expect(qualFacts.length).toBe(1);
-    expect(Number(qualFacts[0].rh_object_uid)).toBe(inProgressUid);
-  }, 30000);
-
-  // =====================================================================
-  // newVersion — second slice (append-only + succession)
-  // =====================================================================
-
-  it("newVersion mints slice 2, keeps BOTH 5444 facts (append-only), and chains slice2 > 1393 > slice1", async () => {
-    const raw = await invokeOn(workUid, "newVersion", {
-      sliceKindUid: DOCUMENT_UID,
-      sliceName: uniqueName("v2"),
-    });
-
-    slice2Uid = Number(raw.returnMap?.newSlice);
-    expect(slice2Uid).toBeGreaterThan(0);
-    expect(slice2Uid).not.toBe(slice1Uid);
-
-    // Append-only: both inclusion facts present
-    const inclusionRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = ANY($3::bigint[])",
-      [workUid, INCLUDES_REL, [slice1Uid, slice2Uid]],
-    );
-    const includedSlices = inclusionRows.map((r) => Number(r.rh_object_uid));
-    expect(includedSlices).toEqual(
-      expect.arrayContaining([slice1Uid, slice2Uid]),
-    );
-    expect(inclusionRows.length).toBe(2);
-
-    // slice2 > 1393 > slice1 (succession fact returned)
-    const successionRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-      [slice2Uid, SUCCESSION_REL, slice1Uid],
-    );
-    expect(successionRows.length).toBe(1);
+    expect(succession).toHaveLength(1);
     expect(Number(raw.returnMap.succession)).toBe(
-      Number(successionRows[0].fact_uid),
+      Number(succession[0].fact_uid),
     );
   }, 30000);
 
-  it("addQualifiedAspect sets slice 2 status to under-review", async () => {
-    const raw = await invokeOn(slice2Uid, "addQualifiedAspect", {
+  it("newVersion on a version that already has one starts a branch", async () => {
+    const raw = await invokeOn(v1, "newVersion", {
+      name: named("The proposal v2-alt"),
+    });
+    v3 = Number(raw.returnMap?.version);
+    expect(v3).toBeGreaterThan(0);
+    expect(
+      await factsWhere(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [v3, SUCCESSION_REL, v1],
+      ),
+    ).toHaveLength(1);
+  }, 30000);
+
+  it("getVersions answers the whole tree from any version, oldest first", async () => {
+    for (const from of [v1, v2, v3]) {
+      const raw = await invokeOn(from, "getVersions");
+      expect(uidsOf(raw.returnMap?.versions)).toEqual([v1, v2, v3]);
+    }
+  }, 30000);
+
+  it("getCurrentVersions answers every branch end", async () => {
+    const raw = await invokeOn(v1, "getCurrentVersions");
+    expect(uidsOf(raw.returnMap?.current)).toEqual([v2, v3]);
+
+    const next = await invokeOn(v2, "newVersion", {
+      name: named("The proposal v3"),
+    });
+    v4 = Number(next.returnMap?.version);
+    const after = await invokeOn(v3, "getCurrentVersions");
+    expect(uidsOf(after.returnMap?.current)).toEqual([v3, v4]);
+  }, 30000);
+
+  it("each version keeps its own status", async () => {
+    const raw = await invokeOn(v2, "addQualifiedAspect", {
       aspectKindUid: reviewStatusKindUid,
       qualificationUid: underReviewUid,
     });
-    slice2StatusAspectUid = Number(raw.returnMap?.aspect);
-    expect(slice2StatusAspectUid).toBeGreaterThan(0);
+    v2Status = Number(raw.returnMap?.aspect);
 
-    const qualFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = $2",
-      [slice2StatusAspectUid, QUALIFICATION_REL],
-    );
-    expect(qualFacts.length).toBe(1);
-    expect(Number(qualFacts[0].rh_object_uid)).toBe(underReviewUid);
-  }, 30000);
-
-  // =====================================================================
-  // Readers
-  // =====================================================================
-
-  it("getCurrentVersion returns slice 2 (the 1393-head)", async () => {
-    const raw = await invokeOn(workUid, "getCurrentVersion");
-    expect(Number(raw.returnMap?.current)).toBe(slice2Uid);
-  }, 30000);
-
-  it("getVersions returns both slice 1 and slice 2", async () => {
-    const raw = await invokeOn(workUid, "getVersions");
-    const versions = raw.returnMap?.versions;
-    expect(Array.isArray(versions)).toBe(true);
-    expect(versions.map(Number)).toEqual(
-      expect.arrayContaining([slice1Uid, slice2Uid]),
-    );
-    expect(versions.length).toBe(2);
-  }, 30000);
-
-  // =====================================================================
-  // Status-per-slice: each slice's frozen status is independently resolvable
-  // =====================================================================
-
-  it("status at slice 1 is in-progress and at slice 2 is under-review (per-slice frozen status)", async () => {
-    const s1 = await invokeOn(slice1StatusAspectUid, "getQualification");
+    const s1 = await invokeOn(v1Status, "getQualification");
     expect(Number(s1.returnMap?.qualification)).toBe(inProgressUid);
-
-    const s2 = await invokeOn(slice2StatusAspectUid, "getQualification");
+    const s2 = await invokeOn(v2Status, "getQualification");
     expect(Number(s2.returnMap?.qualification)).toBe(underReviewUid);
+    expect(
+      await factsWhere("rel_type_uid = $1 AND rh_object_uid = $2", [
+        QUALIFICATION_REL,
+        underReviewUid,
+      ]),
+    ).toHaveLength(1);
   }, 30000);
 });

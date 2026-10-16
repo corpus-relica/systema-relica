@@ -171,7 +171,8 @@ A method is wired to a kind one of two ways (#1304):
 
 A method for both is wired both ways (`rename`). Dispatch:
 
-1. **An individual:** the runtime looks up its **classification kind** (relation 1225) and walks that kind's lineage (relation 1146): `[kind, parent, grandparent, ..., ANYTHING]`, looking only at **2069** wirings.
+1. **An individual:** the runtime looks up its **classification kind** (relation 1225; the lowest fact UID when it has several) and walks that kind's lineage (relation 1146): `[kind, parent, grandparent, ..., ANYTHING]`, looking only at **2069** wirings.
+   - **A piece of information stored as a value** (`note > 1726 > kind`, #1121) dispatches the same way, as an individual of its information kind (#1186): it walks its own lineage, every kind it is a value of and their supertypes, looking at **2069** wirings. A value of any other kind (a colour, a unit) takes no methods: `Entity "red" (551759) is a value of "colour" (550003), so it takes no methods: of the values, only pieces of information do`.
 2. **A kind:** the runtime walks the kind's own lineage, `[kind, parent, ..., ANYTHING]`, looking only at **1727** wirings.
 3. It walks from most-specific to most-general; the first match wins, and the method executes with the entity as context.
 
@@ -334,6 +335,26 @@ The begin and end points are interned by name (`findOrCreatePoint`); periods are
 
 ---
 
+### Information (970002)
+
+Pieces of information are values of an information kind (`note > 1726 > note kind`, #1121), and these methods run on them as on individuals of that kind (#1186). See `docs/dev/modelling-expressions.md` "Information" for the facts each writes.
+
+| Method | Description | Required Params |
+|--------|-------------|-----------------|
+| `recordInformation` | A new piece of information of this kind, the text as its definition; a new one every time, never found by name (**kind**) | `name` (`text?`) |
+| `describes` | This information describes a subject (`subject > 5046 > self`) | `subjectUid` |
+| `presentOn`, `getCarriers`, `removeFromCarrier` | Its carriers (`carrier > 4996 > self`) | `carrierUid` / — / `factUid` |
+| `newVersion` | A next version: a new piece of information of the same kind, `new > 1393 > self`; versions may branch | `name` (`text?`) |
+| `getVersions` | Every version in its tree (1393 either way), oldest first (native) | — |
+| `getCurrentVersions` | The tree's branch ends, the versions nothing is a next version of: one, or several when it branched (native; `getCurrentVersion` until #1186) | — |
+| `include`, `getIncluded`, `getIncluders` | Parts: `whole > 5630 "includes as information" > part`, the whole first | `includedUid` / — / — |
+| `assertFinding` | A finding in this record: a new piece of information of the finding kind, `record > 5630 > finding`, optionally `about > 1273 > finding` | `findingKindUid`, `findingName` (`aboutUid?`, `text?`) |
+| `instantiateElement` | An element of this claim, `claim > 5630 > element` | `elementKindUid`, `elementName` (`text?`) |
+| `getDeclaredElements` | The element kinds a claim kind declares (1912; **kind**) | — |
+| `supportProposition`, `contradictProposition`, `getEvidenceBearingOn`, `getSupportingEvidence`, `getContradictingEvidence` | Evidence: this information supports or contradicts a proposition | `propositionUid` |
+
+---
+
 ### Connection Assembly (340022)
 
 Doorways, archways and other things that connect (#1302; on physical object before, so every physical object offered them). The connected room keeps `getConnections` and `disconnect` on Physical Object.
@@ -353,7 +374,7 @@ People and organizations (#1271; on physical object before, so every physical ob
 | `removeDrivership` | No longer drives it (`vehicleUid`) |
 | `getDrivenVehicles` | The vehicles this party drives |
 | `drove` | An episode of driving (`vehicleUid`, `beginMs?`, `endMs?`) |
-| `assertClaim` | This party asserts a claim (`actKindUid`, `claimKindUid`, `claimName`, `aboutUid?`) |
+| `assertClaim` | This party asserts a claim (`actKindUid`, `claimKindUid`, `claimName`, `aboutUid?`, `text?`): the act (performed by this party) outputs the words ("<claim> - words", 970025), which present the claim, a piece of information (#1186) |
 | `owns` | This party owns a thing (`ownedUid`; 4907, owner first; a repeat is a no-op). On anything until #1302 |
 | `getOwned` | What this party owns |
 | `removeOwnership` | No longer owns it (`ownedUid`; 4907 exactly, #1271) |
