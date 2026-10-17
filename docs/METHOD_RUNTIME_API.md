@@ -305,6 +305,7 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 
 | Method | Description | Required Params |
 |--------|-------------|-----------------|
+| `createState` | Create a state of this kind that nothing is in (**kind**; #1363, experimental). `enterState` makes a state something is in. Sightcone makes goals with it. An occurrence kind is refused. Optional `description` | `kindUid`, `name` |
 | `transitionState` | Transition to a successor state | `toStateUid` |
 | `exitState` | End the state: `atMs?` records when (as `setOccurrenceEnd`), `viaOccurrenceUid?` writes the cause of end (4672); with neither it writes nothing | — |
 | `setOccurrenceBegin` | Set begin timestamp: a new period that begins then (4872) | `atMs` |

@@ -24,6 +24,8 @@ import {
  *   - addQualifiedAspect,
  *     addQuantitativeAspect          aspect
  *   - createOccurrence               occurrence
+ *   - createState                    state, an occurrence kind refused (#1363:
+ *                                    a state nothing is in, for Sightcone's goals)
  *   - enterState                     state (an occurrence kind is refused)
  *   - changeInto, endState           "via" kind: occurrence
  *   - assertFinding,
@@ -69,6 +71,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     { kindUid: PHYSICAL_OBJECT, name: "addQualifiedAspect" },
     { kindUid: PHYSICAL_OBJECT, name: "addQuantitativeAspect" },
     { kindUid: OCCURRENCE, name: "createOccurrence" },
+    { kindUid: STATE, name: "createState" },
     { kindUid: PHYSICAL_OBJECT, name: "enterState" },
     { kindUid: STATE, name: "changeInto" },
     { kindUid: STATE, name: "endState" },
@@ -341,6 +344,53 @@ describe("kind-taking methods check the kind's category — content check (#1268
         kindUid: occurrenceKind,
       });
       expect(result.createdFacts).toHaveLength(1);
+    });
+  });
+
+  describe("createState (#1363: a state nothing is in)", () => {
+    it("refuses an occurrence kind, called on a state kind or on the occurrence kind itself", async () => {
+      await refused(
+        stateKind,
+        "createState",
+        { name: named("a tinkering"), kindUid: occurrenceKind },
+        /is an occurrence, not a kind of state/,
+      );
+      // Offered there too (an occurrence is a state), and refused.
+      await refused(
+        occurrenceKind,
+        "createState",
+        { name: named("another tinkering"), kindUid: occurrenceKind },
+        /is an occurrence, not a kind of state/,
+      );
+    });
+
+    it("refuses a physical-object kind", async () => {
+      await refused(
+        stateKind,
+        "createState",
+        { name: named("a gadget"), kindUid: poKind },
+        `"${named("gadget")}" (${poKind}) is a physical object, not a kind of state`,
+      );
+    });
+
+    it("makes a state of the kind, and nothing is in it", async () => {
+      const result = await invoke(stateKind, "createState", {
+        name: named("warmth wanted"),
+        kindUid: stateKind,
+      });
+      expect(result.createdFacts).toHaveLength(1);
+      const state = Number(result.returnMap.newEntity);
+      const facts = await pgPool.query(
+        `SELECT rel_type_uid, rh_object_uid FROM facts
+          WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
+        [state],
+      );
+      expect(
+        facts.rows.map((r) => [
+          Number(r.rel_type_uid),
+          Number(r.rh_object_uid),
+        ]),
+      ).toEqual([[1225, stateKind]]);
     });
   });
 

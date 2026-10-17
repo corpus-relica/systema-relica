@@ -89,7 +89,7 @@ A physical object's location is a different construct from an occurrence's place
 
 ## States
 
-**An individual state is exactly what `enterState` writes.** `enterState` is the only place a state is created; every other state method calls it.
+**An individual state is exactly what `enterState` writes.** `enterState` is the only place a state something is in is created; every other state method calls it. The exception, experimental (#1363): `createState` writes only `state > 1225 > state kind`, a state nothing is in, which Sightcone uses for goals (with an intention aspect and, optionally, a subject through `setIntendedSubject`).
 
 | Construct | Canonical triple | Relation · roles | Methods | Forms | Status |
 |---|---|---|---|---|---|

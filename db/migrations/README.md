@@ -869,6 +869,30 @@ yarn workspace @relica/archivist embeddings:backfill --uids <the 29 and the repo
 ```
 The 29 gain a lineage (1726 is a taxonomy relation), so the caches must know.
 
+## Migration 032: A State With No Occupant (data)
+
+**File:** `032_a_state_with_no_occupant.sql`
+**Issue:** #1363 - A goal can't be made: no method makes a state without an occupant
+**Date:** 2026-10-16
+
+### What it does:
+Since #1338 `create` makes physical objects only, and `enterState`, the only
+state maker, always puts something in the state (`object > 5448 > state`).
+Sightcone makes a goal as a wanted state that nothing is in yet, so its
+set-goal has been refused since #1338. This adds one maker:
+- New `createState(name, kindUid, description?)`, 1727 on state 790123, called
+  on the kind like `createOccurrence`. It writes `new > 1225 > kind` with the
+  description as its definition, and no 5448. A kind that isn't a kind of
+  state is refused (`kindInCategoryOf`), occurrence kinds included.
+- Nothing goal-specific: the SDK composes `createKind`, `createState`,
+  `addQualifiedAspect` (intention) and `setIntendedSubject`.
+- Experimental. To take it back, delete `createState`'s 1225 and its 1727
+  wiring; states made with it stay ordinary data.
+- Same as `seed_xls/099`. Idempotent. The report names its mounts.
+
+### Apply any time after 011:
+`kindInCategoryOf` has existed since 011 (#1268). No restart.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

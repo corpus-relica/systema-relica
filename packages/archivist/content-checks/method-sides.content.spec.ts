@@ -20,7 +20,8 @@ import {
  * Migration 021 wired each method on the side its callers use:
  *   - create, createKind, createOccurrence, openPeriod, findOrCreatePoint,
  *     getSupertypes, getSubtypes are the kind's (1727); since #1338 create
- *     is wired on physical object only (migration 026);
+ *     is wired on physical object only (migration 026), and since #1363
+ *     createState on state (migration 032);
  *   - rename, addAlias, getEntity, relateTo, getDescriptions and the
  *     depiction methods are wired both ways.
  *
@@ -48,6 +49,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     "create",
     "createKind",
     "createOccurrence",
+    "createState",
     "openPeriod",
     "findOrCreatePoint",
     "getSupertypes",
@@ -268,6 +270,13 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
         }),
       ],
       [
+        "createState on a kind of state (a goal, #1363)",
+        await dryRun(mood, "createState", {
+          name: named("calm wanted"),
+          kindUid: mood,
+        }),
+      ],
+      [
         "setOccurrenceBegin (openPeriod, findOrCreatePoint on kinds)",
         await dryRun(storm, "setOccurrenceBegin", { atMs: 1760000000000 }),
       ],
@@ -284,6 +293,66 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
       expect([what, dry.wouldCreate.length > 0]).toEqual([what, true]);
       expect([what, dry.validation?.valid]).toEqual([what, true]);
     }
+  }, 120000);
+
+  it("Sightcone's set-goal runs as one script: a new state kind, a state nothing is in, its intention, its subject (#1363)", async () => {
+    const INTENTION = 790700;
+    const value = await pgPool.query(
+      `SELECT lh_object_uid, collection_uid FROM facts
+        WHERE rel_type_uid = 1726 AND rh_object_uid = $1 AND lh_object_name = 'active'
+        ORDER BY fact_uid LIMIT 1`,
+      [INTENTION],
+    );
+    const relation = await pgPool.query(
+      `SELECT lh_object_uid FROM facts
+        WHERE rel_type_uid = 1146 AND lh_object_name = 'intended being in state'
+        ORDER BY fact_uid LIMIT 1`,
+    );
+    if (value.rows.length === 0 || relation.rows.length === 0) {
+      throw new Error(
+        "Content check: no intention value 'active' or no 'intended being in state' in the dev snapshot",
+      );
+    }
+    const active = Number(value.rows[0].lh_object_uid);
+    const intendedBeingInState = Number(relation.rows[0].lh_object_uid);
+
+    const dry = await s.runtime.dryRunScript(
+      [
+        {
+          let: "k",
+          target: STATE,
+          method: "createKind",
+          args: { name: named("debt-free"), supertypeUid: STATE },
+        },
+        {
+          let: "goal",
+          target: "$k",
+          method: "createState",
+          args: { name: named("Be debt-free"), kindUid: "$k" },
+        },
+        {
+          target: "$goal",
+          method: "addQualifiedAspect",
+          args: { aspectKindUid: INTENTION, qualificationUid: active },
+        },
+        {
+          target: "$goal",
+          method: "setIntendedSubject",
+          args: { subjectUid: widget },
+        },
+      ],
+      [collectionUid, Number(value.rows[0].collection_uid)],
+      collectionUid,
+      collectionUid,
+    );
+    expect(dry.failedStep).toBeUndefined();
+    expect(dry.ok).toBe(true);
+    expect(dry.validation?.valid).toBe(true);
+    const rels = dry.wouldCreate.map((f) => Number(f.rel_type_uid));
+    expect(rels).toEqual(
+      expect.arrayContaining([1146, 1225, 1727, 5020, intendedBeingInState]),
+    );
+    expect(rels).not.toContain(5448);
   }, 120000);
 
   it("a method for both runs on a kind and on an individual", async () => {
