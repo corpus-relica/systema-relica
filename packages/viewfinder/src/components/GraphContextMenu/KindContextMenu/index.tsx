@@ -177,9 +177,6 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
     [uid],
   );
 
-  const menuItemClassName = ({ hover }) =>
-    hover ? "my-menuitem-hover" : "my-menuitem";
-
   // #948: select the relation kind (server round-trip sets selectedNode) and
   // flag the Usages tab for reveal once KindDetails loads it.
   const handleShowUsages = useCallback(() => {
@@ -305,11 +302,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
         unload subtypes cone
       </MenuItem>
       <Divider />
-      <MenuItem
-        value={DELETE_THIS}
-        className={menuItemClassName}
-        onClick={handleItemClick}
-      >
+      <MenuItem value={DELETE_THIS} onClick={handleItemClick}>
         delete this!
       </MenuItem>
     </Menu>

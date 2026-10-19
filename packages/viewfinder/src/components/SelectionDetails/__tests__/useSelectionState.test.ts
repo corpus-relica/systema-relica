@@ -1,6 +1,7 @@
 // Test for useSelectionState hook and panel routing logic
 
-import { determinePanelType, PanelType } from "../types/selection-state";
+import { determinePanelType } from "../hooks/useSelectionState";
+import { PanelType } from "../types/selection-state";
 
 describe("Panel routing logic", () => {
   it("should determine NONE panel for no selection", () => {

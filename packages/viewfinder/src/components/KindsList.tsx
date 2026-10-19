@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   DataEditor,
+  GridCell,
   GridColumn,
   GridCellKind,
   type Theme,
@@ -28,6 +29,12 @@ import {
   SELECTED_BG,
 } from "../tokens";
 import "@glideapps/glide-data-grid/dist/index.css";
+
+// Every column here has an id (a Kind field) and the cell kind it shows.
+type KindColumn = GridColumn & {
+  id: string;
+  kind: GridCellKind.Number | GridCellKind.Text;
+};
 
 interface Kind {
   uid: number;
@@ -99,7 +106,7 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
 
-  const columns: GridColumn[] = useMemo(
+  const columns: KindColumn[] = useMemo(
     () => [
       {
         title: "fact_uid",
@@ -187,7 +194,7 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
         });
 
         setData(result.data);
-        setTotal(result.total);
+        setTotal(result.total ?? 0);
       } catch (error) {
         console.error("Failed to load kinds:", error);
         notify("Failed to load kinds data", { type: "error" });
@@ -203,7 +210,7 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
   }, [loadData]);
 
   const getCellContent = useCallback(
-    (cell: readonly [number, number]) => {
+    (cell: readonly [number, number]): GridCell => {
       const [col, row] = cell;
       const item = data[row];
 

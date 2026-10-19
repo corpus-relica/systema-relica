@@ -10,7 +10,7 @@ import { ExecuteHybridSearch } from "./hybrid";
 
 const queryClient = new QueryClient();
 
-interface FactTableProps {
+export interface FactTableProps {
   callback: (fact: Fact) => void;
   filter?: {
     type: string;
@@ -32,7 +32,7 @@ interface FactTableProps {
   height?: string | number;
   autoload?: boolean;
   readonly?: boolean;
-  token?: string;
+  token?: string | null;
   executeQuery?: (
     query: string,
     options?: {
@@ -76,8 +76,6 @@ const FactTable: React.FC<FactTableProps> = ({
   showModeToggle = false,
   mode = "search",
   constraintUID,
-  // A default keeps the prop optional for consumers whose types are
-  // inferred from the built JS.
   constraintExclude = [],
   constraintWithoutValues = false,
   constraintLabel,
@@ -90,9 +88,6 @@ const FactTable: React.FC<FactTableProps> = ({
   executeSearch,
   executeUidSearch,
   getCollections,
-  // No default: consumers infer prop types from the built JS, where
-  // `= undefined` reads as the type `undefined` and refuses a function.
-  // Without one it reads as `any`, like executeSearch.
   executeHybridSearch,
 }) => {
   // Validate constrained mode setup

@@ -15,16 +15,8 @@ const GraphLegend: React.FC = observer(() => {
 
   const entries = Array.from(paletteMap.entries()).map(([key, value]) => {
     const name = getRelTypeName(key);
-    const backgroundColor = "white";
-    // graphViewStore.hoveredLinkType === key ? "light-4" : "white";
     return (
-      <Stack
-        direction="row"
-        gap="xsmall"
-        pad="xxsmall"
-        key={key}
-        background={backgroundColor}
-      >
+      <Stack direction="row" key={key}>
         <Box
           sx={{
             width: "20px",
@@ -46,7 +38,6 @@ const GraphLegend: React.FC = observer(() => {
   return (
     <Paper
       elevation={0}
-      borderRadius={1}
       sx={{
         position: "absolute",
         bottom: 20,
@@ -55,11 +46,7 @@ const GraphLegend: React.FC = observer(() => {
         backgroundColor: SURFACE_DEFAULT,
       }}
     >
-      <Box
-        pad={"xsmall"}
-        margin={"xsmall"}
-        sx={{ backgroundColor: SURFACE_DEFAULT }}
-      >
+      <Box sx={{ backgroundColor: SURFACE_DEFAULT }}>
         <Typography>GraphLegend</Typography>
         {entries}
       </Box>

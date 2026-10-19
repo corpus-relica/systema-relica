@@ -94,6 +94,7 @@ it.each(["spherical", "quintessential"])(
         <Host />
         <IndividualContextMenu
           uid={1}
+          category="physical-object"
           open
           x={0}
           y={0}
@@ -213,7 +214,6 @@ it("keeps explicit cone actions and subtype choice retrieval separate from graph
   fireEvent.click(
     testScreen.getByRole("menuitem", {
       name: "load subtypes cone",
-      exact: true,
     }),
   );
   expect(portalSocket.send).toHaveBeenLastCalledWith(
@@ -223,7 +223,6 @@ it("keeps explicit cone actions and subtype choice retrieval separate from graph
   fireEvent.click(
     testScreen.getByRole("menuitem", {
       name: "unload subtypes cone",
-      exact: true,
     }),
   );
   expect(portalSocket.send).toHaveBeenLastCalledWith(
@@ -231,9 +230,7 @@ it("keeps explicit cone actions and subtype choice retrieval separate from graph
     { userId: 26, environmentId: "fixture-environment", uid: 1 },
   );
   const sends = (portalSocket.send as jest.Mock).mock.calls.length;
-  fireEvent.click(
-    testScreen.getByRole("menuitem", { name: "load subtypes", exact: true }),
-  );
+  fireEvent.click(testScreen.getByRole("menuitem", { name: "load subtypes" }));
   await flush();
   expect(getSubtypes).toHaveBeenCalledWith(1);
   expect(possible).toHaveBeenCalledWith([

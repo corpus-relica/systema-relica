@@ -22,6 +22,16 @@ export const DEFAULT_RETRY_OPTIONS: RetryOptions = {
   },
 };
 
+/**
+ * The `message` of a caught value, or undefined when it has none. Unlike
+ * getErrorMessage it never reads a server response, so the text shown is
+ * what `error.message` showed before catch variables became `unknown`.
+ */
+export function errorMessageOf(error: unknown): string | undefined {
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : undefined;
+}
+
 export async function withRetry<T>(
   operation: () => Promise<T>,
   options: Partial<RetryOptions> = {},
@@ -52,7 +62,7 @@ export async function withRetry<T>(
 
       console.warn(
         `Operation failed (attempt ${attempt}/${config.maxRetries + 1}), retrying in ${Math.round(finalDelay)}ms:`,
-        error.message,
+        errorMessageOf(error),
       );
 
       await new Promise((resolve) => setTimeout(resolve, finalDelay));

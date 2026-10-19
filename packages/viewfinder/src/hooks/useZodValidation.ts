@@ -105,7 +105,11 @@ export function useZodValidation<T>({
         // Create a partial object with just this field
         const partialData = { [fieldName]: value };
 
-        // Use partial validation if the schema supports it
+        // Only an object schema can validate one field alone; anything
+        // else lands in the catch below, as calling .partial() on it did.
+        if (!(schema instanceof z.ZodObject)) {
+          throw new Error("validateField needs an object schema");
+        }
         const result = schema.partial().safeParse(partialData);
 
         if (!result.success) {

@@ -53,7 +53,7 @@ class FactDataStore {
       (fact) =>
         fact.lh_object_uid === termUID || fact.rh_object_uid === termUID,
     );
-    const relatedFactsFOAF = relatedFacts.reduce((acc, fact) => {
+    const relatedFactsFOAF = relatedFacts.reduce<Fact[]>((acc, fact) => {
       const { lh_object_uid, rel_type_uid, rh_object_uid } = fact;
       const isLH = lh_object_uid === termUID;
       if (isLH) {

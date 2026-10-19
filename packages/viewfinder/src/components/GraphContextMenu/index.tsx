@@ -44,10 +44,10 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
   const [existingClassified, setExistingClassified] = useState([]);
 
   const [warnIsOpen, setWarnIsOpen] = useState(false);
-  const [uidToDelete, setUidToDelete] = useState(null);
+  const [uidToDelete, setUidToDelete] = useState<number | null>(null);
 
   const [factWarnIsOpen, setFactWarnIsOpen] = useState(false);
-  const [factUidToDelete, setFactUidToDelete] = useState(null);
+  const [factUidToDelete, setFactUidToDelete] = useState<number | null>(null);
 
   useEffect(() => {
     const foo = async () => {
@@ -146,7 +146,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
     <>
       {menu}
 
-      {warnIsOpen && (
+      {warnIsOpen && uidToDelete !== null && (
         <DeleteEntityDialogue
           uid={uidToDelete}
           handleClose={() => {
@@ -165,7 +165,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
         />
       )}
 
-      {factWarnIsOpen && (
+      {factWarnIsOpen && factUidToDelete !== null && (
         <DeleteFactDialogue
           uid={factUidToDelete}
           handleClose={() => {

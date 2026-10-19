@@ -131,7 +131,7 @@ export default function BasicSelect() {
     setExclude(options.exclude ?? []);
     setWithoutValues(options.withoutValues ?? false);
     setFilterText(textFilter);
-    setSfv(() => (key, res) => {
+    setSfv(() => (key: string, res: any) => {
       setFieldValue(key, res);
     });
     setOpenKey(key);

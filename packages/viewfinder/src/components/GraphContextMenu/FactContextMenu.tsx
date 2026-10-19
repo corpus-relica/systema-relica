@@ -44,7 +44,7 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
   const rootStore = useStores();
   const { authStore } = rootStore;
 
-  const handleItemClick = (e) => {
+  const handleItemClick = (e: React.MouseEvent<HTMLElement>) => {
     const value = e.currentTarget.getAttribute("value");
     switch (value) {
       case CLEAR_ALL: {
@@ -84,9 +84,6 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
     }
   };
 
-  const menuItemClassName = ({ hover }) =>
-    hover ? "my-menuitem-hover" : "my-menuitem";
-
   return (
     <Menu
       open={open}
@@ -116,11 +113,7 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
         rem this
       </MenuItem>
       <Divider />
-      <MenuItem
-        value={DELETE_THIS}
-        className={menuItemClassName}
-        onClick={handleItemClick}
-      >
+      <MenuItem value={DELETE_THIS} onClick={handleItemClick}>
         delete this!
       </MenuItem>
     </Menu>

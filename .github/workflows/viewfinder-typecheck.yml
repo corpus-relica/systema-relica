@@ -1,0 +1,61 @@
+name: Viewfinder type check
+
+# Viewfinder's tsc is at zero errors (#1177). Nothing else type-checks it:
+# Vite's dev server and build don't, and Jest runs it with isolatedModules.
+# This job reports on PRs; it isn't a required check.
+
+on:
+  pull_request:
+    branches: [develop-ts]
+    paths:
+      - 'packages/viewfinder/**'
+      - 'packages/fact-search-ui/**'
+      - 'packages/3d-graph-ui/**'
+      - 'packages/types/**'
+      - 'packages/constants/**'
+      - 'packages/websocket-contracts/**'
+      # Viewfinder imports @relica/clarity2/src/types/semantic-models.
+      - 'packages/clarity2/src/types/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/viewfinder-typecheck.yml'
+
+concurrency:
+  group: viewfinder-typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  type-check:
+    name: tsc --noEmit (viewfinder)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      # Viewfinder's tsc reads these packages' built types (dist), so they
+      # are built first, in scripts/ci/build-release.sh's order.
+      - name: Build the libraries Viewfinder type-checks against
+        run: |
+          yarn workspace @relica/types build
+          yarn workspace @relica/constants build
+          yarn workspace @relica/websocket-contracts build
+          yarn workspace @relica/3d-graph-ui build
+          yarn workspace @relica/fact-search-ui build
+
+      - name: Type-check Viewfinder
+        env:
+          NODE_OPTIONS: --max-old-space-size=3072
+        run: yarn workspace @relica/viewfinder type-check

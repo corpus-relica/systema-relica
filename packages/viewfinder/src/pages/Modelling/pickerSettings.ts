@@ -13,8 +13,6 @@ export interface PickerOptions {
   withoutValues?: boolean;
 }
 
-// fact-search-ui's props are inferred from its JS, so every key is sent,
-// even when undefined.
 export interface PickerSettings {
   mode: "search" | "constrained" | "individuals" | "values";
   constraintUID: number | undefined;

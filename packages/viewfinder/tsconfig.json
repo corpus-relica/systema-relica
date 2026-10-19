@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "es5",
+    "target": "ES2020",
     "lib": [
       "dom",
       "dom.iterable",
@@ -22,11 +22,5 @@
   },
   "include": [
     "src"
-  ],
-  "exclude": [
-    "src/api/__tests__/entity-metadata.test.ts",
-    "src/components/__tests__/SessionGraphView.test.tsx",
-    "src/components/__tests__/GraphActions.test.tsx",
-    "src/stores/__tests__/GraphViewStore.test.ts"
   ]
 }

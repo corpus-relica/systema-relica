@@ -31,6 +31,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import FolderIcon from "@mui/icons-material/Folder";
 
 import { portalWs } from "../../socket";
+import { errorMessageOf } from "../../utils/ErrorHandler";
 import {
   PortalUserActions,
   EntityActions,
@@ -256,7 +257,10 @@ const Collections: React.FC = () => {
       setCollectionToDelete(null);
     } catch (error) {
       console.error("Error deleting collection:", error);
-      showSnackbar(error.message || "Failed to delete collection", "error");
+      showSnackbar(
+        errorMessageOf(error) || "Failed to delete collection",
+        "error",
+      );
     } finally {
       setIsDeletingCollection(false);
     }
@@ -335,7 +339,10 @@ const Collections: React.FC = () => {
       setEditForm({ name: "", description: "" });
     } catch (error) {
       console.error("Error updating collection:", error);
-      showSnackbar(error.message || "Failed to update collection", "error");
+      showSnackbar(
+        errorMessageOf(error) || "Failed to update collection",
+        "error",
+      );
     } finally {
       setIsUpdatingCollection(false);
     }

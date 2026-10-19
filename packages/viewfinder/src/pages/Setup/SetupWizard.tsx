@@ -125,7 +125,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       });
 
       // The HTTP API returns { success: true, status: {...} } so we need the status field
-      const statusData = result.status || result;
+      const statusData = (result.status || result) as SetupStatus;
       setSetupStatus(statusData);
       setLoading(false);
       setRetryCount(0); // Reset retry count on success
@@ -309,7 +309,9 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       <WizardContainer maxWidth="md">
         <UserSetupForm
           onSubmit={handleCreateAdminUser}
-          loading={setupStatus.status === SETUP_STATES.CREATING_ADMIN_USER}
+          // Was `status === CREATING_ADMIN_USER`, which can't hold inside
+          // this AWAITING_USER_CREDENTIALS branch, so it was always false.
+          loading={false}
           error={error}
         />
       </WizardContainer>

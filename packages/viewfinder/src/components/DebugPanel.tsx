@@ -14,6 +14,7 @@ import {
   styled,
 } from "@mui/material";
 import { resetSystemState } from "../PortalClient";
+import { errorMessageOf } from "../utils/ErrorHandler";
 
 const DebugPaper = styled(Paper)(({ theme }) => ({
   position: "fixed",
@@ -53,7 +54,7 @@ const DebugPanel: React.FC = () => {
         setResetResult(`❌ Reset failed: ${result.message}`);
       }
     } catch (error) {
-      setResetResult(`❌ Reset failed: ${error.message}`);
+      setResetResult(`❌ Reset failed: ${errorMessageOf(error)}`);
     } finally {
       setIsResetting(false);
     }

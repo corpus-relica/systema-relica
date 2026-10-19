@@ -82,7 +82,6 @@ export const FactTriple: React.FC<FactTripleProps> = ({
             }}
             size="small"
             showIcon={false}
-            sx={{ className: "entity-badge" }}
           />
         </Box>
         {roleCaption && (

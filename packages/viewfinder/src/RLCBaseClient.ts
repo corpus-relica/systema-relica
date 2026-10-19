@@ -17,6 +17,7 @@ import {
   SUBMIT_BINARY_FACT_ENDPOINT,
 } from "@relica/constants";
 import { Fact } from "./types";
+import type { Fact as StoredFact } from "@relica/types";
 import { setupAuthInterceptors } from "./utils/authFetch";
 
 const axiosInstance = axios.create({
@@ -94,7 +95,7 @@ export const getAllRelatedFacts = async (uid: number) => {
   return response.data;
 };
 
-export const getSubtypes = async (uid: number) => {
+export const getSubtypes = async (uid: number): Promise<Fact[]> => {
   const response = await axiosInstance.get(SUBTYPES_ENDPOINT, {
     params: { uid },
   });
@@ -108,7 +109,7 @@ export const getSubtypesCone = async (uid: number) => {
   return response.data;
 };
 
-export const getClassified = async (uid: number) => {
+export const getClassified = async (uid: number): Promise<Fact[]> => {
   const response = await axiosInstance.get(CLASSIFIED_ENDPOINT, {
     params: { uid },
   });
@@ -129,7 +130,11 @@ export const resolveUIDs = async (uids: number[]) => {
   return response.data;
 };
 
-export const getEntityPrompt = async ({ queryKey }) => {
+export const getEntityPrompt = async ({
+  queryKey,
+}: {
+  queryKey: readonly [string, number];
+}) => {
   const [_key, uid] = queryKey;
   const response = await axiosInstance.get("/retrieveEntity/prompt", {
     params: { uid },
@@ -145,7 +150,7 @@ export const postEntityPrompt = async (uid: number, prompt: string) => {
   return response.data;
 };
 
-export const validateBinaryFact = async (fact: Fact) => {
+export const validateBinaryFact = async (fact: StoredFact) => {
   const response = await axiosInstance.get(
     SIMPLE_VALIDATE_BINARY_FACT_ENDPOINT,
     { params: fact },

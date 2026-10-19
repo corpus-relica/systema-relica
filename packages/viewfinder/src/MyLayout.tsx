@@ -15,7 +15,13 @@ import Chat from "./components/Chat";
 import { useStores } from "./context/RootStoreContext";
 import { authProvider } from "./authProvider";
 import { loadUserEnvironment } from "./PortalClient";
+import type { Fact } from "./types";
 import { PortalSystemEvents, PrismEvents } from "@relica/websocket-contracts";
+
+// Payloads of the environment events this layout listens to. `origin` is
+// set by Portal (#995/#1089); absent means unknown or legacy.
+type Origin = { origin?: string };
+type UidEvent = Origin & { uid: number };
 
 const replHeight = "40vh"; // Adjust as needed
 const chatHeight = "50vh"; // Adjust as needed
@@ -43,8 +49,14 @@ export const MyLayout = observer((props: any) => {
   const { addFacts, addConcepts } = factDataStore;
   const [isConnected, setIsConnected] = useState(false);
 
-  const [selectedNode, setSelectedNode] = useStore("selectedNode", null);
-  const [selectedEdge, setSelectedEdge] = useStore("selectedEdge", null);
+  const [selectedNode, setSelectedNode] = useStore<number | null>(
+    "selectedNode",
+    null,
+  );
+  const [selectedEdge, setSelectedEdge] = useStore<number | null>(
+    "selectedEdge",
+    null,
+  );
   const [selectedNodes, setSelectedNodes] = useStore("selectedNodes", []);
   const [selectedEdges, setSelectedEdges] = useStore("selectedEdges", []);
 
@@ -96,12 +108,12 @@ export const MyLayout = observer((props: any) => {
   };
 
   const initializeSocketConnection = async () => {
-    return new Promise((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
       const onPortalConnect = () => {
         console.log("\\\\ CONNECTED SOCKET> PORTAL");
       };
 
-      const onClientRegistered = (d) => {
+      const onClientRegistered = (d: { clientId?: string }) => {
         console.log("CLIENT REGISTERED?", d);
         if (d.clientId) {
           // portalSocket.clientId = d.clientId;
@@ -147,7 +159,7 @@ export const MyLayout = observer((props: any) => {
         nousDataStore.addEnvironmentActivity(describe());
     };
 
-    const onSelectEntity = (d) => {
+    const onSelectEntity = (d: UidEvent) => {
       setSelectedNode(d.uid);
       setSelectedEdge(null);
       noteIfAgent(d, () => `NOUS selected entity ${d.uid}`);
@@ -155,7 +167,7 @@ export const MyLayout = observer((props: any) => {
       // memStore.setItem("selectedEdge", null);
     };
 
-    const onSelectFact = (d) => {
+    const onSelectFact = (d: UidEvent) => {
       // setSelectedNode(null);
       setSelectedEdge(d.uid);
       noteIfAgent(d, () => `NOUS selected fact ${d.uid}`);
@@ -163,14 +175,14 @@ export const MyLayout = observer((props: any) => {
       // memStore.setItem("selectedEdge", d.uid);
     };
 
-    const onDeselectFact = (d) => {
+    const onDeselectFact = () => {
       // setSelectedNode(null);
       setSelectedEdge(null);
       // memStore.setItem("selectedNode", null);
       // memStore.setItem("selectedEdge", d.uid);
     };
 
-    const onAddFacts = (d) => {
+    const onAddFacts = (d: Origin & { facts: Fact[] }) => {
       factDataStore.addFacts(d.facts);
       noteIfAgent(d, () => {
         const n = d.facts?.length ?? 0;
@@ -178,7 +190,7 @@ export const MyLayout = observer((props: any) => {
       });
     };
 
-    const onRemFacts = (d) => {
+    const onRemFacts = (d: Origin & { factUids: number[] }) => {
       factDataStore.removeFacts(d.factUids);
       noteIfAgent(d, () => {
         const n = d.factUids?.length ?? 0;
@@ -186,7 +198,7 @@ export const MyLayout = observer((props: any) => {
       });
     };
 
-    const onAddModels = (d) => {
+    const onAddModels = (d: { models: any[] }) => {
       d.models.forEach((model: any) => {
         const key = "model:" + model.uid;
         // memStore.removeItem(key);
@@ -194,7 +206,7 @@ export const MyLayout = observer((props: any) => {
       });
     };
 
-    const onRemModels = (d) => {
+    const onRemModels = (d: { model_uids: number[] }) => {
       d.model_uids.forEach((uid: number) => {
         const key = "model:" + uid;
         // memStore.removeItem(key);

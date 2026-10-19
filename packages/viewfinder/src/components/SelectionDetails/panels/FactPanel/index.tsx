@@ -812,9 +812,6 @@ export const FactPanel: React.FC = () => {
                 mode="constrained"
                 constraintUID={RELATION_ROOT_UID}
                 constraintLabel="Relation kinds only"
-                // Constraint is carried by constraintUID; the separate pre-filter
-                // prop is unused here (undefined === Graph.tsx's effective behavior).
-                filter={undefined}
                 showModeToggle={false}
                 callback={(res: any) => handleSelectRelationType(res)}
                 height="80vh"

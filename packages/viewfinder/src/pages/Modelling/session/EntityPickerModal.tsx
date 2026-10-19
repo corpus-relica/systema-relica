@@ -44,7 +44,6 @@ export function EntityPickerModal({
         {open && (
           <FactSearchUI
             {...pickerSettings(constraintUid ?? 0, picker)}
-            filter={undefined}
             // A bounded height lets the results scroll inside the modal.
             height="75vh"
             initialQuery={initialQuery ?? ""}

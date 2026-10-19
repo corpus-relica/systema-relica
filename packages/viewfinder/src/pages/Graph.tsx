@@ -170,8 +170,8 @@ const Graph = observer(() => {
   // Helper function to load entities from query results
   const loadQueryResultEntities = async (
     queryResult: any,
-    userId: number,
-    environmentId: string,
+    userId: number | string,
+    environmentId: string | null,
   ) => {
     try {
       const { facts = [], groundingFacts = [] } = queryResult;
@@ -221,7 +221,7 @@ const Graph = observer(() => {
 
     console.log("Search UI closed with result:", authStore.userId, res);
 
-    const identityx = await authProvider.getIdentity();
+    const identityx = await authProvider.getIdentity?.();
     const userId = authStore.userId;
     const environmentId = rootStore.environmentId;
 

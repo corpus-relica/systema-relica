@@ -3,6 +3,7 @@ import { FactActions } from "@relica/websocket-contracts";
 import { Fact } from "@relica/types";
 import { validateBinaryFact, getAllRelatedFacts } from "../../../RLCBaseClient";
 import { portalWs } from "../../../socket";
+import { errorMessageOf } from "../../../utils/ErrorHandler";
 
 /**
  * Hook to fetch fact details using Archivist fact API
@@ -83,7 +84,7 @@ export const useFactDetailsBatch = (factUids: number[]) => {
  * Hook to validate a fact using FactActions.VALIDATE
  * Returns validation status and message
  */
-export const useFactValidation = (fact: Fact | null) => {
+export const useFactValidation = (fact: Fact | null | undefined) => {
   return useQuery({
     queryKey: ["factValidation", fact?.fact_uid],
     queryFn: async (): Promise<{ valid: boolean; message: string } | null> => {
@@ -100,7 +101,7 @@ export const useFactValidation = (fact: Fact | null) => {
         console.error("Fact validation failed:", error);
         return {
           valid: false,
-          message: `Validation error: ${error.message}`,
+          message: `Validation error: ${errorMessageOf(error)}`,
         };
       }
     },
@@ -113,7 +114,7 @@ export const useFactValidation = (fact: Fact | null) => {
  * Hook to fetch related facts using FactActions.GET_ALL_RELATED
  * Returns facts related to the entities in the current fact
  */
-export const useRelatedFacts = (fact: Fact | null) => {
+export const useRelatedFacts = (fact: Fact | null | undefined) => {
   return useQuery({
     queryKey: ["relatedFacts", fact?.lh_object_uid, fact?.rh_object_uid],
     queryFn: async (): Promise<Fact[]> => {

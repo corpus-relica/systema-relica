@@ -45,7 +45,7 @@ const StageContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
     setSearchUIOpen,
   } = props;
 
-  const handleItemClick = (e) => {
+  const handleItemClick = (e: React.MouseEvent<HTMLElement>) => {
     const value = e.currentTarget.getAttribute("value");
     switch (value) {
       case CLEAR_ALL:

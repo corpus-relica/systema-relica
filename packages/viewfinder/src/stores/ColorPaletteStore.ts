@@ -75,7 +75,7 @@ class ColorPaletteStore {
     return color;
   };
 }
-const generateColors = (numColors) => {
+const generateColors = (numColors: number) => {
   const colors = [];
   const goldenRatioConjugate = 0.618033988749895;
   let hue = Math.random();
@@ -93,8 +93,8 @@ const generateColors = (numColors) => {
   return colors;
 };
 
-const hslToHex = (h, s, l) => {
-  const hue2rgb = (p, q, t) => {
+const hslToHex = (h: number, s: number, l: number) => {
+  const hue2rgb = (p: number, q: number, t: number) => {
     if (t < 0) t += 1;
     if (t > 1) t -= 1;
     if (t < 1 / 6) return p + (q - p) * 6 * t;

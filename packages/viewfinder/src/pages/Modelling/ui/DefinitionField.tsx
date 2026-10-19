@@ -1,12 +1,10 @@
 import React from "react";
 import Grid from "@mui/material/Grid";
-import { Field, useFormikContext } from "formik";
+import { Field, getIn, useFormikContext } from "formik";
 import IconButton from "@mui/material/IconButton";
 import { AutoAwesome as AutoAwesomeIcon } from "@mui/icons-material";
 
 import { conjureDefinitionViaWebSocket } from "../../../CCClient";
-
-import _ from "lodash";
 
 const DefinitionField = (props: any) => {
   const { name, termName, supertype, label } = props;
@@ -16,8 +14,8 @@ const DefinitionField = (props: any) => {
     values: any,
     setFieldValue: (field: string, value: any) => void,
   ) => {
-    const term = _.get(values, termName);
-    const st = _.get(values, supertype);
+    const term = getIn(values, termName);
+    const st = getIn(values, supertype);
 
     if (term && st?.lh_object_uid) {
       try {

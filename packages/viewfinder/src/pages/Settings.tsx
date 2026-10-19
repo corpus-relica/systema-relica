@@ -59,6 +59,7 @@ import {
 } from "@relica/types";
 import { portalWs } from "../socket";
 import { authFetch } from "../utils/authFetch";
+import { errorMessageOf } from "../utils/ErrorHandler";
 import {
   PortalUserActions,
   PrismActions,
@@ -589,7 +590,10 @@ const Settings = observer(() => {
         showSnackbar(`Failed to create API token: ${response.status}`, "error");
       }
     } catch (error) {
-      showSnackbar(`Error creating API token: ${error.message}`, "error");
+      showSnackbar(
+        `Error creating API token: ${errorMessageOf(error)}`,
+        "error",
+      );
     }
   };
 
@@ -674,7 +678,10 @@ const Settings = observer(() => {
         prismStore.setCacheLoading(false);
       }
     } catch (error) {
-      showSnackbar(`Error starting cache rebuild: ${error.message}`, "error");
+      showSnackbar(
+        `Error starting cache rebuild: ${errorMessageOf(error)}`,
+        "error",
+      );
       prismStore.setCacheLoading(false);
     }
   };
@@ -1097,7 +1104,8 @@ const Settings = observer(() => {
             color="primary"
             onClick={handleStartExport}
             disabled={
-              isExporting || (exportPreview && exportPreview.recordCount === 0)
+              isExporting ||
+              (!!exportPreview && exportPreview.recordCount === 0)
             }
             startIcon={
               isExporting ? <CircularProgress size={20} /> : <DownloadIcon />

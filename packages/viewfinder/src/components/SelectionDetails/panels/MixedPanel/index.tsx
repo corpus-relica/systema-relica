@@ -188,7 +188,7 @@ export const MixedPanel: React.FC<MixedPanelProps> = ({
                         "& .MuiChip-icon": { color: "white" },
                       }}
                     />
-                    <UIDChip uid={uid} label="UID" size="small" />
+                    <UIDChip uid={uid} label="UID" />
                   </Box>
                 ))}
                 {selectedNodes.length > 5 && (
@@ -255,7 +255,7 @@ export const MixedPanel: React.FC<MixedPanelProps> = ({
                         "& .MuiChip-icon": { color: "white" },
                       }}
                     />
-                    <UIDChip uid={uid} label="UID" size="small" />
+                    <UIDChip uid={uid} label="UID" />
                   </Box>
                 ))}
                 {selectedEdges.length > 5 && (

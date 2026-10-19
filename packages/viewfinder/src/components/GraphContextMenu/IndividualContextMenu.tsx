@@ -20,6 +20,7 @@ const DELETE_THIS = "delete this!";
 
 interface IndividualContextMenuProps {
   uid: number;
+  category: string;
   open: boolean;
   handleClose: () => void;
   x: number;
@@ -45,7 +46,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
   const { unloadEntities } = useUnloadEntity();
 
   const handleItemClick = useCallback(
-    (e) => {
+    (e: React.MouseEvent<HTMLElement>) => {
       const value = e.currentTarget.getAttribute("value");
       console.log(`Clicked item with value: ${value}`);
       switch (value) {
@@ -77,8 +78,6 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
     [uid, handleClose, unloadEntities],
   );
 
-  const menuItemClassName = ({ hover }) =>
-    hover ? "my-menuitem-hover" : "my-menuitem";
   return (
     <Menu
       open={open}
@@ -112,11 +111,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
       <MenuItem value={REM_THIS} onClick={handleItemClick}>
         rem this
       </MenuItem>
-      <MenuItem
-        value={DELETE_THIS}
-        onClick={handleItemClick}
-        className={menuItemClassName}
-      >
+      <MenuItem value={DELETE_THIS} onClick={handleItemClick}>
         delete this!
       </MenuItem>
     </Menu>

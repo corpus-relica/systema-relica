@@ -2,6 +2,7 @@ import axios from "axios";
 import { createEntityMetadataResolver } from "./api/entity-metadata";
 import { getAuthToken } from "./authProvider";
 import { setupAuthInterceptors } from "./utils/authFetch";
+import { errorMessageOf } from "./utils/ErrorHandler";
 
 const PortalAxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204",
@@ -17,13 +18,22 @@ export const resolveEntities =
 import type { SetupStatus } from "@relica/websocket-contracts";
 export type { SetupStatus } from "@relica/websocket-contracts";
 
+/** What Portal's GET /api/prism/setup/status answers (prism.controller.ts). */
+export interface SetupStatusResponse {
+  success: boolean;
+  status?: SetupStatus;
+  error?: string;
+}
+
 export interface AdminUserData {
   username: string;
   password: string;
   email?: string;
 }
 
-export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
+export const getSetupStatus = async (
+  retries = 3,
+): Promise<SetupStatusResponse> => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await PortalAxiosInstance.get("/api/prism/setup/status");
@@ -36,6 +46,7 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
 
       // If 401/403 and no token, try to get guest token first
       if (
+        axios.isAxiosError(error) &&
         (error.response?.status === 401 || error.response?.status === 403) &&
         !getAuthToken()
       ) {
@@ -55,7 +66,7 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to get setup status after ${retries} attempts: ${error.message}`,
+          `Failed to get setup status after ${retries} attempts: ${errorMessageOf(error)}`,
         );
       }
 
@@ -65,6 +76,10 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
       );
     }
   }
+  // Reached only when retries < 1: the loop never ran.
+  throw new Error(
+    `Failed to get setup status: no attempts (retries = ${retries})`,
+  );
 };
 
 export const startSetup = async (
@@ -82,13 +97,15 @@ export const startSetup = async (
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to start setup after ${retries} attempts: ${error.message}`,
+          `Failed to start setup after ${retries} attempts: ${errorMessageOf(error)}`,
         );
       }
 
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
     }
   }
+  // Reached only when retries < 1: the loop never ran.
+  throw new Error(`Failed to start setup: no attempts (retries = ${retries})`);
 };
 
 export const createAdminUser = async (
@@ -110,13 +127,17 @@ export const createAdminUser = async (
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to create admin user after ${retries} attempts: ${error.message}`,
+          `Failed to create admin user after ${retries} attempts: ${errorMessageOf(error)}`,
         );
       }
 
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
     }
   }
+  // Reached only when retries < 1: the loop never ran.
+  throw new Error(
+    `Failed to create admin user: no attempts (retries = ${retries})`,
+  );
 };
 
 export const getGuestToken = async (
@@ -142,13 +163,17 @@ export const getGuestToken = async (
 
       if (attempt === retries) {
         throw new Error(
-          `Failed to get guest token after ${retries} attempts: ${error.message}`,
+          `Failed to get guest token after ${retries} attempts: ${errorMessageOf(error)}`,
         );
       }
 
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
     }
   }
+  // Reached only when retries < 1: the loop never ran.
+  throw new Error(
+    `Failed to get guest token: no attempts (retries = ${retries})`,
+  );
 };
 
 export const checkAuthenticationStatus = async (): Promise<{
@@ -175,7 +200,9 @@ export const loadUserEnvironment = async (): Promise<any> => {
     return response.data;
   } catch (error) {
     console.error(`❌ Failed to load user environment:`, error);
-    throw new Error(`Failed to load user environment: ${error.message}`);
+    throw new Error(
+      `Failed to load user environment: ${errorMessageOf(error)}`,
+    );
   }
 };
 
@@ -214,6 +241,6 @@ export const resetSystemState = async (): Promise<{
     return response.data;
   } catch (error) {
     console.error("System reset failed:", error);
-    throw new Error(`Failed to reset system: ${error.message}`);
+    throw new Error(`Failed to reset system: ${errorMessageOf(error)}`);
   }
 };
