@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FactActions } from "@relica/websocket-contracts";
 import { Fact } from "@relica/types";
-import { validateBinaryFact, getAllRelatedFacts } from "../../../RLCBaseClient";
+import { getAllRelatedFacts } from "../../../RLCBaseClient";
 import { portalWs } from "../../../socket";
 import { errorMessageOf } from "../../../utils/ErrorHandler";
 
@@ -91,12 +91,16 @@ export const useFactValidation = (fact: Fact | null | undefined) => {
       if (!fact) return null;
 
       try {
-        // Use existing validateBinaryFact function
-        const result = await validateBinaryFact(fact);
-        return {
-          valid: result.valid || true,
-          message: result.message || "Validation completed",
-        };
+        // Archivist's single-fact check, through Portal: { valid, message? }
+        const result = await portalWs.sendRequest(FactActions.VALIDATE, fact);
+        const valid = result?.valid === true;
+        const fallback =
+          typeof result?.valid === "boolean"
+            ? valid
+              ? "Valid"
+              : "Not valid"
+            : "No verdict";
+        return { valid, message: result?.message || fallback };
       } catch (error) {
         console.error("Fact validation failed:", error);
         return {

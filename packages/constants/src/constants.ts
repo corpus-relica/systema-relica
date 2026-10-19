@@ -18,9 +18,6 @@ export const DEFINITIVE_FACTS_ENDPOINT = "/fact/definitiveFacts";
 export const RELATED_ON_SUBTYPE_CONE_ENDPOINT = "/fact/relatedOnUIDSubtypeCone";
 export const FACTS_RELATING_ENTITIES_ENDPOINT = "/fact/factsRelatingEntities";
 
-export const SIMPLE_VALIDATE_BINARY_FACT_ENDPOINT = "/validate/binaryFact";
-export const SIMPLE_VALIDATE_BINARY_FACTS_ENDPOINT = "/validate/binaryFacts";
-
 export const SUBMIT_BINARY_FACT_ENDPOINT = "/fact/fact";
 export const SUBMIT_BINARY_FACTS_ENDPOINT = "/fact/facts";
 

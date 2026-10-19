@@ -93,7 +93,7 @@ export const FactPanel: React.FC = () => {
   console.log(fact);
 
   // Fetch fact validation status
-  const { data: validation } = useFactValidation(fact);
+  const { data: validation, refetch: revalidate } = useFactValidation(fact);
 
   // Fetch related facts
   const { data: relatedFacts = [] } = useRelatedFacts(fact);
@@ -169,10 +169,9 @@ export const FactPanel: React.FC = () => {
     // TODO: Implement fact deletion using FactActions.DELETE
   };
 
-  const handleValidate = async () => {
+  const handleValidate = () => {
     if (!fact) return;
-    console.log("Validate fact:", factUid);
-    // Validation is handled by useFactValidation hook
+    revalidate();
   };
 
   // Handle definition update

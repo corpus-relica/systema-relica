@@ -13,11 +13,9 @@ import {
   ALL_RELATED_FACTS_ENDPOINT,
   CLASSIFIED_ENDPOINT,
   CLASSIFICATION_FACT_ENDPOINT,
-  SIMPLE_VALIDATE_BINARY_FACT_ENDPOINT,
   SUBMIT_BINARY_FACT_ENDPOINT,
 } from "@relica/constants";
 import { Fact } from "./types";
-import type { Fact as StoredFact } from "@relica/types";
 import { setupAuthInterceptors } from "./utils/authFetch";
 
 const axiosInstance = axios.create({
@@ -147,14 +145,6 @@ export const postEntityPrompt = async (uid: number, prompt: string) => {
     uid,
     prompt,
   });
-  return response.data;
-};
-
-export const validateBinaryFact = async (fact: StoredFact) => {
-  const response = await axiosInstance.get(
-    SIMPLE_VALIDATE_BINARY_FACT_ENDPOINT,
-    { params: fact },
-  );
   return response.data;
 };
 
