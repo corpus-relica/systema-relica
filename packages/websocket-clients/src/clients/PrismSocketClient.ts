@@ -96,9 +96,10 @@ export class PrismSocketClient extends BaseWebSocketClient {
   // =====================================================
 
   async startBulkExport(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: {
+      /** The collections read; Portal sets them from the session (#1381). */
       collections?: number[];
       dateRange?: {
         start?: string;
@@ -125,8 +126,10 @@ export class PrismSocketClient extends BaseWebSocketClient {
   }
 
   async getExportCreators(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
+    /** The caller's collections, from Portal's session (#1381). */
+    visibleCollections: number[];
   }): Promise<any> {
     return this.sendRequestMessage(
       PortalUserActions.GET_EXPORT_CREATORS,
@@ -135,8 +138,10 @@ export class PrismSocketClient extends BaseWebSocketClient {
   }
 
   async getExportFactTypes(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
+    /** The caller's collections, from Portal's session (#1381). */
+    visibleCollections: number[];
   }): Promise<any> {
     return this.sendRequestMessage(
       PortalUserActions.GET_EXPORT_FACT_TYPES,
@@ -145,7 +150,7 @@ export class PrismSocketClient extends BaseWebSocketClient {
   }
 
   async getExportPreview(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: any;
   }): Promise<any> {
@@ -156,7 +161,7 @@ export class PrismSocketClient extends BaseWebSocketClient {
   }
 
   async validateGelQuery(validationRequest: {
-    userId: number;
+    userId: number | string;
     query: string;
     estimatePerformance?: boolean;
   }): Promise<any> {

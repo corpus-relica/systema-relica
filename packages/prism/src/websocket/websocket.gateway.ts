@@ -292,15 +292,21 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId } = payload || {};
+        const { userId, visibleCollections } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");
         }
 
+        // Portal sends the caller's collections from the session (#1381).
+        if (!Array.isArray(visibleCollections)) {
+          throw new Error("Missing required field: visibleCollections");
+        }
+
         this.logger.log(`Getting export creators for user ${userId}`);
 
-        const result = await this.exportService.getAvailableCreators();
+        const result =
+          await this.exportService.getAvailableCreators(visibleCollections);
 
         return {
           success: true,
@@ -319,15 +325,21 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId } = payload || {};
+        const { userId, visibleCollections } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");
         }
 
+        // Portal sends the caller's collections from the session (#1381).
+        if (!Array.isArray(visibleCollections)) {
+          throw new Error("Missing required field: visibleCollections");
+        }
+
         this.logger.log(`Getting export fact types for user ${userId}`);
 
-        const result = await this.exportService.getAvailableFactTypes();
+        const result =
+          await this.exportService.getAvailableFactTypes(visibleCollections);
 
         return {
           success: true,

@@ -1,6 +1,6 @@
 # Caches and Prism
 
-Prism builds no caches. Archivist owns the taxonomy caches and the entity embeddings. Prism asks Archivist to build them during setup and when someone presses the rebuild button, and it polls Archivist until the job is done.
+Prism builds no caches. Archivist owns the taxonomy caches and the entity embeddings. Prism asks Archivist to build them during setup and when an admin presses the rebuild button, and it polls Archivist until the job is done.
 
 ## The taxonomy caches
 
@@ -37,7 +37,7 @@ The rebuild button doesn't run it.
 |---|---|---|
 | Setup, `building_taxonomy_cache` | `CacheService.buildTaxonomyCache` (`src/cache/cache.service.ts`) | `taxonomy:rebuild-start`, polled every second through `taxonomy:rebuild-status`. Anything but `complete` fails setup. |
 | Setup, `building_embeddings` | `CacheService.buildEmbeddings` | `embeddings:backfill-start`, polled while `running` or `waiting`. A failure skips the stage. |
-| `cache/rebuild` (the rebuild button on Viewfinder's Settings page) | `CacheService.rebuildAllCaches` | `taxonomy:rebuild-start` only |
+| `cache/rebuild` (the rebuild button on Viewfinder's Settings page; Portal lets only admins call it, #1381) | `CacheService.rebuildAllCaches` | `taxonomy:rebuild-start` only |
 
 - `cache/rebuild` answers as soon as the job starts. Follow it with `cache/get-status`, or listen for `cache-status-update` (see [websocket-api.md](./websocket-api.md)).
 - Only one rebuild runs at a time; a second request is answered "Cache rebuild already in progress".

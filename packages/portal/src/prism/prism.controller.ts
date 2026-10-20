@@ -4,6 +4,7 @@ import {
   Post,
   Body,
   BadRequestException,
+  HttpException,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -110,7 +111,7 @@ export class PrismController {
       return {
         success: false,
         error:
-          error instanceof BadRequestException
+          error instanceof HttpException
             ? error.message
             : "Failed to create user",
       };
@@ -154,7 +155,7 @@ export class PrismController {
       return {
         success: false,
         error:
-          error instanceof BadRequestException
+          error instanceof HttpException
             ? error.message
             : "Failed to start data import",
       };

@@ -66,7 +66,11 @@ import {
 import { Server, Socket } from "socket.io";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
 import { NousWebSocketClientService } from "../shared/services/nous-websocket-client.service";
-import { PrismWebSocketClientService } from "../shared/services/prism-websocket-client.service";
+import {
+  PrismWebSocketClientService,
+  SETUP_COMPLETE_MESSAGE,
+} from "../shared/services/prism-websocket-client.service";
+import { scopeExportCollections } from "../prism/export-scope";
 import {
   CollectionScopeService,
   DENIAL_MESSAGES,
@@ -314,6 +318,64 @@ export class PortalGateway extends BaseGateway {
       throw WebSocketErrors.forbidden(ADMIN_REQUIRED_MESSAGE);
     }
     return scope;
+  }
+
+  /**
+   * A signed-in admin, for actions on the whole system (#1381: cache
+   * rebuild). Guests are never admins.
+   */
+  private requireAdmin(client: Socket): ConnectedClient {
+    const clientData = this.requireAuth(client);
+    if (clientData.isAdmin !== true) {
+      throw WebSocketErrors.forbidden(ADMIN_REQUIRED_MESSAGE);
+    }
+    return clientData;
+  }
+
+  /**
+   * Setup actions answer only while setup isn't complete (#1381), for
+   * everyone, admins included: Prism drops them once it is, and would answer
+   * as if they had started.
+   */
+  private async requireSetupOpen(): Promise<void> {
+    if (await this.prismClient.isSetupComplete()) {
+      throw WebSocketErrors.forbidden(SETUP_COMPLETE_MESSAGE);
+    }
+  }
+
+  /**
+   * An export request as Prism gets it (#1381): the session's user, and the
+   * session's collections for Portal to scope it by. Prism and Archivist
+   * trust what they're sent, so the client's own claims are dropped.
+   */
+  private describeExport(
+    client: Socket,
+    payload: any,
+  ): { request: any; visibleCollections: number[] } {
+    const clientData = this.requireAuth(client);
+    const visibleCollections = this.requireVisibleCollections(clientData);
+    const request = { ...(payload || {}), userId: clientData.userId };
+    delete request.visibleCollections;
+    return { request, visibleCollections };
+  }
+
+  /** The request with `criteria.collections` narrowed to the caller's. */
+  private describeScopedExport(client: Socket, payload: any): any {
+    const { request, visibleCollections } = this.describeExport(
+      client,
+      payload,
+    );
+    const criteria = request.criteria || {};
+    return {
+      ...request,
+      criteria: {
+        ...criteria,
+        collections: scopeExportCollections(
+          criteria.collections,
+          visibleCollections,
+        ),
+      },
+    };
   }
 
   /** Surface Archivist's opaque delete/update/create denial as forbidden. */
@@ -1520,6 +1582,7 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async () => {
+        await this.requireSetupOpen();
         const result = await this.prismClient.startSetup();
         return result;
       },
@@ -1535,6 +1598,7 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        await this.requireSetupOpen();
         const { username, email, password } = payload;
 
         if (!username || !email || !password) {
@@ -1593,6 +1657,7 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async () => {
+        await this.requireSetupOpen();
         const result = await this.prismClient.startSetup();
         return result;
       },
@@ -1608,6 +1673,7 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        await this.requireSetupOpen();
         const { username, email, password } = payload;
 
         if (!username || !email || !password) {
@@ -1635,6 +1701,8 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async () => {
+        // A rebuild is for bootstrap and overwrites writes made during it.
+        this.requireAdmin(client);
         const result = await this.prismClient.rebuildCache();
         return result;
       },
@@ -2172,10 +2240,10 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const request = this.describeScopedExport(client, payload);
         try {
           // Forward to Prism for bulk export
-          const result = await this.prismClient.startBulkExport(payload);
+          const result = await this.prismClient.startBulkExport(request);
           return result;
         } catch (error) {
           this.logger.error("Error forwarding to Prism", error.stack);
@@ -2194,10 +2262,16 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const { request, visibleCollections } = this.describeExport(
+          client,
+          payload,
+        );
         try {
-          // Forward to Archivist for export creators
-          const result = await this.prismClient.getExportCreators(payload);
+          // Forward to Prism, which reads them from the caller's collections
+          const result = await this.prismClient.getExportCreators({
+            ...request,
+            visibleCollections,
+          });
           return { success: true, data: result };
         } catch (error) {
           this.logger.error("Error forwarding to Prism", error.stack);
@@ -2219,10 +2293,16 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const { request, visibleCollections } = this.describeExport(
+          client,
+          payload,
+        );
         try {
-          // Forward to Archivist for export fact types
-          const result = await this.prismClient.getExportFactTypes(payload);
+          // Forward to Prism, which reads them from the caller's collections
+          const result = await this.prismClient.getExportFactTypes({
+            ...request,
+            visibleCollections,
+          });
           return { success: true, data: result };
         } catch (error) {
           this.logger.error("Error forwarding to Prism", error.stack);
@@ -2244,10 +2324,10 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        const request = this.describeScopedExport(client, payload);
         try {
           // Forward to Prism for export preview (matches other export operations)
-          const result = await this.prismClient.getExportPreview(payload);
+          const result = await this.prismClient.getExportPreview(request);
           return result;
         } catch (error) {
           this.logger.error("Error getting export preview:", error);
@@ -2266,10 +2346,14 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
+        // A syntax check: it reads no facts, so it needs no collections.
+        const clientData = this.requireAuth(client);
         try {
           // Forward to Prism for GEL query validation
-          const result = await this.prismClient.validateGelQuery(payload);
+          const result = await this.prismClient.validateGelQuery({
+            ...payload,
+            userId: clientData.userId,
+          });
           return result;
         } catch (error) {
           this.logger.error("Error validating GEL query:", error);

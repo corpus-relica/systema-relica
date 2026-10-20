@@ -35,7 +35,7 @@ No payload. It sends `START_SETUP`:
 
 It answers `{message}`. Progress follows as `setup-status-update` events.
 
-Callers: Portal `POST /api/prism/setup/start` (Viewfinder's wizard, with a guest token); Portal WS `setup/start`, `prism/startSetup`.
+Callers: Portal `POST /api/prism/setup/start` (Viewfinder's wizard, with a guest token); Portal WS `setup/start`, `prism/startSetup`. Once setup is complete, Portal refuses all of them without calling Prism (#1381).
 
 ### `setup/create-user`
 
@@ -47,7 +47,7 @@ It answers at once with `{message, user: {username, role}}`. The result arrives 
 
 Outside `awaiting_user_credentials` the event is ignored.
 
-Callers: Portal `POST /api/prism/setup/create-admin-user`; Portal WS `setup/create-user`.
+Callers: Portal `POST /api/prism/setup/create-admin-user`; Portal WS `setup/create-user`, `prism/createUser`. Once setup is complete, Portal refuses all of them without calling Prism (#1381).
 
 ### `setup/reset-system`
 
@@ -59,13 +59,13 @@ Callers: Portal `POST /api/prism/debug/reset-system`, which works only when `VIT
 
 ### `setup/import-data`
 
-This one is in the contract, and Portal's `POST /api/prism/setup/import-data` sends it, but Prism has no handler, so the request waits until it times out.
+This one is in the contract, and Portal's `POST /api/prism/setup/import-data` sends it, but Prism has no handler, so the request waits until it times out. Once setup is complete, Portal refuses it first.
 
 ### `cache/rebuild`
 
 No payload. It starts Archivist's taxonomy rebuild in the background and answers `{success, message, status}` at once. While one runs, it answers `success: false`, "Cache rebuild already in progress". See [cache-management.md](./cache-management.md).
 
-Callers: Portal WS `cache/rebuild` (Viewfinder's Settings page).
+Callers: Portal WS `cache/rebuild` (Viewfinder's Settings page), for admins only (#1381).
 
 ### `cache/get-status`
 
@@ -82,6 +82,13 @@ Viewfinder's Settings page uses these, through Portal WS (signed in). They run q
 - `user:validateGelQuery`.
 
 Their names are Portal user actions (`PortalUserActions`), not Prism's.
+
+Prism reads the caller's scope from the request, so Portal builds these fields from the session (#1381):
+- `criteria.collections` (start, preview): the collections read. Portal sends the caller's whole scope when the request names none, and refuses a request that names any collection outside it.
+- `visibleCollections` (creators, fact types): required. The lists come from these collections and global facts.
+- `userId`: the session's user.
+
+Archivist counts nothing for a preview with no collections, rather than every fact.
 
 ### Static
 
@@ -103,4 +110,9 @@ On connect Prism also emits `message` (`:relica.connection/open`) and `connectio
 
 ## Authentication
 
-Prism checks no credentials. It is reachable only from inside the system (UFW, no nginx route), and Portal decides who may call which route.
+Prism checks no credentials. It is reachable only from inside the system (UFW, no nginx route), and Portal decides who may call which route (#1381):
+- setup status and cache status: anyone;
+- setup start, create user and import data: anyone until setup is complete, then no one ("Setup is already complete");
+- cache rebuild: admins;
+- export: anyone signed in, scoped by the session as above;
+- reset: whoever sends the debug secret.

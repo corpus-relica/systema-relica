@@ -13,18 +13,18 @@
   - `setup/start` → `handleStartSetup` (94): sends `START_SETUP`
   - `setup/create-user` → `handleCreateUser` (109): sends the credentials. It answers at once, and the machine ignores the event outside `awaiting_user_credentials`.
   - `setup/reset-system` → `handleResetSystem` (141): see RESET
-  - `cache/rebuild` → `handleRebuildCache` (160): starts a taxonomy rebuild in the background (one at a time)
+  - `cache/rebuild` → `handleRebuildCache` (160): starts a taxonomy rebuild in the background (one at a time); Portal lets only admins call it (#1381)
   - `cache/get-status` → `handleGetCacheStatus` (189): `CacheRebuildStatus`
-  - `user:startBulkExport`, `user:getExportCreators`, `user:getExportFactTypes`, `user:getExportPreview`, `user:validateGelQuery` (217-402): export, called by Portal WS
-  - `:relica.app/heartbeat` (67), `health` (404), `ping` (409): static answers
-- **Contract action with no handler**: `setup/import-data`. Portal's `POST /api/prism/setup/import-data` sends it and waits until it times out.
+  - `user:startBulkExport`, `user:getExportCreators`, `user:getExportFactTypes`, `user:getExportPreview`, `user:validateGelQuery` (217-414): export, called by Portal WS, which builds the scope from the session (see EXPORT)
+  - `:relica.app/heartbeat` (67), `health` (416), `ping` (421): static answers
+- **Contract action with no handler**: `setup/import-data`. Portal's `POST /api/prism/setup/import-data` sends it and waits until it times out (Portal refuses it once setup is complete).
 - **Events**: `setup-status-update`, `cache-status-update`, both sent as `{type, data}` (201-215). Portal re-broadcasts both to every client (`portal/src/shared/services/prism-websocket-client.service.ts`).
 - **REST Endpoints**: only static ones:
   - `GET /`, `GET /status` (`app.controller.ts`);
   - `GET /batch/status` (`batch/batch.controller.ts`).
 
   `HealthController` is not registered (`health/health.module.ts` has no `controllers`), so `/health` answers 404.
-- **Callers**: Portal only (`PrismSocketClient`). Its REST routes are under `api/prism/setup` (`portal/src/prism/prism.controller.ts`) plus `POST api/prism/debug/reset-system` (`portal/src/system/system.controller.ts`, `DebugSecretGuard`). nginx has no Prism location.
+- **Callers**: Portal only (`PrismSocketClient`). Its REST routes are under `api/prism/setup` (`portal/src/prism/prism.controller.ts`) plus `POST api/prism/debug/reset-system` (`portal/src/system/system.controller.ts`, `DebugSecretGuard`). nginx has no Prism location. Portal decides who may call what (#1381): setup actions only until setup is complete, the rebuild for admins, export scoped by the session (docs/websocket-api.md, "Authentication").
 - **Dependencies**:
   - PostgreSQL: `facts`, `entities`, `users`, `user_settings`, tokens.
   - Redis: only `FLUSHALL` on reset.
@@ -147,6 +147,7 @@ Prism computes no caches. Archivist owns the taxonomy caches and `entity_embeddi
 - `ExportService`, `ExcelExportService` and `GelQueryService` call Archivist's `executeQuery`, `getExportPreview` and `getFactMetadataUniqueValues`.
 - Exports are capped at 10,000 rows.
 - Viewfinder's Settings page reaches them through Portal WS.
+- The caller's scope comes in the request (#1381), filled by Portal from the session: `criteria.collections` for the data and the preview count, `visibleCollections` for the creators and relation types (refused without it). Archivist counts nothing for a preview with no collections.
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 3005 (`PRISM_PORT`)

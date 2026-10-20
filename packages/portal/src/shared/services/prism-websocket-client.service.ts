@@ -5,6 +5,9 @@ import {
   SetupStatusBroadcastEvent,
 } from "@relica/websocket-contracts";
 
+/** The refusal of a setup action once setup is complete (#1381). */
+export const SETUP_COMPLETE_MESSAGE = "Setup is already complete";
+
 @Injectable()
 export class PrismWebSocketClientService implements OnModuleInit {
   private readonly logger = new Logger(PrismWebSocketClientService.name);
@@ -80,6 +83,17 @@ export class PrismWebSocketClientService implements OnModuleInit {
     return result.data || result;
   }
 
+  /**
+   * Whether Prism's setup is complete (#1381). It reads the client directly:
+   * `getSetupStatus` above throws in Prism's `error` state, which would block
+   * the retry that recovers from it. It throws only when Prism can't answer,
+   * so a check built on it refuses rather than lets through.
+   */
+  async isSetupComplete(): Promise<boolean> {
+    const result = await this.prismClient.getSetupStatus();
+    return (result?.data || result)?.status === "setup_complete";
+  }
+
   async startSetup(): Promise<any> {
     const result = await this.prismClient.startSetup();
     if (!result.success && result.error) {
@@ -141,7 +155,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   // =====================================================
 
   async startBulkExport(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: {
       collections?: number[];
@@ -171,19 +185,21 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   async getExportCreators(exportRequest: {
-    userId: number;
-    exportId: string;
+    userId: number | string;
+    environmentId?: string;
+    visibleCollections: number[];
   }): Promise<any> {
     const result = await this.prismClient.getExportCreators(exportRequest);
     if (!result.success && result.error) {
-      throw new Error(result.error.message || "Failed to download export");
+      throw new Error(result.error.message || "Failed to get export creators");
     }
     return result.data || result;
   }
 
   async getExportFactTypes(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
+    visibleCollections: number[];
   }): Promise<any> {
     const result = await this.prismClient.getExportFactTypes(exportRequest);
     if (!result.success && result.error) {
@@ -195,7 +211,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   async getExportPreview(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: any;
   }): Promise<any> {
@@ -207,7 +223,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   async validateGelQuery(validationRequest: {
-    userId: number;
+    userId: number | string;
     query: string;
     estimatePerformance?: boolean;
   }): Promise<any> {

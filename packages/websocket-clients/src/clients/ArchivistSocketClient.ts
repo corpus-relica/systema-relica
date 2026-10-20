@@ -866,8 +866,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   // EXPORT OPERATIONS
   // =====================================================
 
-  async getFactMetadataUniqueValues(field: string): Promise<any> {
-    return this.sendRequestMessage("fact:getMetadataUniqueValues", { field });
+  async getFactMetadataUniqueValues(
+    field: string,
+    visibleCollections: number[],
+  ): Promise<any> {
+    return this.sendRequestMessage("fact:getMetadataUniqueValues", {
+      field,
+      visibleCollections,
+    });
   }
 
   async getExportPreview(criteria: any): Promise<any> {

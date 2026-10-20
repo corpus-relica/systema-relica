@@ -278,17 +278,26 @@ export class ExportService {
     return `facts-export${collectionSuffix}_${timestamp}.${extension}`;
   }
 
-  // Data provider methods for filtering options
-  async getAvailableCreators(): Promise<{ creator: string }[]> {
-    const result =
-      await this.archivistClient.getFactMetadataUniqueValues("author");
+  // Data provider methods for filtering options, read from the caller's
+  // collections (#1381)
+  async getAvailableCreators(
+    visibleCollections: number[],
+  ): Promise<{ creator: string }[]> {
+    const result = await this.archivistClient.getFactMetadataUniqueValues(
+      "author",
+      visibleCollections,
+    );
 
     return result;
   }
 
-  async getAvailableFactTypes(): Promise<{ uid: number; name: string }[]> {
-    const result =
-      await this.archivistClient.getFactMetadataUniqueValues("rel_type");
+  async getAvailableFactTypes(
+    visibleCollections: number[],
+  ): Promise<{ uid: number; name: string }[]> {
+    const result = await this.archivistClient.getFactMetadataUniqueValues(
+      "rel_type",
+      visibleCollections,
+    );
 
     return result;
   }

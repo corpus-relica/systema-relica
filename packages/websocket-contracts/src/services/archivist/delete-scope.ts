@@ -58,6 +58,7 @@ export const CREATE_DENIED_MESSAGE =
  * not an admin (#1326). Method definitions are global (the registry ignores
  * collections), so only admins may write them. Portal checks the session and
  * Archivist checks the caller description; Portal matches on it to answer 403.
+ * Portal also answers it to a non-admin's cache rebuild (#1381).
  */
 export const ADMIN_REQUIRED_MESSAGE = "Admin access required";
 

@@ -303,7 +303,15 @@ export class FactHandlers {
   // Export filtering methods
   async handleGetUniqueFactValues(data: any, client: Socket) {
     const { field } = data;
-    const result = await this.factService.getUniqueFactValues(field);
+    // The caller describes whose lists these are (#1381): without
+    // visibleCollections the values would come from every collection.
+    if (!Array.isArray(data?.visibleCollections)) {
+      throw new Error("visibleCollections is required");
+    }
+    const result = await this.factService.getUniqueFactValues(
+      field,
+      data.visibleCollections.map(Number).filter(Number.isFinite),
+    );
     return result;
   }
 

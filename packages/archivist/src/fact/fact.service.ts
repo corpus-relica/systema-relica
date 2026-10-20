@@ -1527,6 +1527,16 @@ export class FactService {
       hasGelQuery: !!criteria["customGelQuery"],
     });
 
+    // Default-deny (#1381): the count covers the caller's collections, which
+    // the caller describes, so no collections counts nothing. Both queries
+    // below would read an empty list as "every fact".
+    if (
+      !Array.isArray(criteria.collections) ||
+      criteria.collections.length === 0
+    ) {
+      return 0;
+    }
+
     // Check if we have a custom GEL query - use unified approach
     if (criteria["customGelQuery"] && criteria["customGelQuery"].trim()) {
       try {
@@ -1591,38 +1601,48 @@ export class FactService {
   /**
    * Generic function to get unique values from fact fields
    * @param fieldKey The base field name (e.g., 'author', 'rel_type', 'collection')
+   * @param visibleCollections The caller's collections; global facts count too.
+   *   An empty list answers nothing (default-deny, #1381).
    * @returns Array of unique values - strings for single fields, objects for uid/name pairs
    */
   async getUniqueFactValues(
     fieldKey: string,
+    visibleCollections: number[],
   ): Promise<string[] | { uid: number; name: string }[]> {
+    if (!Array.isArray(visibleCollections) || visibleCollections.length === 0) {
+      return [];
+    }
+
     try {
-      // First check if the field exists
-      const schemaQuery = `
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_name = 'facts'
-          AND column_name = $1
-      `;
-
-      const fieldExists = await this.graphService.execQuery(schemaQuery, [
-        fieldKey,
-      ]);
-
-      // If field doesn't exist at all, return empty array
-      if (!fieldExists || fieldExists.length === 0) {
-        this.logger.warn(
-          `Field '${fieldKey}' does not exist in facts table, returning empty array`,
-        );
-        return [];
-      }
-
-      // Check if this field has both UID and name variants
+      // A field stored as a UID/name pair (rel_type: rel_type_uid and
+      // rel_type_name) has no column of its own, so look for the pair first
+      // (#1381: the relation-types list was always empty).
       const hasUidNamePair = await this.checkForUidNamePair(fieldKey);
 
       this.logger.debug(
         `getUniqueFactValues for '${fieldKey}': hasUidNamePair=${hasUidNamePair}`,
       );
+
+      if (!hasUidNamePair) {
+        const schemaQuery = `
+          SELECT column_name
+          FROM information_schema.columns
+          WHERE table_name = 'facts'
+            AND column_name = $1
+        `;
+
+        const fieldExists = await this.graphService.execQuery(schemaQuery, [
+          fieldKey,
+        ]);
+
+        // If field doesn't exist at all, return empty array
+        if (!fieldExists || fieldExists.length === 0) {
+          this.logger.warn(
+            `Field '${fieldKey}' does not exist in facts table, returning empty array`,
+          );
+          return [];
+        }
+      }
 
       if (hasUidNamePair) {
         // Query for UID/name pairs in PostgreSQL using parameterized query
@@ -1632,10 +1652,13 @@ export class FactService {
           WHERE ${fieldKey}_uid IS NOT NULL
             AND ${fieldKey}_name IS NOT NULL
             AND ${fieldKey}_name != ''
+            AND (collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
           ORDER BY ${fieldKey}_name
         `;
 
-        const result = await this.graphService.execQuery(query, []);
+        const result = await this.graphService.execQuery(query, [
+          visibleCollections,
+        ]);
 
         return result.map((record) => {
           return {
@@ -1649,10 +1672,13 @@ export class FactService {
           SELECT DISTINCT ${fieldKey} as value
           FROM facts
           WHERE ${fieldKey} IS NOT NULL AND ${fieldKey} != ''
+            AND (collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
           ORDER BY ${fieldKey}
         `;
 
-        const result = await this.graphService.execQuery(query, []);
+        const result = await this.graphService.execQuery(query, [
+          visibleCollections,
+        ]);
 
         return result.map((record) => record.value);
       }
@@ -1711,9 +1737,12 @@ export class FactService {
     const parameters: any[] = [];
     let paramIndex = 1;
 
-    // Collection filtering
+    // Collection filtering: global facts count too, as the export itself
+    // reads them (#1381)
     if (criteria.collections && criteria.collections.length > 0) {
-      whereClauses.push(`collection_uid = ANY($${paramIndex}::bigint[])`);
+      whereClauses.push(
+        `(collection_uid = ANY($${paramIndex}::bigint[]) OR collection_uid IS NULL)`,
+      );
       parameters.push(criteria.collections);
       paramIndex++;
     }

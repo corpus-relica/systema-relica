@@ -2388,4 +2388,275 @@ describe("PortalGateway", () => {
       expect(archivistClient.commitMethodScript).not.toHaveBeenCalled();
     });
   });
+
+  describe("export reads the session's collections (#1381)", () => {
+    const HIDDEN =
+      "An export can only read your own collections, and one of those asked for isn't";
+
+    beforeEach(() => {
+      prismClient.startBulkExport = jest.fn().mockResolvedValue({ ok: 1 });
+      prismClient.getExportPreview = jest
+        .fn()
+        .mockResolvedValue({ recordCount: 3 });
+      prismClient.getExportCreators = jest.fn().mockResolvedValue(["hugo"]);
+      prismClient.getExportFactTypes = jest.fn().mockResolvedValue([]);
+      prismClient.validateGelQuery = jest
+        .fn()
+        .mockResolvedValue({ isValid: true });
+    });
+
+    const exportRequest = (collections?: unknown) => ({
+      userId: 999,
+      visibleCollections: [99],
+      criteria: { collections, creators: ["hugo"] },
+      options: { format: "csv", includeMetadata: false, maxRecords: 10 },
+    });
+
+    const scoped = [
+      ["startBulkExport", "handleStartBulkExport"],
+      ["getExportPreview", "handleGetExportPreview"],
+    ] as const;
+
+    it.each(scoped)(
+      "%s keeps the asked collections that are the caller's",
+      async (method, handler) => {
+        const client: any = createClient(`socket-${method}-ok`);
+        setConnectedClient(client);
+
+        const response = await gateway[handler](
+          client,
+          createMessage(exportRequest([22])),
+        );
+
+        expect(response.success).toBe(true);
+        expect(prismClient[method]).toHaveBeenCalledWith({
+          userId: "7",
+          criteria: { collections: [22], creators: ["hugo"] },
+          options: { format: "csv", includeMetadata: false, maxRecords: 10 },
+        });
+      },
+    );
+
+    it.each(scoped)(
+      "%s reads the whole session scope when no collection is asked for",
+      async (method, handler) => {
+        const client: any = createClient(`socket-${method}-all`);
+        setConnectedClient(client);
+
+        await gateway[handler](client, createMessage(exportRequest()));
+
+        expect(prismClient[method]).toHaveBeenCalledWith(
+          expect.objectContaining({
+            criteria: { collections: [11, 22], creators: ["hugo"] },
+          }),
+        );
+      },
+    );
+
+    it.each(scoped)(
+      "%s refuses a collection outside the caller's scope, sending nothing",
+      async (method, handler) => {
+        const client: any = createClient(`socket-${method}-hidden`);
+        setConnectedClient(client);
+
+        const response = await gateway[handler](
+          client,
+          createMessage(exportRequest([22, 99])),
+        );
+
+        expect(response.success).toBe(false);
+        expect(response.error).toContain(HIDDEN);
+        expect(prismClient[method]).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ["getExportCreators", "handleGetExportCreators"],
+      ["getExportFactTypes", "handleGetExportFactTypes"],
+    ] as const)(
+      "%s sends the session's collections, not the payload's",
+      async (method, handler) => {
+        const client: any = createClient(`socket-${method}`);
+        setConnectedClient(client);
+
+        await gateway[handler](
+          client,
+          createMessage({ userId: 999, visibleCollections: [99] }),
+        );
+
+        expect(prismClient[method]).toHaveBeenCalledWith({
+          userId: "7",
+          visibleCollections: [11, 22],
+        });
+      },
+    );
+
+    it("stamps the session's user on a GEL check", async () => {
+      const client: any = createClient("socket-validate");
+      setConnectedClient(client);
+
+      await gateway.handleValidateGelQuery(
+        client,
+        createMessage({ userId: 999, query: "? > 1146 > 730044" }),
+      );
+
+      expect(prismClient.validateGelQuery).toHaveBeenCalledWith({
+        userId: "7",
+        query: "? > 1146 > 730044",
+      });
+    });
+
+    it("refuses every export action from an unauthenticated socket", async () => {
+      const anon: any = createClient("socket-export-anon");
+
+      for (const response of await Promise.all([
+        gateway.handleStartBulkExport(anon, createMessage(exportRequest())),
+        gateway.handleGetExportPreview(anon, createMessage(exportRequest())),
+        gateway.handleGetExportCreators(anon, createMessage({})),
+        gateway.handleGetExportFactTypes(anon, createMessage({})),
+        gateway.handleValidateGelQuery(anon, createMessage({ query: "x" })),
+      ])) {
+        expect(response.success).toBe(false);
+      }
+      for (const method of [
+        "startBulkExport",
+        "getExportPreview",
+        "getExportCreators",
+        "getExportFactTypes",
+        "validateGelQuery",
+      ])
+        expect(prismClient[method]).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("cache rebuild needs an admin (#1381)", () => {
+    beforeEach(() => {
+      prismClient.rebuildCache = jest
+        .fn()
+        .mockResolvedValue({ message: "Cache rebuild started" });
+      prismClient.getCacheStatus = jest
+        .fn()
+        .mockResolvedValue({ status: "idle" });
+    });
+
+    it("refuses a signed-in non-admin, a guest and an unauthenticated socket", async () => {
+      const user: any = createClient("socket-rebuild-user");
+      setConnectedClient(user, { isAdmin: false });
+      const guest: any = createClient("socket-rebuild-guest");
+      setConnectedClient(guest, { isGuest: true, visibleCollections: [22] });
+      const anon: any = createClient("socket-rebuild-anon");
+
+      for (const client of [user, guest, anon]) {
+        const response = await gateway.handleRebuildCache(
+          client,
+          createMessage({}),
+        );
+        expect(response.success).toBe(false);
+      }
+      const refused = await gateway.handleRebuildCache(user, createMessage({}));
+      expect(refused.error).toContain("Admin access required");
+      expect(prismClient.rebuildCache).not.toHaveBeenCalled();
+    });
+
+    it("starts a rebuild for an admin", async () => {
+      const admin: any = createClient("socket-rebuild-admin");
+      setConnectedClient(admin, { isAdmin: true });
+
+      const response = await gateway.handleRebuildCache(
+        admin,
+        createMessage({}),
+      );
+
+      expect(response.success).toBe(true);
+      expect(prismClient.rebuildCache).toHaveBeenCalledTimes(1);
+    });
+
+    it("still answers the cache status to anyone", async () => {
+      const anon: any = createClient("socket-cache-status");
+
+      const response = await gateway.handleGetCacheStatus(
+        anon,
+        createMessage({}),
+      );
+
+      expect(response.success).toBe(true);
+      expect(prismClient.getCacheStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("setup actions answer only until setup is complete (#1381)", () => {
+    const user = { username: "admin", email: "a@b.c", password: "pw" };
+
+    beforeEach(() => {
+      prismClient.isSetupComplete = jest.fn().mockResolvedValue(true);
+      prismClient.startSetup = jest
+        .fn()
+        .mockResolvedValue({ message: "Setup sequence started" });
+      prismClient.createUser = jest
+        .fn()
+        .mockResolvedValue({ message: "Admin user creation initiated" });
+      prismClient.getSetupStatus = jest
+        .fn()
+        .mockResolvedValue({ status: "setup_complete" });
+    });
+
+    const setupActions = (client: any) => [
+      gateway.handlePrismStartSetup(client, createMessage({})),
+      gateway.handleStartSetup(client, createMessage({})),
+      gateway.handlePrismCreateUser(client, createMessage(user)),
+      gateway.handleCreateUser(client, createMessage(user)),
+    ];
+
+    it("refuses everyone once setup is complete, admins included", async () => {
+      const admin: any = createClient("socket-setup-admin");
+      setConnectedClient(admin, { isAdmin: true });
+      const anon: any = createClient("socket-setup-anon");
+
+      for (const response of await Promise.all([
+        ...setupActions(admin),
+        ...setupActions(anon),
+      ])) {
+        expect(response.success).toBe(false);
+        expect(response.error).toContain("Setup is already complete");
+      }
+      expect(prismClient.startSetup).not.toHaveBeenCalled();
+      expect(prismClient.createUser).not.toHaveBeenCalled();
+    });
+
+    it("forwards them before setup is complete, signed in or not", async () => {
+      prismClient.isSetupComplete.mockResolvedValue(false);
+      const anon: any = createClient("socket-setup-open");
+
+      for (const response of await Promise.all(setupActions(anon))) {
+        expect(response.success).toBe(true);
+      }
+      expect(prismClient.startSetup).toHaveBeenCalledTimes(2);
+      expect(prismClient.createUser).toHaveBeenCalledTimes(2);
+    });
+
+    it("refuses when Prism can't say whether setup is complete", async () => {
+      prismClient.isSetupComplete.mockRejectedValue(
+        new Error("Prism is not connected"),
+      );
+      const anon: any = createClient("socket-setup-down");
+
+      for (const response of await Promise.all(setupActions(anon))) {
+        expect(response.success).toBe(false);
+      }
+      expect(prismClient.startSetup).not.toHaveBeenCalled();
+      expect(prismClient.createUser).not.toHaveBeenCalled();
+    });
+
+    it("still answers the setup status to anyone", async () => {
+      const anon: any = createClient("socket-setup-status");
+
+      for (const response of await Promise.all([
+        gateway.handleGetSetupStatus(anon, createMessage({})),
+        gateway.handlePrismGetSetupStatus(anon, createMessage({})),
+      ])) {
+        expect(response.success).toBe(true);
+      }
+      expect(prismClient.isSetupComplete).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -58,10 +58,10 @@ Viewfinder ── Portal ── WebSocket :3005 ── Prism ─┬─ PostgreSQ
 
 - Portal's routes:
   - `GET /api/prism/setup/status`, which needs no sign-in;
-  - `POST /api/prism/setup/start`, `POST /api/prism/setup/create-admin-user`;
+  - `POST /api/prism/setup/start`, `POST /api/prism/setup/create-admin-user`, refused once setup is complete (#1381);
   - `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and the request sends it as `x-debug-secret`.
 
-  The WebSocket API is in [docs/websocket-api.md](./docs/websocket-api.md).
+  The WebSocket API, and who Portal lets call each action, is in [docs/websocket-api.md](./docs/websocket-api.md).
 - Prism's own REST routes are `GET /`, `GET /status` and `GET /batch/status`, all static. There is no `/health`: the health controller isn't registered.
 - nginx has no route to Prism. On the droplets only Portal reaches it.
 
