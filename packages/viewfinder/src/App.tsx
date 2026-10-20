@@ -21,6 +21,7 @@ import { Route } from "react-router-dom";
 
 import { authProvider } from "./authProvider";
 import { getSetupStatus, loadUserEnvironment } from "./PortalClient";
+import { SetupStatusFailure, setupStatusFailureOf } from "./api/setupStatus";
 import { SetupStatus } from "@relica/websocket-contracts";
 import { SETUP_STATES } from "@relica/constants";
 import { SetupWizard } from "./pages/Setup";
@@ -94,16 +95,14 @@ export const App = () => {
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
 
   const [isCheckingSetup, setIsCheckingSetup] = useState(true);
-  const [setupError, setSetupError] = useState<string>("");
+  const [setupError, setSetupError] = useState<SetupStatusFailure | null>(null);
 
   // Check setup status on app startup
   useEffect(() => {
     const checkSetup = async () => {
       try {
         console.log("🔧 Checking setup status...");
-        const result = await getSetupStatus();
-        console.log("🔧 Setup status result:", result);
-        const status = result.status as SetupStatus;
+        const status = await getSetupStatus();
         console.log("!!!!! 🔧 Setup status checked:", status);
         setSetupStatus(status);
         setIsCheckingSetup(false);
@@ -113,23 +112,10 @@ export const App = () => {
           // await initializeApp();
         }
       } catch (error) {
+        // Not "setup is required": a backend that can't answer says nothing
+        // about setup, so say what failed instead of opening the wizard (#1367).
         console.error("Failed to check setup status:", error);
-        setSetupError(
-          `Setup check failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-
-        // If we can't check setup status, assume setup is required
-        // This handles cases where the API is down or auth is needed
-        console.log("🔧 Assuming setup is required due to API error");
-        setSetupStatus({
-          status: SETUP_STATES.IDLE,
-          stage: null,
-          message: "Setup required - unable to verify system status",
-          progress: 0,
-          timestamp: new Date().toISOString(),
-        });
+        setSetupError(setupStatusFailureOf(error));
         setIsCheckingSetup(false);
       }
     };
@@ -181,8 +167,7 @@ export const App = () => {
     );
   }
 
-  if (setupError && !setupStatus) {
-    console.log("Setup status check failed:", setupError);
+  if (setupError) {
     return (
       <ThemeProvider theme={darkTheme}>
         <CssBaseline />
@@ -198,14 +183,14 @@ export const App = () => {
           }}
         >
           <Typography variant="h6" color="error">
-            Setup Status Check Failed
+            {setupError.title}
           </Typography>
           <Typography
             variant="body2"
             color="text.secondary"
             sx={{ textAlign: "center" }}
           >
-            {setupError}
+            {setupError.message}
           </Typography>
           <Button
             variant="outlined"
@@ -230,8 +215,7 @@ export const App = () => {
           localStorage.removeItem("access_token");
 
           try {
-            const result = await getSetupStatus();
-            const status = result.status as SetupStatus;
+            const status = await getSetupStatus();
             setSetupStatus(status);
 
             console.log(

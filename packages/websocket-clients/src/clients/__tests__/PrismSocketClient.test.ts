@@ -312,16 +312,27 @@ describe("PrismSocketClient", () => {
       mockSocket.connected = false;
       client["socket"] = mockSocket;
 
-      const promise = client.getSetupStatus();
+      const promise = client.startSetup();
 
       // The message should be queued
       expect(client["messageQueue"]).toHaveLength(1);
       expect(client["messageQueue"][0]).toMatchObject({
-        action: PrismActions.GET_SETUP_STATUS,
+        action: PrismActions.START_SETUP,
         payload: {},
       });
 
       // Don't await the promise as it will be resolved when connection is established
+    });
+
+    it("refuses a status request at once when disconnected (#1367)", async () => {
+      mockSocket.connected = false;
+      client["socket"] = mockSocket;
+
+      await expect(client.getSetupStatus()).rejects.toThrow(
+        "Prism is not connected",
+      );
+      expect(client["messageQueue"]).toHaveLength(0);
+      expect(mockSocket.emit).not.toHaveBeenCalled();
     });
 
     it("should work with inherited connection utilities", () => {

@@ -91,6 +91,23 @@ describe("Setup State Machine", () => {
     });
   });
 
+  describe("Boot Check (#1367)", () => {
+    it("goes from idle to setup_complete when the boot check finds data", () => {
+      service.send({ type: "BOOT_FOUND_DATA" });
+
+      expect(service.getSnapshot().value).toBe("setup_complete");
+      expect(service.getSnapshot().context.dbCheckResult).toBe("not-empty");
+    });
+
+    it("ignores a late boot check once setup has started", () => {
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
+      service.send({ type: "BOOT_FOUND_DATA" });
+
+      expect(service.getSnapshot().value).toBe("awaiting_user_credentials");
+    });
+  });
+
   describe("User Credentials Flow", () => {
     beforeEach(() => {
       // Navigate to awaiting_user_credentials state

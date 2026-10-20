@@ -293,17 +293,17 @@ describe("WebSocket Integration Tests", () => {
   });
 
   describe("WebSocket Error Handling", () => {
-    it("should handle missing WebSocket gateway gracefully", () => {
+    it("should handle missing WebSocket gateway gracefully", async () => {
       setupService.setWebSocketGateway(null);
 
       expect(() => setupService.startSetup()).not.toThrow();
 
       // Should still work, just without broadcasting
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("checking_db");
     });
 
-    it("should handle WebSocket broadcast errors gracefully", () => {
+    it("should handle WebSocket broadcast errors gracefully", async () => {
       mockWebSocketGateway.broadcastSetupUpdate.mockImplementation(() => {
         throw new Error("WebSocket error");
       });
@@ -311,13 +311,13 @@ describe("WebSocket Integration Tests", () => {
       expect(() => setupService.startSetup()).not.toThrow();
 
       // Setup should continue despite WebSocket errors
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(["checking_db", "awaiting_user_credentials"]).toContain(
         state.status,
       );
     });
 
-    it("should continue operation if WebSocket connection is lost", () => {
+    it("should continue operation if WebSocket connection is lost", async () => {
       mockWebSocketGateway.server.emit.mockImplementation(() => {
         throw new Error("Connection lost");
       });
@@ -325,7 +325,7 @@ describe("WebSocket Integration Tests", () => {
       setupService.startSetup();
 
       // Should not affect setup operation
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("checking_db");
     });
   });

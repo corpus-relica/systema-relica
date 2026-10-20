@@ -35,7 +35,18 @@ export class PrismSocketClient extends BaseWebSocketClient {
   // SETUP OPERATIONS
   // =====================================================
 
+  /**
+   * Refuses at once when Prism isn't connected (#1367): the base client
+   * queues a request made while disconnected, with no timeout, so Portal's
+   * status request (and Viewfinder's startup spinner) hung until Prism came
+   * back. Portal answers the refusal as `{success: false, error}`.
+   */
   async getSetupStatus(): Promise<any> {
+    if (!this.isConnected()) {
+      // Never connected: start the socket's own reconnect loop, don't wait.
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new Error("Prism is not connected");
+    }
     const payload = {};
     return this.sendRequestMessage(PrismActions.GET_SETUP_STATUS, payload);
   }

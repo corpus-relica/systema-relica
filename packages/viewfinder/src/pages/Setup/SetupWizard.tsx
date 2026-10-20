@@ -24,6 +24,7 @@ import {
 import { PrismEvents } from "@relica/websocket-contracts";
 import { SETUP_STATES } from "@relica/constants";
 import { withRetry, SetupError } from "../../utils/ErrorHandler";
+import { setupStatusFailureOf } from "../../api/setupStatus";
 import ProgressStage from "./ProgressStage";
 import UserSetupForm from "./UserSetupForm";
 import DebugPanel from "../../components/DebugPanel";
@@ -59,6 +60,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
   const [guestTokenObtained, setGuestTokenObtained] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
@@ -119,13 +121,10 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
 
   const checkSetupStatus = async (showErrors = true) => {
     try {
-      const result = await withRetry(() => getSetupStatus(), {
+      const statusData = await withRetry(() => getSetupStatus(), {
         maxRetries: 3,
         baseDelay: 1000,
       });
-
-      // The HTTP API returns { success: true, status: {...} } so we need the status field
-      const statusData = (result.status || result) as SetupStatus;
       setSetupStatus(statusData);
       setLoading(false);
       setRetryCount(0); // Reset retry count on success
@@ -140,13 +139,9 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       setRetryCount((prev) => prev + 1);
 
       if (showErrors) {
-        const setupError =
-          err instanceof SetupError ? err : SetupError.fromError(err);
-        setError(
-          `Connection failed: ${setupError.message}${
-            setupError.retryable ? " (retrying...)" : ""
-          }`,
-        );
+        // Says which side failed (#1367); the retries have already run.
+        const failure = setupStatusFailureOf(err);
+        setError(`${failure.title}. ${failure.message}`);
       }
 
       setLoading(false);
@@ -205,6 +200,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
 
   const handleCreateAdminUser = async (userData: AdminUserData) => {
     setError("");
+    setCreatingAdmin(true);
 
     try {
       const result = await withRetry(() => createAdminUser(userData), {
@@ -236,6 +232,8 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       const setupError =
         err instanceof SetupError ? err : SetupError.fromError(err);
       setError(`User creation failed: ${setupError.message}`);
+    } finally {
+      setCreatingAdmin(false);
     }
   };
 
@@ -309,9 +307,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       <WizardContainer maxWidth="md">
         <UserSetupForm
           onSubmit={handleCreateAdminUser}
-          // Was `status === CREATING_ADMIN_USER`, which can't hold inside
-          // this AWAITING_USER_CREDENTIALS branch, so it was always false.
-          loading={false}
+          loading={creatingAdmin}
           error={error}
         />
       </WizardContainer>

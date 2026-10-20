@@ -17,13 +17,11 @@ export const resolveEntities =
 // Import canonical types from contracts
 import type { SetupStatus } from "@relica/websocket-contracts";
 export type { SetupStatus } from "@relica/websocket-contracts";
-
-/** What Portal's GET /api/prism/setup/status answers (prism.controller.ts). */
-export interface SetupStatusResponse {
-  success: boolean;
-  status?: SetupStatus;
-  error?: string;
-}
+import {
+  SETUP_STATUS_TIMEOUT_MS,
+  setupStatusFailureOf,
+  setupStatusOf,
+} from "./api/setupStatus";
 
 export interface AdminUserData {
   username: string;
@@ -31,13 +29,18 @@ export interface AdminUserData {
   email?: string;
 }
 
-export const getSetupStatus = async (
-  retries = 3,
-): Promise<SetupStatusResponse> => {
+/**
+ * Prism's setup status. Throws a SetupStatusFailure saying which side failed
+ * (#1367): Portal unreachable, Prism failing behind Portal, or Portal itself.
+ */
+export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const response = await PortalAxiosInstance.get("/api/prism/setup/status");
-      return response.data;
+      const response = await PortalAxiosInstance.get(
+        "/api/prism/setup/status",
+        { timeout: SETUP_STATUS_TIMEOUT_MS },
+      );
+      return setupStatusOf(response.data);
     } catch (error) {
       console.error(
         `Setup status check failed (attempt ${attempt}/${retries}):`,
@@ -56,8 +59,9 @@ export const getSetupStatus = async (
           // Retry the request with the guest token
           const response = await PortalAxiosInstance.get(
             "/api/prism/setup/status",
+            { timeout: SETUP_STATUS_TIMEOUT_MS },
           );
-          return response.data;
+          return setupStatusOf(response.data);
         } catch (guestError) {
           console.error("Failed to get guest token:", guestError);
           // Continue with normal retry logic
@@ -65,9 +69,7 @@ export const getSetupStatus = async (
       }
 
       if (attempt === retries) {
-        throw new Error(
-          `Failed to get setup status after ${retries} attempts: ${errorMessageOf(error)}`,
-        );
+        throw setupStatusFailureOf(error);
       }
 
       // Exponential backoff: 1s, 2s, 4s

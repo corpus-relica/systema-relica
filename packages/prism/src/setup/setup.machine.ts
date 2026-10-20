@@ -21,6 +21,7 @@ export interface SetupContext {
 
 export type SetupEvent =
   | { type: "START_SETUP" }
+  | { type: "BOOT_FOUND_DATA" }
   | { type: "DB_CHECK_COMPLETE_EMPTY" }
   | { type: "DB_CHECK_COMPLETE_NOT_EMPTY" }
   | {
@@ -58,6 +59,15 @@ export const setupMachine = createMachine({
       on: {
         START_SETUP: {
           target: "checking_db",
+        },
+        // Sent by Prism's own check on boot (#1367): the machine lives in
+        // memory, so without it every restart reported setup as not done.
+        BOOT_FOUND_DATA: {
+          target: "setup_complete",
+          actions: assign({
+            dbCheckResult: "not-empty",
+            statusMessage: "Database already contains data.",
+          }),
         },
       },
     },

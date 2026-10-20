@@ -1,4 +1,10 @@
-import { Injectable, OnModuleInit, Inject, forwardRef } from "@nestjs/common";
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnModuleInit,
+  Inject,
+  forwardRef,
+} from "@nestjs/common";
 import { createSetupActor, SetupEvent, SetupContext } from "./setup.machine";
 import { PostgresService } from "../database/postgres.service";
 import { BatchService } from "../batch/batch.service";
@@ -23,10 +29,14 @@ const SYSTEM_SETUP_SCOPE: DeleteScope = {
   isAdmin: true,
 };
 
+/** How long a status request waits for the boot check before answering. */
+const BOOT_CHECK_WAIT_MS = 5000;
+
 @Injectable()
-export class SetupService implements OnModuleInit {
+export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   private actor: Actor<any>;
   private webSocketGateway: any; // Will be injected via setter to avoid circular dependency
+  private bootCheck: Promise<void> = Promise.resolve();
 
   constructor(
     private postgresService: PostgresService,
@@ -54,6 +64,36 @@ export class SetupService implements OnModuleInit {
     });
 
     this.actor.start();
+  }
+
+  /**
+   * Runs after every module's onModuleInit, so PostgresService has
+   * connected: from onModuleInit the check ran first, read "not connected"
+   * as an empty database and left the machine idle.
+   */
+  onApplicationBootstrap() {
+    this.bootCheck = this.checkForExistingSetup(this.actor);
+  }
+
+  /**
+   * The setup machine lives in memory and starts idle, so after a restart
+   * it would report setup as not done until someone started it again
+   * (#1367). A database that already holds data means setup is done.
+   * An empty database, or one that can't be read (isDatabaseEmpty answers
+   * "empty" on any error), leaves the machine idle, as before.
+   *
+   * The event goes to the actor the check started with: a reset during the
+   * check replaces the actor, and the new one must stay idle.
+   */
+  private async checkForExistingSetup(actor: Actor<any>): Promise<void> {
+    try {
+      const isEmpty = await this.postgresService.isDatabaseEmpty();
+      if (!isEmpty) {
+        actor.send({ type: "BOOT_FOUND_DATA" });
+      }
+    } catch (error) {
+      console.warn("Boot setup check failed, staying idle:", error);
+    }
   }
 
   private broadcastStateUpdate(context: SetupContext, state: any) {
@@ -899,7 +939,16 @@ export class SetupService implements OnModuleInit {
     this.actor.send(event);
   }
 
-  public getSetupState() {
+  public async getSetupState() {
+    // Right after a restart, answer from the boot check, not the idle start.
+    let timer: NodeJS.Timeout;
+    await Promise.race([
+      this.bootCheck,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, BOOT_CHECK_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
     const snapshot = this.actor.getSnapshot();
     return this.formatStateForClient(snapshot.context, snapshot.value);
   }

@@ -168,7 +168,7 @@ describe("Setup Integration Tests", () => {
       // Wait for database check
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      let state = setupService.getSetupState();
+      let state = await setupService.getSetupState();
       expect(state.status).toBe("awaiting_user_credentials");
 
       // Submit credentials
@@ -177,7 +177,7 @@ describe("Setup Integration Tests", () => {
       // Wait for full flow completion
       await new Promise((resolve) => setTimeout(resolve, 2000));
 
-      state = setupService.getSetupState();
+      state = await setupService.getSetupState();
       expect(state.status).toBe("setup_complete");
       expect(state.progress).toBe(100);
 
@@ -194,7 +194,7 @@ describe("Setup Integration Tests", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 200));
 
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("setup_complete");
 
       // Should not call seeding or caching
@@ -211,7 +211,7 @@ describe("Setup Integration Tests", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 200));
 
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("error");
       expect(state.error).toContain("Database connection failed");
     });
@@ -230,7 +230,7 @@ describe("Setup Integration Tests", () => {
       setupService.submitCredentials("admin", "admin@test.com", "password123");
       await new Promise((resolve) => setTimeout(resolve, 1500));
 
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("error");
       expect(state.error).toContain("No seed files found");
     });
@@ -246,7 +246,7 @@ describe("Setup Integration Tests", () => {
       setupService.submitCredentials("admin", "admin@test.com", "password123");
       await new Promise((resolve) => setTimeout(resolve, 1500));
 
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("error");
       expect(state.error).toContain("Taxonomy cache build failed");
     });
@@ -260,7 +260,7 @@ describe("Setup Integration Tests", () => {
       setupService.startSetup();
       await new Promise((resolve) => setTimeout(resolve, 200));
 
-      let state = setupService.getSetupState();
+      let state = await setupService.getSetupState();
       expect(state.status).toBe("error");
 
       // Fix the issue and restart
@@ -269,7 +269,7 @@ describe("Setup Integration Tests", () => {
       setupService.startSetup();
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      state = setupService.getSetupState();
+      state = await setupService.getSetupState();
       expect(state.status).toBe("awaiting_user_credentials");
       expect(state.error).toBeUndefined();
     });
@@ -287,7 +287,7 @@ describe("Setup Integration Tests", () => {
       expect(mockCacheService.clearCache).toHaveBeenCalled();
 
       // Verify state machine was reset
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("idle");
     });
 
@@ -322,7 +322,7 @@ describe("Setup Integration Tests", () => {
       expect(result.success).toBe(false);
 
       // State machine should still be reset
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(state.status).toBe("idle");
     });
   });
@@ -332,10 +332,10 @@ describe("Setup Integration Tests", () => {
       const stateSnapshots: any[] = [];
 
       // Monitor state changes by periodically checking state
-      const monitor = setInterval(() => {
+      const monitor = setInterval(async () => {
         stateSnapshots.push({
           timestamp: Date.now(),
-          ...setupService.getSetupState(),
+          ...(await setupService.getSetupState()),
         });
       }, 50);
 
@@ -382,7 +382,7 @@ describe("Setup Integration Tests", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
 
       // Should not cause issues - state machine should handle it gracefully
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(["awaiting_user_credentials", "checking_db", "error"]).toContain(
         state.status,
       );
@@ -464,7 +464,7 @@ describe("Setup Integration Tests", () => {
       // Don't wait for completion - test that service doesn't hang
       await new Promise((resolve) => setTimeout(resolve, 500));
 
-      const state = setupService.getSetupState();
+      const state = await setupService.getSetupState();
       expect(["seeding_db", "building_caches"]).toContain(state.status);
     });
   });

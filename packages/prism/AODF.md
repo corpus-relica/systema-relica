@@ -48,6 +48,7 @@
   - User Creation: PrismActions.CREATE_USER for initial admin account setup
   - System Reset: PrismActions.RESET_SYSTEM to clean and reinitialize
 - **State Management**: XState state machine for setup flow orchestration with broadcast updates
+  - The machine lives in memory and starts `idle`. On boot (`onApplicationBootstrap`, after PostgresService has connected), `SetupService.checkForExistingSetup` reads the database: data sends `BOOT_FOUND_DATA` (`idle → setup_complete`), and an empty or unreadable database stays `idle` (`isDatabaseEmpty` answers "empty" on any error). `getSetupState` waits for that check, up to 5 s (#1367). Before it, every restart reported setup as not done until someone clicked through the wizard.
 - **Error Handling**: Setup state machine with error recovery and status broadcasting
 - **Testing Approach**: Integration tests with all service dependencies mocked
 - **Debugging Tips**: 

@@ -107,8 +107,8 @@ describe("SetupService", () => {
       expect(service).toBeDefined();
     });
 
-    it("should start in idle state", () => {
-      const state = service.getSetupState();
+    it("should start in idle state", async () => {
+      const state = await service.getSetupState();
       expect(state.status).toBe("idle");
       expect(state.progress).toBe(0);
       expect(state.message).toBe("System is ready for setup");
@@ -133,7 +133,7 @@ describe("SetupService", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // Should progress through checking -> awaiting credentials
-      let state = service.getSetupState();
+      let state = await service.getSetupState();
       expect(state.status).toBe("awaiting_user_credentials");
       expect(state.progress).toBe(10);
 
@@ -144,7 +144,7 @@ describe("SetupService", () => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
 
       // Should progress through user creation -> seeding -> caching -> complete
-      state = service.getSetupState();
+      state = await service.getSetupState();
       expect(state.status).toBe("setup_complete");
       expect(state.progress).toBe(100);
 
@@ -179,7 +179,7 @@ describe("SetupService", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state.status).toBe("setup_complete");
       expect(state.message).toBe("Database already contains data");
 
@@ -197,7 +197,7 @@ describe("SetupService", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state.status).toBe("error");
       expect(state.progress).toBe(-1);
       expect(state.error).toContain("Connection failed");
@@ -213,7 +213,7 @@ describe("SetupService", () => {
       service.submitCredentials("admin", "admin@test.com", "password123");
       await new Promise((resolve) => setTimeout(resolve, 1200));
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state.status).toBe("error");
       expect(state.error).toContain("No CSV files to process");
     });
@@ -228,7 +228,7 @@ describe("SetupService", () => {
       service.submitCredentials("admin", "admin@test.com", "password123");
       await new Promise((resolve) => setTimeout(resolve, 1200));
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state.status).toBe("error");
       expect(state.error).toContain("Seeding failed");
     });
@@ -244,7 +244,7 @@ describe("SetupService", () => {
       service.submitCredentials("admin", "admin@test.com", "password123");
       await new Promise((resolve) => setTimeout(resolve, 1200));
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state.status).toBe("error");
       expect(state.error).toContain("Taxonomy cache build failed");
     });
@@ -263,7 +263,7 @@ describe("SetupService", () => {
       expect(mockCacheService.clearCache).toHaveBeenCalled();
 
       // Verify state machine was reset
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state.status).toBe("idle");
     });
 
@@ -324,10 +324,10 @@ describe("SetupService", () => {
   });
 
   describe("State Formatting", () => {
-    it("should format simple states correctly", () => {
+    it("should format simple states correctly", async () => {
       service.startSetup();
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect(state).toHaveProperty("status");
       expect(state).toHaveProperty("stage");
       expect(state).toHaveProperty("message");
@@ -451,7 +451,7 @@ describe("SetupService", () => {
       const endTime = Date.now();
       expect(endTime - startTime).toBeGreaterThanOrEqual(1000); // Should take at least 1 second
 
-      const state = service.getSetupState();
+      const state = await service.getSetupState();
       expect([
         "seeding_db",
         "building_caches",
