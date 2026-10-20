@@ -112,4 +112,44 @@ describe("SetupService boot check (#1367)", () => {
 
     expect((await service.getSetupState()).status).toBe("idle");
   });
+
+  describe("the check on START_SETUP (#1374)", () => {
+    let error: jest.SpyInstance;
+
+    beforeEach(() => {
+      error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    afterEach(() => error.mockRestore());
+
+    /** The check runs in the actor's subscriber, off the caller's stack. */
+    async function statusAfterStart(service: SetupService) {
+      service.startSetup();
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      return service.getSetupState();
+    }
+
+    it("lands in error when the check fails, never in the credentials step", async () => {
+      const { service } = serviceWith(async () => {
+        throw new Error("connection reset");
+      });
+      boot(service);
+
+      const state = await statusAfterStart(service);
+
+      expect(state.status).toBe("error");
+      expect(state.error).toContain("connection reset");
+    });
+
+    it("asks for credentials on an empty database", async () => {
+      const { service } = serviceWith(async () => true);
+      boot(service);
+
+      const state = await statusAfterStart(service);
+
+      expect(state.status).toBe("awaiting_user_credentials");
+    });
+  });
 });

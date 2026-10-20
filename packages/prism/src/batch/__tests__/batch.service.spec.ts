@@ -525,6 +525,43 @@ describe("BatchService", () => {
     });
   });
 
+  describe("Seeding guard (#1374)", () => {
+    let error: jest.SpyInstance;
+    let log: jest.SpyInstance;
+
+    beforeEach(() => {
+      error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      error.mockRestore();
+      log.mockRestore();
+    });
+
+    it("fails without seeding when the emptiness check fails", async () => {
+      const postgres = module.get(PostgresService) as any;
+      postgres.isDatabaseEmpty.mockRejectedValue(new Error("connection reset"));
+      const seedFiles = jest.spyOn(service, "processSeedDirectory");
+
+      const result = await service.seedDatabase();
+
+      expect(result).toEqual({ success: false, error: "connection reset" });
+      expect(seedFiles).not.toHaveBeenCalled();
+    });
+
+    it("skips seeding a database that already holds data", async () => {
+      const postgres = module.get(PostgresService) as any;
+      postgres.isDatabaseEmpty.mockResolvedValue(false);
+      const seedFiles = jest.spyOn(service, "processSeedDirectory");
+
+      const result = await service.seedDatabase();
+
+      expect(result).toEqual({ success: true });
+      expect(seedFiles).not.toHaveBeenCalled();
+    });
+  });
+
   describe("Full Definition Token Substitution (#790)", () => {
     const uidMapWith = (entityMappings: Record<number, number>): UidMap => ({
       entityMappings,

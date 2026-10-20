@@ -249,9 +249,10 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
         factCount.rows[0].count === "0" && entityCount.rows[0].count === "0"
       );
     } catch (error) {
+      // Missing tables answered "empty" above; anything else means the check
+      // couldn't run, which callers must not read as an empty database (#1374).
       this.logger.error("Error checking if database is empty", error);
-      // If tables don't exist, consider it empty
-      return true;
+      throw error;
     }
   }
 

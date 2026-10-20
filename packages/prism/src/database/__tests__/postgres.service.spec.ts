@@ -66,6 +66,9 @@ describe("PostgresService", () => {
     }).compile();
 
     service = module.get<PostgresService>(PostgresService);
+    // connect() assigns the pool; tests that skip it and set isConnected
+    // need it too, or every query runs on undefined (#1374).
+    (service as any).pool = mockPool;
   });
 
   afterEach(() => {
@@ -179,6 +182,23 @@ describe("PostgresService", () => {
       const result = await service.isDatabaseEmpty();
 
       expect(result).toBe(false);
+    });
+
+    it("throws when a query fails, rather than answering empty (#1374)", async () => {
+      mockPool.query.mockRejectedValue(new Error("connection reset"));
+      (service as any).isConnected = true;
+
+      await expect(service.isDatabaseEmpty()).rejects.toThrow(
+        "connection reset",
+      );
+    });
+
+    it("throws when not connected (#1374)", async () => {
+      (service as any).isConnected = false;
+
+      await expect(service.isDatabaseEmpty()).rejects.toThrow(
+        "PostgreSQL is not connected",
+      );
     });
   });
 

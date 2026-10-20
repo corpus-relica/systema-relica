@@ -79,8 +79,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
    * The setup machine lives in memory and starts idle, so after a restart
    * it would report setup as not done until someone started it again
    * (#1367). A database that already holds data means setup is done.
-   * An empty database, or one that can't be read (isDatabaseEmpty answers
-   * "empty" on any error), leaves the machine idle, as before.
+   * An empty database, or a check that fails (isDatabaseEmpty throws, #1374),
+   * leaves the machine idle, as before; the wizard's own check reports it.
    *
    * The event goes to the actor the check started with: a reset during the
    * check replaces the actor, and the new one must stay idle.
