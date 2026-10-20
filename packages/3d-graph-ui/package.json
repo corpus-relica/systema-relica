@@ -19,6 +19,7 @@
     "ngraph.forcelayout": "^3.3.1",
     "ngraph.graph": "^20.0.1",
     "three": "^0.156.1",
+    "@relica/types": "*",
     "@relica/websocket-contracts": "*"
   },
   "peerDependencies": {

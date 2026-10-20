@@ -10,7 +10,8 @@ import { SessionGraphView } from "../SessionGraphView";
 import RootStoreContext from "../../context/RootStoreContext";
 import AuthStore from "../../stores/AuthStore";
 import type { RootStore } from "../../stores/RootStore";
-import type { AppProps, EntityMetadata, Fact } from "@relica/3d-graph-ui";
+import type { Fact } from "@relica/types";
+import type { AppProps, EntityMetadata } from "@relica/3d-graph-ui";
 
 const flush = async () => {
   await act(async () => {

@@ -10,7 +10,7 @@ import {
 import { observer } from "mobx-react";
 import { observable, runInAction } from "mobx";
 import GraphView from "@relica/3d-graph-ui";
-import type { Fact } from "@relica/3d-graph-ui";
+import type { Fact } from "@relica/types";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import FactDataStore from "../../stores/FactDataStore";
 import RootStoreContext from "../../context/RootStoreContext";

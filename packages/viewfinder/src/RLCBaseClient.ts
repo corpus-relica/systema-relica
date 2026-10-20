@@ -15,7 +15,7 @@ import {
   CLASSIFICATION_FACT_ENDPOINT,
   SUBMIT_BINARY_FACT_ENDPOINT,
 } from "@relica/constants";
-import { Fact } from "./types";
+import type { Fact } from "@relica/types";
 import { setupAuthInterceptors } from "./utils/authFetch";
 
 const axiosInstance = axios.create({

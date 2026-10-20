@@ -6,6 +6,7 @@ module.exports = {
     "<rootDir>/src/api/__tests__/setupStatus.test.ts",
     "<rootDir>/src/components/__tests__/SessionGraphView.test.tsx",
     "<rootDir>/src/components/__tests__/GraphActions.test.tsx",
+    "<rootDir>/src/components/GraphContextMenu/__tests__/FactListDialogues.test.tsx",
     "<rootDir>/src/stores/__tests__/GraphViewStore.test.ts",
     "<rootDir>/src/components/Chat/__tests__/entityLinks.test.ts",
     "<rootDir>/src/utils/__tests__/batchRejection.test.ts",

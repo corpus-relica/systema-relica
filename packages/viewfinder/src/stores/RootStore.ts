@@ -1,6 +1,6 @@
 import GraphViewStore from "./GraphViewStore";
 import { makeObservable, observable, computed, action } from "mobx";
-import type { Fact } from "../types";
+import type { Fact } from "@relica/types";
 import FactDataStore from "./FactDataStore";
 // import EntityDataStore from "./EntityDataStore";
 import ColorPaletteStore from "./ColorPaletteStore";

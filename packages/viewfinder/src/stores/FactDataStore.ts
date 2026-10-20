@@ -1,5 +1,6 @@
 import { makeAutoObservable } from "mobx";
-import { Fact, Concept } from "../types";
+import type { Fact } from "@relica/types";
+import { Concept } from "../types";
 
 class FactDataStore {
   facts: Array<Fact> = [];

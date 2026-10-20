@@ -73,33 +73,21 @@ The `@relica/3d-graph-ui` is a sophisticated React-based 3D graph visualization 
 ### Core Data Structures
 
 #### Fact (Semantic Triple)
-The fundamental unit of knowledge representation based on Gellish ontological modeling:
+The fundamental unit of knowledge representation based on Gellish ontological modeling. The graph takes the platform's fact type, `Fact` from `@relica/types` (the same fields as the contracts' `FactSchema`, which is what Archivist answers with), and defines none of its own (#1371). Only `fact_uid` and the three UIDs are required. The graph reads seven fields:
 
 ```typescript
-interface Fact {
-  fact_uid: number;                    // Unique identifier for this fact
-  language_uid: number;                // Language identifier
-  language: string;                    // Human-readable language name
-  collection_uid: string;              // Collection/context identifier
-  collection_name: string;             // Collection name
-  lh_context_uid: number;              // Left-hand context UID
-  lh_context_name: string;             // Left-hand context name
-  lh_object_uid: number;               // Subject entity UID
-  lh_object_name: string;              // Subject entity name
-  rel_type_uid: number;                // Relationship type UID
-  rel_type_name: string;               // Relationship type name
-  rh_object_uid: number;               // Object entity UID
-  rh_object_name: string;              // Object entity name
-  author: string;                      // Fact author
-  effective_from: string;              // Temporal validity start
-  latest_update: string;               // Last modification date
-  approval_status: string;             // Review status
-  reference: string;                   // External reference
-  sequence: string;                    // Ordering information
-  partial_definition: string;          // Brief definition
-  full_definition: string;             // Complete definition
-}
+import type { Fact } from "@relica/types";
+
+fact_uid        // edge id
+lh_object_uid   // source node
+rh_object_uid   // target node
+rel_type_uid    // edge type, which picks its palette colour
+lh_object_name  // source node label; absent: "Entity <uid>"
+rh_object_name  // target node label; absent: "Entity <uid>"
+rel_type_name   // edge label; absent: "Relation <rel_type_uid>"
 ```
+
+A name that is there, even an empty one, is shown as it is. A fact with no name for an end never changes the label of a node that is already in the graph (`src/factLabels.ts`, the sync in `App.tsx`).
 
 #### NodeData (3D Graph Node)
 ```typescript
@@ -312,7 +300,7 @@ addEdge = (fact: Fact) => {
   const edge: EdgeData = {
     id: fact.fact_uid,
     type: fact.rel_type_uid,
-    label: fact.rel_type_name,
+    label: relationLabel(fact.rel_type_uid, fact.rel_type_name),
     source, target
   };
   this.edgeData.set(fact.fact_uid, edge);

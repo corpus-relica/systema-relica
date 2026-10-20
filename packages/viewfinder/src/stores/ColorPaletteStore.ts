@@ -6,7 +6,7 @@ import {
   IReactionDisposer,
   makeAutoObservable,
 } from "mobx";
-import { Fact } from "../types";
+import type { Fact } from "@relica/types";
 import FactDataStore from "./FactDataStore";
 
 class ColorPaletteStore {

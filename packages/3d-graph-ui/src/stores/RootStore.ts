@@ -1,12 +1,13 @@
 import { makeAutoObservable, observable, reaction } from "mobx";
+import type { Fact } from "@relica/types";
 import {
   NodeData,
   EdgeData,
-  Fact,
   NodeAffordance,
   HoveredAffordance,
 } from "../types";
 import EntityMetadataStore from "./EntityMetadataStore";
+import { relationLabel } from "../factLabels";
 import LayoutController from "../layouts/LayoutController";
 import LayoutRegistry from "../layouts/LayoutRegistry";
 import { quintessentialDefinition } from "../layouts/QuintessentialLayoutStrategy";
@@ -129,7 +130,7 @@ class RootStore {
       const edge: EdgeData = {
         id: fact.fact_uid,
         type: fact.rel_type_uid,
-        label: fact.rel_type_name,
+        label: relationLabel(fact.rel_type_uid, fact.rel_type_name),
         source,
         target,
         // data: fact,

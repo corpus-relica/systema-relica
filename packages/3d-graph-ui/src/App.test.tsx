@@ -9,7 +9,8 @@ import {
   screen,
 } from "@testing-library/react";
 import App, { AppProps } from "./App";
-import type { EntityMetadata, Fact } from "./types";
+import type { Fact } from "@relica/types";
+import type { EntityMetadata } from "./types";
 
 const fact = (uid: number, lh = 1, rh = 2, type = 4907): Fact =>
   ({
@@ -123,6 +124,43 @@ it("reconciles remove, re-expression and names without metadata recreating remov
   await flush();
   expect(store.nodeData.size).toBe(0);
   expect(store.edgeData.size).toBe(0);
+});
+
+it("labels an end or relation with no name 'Entity N' / 'Relation N' and never lets it blank a label (#1371)", async () => {
+  const resolve = jest.fn(async () => [] as EntityMetadata[]);
+  const named = fact(10); // 1 "Individual" > owns > 2 "Endpoint"
+  const bare = {
+    ...fact(11, 2, 3),
+    lh_object_name: undefined,
+    rh_object_name: null, // Archivist can send a NULL name
+    rel_type_name: undefined,
+  } as unknown as Fact;
+  const base = props(resolve);
+  const view = render(<App {...base} facts={[named, bare]} />);
+  await flush();
+  const store = graphStore();
+  expect(store.nodeData.get(1)?.name).toBe("Individual");
+  expect(store.nodeData.get(2)?.name).toBe("Endpoint"); // fact 10's label kept
+  expect(store.nodeData.get(3)?.name).toBe("Entity 3");
+  expect(store.edgeData.get(10)?.label).toBe("owns");
+  expect(store.edgeData.get(11)?.label).toBe("Relation 4907");
+
+  // A name that is there, even an empty one, shows as it is.
+  view.rerender(
+    <App
+      {...base}
+      facts={[named, { ...bare, rh_object_name: "", rel_type_name: "has" }]}
+    />,
+  );
+  await flush();
+  expect(store.nodeData.get(3)?.name).toBe("");
+  expect(store.edgeData.get(11)?.label).toBe("has");
+
+  // The bare fact again: the edge has only its own name, the node keeps "".
+  view.rerender(<App {...base} facts={[named, bare]} />);
+  await flush();
+  expect(store.nodeData.get(3)?.name).toBe("");
+  expect(store.edgeData.get(11)?.label).toBe("Relation 4907");
 });
 
 it("StrictMode replay works, repeated facts/resolver identities reuse cache, and unmount retires responses", async () => {

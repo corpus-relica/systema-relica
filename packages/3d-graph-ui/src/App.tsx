@@ -2,7 +2,9 @@ import React, { useEffect, useState, useRef } from "react";
 
 import { Canvas, useThree } from "@react-three/fiber";
 import { Stats, Stars } from "@react-three/drei";
-import { Fact, NodeAffordance, ResolveEntities } from "./types";
+import type { Fact } from "@relica/types";
+import { NodeAffordance, ResolveEntities } from "./types";
+import { entityLabel, relationLabel } from "./factLabels";
 import GraphRenderer from "./GraphRenderer";
 import type { LayoutSelection } from "./layouts/types";
 import type LayoutViewState from "./layouts/LayoutViewState";
@@ -231,21 +233,31 @@ const App: React.FC<AppProps> = observer(
           // loads chain hop-by-hop because existence is checked per fact.
           const lhExisted = rootStore.nodeData.has(lh_object_uid);
           const rhExisted = rootStore.nodeData.has(rh_object_uid);
+          // A fact with no name for an end labels a new node "Entity N", and
+          // leaves an existing node's label (set by another fact) alone.
           if (!lhExisted) {
             rootStore.addNode(
-              { id: lh_object_uid, name: lh_object_name, val: 0.25 },
+              {
+                id: lh_object_uid,
+                name: entityLabel(lh_object_uid, lh_object_name),
+                val: 0.25,
+              },
               rhExisted ? rh_object_uid : undefined,
             );
-          } else {
+          } else if (lh_object_name != null) {
             rootStore.updateNodeName(lh_object_uid, lh_object_name);
           }
           if (!rhExisted && rh_object_uid !== lh_object_uid) {
             // lh is guaranteed present by now — a both-new pair seeds together
             rootStore.addNode(
-              { id: rh_object_uid, name: rh_object_name, val: 0.25 },
+              {
+                id: rh_object_uid,
+                name: entityLabel(rh_object_uid, rh_object_name),
+                val: 0.25,
+              },
               lh_object_uid,
             );
-          } else if (rhExisted) {
+          } else if (rhExisted && rh_object_name != null) {
             rootStore.updateNodeName(rh_object_uid, rh_object_name);
           }
           if (!rootStore.edgeData.has(fact_uid)) {
@@ -257,7 +269,7 @@ const App: React.FC<AppProps> = observer(
             // label.
             rootStore.reExpressEdge(
               fact_uid,
-              rel_type_name,
+              relationLabel(rel_type_uid, rel_type_name),
               lh_object_uid,
               rh_object_uid,
               rel_type_uid,

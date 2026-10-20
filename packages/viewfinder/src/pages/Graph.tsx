@@ -22,7 +22,8 @@ import Button from "@mui/material/Button";
 import Modal from "@mui/material/Modal";
 
 import GraphAndSelectionLayout from "./GraphToo";
-import { Fact } from "../types";
+import type { Fact } from "@relica/types";
+import { entityLabel, relationLabel } from "../utils/factLabels";
 import type { AppProps } from "@relica/3d-graph-ui";
 
 import authProvider from "../authProvider";
@@ -253,9 +254,13 @@ const Graph = observer(() => {
 
   const copyAll = () => {
     const factStrs = facts.map((fact: Fact) => {
-      return `- ${fact.lh_object_name} -> ${fact.rel_type_name} -> ${
-        fact.rh_object_name
-      }${fact.full_definition ? " : " + fact.full_definition : ""}`;
+      const lh = entityLabel(fact.lh_object_uid, fact.lh_object_name);
+      const rel = relationLabel(fact.rel_type_uid, fact.rel_type_name);
+      const rh = entityLabel(fact.rh_object_uid, fact.rh_object_name);
+      const definition = fact.full_definition
+        ? " : " + fact.full_definition
+        : "";
+      return `- ${lh} -> ${rel} -> ${rh}${definition}`;
     });
     navigator.clipboard.writeText(factStrs.join("\n"));
   };

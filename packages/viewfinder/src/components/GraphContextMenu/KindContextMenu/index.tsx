@@ -23,7 +23,7 @@ import { getSubtypes, getClassified } from "../../../RLCBaseClient";
 
 import { useStores } from "../../../context/RootStoreContext";
 import { useUnloadEntity } from "../../../hooks/useUnloadEntity";
-import { Fact } from "../../../types";
+import type { Fact } from "@relica/types";
 
 const ADD_PARENT = "add parent";
 const RE_PARENT = "reparent";

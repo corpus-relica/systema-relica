@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { Fact, EntityMetadata, ResolveEntities } from "./types";
+import type { Fact } from "@relica/types";
+import { EntityMetadata, ResolveEntities } from "./types";
 
 // Explicit metadata for this demo; no descendant-cone initialization or Portal.
 const demoMetadata: EntityMetadata[] = [
@@ -21,7 +22,7 @@ const graphFacts: Array<Fact> = [
     fact_uid: 1,
     language_uid: 1,
     language: "English",
-    collection_uid: "1",
+    collection_uid: 1,
     collection_name: "collection name",
     lh_context_uid: 1,
     lh_context_name: "context name",
@@ -36,15 +37,15 @@ const graphFacts: Array<Fact> = [
     latest_update: "09-25-2023",
     approval_status: "proposed",
     reference: "https://www.google.com",
-    sequence: "1",
-    partial_definiton: "you suck",
+    sequence: 1,
+    partial_definition: "you suck",
     full_definition: "you suck a whole lot",
   },
   {
     fact_uid: 2,
     language_uid: 1,
     language: "English",
-    collection_uid: "1",
+    collection_uid: 1,
     collection_name: "collection name",
     lh_context_uid: 1,
     lh_context_name: "context name",
@@ -59,15 +60,15 @@ const graphFacts: Array<Fact> = [
     latest_update: "09-25-2023",
     approval_status: "proposed",
     reference: "https://www.google.com",
-    sequence: "1",
-    partial_definiton: "you suck",
+    sequence: 1,
+    partial_definition: "you suck",
     full_definition: "you suck a whole lot",
   },
   {
     fact_uid: 3,
     language_uid: 1,
     language: "English",
-    collection_uid: "1",
+    collection_uid: 1,
     collection_name: "collection name",
     lh_context_uid: 1,
     lh_context_name: "context name",
@@ -82,15 +83,15 @@ const graphFacts: Array<Fact> = [
     latest_update: "02-06-2024",
     approval_status: "proposed",
     reference: "https://www.google.com",
-    sequence: "1",
-    partial_definiton: "you suck",
+    sequence: 1,
+    partial_definition: "you suck",
     full_definition: "you suck a whole lot",
   },
   {
     fact_uid: 4,
     language_uid: 1,
     language: "English",
-    collection_uid: "1",
+    collection_uid: 1,
     collection_name: "collection name",
     lh_context_uid: 1,
     lh_context_name: "context name",
@@ -105,15 +106,15 @@ const graphFacts: Array<Fact> = [
     latest_update: "02-06-2024",
     approval_status: "proposed",
     reference: "https://www.google.com",
-    sequence: "1",
-    partial_definiton: "street name",
+    sequence: 1,
+    partial_definition: "street name",
     full_definition: "is known on the street by name",
   },
   {
     fact_uid: 5,
     language_uid: 1,
     language: "English",
-    collection_uid: "1",
+    collection_uid: 1,
     collection_name: "collection name",
     lh_context_uid: 1,
     lh_context_name: "context name",
@@ -128,8 +129,8 @@ const graphFacts: Array<Fact> = [
     latest_update: "02-07-2024",
     approval_status: "proposed",
     reference: "https://www.google.com",
-    sequence: "1",
-    partial_definiton: "nobody calls him this",
+    sequence: 1,
+    partial_definition: "nobody calls him this",
     full_definition: "don't ever call him this",
   },
 ];

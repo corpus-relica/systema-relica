@@ -15,7 +15,7 @@ import Chat from "./components/Chat";
 import { useStores } from "./context/RootStoreContext";
 import { authProvider } from "./authProvider";
 import { loadUserEnvironment } from "./PortalClient";
-import type { Fact } from "./types";
+import type { Fact } from "@relica/types";
 import { PortalSystemEvents, PrismEvents } from "@relica/websocket-contracts";
 
 // Payloads of the environment events this layout listens to. `origin` is
