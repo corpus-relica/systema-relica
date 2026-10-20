@@ -1,5 +1,6 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom";
 import { EntityBadge } from "../EntityBadge";
 
 describe("EntityBadge", () => {
@@ -25,12 +26,21 @@ describe("EntityBadge", () => {
     process.env.NODE_ENV = originalEnv;
   });
 
-  it("applies correct styling based on entity nature", () => {
-    const { container } = render(<EntityBadge entity={mockEntity} />);
-    const badge = container.querySelector('[data-testid="entity-badge"]');
+  it("carries the entity-badge class that FactTriple's hover rule styles (#1369)", () => {
+    render(<EntityBadge entity={mockEntity} />);
+    expect(screen.getByTestId("entity-badge")).toHaveClass("entity-badge");
+  });
 
-    // Kind entities should have bold font weight
-    expect(badge).toHaveStyle({ fontWeight: 600 });
+  it("styles the name by the entity's nature", () => {
+    const { rerender } = render(<EntityBadge entity={mockEntity} />);
+    // Kind entities are bold
+    expect(screen.getByText("Test Entity")).toHaveStyle({ fontWeight: 600 });
+
+    rerender(<EntityBadge entity={{ ...mockEntity, nature: "individual" }} />);
+    // Individuals are italic
+    expect(screen.getByText("Test Entity")).toHaveStyle({
+      fontStyle: "italic",
+    });
   });
 
   it("renders with different sizes", () => {

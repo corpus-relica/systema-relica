@@ -28,6 +28,7 @@ module.exports = {
     "<rootDir>/src/components/SelectionDetails/__tests__/OtherRelations.test.tsx",
     "<rootDir>/src/components/SelectionDetails/__tests__/PhysicalObjectPanel.test.tsx",
     "<rootDir>/src/components/SelectionDetails/__tests__/useSelectionState.test.ts",
+    "<rootDir>/src/components/SelectionDetails/shared/__tests__/EntityBadge.test.tsx",
     "<rootDir>/src/components/SelectionDetails/hooks/__tests__/useFactValidation.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/SubmitCheck.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/DryRunPanelCommit.test.tsx",

@@ -71,7 +71,10 @@ export const EntityBadge: React.FC<EntityBadgeProps> = ({
   const currentSize = sizeStyles[size];
 
   return (
+    // `entity-badge` is the hook FactTriple's hover rule styles (#1369).
     <Box
+      className="entity-badge"
+      data-testid="entity-badge"
       sx={{
         ...componentStyles.entityBadge,
         backgroundColor: categoryColor,
