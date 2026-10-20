@@ -115,7 +115,7 @@ Key architectural patterns documented across services:
 - **Request-Response**: Standard patterns for API calls
 
 ### Data Patterns
-- **Graph-First**: Primary data model uses Neo4j knowledge graph
+- **Graph-First**: Primary data model is the Gellish fact graph, stored in PostgreSQL (the `facts` table)
 - **Caching Strategy**: Redis for performance-critical data access
 - **User Isolation**: PostgreSQL for user-specific data and environments
 - **Service Isolation**: No shared mutable state between services

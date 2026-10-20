@@ -113,8 +113,6 @@ const DebugPanel: React.FC = () => {
           <DialogContentText>
             This will completely reset the entire system:
             <br />
-            • Clear Neo4j database
-            <br />
             • Clear PostgreSQL database
             <br />
             • Clear Redis cache

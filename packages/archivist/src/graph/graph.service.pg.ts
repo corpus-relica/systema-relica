@@ -523,7 +523,7 @@ export class GraphServicePg {
       return params;
     }
 
-    // Parameter mappings for each query (Neo4j param name -> PostgreSQL position)
+    // Parameter mappings for each query (param name -> PostgreSQL position)
     const parameterMappings = {
       fact: ["uid"],
       facts: ["uids"],

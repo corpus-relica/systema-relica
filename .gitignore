@@ -41,6 +41,7 @@ temp.*
 /packages/archivist/dist/
 /packages/clarity/dist/
 /packages/clarity2/dist/
+/packages/clarity2/coverage/
 /packages/clarity-core/dist/
 /packages/aperture/dist/
 /packages/prism/dist/
@@ -52,16 +53,6 @@ temp.*
 .clj-kondo/
 SCRATCHPAD.md
 
-# Neo4j database files
-**/neo4j/databases/
-**/neo4j/transactions/
-**/neo4j/dbms/
-*.db
-*.id
-*.lock
-**/checkpoint.*
-**/neostore*
-**/server_id
 packages/coverage/
 packages_clj
 .serena/

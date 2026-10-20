@@ -151,7 +151,7 @@ Shutter: REST-only authentication service
 │ Archivist (Knowledge Graph)                     │
 │ - Optional: NOUS for embeddings (#962), degrades│
 │   to trigram-only search without it             │
-│ - Direct Neo4j + PostgreSQL + Redis access      │
+│ - Direct PostgreSQL + Redis access              │
 │ - Provides: Data persistence, graph operations  │
 └─────────────────────────────────────────────────┘
 ```
@@ -207,7 +207,7 @@ Shutter: REST-only authentication service
 
 ```
 Required Startup Order:
-1. Databases (PostgreSQL, Neo4j, Redis)
+1. Databases (PostgreSQL, Redis)
 2. Shutter (independent authentication)
 3. Archivist (data layer foundation)
 4. Aperture + Clarity (business logic, depend on Archivist)
@@ -284,7 +284,7 @@ Each service implements handlers for its contract actions:
 5. Verify health checks and monitoring continue to work
 
 ### Database Schema Changes
-1. Coordinate with Archivist team for Neo4j/Redis changes
+1. Coordinate with Archivist for changes to the facts table or its Redis caches (migrations in db/migrations/ are applied by hand)
 2. Direct PostgreSQL access services: Shutter, Aperture
 3. Test migration scripts against service startup sequence
 4. Verify backup/restore procedures work with new schema

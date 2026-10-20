@@ -65,7 +65,6 @@ export class LinearizationService {
 
   /**
    * Calculate lineage using C3 linearization algorithm
-   * Much simpler without Neo4j path processing
    */
   async calculateLineage(
     uid: number,

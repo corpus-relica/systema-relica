@@ -24,8 +24,6 @@ import { SearchModule } from "../search/search.module";
 import { QueryModule } from "../query/query.module";
 import { KindModule } from "../kind/kind.module";
 import { CoreModule } from "../core/core.module";
-// BasisModule temporarily disabled - requires Neo4j migration to PostgreSQL
-// import { BasisModule } from '../basis/basis.module';
 import { PullModule } from "../pull/pull.module";
 import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
 
@@ -41,7 +39,6 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     QueryModule,
     KindModule,
     CoreModule,
-    // BasisModule, // Disabled - requires PostgreSQL migration
     PullModule,
     MethodRuntimeModule,
     EmbeddingBackfillModule,

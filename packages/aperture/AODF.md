@@ -21,7 +21,7 @@
 - **Dependents**: Portal (API gateway), Frontend applications for knowledge exploration
 - **Data Stores**: 
   - PostgreSQL: Environment definitions, user sessions, loaded fact collections
-  - Via ArchivistSocketClient: Access to Neo4j knowledge graph data
+  - Via ArchivistSocketClient: Access to the knowledge graph (Archivist's PostgreSQL facts)
 
 ## CODE STRUCTURE (AI Navigation)
 - **Entry Point**: src/main.ts:bootstrap() (line 4)

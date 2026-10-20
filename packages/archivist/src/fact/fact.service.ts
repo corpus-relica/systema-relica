@@ -1614,7 +1614,6 @@ export class FactService {
         this.logger.warn(
           `Field '${fieldKey}' does not exist in facts table, returning empty array`,
         );
-        // For compatibility with Neo4j, return empty array rather than failing
         return [];
       }
 

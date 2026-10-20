@@ -139,7 +139,7 @@ packages/clarity2/
 
 - **ArchivistService**: WebSocket client for data persistence
   - Location: `foundation/core/archivist/archivist.service.ts`
-  - Handles all Neo4j/PostgreSQL operations via Archivist service
+  - Handles all graph reads and writes via Archivist service
 
 #### Primitives
 

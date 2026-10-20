@@ -1,6 +1,5 @@
 /**
- * PostgreSQL query equivalents for Neo4j Cypher queries
- * These map to the facts table structure in PostgreSQL
+ * PostgreSQL queries over the facts table
  */
 
 import { DATE_UIDS } from "../search/never-fuzzy";

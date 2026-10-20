@@ -19,12 +19,12 @@
 ### Technical Foundation
 **Stack:**
 - TypeScript (full-stack), NestJS backend, Vite/React/React-Admin frontend
-- Neo4j (Gellish fact triples), Redis (semantic caching), PostgreSQL (operational data)
+- PostgreSQL (Gellish facts and operational data), Redis (taxonomy caches)
 - Docker Compose deployment, Yarn build system, Jest testing framework
 
 **Architecture:**
 - Microservice monorepo with clear module boundaries
-- Non-traditional graph schema: (entity)-[]->(relation)-[]->(entity)
+- Fact-centric schema: one `facts` row per fact (left object, relation, right object); relations are entities too
 - Socket-based inter-module communication with shared contract packages
 
 **Core Modules:**

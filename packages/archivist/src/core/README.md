@@ -26,7 +26,6 @@ During the RLC-252 epic (PostgreSQL migration), we attempted to split CoreModule
 
 ### LinearizationService (`linearization/linearization.service.ts`)
 - Handles C3 linearization for inheritance hierarchies
-- Part of PostgreSQL migration from Neo4j
 - Used by: CacheService, KindService
 
 ### SubmissionService (`submission/submission.service.ts`)

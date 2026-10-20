@@ -19,7 +19,7 @@ async function bootstrap() {
   SwaggerModule.setup("api", app, document);
 
   app.enableCors({
-    origin: "*", //process.env.RELICA_NEO4J_ALLOWED_ORIGIN,
+    origin: "*",
     methods: ["GET", "POST", "PUT", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "range"],
     exposedHeaders: ["Content-Range"],

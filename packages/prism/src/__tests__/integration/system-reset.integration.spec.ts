@@ -214,7 +214,7 @@ describe("System Reset Integration Tests", () => {
 
       (postgresService.executeQuery as jest.Mock).mockImplementation(
         async () => {
-          operationOrder.push("neo4j");
+          operationOrder.push("postgres");
           return { success: true, results: [] };
         },
       );
@@ -226,7 +226,7 @@ describe("System Reset Integration Tests", () => {
 
       await setupService.resetSystem();
 
-      expect(operationOrder).toEqual(["neo4j", "redis"]);
+      expect(operationOrder).toEqual(["postgres", "redis"]);
     });
 
     it("should continue with remaining operations even if one fails", async () => {
@@ -234,7 +234,7 @@ describe("System Reset Integration Tests", () => {
 
       (postgresService.executeQuery as jest.Mock).mockImplementation(
         async () => {
-          operationOrder.push("neo4j");
+          operationOrder.push("postgres");
           return { success: false, error: "PostgreSQL failed" };
         },
       );
@@ -246,7 +246,7 @@ describe("System Reset Integration Tests", () => {
 
       await setupService.resetSystem();
 
-      expect(operationOrder).toEqual(["neo4j", "redis"]);
+      expect(operationOrder).toEqual(["postgres", "redis"]);
     });
   });
 

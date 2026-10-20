@@ -25,7 +25,6 @@
     "taxonomy:reconcile": "ts-node scripts/taxonomy-cache.ts reconcile",
     "taxonomy:rebuild": "ts-node scripts/taxonomy-cache.ts rebuild",
     "taxonomy:status": "ts-node scripts/taxonomy-cache.ts status",
-    "test:parity": "ts-node scripts/test-fact-parity.ts",
     "search:eval": "ts-node search-eval/run.ts",
     "search:eval:verify": "ts-node search-eval/run.ts --verify",
     "search:eval:fixtures": "ts-node search-eval/fixtures/benson.ts",

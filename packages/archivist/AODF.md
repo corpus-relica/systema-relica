@@ -20,7 +20,7 @@
   - EntityActions.LOAD_ENTITY -> src/websocket/handlers/entity.handlers.ts:handleLoadEntity
   - KindActions.LOAD_KIND -> src/websocket/handlers/kind.handlers.ts:handleLoadKind
   - LineageActions.GET_CORE_SAMPLE (`lineage:get-core-sample`) -> src/websocket/handlers/lineage.handlers.ts:handleLineageGetCoreSample — the core sample (`LinearizationService.getCoreSample`): the facts of ONE relation (exact UID, no cone) with the kind or one of its supertypes on EITHER end (#1251, `factsOnEitherEndQuery`), each kind read once, top of the hierarchy first, the kind's own last (#1201), each fact once, in the caller's collections (an empty list sees nothing, #1173). It decides no roles: the caller reads which end plays which role from the fact's phrase (Clarity2 `domains/kind-grants.ts`, #1248), so it gets the library's backward-stored grants (system architecture > 5738 > system) and facts in which the kind plays role 2 (coal > 4714 > fuel, sampled for fuel)
-- **REST Endpoints**: Full REST API with Swagger docs at /api
+- **REST Endpoints**: none. `app.module.ts` registers no controllers, so Swagger at /api is empty; every operation goes through `ArchivistGateway` (`src/websocket/archivist.gateway.ts`)
 - **Dependencies**: PostgreSQL (knowledge graph, user data), Redis (caching); NOUS, optionally, for embeddings (#962: `src/embedding/`, `EmbeddingClient.embed(texts, inputType)`, its only call to another service). The client never throws: `ok: false` with `unavailable | not_configured | invalid | provider_error` means "fall back to trigram". It answers `unavailable` at once when NOUS isn't connected (the base socket client's offline queue is bypassed: it has no timeout and floods NOUS on reconnect), and after a failure that might pass it stops asking for 30 s, then lets one probe through. `yarn workspace @relica/archivist embed:probe [--watch 5]` checks it live
 - **Dependents**: Portal (API gateway), Clarity (semantic mapping), Aperture (media processing)
 - **Data Stores**:
@@ -29,13 +29,10 @@
 
 ## CODE STRUCTURE (AI Navigation)
 - **Entry Point**: src/main.ts:bootstrap() (line 7)
-- **Key Controllers**: 
-  - FactController: src/fact/fact.controller.ts
-  - QueryController: src/query/query.controller.ts
-  - SearchController: src/general-search/general-search.controller.ts
+- **Gateway**: ArchivistGateway: src/websocket/archivist.gateway.ts (every socket route; a handler method without a route here is never called)
 - **Key Services**: 
   - FactService: src/fact/fact.service.ts
-  - GraphService: src/graph/graph.service.ts:GraphService
+  - GraphServicePg: src/graph/graph.service.pg.ts (pool, transaction scopes)
   - QueryService: src/query/query.service.ts:QueryService
   - CacheService: src/cache/cache.service.ts:CacheService
 - **WebSocket Handlers**: 
@@ -56,7 +53,7 @@
   - Knowledge Search: SearchActions.GENERAL_SEARCH for natural language queries
   - Graph Traversal: QueryActions.EXECUTE_QUERY with Gellish query language
   - Entity Loading: EntityActions.LOAD_ENTITY for specific node retrieval
-- **State Management**: Stateful service with persistent Neo4j/PostgreSQL connections
+- **State Management**: Stateful service with a PostgreSQL connection pool (20) and a Redis connection
 - **Error Handling**: NestJS exception filters with standardized error responses
 - **Testing Approach** (#1048):
   - `yarn test`: unit specs only. `*.e2e.spec.ts` / `*.integration.spec.ts` are excluded.
@@ -170,9 +167,8 @@
 - **Message Patterns**: Request/response with correlation IDs, event broadcasting for updates
 
 ### REST API
-- **Endpoints**: Full CRUD operations for facts, entities, queries, and search
-- **Authentication**: JWT validation via Portal service
-- **Documentation**: Swagger UI available at http://localhost:3000/api
+- None. Portal exposes REST to clients and calls Archivist over WebSocket.
+- **Authentication**: none at Archivist. Portal authenticates and sends a caller description (`callerScope`/`deleteScope`); Archivist's rules decide at the data
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 3000
@@ -187,8 +183,8 @@
   - `NOUS_HOST` / `NOUS_PORT`: where NOUS is, for embeddings (default localhost:3006)
   - `EMBEDDINGS_REFRESH`: `off` stops re-embedding things after writes (#964); on by default
 - **Database Requirements**: PostgreSQL 13+, Redis 6+
-- **Service Dependencies**: All databases must be running; Portal for auth validation
-- **Docker Configuration**: Uses multi-stage build with health checks
+- **Service Dependencies**: PostgreSQL (with pgvector) and Redis must be running; NOUS optional (embeddings)
+- **Deployment**: PM2 on the droplets (`ecosystem.config.js`); migrations in `db/migrations/` are applied by hand
 
 ## METHOD DEFINITION META-ONTOLOGY
 
@@ -326,14 +322,14 @@ A piece of information is a value of an information kind (`note > 1726 > kind`, 
 - **Architecture Notes**: 
   - Gellish ontological modeling language for semantic relationships
   - Fact-based knowledge representation with UIDs
-  - Hierarchical caching strategy (Redis -> Neo4j -> computation)
+  - Taxonomy caches in Redis, correct by construction (see Taxonomy caches); other reads go to PostgreSQL
   - Event-driven updates to connected clients via WebSocket broadcasts
 
 ## TROUBLESHOOTING
-- **Service Won't Start**: Check Neo4j/PostgreSQL/Redis connections; verify environment variables
+- **Service Won't Start**: Check the PostgreSQL and Redis connections; verify environment variables
 - **Database Connection Issues**: Ensure all databases are running; check connection strings and credentials
-- **WebSocket Problems**: Verify websocket-contracts alignment; check CORS configuration
-- **Performance Issues**: Monitor Neo4j query performance; check Redis cache hit rates; review graph query patterns
+- **WebSocket Problems**: Verify websocket-contracts alignment; check that the action has a route on `ArchivistGateway`
+- **Performance Issues**: `EXPLAIN` the slow query in PostgreSQL; review graph query patterns (recursive CTEs over 1146)
 - **Memory Issues**: Large graph traversals can consume memory; implement pagination for large result sets
 
 ---

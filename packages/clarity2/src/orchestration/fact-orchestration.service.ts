@@ -321,10 +321,10 @@ export class FactOrchestrationService {
   }
 
   /**
-   * Persist pre-generated facts directly to Neo4j without regeneration
+   * Persist pre-generated facts through Archivist without regeneration
    * @param facts Array of facts to persist (already validated during preview)
    * @param options Persistence options
-   * @returns Persisted facts with real Neo4j fact_uids
+   * @returns Persisted facts with their stored fact_uids
    */
   async persistFacts(
     facts: Array<{

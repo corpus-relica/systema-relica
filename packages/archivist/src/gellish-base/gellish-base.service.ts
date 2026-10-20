@@ -214,8 +214,8 @@ export class GellishBaseService {
       return null;
     }
 
-    // For each entity, get descendants from Redis cache
-    // Match the order of the input UIDs like Neo4j does
+    // For each entity, get descendants from Redis cache, keeping the order of
+    // the input UIDs
     const entityMap = new Map();
     await Promise.all(
       result.map(async (record) => {
@@ -1132,7 +1132,7 @@ export class GellishBaseService {
           factsByUid.set(uid, []);
         }
 
-        // Don't include extra fields that Neo4j doesn't return
+        // Only the fact columns callers read
         const cleanFact = {
           fact_uid: row.fact_uid,
           lh_object_uid: row.lh_object_uid,

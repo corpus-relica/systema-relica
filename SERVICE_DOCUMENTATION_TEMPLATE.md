@@ -14,7 +14,7 @@
 - **REST Endpoints**: [if applicable, with file references]
 - **Dependencies**: [services this depends on]
 - **Dependents**: [services that depend on this]
-- **Data Stores**: [PostgreSQL/Neo4j/Redis usage with connection details]
+- **Data Stores**: [PostgreSQL/Redis usage with connection details]
 
 ## CODE STRUCTURE (AI Navigation)
 - **Entry Point**: src/main.ts:bootstrap()

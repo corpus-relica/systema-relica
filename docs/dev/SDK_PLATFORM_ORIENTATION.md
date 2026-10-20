@@ -34,7 +34,6 @@ Consumer App
     │
     ├──→ Archivist (port 3000) - Knowledge graph & fact storage
     │       • PostgreSQL facts table
-    │       • Neo4j (legacy, being phased out)
     │       • Redis cache for hierarchies
     │
     ├──→ Clarity (port 3001) - Semantic object mapping

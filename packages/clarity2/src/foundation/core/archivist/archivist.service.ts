@@ -804,7 +804,7 @@ export class ArchivistService {
   /**
    * Create a single fact in the knowledge graph
    * @param fact The fact to persist
-   * @returns The created fact with real Neo4j fact_uid
+   * @returns The created fact with its stored fact_uid
    */
   async createFact(fact: {
     lh_object_uid: number;
@@ -878,7 +878,7 @@ export class ArchivistService {
   /**
    * Create multiple facts in the knowledge graph as a batch
    * @param facts Array of facts to persist
-   * @returns Array of created facts with real Neo4j fact_uids
+   * @returns Array of created facts with their stored fact_uids
    */
   async createFactBatch(
     facts: Array<{
