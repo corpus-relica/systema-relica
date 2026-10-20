@@ -5,6 +5,8 @@ import { EnvironmentChangeOriginSchema } from "../aperture";
 export const PortalSystemEvents = {
   LOADED_FACTS: "system:loadedFacts",
   UNLOADED_FACTS: "system:unloadedFacts",
+  /** Facts the environment holds, rewritten in the graph (#1377). */
+  UPDATED_FACTS: "system:updatedFacts",
 
   SELECTED_ENTITY: "system:selectedEntity",
   SELECTED_NONE: "system:selectedNone",
@@ -51,6 +53,15 @@ export const LoadedFactsEventSchema = z.object({
 export const UnloadedFactsEventSchema = z.object({
   fact_uids: z.array(z.union([z.string(), z.number()])),
   origin: EnvironmentChangeOriginSchema.optional(),
+});
+
+/**
+ * Facts the environment already held, as they now read after the graph
+ * rewrote them (an edit, a rename, a collection update, #1377), whoever made
+ * the change: replace them by `fact_uid`. A cascade, so no `origin`.
+ */
+export const UpdatedFactsEventSchema = z.object({
+  facts: z.array(z.any()),
 });
 
 export const SelectedEntityEventSchema = z.object({
@@ -159,6 +170,7 @@ export const NOUSConnectionStatusEventSchema = z.object({
 // Type exports
 export type LoadedFactsEvent = z.infer<typeof LoadedFactsEventSchema>;
 export type UnloadedFactsEvent = z.infer<typeof UnloadedFactsEventSchema>;
+export type UpdatedFactsEvent = z.infer<typeof UpdatedFactsEventSchema>;
 export type SelectedEntityEvent = z.infer<typeof SelectedEntityEventSchema>;
 export type SelectedFactEvent = z.infer<typeof SelectedFactEventSchema>;
 export type SelectedNoneEvent = z.infer<typeof SelectedNoneEventSchema>;

@@ -4,6 +4,16 @@ import { portalWs } from "../../../socket";
 import { EntityActions, EntityEvents } from "@relica/websocket-contracts";
 import { useStores } from "../../../context/RootStoreContext";
 
+/** The React Query caches whose answers carry entity names. */
+export const NAME_BEARING_QUERY_KEYS = [
+  "factDetails",
+  "entityDetails",
+  "entityDetailsBatch",
+  "entityModels",
+  "kindModel",
+  "entityType",
+];
+
 /**
  * Subscribe to the `entity:renamed` broadcast (#833) and invalidate the
  * name-bearing React Query caches so any tab/session — including the one that
@@ -30,14 +40,7 @@ export const useEntityRenameSubscription = () => {
       }
 
       // Refresh the React Query–backed detail/fact panels.
-      for (const key of [
-        "factDetails",
-        "entityDetails",
-        "entityDetailsBatch",
-        "entityModels",
-        "kindModel",
-        "entityType",
-      ]) {
+      for (const key of NAME_BEARING_QUERY_KEYS) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
     };

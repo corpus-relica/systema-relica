@@ -51,6 +51,12 @@
   - `ApertureGateway` passes them to `EnvironmentService.evictDeleted(factUids, entityUids)`, which removes the facts, and every fact touching a deleted entity, from each environment holding them. It works from the environment's own stored facts.
   - It then broadcasts `UNLOADED_FACTS` once per changed environment, with the removed facts and the entities no remaining fact refers to, and **no `origin`** (#995).
   - Evictions run one at a time, so overlapping per-fact events can't re-save each other's facts.
+- **Cascade updates** (#1377): Archivist announces every committed rewrite of existing facts, whoever made it: `FactEvents.UPDATED` `{ fact }`, `EntityEvents.RENAMED` `{ entity_uid, new_name, changes }`, `EntityEvents.COLLECTION_UPDATED` `{ collection_uid, collection_name, facts }`.
+  - `ApertureGateway` parses each with its contract schema (a malformed one is logged and skipped) and passes `{ fact_uid, set }` patches to `EnvironmentService.applyChanges(patches, collection?)`: an edit replaces the row, a rename sets the name columns Archivist rewrote, a collection update also sets `collection_name` on every fact in that collection.
+  - Only facts an environment already holds change: an edit never brings back a fact it evicted, or adds one it never loaded. An environment that already reads that way isn't written.
+  - It then broadcasts `UPDATED_FACTS` (`aperture.facts/updated`) `{ facts, userId, environmentId }` once per changed environment, with the changed facts and **no `origin`**. Portal forwards it to `env:<id>` as `system:updatedFacts`; Viewfinder's `useUpdatedFactsSubscription` replaces the facts in place.
+  - Evictions and updates share one queue (`serialize`), in the order Archivist announced them.
+- **Cascades don't touch `updated_at`**: a user's default environment is their newest (`findDefaultForUser`), so evictions and updates store `facts` with a raw `UPDATE environments SET facts` (`saveFacts`) that leaves the timestamp alone; `save()` and TypeORM's update builders would stamp it. Requests from the environment's own user still go through `update()`.
 - **Error Handling**: NestJS exception filters with BaseGateway standardized error responses
 - **Testing Approach**: Unit tests with PostgreSQL test containers and mocked ArchivistSocketClient
 - **Debugging Tips**: 

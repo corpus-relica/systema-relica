@@ -493,6 +493,14 @@ It knows nothing of what the relation means. Clarity2's value model reads 1393 w
 
 A cut is data, never an error, so check `_pull.truncated` before treating an answer as whole.
 
+## 📣 Fact change events
+
+Archivist's services announce every committed change to existing facts after COMMIT, whoever made it (a user, a method, an admin), and never for a dry run; its gateway broadcasts them to the connected services, with every UID column as a number and no `origin` (#995):
+- deletions (#1050, `services/archivist/deletion-events.ts`): `FactEvents.DELETED` `{fact_uids, deletedFacts}`, `ConceptEvents.DELETED` `{uids, deletedFacts}`;
+- rewrites (#1377, `services/archivist/change-events.ts`): `FactEvents.UPDATED` `{fact}` (the row as it now reads), `EntityEvents.RENAMED` `{entity_uid, new_name, changes: [{fact_uid, set}]}` (each fact the rename rewrote and the name columns that now hold the name), `EntityEvents.COLLECTION_UPDATED` `{collection_uid, collection_name, facts}` (its classification rows; every fact in it now carries `collection_name`).
+
+Aperture applies them to the facts its environments hold and announces `ApertureEvents.UNLOADED_FACTS` / `UPDATED_FACTS` per changed environment, which Portal forwards to `env:<id>` as `system:unloadedFacts` / `system:updatedFacts`. Portal's own `entity:renamed` and `fact:updated` to Viewfinder are a different socket, payload `{ data }`, sent to the editor's environment only.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

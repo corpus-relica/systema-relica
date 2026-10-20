@@ -65,6 +65,8 @@ export const ApertureActions = {
 export const ApertureEvents = {
   LOADED_FACTS: "aperture.facts/loaded",
   UNLOADED_FACTS: "aperture.facts/unloaded",
+  // Facts an environment holds were rewritten in the graph (#1377)
+  UPDATED_FACTS: "aperture.facts/updated",
   ENTITY_SELECTED: "aperture.entity/selected",
   FACT_SELECTED: "aperture.fact/selected",
   FACT_DESELECTED: "aperture.fact/deselected",
@@ -288,6 +290,18 @@ export const FactsUnloadedEventSchema = z.object({
   environmentId: EnvironmentIdSchema,
 });
 
+/**
+ * Facts an environment already held, as they now read after Archivist
+ * rewrote them (an edit, a rename, a collection update, #1377). A cascade
+ * like an eviction: no actor asked for it, so it carries no `origin` (#995).
+ */
+export const FactsUpdatedEventSchema = z.object({
+  type: z.literal("aperture.facts/updated"),
+  facts: z.array(FactSchema),
+  userId: z.number(),
+  environmentId: EnvironmentIdSchema,
+});
+
 export const EntitySelectedEventSchema = z.object({
   type: z.literal("aperture.entity/selected"),
   entityUid: z.number(),
@@ -377,6 +391,7 @@ export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 export type FactsLoadedEvent = z.infer<typeof FactsLoadedEventSchema>;
 export type FactsUnloadedEvent = z.infer<typeof FactsUnloadedEventSchema>;
+export type FactsUpdatedEvent = z.infer<typeof FactsUpdatedEventSchema>;
 export type EntitySelectedEvent = z.infer<typeof EntitySelectedEventSchema>;
 export type EntityDeselectedEvent = z.infer<typeof EntityDeselectedEventSchema>;
 

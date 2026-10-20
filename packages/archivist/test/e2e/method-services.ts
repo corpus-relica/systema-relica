@@ -25,6 +25,8 @@ import { MethodRegistry } from "../../src/method-runtime/method-registry";
 import { MethodRuntimeService } from "../../src/method-runtime/method-runtime.service";
 import { MethodAuthorService } from "../../src/method-runtime/method-author.service";
 import { MethodResolutionService } from "../../src/method-runtime/resolution/method-resolution.service";
+import { DeletionEventBus } from "../../src/events/deletion-event-bus.service";
+import { ThingChangeBus } from "../../src/events/thing-change-bus.service";
 
 export interface MethodServices {
   graphService: GraphServicePg;
@@ -38,15 +40,28 @@ export interface MethodServices {
   runtime: MethodRuntimeService;
   /** The resolver production wires in (its entity branch has no PullService). */
   resolution: MethodResolutionService;
+  /** The one the runtime renames through (#1262). */
+  entityRetrieval: EntityRetrievalService;
+}
+
+/** Event buses to wire in, for a spec that listens to what the writes announce. */
+export interface MethodServiceBuses {
+  deletionEvents?: DeletionEventBus;
+  thingChanges?: ThingChangeBus;
 }
 
 export async function buildMethodServices(
   redis: Redis,
+  { deletionEvents, thingChanges }: MethodServiceBuses = {},
 ): Promise<MethodServices> {
   const graphService = new GraphServicePg(new ConfigService());
   const linearization = new LinearizationService(graphService, null as any);
   const cacheService = new CacheService(redis, linearization);
-  const gellishBaseService = new GellishBaseService(graphService, cacheService);
+  const gellishBaseService = new GellishBaseService(
+    graphService,
+    cacheService,
+    thingChanges,
+  );
   (linearization as any).gellishBaseService = gellishBaseService;
 
   const uidService = new UIDService(graphService);
@@ -56,6 +71,7 @@ export async function buildMethodServices(
     graphService,
     cacheService,
     gellishBaseService,
+    deletionEvents,
   );
   const factService = new FactService(
     graphService,
@@ -65,6 +81,8 @@ export async function buildMethodServices(
     uidService,
     null as any,
     { executeQuery: async () => undefined } as any,
+    deletionEvents,
+    thingChanges,
   );
   withRealValidation(factService);
 
@@ -76,6 +94,13 @@ export async function buildMethodServices(
     new QueryResultProcessor(),
   );
   const registry = new MethodRegistry(graphService);
+  const entityRetrieval = new EntityRetrievalService(
+    cacheService,
+    graphService,
+    factService,
+    deletionEvents,
+    thingChanges,
+  );
   const runtime = new MethodRuntimeService(
     registry,
     new MethodInterpreterService(queryService),
@@ -86,7 +111,7 @@ export async function buildMethodServices(
     graphService,
     { resolve: async (raw: any) => ({ type: "passthrough", raw }) } as any,
     typeDetector,
-    new EntityRetrievalService(cacheService, graphService, factService),
+    entityRetrieval,
   );
   const resolution = new MethodResolutionService(
     { pull: async () => undefined } as any,
@@ -111,6 +136,7 @@ export async function buildMethodServices(
     author,
     runtime,
     resolution,
+    entityRetrieval,
   };
 }
 

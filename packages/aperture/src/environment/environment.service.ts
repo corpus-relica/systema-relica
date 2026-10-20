@@ -270,14 +270,83 @@ export class EnvironmentService {
       }
 
       environment.facts = remaining;
+      await this.saveFacts(environment);
       evicted.push({
-        environment: await this.environmentRepository.save(environment),
+        environment,
         removedFactUids: removed.map((fact) => Number(fact.fact_uid)),
         orphanedEntityUids: [...orphaned],
       });
     }
     return evicted;
   }
+
+  /**
+   * Apply rewrites of existing facts to every environment holding them
+   * (#1377), as Archivist announced them: each `patch` sets columns of one
+   * fact (a whole row for an edit, the name columns for a rename), and a
+   * renamed `collection` sets `collection_name` on every fact in it. Only
+   * facts an environment already holds change: an edit never brings back a
+   * fact the environment evicted, or adds one it never loaded.
+   *
+   * Returns one entry per environment that changed, with its changed facts
+   * as they now read.
+   */
+  async applyChanges(
+    patches: FactPatch[],
+    collection?: { uid: number; name: string },
+  ): Promise<{ environment: Environment; facts: any[] }[]> {
+    const byFact = new Map<number, Record<string, unknown>>();
+    for (const { fact_uid, set } of patches) {
+      byFact.set(Number(fact_uid), { ...byFact.get(Number(fact_uid)), ...set });
+    }
+    const collectionUid = collection ? Number(collection.uid) : null;
+    if (byFact.size === 0 && collectionUid === null) return [];
+
+    const changedEnvironments = [];
+    for (const environment of await this.environmentRepository.find()) {
+      const changed = [];
+      const facts = environment.facts.map((fact) => {
+        let next = { ...fact, ...byFact.get(Number(fact.fact_uid)) };
+        if (
+          collectionUid !== null &&
+          Number(next.collection_uid) === collectionUid
+        ) {
+          next = { ...next, collection_name: collection.name };
+        }
+        const differs = Object.keys(next).some(
+          (key) => next[key] !== fact[key],
+        );
+        if (!differs) return fact;
+        changed.push(next);
+        return next;
+      });
+      if (changed.length === 0) continue;
+
+      environment.facts = facts;
+      await this.saveFacts(environment);
+      changedEnvironments.push({ environment, facts: changed });
+    }
+    return changedEnvironments;
+  }
+
+  /**
+   * Store an environment's facts without touching `updated_at`. The newest
+   * environment is the one a user opens by default (`findDefaultForUser`), so
+   * a write nobody in the environment asked for (an eviction, a rename by
+   * someone else) must not make it the newest (#1377).
+   */
+  private async saveFacts(environment: Environment): Promise<void> {
+    await this.environmentRepository.query(
+      "UPDATE environments SET facts = $1::jsonb WHERE id = $2",
+      [JSON.stringify(environment.facts), environment.id],
+    );
+  }
+}
+
+/** Columns to set on one fact, by its UID. */
+export interface FactPatch {
+  fact_uid: number;
+  set: Record<string, unknown>;
 }
 
 const deduplicateFacts = (facts: any[]): any[] => {

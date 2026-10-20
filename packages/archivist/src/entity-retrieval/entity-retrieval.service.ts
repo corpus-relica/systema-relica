@@ -198,7 +198,21 @@ export class EntityRetrievalService {
         throw new Error(UPDATE_DENIED_MESSAGE);
       }
 
-      // Step 1: Update collection entity (classification fact)
+      // Step 1: Update all referencing facts with new collection name
+      const updateFactsQuery = `
+        UPDATE facts
+        SET collection_name = $2
+        WHERE collection_uid = $1
+      `;
+
+      const factsResult = await client.query(updateFactsQuery, [
+        collectionUid,
+        newName,
+      ]);
+
+      // Step 2: Update collection entity (classification fact). Second, so
+      // the rows it returns already carry the new collection_name when the
+      // collection classifies itself (#1288), as announced below (#1377).
       const updateCollectionQuery = `
         UPDATE facts
         SET lh_object_name = $2,
@@ -218,23 +232,15 @@ export class EntityRetrievalService {
         throw new Error(`Collection entity not found for UID ${collectionUid}`);
       }
 
-      // Step 2: Update all referencing facts with new collection name
-      const updateFactsQuery = `
-        UPDATE facts
-        SET collection_name = $2
-        WHERE collection_uid = $1
-      `;
-
-      const factsResult = await client.query(updateFactsQuery, [
-        collectionUid,
-        newName,
-      ]);
-
       const updatedFactCount = factsResult.rowCount || 0;
 
       // Commit the transaction
       await client.query("COMMIT");
-      this.thingChanges?.thingChanged(collectionUid);
+      this.thingChanges?.collectionUpdated(
+        collectionUid,
+        newName,
+        collectionResult.rows,
+      );
 
       this.logger.log(
         `Successfully updated collection ${collectionUid}: ${updatedFactCount} facts updated`,
@@ -354,18 +360,29 @@ export class EntityRetrievalService {
       if (refusal) throw new Error(refusal);
 
       let updatedRowCount = 0;
+      // Which name columns of which fact now hold the new name (#1377).
+      const changed = new Map<number, Record<string, string>>();
       for (const { nameCol, uidCol, extraWhere } of renameTargets) {
         const res = await client.query(
           `UPDATE facts
              SET ${nameCol} = $2, updated_at = CURRENT_TIMESTAMP
-           WHERE ${uidCol} = $1 ${extraWhere ?? ""}`,
+           WHERE ${uidCol} = $1 ${extraWhere ?? ""}
+           RETURNING fact_uid`,
           [entityUid, newName],
         );
         updatedRowCount += res.rowCount || 0;
+        for (const row of res.rows ?? []) {
+          const factUid = Number(row.fact_uid);
+          changed.set(factUid, { ...changed.get(factUid), [nameCol]: newName });
+        }
       }
 
       await client.query("COMMIT");
-      this.thingChanges?.entityRenamed(entityUid);
+      this.thingChanges?.entityRenamed(
+        entityUid,
+        newName,
+        [...changed].map(([fact_uid, set]) => ({ fact_uid, set })),
+      );
 
       this.logger.log(
         `Renamed entity ${entityUid}: ${updatedRowCount} fact slots updated`,

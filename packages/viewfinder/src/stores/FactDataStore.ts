@@ -143,6 +143,23 @@ class FactDataStore {
     );
   };
 
+  /**
+   * Facts the environment holds, as they now read after the graph rewrote
+   * them (#1377: an edit, a rename, a collection update, by anyone). Replaces
+   * the ones held here, in place; never adds one, so a fact this session
+   * already unloaded stays unloaded.
+   */
+  updateFacts = (updatedFacts: Array<Fact>) => {
+    const byUid = new Map(
+      (updatedFacts ?? []).map((fact) => [Number(fact.fact_uid), fact]),
+    );
+    if (!this.facts.some((fact) => byUid.has(Number(fact.fact_uid)))) return;
+    this.facts = this.facts.map((fact) => {
+      const updated = byUid.get(Number(fact.fact_uid));
+      return updated ? { ...fact, ...updated } : fact;
+    });
+  };
+
   //
 
   addConcept = (newConcept: Concept) => {

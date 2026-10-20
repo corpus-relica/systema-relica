@@ -12,13 +12,20 @@ import {
   ApertureEvents,
   FactEvents,
   ConceptEvents,
+  EntityEvents,
+  CollectionUpdatedEventSchema,
+  EntityRenamedEventSchema,
+  FactUpdatedEventSchema,
   type EnvironmentChangeOrigin,
   type EntitiesDeletedEvent,
   type FactsDeletedEvent,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
-import { EnvironmentService } from "../environment/environment.service";
+import {
+  EnvironmentService,
+  FactPatch,
+} from "../environment/environment.service";
 
 @Injectable()
 @WebSocketGateway(BaseGateway.createGatewayConfig())
@@ -53,29 +60,94 @@ export class ApertureGateway extends BaseGateway {
           event?.uids ?? [],
         ),
     );
+
+    // And every committed rewrite of existing facts (#1377): an edit, a
+    // rename, a collection update.
+    this.archivistClient.on(FactEvents.UPDATED, (event: unknown) => {
+      const parsed = FactUpdatedEventSchema.safeParse(event);
+      if (!parsed.success) return this.ignore(FactEvents.UPDATED, event);
+      const { fact } = parsed.data;
+      return this.applyChanges([{ fact_uid: fact.fact_uid, set: fact }]);
+    });
+    this.archivistClient.on(EntityEvents.RENAMED, (event: unknown) => {
+      const parsed = EntityRenamedEventSchema.safeParse(event);
+      if (!parsed.success) return this.ignore(EntityEvents.RENAMED, event);
+      return this.applyChanges(parsed.data.changes);
+    });
+    this.archivistClient.on(
+      EntityEvents.COLLECTION_UPDATED,
+      (event: unknown) => {
+        const parsed = CollectionUpdatedEventSchema.safeParse(event);
+        if (!parsed.success) {
+          return this.ignore(EntityEvents.COLLECTION_UPDATED, event);
+        }
+        const { collection_uid, collection_name, facts } = parsed.data;
+        return this.applyChanges(
+          facts.map((fact) => ({ fact_uid: fact.fact_uid, set: fact })),
+          { uid: collection_uid, name: collection_name },
+        );
+      },
+    );
   }
 
-  // Cascade evictions, not requests. These fire because facts or entities were
-  // deleted from the GRAPH, so they evict them from every environment holding
-  // them — there is no requesting actor, and so deliberately no `origin` (#995).
+  // Cascades, not requests. These fire because facts or entities were deleted
+  // or rewritten in the GRAPH, so they change every environment holding them
+  // — there is no requesting actor, and so deliberately no `origin` (#995).
   // Neither `user` nor `agent` would be true.
   //
-  // Evictions run one at a time: each reads and rewrites whole environments,
-  // and a batch delete announces each fact separately, so two overlapping
-  // evictions would each save a copy still holding the other's fact.
-  private evictions: Promise<void> = Promise.resolve();
+  // They run one at a time, in the order Archivist announced them: each reads
+  // and rewrites whole environments, and a batch delete announces each fact
+  // separately, so two overlapping runs would each save a copy without the
+  // other's change.
+  private environmentChanges: Promise<void> = Promise.resolve();
+
+  private serialize(work: () => Promise<void>): Promise<void> {
+    this.environmentChanges = this.environmentChanges.then(work);
+    return this.environmentChanges;
+  }
 
   private evictDeleted(
     factUids: number[],
     entityUids: number[],
   ): Promise<void> {
     if (factUids.length === 0 && entityUids.length === 0) {
-      return this.evictions;
+      return this.environmentChanges;
     }
-    this.evictions = this.evictions.then(() =>
-      this.runEviction(factUids, entityUids),
-    );
-    return this.evictions;
+    return this.serialize(() => this.runEviction(factUids, entityUids));
+  }
+
+  private applyChanges(
+    patches: FactPatch[],
+    collection?: { uid: number; name: string },
+  ): Promise<void> {
+    if (patches.length === 0 && !collection) return this.environmentChanges;
+    return this.serialize(() => this.runChanges(patches, collection));
+  }
+
+  private async runChanges(
+    patches: FactPatch[],
+    collection?: { uid: number; name: string },
+  ): Promise<void> {
+    try {
+      const changed = await this.environmentService.applyChanges(
+        patches,
+        collection,
+      );
+      for (const { environment, facts } of changed) {
+        this.server.emit(ApertureEvents.UPDATED_FACTS, {
+          facts,
+          userId: environment.userId,
+          environmentId: environment.id,
+        });
+      }
+    } catch (error) {
+      this.logger.error("Error applying fact changes to environments:", error);
+    }
+  }
+
+  private ignore(event: string, payload: unknown): Promise<void> {
+    this.logger.warn(`Ignoring a malformed ${event} event`, payload);
+    return this.environmentChanges;
   }
 
   private async runEviction(

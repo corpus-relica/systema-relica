@@ -1,10 +1,9 @@
 import { Logger, Injectable } from "@nestjs/common";
-import { Socket, Server } from "socket.io";
+import { Socket } from "socket.io";
 import { FactService } from "../../fact/fact.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { FactCreateMessage, FactQueryMessage } from "../types/websocket.types";
 import {
-  FactEvents,
   FactUidQueryMessage,
   FactMultiUidQueryMessage,
   FactEntityRelationQueryMessage,
@@ -25,16 +24,11 @@ import { assertCreateAccess } from "../../fact/create-access";
 @Injectable()
 export class FactHandlers {
   private readonly logger = new Logger(FactHandlers.name);
-  private server: Server;
 
   constructor(
     private readonly factService: FactService,
     private readonly gellishBaseService: GellishBaseService,
   ) {}
-
-  setServer(server: Server) {
-    this.server = server;
-  }
 
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
     const scope = requireCallerScope(data);
@@ -52,15 +46,6 @@ export class FactHandlers {
     if (!updatedFact) {
       throw new Error(`Fact with UID ${fact.fact_uid} not found`);
     }
-
-    // Broadcast fact update event to all connected clients (other services)
-    if (this.server) {
-      this.server.emit(FactEvents.UPDATED, {
-        fact_uid: updatedFact.fact_uid,
-        updatedFact,
-        timestamp: Date.now(),
-      });
-    }
     return {
       success: true,
       updatedFact,
@@ -73,15 +58,6 @@ export class FactHandlers {
     // Use the new upsert method that throws on missing fact
     const updatedFact = await this.factService.upsertFact(fact_uid, updates);
 
-    // Broadcast fact update event to all connected clients (other services)
-    if (this.server) {
-      this.server.emit(FactEvents.UPDATED, {
-        fact_uid: updatedFact.fact_uid,
-        updatedFact,
-        timestamp: Date.now(),
-      });
-    }
-
     return {
       success: true,
       updatedFact,
@@ -93,17 +69,6 @@ export class FactHandlers {
 
     // Use the batch upsert method
     const result = await this.factService.upsertFactsBatch(updates);
-
-    // Broadcast update events for successful updates
-    if (this.server && result.successful.length > 0) {
-      result.successful.forEach((fact) => {
-        this.server.emit(FactEvents.UPDATED, {
-          fact_uid: fact.fact_uid,
-          updatedFact: fact,
-          timestamp: Date.now(),
-        });
-      });
-    }
 
     return {
       success: true,

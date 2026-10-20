@@ -1,6 +1,7 @@
 import { ConceptEvents, FactEvents } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../../events/thing-change-bus.service";
 
 /**
  * #1050: the gateway broadcasts what the services announce. The WS handlers
@@ -14,11 +15,10 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
   beforeEach(() => {
     bus = new DeletionEventBus();
     server = { emit: jest.fn() };
-    const factHandlers = { setServer: jest.fn() };
     const gateway = new ArchivistGateway(
-      {} as any,
-      factHandlers as any,
-      ...(Array(11).fill({}) as [
+      ...(Array(13).fill({}) as [
+        any,
+        any,
         any,
         any,
         any,
@@ -32,6 +32,7 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
         any,
       ]),
       bus,
+      new ThingChangeBus(),
     );
     (gateway as any).onGatewayInit(server);
   });

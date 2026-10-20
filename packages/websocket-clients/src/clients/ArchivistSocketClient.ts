@@ -3,6 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { BaseWebSocketClient } from "./BaseWebSocketClient";
 import {
   FactActions,
+  FactEvents,
+  EntityEvents,
   SearchActions,
   ConceptActions,
   DefinitionActions,
@@ -73,6 +75,18 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     this.socket.on("concepts:deleted", (eventData) => {
       this.emitToHandlers("concepts:deleted", eventData);
     });
+
+    // Committed rewrites of existing facts (#1377): Aperture updates the
+    // copies its environments hold.
+    for (const event of [
+      FactEvents.UPDATED,
+      EntityEvents.RENAMED,
+      EntityEvents.COLLECTION_UPDATED,
+    ]) {
+      this.socket.on(event, (eventData) =>
+        this.emitToHandlers(event, eventData),
+      );
+    }
   }
 
   // =====================================================

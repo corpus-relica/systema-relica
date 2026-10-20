@@ -165,6 +165,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
           this.enqueue(defined.map((row) => Number(row.uid)));
         });
         break;
+      case "collection-updated":
       case "thing-changed":
         this.enqueue([change.uid]);
         break;

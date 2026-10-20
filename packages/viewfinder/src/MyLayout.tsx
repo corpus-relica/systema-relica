@@ -31,6 +31,7 @@ import { portalSocket, initializeWebSocket } from "./socket";
 import {
   useEntityRenameSubscription,
   useFactUpdatedSubscription,
+  useUpdatedFactsSubscription,
 } from "./components/SelectionDetails/hooks";
 
 // const memStore = localStorageStore();
@@ -65,6 +66,9 @@ export const MyLayout = observer((props: any) => {
 
   // Live-update panels + 3D graph across tabs when a fact is re-expressed (#832)
   useFactUpdatedSubscription();
+
+  // Facts this environment holds, rewritten in the graph by anyone (#1377)
+  useUpdatedFactsSubscription();
 
   const socketInitialized = React.useRef(false);
 

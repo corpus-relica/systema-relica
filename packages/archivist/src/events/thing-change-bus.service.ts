@@ -3,15 +3,36 @@ import { Injectable, Logger } from "@nestjs/common";
 import { deferToCommit } from "../graph/transaction-scope";
 import type { FactRow } from "../embedding/affected-things";
 
+/** One fact a rename rewrote: which of its name columns got the new name. */
+export interface RenamedFact {
+  fact_uid: number;
+  set: Record<string, string>;
+}
+
 /** One committed change to the facts, as the write paths announce it. */
 export type ThingChange =
   /** Facts written (submit, relate, method fact steps). */
   | { kind: "facts-created"; rows: FactRow[] }
   /** One fact edited in place (fact:update, fact:upsert). */
   | { kind: "fact-changed"; before: FactRow; after: FactRow }
-  /** An entity renamed: every fact naming it was rewritten. */
-  | { kind: "entity-renamed"; uid: number }
-  /** A thing's own facts rewritten some other way (collection update). */
+  /**
+   * An entity renamed: every fact naming it was rewritten. `changes` lists
+   * each fact and the name columns that now hold `name` (#1377), so a copy of
+   * the facts (Aperture's environments) is patched by Archivist's own rule.
+   */
+  | {
+      kind: "entity-renamed";
+      uid: number;
+      name: string;
+      changes: RenamedFact[];
+    }
+  /**
+   * A collection renamed or redescribed (#1377): `rows` are its own
+   * classification facts as rewritten, and every fact in it now carries
+   * `collection_name` = `name`.
+   */
+  | { kind: "collection-updated"; uid: number; name: string; rows: FactRow[] }
+  /** A thing's own facts rewritten some other way (a new collection). */
   | { kind: "thing-changed"; uid: number };
 
 type Listener = (change: ThingChange) => void;
@@ -47,8 +68,25 @@ export class ThingChangeBus {
     this.announce({ kind: "fact-changed", before, after });
   }
 
-  entityRenamed(uid: number): void {
-    this.announce({ kind: "entity-renamed", uid: Number(uid) });
+  entityRenamed(uid: number, name: string, changes: RenamedFact[]): void {
+    this.announce({
+      kind: "entity-renamed",
+      uid: Number(uid),
+      name,
+      changes: (changes ?? []).map(({ fact_uid, set }) => ({
+        fact_uid: Number(fact_uid),
+        set,
+      })),
+    });
+  }
+
+  collectionUpdated(uid: number, name: string, rows: FactRow[]): void {
+    this.announce({
+      kind: "collection-updated",
+      uid: Number(uid),
+      name,
+      rows: (rows ?? []).filter(Boolean),
+    });
   }
 
   thingChanged(uid: number): void {

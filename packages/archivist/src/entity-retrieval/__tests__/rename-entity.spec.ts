@@ -1,4 +1,5 @@
 import { EntityRetrievalService } from "../entity-retrieval.service";
+import { ThingChangeBus } from "../../events/thing-change-bus.service";
 
 /**
  * Unit tests for EntityRetrievalService.renameEntity (#833).
@@ -26,6 +27,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
   let mockGraphService: any;
   let mockCacheService: any;
   let service: EntityRetrievalService;
+  let thingChanges: ThingChangeBus;
 
   const buildClient = (
     queryImpl?: (sql: string, params?: any[]) => Promise<any>,
@@ -43,10 +45,13 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     mockGraphService = { getClient: jest.fn().mockResolvedValue(mockClient) };
     // A rename touches no cache (#1044): any cache call would throw.
     mockCacheService = {};
+    thingChanges = new ThingChangeBus();
     service = new EntityRetrievalService(
       mockCacheService,
       mockGraphService,
       {} as any, // factService — unused by renameEntity
+      undefined,
+      thingChanges,
     );
   };
 
@@ -118,6 +123,47 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     }
   });
 
+  it("announces each fact it rewrote and which name columns got the new name (#1377)", async () => {
+    // fact 12 names the entity on both sides; fact 13 measures in it.
+    const returned: Record<string, string[]> = {
+      lh_object_name: ["11", "12"],
+      rh_object_name: ["12"],
+      uom_name: ["13"],
+    };
+    buildClient((sql) => {
+      const column = /SET (\w+) =/.exec(sql)?.[1];
+      if (!/^\s*UPDATE/i.test(sql) || !column)
+        return Promise.resolve({ rows: [] });
+      const rows = (returned[column] ?? []).map((fact_uid) => ({ fact_uid }));
+      return Promise.resolve({ rows, rowCount: rows.length });
+    });
+    const listener = jest.fn();
+    thingChanges.onChange(listener);
+
+    await service.renameEntity(42, "Richard Jones", null);
+
+    for (const q of updateQueries())
+      expect(q.sql).toMatch(/RETURNING fact_uid/);
+    expect(listener.mock.calls.map(([change]) => change)).toEqual([
+      {
+        kind: "entity-renamed",
+        uid: 42,
+        name: "Richard Jones",
+        changes: [
+          { fact_uid: 11, set: { lh_object_name: "Richard Jones" } },
+          {
+            fact_uid: 12,
+            set: {
+              lh_object_name: "Richard Jones",
+              rh_object_name: "Richard Jones",
+            },
+          },
+          { fact_uid: 13, set: { uom_name: "Richard Jones" } },
+        ],
+      },
+    ]);
+  });
+
   it("rolls back and reports failure on a mid-transaction error (no cache clear)", async () => {
     buildClient((sql) => {
       if (/^\s*UPDATE/i.test(sql)) {
@@ -126,10 +172,14 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
       return Promise.resolve({ rows: [] });
     });
 
+    const listener = jest.fn();
+    thingChanges.onChange(listener);
+
     const res = await service.renameEntity(42, "X", null);
 
     expect(res.success).toBe(false);
     expect(res.error).toContain("boom");
+    expect(listener).not.toHaveBeenCalled();
     expect(queries.some((q) => /ROLLBACK/.test(q.sql))).toBe(true);
     expect(queries.some((q) => /COMMIT/.test(q.sql))).toBe(false);
     expect(mockClient.release).toHaveBeenCalledTimes(1);

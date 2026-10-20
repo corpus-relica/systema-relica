@@ -229,13 +229,24 @@ describe("EmbeddingRefreshService (#964)", () => {
       model: MODEL,
     });
 
-    changes.entityRenamed(20);
+    changes.entityRenamed(20, "money unit", []);
     await refresh.idle();
 
     expect(client.calls.flat().sort()).toEqual([
       "dollar: is a money unit",
       "money unit: is a kind",
     ]);
+  });
+
+  it("re-embeds a collection that was renamed or redescribed (#1377)", async () => {
+    const { graph, changes, refresh } = setup(
+      new Map([[30, thing("Field notes")]]),
+    );
+
+    changes.collectionUpdated(30, "Field notes", [fact(30, 1225, 970178)]);
+    await refresh.idle();
+
+    expect([...graph.rows.keys()]).toEqual([30]);
   });
 
   it("removes the row of a thing that lost its last defining fact", async () => {

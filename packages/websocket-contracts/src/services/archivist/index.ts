@@ -35,6 +35,9 @@ export * from "./embeddings";
 // Deletion events (#1050)
 export * from "./deletion-events";
 
+// Change events (#1377)
+export * from "./change-events";
+
 // Definition operations
 export * from "./definition";
 

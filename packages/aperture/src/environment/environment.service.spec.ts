@@ -14,8 +14,11 @@ describe("EnvironmentService.evictDeleted (#1050)", () => {
   });
 
   let environments: any[];
-  let repository: { find: jest.Mock; save: jest.Mock };
+  let repository: { find: jest.Mock; save: jest.Mock; query: jest.Mock };
   let service: EnvironmentService;
+
+  /** The environments whose facts were written, by id. */
+  const written = () => repository.query.mock.calls.map(([, [, id]]) => id);
 
   beforeEach(() => {
     environments = [
@@ -30,6 +33,7 @@ describe("EnvironmentService.evictDeleted (#1050)", () => {
     repository = {
       find: jest.fn(async () => environments),
       save: jest.fn(async (environment) => environment),
+      query: jest.fn(async () => []),
     };
     service = new EnvironmentService(repository as any, {} as any);
   });
@@ -74,12 +78,170 @@ describe("EnvironmentService.evictDeleted (#1050)", () => {
   it("saves only the environments that changed", async () => {
     await service.evictDeleted([14]);
 
-    expect(repository.save).toHaveBeenCalledTimes(1);
-    expect(repository.save).toHaveBeenCalledWith(environments[2]);
+    expect(written()).toEqual(["env-c"]);
   });
 
   it("changes nothing when no environment holds the facts", async () => {
     expect(await service.evictDeleted([99], [98])).toEqual([]);
+    expect(repository.query).not.toHaveBeenCalled();
+  });
+
+  it("leaves the environment's updated_at alone (#1377)", async () => {
+    await service.evictDeleted([14]);
+
+    // The newest environment opens by default: an eviction nobody in it
+    // asked for must not make it the newest. save() would stamp it.
     expect(repository.save).not.toHaveBeenCalled();
+    const [sql, [facts, id]] = repository.query.mock.calls[0];
+    expect(sql).toBe("UPDATE environments SET facts = $1::jsonb WHERE id = $2");
+    expect(JSON.parse(facts)).toEqual([]);
+    expect(id).toBe("env-c");
+  });
+});
+
+/**
+ * #1377: rewrites of existing facts (an edit, a rename, a collection update)
+ * reach every environment holding the facts, as Archivist announced them.
+ */
+describe("EnvironmentService.applyChanges (#1377)", () => {
+  const fact = (fact_uid: any, extra: Record<string, unknown> = {}) => ({
+    fact_uid,
+    lh_object_uid: 1,
+    lh_object_name: "Dick Jones",
+    rel_type_uid: 5138,
+    rh_object_uid: 2,
+    rh_object_name: "Oakland",
+    collection_uid: 500,
+    collection_name: "Notes",
+    ...extra,
+  });
+
+  let environments: any[];
+  let repository: { find: jest.Mock; save: jest.Mock; query: jest.Mock };
+  let service: EnvironmentService;
+
+  const written = () => repository.query.mock.calls.map(([, [, id]]) => id);
+
+  beforeEach(() => {
+    environments = [
+      { id: "env-a", userId: "1", facts: [fact(10), fact(11)] },
+      { id: "env-b", userId: "2", facts: [fact(11)] },
+      { id: "env-c", userId: "3", facts: [fact(12, { collection_uid: 600 })] },
+    ];
+    repository = {
+      find: jest.fn(async () => environments),
+      save: jest.fn(async (environment) => environment),
+      query: jest.fn(async () => []),
+    };
+    service = new EnvironmentService(repository as any, {} as any);
+  });
+
+  it("renames in every environment holding the facts, only the columns given", async () => {
+    const changed = await service.applyChanges([
+      { fact_uid: 10, set: { lh_object_name: "Richard Jones" } },
+      { fact_uid: 11, set: { lh_object_name: "Richard Jones" } },
+    ]);
+
+    expect(changed.map((c) => c.environment.id)).toEqual(["env-a", "env-b"]);
+    expect(environments[0].facts).toEqual([
+      fact(10, { lh_object_name: "Richard Jones" }),
+      fact(11, { lh_object_name: "Richard Jones" }),
+    ]);
+    expect(changed[1].facts).toEqual([
+      fact(11, { lh_object_name: "Richard Jones" }),
+    ]);
+    expect(written()).toEqual(["env-a", "env-b"]);
+  });
+
+  it("replaces an edited fact with the row as it now reads", async () => {
+    // A direction swap: the two sides change places.
+    const swapped = fact(11, {
+      lh_object_uid: 2,
+      lh_object_name: "Oakland",
+      rh_object_uid: 1,
+      rh_object_name: "Dick Jones",
+    });
+
+    const changed = await service.applyChanges([
+      { fact_uid: 11, set: swapped },
+    ]);
+
+    expect(changed.map((c) => c.facts)).toEqual([[swapped], [swapped]]);
+    expect(environments[0].facts).toEqual([fact(10), swapped]);
+  });
+
+  it("never adds a fact an environment doesn't hold (an edit after an eviction)", async () => {
+    const changed = await service.applyChanges([
+      { fact_uid: 99, set: fact(99) },
+      { fact_uid: 12, set: { rh_object_name: "Berkeley" } },
+    ]);
+
+    expect(changed.map((c) => c.environment.id)).toEqual(["env-c"]);
+    expect(environments[0].facts.map((f) => f.fact_uid)).toEqual([10, 11]);
+    expect(environments[2].facts.map((f) => f.fact_uid)).toEqual([12]);
+  });
+
+  it("matches UIDs stored as strings", async () => {
+    environments[2].facts = [fact("12")];
+
+    const changed = await service.applyChanges([
+      { fact_uid: 12, set: { rh_object_name: "Berkeley" } },
+    ]);
+
+    expect(changed).toHaveLength(1);
+    expect(environments[2].facts[0].rh_object_name).toBe("Berkeley");
+  });
+
+  it("names every held fact of a renamed collection, with its classification as rewritten", async () => {
+    environments[2].facts.push(
+      fact(13, {
+        lh_object_uid: 600,
+        lh_object_name: "Old notes",
+        rel_type_uid: 1225,
+        collection_uid: 700,
+      }),
+    );
+    const classification = fact(13, {
+      lh_object_uid: 600,
+      lh_object_name: "Field notes",
+      rel_type_uid: 1225,
+      collection_uid: 700,
+    });
+
+    const changed = await service.applyChanges(
+      [{ fact_uid: 13, set: classification }],
+      { uid: 600, name: "Field notes" },
+    );
+
+    expect(changed.map((c) => c.environment.id)).toEqual(["env-c"]);
+    expect(environments[2].facts).toEqual([
+      fact(12, { collection_uid: 600, collection_name: "Field notes" }),
+      classification,
+    ]);
+  });
+
+  it("writes nothing when the environments already read that way", async () => {
+    const changed = await service.applyChanges([
+      { fact_uid: 10, set: { lh_object_name: "Dick Jones" } },
+    ]);
+
+    expect(changed).toEqual([]);
+    expect(repository.query).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for no changes", async () => {
+    expect(await service.applyChanges([])).toEqual([]);
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
+  it("leaves the environment's updated_at alone", async () => {
+    await service.applyChanges([
+      { fact_uid: 12, set: { rh_object_name: "Berkeley" } },
+    ]);
+
+    expect(repository.save).not.toHaveBeenCalled();
+    expect(repository.query.mock.calls[0][0]).toBe(
+      "UPDATE environments SET facts = $1::jsonb WHERE id = $2",
+    );
   });
 });

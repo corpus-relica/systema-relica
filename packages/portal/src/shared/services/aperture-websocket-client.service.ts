@@ -25,6 +25,12 @@ export class ApertureWebSocketClientService implements OnModuleInit {
       this.forwardToEnvironmentRoom(PortalSystemEvents.UNLOADED_FACTS, payload);
     });
 
+    // Facts the environment holds, rewritten in the graph by anyone (#1377)
+    this.apertureClient.on(ApertureEvents.UPDATED_FACTS, (payload) => {
+      this.logger.debug(`Received aperture.facts/updated event`);
+      this.forwardToEnvironmentRoom(PortalSystemEvents.UPDATED_FACTS, payload);
+    });
+
     this.apertureClient.on(ApertureEvents.ENTITY_SELECTED, (payload) => {
       this.logger.debug(`Received entity selected event`, payload);
       this.forwardToEnvironmentRoom(

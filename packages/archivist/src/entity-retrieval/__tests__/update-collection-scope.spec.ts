@@ -4,6 +4,7 @@ import {
 } from "@relica/websocket-contracts";
 import { EntityRetrievalService } from "../entity-retrieval.service";
 import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
+import { ThingChangeBus } from "../../events/thing-change-bus.service";
 
 /**
  * #1072: collection update (rename / redescribe) applies its rules here, at
@@ -30,6 +31,7 @@ describe("EntityRetrievalService.updateCollection — caller scope (#1072)", () 
   let getClient: jest.Mock;
   let service: EntityRetrievalService;
   let classification: any[];
+  let thingChanges: ThingChangeBus;
 
   const statements = () => client.query.mock.calls.map(([sql]) => sql);
   const updates = () =>
@@ -53,11 +55,43 @@ describe("EntityRetrievalService.updateCollection — caller scope (#1072)", () 
       release: jest.fn(),
     };
     getClient = jest.fn().mockResolvedValue(client);
+    thingChanges = new ThingChangeBus();
     service = new EntityRetrievalService(
       { reconcile: jest.fn() } as any,
       { getClient } as any,
       {} as any,
+      undefined,
+      thingChanges,
     );
+  });
+
+  it("announces the rewritten classification and the new name after COMMIT (#1377)", async () => {
+    const listener = jest.fn();
+    thingChanges.onChange(listener);
+
+    await rename(OWN_DEFAULT, userScope);
+
+    // collection_name first, so a self-classified collection's returned
+    // classification row already carries the new collection_name.
+    expect(updates()[0]).toMatch(/SET collection_name/);
+    expect(updates()[1]).toMatch(/SET lh_object_name/);
+    expect(listener.mock.calls.map(([change]) => change)).toEqual([
+      {
+        kind: "collection-updated",
+        uid: OWN_DEFAULT,
+        name: "New name",
+        rows: classification,
+      },
+    ]);
+  });
+
+  it("announces nothing when the update is refused", async () => {
+    const listener = jest.fn();
+    thingChanges.onChange(listener);
+
+    await rename(PUBLIC, userScope);
+
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it("lets a non-admin rename their own default collection", async () => {

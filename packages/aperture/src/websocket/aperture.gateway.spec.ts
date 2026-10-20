@@ -444,4 +444,158 @@ describe("ApertureGateway", () => {
       expect(serverEmit).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("change events (#1377)", () => {
+    // Archivist announces every committed rewrite of existing facts; Aperture
+    // updates every environment holding them, on the same one-at-a-time queue
+    // as evictions. Cascades: no origin (#995).
+    let listeners: Record<string, (event: any) => Promise<void>>;
+    let environmentService: {
+      evictDeleted: jest.Mock;
+      applyChanges: jest.Mock;
+    };
+    let serverEmit: jest.Mock;
+    let gateway: ApertureGateway;
+
+    beforeEach(() => {
+      listeners = {};
+      environmentService = {
+        evictDeleted: jest.fn().mockResolvedValue([]),
+        applyChanges: jest.fn().mockResolvedValue([]),
+      };
+      const archivistClient = {
+        on: jest.fn((event, listener) => (listeners[event] = listener)),
+      };
+      gateway = new ApertureGateway(
+        environmentService as any,
+        archivistClient as any,
+      );
+      serverEmit = jest.fn();
+      (gateway as any).server = { emit: serverEmit };
+      (gateway as any).logger = { error: jest.fn(), warn: jest.fn() };
+      (gateway as any).onGatewayInit({});
+    });
+
+    const row = {
+      fact_uid: 11,
+      lh_object_uid: 1,
+      rel_type_uid: 5138,
+      rh_object_uid: 2,
+      lh_object_name: "Richard Jones",
+    };
+
+    it("applies a fact edit and broadcasts the facts that changed, per environment", async () => {
+      environmentService.applyChanges.mockResolvedValue([
+        { environment: { id: "env-a", userId: "42" }, facts: [row] },
+        { environment: { id: "env-b", userId: "7" }, facts: [row] },
+      ]);
+
+      await listeners["fact:updated"]({ fact: { ...row, fact_uid: "11" } });
+
+      expect(environmentService.applyChanges).toHaveBeenCalledWith(
+        [{ fact_uid: 11, set: row }],
+        undefined,
+      );
+      expect(serverEmit.mock.calls).toEqual([
+        [
+          "aperture.facts/updated",
+          { facts: [row], userId: "42", environmentId: "env-a" },
+        ],
+        [
+          "aperture.facts/updated",
+          { facts: [row], userId: "7", environmentId: "env-b" },
+        ],
+      ]);
+    });
+
+    it("applies a rename's per-fact changes", async () => {
+      const changes = [
+        { fact_uid: 11, set: { lh_object_name: "Richard Jones" } },
+        { fact_uid: 12, set: { rh_object_name: "Richard Jones" } },
+      ];
+
+      await listeners["entity:renamed"]({
+        entity_uid: 1,
+        new_name: "Richard Jones",
+        changes,
+      });
+
+      expect(environmentService.applyChanges).toHaveBeenCalledWith(
+        changes,
+        undefined,
+      );
+    });
+
+    it("applies a collection update: its classification, and its name on every fact in it", async () => {
+      const classification = {
+        fact_uid: 13,
+        lh_object_uid: 600,
+        rel_type_uid: 1225,
+        rh_object_uid: 970178,
+      };
+
+      await listeners["entity:collection-updated"]({
+        collection_uid: 600,
+        collection_name: "Field notes",
+        facts: [classification],
+      });
+
+      expect(environmentService.applyChanges).toHaveBeenCalledWith(
+        [{ fact_uid: 13, set: classification }],
+        { uid: 600, name: "Field notes" },
+      );
+    });
+
+    it("ignores a malformed event", async () => {
+      await listeners["fact:updated"]({ updatedFact: row });
+      await listeners["entity:renamed"]({ entity_uid: 1 });
+      await listeners["entity:collection-updated"]({});
+
+      expect(environmentService.applyChanges).not.toHaveBeenCalled();
+      expect((gateway as any).logger.warn).toHaveBeenCalledTimes(3);
+    });
+
+    it("runs changes and evictions one at a time, in the order they came", async () => {
+      const order: string[] = [];
+      let release: () => void;
+      environmentService.evictDeleted.mockImplementationOnce(async () => {
+        order.push("evict start");
+        await new Promise<void>((resolve) => (release = resolve));
+        order.push("evict end");
+        return [];
+      });
+      environmentService.applyChanges.mockImplementationOnce(async () => {
+        order.push("rename");
+        return [];
+      });
+
+      const evicting = listeners["fact:deleted"]({
+        fact_uids: [11],
+        deletedFacts: [],
+      });
+      const renaming = listeners["entity:renamed"]({
+        entity_uid: 1,
+        new_name: "Richard Jones",
+        changes: [{ fact_uid: 11, set: { lh_object_name: "Richard Jones" } }],
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      release!();
+      await Promise.all([evicting, renaming]);
+
+      expect(order).toEqual(["evict start", "evict end", "rename"]);
+    });
+
+    it("keeps going after a change fails", async () => {
+      environmentService.applyChanges
+        .mockRejectedValueOnce(new Error("db down"))
+        .mockResolvedValueOnce([
+          { environment: { id: "env-a", userId: "42" }, facts: [row] },
+        ]);
+
+      await listeners["fact:updated"]({ fact: row });
+      await listeners["fact:updated"]({ fact: row });
+
+      expect(serverEmit).toHaveBeenCalledTimes(1);
+    });
+  });
 });

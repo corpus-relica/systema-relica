@@ -39,6 +39,8 @@ import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
 import { EmbeddingHandlers } from "./handlers/embedding.handlers";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
+import { changeBroadcastOf } from "./change-broadcast";
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -60,14 +62,12 @@ export class ArchivistGateway extends BaseGateway {
     private readonly taxonomyHandlers: TaxonomyHandlers,
     private readonly embeddingHandlers: EmbeddingHandlers,
     private readonly deletionEvents: DeletionEventBus,
+    private readonly thingChanges: ThingChangeBus,
   ) {
     super("Archivist");
   }
 
   protected onGatewayInit(server: Server): void {
-    // Set server reference on handlers that need to broadcast events
-    this.factHandlers.setServer(server);
-
     // Services announce committed deletions; every connected service hears
     // them (Aperture evicts the facts from environments) (#1050).
     this.deletionEvents.onFactsDeleted((event) =>
@@ -76,6 +76,14 @@ export class ArchivistGateway extends BaseGateway {
     this.deletionEvents.onEntitiesDeleted((event) =>
       server.emit(ConceptEvents.DELETED, event),
     );
+
+    // And committed rewrites of existing facts (edits, renames, collection
+    // updates), whoever made them, so Aperture updates the copies its
+    // environments hold (#1377). The handlers broadcast none of these.
+    this.thingChanges.onChange((change) => {
+      const broadcast = changeBroadcastOf(change);
+      if (broadcast) server.emit(broadcast.event, broadcast.payload);
+    });
   }
 
   // =====================================================

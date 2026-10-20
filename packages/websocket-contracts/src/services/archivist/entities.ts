@@ -486,9 +486,11 @@ export type EntityActionType =
 
 // NOTE: the broader entity* lifecycle events (created/updated/deleted) remain
 // served by ConceptEvents pending the concept*→entity* naming migration. Only
-// the rename event is defined here because it has no ConceptEvents counterpart.
+// the events with no ConceptEvents counterpart are defined here. Payloads on
+// Archivist's socket: `change-events.ts` (#1377).
 export const EntityEvents = {
   RENAMED: "entity:renamed",
+  COLLECTION_UPDATED: "entity:collection-updated",
 } as const;
 
 export type EntityEventType = (typeof EntityEvents)[keyof typeof EntityEvents];

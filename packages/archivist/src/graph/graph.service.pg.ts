@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { Pool } from "pg";
 import { ConfigService } from "@nestjs/config";
 import * as queries from "./queries.pg";
+import { withNumericColumns } from "./numeric-columns";
 import {
   currentScope,
   runInScope,
@@ -666,41 +667,8 @@ export class GraphServicePg {
   }
 
   private mapPostgresResult(pgResult: any): any[] {
-    // For PostgreSQL, return plain objects directly without Neo4j wrapper
-    return pgResult.rows.map((row) => {
-      // Convert string numbers back to numbers for consistency
-      const normalizedRow = { ...row };
-
-      // Convert known numeric fields from strings to numbers
-      const numericFields = [
-        "fact_uid",
-        "lh_object_uid",
-        "rh_object_uid",
-        "rel_type_uid",
-        "collection_uid",
-        "language_uid",
-        "uom_uid",
-        "successor_uid",
-        "validity_context_uid",
-        "lh_context_uid",
-        "rh_role_uid",
-        "lh_role_uid",
-        "total",
-        "count",
-      ];
-
-      numericFields.forEach((field) => {
-        if (
-          normalizedRow[field] !== null &&
-          normalizedRow[field] !== undefined
-        ) {
-          normalizedRow[field] = Number(normalizedRow[field]);
-        }
-      });
-
-      // Return plain object for PostgreSQL usage
-      return normalizedRow;
-    });
+    // Plain objects, bigint columns as numbers for consistency
+    return pgResult.rows.map(withNumericColumns);
   }
 
   // Transform methods for compatibility with existing code

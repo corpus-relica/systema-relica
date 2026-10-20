@@ -21,6 +21,7 @@ export {
   useEntityRenameMutation,
   useEntityRenameSubscription,
 } from "./useEntityRename";
+export { useUpdatedFactsSubscription } from "./useUpdatedFacts";
 export {
   useDefaultCollectionId,
   useOwnedCollectionIds,

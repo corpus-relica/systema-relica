@@ -25,6 +25,10 @@ export class ApertureSocketClient extends BaseWebSocketClient {
       this.emitToHandlers(ApertureEvents.UNLOADED_FACTS, payload);
     });
 
+    this.socket.on(ApertureEvents.UPDATED_FACTS, (payload) => {
+      this.emitToHandlers(ApertureEvents.UPDATED_FACTS, payload);
+    });
+
     this.socket.on(ApertureEvents.ENTITY_SELECTED, (payload) => {
       this.emitToHandlers(ApertureEvents.ENTITY_SELECTED, payload);
     });
