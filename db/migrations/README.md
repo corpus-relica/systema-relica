@@ -928,6 +928,59 @@ yarn workspace @relica/archivist embeddings:backfill
 Triples don't change, so the taxonomy caches need nothing. Environments
 holding these facts show the old text until they reload them.
 
+## Migration 034: Dev Data Leftovers (data)
+
+**File:** `034_dev_data_leftovers.sql`
+**Issue:** #1141 - Dev data: leftovers found while tabulating modelling expressions
+**Date:** 2026-10-21
+
+### What it does:
+The operator's decisions on the leftovers #1108 found:
+- Seven levels made as kinds become values: high, medium, low (priority),
+  pleased, frustrated (sentiment), in progress, under review (review status)
+  go from 1146 to 1726 "is a qualification of", with the same names and
+  definitions, so `requalify` and Qualify Aspect take them.
+- Things nothing needs are deleted with every fact about them:
+  - the periods nothing is located in (no fact of the 4800 family): on dev,
+    #1141's 17 and 87 left by live checks on 2026-10-14..17;
+  - their points and those points' time values, where nothing else uses them;
+  - the test notes "Test Information" (with its link from "test occurrence")
+    and "test information C";
+  - live-check leftovers in Marc's Facts: the test-...-tcr pump test, the
+    "Cook dinner" goal, the date 10/13/2026, and 9 nameless breadth/depth/
+    height aspects nothing possesses (#1338's bug, reproduced) with their
+    numbers.
+
+  The list is fixed (ctx `1141-…/plan.json`). A thing a fact NOT on the list
+  still mentions is kept with all its facts, so a point another period uses
+  stays. Their `entity_embeddings` rows go too. SQL bypasses #810's delete
+  checks, so the migration fails, writing nothing, if a deleted thing is still
+  mentioned afterwards.
+- #1138's cleanup is carried: every duplicate `value > 1726 > 928234` after
+  the lowest fact UID is deleted (Relica's fact range only; 0 on dev).
+- The six birthdays get four-digit years ("05/14/78" → "05/14/1978"; 19460909,
+  named "09/09/47", becomes "09/09/1946"), on their classification and their
+  synonym facts.
+- "Bedtime! - information" (global, no author) moves into Marc's Facts.
+- Guarded and idempotent. Read the reports: the seven levels read "value", the
+  groups show what was removed or kept and why, the birthdays read
+  "four-digit", and the last report prints the UIDs to reconcile.
+- `seed_xls/099` carries the same changes: 30 rows of the test periods, their
+  points and values and the two test notes leave, high/medium/low become
+  values, the birthdays get four-digit names (the remaining formulas'
+  references are renumbered).
+
+Not here: the 11 `testSystemFlag` methods (017 deletes them), and the numbers
+whose name two library values share (the library's own data, left as written).
+
+### Apply any time; afterwards:
+No code dependency. Reconcile the taxonomy caches for the UIDs the last report
+prints (the levels, and the deleted kinds, notes and time values):
+```bash
+yarn workspace @relica/archivist taxonomy:reconcile <uids>
+```
+Environments holding deleted facts keep them until they reload.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every
