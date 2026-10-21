@@ -148,11 +148,7 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
     const cacheService = new CacheService(redis, linearization);
     const thingChanges = new ThingChangeBus();
     const deletions = new DeletionEventBus();
-    gellishBaseService = new GellishBaseService(
-      graphService,
-      cacheService,
-      thingChanges,
-    );
+    gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearization as any).gellishBaseService = gellishBaseService;
     const uidService = new UIDService(graphService);
     await uidService.onModuleInit();
@@ -288,24 +284,27 @@ return:
     );
   });
 
-  it("re-embeds after a definition edit through fact:upsert and fact:update", async () => {
+  it("re-embeds after each definition edit", async () => {
     const { uid, factUid } = await kind("quorrel", {
       full_definition: "is a physical object",
     });
     await settled();
 
-    await factService.upsertFact(factUid, {
-      full_definition: "is a physical object that purrs",
-    } as any);
+    await factService.upsertFact(
+      factUid,
+      { full_definition: "is a physical object that purrs" },
+      null,
+    );
     await settled();
     expect(await hashOf(uid)).toBe(
       hashEmbedText("quorrel: is a physical object that purrs"),
     );
 
-    await gellishBaseService.updateFact({
-      fact_uid: factUid,
-      full_definition: "is a physical object that hisses",
-    });
+    await factService.upsertFact(
+      factUid,
+      { full_definition: "is a physical object that hisses" },
+      null,
+    );
     await settled();
     expect(await hashOf(uid)).toBe(
       hashEmbedText("quorrel: is a physical object that hisses"),

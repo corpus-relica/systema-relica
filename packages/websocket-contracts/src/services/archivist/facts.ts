@@ -21,12 +21,20 @@ export const FactCreateMessageSchema = z
 export type FactCreateMessage = z.infer<typeof FactCreateMessageSchema>;
 
 /**
- * Fact update data structure
+ * Fact update (`fact:update`): a FLAT payload, the fact's UID and the columns
+ * to change, with the caller description Portal builds from the session
+ * (#1051). Archivist decides on the fact's STORED collection with the delete
+ * rule, and on the target too when `collection_uid` moves the fact (only
+ * admins make a fact global); a denial is UPDATE_DENIED_MESSAGE, and a fact
+ * in a collection the caller can't see answers as not found. An absent
+ * `collection_uid` leaves the fact where it is; `collection_name` follows it.
  */
-export const FactUpdateMessageSchema = z.object({
-  fact_uid: z.number(),
-  updates: FactCreateMessageSchema.partial(),
-});
+export const FactUpdateMessageSchema = FactCreateMessageSchema.partial().extend(
+  {
+    fact_uid: z.number(),
+    callerScope: DeleteScopeSchema,
+  },
+);
 
 export type FactUpdateMessage = z.infer<typeof FactUpdateMessageSchema>;
 
@@ -42,7 +50,8 @@ export type FactUpdateMessage = z.infer<typeof FactUpdateMessageSchema>;
  */
 export const FactReExpressMessageSchema = z.object({
   fact_uid: z.number().int().positive(),
-  collection_uid: z.number().int(), // required for enforceWriteCollectionAccess
+  // Absent leaves the fact in its collection; a value moves it (#1051).
+  collection_uid: z.number().int().optional(),
   rel_type_name: z.string().min(1),
   lh_object_uid: z.number().int().positive().optional(),
   lh_object_name: z.string().optional(),
@@ -89,9 +98,10 @@ export type FactRelationNamesResponse = z.infer<
 >;
 
 /**
- * Fact upsert data structure (update-only, fails if fact doesn't exist)
+ * The columns one fact upsert changes (update-only, fails if the fact
+ * doesn't exist).
  */
-export const FactUpsertMessageSchema = z.object({
+export const FactUpsertFieldsSchema = z.object({
   fact_uid: z.number(),
   // Any partial fields to update
   lh_object_uid: z.number().optional(),
@@ -110,13 +120,25 @@ export const FactUpsertMessageSchema = z.object({
   uom_name: z.string().optional(),
 });
 
+export type FactUpsertFields = z.infer<typeof FactUpsertFieldsSchema>;
+
+/**
+ * Fact upsert (`fact:upsert`), decided like `fact:update` from the caller
+ * description (#1051).
+ */
+export const FactUpsertMessageSchema = FactUpsertFieldsSchema.extend({
+  callerScope: DeleteScopeSchema,
+});
+
 export type FactUpsertMessage = z.infer<typeof FactUpsertMessageSchema>;
 
 /**
- * Batch fact upsert data structure
+ * Batch fact upsert (`fact:upsertBatch`): one caller description for every
+ * update (#1051), all checked before any is written.
  */
 export const FactUpsertBatchMessageSchema = z.object({
-  updates: z.array(FactUpsertMessageSchema),
+  updates: z.array(FactUpsertFieldsSchema),
+  callerScope: DeleteScopeSchema,
 });
 
 export type FactUpsertBatchMessage = z.infer<

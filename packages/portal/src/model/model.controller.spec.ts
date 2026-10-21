@@ -3,7 +3,10 @@ import {
   ForbiddenException,
   UnauthorizedException,
 } from "@nestjs/common";
-import { CREATE_DENIED_MESSAGE } from "@relica/websocket-contracts";
+import {
+  CREATE_DENIED_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+} from "@relica/websocket-contracts";
 import { Reflector } from "@nestjs/core";
 import { INTERCEPTORS_METADATA } from "@nestjs/common/constants";
 import { ModelController } from "./model.controller";
@@ -20,7 +23,7 @@ describe("ModelController — POST /model/preview", () => {
     modelService = {
       previewModel: jest.fn().mockResolvedValue({ preview: { facts: [] } }),
     };
-    controller = new ModelController(modelService as any, {} as any);
+    controller = new ModelController(modelService as any);
   });
 
   it("resolves the scope from the token", () => {
@@ -77,7 +80,7 @@ describe("ModelController — POST /model/submit", () => {
         .fn()
         .mockResolvedValue({ success: false, outcome: "refused" }),
     };
-    controller = new ModelController(modelService as any, {} as any);
+    controller = new ModelController(modelService as any);
   });
 
   it("resolves the scope from the token", () => {
@@ -149,5 +152,82 @@ describe("ModelController — POST /model/submit", () => {
     await expect(
       controller.submitModel(user as any, { model }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+// #1051: POST /model/persist describes the caller for updates as for creates
+// (#1102), and Archivist decides on every draft before writing any.
+describe("ModelController — POST /model/persist", () => {
+  const user = {
+    username: "benson",
+    visibleCollections: [500, 1049],
+    defaultCollectionId: 500,
+    ownedCollections: [500],
+    isAdmin: false,
+  };
+  let modelService: { persistDrafts: jest.Mock };
+  let controller: ModelController;
+
+  beforeEach(() => {
+    modelService = {
+      persistDrafts: jest
+        .fn()
+        .mockResolvedValue({ data: { created: [], updated: [], failed: [] } }),
+    };
+    controller = new ModelController(modelService as any);
+  });
+
+  const existing = (extra: Record<string, unknown> = {}) => ({
+    fact_uid: 2000000001,
+    lh_object_uid: 1001,
+    rel_type_uid: 5935,
+    rh_object_uid: 1002,
+    full_definition: "edited",
+    ...extra,
+  });
+
+  it("passes an update on as written: no default collection, no claims", async () => {
+    await controller.persistFacts(user as any, {
+      drafts: [
+        existing({
+          collection_name: "Everyone's Facts",
+          callerScope: { isAdmin: true },
+          deleteScope: { isAdmin: true },
+        }),
+      ],
+    });
+
+    const [[draft], scope] = modelService.persistDrafts.mock.calls[0];
+    expect(draft).toEqual(existing());
+    expect(scope).toEqual(
+      expect.objectContaining({ writableCollections: [500], isAdmin: false }),
+    );
+  });
+
+  it("still describes a new draft as a create", async () => {
+    await controller.persistFacts(user as any, {
+      drafts: [{ ...existing(), fact_uid: 1 }],
+    });
+
+    const [[draft]] = modelService.persistDrafts.mock.calls[0];
+    expect(draft).toMatchObject({ author: "benson", collection_uid: 500 });
+  });
+
+  it.each([UPDATE_DENIED_MESSAGE, CREATE_DENIED_MESSAGE])(
+    "answers Archivist's refusal (%s) with 403",
+    async (message) => {
+      modelService.persistDrafts.mockRejectedValue(new Error(message));
+
+      await expect(
+        controller.persistFacts(user as any, { drafts: [existing()] }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    },
+  );
+
+  it("refuses a draft that isn't an object", async () => {
+    await expect(
+      controller.persistFacts(user as any, { drafts: [null] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(modelService.persistDrafts).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import {
   CollectionScopeService,
   describeFactCreate,
   describeFactCreateForRest,
+  describeFactUpdate,
   FactCreateRefusal,
   markCollections,
   rethrowDenial,
@@ -15,151 +16,6 @@ import {
 } from "./collection-scope.service";
 
 describe("CollectionScopeService", () => {
-  let service: CollectionScopeService;
-
-  beforeEach(() => {
-    // Create service with null dependencies — we only test enforceWriteAccess()
-    // which is synchronous and doesn't use injected services
-    service = new CollectionScopeService(null as any, null as any);
-  });
-
-  describe("enforceWriteAccess", () => {
-    const visibleCollections = [500001, 500002];
-    const defaultCollectionId = 500001;
-
-    // --- Auto-fill from defaultCollectionId ---
-
-    it("should auto-fill collection_uid from defaultCollectionId when absent", () => {
-      const fact: Record<string, any> = { lh_object_uid: 1 };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(500001);
-    });
-
-    it("should auto-fill collection_uid from defaultCollectionId when null", () => {
-      const fact: Record<string, any> = { collection_uid: null };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(500001);
-    });
-
-    it("should auto-fill collection_uid from defaultCollectionId when empty string", () => {
-      const fact: Record<string, any> = { collection_uid: "" };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(500001);
-    });
-
-    it("should not auto-fill when defaultCollectionId is null", () => {
-      const fact: Record<string, any> = { collection_uid: undefined };
-      service.enforceWriteAccess(fact, visibleCollections, null);
-      // collection_uid remains undefined → Number(undefined) = NaN → falsy → set to 0
-      expect(fact.collection_uid).toBe(0);
-    });
-
-    // --- Allow collection_uid 0 (globally visible) ---
-
-    it("should allow collection_uid 0 (globally visible)", () => {
-      const fact: Record<string, any> = { collection_uid: 0 };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(0);
-    });
-
-    // --- Validate against visibleCollections ---
-
-    it("should pass when collection_uid is in visibleCollections", () => {
-      const fact: Record<string, any> = { collection_uid: 500002 };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(500002);
-    });
-
-    it("should throw ForbiddenException when collection_uid is NOT in visibleCollections", () => {
-      const fact: Record<string, any> = { collection_uid: 999999 };
-      expect(() =>
-        service.enforceWriteAccess(
-          fact,
-          visibleCollections,
-          defaultCollectionId,
-        ),
-      ).toThrow(ForbiddenException);
-    });
-
-    it("should throw ForbiddenException with descriptive message for unauthorized collection", () => {
-      const fact: Record<string, any> = { collection_uid: 999999 };
-      expect(() =>
-        service.enforceWriteAccess(
-          fact,
-          visibleCollections,
-          defaultCollectionId,
-        ),
-      ).toThrow("Write access denied for collection_uid 999999");
-    });
-
-    // --- String coercion ---
-
-    it("should coerce string collection_uid to number", () => {
-      const fact: Record<string, any> = { collection_uid: "500001" };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(500001);
-    });
-
-    // --- Non-numeric collection_uid ---
-
-    it("should treat non-numeric collection_uid as 0 (globally visible)", () => {
-      // Number('abc') = NaN, which is falsy → falls into the 0/falsy branch
-      // This matches the WS gateway behavior
-      const fact: Record<string, any> = { collection_uid: "abc" };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      expect(fact.collection_uid).toBe(0);
-    });
-
-    // --- Mutation in-place ---
-
-    it("should mutate the fact object in-place (not return a new object)", () => {
-      const fact: Record<string, any> = { collection_uid: null };
-      service.enforceWriteAccess(fact, visibleCollections, defaultCollectionId);
-      // The original object should be mutated
-      expect(fact.collection_uid).toBe(500001);
-    });
-
-    // --- Batch simulation ---
-
-    it("should work correctly when called per-fact in a batch", () => {
-      const facts = [
-        { collection_uid: null },
-        { collection_uid: 500002 },
-        { collection_uid: 0 },
-      ];
-
-      for (const fact of facts) {
-        service.enforceWriteAccess(
-          fact,
-          visibleCollections,
-          defaultCollectionId,
-        );
-      }
-
-      expect(facts[0].collection_uid).toBe(500001); // auto-filled
-      expect(facts[1].collection_uid).toBe(500002); // kept
-      expect(facts[2].collection_uid).toBe(0); // globally visible
-    });
-
-    it("should reject batch fact with unauthorized collection", () => {
-      const facts = [
-        { collection_uid: 500001 },
-        { collection_uid: 888888 }, // unauthorized
-        { collection_uid: 500002 },
-      ];
-
-      expect(() => {
-        for (const fact of facts) {
-          service.enforceWriteAccess(
-            fact,
-            visibleCollections,
-            defaultCollectionId,
-          );
-        }
-      }).toThrow(ForbiddenException);
-    });
-  });
-
   // First coverage for resolveForJwt (previously untested); added with the
   // personUid threading (#1019).
   describe("resolveForJwt", () => {
@@ -452,5 +308,34 @@ describe("describeFactCreate (#1102)", () => {
     expect(() => rethrowDenial(new Error(CREATE_DENIED_MESSAGE))).toThrow(
       ForbiddenException,
     );
+  });
+});
+
+describe("describeFactUpdate (#1051)", () => {
+  it("drops the client's claims to a scope and the collection's name", () => {
+    const fact: Record<string, any> = {
+      fact_uid: 2000000001,
+      full_definition: "x",
+      collection_name: "Everyone's Facts",
+      callerScope: { isAdmin: true },
+      deleteScope: { isAdmin: true },
+    };
+    describeFactUpdate(fact);
+    expect(fact).toEqual({ fact_uid: 2000000001, full_definition: "x" });
+  });
+
+  it("fills nothing in: an absent collection leaves the fact where it is", () => {
+    const fact: Record<string, any> = { fact_uid: 2000000001 };
+    describeFactUpdate(fact);
+    expect(fact).not.toHaveProperty("collection_uid");
+  });
+
+  it("passes a collection on, for Archivist to judge as a move", () => {
+    const fact: Record<string, any> = {
+      fact_uid: 2000000001,
+      collection_uid: 0,
+    };
+    describeFactUpdate(fact);
+    expect(fact.collection_uid).toBe(0);
   });
 });

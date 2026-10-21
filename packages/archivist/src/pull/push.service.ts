@@ -132,10 +132,17 @@ export class PushService {
       }
     }
 
-    // Every new fact is checked before any is written (#1102); a denial
-    // throws instead of landing in `failed` next to partial writes.
+    // Every fact is checked before any is written, new ones as creates
+    // (#1102) and existing ones as updates (#1051); a denial throws instead
+    // of landing in `failed` next to partial writes.
     assertCreateAccess(
       draftsWithFlags.filter((draft) => draft.isNew),
+      scope,
+    );
+    await this.factService.assertUpdatesAllowed(
+      draftsWithFlags
+        .filter((draft) => !draft.isNew)
+        .map(({ isNew, ...draft }) => draft),
       scope,
     );
 
@@ -155,7 +162,11 @@ export class PushService {
         } else {
           // Existing fact - use upsert (update-only)
           const { fact_uid, ...updates } = draft;
-          const result = await this.factService.upsertFact(fact_uid, updates);
+          const result = await this.factService.upsertFact(
+            fact_uid,
+            updates,
+            scope,
+          );
           updated.push(result);
         }
       } catch (error) {

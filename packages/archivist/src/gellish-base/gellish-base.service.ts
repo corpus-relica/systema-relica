@@ -14,20 +14,9 @@ import {
   STATE_UID,
 } from "../bootstrapping";
 
-import {
-  Injectable,
-  Logger,
-  Inject,
-  Optional,
-  forwardRef,
-} from "@nestjs/common";
+import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
-import { ThingChangeBus } from "../events/thing-change-bus.service";
-import {
-  CacheService,
-  TAXONOMY_REL_TYPES,
-  taxonomyChange,
-} from "../cache/cache.service";
+import { CacheService, TAXONOMY_REL_TYPES } from "../cache/cache.service";
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -40,8 +29,6 @@ export class GellishBaseService {
     private readonly graphService: GraphServicePg,
     @Inject(forwardRef(() => CacheService))
     private readonly cacheService: CacheService,
-    // Optional so specs that build the service without it keep working.
-    @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
 
   ////////////////////////////////////////////////////////////////////////////////
@@ -1195,127 +1182,5 @@ export class GellishBaseService {
       );
       throw error;
     }
-  };
-
-  ////////////////////////////////////////////////////////////////////////////////
-  // Write Operations
-  ////////////////////////////////////////////////////////////////////////////////
-
-  updateFact = async (fact: any) => {
-    const existingFact = await this._getFactInternal(fact.fact_uid);
-    if (!existingFact) {
-      this.logger.warn(`Fact with UID ${fact.fact_uid} not found`);
-      return null;
-    }
-
-    // Update the fact properties
-    const updatedFact = Object.assign({}, existingFact, fact);
-
-    // Build dynamic update query. Only assign REAL facts columns — keys present
-    // on existingFact (from `SELECT *`). This drops transport-injected fields
-    // the socket layer adds to every payload (e.g. userId, clientId), which
-    // would otherwise become bogus `SET userId = ...` clauses and fail. Also
-    // exclude fact_uid (the WHERE key) and updated_at (set explicitly below;
-    // including it from SELECT * would duplicate the column assignment).
-    const isRealColumn = (key: string) =>
-      Object.prototype.hasOwnProperty.call(existingFact, key);
-    const dynamicKeys = Object.keys(updatedFact).filter(
-      (key) => isRealColumn(key) && key !== "fact_uid" && key !== "updated_at",
-    );
-
-    const updateFields = dynamicKeys
-      .map((key, index) => `${key} = $${index + 2}`)
-      .join(", ");
-
-    const values = [
-      updatedFact.fact_uid,
-      ...dynamicKeys.map((key) => updatedFact[key]),
-    ];
-
-    const query = `
-      UPDATE facts
-      SET ${updateFields}, updated_at = CURRENT_TIMESTAMP
-      WHERE fact_uid = $1
-      RETURNING *
-    `;
-
-    const result = await this.graphService.execQuery(query, values);
-    if (result[0]) {
-      await this.cacheService.reconcile(
-        taxonomyChange(existingFact, result[0]),
-      );
-      this.thingChanges?.factChanged(existingFact, result[0]);
-    }
-    return result[0];
-  };
-
-  updateFactDefinition = async (
-    fact_uid: number,
-    partial_definition: string,
-    full_definition: string,
-  ) => {
-    const query = `
-      UPDATE facts
-      SET partial_definition = $2, full_definition = $3
-      WHERE fact_uid = $1
-      RETURNING *
-    `;
-
-    const result = await this.graphService.execQuery(query, [
-      fact_uid,
-      partial_definition,
-      full_definition,
-    ]);
-
-    return result[0];
-  };
-
-  updateFactCollection = async (
-    fact_uid: number,
-    collection_uid: number,
-    collection_name: string,
-  ) => {
-    this.logger.verbose(
-      "UPDATE FACT COLLECTION",
-      fact_uid,
-      collection_uid,
-      collection_name,
-    );
-
-    const query = `
-      UPDATE facts
-      SET collection_uid = $2, collection_name = $3
-      WHERE fact_uid = $1
-      RETURNING *
-    `;
-
-    const result = await this.graphService.execQuery(query, [
-      fact_uid,
-      collection_uid,
-      collection_name,
-    ]);
-
-    this.logger.verbose("UPDATE FACT COLLECTION", result);
-
-    return result[0];
-  };
-
-  updateFactName = async (fact_uid: number, name: string) => {
-    this.logger.verbose("UPDATE FACT NAME", fact_uid, name);
-
-    // This might need to update either lh_object_name or rh_object_name
-    // For now, assuming it updates lh_object_name
-    const query = `
-      UPDATE facts
-      SET lh_object_name = $2
-      WHERE fact_uid = $1
-      RETURNING *
-    `;
-
-    const result = await this.graphService.execQuery(query, [fact_uid, name]);
-
-    this.logger.verbose("UPDATE FACT NAME", result);
-
-    return result[0];
   };
 }

@@ -180,10 +180,11 @@ describe("change events — E2E (#1377)", () => {
     const factUid = await link(a, b);
     emitted = [];
 
-    await s.gellishBaseService.updateFact({
-      fact_uid: factUid,
-      partial_definition: "fx edited",
-    });
+    await s.factService.upsertFact(
+      factUid,
+      { partial_definition: "fx edited" },
+      null,
+    );
 
     expect(emitted).toHaveLength(1);
     const [event, payload] = emitted[0];
@@ -201,21 +202,20 @@ describe("change events — E2E (#1377)", () => {
     }
   }, 30000);
 
-  it("an upsert announces the edit too", async () => {
+  it("an edit that writes nothing announces nothing (#1051)", async () => {
     const a = (await individual("fx Cid")).uid;
     const b = (await individual("fx Dee")).uid;
     const factUid = await link(a, b);
     emitted = [];
 
-    await s.factService.upsertFact(factUid, {
-      partial_definition: "fx upserted",
-    } as any);
+    // A transport field and the stored collection again: no column changes.
+    await s.factService.upsertFact(
+      factUid,
+      { userId: 36, collection_uid: collectionUid },
+      null,
+    );
 
-    expect(emitted.map(([event]) => event)).toEqual([FactEvents.UPDATED]);
-    expect(emitted[0][1].fact).toMatchObject({
-      fact_uid: factUid,
-      partial_definition: "fx upserted",
-    });
+    expect(emitted).toEqual([]);
   }, 30000);
 
   it("a collection update announces its classification and the new name", async () => {

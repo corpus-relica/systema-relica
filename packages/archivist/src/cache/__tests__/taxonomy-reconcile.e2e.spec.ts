@@ -478,17 +478,17 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
   });
 
   describe("update paths", () => {
-    it("GellishBaseService.updateFact: FactPanel direction swap on a 1146 (#837)", async () => {
+    it("FactService.upsertFact: FactPanel direction swap on a 1146 (#837)", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
       const parent = await kind("Parent", root);
       const child = await kind("Child", parent);
       const factUid = await taxonomyFact(child, parent);
 
-      await gellishBaseService.updateFact({
-        fact_uid: factUid,
-        lh_object_uid: parent,
-        rh_object_uid: child,
-      });
+      await factService.upsertFact(
+        factUid,
+        { lh_object_uid: parent, rh_object_uid: child },
+        null,
+      );
 
       expect(await cache.lineageOf(child)).toEqual([]);
       expect(await cache.lineageOf(parent)).toContain(child);
@@ -502,14 +502,18 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       const leaf = await kind("Leaf", a);
       const factUid = await taxonomyFact(a, root);
 
-      await factService.upsertFact(factUid, { rel_type_uid: 1225 });
+      await factService.upsertFact(factUid, { rel_type_uid: 1225 }, null);
 
       expect(await cache.lineageOf(a)).toEqual([]);
       expect(await cache.lineageOf(leaf)).toEqual([leaf, a]);
       expect(await cache.allDescendantsOf(root)).toEqual([]);
       await expectInvariant([root, a]);
 
-      await factService.upsertFact(factUid, { rel_type_uid: SPECIALIZATION });
+      await factService.upsertFact(
+        factUid,
+        { rel_type_uid: SPECIALIZATION },
+        null,
+      );
 
       expect((await cache.lineageOf(leaf)).slice(0, 3)).toEqual([
         leaf,
@@ -526,9 +530,10 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       const moved = await kind("Moved", from);
       const leaf = await kind("Leaf", moved);
 
-      const result = await factService.upsertFactsBatch([
-        { fact_uid: await taxonomyFact(moved, from), rh_object_uid: to },
-      ]);
+      const result = await factService.upsertFactsBatch(
+        [{ fact_uid: await taxonomyFact(moved, from), rh_object_uid: to }],
+        null,
+      );
 
       expect(result.failed).toEqual([]);
       expect(await cache.lineageOf(leaf)).toContain(to);
@@ -542,9 +547,11 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       const a = await kind("A", root);
       const reconcile = jest.spyOn(cache, "reconcile");
 
-      await factService.upsertFact(await taxonomyFact(a, root), {
-        partial_definition: "edited",
-      });
+      await factService.upsertFact(
+        await taxonomyFact(a, root),
+        { partial_definition: "edited" },
+        null,
+      );
 
       expect(reconcile).toHaveBeenCalledWith([]);
       reconcile.mockRestore();

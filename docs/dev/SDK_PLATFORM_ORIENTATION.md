@@ -406,8 +406,11 @@ Request: { spec: PullSpec, payload: object }
 Response: { object, facts: FactDraft[] }
 
 POST /model/persist
-Request: { facts: FactDraft[] }
+Request: { drafts: FactDraft[] }
 Response: { created: Fact[], updated: Fact[], failed: [] }
+403 when a draft may not be written: a new fact outside your collections
+(#1102), or an existing fact stored outside them, or moved there (#1051);
+only admins change or make global facts. Nothing is written then.
 
 POST /model/preview
 Request: { model: { ...payload, modelType } }
@@ -604,7 +607,7 @@ const result = await fetch('/model/scaffold', {
 ```typescript
 const persisted = await fetch('/model/persist', {
   method: 'POST',
-  body: JSON.stringify({ facts: result.facts })
+  body: JSON.stringify({ drafts: result.facts })
 });
 
 // Returns:

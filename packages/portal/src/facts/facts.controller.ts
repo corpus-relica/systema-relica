@@ -883,7 +883,9 @@ export class FactsController {
       "Partial update of a fact's descriptive metadata (full_definition, " +
       "partial_definition, remarks). The fact's triple, roles, and collection " +
       "are never touched — REST parity for the metadata-only subset of the " +
-      "fact:update WebSocket action.",
+      "fact:update WebSocket action. Only a fact in a collection you may " +
+      "write (your default or one you own) can be changed; global facts and " +
+      "other collections are for admins (#1051).",
   })
   @ApiBearerAuth()
   @ApiParam({ name: "uid", description: "fact_uid of the fact to update" })
@@ -943,22 +945,12 @@ export class FactsController {
         throw new NotFoundException(`Fact ${uid} not found`);
       }
 
-      // Write access is checked against the fact's EXISTING collection —
-      // deliberately not CollectionScopeService.enforceWriteAccess, whose
-      // default-collection auto-fill would re-collect the fact on update.
-      const collectionUid = Number(existingFact.collection_uid) || 0;
-      if (collectionUid !== 0 && !visibleCollections.includes(collectionUid)) {
-        throw new ForbiddenException(
-          `Write access denied for collection_uid ${collectionUid}`,
-        );
-      }
-
-      // Merge semantics in Archivist's updateFact leave omitted columns
-      // untouched, so the payload carries only the WHERE key + metadata.
-      const result = await this.archivistClient.updateFact({
-        fact_uid: uid,
-        ...metadata,
-      });
+      // Archivist decides from the session's description, on the fact's
+      // stored collection (#1051): only the WHERE key and the metadata go,
+      // so the fact stays in its collection.
+      const result = await this.archivistClient
+        .updateFact({ fact_uid: uid, ...metadata }, toDeleteScope(user ?? {}))
+        .catch(rethrowDenial);
 
       return {
         success: true,

@@ -6,7 +6,8 @@ export interface Collection {
   uid: number;
   name: string;
   description?: string;
-  // Add other collection properties as needed
+  /** Archivist's mark: the caller may write facts here (#1102, #1051). */
+  writable?: boolean;
 }
 
 /**
@@ -74,6 +75,7 @@ export const useAllCollections = () => {
             uid: collection.uid,
             name: collection.name,
             description: collection.description,
+            writable: collection.writable === true,
           }));
         }
 
@@ -97,24 +99,17 @@ export const useFactCollectionMutation = () => {
     mutationFn: async ({
       factUid,
       collectionUid,
-      collectionName,
     }: {
       factUid: number;
+      /** The collection to move the fact to; null makes it global (admins). */
       collectionUid: number | null;
-      collectionName: string | null;
     }) => {
-      // Build the fact object
-      const fact: any = {
+      // Archivist names the collection from its UID and decides whether the
+      // caller may move the fact there (#1051).
+      const fact = {
         fact_uid: Number(factUid),
+        collection_uid: collectionUid,
       };
-      if (collectionUid !== null) {
-        fact.collection_uid = collectionUid;
-        fact.collection_name = collectionName;
-      } else {
-        // Removing collection - set to null/undefined
-        fact.collection_uid = null;
-        fact.collection_name = null;
-      }
 
       // Use FactActions.UPDATE to update the fact
       const result = await portalWs.sendRequest(FactActions.UPDATE, fact);

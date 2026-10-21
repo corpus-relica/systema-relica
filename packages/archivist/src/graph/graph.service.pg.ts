@@ -590,18 +590,6 @@ export class GraphServicePg {
       deleteEntityQuery: ["uid"],
       getFactsBatch: ["skip", "range"],
       getFactsBatchOnRelationType: ["relationTypeUIDs", "skip", "range"],
-      updateFactDefinitionQuery: [
-        "fact_uid",
-        "full_definition",
-        "partial_definition",
-      ],
-      updateFactCollectionQuery: [
-        "fact_uid",
-        "collection_uid",
-        "collection_name",
-      ],
-      updateFactNameQuery: ["fact_uid", "name"],
-      updateFactNamesQuery: ["fact_uid", "lh_name", "rh_name"],
       getListOfKindsQuery: ["sortOrder", "sortField", "skip", "pageSize"],
       reparentKindQuery: [
         "uid",

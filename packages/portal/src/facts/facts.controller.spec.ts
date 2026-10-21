@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { UPDATE_DENIED_MESSAGE } from "@relica/websocket-contracts";
 import { FactsController } from "./facts.controller";
 import { FactsService } from "./facts.service";
 import { CollectionScopeService } from "../shared/services/collection-scope.service";
@@ -63,11 +64,19 @@ describe("FactsController — PATCH /fact/:uid (metadata update)", () => {
       user.visibleCollections,
     );
     // Merge safety: no collection_uid, no triple fields in the payload.
-    expect(archivistClient.updateFact).toHaveBeenCalledWith({
-      fact_uid: 2000003289,
-      full_definition: "Lake Merritt is a tidal lagoon in Oakland.",
-      partial_definition: "a tidal lagoon",
-    });
+    expect(archivistClient.updateFact).toHaveBeenCalledWith(
+      {
+        fact_uid: 2000003289,
+        full_definition: "Lake Merritt is a tidal lagoon in Oakland.",
+        partial_definition: "a tidal lagoon",
+      },
+      // The session's caller description, for Archivist to decide (#1051).
+      expect.objectContaining({
+        visibleCollections: user.visibleCollections,
+        writableCollections: [1000000000],
+        isAdmin: false,
+      }),
+    );
     expect(result.success).toBe(true);
     expect(result.fact.full_definition).toBe(
       "Lake Merritt is a tidal lagoon in Oakland.",
@@ -78,10 +87,10 @@ describe("FactsController — PATCH /fact/:uid (metadata update)", () => {
     await controller.updateFactMetadata(user, 2000003289, {
       remarks: "retrofit note",
     });
-    expect(archivistClient.updateFact).toHaveBeenCalledWith({
-      fact_uid: 2000003289,
-      remarks: "retrofit note",
-    });
+    expect(archivistClient.updateFact).toHaveBeenCalledWith(
+      { fact_uid: 2000003289, remarks: "retrofit note" },
+      expect.any(Object),
+    );
   });
 
   it("400s when no updatable field is provided", async () => {
@@ -104,8 +113,8 @@ describe("FactsController — PATCH /fact/:uid (metadata update)", () => {
   it("404s when the socket client resolves the truthy miss-envelope instead of null", async () => {
     // BaseWebSocketClient resolves `response?.data || response` — a miss
     // (data: null) therefore yields the WRAPPER object, not null. The
-    // controller must key on fact_uid, or the collection check reads
-    // undefined → 0 → "global" and the scoping goes vacuous.
+    // controller must key on fact_uid, or it would send an update for a
+    // fact the caller can't see.
     archivistClient.getFact.mockResolvedValue({
       id: "abc",
       type: "response",
@@ -119,31 +128,48 @@ describe("FactsController — PATCH /fact/:uid (metadata update)", () => {
     expect(archivistClient.updateFact).not.toHaveBeenCalled();
   });
 
-  it("403s when the fact's collection is readable but not writable for the caller", async () => {
-    // getFact is read-scoped; simulate a fact whose collection slipped out of
-    // the caller's write scope (e.g. NULL-collection reads are visible, but
-    // the stored collection_uid is foreign).
-    archivistClient.getFact.mockResolvedValue({
-      ...existingFact,
-      collection_uid: 777,
-    });
+  it("403s when Archivist refuses the change (#1051)", async () => {
+    // Archivist decides on the stored collection: here a global fact or one
+    // in a collection the caller only reads.
+    archivistClient.updateFact.mockRejectedValue(
+      new Error(UPDATE_DENIED_MESSAGE),
+    );
 
     await expect(
       controller.updateFactMetadata(user, 2000003289, { remarks: "x" }),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(archivistClient.updateFact).not.toHaveBeenCalled();
   });
 
-  it("allows updates on globally-visible facts (collection_uid 0/NULL)", async () => {
+  it("sends an admin's scope, for Archivist to allow a global fact (#1051)", async () => {
     archivistClient.getFact.mockResolvedValue({
       ...existingFact,
       collection_uid: null,
     });
 
-    const result = await controller.updateFactMetadata(user, 2000003289, {
-      remarks: "global fact note",
-    });
+    const result = await controller.updateFactMetadata(
+      { ...user, isAdmin: true },
+      2000003289,
+      { remarks: "global fact note" },
+    );
+
     expect(result.success).toBe(true);
+    const [, scope] = archivistClient.updateFact.mock.calls[0];
+    expect(scope.isAdmin).toBe(true);
+  });
+
+  it("describes a session with no collections as able to write nowhere", async () => {
+    await controller.updateFactMetadata({} as any, 2000003289, {
+      remarks: "x",
+    });
+
+    const [, scope] = archivistClient.updateFact.mock.calls[0];
+    expect(scope).toEqual(
+      expect.objectContaining({
+        visibleCollections: [],
+        writableCollections: [],
+        isAdmin: false,
+      }),
+    );
   });
 
   it("does NOT stamp the user's default collection onto the update payload", async () => {

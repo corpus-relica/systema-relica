@@ -75,6 +75,7 @@ import {
   CollectionScopeService,
   DENIAL_MESSAGES,
   describeFactCreate,
+  describeFactUpdate,
   FactCreateRefusal,
   markCollections,
   toDeleteScope,
@@ -455,52 +456,6 @@ export class PortalGateway extends BaseGateway {
       }
     }
     return callerScope;
-  }
-
-  /**
-   * The update check (fact:update; the update rule is #1051). Creates go
-   * through describeCreate and Archivist's create rule instead (#1102).
-   */
-  private enforceWriteCollectionAccess(
-    fact: any,
-    clientData: ConnectedClient,
-  ): void {
-    if (clientData.isGuest) {
-      throw WebSocketErrors.forbidden("Guest sessions cannot write facts");
-    }
-
-    const visibleCollections = this.requireVisibleCollections(clientData);
-
-    if (
-      (fact?.collection_uid === undefined ||
-        fact?.collection_uid === null ||
-        fact?.collection_uid === "") &&
-      clientData.defaultCollectionId != null
-    ) {
-      fact.collection_uid = clientData.defaultCollectionId;
-    }
-
-    const collectionUid = Number(fact?.collection_uid);
-
-    // collection_uid 0 or absent means globally visible — no collection scoping
-    if (!collectionUid || collectionUid === 0) {
-      fact.collection_uid = 0;
-      return;
-    }
-
-    if (!Number.isFinite(collectionUid)) {
-      throw WebSocketErrors.badRequest(
-        "collection_uid is required for fact writes",
-      );
-    }
-
-    if (!visibleCollections.includes(collectionUid)) {
-      throw WebSocketErrors.forbidden(
-        `Write access denied for collection_uid ${collectionUid}`,
-      );
-    }
-
-    fact.collection_uid = collectionUid;
   }
 
   @SubscribeMessage("auth")
@@ -2158,11 +2113,18 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
+        // Portal describes the caller from the session and Archivist decides
+        // on the fact's stored collection (#1051); guests are refused here.
+        const callerScope = this.requireDeleteScope(client, "write facts");
         const clientData = this.requireAuth(client);
-        this.enforceWriteCollectionAccess(payload, clientData);
+        if (!payload || typeof payload !== "object") {
+          throw WebSocketErrors.badRequest("A fact update must be an object");
+        }
+        describeFactUpdate(payload);
 
-        // Forward to Archivist for fact update
-        const result = await this.archivistClient.updateFact(payload);
+        const result = await this.forwardDenial(() =>
+          this.archivistClient.updateFact(payload, callerScope),
+        );
 
         // Fan out the updated fact row to every tab in the environment so the
         // 3D graph + any open FactPanel re-render live (e.g. a #832 edge

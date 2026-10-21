@@ -207,9 +207,12 @@ export class MethodAuthorService {
     if (updates.description !== undefined)
       merged.description = updates.description;
 
-    await this.factService.upsertFact(existing.factUid, {
-      full_definition: JSON.stringify(merged),
-    } as any);
+    // Internal: the handler checked the caller is an admin (#1326).
+    await this.factService.upsertFact(
+      existing.factUid,
+      { full_definition: JSON.stringify(merged) },
+      null,
+    );
 
     this.logger.log(
       `Updated method '${existing.name}' (entity ${methodEntityUid})`,

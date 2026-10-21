@@ -53,6 +53,7 @@ import FactSearchUI from "@relica/fact-search-ui";
 import { portalWs } from "../../../../socket";
 import { useFactSearchUIFunctions } from "../../../../hooks/useFactSearchUIFunctions";
 import { useStores } from "../../../../context/RootStoreContext";
+import { canWriteFact, moveTargets } from "./factWriteRule";
 
 // Relation quintessential root — its subtype cone is "all kinds of relation".
 const RELATION_ROOT_UID = 2850;
@@ -184,31 +185,11 @@ export const FactPanel: React.FC = () => {
     // TODO: Implement definition update using FactActions.UPDATE
   };
 
-  // Handle collection change - simplified for dropdown
+  // Move the fact to another collection; null makes it global, which only
+  // admins are offered (#1051). Archivist names the collection and decides.
   const handleCollectionChange = (collectionUid: number | null) => {
     if (!fact || !factUid) return;
-
-    if (collectionUid === null) {
-      // Remove collection
-      updateFactCollection({
-        factUid: factUid,
-        collectionUid: null,
-        collectionName: null,
-      });
-    } else {
-      // Find the collection name and assign
-      const collection = allCollections.find((c) => c.uid === collectionUid);
-      if (!collection) {
-        console.error("Collection not found:", collectionUid);
-        return;
-      }
-
-      updateFactCollection({
-        factUid: factUid,
-        collectionUid: collectionUid,
-        collectionName: collection.name,
-      });
-    }
+    updateFactCollection({ factUid, collectionUid });
   };
 
   // Loading state
@@ -253,17 +234,23 @@ export const FactPanel: React.FC = () => {
   // Build fact as typed object for components
   const typedFact = fact as Fact;
 
-  // The LH entity name is shown on naming/term facts (#833). The pencil
-  // mirrors Archivist's rename rule (#1074): the fact sits in the caller's
-  // own default collection or one they own (#1288), or the caller is an
-  // admin. Archivist still decides (every defining fact, collections,
-  // methods, system kinds).
+  // The edit controls mirror Archivist's update rule (#1051): the fact sits
+  // in the caller's default collection or one they own (#1288), or the
+  // caller is an admin; a global fact is for admins. Archivist still decides.
+  const caller = {
+    isAdmin: authStore.isAdmin === true,
+    defaultCollectionId,
+    ownedCollectionIds,
+  };
+  const canWrite = canWriteFact(typedFact, caller);
+  const targets = moveTargets(allCollections, caller);
+
+  // The LH entity name is shown on naming/term facts (#833). The pencil uses
+  // the same rule, which is also Archivist's rename rule for this fact
+  // (#1074); Archivist still checks every defining fact, collections,
+  // methods and system kinds.
   const isRenameable = RENAMEABLE_REL_TYPES.has(typedFact.rel_type_uid);
-  const canRename =
-    authStore.isAdmin ||
-    (defaultCollectionId !== null &&
-      Number(typedFact.collection_uid) === Number(defaultCollectionId)) ||
-    ownedCollectionIds.includes(Number(typedFact.collection_uid));
+  const canRename = canWrite;
 
   const handleStartLhNameEdit = () => {
     resetRenameError();
@@ -310,13 +297,11 @@ export const FactPanel: React.FC = () => {
     if (allRelNames.length <= 1 || isReExpressing) return;
     const nextIndex = (currentRelIndex + 1) % allRelNames.length;
     const chosen = allRelNames[nextIndex];
-    const collection_uid = typedFact.collection_uid ?? 0;
     const shouldSwap = currentRelName.isInverse !== chosen.isInverse;
 
     if (shouldSwap) {
       reExpress({
         rel_type_name: chosen.label,
-        collection_uid,
         lh_object_uid: typedFact.rh_object_uid,
         lh_object_name: typedFact.rh_object_name,
         rh_object_uid: typedFact.lh_object_uid,
@@ -327,7 +312,7 @@ export const FactPanel: React.FC = () => {
         rh_role_name: typedFact.lh_role_name ?? null,
       });
     } else {
-      reExpress({ rel_type_name: chosen.label, collection_uid });
+      reExpress({ rel_type_name: chosen.label });
     }
   };
 
@@ -341,7 +326,6 @@ export const FactPanel: React.FC = () => {
   const handleSwapDirection = () => {
     if (isReExpressing) return;
     reExpress({
-      collection_uid: typedFact.collection_uid ?? 0,
       lh_object_uid: typedFact.rh_object_uid,
       lh_object_name: typedFact.rh_object_name,
       rh_object_uid: typedFact.lh_object_uid,
@@ -362,7 +346,6 @@ export const FactPanel: React.FC = () => {
     setRelTypePickerOpen(false);
     if (!res || isReExpressing) return;
     reExpress({
-      collection_uid: typedFact.collection_uid ?? 0,
       rel_type_uid: res.lh_object_uid,
       rel_type_name: res.lh_object_name,
       lh_role_uid: null,
@@ -680,30 +663,32 @@ export const FactPanel: React.FC = () => {
           )}
 
           {/* Literal direction swap: reverse lh/rh objects, invert meaning (#837) */}
-          <Box sx={{ mb: 1.5 }}>
-            <Typography
-              variant="caption"
-              sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
-            >
-              Direction
-            </Typography>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <IconButton
-                size="small"
-                onClick={handleSwapDirection}
-                disabled={isReExpressing}
-                title="Swap direction (reverse lh/rh — inverts the fact's meaning)"
+          {canWrite && (
+            <Box sx={{ mb: 1.5 }}>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
               >
-                <SwapHorizIcon fontSize="small" />
-              </IconButton>
-              <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                Reverse lh/rh (keeps relation type &amp; roles)
+                Direction
               </Typography>
-            </Stack>
-          </Box>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <IconButton
+                  size="small"
+                  onClick={handleSwapDirection}
+                  disabled={isReExpressing}
+                  title="Swap direction (reverse lh/rh — inverts the fact's meaning)"
+                >
+                  <SwapHorizIcon fontSize="small" />
+                </IconButton>
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  Reverse lh/rh (keeps relation type &amp; roles)
+                </Typography>
+              </Stack>
+            </Box>
+          )}
 
           {/* Relation-name cycling: canonical + synonyms + inverse phrases (#832) */}
-          {allRelNames.length > 1 && (
+          {canWrite && allRelNames.length > 1 && (
             <Box sx={{ mb: 1.5 }}>
               <Typography
                 variant="caption"
@@ -746,27 +731,29 @@ export const FactPanel: React.FC = () => {
           )}
 
           {/* Relation-type swap: pick a different relation KIND (#838) */}
-          <Box sx={{ mb: 1.5 }}>
-            <Typography
-              variant="caption"
-              sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
-            >
-              Relation Type
-            </Typography>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <IconButton
-                size="small"
-                onClick={() => setRelTypePickerOpen(true)}
-                disabled={isReExpressing}
-                title="Change relation type (pick a different relation kind)"
+          {canWrite && (
+            <Box sx={{ mb: 1.5 }}>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: "block", mb: 0.5 }}
               >
-                <ChangeCircleIcon fontSize="small" />
-              </IconButton>
-              <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                Change relation kind (clears role slots)
+                Relation Type
               </Typography>
-            </Stack>
-          </Box>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <IconButton
+                  size="small"
+                  onClick={() => setRelTypePickerOpen(true)}
+                  disabled={isReExpressing}
+                  title="Change relation type (pick a different relation kind)"
+                >
+                  <ChangeCircleIcon fontSize="small" />
+                </IconButton>
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  Change relation kind (clears role slots)
+                </Typography>
+              </Stack>
+            </Box>
+          )}
 
           {/* Constrained picker: relation kinds only (cone of 2850) (#838) */}
           <Modal
@@ -856,12 +843,24 @@ export const FactPanel: React.FC = () => {
           <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
             Collection
           </Typography>
-          <CollectionDropdown
-            selectedCollectionUid={selectedCollectionUid}
-            onChange={handleCollectionChange}
-            disabled={isUpdating}
-            label="Fact Collection"
-          />
+          {canWrite ? (
+            <CollectionDropdown
+              selectedCollectionUid={selectedCollectionUid}
+              onChange={handleCollectionChange}
+              disabled={isUpdating}
+              label="Fact Collection"
+              collections={targets.collections}
+              allowNone={targets.allowGlobal}
+              noneLabel="No collection (global)"
+            />
+          ) : (
+            <Typography variant="body2">
+              {typedFact.collection_name ||
+                (selectedCollectionUid
+                  ? `Collection ${selectedCollectionUid}`
+                  : "No collection (global)")}
+            </Typography>
+          )}
           {isUpdating && (
             <Typography
               variant="caption"

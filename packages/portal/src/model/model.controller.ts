@@ -21,8 +21,8 @@ import { isTempUid } from "@relica/types";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
-  CollectionScopeService,
   describeFactCreateForRest,
+  describeFactUpdate,
   rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
@@ -32,10 +32,7 @@ import { ModelService } from "./model.service";
 @ApiTags("Model")
 @Controller("model")
 export class ModelController {
-  constructor(
-    private readonly modelService: ModelService,
-    private readonly collectionScopeService: CollectionScopeService,
-  ) {}
+  constructor(private readonly modelService: ModelService) {}
 
   @Get(":uid")
   @ApiOperation({
@@ -901,11 +898,12 @@ export class ModelController {
   @ApiOperation({
     summary: "Persist fact drafts to database",
     description:
-      "Persists fact drafts (typically from scaffold operation) to the database using upsert logic. New facts (UIDs 1-99) are created, existing facts (UIDs 100+) are updated with only the provided fields.",
+      "Persists fact drafts (typically from scaffold operation) to the database using upsert logic. New facts (UIDs 1-99) are created, existing facts (UIDs 100+) are updated with only the provided fields. A draft the caller may not write (a create outside their collections, an update of a fact stored outside them, a move there) refuses the whole request before anything is written (#1102, #1051).",
   })
   @ApiBearerAuth()
   @ApiResponse({ status: 200, description: "Facts persisted successfully" })
   @ApiResponse({ status: 400, description: "Invalid payload" })
+  @ApiResponse({ status: 403, description: "A draft may not be written" })
   @ApiResponse({ status: 500, description: "Failed to persist facts" })
   @UseInterceptors(CollectionScopeInterceptor)
   async persistFacts(
@@ -922,20 +920,16 @@ export class ModelController {
       throw new BadRequestException("Drafts array cannot be empty");
     }
 
-    const visibleCollections = user?.visibleCollections || [];
-    const defaultCollectionId = user?.defaultCollectionId ?? null;
+    // Portal describes the caller and Archivist decides, creates (#1102) and
+    // updates (#1051) alike, every draft before any is written.
     for (const draft of drafts) {
-      const isNew = isTempUid(draft?.fact_uid);
-      if (isNew) {
-        // A new fact: Portal describes the caller, Archivist decides (#1102).
+      if (!draft || typeof draft !== "object") {
+        throw new BadRequestException("Each draft must be an object");
+      }
+      if (isTempUid(draft.fact_uid)) {
         describeFactCreateForRest(draft, user);
       } else {
-        // An update keeps the existing check (updates are #1051).
-        this.collectionScopeService.enforceWriteAccess(
-          draft,
-          visibleCollections,
-          defaultCollectionId,
-        );
+        describeFactUpdate(draft);
       }
     }
 

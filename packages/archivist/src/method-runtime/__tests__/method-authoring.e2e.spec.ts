@@ -202,10 +202,11 @@ describe("Method authoring — E2E", () => {
 
     const fd = JSON.parse(existing!.fullDefinition);
     fd.system = true;
-    await gellishBaseService.updateFact({
-      fact_uid: existing!.factUid,
-      full_definition: JSON.stringify(fd),
-    });
+    await factService.upsertFact(
+      existing!.factUid,
+      { full_definition: JSON.stringify(fd) },
+      null,
+    );
 
     await expect(
       authorService.updateDefinition(created.methodEntityUid, {
@@ -247,10 +248,11 @@ describe("Method authoring — E2E", () => {
     const existing = await registry.lookupByEntityUid(created.methodEntityUid);
     const fd = JSON.parse(existing!.fullDefinition);
     fd.system = true;
-    await gellishBaseService.updateFact({
-      fact_uid: existing!.factUid,
-      full_definition: JSON.stringify(fd),
-    });
+    await factService.upsertFact(
+      existing!.factUid,
+      { full_definition: JSON.stringify(fd) },
+      null,
+    );
 
     await expect(
       authorService.removeDefinition(created.methodEntityUid, null),

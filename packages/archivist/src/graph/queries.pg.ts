@@ -920,45 +920,6 @@ export const countFactsByRelationTypeQuery = `
     AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
 `;
 
-// Update fact definitions
-export const updateFactDefinitionQuery = `
-  UPDATE facts
-  SET full_definition = $2,
-      partial_definition = $3,
-      updated_at = CURRENT_TIMESTAMP
-  WHERE fact_uid = $1
-  RETURNING *
-`;
-
-// Update fact collection
-export const updateFactCollectionQuery = `
-  UPDATE facts
-  SET collection_uid = $2,
-      collection_name = $3,
-      updated_at = CURRENT_TIMESTAMP
-  WHERE fact_uid = $1
-  RETURNING *
-`;
-
-// Update fact name
-export const updateFactNameQuery = `
-  UPDATE facts
-  SET lh_object_name = $2,
-      updated_at = CURRENT_TIMESTAMP
-  WHERE fact_uid = $1
-  RETURNING *
-`;
-
-// Update both fact names
-export const updateFactNamesQuery = `
-  UPDATE facts
-  SET lh_object_name = $2,
-      rh_object_name = $3,
-      updated_at = CURRENT_TIMESTAMP
-  WHERE fact_uid = $1
-  RETURNING *
-`;
-
 /////////////////////////////////////////////////////////////
 // Kind management queries
 /////////////////////////////////////////////////////////////

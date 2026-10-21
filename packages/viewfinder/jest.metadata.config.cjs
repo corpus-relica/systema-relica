@@ -34,6 +34,7 @@ module.exports = {
     "<rootDir>/src/components/SelectionDetails/shared/__tests__/EntityBadge.test.tsx",
     "<rootDir>/src/components/SelectionDetails/hooks/__tests__/useFactValidation.test.tsx",
     "<rootDir>/src/components/SelectionDetails/hooks/__tests__/useUpdatedFacts.test.tsx",
+    "<rootDir>/src/components/SelectionDetails/panels/FactPanel/__tests__/factWriteRule.test.ts",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/SubmitCheck.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/DryRunPanelCommit.test.tsx",
     "<rootDir>/src/pages/MethodWorkspace/__tests__/MethodListAuthoring.test.tsx",

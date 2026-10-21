@@ -15,11 +15,12 @@ import { useStores } from "../../../context/RootStoreContext";
  * Relation-type swap (#838): `rel_type_uid` + `rel_type_name` (the chosen relation
  * kind) plus the four role slots set to null — the old roles belonged to the
  * previous relation kind and don't apply to the new one; the edge relabels.
+ * No collection is sent: the fact stays in its collection, and Archivist
+ * decides whether the caller may change it (#1051).
  */
 export interface ReExpressPayload {
   rel_type_uid?: number;
   rel_type_name?: string;
-  collection_uid: number;
   lh_object_uid?: number;
   lh_object_name?: string;
   rh_object_uid?: number;

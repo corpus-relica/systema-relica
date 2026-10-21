@@ -113,8 +113,13 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return Promise.all(promises);
   }
 
-  async updateFact(fact: any): Promise<any> {
-    return this.sendRequestMessage(FactActions.UPDATE, fact);
+  // Updates carry the caller description, resolved by Portal from the
+  // session; Archivist decides on the fact's stored collection (#1051).
+  async updateFact(fact: any, callerScope: DeleteScope): Promise<any> {
+    return this.sendRequestMessage(FactActions.UPDATE, {
+      ...fact,
+      callerScope,
+    });
   }
 
   // Deletes carry the caller's DeleteScope, resolved by Portal from the

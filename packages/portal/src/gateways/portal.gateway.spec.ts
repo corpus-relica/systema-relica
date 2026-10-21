@@ -1201,98 +1201,115 @@ describe("PortalGateway", () => {
   });
 
   // =====================================================
-  // Task 5: handleFactUpdate enforcement tests
+  // fact:update: Portal describes the caller, Archivist decides (#1051)
   // =====================================================
 
-  it("blocks guest sessions from updating facts", async () => {
-    const client = createClient("socket-update-guest");
-    setConnectedClient(client, {
-      isGuest: true,
-      visibleCollections: [500],
-      defaultCollectionId: null,
+  describe("fact update (#1051)", () => {
+    const UPDATE_DENIED =
+      "Update denied: your privileges do not permit this change";
+    const updateFact = (client: any, payload: any) =>
+      gateway.handleFactUpdate(
+        client,
+        createMessage(payload, "fact-update", "fact/update"),
+      );
+
+    it("rejects unauthenticated sockets and guests without calling Archivist", async () => {
+      const anon = await updateFact(createClient("socket-update-anon"), {
+        fact_uid: 1,
+      });
+      const guestClient = createClient("socket-update-guest");
+      setConnectedClient(guestClient, {
+        isGuest: true,
+        visibleCollections: [500],
+        defaultCollectionId: null,
+      });
+      const guest = await updateFact(guestClient, {
+        fact_uid: 1,
+        collection_uid: 500,
+      });
+
+      expect(anon.error).toContain("Not authenticated");
+      expect(guest.success).toBe(false);
+      expect(guest.error).toContain("Guest sessions cannot write facts");
+      expect(archivistClient.updateFact).not.toHaveBeenCalled();
     });
 
-    const response = await gateway.handleFactUpdate(
-      client as any,
-      createMessage(
-        { fact_uid: 1, collection_uid: 500 },
-        "fact-update-guest",
-        "fact/update",
-      ),
-    );
+    it("forwards the change with the session's scope, ignoring the client's claims", async () => {
+      const client = createClient("socket-update-ok");
+      setConnectedClient(client, {
+        isGuest: false,
+        visibleCollections: [500, 600],
+        defaultCollectionId: 500,
+      });
 
-    expect(response.success).toBe(false);
-    expect(response.error).toContain("Guest sessions cannot write facts");
-    expect(archivistClient.updateFact).not.toHaveBeenCalled();
-  });
+      const response = await updateFact(client, {
+        fact_uid: 1,
+        rel_type_name: "is part of",
+        collection_name: "Everyone's Facts",
+        callerScope: {
+          visibleCollections: [999],
+          writableCollections: [999],
+          isAdmin: true,
+        },
+      });
 
-  it("blocks fact updates with out-of-scope collection_uid", async () => {
-    const client = createClient("socket-update-denied");
-    setConnectedClient(client, {
-      isGuest: false,
-      visibleCollections: [500],
-      defaultCollectionId: 500,
+      expect(response.success).toBe(true);
+      expect(archivistClient.updateFact).toHaveBeenCalledWith(
+        { fact_uid: 1, rel_type_name: "is part of" },
+        {
+          visibleCollections: [500, 600],
+          writableCollections: [500],
+          defaultCollectionId: 500,
+          isAdmin: false,
+        },
+      );
     });
 
-    const response = await gateway.handleFactUpdate(
-      client as any,
-      createMessage(
-        { fact_uid: 1, collection_uid: 999 },
-        "fact-update-denied",
-        "fact/update",
-      ),
-    );
+    it("leaves an absent collection absent: the fact stays where it is", async () => {
+      const client = createClient("socket-update-stay");
+      setConnectedClient(client, {
+        isGuest: false,
+        visibleCollections: [500, 600],
+        defaultCollectionId: 500,
+      });
 
-    expect(response.success).toBe(false);
-    expect(response.error).toContain(
-      "Write access denied for collection_uid 999",
-    );
-    expect(archivistClient.updateFact).not.toHaveBeenCalled();
-  });
+      await updateFact(client, { fact_uid: 1, full_definition: "x" });
 
-  it("allows fact updates with in-scope collection_uid", async () => {
-    const client = createClient("socket-update-ok");
-    setConnectedClient(client, {
-      isGuest: false,
-      visibleCollections: [500, 600],
-      defaultCollectionId: 500,
+      const [fact] = (archivistClient.updateFact as jest.Mock).mock.calls[0];
+      expect(fact).not.toHaveProperty("collection_uid");
     });
 
-    const response = await gateway.handleFactUpdate(
-      client as any,
-      createMessage(
-        { fact_uid: 1, collection_uid: 600 },
-        "fact-update-ok",
-        "fact/update",
-      ),
-    );
+    it("passes a requested move on, for Archivist to judge", async () => {
+      const client = createClient("socket-update-move");
+      setConnectedClient(client, {
+        isGuest: false,
+        visibleCollections: [500],
+        defaultCollectionId: 500,
+      });
 
-    expect(response.success).toBe(true);
-    expect(archivistClient.updateFact).toHaveBeenCalledWith(
-      expect.objectContaining({ fact_uid: 1, collection_uid: 600 }),
-    );
-  });
+      await updateFact(client, { fact_uid: 1, collection_uid: 0 });
 
-  it("assigns defaultCollectionId for fact update when collection_uid omitted", async () => {
-    const client = createClient("socket-update-default");
-    setConnectedClient(client, {
-      isGuest: false,
-      visibleCollections: [500, 600],
-      defaultCollectionId: 500,
+      const [fact] = (archivistClient.updateFact as jest.Mock).mock.calls[0];
+      expect(fact.collection_uid).toBe(0);
     });
 
-    const payload: Record<string, any> = { fact_uid: 1 };
+    it("surfaces an Archivist denial as a forbidden error, with no broadcast", async () => {
+      const client = createClient("socket-update-denied");
+      setConnectedClient(client, { environmentId: "env-1" });
+      (archivistClient.updateFact as jest.Mock).mockRejectedValueOnce(
+        new Error(UPDATE_DENIED),
+      );
+      const broadcast = jest.spyOn(gateway as any, "broadcastToEnvironment");
 
-    const response = await gateway.handleFactUpdate(
-      client as any,
-      createMessage(payload, "fact-update-default", "fact/update"),
-    );
+      const response = await updateFact(client, {
+        fact_uid: 1,
+        full_definition: "x",
+      });
 
-    expect(response.success).toBe(true);
-    expect(payload.collection_uid).toBe(500);
-    expect(archivistClient.updateFact).toHaveBeenCalledWith(
-      expect.objectContaining({ fact_uid: 1, collection_uid: 500 }),
-    );
+      expect(response.success).toBe(false);
+      expect(response.error).toBe(UPDATE_DENIED);
+      expect(broadcast).not.toHaveBeenCalled();
+    });
   });
 
   // =====================================================

@@ -593,8 +593,9 @@ const factActions: ActionDef[] = [
     topic: "fact:update",
     service: "Archivist",
     group: "Facts",
-    description: "Update an existing fact",
-    payloadExample: { fact_uid: 0, updates: {} },
+    description:
+      "Update an existing fact: its UID and the columns to change, side by side. Portal adds your scope; a fact you may not change is refused (#1051).",
+    payloadExample: { fact_uid: 0, full_definition: "" },
     payloadFields: [
       {
         name: "fact_uid",
@@ -603,10 +604,11 @@ const factActions: ActionDef[] = [
         description: "Fact UID to update",
       },
       {
-        name: "updates",
-        type: "object",
-        required: true,
-        description: "Fields to update",
+        name: "full_definition",
+        type: "string",
+        required: false,
+        description:
+          "Any fact column to change (e.g. full_definition, rel_type_name); collection_uid moves the fact",
       },
     ],
   },

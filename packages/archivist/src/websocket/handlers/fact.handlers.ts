@@ -40,35 +40,33 @@ export class FactHandlers {
     return result;
   }
 
-  // async handleFactUpdate(data: FactUpdateMessage, client: Socket) {
-  async handleFactUpdate(fact: any, client: Socket) {
-    const updatedFact = await this.gellishBaseService.updateFact(fact);
-    if (!updatedFact) {
-      throw new Error(`Fact with UID ${fact.fact_uid} not found`);
-    }
-    return {
-      success: true,
-      updatedFact,
-    };
+  /**
+   * Updates (#1051) are decided by Archivist from the caller description:
+   * every wire update carries one, and it is never written as a column.
+   * `fact:update` and `fact:upsert` are one update; a fact the caller can't
+   * see answers as not found.
+   */
+  async handleFactUpdate(data: any, client: Socket) {
+    const updatedFact = await this.updateOne(data);
+    return { success: true, updatedFact };
   }
 
   async handleFactUpsert(data: any, client: Socket) {
-    const { fact_uid, ...updates } = data;
+    const updatedFact = await this.updateOne(data);
+    return { success: true, updatedFact };
+  }
 
-    // Use the new upsert method that throws on missing fact
-    const updatedFact = await this.factService.upsertFact(fact_uid, updates);
-
-    return {
-      success: true,
-      updatedFact,
-    };
+  private updateOne(data: any) {
+    const scope = requireCallerScope(data);
+    const { callerScope, fact_uid, ...changes } = data;
+    return this.factService.upsertFact(fact_uid, changes, scope);
   }
 
   async handleFactUpsertBatch(data: any, client: Socket) {
-    const { updates } = data;
+    const scope = requireCallerScope(data);
+    const updates = Array.isArray(data?.updates) ? data.updates : [];
 
-    // Use the batch upsert method
-    const result = await this.factService.upsertFactsBatch(updates);
+    const result = await this.factService.upsertFactsBatch(updates, scope);
 
     return {
       success: true,

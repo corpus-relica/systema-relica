@@ -57,11 +57,7 @@ export async function buildMethodServices(
   const graphService = new GraphServicePg(new ConfigService());
   const linearization = new LinearizationService(graphService, null as any);
   const cacheService = new CacheService(redis, linearization);
-  const gellishBaseService = new GellishBaseService(
-    graphService,
-    cacheService,
-    thingChanges,
-  );
+  const gellishBaseService = new GellishBaseService(graphService, cacheService);
   (linearization as any).gellishBaseService = gellishBaseService;
 
   const uidService = new UIDService(graphService);

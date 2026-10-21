@@ -43,6 +43,11 @@ import {
   ValueInUseError,
 } from "./value-in-use";
 import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
+import {
+  classifyUpdateAccess,
+  columnsToWrite,
+  UpdateDeniedError,
+} from "./update-access";
 import { assertNoDuplicates, findDuplicates, Readings } from "./duplicates";
 import {
   assertStaysDefined,
@@ -456,61 +461,110 @@ export class FactService {
   };
 
   /**
-   * Update an existing fact with partial fields
-   * Rejects if fact_uid doesn't exist
-   * @param factUid The fact UID to update
-   * @param updates Partial fact fields to update
-   * @throws {Error} If fact doesn't exist
+   * Update an existing fact: the one fact-update path (#1051), behind
+   * `fact:update`, `fact:upsert`, `fact:upsertBatch` and `push:persist`.
+   * `scope` describes the caller (Portal builds it from the session; `null`
+   * for internal callers only) and is checked on the fact's STORED
+   * collection, and on the target when `collection_uid` moves it, before
+   * anything is written (see update-access.ts). A fact the caller can't see
+   * answers like a missing one; one they may not change throws
+   * UpdateDeniedError. Only real columns are written; a change that writes
+   * nothing returns the stored row.
+   * @throws {Error} If the fact doesn't exist, or no field is given
    */
-  async upsertFact(factUid: number, updates: Partial<Fact>): Promise<Fact> {
-    // Remove fact_uid from updates if present
-    const { fact_uid, ...updateFields } = updates as any;
-
-    if (Object.keys(updateFields).length === 0) {
+  async upsertFact(
+    factUid: number,
+    updates: Partial<Fact> | Record<string, unknown>,
+    scope: DeleteScope | null,
+  ): Promise<Fact> {
+    const { fact_uid, ...changes } = updates as Record<string, unknown>;
+    if (Object.keys(changes).length === 0) {
       throw new Error("No fields to update");
     }
 
-    // Build dynamic update query
-    const setClause = Object.keys(updateFields)
-      .map((key, index) => `${key} = $${index + 2}`)
-      .join(", ");
-
-    const values = [factUid, ...Object.values(updateFields)];
-
-    // The row before the update: a changed triple can change the taxonomy.
+    // The row before the update: the access check reads its collection,
+    // and a changed triple can change the taxonomy.
     const before = await this.gellishBaseService._getFactInternal(factUid);
+    const access = before
+      ? classifyUpdateAccess(before, changes, scope)
+      : "unseen";
+    if (access === "unseen") {
+      throw new Error(`Fact ${factUid} not found`);
+    }
+    if (access === "forbidden") {
+      this.logger.warn(`Update of fact ${factUid} denied by caller scope`);
+      throw new UpdateDeniedError();
+    }
 
+    const set = columnsToWrite(before, changes);
+    if ("collection_uid" in set) {
+      set.collection_name = await this.collectionNameOf(set.collection_uid);
+    }
+    const columns = Object.keys(set);
+    if (columns.length === 0) {
+      return this.normalizeFactResult(before);
+    }
+
+    const setClause = columns
+      .map((column, index) => `${column} = $${index + 2}`)
+      .join(", ");
     const query = `
       UPDATE facts
       SET ${setClause}, updated_at = NOW()
       WHERE fact_uid = $1
       RETURNING *
     `;
-
-    const result = await this.graphService.execQuery(query, values);
+    const result = await this.graphService.execQuery(query, [
+      factUid,
+      ...columns.map((column) => set[column]),
+    ]);
 
     if (result.length === 0) {
       throw new Error(`Fact ${factUid} not found`);
     }
 
-    if (before) {
-      await this.cacheService.reconcile(taxonomyChange(before, result[0]));
-    }
+    await this.cacheService.reconcile(taxonomyChange(before, result[0]));
     this.thingChanges?.factChanged(before, result[0]);
     return this.normalizeFactResult(result[0]);
   }
 
   /**
-   * Batch update facts with partial fields
-   * @param updates Array of fact updates with fact_uid and fields to update
+   * Throws UpdateDeniedError if the caller may not make one of these
+   * updates (#1051): every update is checked before any is written, so a
+   * denial never sits next to partial writes. A fact the caller can't see is
+   * left to the write, which answers it as not found.
+   */
+  async assertUpdatesAllowed(
+    updates: Array<{ fact_uid: number } & Record<string, unknown>>,
+    scope: DeleteScope | null,
+  ): Promise<void> {
+    if (scope === null) return;
+    for (const { fact_uid, ...changes } of updates) {
+      const before = await this.gellishBaseService._getFactInternal(fact_uid);
+      if (
+        before &&
+        classifyUpdateAccess(before, changes, scope) === "forbidden"
+      ) {
+        throw new UpdateDeniedError();
+      }
+    }
+  }
+
+  /**
+   * Batch update facts with partial fields, all decided by one caller
+   * description (#1051): a denial refuses the whole batch before anything
+   * is written; a missing or unseen fact lands in `failed`.
    * @returns Object with successful updates and failures
    */
   async upsertFactsBatch(
     updates: Array<{ fact_uid: number } & Partial<Fact>>,
+    scope: DeleteScope | null,
   ): Promise<{
     successful: Fact[];
     failed: Array<{ fact_uid: number; error: string }>;
   }> {
+    await this.assertUpdatesAllowed(updates, scope);
+
     const successful: Fact[] = [];
     const failed: Array<{ fact_uid: number; error: string }> = [];
 
@@ -518,7 +572,7 @@ export class FactService {
     for (const update of updates) {
       try {
         const { fact_uid, ...fields } = update;
-        const updatedFact = await this.upsertFact(fact_uid, fields);
+        const updatedFact = await this.upsertFact(fact_uid, fields, scope);
         successful.push(updatedFact);
       } catch (error) {
         failed.push({

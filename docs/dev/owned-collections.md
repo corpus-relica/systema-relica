@@ -9,10 +9,15 @@ experiment or an import can be thrown away when it's done.
 | ---------------------------------------------- | ------------- | --------------------- | ------------------------------- |
 | See it                                         | yes           | yes                   | only if public                  |
 | Write facts into it (forms, methods, dry runs) | yes           | yes                   | no                              |
+| Change or move the facts in it (#1051)         | yes           | yes                   | no (admins: if they can see it) |
 | Rename it                                      | yes           | yes                   | no (admins: if they can see it) |
 | Make it their default                          | it is         | yes                   | no                              |
 | Empty it (delete its facts, keep it)           | no            | yes, unless public    | no (admins: if they can see it) |
 | Drop it (delete it and every fact in it)       | no            | yes, unless public    | no (admins: if they can see it) |
+
+A fact moved to another collection needs that collection writable too, and
+only admins change global facts (no collection) or make a fact global
+(#1051).
 
 Nobody, admins included, sees a private collection they don't own. A
 collection becomes public only through Prism setup today; an owner keeps

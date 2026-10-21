@@ -198,6 +198,19 @@ export function describeFactCreate(
   delete fact.deleteScope;
 }
 
+/**
+ * A fact update as Archivist gets it (#1051): the caller's own claims to a
+ * scope and the collection's name are dropped, Archivist deciding from the
+ * session's description and naming the collection from its UID. Nothing is
+ * filled in: an absent collection_uid leaves the fact where it is, and one
+ * that differs from the stored collection moves it.
+ */
+export function describeFactUpdate(fact: Record<string, any>): void {
+  delete fact.collection_name;
+  delete fact.callerScope;
+  delete fact.deleteScope;
+}
+
 /** REST: describeFactCreate, with its refusals as HTTP errors. */
 export function describeFactCreateForRest(
   fact: Record<string, any>,
@@ -294,54 +307,5 @@ export class CollectionScopeService {
           ? parsedPersonUid
           : null,
     };
-  }
-
-  /**
-   * Validate and enforce collection access for an UPDATE (#1051 owns the
-   * update rule). Creates go through describeFactCreate instead (#1102).
-   * Mirrors the WebSocket gateway's enforceWriteCollectionAccess() logic.
-   *
-   * - Auto-fills fact.collection_uid from defaultCollectionId when absent
-   * - Allows collection_uid === 0 (globally visible, no scoping)
-   * - Throws ForbiddenException if collection_uid is not in visibleCollections
-   *
-   * Mutates the fact object in-place (same as the WS implementation).
-   */
-  enforceWriteAccess(
-    fact: Record<string, any>,
-    visibleCollections: number[],
-    defaultCollectionId: number | null,
-  ): void {
-    // Auto-fill from default when absent/null/empty
-    if (
-      (fact.collection_uid === undefined ||
-        fact.collection_uid === null ||
-        fact.collection_uid === "") &&
-      defaultCollectionId != null
-    ) {
-      fact.collection_uid = defaultCollectionId;
-    }
-
-    const collectionUid = Number(fact.collection_uid);
-
-    // collection_uid 0 or absent means globally visible — no collection scoping
-    if (!collectionUid || collectionUid === 0) {
-      fact.collection_uid = 0;
-      return;
-    }
-
-    if (!Number.isFinite(collectionUid)) {
-      throw new ForbiddenException(
-        "collection_uid is required for fact writes",
-      );
-    }
-
-    if (!visibleCollections.includes(collectionUid)) {
-      throw new ForbiddenException(
-        `Write access denied for collection_uid ${collectionUid}`,
-      );
-    }
-
-    fact.collection_uid = collectionUid;
   }
 }

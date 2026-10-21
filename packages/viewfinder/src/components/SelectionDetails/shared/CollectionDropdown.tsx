@@ -9,13 +9,18 @@ import {
   CircularProgress,
 } from "@mui/material";
 import { Folder as CollectionIcon } from "@mui/icons-material";
-import { useAllCollections } from "../hooks/useCollections";
+import { Collection, useAllCollections } from "../hooks/useCollections";
 
 interface CollectionDropdownProps {
   selectedCollectionUid?: number | null;
   onChange: (collectionUid: number | null) => void;
   disabled?: boolean;
   label?: string;
+  /** The collections to offer; every collection the caller sees if absent. */
+  collections?: Collection[];
+  /** Offer "no collection" (null); FactPanel offers it to admins (#1051). */
+  allowNone?: boolean;
+  noneLabel?: string;
 }
 
 /**
@@ -27,8 +32,12 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
   onChange,
   disabled = false,
   label = "Collection",
+  collections,
+  allowNone = true,
+  noneLabel = "No collection",
 }) => {
-  const { data: allCollections = [], isLoading } = useAllCollections();
+  const { data: fetchedCollections = [], isLoading } = useAllCollections();
+  const allCollections = collections ?? fetchedCollections;
 
   const handleChange = (event: any) => {
     const value = event.target.value;
@@ -87,16 +96,18 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
           }}
         >
           {/* None/Empty option */}
-          <MenuItem value="" sx={{ fontSize: "0.875rem" }}>
-            <Box sx={{ display: "flex", alignItems: "center" }}>
-              <Typography
-                variant="body2"
-                sx={{ fontStyle: "italic", opacity: 0.7 }}
-              >
-                No collection
-              </Typography>
-            </Box>
-          </MenuItem>
+          {allowNone && (
+            <MenuItem value="" sx={{ fontSize: "0.875rem" }}>
+              <Box sx={{ display: "flex", alignItems: "center" }}>
+                <Typography
+                  variant="body2"
+                  sx={{ fontStyle: "italic", opacity: 0.7 }}
+                >
+                  {noneLabel}
+                </Typography>
+              </Box>
+            </MenuItem>
+          )}
 
           {/* Loading state */}
           {isLoading && (

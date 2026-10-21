@@ -73,7 +73,7 @@
   - Every write that creates, deletes or changes a 1146/1726 fact calls `CacheService.reconcile(uids)` **after COMMIT**, with the lh of the affected facts (old and new side):
     - `submitBinaryFact(s)`, `relateByTriple`, `SubmissionService.submitBinaryFacts`;
     - `deleteFact` (DSL `deprecate:`, `unrelate`), `ConceptService.deleteEntity`, `deleteCollection delete_facts`;
-    - `updateFact`, `upsertFact(sBatch)`, via `taxonomyChange(before, after)`.
+    - `upsertFact(sBatch)` (every fact update, #1051), via `taxonomyChange(before, after)`.
     - `reconcile` recomputes those entities and writes only what changed: each entity's lineage and its subtypes membership diff. It recomputes the subtree below an entity **only when that entity's lineage actually changed** (a descendant's lineage depends only on its ancestors'). It never throws.
     - A new write path that touches 1146/1726 facts must call it too.
   - Inside a transaction scope (a method dry run, #1046, or a real invoke, #1054), `reconcile` writes to a per-scope overlay that `lineageOf`/`allDescendantsOf`/`hasSubtype` read over Redis, so later steps see earlier taxonomy changes. Redis itself is written only after a committing scope's COMMIT: one `reconcile` of every entity the scope touched, from committed Postgres. A dry run or a rollback never writes it.
@@ -102,6 +102,12 @@
     - `EMBEDDINGS_REFRESH=off` turns it off.
     - Not covered: the Prism seed and direct SQL (the post-seed backfill and `embeddings:backfill` cover them).
     - One job at a time; a write made during a run can be overwritten by the run's older text.
+- **Who may change a fact** (#1051, `src/fact/update-access.ts`): `FactService.upsertFact` is the one fact update (WS `fact:update`, `fact:upsert`, `fact:upsertBatch`, `push:persist`'s existing facts, method authoring), and it decides from the caller description Portal sends (`callerScope`; `null` only in-process, after a handler's own check) before writing anything.
+  - The rule is the delete rule (`classifyDeleteAccess`, #1045) on the fact's STORED collection: a user changes facts in the collections they may write (default and owned, #1288), an admin in any collection they see and global (0/NULL) facts. A fact in a collection the caller can't see answers "Fact N not found", like a missing one; one they may not change throws `UpdateDeniedError` (`UPDATE_DENIED_MESSAGE`).
+  - A `collection_uid` that differs from the stored one is a MOVE, and the target must pass the same rule, so only admins make a fact global (stored NULL). The stored collection sent back (a draft round trip, 0 for NULL) is no move; an absent `collection_uid` leaves the fact where it is.
+  - Only real columns of the stored row are written (`columnsToWrite`), never `fact_uid`, `updated_at` or a sent `collection_name` (named from the UID on a move); a change that writes nothing returns the stored row and announces nothing.
+  - `upsertFactsBatch` and `push:persist` check every update first (`assertUpdatesAllowed`), so a denial refuses the whole request with nothing written. The wire handlers refuse a payload without `callerScope`.
+  - Not covered by it, and scoped on their own: `renameEntity` (#1074) and `updateCollection` (#1072).
 - **Deletion events** (#1050): every committed deletion of facts is announced on `DeletionEventBus` (`src/events/`), which `ArchivistGateway` broadcasts to every connected service. Aperture uses them to evict the facts from user environments.
   - The services announce, not the WS handlers, so every caller is covered (methods, unrelate, collection teardown, admin tools):
     - `FactService.deleteFact` sends `FactEvents.DELETED` `{ fact_uids, deletedFacts }`. This covers DSL `deprecate:`, `unrelateByTriple`, `removeDefinition`, and WS single and batch delete. A batch sends one event per fact, since each fact commits on its own.
@@ -111,7 +117,7 @@
   - They carry no `origin` (#995). The payload schemas are in `websocket-contracts` `services/archivist/deletion-events.ts`.
   - A new delete path must announce on the bus after its COMMIT.
 - **Change events** (#1377): `ArchivistGateway` also broadcasts the committed rewrites of existing facts that `ThingChangeBus` carries (`src/websocket/change-broadcast.ts`), so Aperture can update the copies its environments hold:
-  - `fact-changed` → `FactEvents.UPDATED` `{ fact }`, the row as it now reads. From `GellishBaseService.updateFact` and `FactService.upsertFact`: WS `fact:update`/`fact:upsert`, REST `PATCH /fact/:uid`, method authoring, push.
+  - `fact-changed` → `FactEvents.UPDATED` `{ fact }`, the row as it now reads. From `FactService.upsertFact`: WS `fact:update`/`fact:upsert`/`fact:upsertBatch`, REST `PATCH /fact/:uid`, method authoring, push.
   - `entity-renamed` → `EntityEvents.RENAMED` `{ entity_uid, new_name, changes: [{ fact_uid, set }] }`. From `EntityRetrievalService.renameEntity` (WS rename and the `rename` method). `changes` comes from its UPDATEs' `RETURNING fact_uid`, so it is the rename rule already applied (a phrase row keeps its left name); a copy is patched with it, never by matching names.
   - `collection-updated` → `EntityEvents.COLLECTION_UPDATED` `{ collection_uid, collection_name, facts }`. From `updateCollection`: `facts` are the collection's own classification rows as rewritten; every fact with that `collection_uid` now carries the name. It rewrites `collection_name` first, so a self-classified collection's row already carries the new one.
   - New facts and a new collection aren't broadcast (no copy holds them yet). UID columns go out as numbers (`withNumericColumns`, `src/graph/numeric-columns.ts`, the read path's own list). No `origin` (#995). Schemas: `websocket-contracts` `services/archivist/change-events.ts`.
