@@ -52,14 +52,4 @@ export class PrismService {
       throw error;
     }
   }
-
-  async importData(importData: { dataSource: string; options?: any }) {
-    await this.requireSetupOpen();
-    try {
-      return await this.prismClient.importData(importData);
-    } catch (error) {
-      this.logger.error("Failed to import data:", error);
-      throw error;
-    }
-  }
 }

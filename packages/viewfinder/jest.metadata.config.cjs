@@ -4,6 +4,7 @@ module.exports = {
   testMatch: [
     "<rootDir>/src/api/__tests__/entity-metadata.test.ts",
     "<rootDir>/src/api/__tests__/setupStatus.test.ts",
+    "<rootDir>/src/pages/Setup/__tests__/SetupErrorStage.test.tsx",
     "<rootDir>/src/components/__tests__/SessionGraphView.test.tsx",
     "<rootDir>/src/components/__tests__/GraphActions.test.tsx",
     "<rootDir>/src/components/GraphContextMenu/__tests__/FactListDialogues.test.tsx",

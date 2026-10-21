@@ -56,6 +56,10 @@ export class UsersService {
     return users;
   }
 
+  async count(): Promise<number> {
+    return this.usersRepository.count();
+  }
+
   async create(userData: {
     email: string;
     username: string;

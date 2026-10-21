@@ -173,66 +173,6 @@ describe("PrismSocketClient", () => {
       });
     });
 
-    describe("importData", () => {
-      it("should send correct request message with import data", async () => {
-        const importData = {
-          dataSource: "csv",
-          options: { delimiter: "," },
-        };
-        const mockResponse = {
-          success: true,
-          data: { importId: "import-123" },
-        };
-
-        mockSocket.emit.mockImplementation(
-          (event: string, message: any, callback: Function) => {
-            callback(mockResponse);
-          },
-        );
-
-        const result = await client.importData(importData);
-
-        expect(mockSocket.emit).toHaveBeenCalledWith(
-          PrismActions.IMPORT_DATA,
-          expect.objectContaining({
-            type: "request",
-            service: "prism",
-            action: PrismActions.IMPORT_DATA,
-            payload: importData,
-          }),
-          expect.any(Function),
-        );
-        expect(result).toEqual(mockResponse.data);
-      });
-
-      it("should handle import data without options", async () => {
-        const importData = {
-          dataSource: "json",
-        };
-        const mockResponse = {
-          success: true,
-          data: { importId: "import-456" },
-        };
-
-        mockSocket.emit.mockImplementation(
-          (event: string, message: any, callback: Function) => {
-            callback(mockResponse);
-          },
-        );
-
-        const result = await client.importData(importData);
-
-        expect(mockSocket.emit).toHaveBeenCalledWith(
-          PrismActions.IMPORT_DATA,
-          expect.objectContaining({
-            payload: importData,
-          }),
-          expect.any(Function),
-        );
-        expect(result).toEqual(mockResponse.data);
-      });
-    });
-
     describe("resetSystem", () => {
       it("should send correct request message", async () => {
         const mockResponse = { success: true, data: { status: "reset" } };

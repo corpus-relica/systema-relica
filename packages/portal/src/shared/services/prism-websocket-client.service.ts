@@ -75,23 +75,24 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   // Delegate all methods to the shared PrismSocketClient
+
+  /**
+   * Prism's setup status, its `error` state included (#1382): that status
+   * carries an `error` field, which this used to read as a failed request,
+   * so the wizard saw "Prism isn't answering" and no way out. A request
+   * Prism fails, or doesn't answer, is rejected by the client itself.
+   */
   async getSetupStatus(): Promise<any> {
     const result = await this.prismClient.getSetupStatus();
-    if (!result.success && result.error) {
-      throw new Error(result.error.message || "Failed to get setup status");
-    }
-    return result.data || result;
+    return result?.data || result;
   }
 
   /**
-   * Whether Prism's setup is complete (#1381). It reads the client directly:
-   * `getSetupStatus` above throws in Prism's `error` state, which would block
-   * the retry that recovers from it. It throws only when Prism can't answer,
-   * so a check built on it refuses rather than lets through.
+   * Whether Prism's setup is complete (#1381). It throws only when Prism
+   * can't answer, so a check built on it refuses rather than lets through.
    */
   async isSetupComplete(): Promise<boolean> {
-    const result = await this.prismClient.getSetupStatus();
-    return (result?.data || result)?.status === "setup_complete";
+    return (await this.getSetupStatus())?.status === "setup_complete";
   }
 
   async startSetup(): Promise<any> {
@@ -111,17 +112,6 @@ export class PrismWebSocketClientService implements OnModuleInit {
     const result = await this.prismClient.createUser(userData);
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to create user");
-    }
-    return result.data || result;
-  }
-
-  async importData(importData: {
-    dataSource: string;
-    options?: any;
-  }): Promise<any> {
-    const result = await this.prismClient.importData(importData);
-    if (!result.success && result.error) {
-      throw new Error(result.error.message || "Failed to import data");
     }
     return result.data || result;
   }

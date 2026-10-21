@@ -14,6 +14,8 @@
   - POST /api/guest-auth -> src/auth/auth.controller.ts:guestAuth (line 33)
   - POST /auth/validate -> src/auth/auth.controller.ts:validateToken (line 41)
   - POST /auth/mint-scoped-token -> src/auth/auth.controller.ts:mintScopedToken (internal-only, loopback guard)
+  - POST /api/users -> src/users/users.controller.ts:create (admin only), through src/users/account-provisioning.service.ts:createAccount
+  - POST /api/internal/first-admin -> src/users/first-admin.controller.ts:create (internal-only, loopback guard)
   - POST /api/tokens/create -> src/tokens/tokens.controller.ts:createToken (line 32)
   - GET /api/tokens -> src/tokens/tokens.controller.ts:listTokens (line 48)
 - **Dependencies**: PostgreSQL (user data, API tokens)
@@ -63,6 +65,7 @@
   - Token Minting: /auth/mint-scoped-token (internal service use only — loopback IP guard)
   - API Tokens: /api/tokens (CRUD operations)
   - User settings: /api/user-settings (GET reports `owned_collection_ids`; PUT never takes it, and refuses a `default_collection_id` the user doesn't own, #1288)
+  - First admin: /api/internal/first-admin (POST {email, username, password}) — loopback-only, called by Prism at the end of setup (#1382), once the library is loaded; makes the account through `AccountProvisioningService` (the same steps as POST /api/users: user, personal collection, person named after the username, environment, settings owning the default, rollback on failure), as an admin, and refuses (409) once any account exists
   - Collection owners: /api/internal/collection-owners (GET :userId, POST {user_id, collection_uid}, DELETE :userId/:collectionUid) — loopback-only, called by Portal when it creates or drops a collection (#1288); `user_settings.owned_collection_ids` is the record, one owner per collection, and account teardown deletes every owned collection (docs/dev/owned-collections.md)
 - **Authentication**: JWT Bearer tokens; /api/login and /api/guest-auth are public; /auth/mint-scoped-token is loopback-only
 - **Documentation**: Swagger UI available at http://localhost:3004/api/docs

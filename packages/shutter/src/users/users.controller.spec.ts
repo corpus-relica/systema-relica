@@ -2,7 +2,9 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from "@nestjs/common";
-import { UsersController, CreateUserDto } from "./users.controller";
+import { UsersController } from "./users.controller";
+import { CreateUserDto } from "./create-user.dto";
+import { AccountProvisioningService } from "./account-provisioning.service";
 import { UsersService } from "./users.service";
 import { UserSettingsService } from "../user-settings/user-settings.service";
 import {
@@ -74,11 +76,18 @@ describe("UsersController", () => {
       getEnvironment: jest.fn().mockResolvedValue({ id: ENV_ID }),
     };
 
+    // create goes through the one account service (#1382), built here
+    // with the same stubs so these tests cover what it does.
     controller = new UsersController(
       usersService as unknown as UsersService,
       userSettingsService as unknown as UserSettingsService,
       archivistClient as unknown as ArchivistSocketClient,
-      apertureClient as unknown as ApertureSocketClient,
+      new AccountProvisioningService(
+        usersService as unknown as UsersService,
+        userSettingsService as unknown as UserSettingsService,
+        archivistClient as unknown as ArchivistSocketClient,
+        apertureClient as unknown as ApertureSocketClient,
+      ),
     );
   });
 

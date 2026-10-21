@@ -17,7 +17,7 @@ describe("PrismWebSocketClientService.isSetupComplete (#1381)", () => {
     }
   });
 
-  it("reads Prism's error state, which getSetupStatus throws on", async () => {
+  it("reads Prism's error state as not complete", async () => {
     // Prism's answer in its error state, as the client resolves it
     const getSetupStatus = jest.fn().mockResolvedValue({
       status: "error",
@@ -36,6 +36,33 @@ describe("PrismWebSocketClientService.isSetupComplete (#1381)", () => {
 
     await expect(service(getSetupStatus).isSetupComplete()).rejects.toThrow(
       "Prism is not connected",
+    );
+  });
+});
+
+describe("PrismWebSocketClientService.getSetupStatus (#1382)", () => {
+  const service = (getSetupStatus: jest.Mock) =>
+    new PrismWebSocketClientService({ getSetupStatus } as any);
+
+  it("answers Prism's error state, so the wizard can show it and offer Try again", async () => {
+    const status = {
+      status: "error",
+      error:
+        "Setup didn't finish. Press Try again to load the library again and finish it.",
+    };
+
+    await expect(
+      service(jest.fn().mockResolvedValue(status)).getSetupStatus(),
+    ).resolves.toEqual(status);
+  });
+
+  it("throws when Prism can't answer", async () => {
+    const getSetupStatus = jest
+      .fn()
+      .mockRejectedValue(new Error("Request timeout for prism service"));
+
+    await expect(service(getSetupStatus).getSetupStatus()).rejects.toThrow(
+      "Request timeout",
     );
   });
 });

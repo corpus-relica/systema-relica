@@ -7,6 +7,12 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Pool, PoolConfig, PoolClient, QueryResult } from "pg";
 
+/**
+ * How far setup got (#1382): `empty` (nothing loaded, no setup under way),
+ * `complete`, or `unfinished` (a setup started and never finished).
+ */
+export type SetupProgress = "empty" | "complete" | "unfinished";
+
 @Injectable()
 export class PostgresService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PostgresService.name);
@@ -18,6 +24,7 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit() {
     await this.connect();
     await this.initializeSchema();
+    await this.ensureSetupStateTable();
   }
 
   async onModuleDestroy() {
@@ -180,6 +187,26 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * The setup record's table (#1382), also in db/init.sql. Created here on
+   * every boot so a database made before the record needs no migration. A
+   * failure is logged: inspectSetup then fails too, which callers read as a
+   * check that couldn't run, never as empty or complete.
+   */
+  private async ensureSetupStateTable() {
+    try {
+      await this.query(`
+        CREATE TABLE IF NOT EXISTS setup_state (
+          id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
+          started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          completed_at TIMESTAMPTZ
+        )
+      `);
+    } catch (error) {
+      this.logger.error("Failed to create the setup_state table", error);
+    }
+  }
+
   private async disconnect() {
     if (this.pool) {
       await this.pool.end();
@@ -257,7 +284,41 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Clear all data from facts and entities tables
+   * How far setup got (#1382). A started setup that never finished is
+   * `unfinished` whatever the tables hold. Otherwise an empty database is
+   * `empty`, and data is `complete`: a database set up before the record
+   * existed has data and no record. Throws when it can't check (#1374), so a
+   * failure is never read as empty or complete.
+   */
+  async inspectSetup(): Promise<SetupProgress> {
+    const record = await this.query(
+      "SELECT completed_at FROM setup_state LIMIT 1",
+    );
+    if (record.rows.length > 0 && record.rows[0].completed_at == null) {
+      return "unfinished";
+    }
+    return (await this.isDatabaseEmpty()) ? "empty" : "complete";
+  }
+
+  /** Records that a setup started (#1382): it is unfinished until complete. */
+  async markSetupStarted(): Promise<void> {
+    await this.query(
+      `INSERT INTO setup_state (id, started_at, completed_at)
+       VALUES (TRUE, NOW(), NULL)
+       ON CONFLICT (id) DO UPDATE SET started_at = NOW(), completed_at = NULL`,
+    );
+  }
+
+  /** Records that the started setup finished (#1382). */
+  async markSetupComplete(): Promise<void> {
+    await this.query("UPDATE setup_state SET completed_at = NOW()");
+  }
+
+  /**
+   * Clear all data from facts and entities tables, and what was made from
+   * them (#1382): the entity embeddings (#963), which have no foreign key to
+   * facts, and the setup record. Each of those tables is emptied only if it
+   * exists: entity_embeddings comes from a migration applied by hand.
    */
   async clearDatabase(): Promise<void> {
     const client = await this.getClient();
@@ -265,6 +326,16 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
       await client.query("BEGIN");
       await client.query("TRUNCATE TABLE facts CASCADE");
       await client.query("TRUNCATE TABLE entities CASCADE");
+      const derived = await client.query(
+        `SELECT to_regclass('public.entity_embeddings') IS NOT NULL AS embeddings,
+                to_regclass('public.setup_state') IS NOT NULL AS setup_state`,
+      );
+      if (derived.rows?.[0]?.embeddings) {
+        await client.query("TRUNCATE TABLE entity_embeddings");
+      }
+      if (derived.rows?.[0]?.setup_state) {
+        await client.query("DELETE FROM setup_state");
+      }
       await client.query("COMMIT");
       this.logger.log("Database cleared successfully");
     } catch (error) {

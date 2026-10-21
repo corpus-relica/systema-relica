@@ -27,7 +27,7 @@ The deploy workflows build a release artifact (`scripts/ci/build-release.sh`) an
 1. The artifact carries the built `dist/`, `ecosystem.config.js`, `config/` and `seed_xls/`. It does not carry `db/`: migrations are applied by hand ([db/migrations/README.md](../../../db/migrations/README.md)).
 2. `seed_csv` becomes a symlink to `/opt/systema-relica/shared/seed_csv`, so the CSVs Prism writes survive releases.
 3. Every app is deleted and started again from `ecosystem.config.js`: archivist, clarity2, aperture, shutter, prism, portal and nous.
-4. When Prism starts, its boot check finds data and reports `setup_complete`.
+4. When Prism starts, its boot check reads the setup record (`setup_state`, #1382), finds data with no unfinished setup, and reports `setup_complete`. A database from before the record has no row and counts as set up.
 
 `scripts/deploy-rollback.sh` restarts the apps from an earlier release the same way.
 

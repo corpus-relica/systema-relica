@@ -1,4 +1,5 @@
-import { SetupService } from "../setup.service";
+import { SetupService, UNFINISHED_SETUP_MESSAGE } from "../setup.service";
+import type { SetupProgress } from "../../database/postgres.service";
 
 /**
  * Prism checks the database on boot (#1367), so a restart on a seeded
@@ -37,9 +38,10 @@ describe("SetupService boot check (#1367)", () => {
     service.onApplicationBootstrap();
   }
 
-  function serviceWith(isDatabaseEmpty: () => Promise<boolean>) {
+  /** How far setup got, as the setup record says (#1382). */
+  function serviceWith(inspectSetup: () => Promise<SetupProgress>) {
     const postgres = {
-      isDatabaseEmpty: jest.fn(isDatabaseEmpty),
+      inspectSetup: jest.fn(inspectSetup),
       clearDatabase: jest.fn().mockResolvedValue(undefined),
     };
     const service = new SetupService(
@@ -49,22 +51,33 @@ describe("SetupService boot check (#1367)", () => {
       { clearAllUsers: jest.fn().mockResolvedValue(undefined) } as any,
       { clearAllEnvironments: jest.fn().mockResolvedValue(undefined) } as any,
       {} as any,
+      {} as any,
     );
     return { service, postgres };
   }
 
-  it("reports setup_complete after a restart on a database with data", async () => {
-    const { service, postgres } = serviceWith(async () => false);
+  it("reports setup_complete after a restart on a finished setup", async () => {
+    const { service, postgres } = serviceWith(async () => "complete");
     boot(service);
 
     const state = await service.getSetupState();
 
-    expect(postgres.isDatabaseEmpty).toHaveBeenCalledTimes(1);
+    expect(postgres.inspectSetup).toHaveBeenCalledTimes(1);
     expect(state.status).toBe("setup_complete");
   });
 
+  it("reports a setup that never finished as an error, to finish on Try again (#1382)", async () => {
+    const { service } = serviceWith(async () => "unfinished");
+    boot(service);
+
+    const state = await service.getSetupState();
+
+    expect(state.status).toBe("error");
+    expect(state.error).toBe(UNFINISHED_SETUP_MESSAGE);
+  });
+
   it("stays idle on an empty database, so a fresh install sees the welcome screen", async () => {
-    const { service } = serviceWith(async () => true);
+    const { service } = serviceWith(async () => "empty");
     boot(service);
 
     expect((await service.getSetupState()).status).toBe("idle");
@@ -80,19 +93,19 @@ describe("SetupService boot check (#1367)", () => {
   });
 
   it("waits for a check still running before answering", async () => {
-    const check = deferred<boolean>();
+    const check = deferred<SetupProgress>();
     const { service } = serviceWith(() => check.promise);
     boot(service);
 
     const answer = service.getSetupState();
-    check.resolve(false);
+    check.resolve("complete");
 
     expect((await answer).status).toBe("setup_complete");
   });
 
   it("answers idle if the check takes longer than the wait", async () => {
     jest.useFakeTimers();
-    const check = deferred<boolean>();
+    const check = deferred<SetupProgress>();
     const { service } = serviceWith(() => check.promise);
     boot(service);
 
@@ -103,12 +116,12 @@ describe("SetupService boot check (#1367)", () => {
   });
 
   it("leaves a reset machine idle when the check finishes after the reset", async () => {
-    const check = deferred<boolean>();
+    const check = deferred<SetupProgress>();
     const { service } = serviceWith(() => check.promise);
     boot(service);
 
     await service.resetSystem();
-    check.resolve(false);
+    check.resolve("complete");
 
     expect((await service.getSetupState()).status).toBe("idle");
   });
@@ -144,7 +157,7 @@ describe("SetupService boot check (#1367)", () => {
     });
 
     it("asks for credentials on an empty database", async () => {
-      const { service } = serviceWith(async () => true);
+      const { service } = serviceWith(async () => "empty");
       boot(service);
 
       const state = await statusAfterStart(service);

@@ -1,10 +1,11 @@
 # Prism
 
 Prism sets Systema Relica up from an empty database ("The System Initializer"). It runs the setup flow Viewfinder's wizard drives:
-- creates the first admin user;
+- asks for the first admin's details;
 - loads the seed library from `seed_xls/`;
 - lays the collection foundation;
-- has Archivist build its caches and embeddings.
+- has Archivist build its caches and embeddings;
+- has Shutter make the admin, like any other account.
 
 It can also reset the system, and it serves the bulk export on Viewfinder's Settings page.
 
@@ -15,45 +16,49 @@ Prism runs on port 3005 and is reached only through Portal. This README is an ov
 - **Setup.** An xstate machine (`src/setup/setup.machine.ts`) runs the steps in order and broadcasts every change as `setup-status-update`:
   1. check the database;
   2. wait for the admin's credentials;
-  3. create the admin;
-  4. seed;
-  5. build the taxonomy caches;
-  6. build the embeddings;
+  3. seed;
+  4. build the taxonomy caches;
+  5. build the embeddings;
+  6. have Shutter make the admin;
   7. finish.
+
+  The admin is made last because an account's collection and person are facts whose kinds come from the library (#1382). A record in Postgres (`setup_state`) says whether a setup started and never finished.
 - **Seeding.** `BatchService` converts each seed workbook to CSV and loads the rows into `facts`:
   - temporary UIDs become permanent ones;
   - `@{N}` tokens in method definitions are filled in;
   - the UID counters run across the whole corpus.
 - **The caches are Archivist's.** Prism computes none. It starts Archivist's `taxonomy:rebuild` and `embeddings:backfill` jobs and polls them ([docs/cache-management.md](./docs/cache-management.md)).
-- **Reset.** It empties the graph, every Redis database, the environments and the users, then goes back to the start of setup.
+- **Reset.** It empties the graph (with its embeddings and the setup record), every Redis database, the environments and the users, then goes back to the start of setup. The UID sequences are kept, so no UID is handed out twice.
 - **Export.** It exports facts to CSV or Excel through Archivist, for the Settings page.
 
 ## The setup flow
 
 | State | What happens | Next |
 |---|---|---|
-| `idle` | Waiting. On boot Prism checks the database: if it holds data, the machine goes straight to `setup_complete` | `setup/start` → `checking_db` |
-| `checking_db` | Counts rows in `facts` and `entities`. Missing tables count as empty; any other error is an error, never "empty" (#1374) | empty → `awaiting_user_credentials`; data → `setup_complete` |
-| `awaiting_user_credentials` | Waits for `setup/create-user` (username at least 4 characters, password at least 8, email) | `creating_admin_user` |
-| `creating_admin_user` | Writes the `users` row (bcrypt, `is_admin`) and gets the user an environment from Aperture | `seeding_db`; a duplicate username or email goes back to `awaiting_user_credentials` |
-| `seeding_db` | Loads `seed_xls/`, has Archivist push its UID sequences past the loaded UIDs (`uid:calibrate-counters`), creates the collection foundation, and gives each user a personal collection, an environment and settings | `building_caches` |
+| `idle` | Waiting. On boot Prism reads the setup record: a finished setup (or data from before the record) goes straight to `setup_complete`, one that never finished to `error` | `setup/start` → `checking_db` |
+| `checking_db` | Reads the setup record. A setup that never finished is emptied (as Reset does) first. Any error is an error, never "empty" (#1374) | empty → `awaiting_user_credentials` (or `seeding_db` with the details still held); data → `setup_complete` |
+| `awaiting_user_credentials` | Waits for `setup/create-user`, which is refused with the reason unless the username has at least 4 characters, the email is valid and the password has at least 8. Prism holds the details in memory until the end | `seeding_db` |
+| `seeding_db` | Records that setup started, loads `seed_xls/`, has Archivist push its UID sequences past the loaded UIDs (`uid:calibrate-counters`) and creates the collection foundation | `building_caches` |
 | `building_taxonomy_cache` | Archivist's `taxonomy:rebuild` job, polled every second | `building_embeddings` |
-| `building_embeddings` | Archivist's `embeddings:backfill` job. Never fails setup: without NOUS it ends as skipped | `setup_complete` |
+| `building_embeddings` | Archivist's `embeddings:backfill` job. Never fails setup: without NOUS it ends as skipped | `creating_admin_user` |
+| `creating_admin_user` | Shutter's loopback-only `api/internal/first-admin` makes the account (user, personal collection, person, environment, owned default), then the setup record is marked complete | `setup_complete` |
 | `setup_complete` | Done | – |
-| `error` | Any step that throws lands here, with the message | `setup/start` → `idle` |
+| `error` | Any step that throws lands here, with the message. The wizard shows it with a Try again button | `setup/start` → `checking_db` |
 
-The machine lives in memory and starts `idle` on every restart. The boot check (`onApplicationBootstrap`, #1367) moves it to `setup_complete` when the database holds data, and `setup/get-status` waits up to 5 s for that check.
+The machine lives in memory and starts `idle` on every restart. The boot check (`onApplicationBootstrap`, #1367) reads the setup record, and `setup/get-status` waits up to 5 s for that check. It never resumes a setup by itself: Try again does.
 
 Seeding never runs on a deploy: the droplets already hold data. Stage and prod get their data as dev snapshots (see [docs/deployment.md](./docs/deployment.md)).
 
 ## Where it sits
 
 ```
-Viewfinder ── Portal ── WebSocket :3005 ── Prism ─┬─ PostgreSQL (facts, users, user_settings)
+Viewfinder ── Portal ── WebSocket :3005 ── Prism ─┬─ PostgreSQL (facts, setup_state; Shutter's
+                                                  │              tables emptied on reset)
                                                   ├─ Redis (FLUSHALL on reset only)
                                                   ├─ Archivist (UID calibration, collection facts,
                                                   │             cache and embeddings jobs, export)
-                                                  └─ Aperture (users' environments)
+                                                  ├─ Shutter (HTTP on loopback: setup's admin)
+                                                  └─ Aperture (environments emptied on reset)
 ```
 
 - Portal's routes:
@@ -67,7 +72,7 @@ Viewfinder ── Portal ── WebSocket :3005 ── Prism ─┬─ PostgreSQ
 
 ## Running it
 
-Prism needs PostgreSQL and Redis (`yarn docker:up` from the repo root), plus Archivist and Aperture for setup.
+Prism needs PostgreSQL and Redis (`yarn docker:up` from the repo root), plus Archivist, Aperture and Shutter for setup.
 
 ```bash
 yarn workspace @relica/prism start:dev    # nest watch, port 3005
@@ -83,6 +88,7 @@ Settings come from the root `.env`, then the root `.env.local`; exported variabl
 | `REDIS_URL`, `REDIS_PASSWORD` | `redis://localhost:6379`, `redis` | Reset's `FLUSHALL` |
 | `ARCHIVIST_HOST`, `ARCHIVIST_PORT` | `localhost`, `3000` | Archivist |
 | `APERTURE_HOST`, `APERTURE_PORT` | `localhost`, `3003` | Aperture |
+| `SHUTTER_HOST`, `SHUTTER_PORT` | `localhost`, `3004` | Shutter, which makes setup's admin |
 | `PRISM_SEED_XLS_DIR` | `../../seed_xls` | Seed workbooks |
 | `PRISM_CSV_OUTPUT_DIR` | `../../seed_csv` | The CSVs a seed writes |
 | `PRISM_MIN_FREE_UID`, `PRISM_MIN_FREE_FACT_UID` | `1000000000`, `2000000000` | Where seed-minted entity and fact UIDs start |

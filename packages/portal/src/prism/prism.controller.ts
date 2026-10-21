@@ -4,7 +4,6 @@ import {
   Post,
   Body,
   BadRequestException,
-  HttpException,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -108,56 +107,11 @@ export class PrismController {
         result,
       };
     } catch (error) {
+      // Prism checks the details when they're sent and says what's wrong
+      // (#1382), e.g. "Email isn't a valid address"; the form shows it.
       return {
         success: false,
-        error:
-          error instanceof HttpException
-            ? error.message
-            : "Failed to create user",
-      };
-    }
-  }
-
-  @Post("import-data")
-  @ApiOperation({ summary: "Import data during Prism setup" })
-  @ApiBearerAuth()
-  @ApiBody({
-    description: "Data import configuration",
-    schema: {
-      type: "object",
-      properties: {
-        dataSource: {
-          type: "string",
-          description: "Source of the data to import",
-        },
-        options: { type: "object", description: "Import options" },
-      },
-      required: ["dataSource"],
-    },
-  })
-  @ApiResponse({ status: 200, description: "Data import started successfully" })
-  async importData(
-    @User() user: any,
-    @Body() body: { dataSource: string; options?: any },
-  ) {
-    try {
-      if (!body.dataSource) {
-        throw new BadRequestException("dataSource is required");
-      }
-
-      const result = await this.prismService.importData(body);
-
-      return {
-        success: true,
-        result,
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error:
-          error instanceof HttpException
-            ? error.message
-            : "Failed to start data import",
+        error: error?.message || "Failed to create user",
       };
     }
   }

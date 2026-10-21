@@ -65,13 +65,6 @@ export class PrismSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(PrismActions.CREATE_USER, userData);
   }
 
-  async importData(importData: {
-    dataSource: string;
-    options?: any;
-  }): Promise<any> {
-    return this.sendRequestMessage(PrismActions.IMPORT_DATA, importData);
-  }
-
   async resetSystem(): Promise<any> {
     const payload = {};
     return this.sendRequestMessage(PrismActions.RESET_SYSTEM, payload);

@@ -309,9 +309,10 @@ PostgreSQL and Redis run as Docker containers. On first deploy, the database is 
 #### How It Works
 1. `docker compose up -d` starts postgres and redis containers
 2. On first start (empty data volume), Docker runs `init.sql` which creates all tables
-3. Prism's setup flow detects an empty database and prompts for admin user creation
-4. After admin user is created, Prism seeds the knowledge graph from `seed_xls/` files (~53K facts)
-5. Prism builds Redis caches (entity facts, lineage, subtypes)
+3. Prism's setup flow detects an empty database and asks for the admin's username, email and password
+4. Prism seeds the knowledge graph from `seed_xls/` files (~53K facts)
+5. Prism has Archivist build the Redis caches (lineage, subtypes) and the embeddings
+6. Shutter makes the admin account, which needs the library loaded (#1382); a setup that stops before this shows Try again
 
 On subsequent starts, the data volume persists and initialization is skipped.
 
@@ -319,6 +320,7 @@ On subsequent starts, the data volume persists and initialization is skipped.
 | Tables | Service | Init Method |
 |--------|---------|-------------|
 | `facts`, `entities` | Prism | init.sql |
+| `setup_state` | Prism | init.sql + created at Prism boot |
 | `users`, `refresh_tokens`, `access_tokens`, `user_settings` | Shutter | init.sql + TypeORM |
 | `environments` | Aperture | init.sql + TypeORM |
 | `chat_history` | NOUS | init.sql |

@@ -22,6 +22,7 @@ export interface SetupContext {
 export type SetupEvent =
   | { type: "START_SETUP" }
   | { type: "BOOT_FOUND_DATA" }
+  | { type: "BOOT_FOUND_UNFINISHED"; errorMessage: string }
   | { type: "DB_CHECK_COMPLETE_EMPTY" }
   | { type: "DB_CHECK_COMPLETE_NOT_EMPTY" }
   | {
@@ -29,7 +30,6 @@ export type SetupEvent =
       data: { username: string; email: string; password: string };
     }
   | { type: "USER_CREATION_SUCCESS" }
-  | { type: "USER_CREATION_ERROR"; errorMessage: string }
   | { type: "SEEDING_COMPLETE" }
   | { type: "SEEDING_SKIPPED" }
   | { type: "TAXONOMY_CACHE_COMPLETE" }
@@ -69,20 +69,40 @@ export const setupMachine = createMachine({
             statusMessage: "Database already contains data.",
           }),
         },
+        // A setup that started and never finished (#1382): reported, and
+        // finished only when someone presses Try again (START_SETUP).
+        BOOT_FOUND_UNFINISHED: {
+          target: "error",
+          actions: assign({
+            errorMessage: ({ event }) => event.errorMessage,
+          }),
+        },
       },
     },
 
+    // Prism empties what an unfinished setup wrote before it answers empty
+    // (#1382). Credentials still held from an earlier try are used again;
+    // after a restart there are none, so the wizard asks for them.
     checking_db: {
       entry: assign({
         statusMessage: "Checking database state...",
       }),
       on: {
-        DB_CHECK_COMPLETE_EMPTY: {
-          target: "awaiting_user_credentials",
-          actions: assign({
-            dbCheckResult: "empty",
-          }),
-        },
+        DB_CHECK_COMPLETE_EMPTY: [
+          {
+            guard: ({ context }) => context.userCredentials != null,
+            target: "seeding_db",
+            actions: assign({
+              dbCheckResult: "empty",
+            }),
+          },
+          {
+            target: "awaiting_user_credentials",
+            actions: assign({
+              dbCheckResult: "empty",
+            }),
+          },
+        ],
         DB_CHECK_COMPLETE_NOT_EMPTY: {
           target: "setup_complete",
           actions: assign({
@@ -101,6 +121,9 @@ export const setupMachine = createMachine({
       },
     },
 
+    // The credentials are asked for first but the admin is made last
+    // (#1382): an account needs the library's kinds, so Prism holds them
+    // (in memory only) until the caches are built.
     awaiting_user_credentials: {
       entry: assign({
         statusMessage: "Awaiting admin user credentials...",
@@ -108,39 +131,10 @@ export const setupMachine = createMachine({
       }),
       on: {
         SUBMIT_CREDENTIALS: {
-          target: "creating_admin_user",
+          target: "seeding_db",
           actions: assign({
             userCredentials: ({ event }) => event.data,
             errorMessage: undefined, // Clear error when resubmitting
-          }),
-        },
-      },
-    },
-
-    creating_admin_user: {
-      entry: assign({
-        statusMessage: "Creating admin user...",
-        errorMessage: undefined, // Clear any previous error
-      }),
-      on: {
-        USER_CREATION_SUCCESS: {
-          target: "seeding_db",
-          actions: assign({
-            masterUser: ({ context }) => context.userCredentials?.username,
-          }),
-        },
-        USER_CREATION_ERROR: {
-          target: "awaiting_user_credentials",
-          actions: assign({
-            statusMessage: ({ event }) => event.errorMessage,
-            // Don't set errorMessage here - that's for the error state
-          }),
-        },
-        ERROR: {
-          target: "error",
-          actions: assign({
-            errorMessage: ({ event }) =>
-              event.errorMessage || "User creation failed",
           }),
         },
       },
@@ -239,12 +233,37 @@ export const setupMachine = createMachine({
         building_caches_complete: {
           on: {
             CACHE_BUILD_COMPLETE: {
-              target: "#prism-setup.setup_complete",
+              target: "#prism-setup.creating_admin_user",
               actions: assign({
                 statusMessage: "...finished building caches.",
               }),
             },
           },
+        },
+      },
+    },
+
+    // Shutter makes the admin like any other account (#1382). The held
+    // password is dropped once the admin exists.
+    creating_admin_user: {
+      entry: assign({
+        statusMessage: "Creating admin user...",
+        errorMessage: undefined, // Clear any previous error
+      }),
+      on: {
+        USER_CREATION_SUCCESS: {
+          target: "setup_complete",
+          actions: assign({
+            masterUser: ({ context }) => context.userCredentials?.username,
+            userCredentials: undefined,
+          }),
+        },
+        ERROR: {
+          target: "error",
+          actions: assign({
+            errorMessage: ({ event }) =>
+              event.errorMessage || "User creation failed",
+          }),
         },
       },
     },
@@ -256,16 +275,17 @@ export const setupMachine = createMachine({
       type: "final",
     },
 
+    // Try again (START_SETUP) checks the database straight away (#1382);
+    // it used to go back to idle and need a second START_SETUP.
     error: {
       entry: assign({
         statusMessage: ({ context }) => `Error: ${context.errorMessage}`,
       }),
       on: {
         START_SETUP: {
-          target: "idle",
+          target: "checking_db",
           actions: assign({
             errorMessage: undefined,
-            statusMessage: "Idle",
           }),
         },
       },

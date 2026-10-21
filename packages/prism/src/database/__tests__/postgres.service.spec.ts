@@ -105,7 +105,19 @@ describe("PostgresService", () => {
         undefined,
       );
       expect(mockPool.query).not.toHaveBeenCalledWith(
-        expect.stringContaining("CREATE TABLE"),
+        expect.stringContaining("CREATE TABLE IF NOT EXISTS facts"),
+        undefined,
+      );
+    });
+
+    it("creates the setup record's table even when the graph tables exist (#1382)", async () => {
+      mockClient.query.mockResolvedValue({ rows: [] });
+      mockPool.query.mockResolvedValue({ rows: [{ tables_exist: true }] });
+
+      await service.onModuleInit();
+
+      expect(mockPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("CREATE TABLE IF NOT EXISTS setup_state"),
         undefined,
       );
     });
@@ -202,10 +214,104 @@ describe("PostgresService", () => {
     });
   });
 
+  describe("setup record (#1382)", () => {
+    beforeEach(() => {
+      (service as any).isConnected = true;
+    });
+
+    it("answers unfinished for a started setup, whatever the tables hold", async () => {
+      mockPool.query.mockResolvedValueOnce({
+        rows: [{ completed_at: null }],
+      });
+
+      await expect(service.inspectSetup()).resolves.toBe("unfinished");
+      expect(mockPool.query).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers empty with no record and an empty database", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] });
+
+      await expect(service.inspectSetup()).resolves.toBe("empty");
+    });
+
+    it("answers complete for data with no record (set up before the record existed)", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ count: "10" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "5" }] });
+
+      await expect(service.inspectSetup()).resolves.toBe("complete");
+    });
+
+    it("answers complete for data with a finished record", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [{ completed_at: new Date() }] })
+        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ count: "10" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "5" }] });
+
+      await expect(service.inspectSetup()).resolves.toBe("complete");
+    });
+
+    it("throws when the record can't be read, rather than guessing", async () => {
+      mockPool.query.mockRejectedValueOnce(
+        new Error('relation "setup_state" does not exist'),
+      );
+
+      await expect(service.inspectSetup()).rejects.toThrow("setup_state");
+    });
+
+    it("throws when the emptiness check fails (#1374)", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockRejectedValueOnce(new Error("connection reset"));
+
+      await expect(service.inspectSetup()).rejects.toThrow("connection reset");
+    });
+
+    it("marks a setup started, unfinishing any earlier record", async () => {
+      mockPool.query.mockResolvedValueOnce({});
+
+      await service.markSetupStarted();
+
+      expect(mockPool.query).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /INSERT INTO setup_state[\s\S]*ON CONFLICT \(id\) DO UPDATE SET started_at = NOW\(\), completed_at = NULL/,
+        ),
+        undefined,
+      );
+    });
+
+    it("marks the started setup complete", async () => {
+      mockPool.query.mockResolvedValueOnce({});
+
+      await service.markSetupComplete();
+
+      expect(mockPool.query).toHaveBeenCalledWith(
+        "UPDATE setup_state SET completed_at = NOW()",
+        undefined,
+      );
+    });
+  });
+
   describe("clearDatabase", () => {
+    /** Answers the which-tables-exist question; everything else succeeds. */
+    function tablesPresent(embeddings: boolean, setupState: boolean) {
+      mockClient.query.mockImplementation(async (sql: string) =>
+        sql.includes("to_regclass")
+          ? { rows: [{ embeddings, setup_state: setupState }] }
+          : {},
+      );
+    }
+
     it("should clear facts and entities tables", async () => {
       mockPool.connect.mockResolvedValue(mockClient);
-      mockClient.query.mockResolvedValue({});
+      tablesPresent(false, false);
       (service as any).isConnected = true;
 
       await service.clearDatabase();
@@ -219,6 +325,36 @@ describe("PostgresService", () => {
       );
       expect(mockClient.query).toHaveBeenCalledWith("COMMIT");
       expect(mockClient.release).toHaveBeenCalled();
+    });
+
+    it("also empties the embeddings and the setup record (#1382)", async () => {
+      mockPool.connect.mockResolvedValue(mockClient);
+      tablesPresent(true, true);
+      (service as any).isConnected = true;
+
+      await service.clearDatabase();
+
+      expect(mockClient.query).toHaveBeenCalledWith(
+        "TRUNCATE TABLE entity_embeddings",
+      );
+      expect(mockClient.query).toHaveBeenCalledWith("DELETE FROM setup_state");
+      const calls = mockClient.query.mock.calls.map(([sql]) => sql);
+      expect(calls.indexOf("DELETE FROM setup_state")).toBeLessThan(
+        calls.indexOf("COMMIT"),
+      );
+    });
+
+    it("leaves out a table that doesn't exist (migration 008 is applied by hand)", async () => {
+      mockPool.connect.mockResolvedValue(mockClient);
+      tablesPresent(false, true);
+      (service as any).isConnected = true;
+
+      await service.clearDatabase();
+
+      expect(mockClient.query).not.toHaveBeenCalledWith(
+        "TRUNCATE TABLE entity_embeddings",
+      );
+      expect(mockClient.query).toHaveBeenCalledWith("DELETE FROM setup_state");
     });
 
     it("should rollback on error", async () => {

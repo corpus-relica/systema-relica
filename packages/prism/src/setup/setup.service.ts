@@ -5,11 +5,13 @@ import {
   Inject,
   forwardRef,
 } from "@nestjs/common";
+import { isEmail } from "class-validator";
 import { createSetupActor, SetupEvent, SetupContext } from "./setup.machine";
 import { PostgresService } from "../database/postgres.service";
 import { BatchService } from "../batch/batch.service";
 import { CacheService } from "../cache/cache.service";
 import { UsersService } from "../database/users/users.service";
+import { AdminCredentials, ShutterClient } from "./shutter.client";
 import {
   ApertureSocketClient,
   ArchivistSocketClient,
@@ -32,6 +34,28 @@ const SYSTEM_SETUP_SCOPE: DeleteScope = {
 /** How long a status request waits for the boot check before answering. */
 const BOOT_CHECK_WAIT_MS = 5000;
 
+/** Reported at boot for a setup that started and never finished (#1382). */
+export const UNFINISHED_SETUP_MESSAGE =
+  "Setup didn't finish. Press Try again to load the library again and finish it.";
+
+/** Credentials sent when setup isn't asking for them (#1382). */
+export const NOT_AWAITING_CREDENTIALS_MESSAGE =
+  "Setup isn't waiting for the admin's details";
+
+/**
+ * The machine's context for the logs (#1382): setup now holds the admin's
+ * password from the credentials step until the admin is made, so every
+ * logged state would carry it.
+ */
+function loggable(context: SetupContext) {
+  return context.userCredentials
+    ? {
+        ...context,
+        userCredentials: { ...context.userCredentials, password: "[redacted]" },
+      }
+    : context;
+}
+
 @Injectable()
 export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   private actor: Actor<any>;
@@ -45,9 +69,15 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     private usersService: UsersService,
     private apertureClient: ApertureSocketClient,
     private archivistClient: ArchivistSocketClient,
+    private shutterClient: ShutterClient,
   ) {}
 
   onModuleInit() {
+    this.startActor();
+  }
+
+  /** A fresh idle machine, broadcasting and acting on every change. */
+  private startActor() {
     this.actor = createSetupActor();
 
     // Subscribe to state changes and broadcast updates
@@ -55,7 +85,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       console.log(
         "Setup state changed:",
         JSON.stringify(state.value),
-        state.context,
+        loggable(state.context),
       );
       this.broadcastStateUpdate(state.context, state.value);
 
@@ -78,18 +108,27 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   /**
    * The setup machine lives in memory and starts idle, so after a restart
    * it would report setup as not done until someone started it again
-   * (#1367). A database that already holds data means setup is done.
-   * An empty database, or a check that fails (isDatabaseEmpty throws, #1374),
-   * leaves the machine idle, as before; the wizard's own check reports it.
+   * (#1367). The setup record (#1382) says how far setup got: a finished
+   * setup (or data from before the record) is done, and one that started
+   * and never finished is reported as an error, finished only when someone
+   * presses Try again. An empty database, or a check that fails
+   * (inspectSetup throws, #1374), leaves the machine idle, as before; the
+   * wizard's own check reports it.
    *
    * The event goes to the actor the check started with: a reset during the
    * check replaces the actor, and the new one must stay idle.
    */
   private async checkForExistingSetup(actor: Actor<any>): Promise<void> {
     try {
-      const isEmpty = await this.postgresService.isDatabaseEmpty();
-      if (!isEmpty) {
+      const progress = await this.postgresService.inspectSetup();
+      if (progress === "complete") {
         actor.send({ type: "BOOT_FOUND_DATA" });
+      } else if (progress === "unfinished") {
+        const unfinished: SetupEvent = {
+          type: "BOOT_FOUND_UNFINISHED",
+          errorMessage: UNFINISHED_SETUP_MESSAGE,
+        };
+        actor.send(unfinished);
       }
     } catch (error) {
       console.warn("Boot setup check failed, staying idle:", error);
@@ -213,10 +252,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
         return 5;
       case "awaiting_user_credentials":
         return 10;
-      case "creating_admin_user":
-        return 20;
       case "seeding_db":
-        return 30;
+        return 20;
       case "building_caches": {
         if (substate) {
           switch (substate) {
@@ -225,11 +262,13 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
             case "building_embeddings":
               return 65;
             case "building_caches_complete":
-              return 90;
+              return 85;
           }
         }
         return 40;
       }
+      case "creating_admin_user":
+        return 95;
       case "setup_complete":
         return 100;
       case "error":
@@ -280,17 +319,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
           // This state is handled by the client submitting credentials
           break;
         case "creating_admin_user":
-          // This state is handled by the client submitting user creation data
-          console.log("Awaiting user credentials submission...");
-          console.log(context);
-          console.log(
-            "_________________________________________________________",
-          );
-
-          // Create admin user if credentials are available
-          if (context.userCredentials) {
-            this.createAdminUserActivity(context.userCredentials);
-          }
+          await this.createAdminUserActivity(context.userCredentials);
           break;
 
         default:
@@ -301,15 +330,28 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     }
   }
 
+  /**
+   * A setup that started and never finished (#1382) began on an empty
+   * database, so what it wrote is emptied, as Reset does, and the database
+   * answers empty: setup then loads everything again.
+   */
   private async checkDatabaseActivity() {
     console.log("[Activity] Checking PostgreSQL database...");
     try {
-      // Check PostgreSQL as primary database
-      const isEmpty = await this.postgresService.isDatabaseEmpty();
-      if (isEmpty) {
-        this.sendEvent({ type: "DB_CHECK_COMPLETE_EMPTY" });
-      } else {
+      const progress = await this.postgresService.inspectSetup();
+      if (progress === "unfinished") {
+        console.log("[Setup] Emptying what the unfinished setup wrote...");
+        const errors = await this.emptySystem();
+        if (errors.length > 0) {
+          throw new Error(
+            `couldn't empty the unfinished setup: ${errors.join("; ")}`,
+          );
+        }
+      }
+      if (progress === "complete") {
         this.sendEvent({ type: "DB_CHECK_COMPLETE_NOT_EMPTY" });
+      } else {
+        this.sendEvent({ type: "DB_CHECK_COMPLETE_EMPTY" });
       }
     } catch (error) {
       console.error("Error checking database state:", error);
@@ -320,103 +362,46 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     }
   }
 
-  private async createAdminUserActivity(userCredentials: {
-    username: string;
-    email: string;
-    password: string;
-  }) {
+  /**
+   * Setup's last step (#1382): Shutter makes the admin like any other
+   * account (person, owned default), which needs the library loaded. Then
+   * the setup record is marked complete.
+   */
+  private async createAdminUserActivity(
+    userCredentials: AdminCredentials | undefined,
+  ) {
+    if (!userCredentials) {
+      this.sendEvent({
+        type: "ERROR",
+        errorMessage:
+          "No admin details are held (Prism restarted?). Press Try again.",
+      });
+      return;
+    }
     console.log("[Activity] Creating admin user:", userCredentials.username);
     try {
-      // Validate credentials
-      const validation = this.validateCredentials(userCredentials);
-      if (!validation.valid) {
-        this.sendEvent({
-          type: "USER_CREATION_ERROR",
-          errorMessage: validation.message,
-        });
-        return;
-      }
-
-      // Check for existing users
-      const existingUserByEmail = await this.usersService.findByEmail(
-        userCredentials.email,
-      );
-      if (existingUserByEmail) {
-        this.sendEvent({
-          type: "USER_CREATION_ERROR",
-          errorMessage:
-            "A user with this email address already exists. Please use a different email.",
-        });
-        return;
-      }
-
-      const existingUserByUsername = await this.usersService.findOne(
-        userCredentials.username,
-      );
-      if (existingUserByUsername) {
-        this.sendEvent({
-          type: "USER_CREATION_ERROR",
-          errorMessage:
-            "This username is already taken. Please choose a different username.",
-        });
-        return;
-      }
-
-      // Create the admin user
-      const user = await this.usersService.create({
-        email: userCredentials.email,
-        username: userCredentials.username,
-        password: userCredentials.password,
-        first_name: "Admin",
-        last_name: "User",
-        is_admin: true,
-      });
-
-      // Create user settings entry for the admin user with required active environment
-      const activeEnvironmentId = await this.ensureActiveEnvironmentForUser(
-        user.id,
-      );
-      await this.usersService.createUserSettings(user.id, activeEnvironmentId);
-
-      console.log("Created admin user in PostgreSQL:", {
+      const user = await this.shutterClient.createFirstAdmin(userCredentials);
+      await this.postgresService.markSetupComplete();
+      console.log("Created admin user through Shutter:", {
         id: user.id,
         username: user.username,
-        email: user.email,
       });
-      console.log(
-        `Created user settings entry for admin user with active environment ${activeEnvironmentId}`,
-      );
       this.sendEvent({ type: "USER_CREATION_SUCCESS" });
     } catch (error) {
       console.error("Error creating admin user:", error);
-
-      // Handle database constraint errors
-      if (
-        error.message?.includes("duplicate key") ||
-        error.message?.includes("unique constraint")
-      ) {
-        let errorMessage = "User creation failed due to duplicate information.";
-        if (error.message.includes("email")) {
-          errorMessage = "A user with this email address already exists.";
-        } else if (error.message.includes("username")) {
-          errorMessage = "This username is already taken.";
-        }
-        this.sendEvent({ type: "USER_CREATION_ERROR", errorMessage });
-      } else {
-        // For other errors, use the generic ERROR event that goes to error state
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: `Failed to create admin user: ${error.message}`,
-        });
-      }
+      this.sendEvent({
+        type: "ERROR",
+        errorMessage: `Failed to create admin user: ${error.message}`,
+      });
     }
   }
 
-  private validateCredentials(credentials: {
-    username: string;
-    email: string;
-    password: string;
-  }) {
+  /**
+   * Checked when the credentials are sent (#1382), not when the admin is
+   * made at the end of setup, so the form shows what's wrong. The email is
+   * checked as Shutter's DTO does.
+   */
+  private validateCredentials(credentials: AdminCredentials) {
     const { username, password, email } = credentials;
 
     if (!username || username.trim().length === 0) {
@@ -432,6 +417,10 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
 
     if (!email || email.trim().length === 0) {
       return { valid: false, message: "Email cannot be blank" };
+    }
+
+    if (!isEmail(email)) {
+      return { valid: false, message: "Email isn't a valid address" };
     }
 
     if (!password || password.trim().length === 0) {
@@ -451,6 +440,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   private async seedDatabaseActivity() {
     console.log("[Activity] Starting DB seed...");
     try {
+      // From here setup writes; it is unfinished until the admin exists.
+      await this.postgresService.markSetupStarted();
       const result = await this.batchService.seedDatabase();
 
       if (result.success) {
@@ -555,9 +546,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
 
     // Step 4: Populate element-of relationships for seeded collections
     await this.populatePublicCollectionElements(publicCollUid);
-
-    // Step 5: Provision personal collections for any existing users (e.g., admin created before seeding)
-    await this.provisionExistingUsersCollections();
 
     console.log("[Setup] ✅ Foundation entities created successfully");
   }
@@ -762,134 +750,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     }
   }
 
-  private async provisionExistingUsersCollections() {
-    console.log(
-      "[Setup] Provisioning personal collections and active environments for existing users...",
-    );
-
-    // Find users missing default_collection_id and/or active_environment_id.
-    const usersResult = await this.postgresService.query(
-      `SELECT u.id, u.username, us.default_collection_id, us.active_environment_id
-       FROM users u
-       LEFT JOIN user_settings us ON u.id = us.user_id
-       WHERE us.default_collection_id IS NULL
-          OR us.active_environment_id IS NULL
-          OR us.user_id IS NULL`,
-    );
-
-    if (usersResult.rows.length === 0) {
-      console.log(
-        "[Setup] All users already have personal collections and active environments",
-      );
-      return;
-    }
-
-    const personalTypeResult = await this.postgresService.query(
-      `SELECT lh_object_uid FROM facts
-       WHERE lh_object_name = 'personal collection of facts'
-         AND rel_type_uid = 1146
-         AND rh_object_uid = 970178
-       LIMIT 1`,
-    );
-    const personalTypeUid =
-      personalTypeResult.rows.length > 0
-        ? Number(personalTypeResult.rows[0].lh_object_uid)
-        : null;
-    if (!personalTypeUid) {
-      throw new Error(
-        "Cannot provision user collections: personal collection type missing",
-      );
-    }
-
-    const failedUsers: string[] = [];
-
-    for (const row of usersResult.rows) {
-      try {
-        const existingCollection = await this.postgresService.query(
-          `SELECT lh_object_uid FROM facts
-           WHERE lh_object_name = $1
-             AND rel_type_uid = 1225
-             AND rh_object_uid = $2
-           LIMIT 1`,
-          [`${row.username}'s Facts`, personalTypeUid],
-        );
-
-        let collectionUid: number | null =
-          existingCollection.rows.length > 0
-            ? Number(existingCollection.rows[0].lh_object_uid)
-            : null;
-
-        if (!collectionUid) {
-          const collResult =
-            await this.archivistClient.createPersonalCollection({
-              name: `${row.username}'s Facts`,
-              description: `Personal fact collection for ${row.username}`,
-            });
-          collectionUid = collResult?.uid ? Number(collResult.uid) : null;
-        }
-
-        if (!collectionUid) {
-          throw new Error("No collection UID returned");
-        }
-
-        const activeEnvironmentId =
-          row.active_environment_id ||
-          (await this.ensureActiveEnvironmentForUser(Number(row.id)));
-
-        // Upsert user settings with required collection + active environment scope.
-        await this.postgresService.query(
-          `INSERT INTO user_settings (user_id, default_collection_id, active_environment_id)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (user_id)
-           DO UPDATE SET
-             default_collection_id = EXCLUDED.default_collection_id,
-             active_environment_id = EXCLUDED.active_environment_id,
-             updated_at = NOW()`,
-          [row.id, collectionUid, activeEnvironmentId],
-        );
-
-        console.log(
-          `[Setup] ✅ Provisioned scope for ${row.username} (collection UID: ${collectionUid}, environment ID: ${activeEnvironmentId})`,
-        );
-      } catch (error) {
-        console.error(
-          `[Setup] Failed to provision scope for user ${row.username}:`,
-          error,
-        );
-        failedUsers.push(row.username);
-      }
-    }
-
-    if (failedUsers.length > 0) {
-      throw new Error(
-        `Failed to provision user scope defaults for users: ${failedUsers.join(", ")}`,
-      );
-    }
-  }
-
-  private async ensureActiveEnvironmentForUser(
-    userId: number,
-  ): Promise<string> {
-    if (!this.apertureClient.isConnected()) {
-      console.log(
-        "[Setup] Aperture client not connected; attempting connection...",
-      );
-      await this.apertureClient.connect();
-    }
-
-    const environment = await this.apertureClient.getEnvironment(
-      userId.toString(),
-    );
-    const activeEnvironmentId = environment?.id;
-    if (!activeEnvironmentId) {
-      throw new Error(
-        `Aperture did not return a default environment for user ${userId}`,
-      );
-    }
-
-    return activeEnvironmentId;
-  }
-
   private async handleCacheBuildingActivity(cacheState: string) {
     switch (cacheState) {
       case "building_taxonomy_cache":
@@ -935,7 +795,12 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   public sendEvent(event: SetupEvent) {
-    console.log("Sending event to state machine:", event);
+    console.log(
+      "Sending event to state machine:",
+      event.type === "SUBMIT_CREDENTIALS"
+        ? { ...event, data: { ...event.data, password: "[redacted]" } }
+        : event,
+    );
     this.actor.send(event);
   }
 
@@ -957,11 +822,67 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     this.sendEvent({ type: "START_SETUP" });
   }
 
+  /**
+   * Refuses credentials the machine isn't asking for, and ones Shutter
+   * would refuse at the end of setup (#1382), with the reason.
+   */
   public submitCredentials(username: string, email: string, password: string) {
+    if (!this.actor.getSnapshot().matches("awaiting_user_credentials")) {
+      throw new Error(NOT_AWAITING_CREDENTIALS_MESSAGE);
+    }
+    const validation = this.validateCredentials({ username, email, password });
+    if (!validation.valid) {
+      throw new Error(validation.message);
+    }
     this.sendEvent({
       type: "SUBMIT_CREDENTIALS",
       data: { username, email, password },
     });
+  }
+
+  /**
+   * Empties everything a setup writes (#1382): facts and entities (with
+   * their embeddings and the setup record), Redis, environments and
+   * accounts. Reset uses it, and Try again on a setup that never finished.
+   * Every step runs even when an earlier one fails; the failures are
+   * returned.
+   */
+  private async emptySystem(): Promise<string[]> {
+    const errors: string[] = [];
+
+    console.log("Clearing PostgreSQL database...");
+    try {
+      await this.postgresService.clearDatabase();
+      console.log("✅ PostgreSQL database cleared successfully");
+    } catch (dbError) {
+      console.error("Error clearing PostgreSQL database:", dbError);
+      errors.push(`PostgreSQL: ${dbError.message}`);
+    }
+
+    console.log("Clearing Redis cache...");
+    const redisResult = await this.cacheService.clearCache();
+    if (!redisResult.success) {
+      errors.push(`Redis: ${redisResult.error}`);
+    }
+
+    // Environments before users, to avoid foreign key constraints
+    console.log("Clearing environments...");
+    try {
+      await this.apertureClient.clearAllEnvironments();
+      console.log("✅ Environments cleared successfully");
+    } catch (envError) {
+      errors.push(`Environments: ${envError.message}`);
+    }
+
+    console.log("Clearing PostgreSQL users...");
+    try {
+      await this.usersService.clearAllUsers();
+      console.log("✅ PostgreSQL users cleared successfully");
+    } catch (pgError) {
+      errors.push(`PostgreSQL users: ${pgError.message}`);
+    }
+
+    return errors;
   }
 
   public async resetSystem(): Promise<{
@@ -970,56 +891,17 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     errors?: string[];
   }> {
     console.log("🚨 Starting system reset...");
-    const errors: string[] = [];
 
     try {
       // Step 1: Reset the state machine to idle
       console.log("Resetting setup state machine...");
       if (this.actor) {
         this.actor.stop();
-        this.actor = createSetupActor();
-        this.actor.subscribe((state) => {
-          console.log("Setup state changed:", state.value, state.context);
-          this.broadcastStateUpdate(state.context, state.value);
-          this.processState(state.value, state.context);
-        });
-        this.actor.start();
+        this.startActor();
       }
 
-      // Step 2: Clear PostgreSQL database
-      console.log("Clearing PostgreSQL database...");
-      try {
-        await this.postgresService.clearDatabase();
-        console.log("✅ PostgreSQL database cleared successfully");
-      } catch (dbError) {
-        console.error("Error clearing PostgreSQL database:", dbError);
-        errors.push(`PostgreSQL: ${dbError.message}`);
-      }
-
-      // Step 3: Clear Redis cache
-      console.log("Clearing Redis cache...");
-      const redisResult = await this.cacheService.clearCache();
-      if (!redisResult.success) {
-        errors.push(`Redis: ${redisResult.error}`);
-      }
-
-      // Step 4: Clear environments (to avoid foreign key constraints)
-      console.log("Clearing environments...");
-      try {
-        await this.apertureClient.clearAllEnvironments();
-        console.log("✅ Environments cleared successfully");
-      } catch (envError) {
-        errors.push(`Environments: ${envError.message}`);
-      }
-
-      // Step 5: Clear PostgreSQL users managed by Prism
-      console.log("Clearing PostgreSQL users...");
-      try {
-        await this.usersService.clearAllUsers();
-        console.log("✅ PostgreSQL users cleared successfully");
-      } catch (pgError) {
-        errors.push(`PostgreSQL users: ${pgError.message}`);
-      }
+      // Step 2: Empty everything setup wrote
+      const errors = await this.emptySystem();
 
       const success = errors.length === 0;
       const message = success

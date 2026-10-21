@@ -129,6 +129,7 @@ unconfigured. A repeated term is answered from Archivist's own cache.
 ```
 Shutter: REST-only authentication service
 ├── Portal → Shutter (HTTP): Auth validation
+├── Prism → Shutter (HTTP, loopback): setup's first admin (#1382)
 ├── Frontend → Shutter (HTTP): Login/token management
 └── No WebSocket connections (foundational security layer)
 ```

@@ -11,7 +11,7 @@
 --   Clarity:   modelling_session
 --   NOUS:      chat_history
 --   Archivist: entity_embeddings
---   Prism:     facts, entities
+--   Prism:     facts, entities, setup_state
 -- =============================================================================
 
 -- Enable pgvector extension (installed in Dockerfile)
@@ -257,10 +257,22 @@ CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
     gin_trgm_ops
   );
 
+-- How far the current setup got (#1382): one row, written when setup starts
+-- loading the library and completed when setup's admin exists. Data with no
+-- row means a setup from before the record, which counts as finished. Prism
+-- also creates this table at boot, so existing databases need no migration.
+CREATE TABLE IF NOT EXISTS public.setup_state (
+    id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
+);
+
 ALTER TABLE public.entities OWNER TO postgres;
 GRANT ALL ON TABLE public.entities TO postgres;
 ALTER TABLE public.facts OWNER TO postgres;
 GRANT ALL ON TABLE public.facts TO postgres;
+ALTER TABLE public.setup_state OWNER TO postgres;
+GRANT ALL ON TABLE public.setup_state TO postgres;
 
 -- UID allocation sequences (#926) — the single allocation authority for
 -- entity UIDs (1B range) and fact UIDs (2B range). All writers (Archivist

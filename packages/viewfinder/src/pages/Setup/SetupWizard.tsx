@@ -26,6 +26,7 @@ import { SETUP_STATES } from "@relica/constants";
 import { withRetry, SetupError } from "../../utils/ErrorHandler";
 import { setupStatusFailureOf } from "../../api/setupStatus";
 import ProgressStage from "./ProgressStage";
+import SetupErrorStage from "./SetupErrorStage";
 import UserSetupForm from "./UserSetupForm";
 import DebugPanel from "../../components/DebugPanel";
 
@@ -61,6 +62,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
   const [creatingAdmin, setCreatingAdmin] = useState(false);
+  const [startingSetup, setStartingSetup] = useState(false);
   const [guestTokenObtained, setGuestTokenObtained] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
@@ -175,6 +177,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
 
   const handleStartSetup = async () => {
     setError("");
+    setStartingSetup(true);
 
     try {
       await obtainGuestToken();
@@ -188,13 +191,16 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
         // Status will be updated by the WebSocket or polling
         await checkSetupStatus(false); // Don't show errors immediately
       } else {
-        setError(result.message || "Setup initiation failed");
+        // Portal answers {success: false, error} (#1382)
+        setError(result.error || result.message || "Setup initiation failed");
       }
     } catch (err) {
       console.error("Failed to start setup:", err);
       const setupError =
         err instanceof SetupError ? err : SetupError.fromError(err);
       setError(`Setup failed to start: ${setupError.message}`);
+    } finally {
+      setStartingSetup(false);
     }
   };
 
@@ -225,7 +231,10 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
         // Setup will continue automatically
         await checkSetupStatus(false);
       } else {
-        setError(result.message || "Failed to create admin user");
+        // Prism's reason, e.g. "Email isn't a valid address" (#1382)
+        setError(
+          result.error || result.message || "Failed to create admin user",
+        );
       }
     } catch (err) {
       console.error("Failed to create admin user:", err);
@@ -310,6 +319,23 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
           loading={creatingAdmin}
           error={error}
         />
+      </WizardContainer>
+    );
+  }
+
+  // Setup stopped: say why and offer Try again (#1382)
+  if (setupStatus.status === SETUP_STATES.ERROR) {
+    return (
+      <WizardContainer maxWidth="md">
+        <Paper elevation={10}>
+          <SetupErrorStage
+            error={setupStatus.error}
+            requestError={error && error !== setupStatus.error ? error : ""}
+            onTryAgain={handleStartSetup}
+            trying={startingSetup}
+          />
+        </Paper>
+        {import.meta.env.DEV && <DebugPanel />}
       </WizardContainer>
     );
   }

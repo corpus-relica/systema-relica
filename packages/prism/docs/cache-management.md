@@ -57,4 +57,4 @@ yarn workspace @relica/archivist taxonomy:status
 
 ## Prism's own use of Redis
 
-Prism connects to Redis (`REDIS_URL`, `REDIS_PASSWORD`) only for reset, which runs `FLUSHALL`. That clears every Redis database, the taxonomy caches included, so a reset is followed by a new setup that rebuilds them.
+Prism connects to Redis (`REDIS_URL`, `REDIS_PASSWORD`) only to run `FLUSHALL`: on reset, and when Try again empties a setup that never finished (#1382). That clears every Redis database, the taxonomy caches included, so a new setup rebuilds them.

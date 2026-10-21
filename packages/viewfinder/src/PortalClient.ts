@@ -86,7 +86,7 @@ export const getSetupStatus = async (retries = 3): Promise<SetupStatus> => {
 
 export const startSetup = async (
   retries = 2,
-): Promise<{ success: boolean; message?: string }> => {
+): Promise<{ success: boolean; message?: string; error?: string }> => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await PortalAxiosInstance.post("/api/prism/setup/start");
@@ -113,7 +113,12 @@ export const startSetup = async (
 export const createAdminUser = async (
   userData: AdminUserData,
   retries = 2,
-): Promise<{ success: boolean; user?: any; message?: string }> => {
+): Promise<{
+  success: boolean;
+  user?: any;
+  message?: string;
+  error?: string;
+}> => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await PortalAxiosInstance.post(

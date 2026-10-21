@@ -160,7 +160,10 @@ module.exports = {
         // Service connections
         ARCHIVIST_URL: 'http://localhost:3000',
         ARCHIVIST_HOST: 'localhost',
-        ARCHIVIST_PORT: 3000
+        ARCHIVIST_PORT: 3000,
+        // Setup's admin is made by Shutter, on loopback (#1382)
+        SHUTTER_HOST: 'localhost',
+        SHUTTER_PORT: 3004
       }
     },
 

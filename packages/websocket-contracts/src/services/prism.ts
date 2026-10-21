@@ -175,7 +175,6 @@ export const PrismActions = {
   START_SETUP: "setup/start",
   CREATE_USER: "setup/create-user",
   RESET_SYSTEM: "setup/reset-system",
-  IMPORT_DATA: "setup/import-data",
   REBUILD_CACHE: "cache/rebuild",
   GET_CACHE_STATUS: "cache/get-status",
 } as const;

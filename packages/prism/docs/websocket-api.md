@@ -20,8 +20,8 @@ No payload. It answers the setup status, and waits up to 5 s for the boot check 
 { "status": "awaiting_user_credentials", "stage": "awaiting_user_credentials", "message": "…", "progress": 20, "timestamp": "2026-10-20T18:00:00.000Z" }
 ```
 
-- `status` is the machine's state: `idle`, `checking_db`, `awaiting_user_credentials`, `creating_admin_user`, `seeding_db`, `building_caches` (its stages `building_taxonomy_cache`, `building_embeddings`, `building_caches_complete`), `setup_complete` or `error`.
-- `error` carries the message. In that state `progress` is −1.
+- `status` is the machine's state, in order: `idle`, `checking_db`, `awaiting_user_credentials`, `seeding_db`, `building_caches` (its stages `building_taxonomy_cache`, `building_embeddings`, `building_caches_complete`), `creating_admin_user`, `setup_complete`; or `error`. The admin is made last (#1382).
+- `error` carries the message. In that state `progress` is −1. Right after a restart, a setup that never finished answers `error` ("Setup didn't finish. Press Try again …").
 
 Callers:
 - Portal `GET /api/prism/setup/status` (no sign-in needed), which Viewfinder calls on load;
@@ -29,9 +29,10 @@ Callers:
 
 ### `setup/start`
 
-No payload. It sends `START_SETUP`:
-- from `idle`, the machine checks the database;
-- from `error`, it goes back to `idle`.
+No payload. It sends `START_SETUP`, and the machine checks the database, from `idle` or from `error` (the wizard's Try again, #1382):
+- a setup that never finished is emptied, as reset does, and run again: with the admin's details if Prism still holds them, otherwise it asks for them (after a restart);
+- an empty database asks for the admin's details;
+- a set-up database goes to `setup_complete`.
 
 It answers `{message}`. Progress follows as `setup-status-update` events.
 
@@ -39,27 +40,19 @@ Callers: Portal `POST /api/prism/setup/start` (Viewfinder's wizard, with a guest
 
 ### `setup/create-user`
 
-Payload: `{ "username": "…", "email": "…", "password": "…" }`. The rules: username at least 4 characters, password at least 8, email required.
+Payload: `{ "username": "…", "email": "…", "password": "…" }`. The rules: username at least 4 characters, a valid email (checked as Shutter checks it), password at least 8.
 
-It answers at once with `{message, user: {username, role}}`. The result arrives as a status event:
-- the machine moves on to `creating_admin_user`, then seeding;
-- or it comes back to `awaiting_user_credentials` with the reason, e.g. a username or email that already exists.
-
-Outside `awaiting_user_credentials` the event is ignored.
+Details that break a rule are refused with the reason, e.g. "Email isn't a valid address", and so is a request outside `awaiting_user_credentials` ("Setup isn't waiting for the admin's details"). Otherwise it answers `{message, user: {username, role}}` and setup goes on to seeding. Prism holds the details in memory; Shutter makes the admin at the end of setup (#1382), and a refusal from Shutter then lands in `error` with its reason.
 
 Callers: Portal `POST /api/prism/setup/create-admin-user`; Portal WS `setup/create-user`, `prism/createUser`. Once setup is complete, Portal refuses all of them without calling Prism (#1381).
 
 ### `setup/reset-system`
 
-No payload. It empties the graph (`facts`, `entities`), flushes every Redis database, clears Aperture's environments, deletes the users and their tokens and settings, and starts setup again from `idle`.
+No payload. It empties the graph (`facts`, `entities`, with `entity_embeddings` and the setup record), flushes every Redis database, clears Aperture's environments, deletes the users and their tokens and settings, and starts setup again from `idle`. The UID sequences are kept.
 
 It answers `{success, message}`. Each step runs even if an earlier one failed.
 
 Callers: Portal `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and sent as `x-debug-secret`. Viewfinder's DebugPanel uses it, on the setup wizard in development only.
-
-### `setup/import-data`
-
-This one is in the contract, and Portal's `POST /api/prism/setup/import-data` sends it, but Prism has no handler, so the request waits until it times out. Once setup is complete, Portal refuses it first.
 
 ### `cache/rebuild`
 
@@ -112,7 +105,7 @@ On connect Prism also emits `message` (`:relica.connection/open`) and `connectio
 
 Prism checks no credentials. It is reachable only from inside the system (UFW, no nginx route), and Portal decides who may call which route (#1381):
 - setup status and cache status: anyone;
-- setup start, create user and import data: anyone until setup is complete, then no one ("Setup is already complete");
+- setup start and create user: anyone until setup is complete, then no one ("Setup is already complete");
 - cache rebuild: admins;
 - export: anyone signed in, scoped by the session as above;
 - reset: whoever sends the debug secret.
