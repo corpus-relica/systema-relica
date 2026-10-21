@@ -893,6 +893,41 @@ set-goal has been refused since #1338. This adds one maker:
 ### Apply any time after 011:
 `kindInCategoryOf` has existed since 011 (#1268). No restart.
 
+## Migration 033: Marc's Facts Kinds' Definitions Split as the Library's (data)
+
+**File:** `033_kind_definitions_split.sql`
+**Issue:** #1144 - createKind writes definitions as the library does
+**Date:** 2026-10-21
+
+### What it does:
+The library stores a definition in two parts (#1110): partial = the clause,
+full = "is a(n) <supertype> " + the clause. Since 010 (#1267) the methods
+write that, as the Modelling forms do. Older Relica writes put one text in
+both columns. This rewrites the 95 such facts in Marc's Facts (1000000000):
+92 kinds' 1146 facts and the 1726 facts of the intention values active,
+fulfilled and abandoned.
+- Each clause was drafted by hand and reviewed. Modelling notes ("role-2 of
+  …", "stored city-first …") are left out of the definitions, and the units
+  of measure, whose old text was only their name, got real wording. The
+  table is in ctx `1144-createkind-writes-definitions-as-the-library-does/`.
+- The Minecraft lab collection's 160 kinds are left as they are, and so are
+  individuals' 1225 descriptions (Relica writes those in both columns on
+  purpose, #936).
+- Guarded: a row changes only while both columns hold the old text and the
+  fact still has its kind on the left. Idempotent. The first report should
+  read "split" (or "not on this database" for kinds made after a snapshot);
+  the second, 0.
+- Same text in `seed_xls/099` for the 37 rows that came from it.
+
+### Apply any time; afterwards:
+No code dependency. Then re-embed the changed things (embed text reads
+`full_definition`; only changed texts are re-embedded):
+```bash
+yarn workspace @relica/archivist embeddings:backfill
+```
+Triples don't change, so the taxonomy caches need nothing. Environments
+holding these facts show the old text until they reload them.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

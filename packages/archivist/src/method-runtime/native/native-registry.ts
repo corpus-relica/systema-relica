@@ -421,9 +421,10 @@ export const BINDING_FUNCTIONS = {
    * `definitionOr($definition?, $self, $from)` is the given text, else the
    * "that …" clause of the old `self > =1146 > from` fact in the caller's
    * collections (`partial_definition`, the library split, #1110), which
-   * `[definedAs=…]` rebuilds as "is a <new supertype> that …". Older Relica
-   * facts hold the whole sentence in both columns (#1144), so a leading
-   * "is a(n) <from>" is dropped. Blank when there's nothing to carry.
+   * `[definedAs=…]` rebuilds as "is a <new supertype> that …". A writer may
+   * still store the whole sentence as the partial (older Relica facts did,
+   * until migration 033, #1144), so a leading "is a(n) <from>" is dropped.
+   * Blank when there's nothing to carry.
    */
   definitionOr: async (args, ctx) => {
     expectFnArgs("definitionOr", args, 3);
