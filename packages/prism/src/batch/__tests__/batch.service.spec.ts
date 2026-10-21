@@ -48,8 +48,6 @@ describe("BatchService", () => {
       healthCheck: jest.fn().mockResolvedValue(true),
       isDatabaseEmpty: jest.fn().mockResolvedValue(true),
       clearDatabase: jest.fn().mockResolvedValue(undefined),
-      getEntityCount: jest.fn().mockResolvedValue(0),
-      getFactCount: jest.fn().mockResolvedValue(0),
     };
 
     module = await Test.createTestingModule({

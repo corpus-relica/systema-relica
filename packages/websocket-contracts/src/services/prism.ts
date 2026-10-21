@@ -42,6 +42,73 @@ export type GetSetupStatusResponse = z.infer<
 >;
 
 // =====================================================
+// PRISM START SETUP CONTRACT
+// =====================================================
+
+/**
+ * Start Setup Request: starts setup from idle, or from error (Try again,
+ * #1382). Portal refuses it once setup is complete (#1381).
+ */
+export const StartSetupRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("prism"),
+  action: z.literal("setup/start"),
+  payload: z.undefined().optional(),
+});
+
+export type StartSetupRequest = z.infer<typeof StartSetupRequestSchema>;
+
+/**
+ * Start Setup Response: the progress itself arrives as setup status updates.
+ */
+export const StartSetupResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      message: z.string(),
+    })
+    .optional(),
+});
+
+export type StartSetupResponse = z.infer<typeof StartSetupResponseSchema>;
+
+// =====================================================
+// PRISM CREATE USER CONTRACT
+// =====================================================
+
+/**
+ * Create User Request: the first admin's details, accepted only while setup
+ * waits for them. Prism holds them until the library is loaded, then has
+ * Shutter make the account (#1382); a refusal answers with the reason.
+ */
+export const CreateUserRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("prism"),
+  action: z.literal("setup/create-user"),
+  payload: z.object({
+    username: z.string(),
+    email: z.string(),
+    password: z.string(),
+  }),
+});
+
+export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
+
+/**
+ * Create User Response
+ */
+export const CreateUserResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      message: z.string(),
+      user: z.object({
+        username: z.string(),
+        role: z.literal("admin"),
+      }),
+    })
+    .optional(),
+});
+
+export type CreateUserResponse = z.infer<typeof CreateUserResponseSchema>;
+
+// =====================================================
 // PRISM RESET SYSTEM CONTRACT
 // =====================================================
 
@@ -57,14 +124,16 @@ export const ResetSystemRequestSchema = BaseRequestSchema.extend({
 export type ResetSystemRequest = z.infer<typeof ResetSystemRequestSchema>;
 
 /**
- * Reset System Response
+ * Reset System Response. The envelope's `success` only says Prism answered;
+ * `data.success` is the reset's own result. A reset runs every step even
+ * when one fails, and `errors` names each step that failed (#1383).
  */
 export const ResetSystemResponseSchema = BaseResponseSchema.extend({
   data: z
     .object({
+      success: z.boolean(),
       message: z.string(),
       errors: z.array(z.string()).optional(),
-      timestamp: z.string(),
     })
     .optional(),
 });
@@ -194,10 +263,11 @@ export type PrismActionType = (typeof PrismActions)[keyof typeof PrismActions];
  */
 export const PrismRequestSchema = z.discriminatedUnion("action", [
   GetSetupStatusRequestSchema,
+  StartSetupRequestSchema,
+  CreateUserRequestSchema,
   ResetSystemRequestSchema,
   RebuildCacheRequestSchema,
   GetCacheStatusRequestSchema,
-  // Add other Prism requests here as we implement them
 ]);
 
 export type PrismRequest = z.infer<typeof PrismRequestSchema>;
@@ -207,10 +277,11 @@ export type PrismRequest = z.infer<typeof PrismRequestSchema>;
  */
 export const PrismResponseSchema = z.union([
   GetSetupStatusResponseSchema,
+  StartSetupResponseSchema,
+  CreateUserResponseSchema,
   ResetSystemResponseSchema,
   RebuildCacheResponseSchema,
   GetCacheStatusResponseSchema,
-  // Add other Prism responses here as we implement them
 ]);
 
 export type PrismResponse = z.infer<typeof PrismResponseSchema>;

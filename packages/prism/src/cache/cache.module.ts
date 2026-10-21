@@ -1,11 +1,11 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { CacheService } from "./cache.service";
-import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { ServicesModule } from "../services/services.module";
 
 @Module({
-  imports: [ConfigModule],
-  providers: [CacheService, ArchivistSocketClient],
+  imports: [ConfigModule, ServicesModule],
+  providers: [CacheService],
   exports: [CacheService],
 })
 export class CacheModule {}

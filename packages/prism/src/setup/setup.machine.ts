@@ -1,7 +1,6 @@
 import { createActor, createMachine, assign } from "xstate";
 
 export interface SetupContext {
-  masterUser?: string;
   errorMessage?: string;
   statusMessage: string;
   dbCheckResult?: "empty" | "not-empty" | "error";
@@ -10,8 +9,6 @@ export interface SetupContext {
     email: string;
     password: string;
   };
-  seedFiles: string[];
-  processedCsvFiles: string[];
   cacheResults: {
     taxonomy?: "success" | "failed";
     /** Entity embeddings (#963): never fail setup; "skipped" when NOUS can't embed. */
@@ -31,7 +28,6 @@ export type SetupEvent =
     }
   | { type: "USER_CREATION_SUCCESS" }
   | { type: "SEEDING_COMPLETE" }
-  | { type: "SEEDING_SKIPPED" }
   | { type: "TAXONOMY_CACHE_COMPLETE" }
   | { type: "EMBEDDINGS_COMPLETE" }
   | { type: "EMBEDDINGS_SKIPPED"; reason?: string }
@@ -42,13 +38,10 @@ export const setupMachine = createMachine({
   id: "prism-setup",
   initial: "idle",
   context: {
-    masterUser: undefined,
     errorMessage: undefined,
     statusMessage: "Idle",
     dbCheckResult: undefined,
     userCredentials: undefined,
-    seedFiles: [],
-    processedCsvFiles: [],
     cacheResults: {},
   } as SetupContext,
   states: {
@@ -151,12 +144,6 @@ export const setupMachine = createMachine({
             statusMessage: "DB seeding complete.",
           }),
         },
-        SEEDING_SKIPPED: {
-          target: "building_caches",
-          actions: assign({
-            statusMessage: "Seeding skipped (no files?)",
-          }),
-        },
         ERROR: {
           target: "error",
           actions: assign({
@@ -254,7 +241,6 @@ export const setupMachine = createMachine({
         USER_CREATION_SUCCESS: {
           target: "setup_complete",
           actions: assign({
-            masterUser: ({ context }) => context.userCredentials?.username,
             userCredentials: undefined,
           }),
         },

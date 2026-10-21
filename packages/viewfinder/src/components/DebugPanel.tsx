@@ -51,7 +51,12 @@ const DebugPanel: React.FC = () => {
           window.location.reload();
         }, 2000);
       } else {
-        setResetResult(`❌ Reset failed: ${result.message}`);
+        const steps = result.errors?.length
+          ? ` (${result.errors.join("; ")})`
+          : "";
+        setResetResult(
+          `❌ Reset failed: ${result.error || "no reason given"}${steps}`,
+        );
       }
     } catch (error) {
       setResetResult(`❌ Reset failed: ${errorMessageOf(error)}`);

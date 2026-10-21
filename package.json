@@ -41,7 +41,6 @@
     "test:setup:watch": "yarn workspace @relica/prism test:watch",
     "test:setup:cov": "yarn workspace @relica/prism test:cov",
     "test:setup:unit": "yarn workspace @relica/prism test -- --testPathPattern='.*\\.spec\\.ts$'",
-    "test:setup:integration": "yarn workspace @relica/prism test -- --testPathPattern='integration'",
     "test:all-packages": "yarn workspaces run test",
     "test:all-coverage": "yarn workspaces run test:cov",
     "version:bump": "node scripts/version-bump.js patch",

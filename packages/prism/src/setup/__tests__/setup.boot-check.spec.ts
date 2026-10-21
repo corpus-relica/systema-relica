@@ -1,11 +1,14 @@
 import { SetupService, UNFINISHED_SETUP_MESSAGE } from "../setup.service";
-import type { SetupProgress } from "../../database/postgres.service";
+import {
+  missingTablesMessage,
+  type SetupProgress,
+} from "../../database/postgres.service";
 
 /**
  * Prism checks the database on boot (#1367), so a restart on a seeded
  * database reports setup as done instead of idle. Built directly rather than
- * through a Nest testing module (setup.service.spec's module lacks a
- * provider), with stubs for the services the boot check and reset touch.
+ * through a Nest testing module, with stubs for the services the boot check
+ * and reset touch.
  */
 describe("SetupService boot check (#1367)", () => {
   let warn: jest.SpyInstance;
@@ -154,6 +157,20 @@ describe("SetupService boot check (#1367)", () => {
 
       expect(state.status).toBe("error");
       expect(state.error).toContain("connection reset");
+    });
+
+    it("says to apply db/init.sql when the graph's tables are missing (#1383)", async () => {
+      const { service } = serviceWith(async () => {
+        throw new Error(missingTablesMessage(["facts", "entities"]));
+      });
+      boot(service);
+
+      const state = await statusAfterStart(service);
+
+      expect(state.status).toBe("error");
+      expect(state.error).toBe(
+        "Database check failed: The facts and entities tables are missing: apply db/init.sql first",
+      );
     });
 
     it("asks for credentials on an empty database", async () => {

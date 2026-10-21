@@ -3,19 +3,16 @@ import { SetupService } from "./setup.service";
 import { ShutterClient } from "./shutter.client";
 import { BatchModule } from "../batch/batch.module";
 import { CacheModule } from "../cache/cache.module";
-import {
-  ApertureSocketClient,
-  ArchivistSocketClient,
-} from "@relica/websocket-clients";
+import { ServicesModule } from "../services/services.module";
+import { ApertureSocketClient } from "@relica/websocket-clients";
 
 @Module({
-  imports: [forwardRef(() => BatchModule), forwardRef(() => CacheModule)],
-  providers: [
-    SetupService,
-    ShutterClient,
-    ApertureSocketClient,
-    ArchivistSocketClient,
+  imports: [
+    forwardRef(() => BatchModule),
+    forwardRef(() => CacheModule),
+    ServicesModule,
   ],
+  providers: [SetupService, ShutterClient, ApertureSocketClient],
   exports: [SetupService],
 })
 export class SetupModule {}

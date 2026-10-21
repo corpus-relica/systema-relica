@@ -76,43 +76,32 @@ describe("PostgresService", () => {
   });
 
   describe("onModuleInit", () => {
-    it("should connect to PostgreSQL and initialize schema on module initialization", async () => {
+    it("should connect to PostgreSQL on module initialization", async () => {
       mockClient.query.mockResolvedValue({ rows: [] });
-      mockPool.query.mockResolvedValue({ rows: [{ tables_exist: false }] });
+      mockPool.query.mockResolvedValue({ rows: [] });
 
       await service.onModuleInit();
 
       expect(mockPool.connect).toHaveBeenCalled();
       expect(mockClient.query).toHaveBeenCalledWith("SELECT NOW()");
       expect(mockClient.release).toHaveBeenCalled();
-      // Schema initialization check
-      expect(mockPool.query).toHaveBeenCalledWith(
-        expect.stringContaining("SELECT EXISTS"),
-        undefined,
-      );
     });
 
-    it("should skip schema initialization if tables exist", async () => {
+    it("never creates the graph's tables: db/init.sql does (#1383)", async () => {
       mockClient.query.mockResolvedValue({ rows: [] });
-      mockPool.query.mockResolvedValue({ rows: [{ tables_exist: true }] });
+      mockPool.query.mockResolvedValue({ rows: [] });
 
       await service.onModuleInit();
 
-      expect(mockPool.connect).toHaveBeenCalled();
-      // Should check for tables but not create them
-      expect(mockPool.query).toHaveBeenCalledWith(
-        expect.stringContaining("SELECT EXISTS"),
-        undefined,
-      );
-      expect(mockPool.query).not.toHaveBeenCalledWith(
-        expect.stringContaining("CREATE TABLE IF NOT EXISTS facts"),
-        undefined,
+      const statements = mockPool.query.mock.calls.map(([sql]) => sql);
+      expect(statements.join("\n")).not.toMatch(
+        /CREATE (TABLE|INDEX)[^;]*\b(facts|entities)\b/,
       );
     });
 
-    it("creates the setup record's table even when the graph tables exist (#1382)", async () => {
+    it("creates the setup record's table on every boot (#1382)", async () => {
       mockClient.query.mockResolvedValue({ rows: [] });
-      mockPool.query.mockResolvedValue({ rows: [{ tables_exist: true }] });
+      mockPool.query.mockResolvedValue({ rows: [] });
 
       await service.onModuleInit();
 
@@ -163,18 +152,29 @@ describe("PostgresService", () => {
   });
 
   describe("isDatabaseEmpty", () => {
-    it("should return true when tables do not exist", async () => {
-      mockPool.query.mockResolvedValue({ rows: [{ tables_exist: false }] });
+    it("throws, naming the missing tables, rather than answering empty (#1383)", async () => {
+      mockPool.query.mockResolvedValue({
+        rows: [{ missing: ["facts", "entities"] }],
+      });
       (service as any).isConnected = true;
 
-      const result = await service.isDatabaseEmpty();
+      await expect(service.isDatabaseEmpty()).rejects.toThrow(
+        "The facts and entities tables are missing: apply db/init.sql first",
+      );
+    });
 
-      expect(result).toBe(true);
+    it("names the one table that is missing (#1383)", async () => {
+      mockPool.query.mockResolvedValue({ rows: [{ missing: ["facts"] }] });
+      (service as any).isConnected = true;
+
+      await expect(service.isDatabaseEmpty()).rejects.toThrow(
+        "The facts table is missing: apply db/init.sql first",
+      );
     });
 
     it("should return true when tables exist but are empty", async () => {
       mockPool.query
-        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "0" }] })
         .mockResolvedValueOnce({ rows: [{ count: "0" }] });
       (service as any).isConnected = true;
@@ -186,7 +186,7 @@ describe("PostgresService", () => {
 
     it("should return false when tables contain data", async () => {
       mockPool.query
-        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "10" }] })
         .mockResolvedValueOnce({ rows: [{ count: "5" }] });
       (service as any).isConnected = true;
@@ -231,7 +231,7 @@ describe("PostgresService", () => {
     it("answers empty with no record and an empty database", async () => {
       mockPool.query
         .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "0" }] })
         .mockResolvedValueOnce({ rows: [{ count: "0" }] });
 
@@ -241,7 +241,7 @@ describe("PostgresService", () => {
     it("answers complete for data with no record (set up before the record existed)", async () => {
       mockPool.query
         .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "10" }] })
         .mockResolvedValueOnce({ rows: [{ count: "5" }] });
 
@@ -251,7 +251,7 @@ describe("PostgresService", () => {
     it("answers complete for data with a finished record", async () => {
       mockPool.query
         .mockResolvedValueOnce({ rows: [{ completed_at: new Date() }] })
-        .mockResolvedValueOnce({ rows: [{ tables_exist: true }] })
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "10" }] })
         .mockResolvedValueOnce({ rows: [{ count: "5" }] });
 
@@ -371,54 +371,6 @@ describe("PostgresService", () => {
     });
   });
 
-  describe("getEntityCount", () => {
-    it("should return entity count", async () => {
-      mockPool.query.mockResolvedValue({ rows: [{ count: "42" }] });
-      (service as any).isConnected = true;
-
-      const result = await service.getEntityCount();
-
-      expect(result).toBe(42);
-      expect(mockPool.query).toHaveBeenCalledWith(
-        "SELECT COUNT(*) FROM entities",
-        undefined,
-      );
-    });
-
-    it("should return 0 on error", async () => {
-      mockPool.query.mockRejectedValue(new Error("Query failed"));
-      (service as any).isConnected = true;
-
-      const result = await service.getEntityCount();
-
-      expect(result).toBe(0);
-    });
-  });
-
-  describe("getFactCount", () => {
-    it("should return fact count", async () => {
-      mockPool.query.mockResolvedValue({ rows: [{ count: "100" }] });
-      (service as any).isConnected = true;
-
-      const result = await service.getFactCount();
-
-      expect(result).toBe(100);
-      expect(mockPool.query).toHaveBeenCalledWith(
-        "SELECT COUNT(*) FROM facts",
-        undefined,
-      );
-    });
-
-    it("should return 0 on error", async () => {
-      mockPool.query.mockRejectedValue(new Error("Query failed"));
-      (service as any).isConnected = true;
-
-      const result = await service.getFactCount();
-
-      expect(result).toBe(0);
-    });
-  });
-
   describe("query", () => {
     it("should execute query with parameters", async () => {
       const expectedResult = { rows: [{ id: 1 }] };
@@ -462,16 +414,6 @@ describe("PostgresService", () => {
       await expect(service.getClient()).rejects.toThrow(
         "PostgreSQL is not connected",
       );
-    });
-  });
-
-  describe("isHealthy", () => {
-    it("should return connection status", () => {
-      (service as any).isConnected = true;
-      expect(service.isHealthy()).toBe(true);
-
-      (service as any).isConnected = false;
-      expect(service.isHealthy()).toBe(false);
     });
   });
 

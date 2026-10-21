@@ -272,7 +272,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       case "setup_complete":
         return 100;
       case "error":
-        return -1;
+        // The contract allows 0-100 (#1383); the error screen shows none.
+        return 0;
       default:
         return 0;
     }
@@ -887,7 +888,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
 
   public async resetSystem(): Promise<{
     success: boolean;
-    message?: string;
+    message: string;
     errors?: string[];
   }> {
     console.log("🚨 Starting system reset...");

@@ -7,9 +7,8 @@ import type { SetupProgress } from "../../database/postgres.service";
 /**
  * Setup asks for the admin first and has Shutter make it last, once the
  * library is loaded (#1382); a setup that never finished is emptied and run
- * again on Try again. Built directly, as setup.boot-check.spec does (the
- * Nest testing module in setup.service.spec lacks a provider), with stubs
- * for every service a run touches.
+ * again on Try again. Built directly, as setup.boot-check.spec does, with
+ * stubs for every service a run touches.
  */
 describe("SetupService: the admin made last, and Try again (#1382)", () => {
   const credentials = {

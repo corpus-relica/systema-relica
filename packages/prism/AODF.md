@@ -9,20 +9,21 @@
 
 ## INTEGRATION POINTS
 - **WebSocket Actions** (`src/websocket/websocket.gateway.ts`, contract `websocket-contracts/src/services/prism.ts`):
-  - `setup/get-status` → `handleGetSetupStatus` (82): the status, after the boot check (waits up to 5 s)
-  - `setup/start` → `handleStartSetup` (94): sends `START_SETUP`
-  - `setup/create-user` → `handleCreateUser` (109): sends the credentials. It checks them first and refuses with the reason (see Credentials), and refuses outside `awaiting_user_credentials`.
-  - `setup/reset-system` → `handleResetSystem` (141): see RESET
-  - `cache/rebuild` → `handleRebuildCache` (160): starts a taxonomy rebuild in the background (one at a time); Portal lets only admins call it (#1381)
-  - `cache/get-status` → `handleGetCacheStatus` (189): `CacheRebuildStatus`
-  - `user:startBulkExport`, `user:getExportCreators`, `user:getExportFactTypes`, `user:getExportPreview`, `user:validateGelQuery` (217-414): export, called by Portal WS, which builds the scope from the session (see EXPORT)
-  - `:relica.app/heartbeat` (67), `health` (416), `ping` (421): static answers
-- **Events**: `setup-status-update`, `cache-status-update`, both sent as `{type, data}` (201-215). Portal re-broadcasts both to every client (`portal/src/shared/services/prism-websocket-client.service.ts`).
-- **REST Endpoints**: only static ones:
-  - `GET /`, `GET /status` (`app.controller.ts`);
-  - `GET /batch/status` (`batch/batch.controller.ts`).
+  - `setup/get-status` → `handleGetSetupStatus` (80): the status, after the boot check (waits up to 5 s)
+  - `setup/start` → `handleStartSetup` (92): sends `START_SETUP`
+  - `setup/create-user` → `handleCreateUser` (107): sends the credentials. It checks them first and refuses with the reason (see Credentials), and refuses outside `awaiting_user_credentials`.
+  - `setup/reset-system` → `handleResetSystem` (138): see RESET
+  - `cache/rebuild` → `handleRebuildCache` (154): starts a taxonomy rebuild in the background (one at a time); Portal lets only admins call it (#1381)
+  - `cache/get-status` → `handleGetCacheStatus` (183): `CacheRebuildStatus`
+  - `user:startBulkExport`, `user:getExportCreators`, `user:getExportFactTypes`, `user:getExportPreview`, `user:validateGelQuery` (212-409): export, called by Portal WS, which builds the scope from the session (see EXPORT)
+  - `:relica.app/heartbeat` (65), `health` (411), `ping` (416): static answers
+- **Events**: `setup-status-update`, `cache-status-update`, both sent as `{type, data}` (196-210). Portal re-broadcasts both to every client (`portal/src/shared/services/prism-websocket-client.service.ts`).
+- **REST Endpoints**:
+  - `GET /` (the route list) and `GET /status` (static "operational"), `app.controller.ts`;
+  - `GET /health` (`health/health.controller.ts`): `{status: "healthy" | "unhealthy", services: {postgres}, timestamp}` from `PostgresService.healthCheck` (`SELECT 1`). It answered 404 until #1383, which registered the controller;
+  - `GET /batch/status` (`batch/batch.controller.ts`), static.
 
-  `HealthController` is not registered (`health/health.module.ts` has no `controllers`), so `/health` answers 404.
+  `app.service.spec.ts` checks that `GET /` lists only routes Prism serves.
 - **Callers**: Portal only (`PrismSocketClient`). Its REST routes are under `api/prism/setup` (`portal/src/prism/prism.controller.ts`) plus `POST api/prism/debug/reset-system` (`portal/src/system/system.controller.ts`, `DebugSecretGuard`). nginx has no Prism location. Portal decides who may call what (#1381): setup actions only until setup is complete, the rebuild for admins, export scoped by the session (docs/websocket-api.md, "Authentication").
 - **Dependencies**:
   - PostgreSQL: `facts`, `entities`, `setup_state`; Shutter's `users`, `user_settings` and tokens only to empty them on reset.
@@ -38,18 +39,15 @@
 - **Entry Point**: `src/main.ts`. Port `PRISM_PORT` (3005), all interfaces, socket.io through `IoAdapter`, REST CORS `{origin: true, credentials: true}`.
 - **Gateway**: `PrismWebSocketGateway` (`src/websocket/websocket.gateway.ts`), built with `BaseGateway.createGatewayConfig()` (CORS `*`, websocket transport, connection-state recovery). It has no authentication.
 - **Key Services**:
-  - `SetupService`: `src/setup/setup.service.ts`, which runs the machine's activities (`processState`, 281-336)
+  - `SetupService`: `src/setup/setup.service.ts`, which runs the machine's activities (`processState`, 282-332)
   - `ShutterClient`: `src/setup/shutter.client.ts`, setup's one call to Shutter
   - setup machine: `src/setup/setup.machine.ts` (xstate v5)
   - `BatchService`: `src/batch/batch.service.ts`, the seed loader
-  - `PostgresService`: `src/database/postgres.service.ts`. At boot it creates `facts`/`entities` and their indexes when neither exists, a partial copy of `db/init.sql`, and `setup_state` on every boot.
+  - `PostgresService`: `src/database/postgres.service.ts`. At boot it creates `setup_state` (#1382). `facts` and `entities` come only from `db/init.sql`: Prism created them too until #1383, a partial copy without the indexes and the UID sequences the system needs.
   - `UsersService`: `src/database/users/users.service.ts`, which only empties Shutter's tables on reset
   - `CacheService`: `src/cache/cache.service.ts`, which starts and polls Archivist's jobs and runs `FLUSHALL` on reset
   - `ExportService`, `ExcelExportService`, `GelQueryService`: `src/export/`
-- **Not wired**:
-  - `HealthController` and `HealthService.checkSystemHealth` (never called);
-  - `GellishEntity`/`FactEntity` (registered with TypeORM, never injected).
-- **Archivist sockets**: `ArchivistSocketClient` is a provider in three modules (`services`, `cache`, `setup`), so Prism opens three Archivist sockets plus one to Aperture.
+- **Archivist socket**: one. `ArchivistSocketClient` is provided only by `ServicesModule` (`src/services/services.module.ts`), which `CacheModule`, `SetupModule` and `ExportModule` import; a module that lists the client as its own provider opens another socket (Prism had three until #1383; `services.module.spec.ts` checks). Setup also opens one socket to Aperture.
 
 ## SETUP FLOW
 - **States** (`setup.machine.ts`), in order:
@@ -66,44 +64,45 @@
 
   - The admin is asked for first and made last (#1382): an account's collection and person are facts whose kinds come from the library and the foundation.
   - `error` goes to `checking_db` on `START_SETUP` (the wizard's Try again).
-  - `SEEDING_SKIPPED` is declared but never sent.
 - **Setup record** (#1382): `setup_state`, one row (`started_at`, `completed_at`), in `db/init.sql` and created by `PostgresService` at every boot.
   - `markSetupStarted` when seeding starts (the first write, reached only from an empty database); `markSetupComplete` once Shutter has made the admin.
-  - `inspectSetup` (`postgres.service.ts:293`): a started record with no `completed_at` is `unfinished`, whatever the tables hold; otherwise `isDatabaseEmpty` answers `empty` or `complete`. Data with no record (set up before #1382) is `complete`.
+  - `inspectSetup` (`postgres.service.ts:190`): a started record with no `completed_at` is `unfinished`, whatever the tables hold; otherwise `isDatabaseEmpty` answers `empty` or `complete`. Data with no record (set up before #1382) is `complete`.
+  - A database without `facts` or `entities` is a failed check that names them (`missingTablesMessage`: "The facts table is missing: apply db/init.sql first"), never `empty` (#1383): as empty, setup would start and every seed row would fail.
   - It throws when it can't check (#1374). A new caller must never read a failure as empty or complete.
 - **Boot check** (#1367): `onApplicationBootstrap` runs `checkForExistingSetup` (121-136) on `inspectSetup`.
   - `complete` sends `BOOT_FOUND_DATA` (`idle → setup_complete`).
   - `unfinished` sends `BOOT_FOUND_UNFINISHED` (`idle → error`, "Setup didn't finish. Press Try again …"). It never resumes by itself.
   - `empty`, or a failed check, stays `idle`.
   - It runs in `onApplicationBootstrap`, never `onModuleInit`, because Postgres isn't connected yet in `onModuleInit`.
-- **DB check** (`checkDatabaseActivity`, 338-368), on `inspectSetup`:
+- **DB check** (`checkDatabaseActivity`, 339-364), on `inspectSetup`:
   - `complete` → `setup_complete`.
   - `unfinished`: it empties what that setup wrote, as Reset does (`emptySystem`; any failure is an error and nothing loads), then answers empty. A setup only starts on an empty database, so everything there is that setup's, the admin included: the admin is made just before the record is marked complete, so a crash in between leaves it behind, and Shutter would refuse every retry.
   - empty → `seeding_db` when the machine still holds credentials (a Try again in the same run), else `awaiting_user_credentials` (after a restart they're gone).
-- **Credentials** (`submitCredentials` 829-847, `validateCredentials` 404-438): checked when sent, so the form shows the reason: username at least 4 characters, an email that passes `isEmail` (as Shutter's DTO checks it), password at least 8. Refused outside `awaiting_user_credentials`.
+  - a failed check → `error`, "Database check failed: <reason>" (e.g. the missing tables); Try again checks again.
+- **Credentials** (`submitCredentials` 830-842, `validateCredentials` 405-439): checked when sent, so the form shows the reason: username at least 4 characters, an email that passes `isEmail` (as Shutter's DTO checks it), password at least 8. Refused outside `awaiting_user_credentials`.
   - Held in the machine's context, in memory only, until the admin is made, then dropped. The logs redact the password (`loggable`, `sendEvent`).
-- **Seeding** (440-512): marks the record started, then `BatchService.seedDatabase`.
+- **Seeding** (441-504): marks the record started, then `BatchService.seedDatabase`.
   - It skips when the database holds data.
   - If anything loaded, setup continues past row errors. If nothing loaded, it sends `ERROR`.
-- **Foundation** (514-551, inside `seeding_db`), in order:
+- **Foundation** (515-552, inside `seeding_db`), in order:
   1. Archivist `uid:calibrate-counters` pushes the UID sequences past the seed's UIDs.
   2. `collection_uid` 0 becomes NULL.
   3. "personal collection of facts" (1146 → 970178) and "public fact collections" (1225 → 1330) are created via `fact:create`.
   4. 1227 membership facts are written for every collection classified directly as 970178.
   - Writes describe the caller as `SYSTEM_SETUP_SCOPE` (an admin that sees no collection: global only).
-- **Taxonomy** (767-784): `CacheService.buildTaxonomyCache`.
+- **Taxonomy** (768-780): `CacheService.buildTaxonomyCache`.
   - It starts Archivist's `taxonomy:rebuild-start` and polls `taxonomy:rebuild-status` every second.
   - Anything but `complete` sends `ERROR`.
   - It fails at once when the Archivist socket isn't connected.
-- **Embeddings** (786-795): `buildEmbeddings` starts `embeddings:backfill-start` and polls while the job is `running` or `waiting`. A failure sends `EMBEDDINGS_SKIPPED`; it never fails setup.
-- **Admin user** (`createAdminUserActivity`, 370-402), the last step:
+- **Embeddings** (787-796): `buildEmbeddings` starts `embeddings:backfill-start` and polls while the job is `running` or `waiting`. A failure sends `EMBEDDINGS_SKIPPED`; it never fails setup.
+- **Admin user** (`createAdminUserActivity`, 371-398), the last step:
   - `ShutterClient.createFirstAdmin` calls Shutter's loopback-only `POST api/internal/first-admin`, which makes the account exactly as `POST /api/users` does (user, personal collection, person named after the username, environment, settings owning the default; rolled back on failure) and refuses once any account exists.
   - Then `markSetupComplete`, then `USER_CREATION_SUCCESS`.
   - A refusal, or no answer within 60 s, sends `ERROR` with Shutter's reason; Try again runs setup again.
   - Prism no longer writes Shutter's tables (only reset empties them).
 - **Status** (`formatStateForClient`, 151-185):
   - Shape: `{status, stage, message, progress, error, timestamp}`, broadcast on every transition.
-  - `progress` is −1 in `error`, although the contract says 0–100.
+  - `progress` is 0–100 in every state, 0 in `error` (#1383). `setup.status.spec.ts` checks every machine state against the contract's `SetupStatusSchema`.
 
 ## SEED LOADING (BatchService)
 - **Flow**: `seedDatabase` → `processSeedDirectory` → `xlsToCsv` per file, in sorted order → CSVs in `PRISM_CSV_OUTPUT_DIR` → entities, then facts, into Postgres.
@@ -130,7 +129,7 @@
   - A conflict counts as loaded and an insert error as skipped. Both are silent apart from the counts, so check a new seed file at the loader's read path.
 
 ## RESET
-`resetSystem` (`setup.service.ts:888-928`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (850-886) runs every step even if one fails, and reports the failures:
+`resetSystem` (`setup.service.ts:889-930`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (851-887) runs every step even if one fails, and reports the failures. It answers `{success, message, errors?}`, where `errors` names each step that failed (e.g. `Redis: …`); the gateway sends it as it is (#1383, `setup.reset.spec.ts`):
 1. `clearDatabase`, in one transaction: `TRUNCATE facts CASCADE; TRUNCATE entities CASCADE`, then `entity_embeddings` (no foreign key to facts) and `setup_state`, each only if its table exists (`entity_embeddings` comes from migration 008, applied by hand).
 2. Redis `FLUSHALL`, which clears every Redis database.
 3. Aperture `aperture.environment/clear-all`.
@@ -174,15 +173,10 @@ Prism computes no caches. Archivist owns the taxonomy caches and `entity_embeddi
   - Seeding never runs on a deploy (the boot check finds data). See docs/deployment.md.
 
 ## TESTING
-- Run `yarn workspace @relica/prism test`, one suite at a time, at 512 MB.
-- Red on develop-ts before any test runs (missing DI providers in their test modules):
-  - `setup.service`, `setup.integration` and `websocket.integration`, which lack `ArchivistSocketClient`;
-  - `system-reset.integration`, which lacks `BatchService`.
-- Green:
-  - `postgres.service`, `batch.service`, `uid-resolution.unit`, `xls-processing.unit`;
-  - `setup.boot-check`, `setup.machine`, `setup.admin-last`;
-  - `taxonomy-cache`, `excel-export.service`.
-- `test:e2e` points at `./test/jest-e2e.json`, which doesn't exist.
+- Run `yarn workspace @relica/prism test --runInBand` at 512 MB. Every suite passes.
+- Setup's specs build `SetupService` directly with stubs, not through a Nest testing module: `setup.machine`, `setup.boot-check`, `setup.admin-last`, `setup.status` (every state's status against the contract), `setup.reset`.
+- The others: `postgres.service`, `batch.service`, `uid-resolution.unit`, `xls-processing.unit`, `taxonomy-cache`, `excel-export.service`, `export-scope`, `services.module` (one Archivist socket), `health.controller`, `app.service` (the routes `GET /` lists).
+- #1383 deleted four suites that tested setup as it was before #1382 and failed on missing providers before any test ran (`setup.service`, `setup.integration`, `websocket.integration`, `system-reset.integration`), with their mocks; `setup.status` and `setup.reset` took over what the newer specs didn't cover.
 
 ## TROUBLESHOOTING
 - **Viewfinder shows the setup wizard on a database that holds data**:

@@ -46,6 +46,7 @@ On an empty database:
 
 1. Start PostgreSQL and Redis.
 2. Create the schema from `db/init.sql`. The local `docker-compose.yml` runs it on an empty volume.
+   - Prism doesn't create the graph's tables: without them, setup stops at its database check with "The facts and entities tables are missing: apply db/init.sql first".
    - It already carries every schema migration.
    - Migrations that change data also change the seed files, so a fresh seed needs no migrations ([db/migrations/README.md](../../../db/migrations/README.md)).
 3. Start the services: Shutter, Archivist, Aperture, Clarity2, NOUS, Prism, then Portal.
@@ -59,10 +60,9 @@ If NOUS has no API key, the embeddings step is skipped. Run `yarn workspace @rel
 pm2 status prism
 pm2 logs prism --lines 100
 curl -s localhost:3005/status                  # static "operational"
+curl -s localhost:3005/health                  # {status, services: {postgres}}: Postgres reachable
 curl -s localhost:2204/api/prism/setup/status  # the setup status, through Portal
 ```
-
-There is no `/health` route on Prism: its health controller isn't registered.
 
 ## Reset
 

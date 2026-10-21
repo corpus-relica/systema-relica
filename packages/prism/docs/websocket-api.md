@@ -17,11 +17,12 @@ A failure has `success: false` and `error` instead of `data`.
 No payload. It answers the setup status, and waits up to 5 s for the boot check first:
 
 ```json
-{ "status": "awaiting_user_credentials", "stage": "awaiting_user_credentials", "message": "…", "progress": 20, "timestamp": "2026-10-20T18:00:00.000Z" }
+{ "status": "awaiting_user_credentials", "stage": null, "message": "…", "progress": 10, "timestamp": "2026-10-20T18:00:00.000Z" }
 ```
 
 - `status` is the machine's state, in order: `idle`, `checking_db`, `awaiting_user_credentials`, `seeding_db`, `building_caches` (its stages `building_taxonomy_cache`, `building_embeddings`, `building_caches_complete`), `creating_admin_user`, `setup_complete`; or `error`. The admin is made last (#1382).
-- `error` carries the message. In that state `progress` is −1. Right after a restart, a setup that never finished answers `error` ("Setup didn't finish. Press Try again …").
+- `stage` is set only inside `building_caches`; `progress` runs from 0 to 100 (0 in `error`).
+- `error` carries the message. Right after a restart, a setup that never finished answers `error` ("Setup didn't finish. Press Try again …").
 
 Callers:
 - Portal `GET /api/prism/setup/status` (no sign-in needed), which Viewfinder calls on load;
@@ -50,9 +51,9 @@ Callers: Portal `POST /api/prism/setup/create-admin-user`; Portal WS `setup/crea
 
 No payload. It empties the graph (`facts`, `entities`, with `entity_embeddings` and the setup record), flushes every Redis database, clears Aperture's environments, deletes the users and their tokens and settings, and starts setup again from `idle`. The UID sequences are kept.
 
-It answers `{success, message}`. Each step runs even if an earlier one failed.
+It answers `{success, message, errors?}`. Each step runs even if an earlier one failed, and `errors` names each step that failed, e.g. `["Redis: Redis is down"]`.
 
-Callers: Portal `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and sent as `x-debug-secret`. Viewfinder's DebugPanel uses it, on the setup wizard in development only.
+Callers: Portal `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and sent as `x-debug-secret`. It answers `{success: true, result}`, or `{success: false, error, errors}` with Prism's message and the failed steps. Viewfinder's DebugPanel uses it, on the setup wizard in development only, and shows both on a failure.
 
 ### `cache/rebuild`
 

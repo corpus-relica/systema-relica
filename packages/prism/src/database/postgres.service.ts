@@ -13,6 +13,18 @@ import { Pool, PoolConfig, PoolClient, QueryResult } from "pg";
  */
 export type SetupProgress = "empty" | "complete" | "unfinished";
 
+/**
+ * A database without the graph's tables (#1383), e.g. "The facts table is
+ * missing: apply db/init.sql first".
+ */
+export function missingTablesMessage(tables: string[]): string {
+  const subject =
+    tables.length === 1
+      ? `The ${tables[0]} table is`
+      : `The ${tables.join(" and ")} tables are`;
+  return `${subject} missing: apply db/init.sql first`;
+}
+
 @Injectable()
 export class PostgresService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PostgresService.name);
@@ -23,7 +35,6 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     await this.connect();
-    await this.initializeSchema();
     await this.ensureSetupStateTable();
   }
 
@@ -71,119 +82,6 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error("Failed to connect to PostgreSQL", error);
       throw error;
-    }
-  }
-
-  /**
-   * Initialize database schema - create tables if they don't exist
-   */
-  private async initializeSchema() {
-    try {
-      // Check if tables already exist
-      const tablesExist = await this.query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_schema = 'public' 
-          AND table_name IN ('facts', 'entities')
-        ) as tables_exist
-      `);
-
-      if (tablesExist.rows[0]?.tables_exist) {
-        this.logger.log("Database schema already exists");
-        return;
-      }
-
-      this.logger.log("Initializing database schema...");
-
-      // Create entities table
-      await this.query(`
-        CREATE TABLE IF NOT EXISTS entities (
-          uid BIGINT PRIMARY KEY,
-          name VARCHAR(500) NOT NULL,
-          type_uid BIGINT,
-          type_name VARCHAR(500),
-          definition TEXT,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      // Create facts table with full schema
-      await this.query(`
-        CREATE TABLE IF NOT EXISTS facts (
-          fact_uid BIGINT PRIMARY KEY,
-          sequence INTEGER,
-          language_uid BIGINT,
-          language VARCHAR(100),
-          lh_context_uid BIGINT,
-          lh_context_name VARCHAR(500),
-          lh_object_uid BIGINT NOT NULL,
-          lh_cardinalities VARCHAR(50),
-          lh_object_name VARCHAR(500),
-          lh_role_uid BIGINT,
-          lh_role_name VARCHAR(500),
-          rel_type_uid BIGINT NOT NULL,
-          rel_type_name VARCHAR(500),
-          rh_object_uid BIGINT NOT NULL,
-          rh_cardinalities VARCHAR(50),
-          rh_object_name VARCHAR(500),
-          rh_role_uid BIGINT,
-          rh_role_name VARCHAR(500),
-          partial_definition TEXT,
-          full_definition TEXT,
-          uom_uid BIGINT,
-          uom_name VARCHAR(100),
-          remarks TEXT,
-          approval_status VARCHAR(50),
-          successor_uid BIGINT,
-          effective_from VARCHAR(100),
-          latest_update VARCHAR(100),
-          author VARCHAR(255),
-          reference VARCHAR(500),
-          collection_uid BIGINT,
-          collection_name VARCHAR(500),
-          validity_context_uid BIGINT,
-          validity_context_name VARCHAR(500),
-          intention VARCHAR(500),
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      // Create indexes for performance
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_lh_uid ON facts(lh_object_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_rh_uid ON facts(rh_object_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_rel_type ON facts(rel_type_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_collection ON facts(collection_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_language ON facts(language_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_approval ON facts(approval_status)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_composite_lh_rel_rh ON facts(lh_object_uid, rel_type_uid, rh_object_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_facts_composite_collection_rel ON facts(collection_uid, rel_type_uid)",
-      );
-      await this.query(
-        "CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type_uid)",
-      );
-
-      this.logger.log("Database schema initialized successfully");
-    } catch (error) {
-      this.logger.error("Failed to initialize database schema", error);
-      // Don't throw - allow service to start even if schema exists
-      // This handles race conditions in multi-instance deployments
     }
   }
 
@@ -249,24 +147,24 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Check if the database is empty (no facts or entities)
+   * Whether the graph is empty (no facts and no entities). The tables come
+   * from db/init.sql, not from Prism (#1383): a database without them is a
+   * failed check that names them, never an empty one, or setup would start
+   * and fail on every row. Throws when it can't check (#1374).
    */
   async isDatabaseEmpty(): Promise<boolean> {
     try {
-      // Check if tables exist first
-      const tablesExist = await this.query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_schema = 'public' 
-          AND table_name IN ('facts', 'entities')
-        ) as tables_exist
+      const tables = await this.query(`
+        SELECT ARRAY(
+          SELECT name FROM unnest(ARRAY['facts', 'entities']) AS name
+          WHERE to_regclass('public.' || name) IS NULL
+        ) AS missing
       `);
-
-      if (!tablesExist.rows[0]?.tables_exist) {
-        return true; // Tables don't exist, so database is empty
+      const missing: string[] = tables.rows[0]?.missing ?? [];
+      if (missing.length > 0) {
+        throw new Error(missingTablesMessage(missing));
       }
 
-      // Check if tables have any data
       const factCount = await this.query("SELECT COUNT(*) FROM facts LIMIT 1");
       const entityCount = await this.query(
         "SELECT COUNT(*) FROM entities LIMIT 1",
@@ -276,8 +174,7 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
         factCount.rows[0].count === "0" && entityCount.rows[0].count === "0"
       );
     } catch (error) {
-      // Missing tables answered "empty" above; anything else means the check
-      // couldn't run, which callers must not read as an empty database (#1374).
+      // Callers must not read a failed check as an empty database (#1374).
       this.logger.error("Error checking if database is empty", error);
       throw error;
     }
@@ -345,63 +242,5 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
     } finally {
       client.release();
     }
-  }
-
-  /**
-   * Get entity count
-   */
-  async getEntityCount(): Promise<number> {
-    try {
-      const result = await this.query("SELECT COUNT(*) FROM entities");
-      return parseInt(result.rows[0].count, 10);
-    } catch (error) {
-      this.logger.error("Error getting entity count", error);
-      return 0;
-    }
-  }
-
-  /**
-   * Get fact count
-   */
-  async getFactCount(): Promise<number> {
-    try {
-      const result = await this.query("SELECT COUNT(*) FROM facts");
-      return parseInt(result.rows[0].count, 10);
-    } catch (error) {
-      this.logger.error("Error getting fact count", error);
-      return 0;
-    }
-  }
-
-  /**
-   * Execute raw SQL for complex operations or migrations
-   */
-  async executeSql(sql: string): Promise<void> {
-    const client = await this.getClient();
-    try {
-      await client.query(sql);
-    } catch (error) {
-      this.logger.error("Error executing SQL", error);
-      throw error;
-    } finally {
-      client.release();
-    }
-  }
-
-  /**
-   * Get the connection pool for advanced operations
-   */
-  getPool(): Pool {
-    if (!this.pool) {
-      throw new Error("PostgreSQL pool not initialized");
-    }
-    return this.pool;
-  }
-
-  /**
-   * Check connection status
-   */
-  isHealthy(): boolean {
-    return this.isConnected;
   }
 }

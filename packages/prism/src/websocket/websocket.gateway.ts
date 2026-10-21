@@ -9,7 +9,6 @@ import { Server, Socket } from "socket.io";
 import { Injectable } from "@nestjs/common";
 import { SetupService } from "../setup/setup.service";
 import { CacheService } from "../cache/cache.service";
-import { HealthService } from "../health/health.service";
 import { ExportService } from "../export/export.service";
 import {
   PrismActions,
@@ -29,7 +28,6 @@ export class PrismWebSocketGateway extends BaseGateway {
   constructor(
     private setupService: SetupService,
     private cacheService: CacheService,
-    private healthService: HealthService,
     private exportService: ExportService,
   ) {
     super("Prism");
@@ -145,11 +143,8 @@ export class PrismWebSocketGateway extends BaseGateway {
     return this.handleMessage(
       async () => {
         this.logger.warn("🚨 Resetting system state via WebSocket");
-        const result = await this.setupService.resetSystem();
-        return {
-          success: result.success,
-          message: result.message,
-        };
+        // {success, message, errors?}: errors names each step that failed.
+        return this.setupService.resetSystem();
       },
       message,
       client,

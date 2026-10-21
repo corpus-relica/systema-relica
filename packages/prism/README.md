@@ -67,7 +67,7 @@ Viewfinder ── Portal ── WebSocket :3005 ── Prism ─┬─ PostgreSQ
   - `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and the request sends it as `x-debug-secret`.
 
   The WebSocket API, and who Portal lets call each action, is in [docs/websocket-api.md](./docs/websocket-api.md).
-- Prism's own REST routes are `GET /`, `GET /status` and `GET /batch/status`, all static. There is no `/health`: the health controller isn't registered.
+- Prism's own REST routes are `GET /` (the route list), `GET /status` and `GET /batch/status` (static), and `GET /health`, which checks Postgres.
 - nginx has no route to Prism. On the droplets only Portal reaches it.
 
 ## Running it
@@ -107,13 +107,13 @@ Settings come from the root `.env`, then the root `.env.local`; exported variabl
 
 ## Tests
 
-Run these one at a time, at 512 MB:
+Run them one at a time, at 512 MB:
 
 ```bash
-yarn workspace @relica/prism test
+NODE_OPTIONS='--max-old-space-size=512' yarn workspace @relica/prism test --runInBand
 ```
 
-Three suites fail on develop-ts before any test runs, because their test module has no `ArchivistSocketClient`: `setup.service`, `setup.integration` and `websocket.integration`. `system-reset.integration` fails the same way, because its module lacks a `BatchService`. The other suites pass.
+Every suite passes. Setup's specs build `SetupService` directly with stubs; [AODF.md](./AODF.md) ("TESTING") lists them.
 
 ## More
 

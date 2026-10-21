@@ -233,10 +233,13 @@ export const resolveUIDs = async (uids: number[]): Promise<any> => {
   }
 };
 
-// DEBUG: Reset entire system (databases, setup state, etc.) via Prism
+// DEBUG: Reset entire system (databases, setup state, etc.) via Prism.
+// A failed reset answers Prism's message as `error` and each failed step in
+// `errors` (#1383).
 export const resetSystemState = async (): Promise<{
   success: boolean;
-  message?: string;
+  error?: string;
+  errors?: string[];
 }> => {
   try {
     const debugSecret = import.meta.env.VITE_DEBUG_SECRET;

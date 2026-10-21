@@ -4,8 +4,6 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { PostgresService } from "./postgres.service";
 import { UsersModule } from "./users/users.module";
 import { User } from "./entities/user.entity";
-import { GellishEntity } from "./entities/gellish-entity.entity";
-import { FactEntity } from "./entities/fact.entity";
 
 @Global()
 @Module({
@@ -18,13 +16,12 @@ import { FactEntity } from "./entities/fact.entity";
         username: configService.get("POSTGRES_USER", "postgres"),
         password: configService.get("POSTGRES_PASSWORD", "password"),
         database: configService.get("POSTGRES_DB", "postgres"),
-        entities: [User, GellishEntity, FactEntity],
+        entities: [User],
         synchronize: false, // Don't auto-sync in production
         logging: configService.get("NODE_ENV") === "development",
       }),
       inject: [ConfigService],
     }),
-    TypeOrmModule.forFeature([GellishEntity, FactEntity]),
     UsersModule,
   ],
   providers: [PostgresService],

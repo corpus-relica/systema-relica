@@ -21,12 +21,9 @@ describe("Setup State Machine", () => {
 
     it("should have initial context values", () => {
       const context = service.getSnapshot().context;
-      expect(context.masterUser).toBeUndefined();
       expect(context.errorMessage).toBeUndefined();
       expect(context.dbCheckResult).toBeUndefined();
       expect(context.userCredentials).toBeUndefined();
-      expect(context.seedFiles).toEqual([]);
-      expect(context.processedCsvFiles).toEqual([]);
       expect(context.cacheResults).toEqual({});
     });
   });
@@ -135,7 +132,6 @@ describe("Setup State Machine", () => {
       expect(service.getSnapshot().context.userCredentials).toEqual(
         credentials,
       );
-      expect(service.getSnapshot().context.masterUser).toBeUndefined();
       expect(service.getSnapshot().context.statusMessage).toBe(
         "Starting database seed...",
       );
@@ -162,17 +158,6 @@ describe("Setup State Machine", () => {
 
     it("should transition to building_caches after seeding complete", () => {
       service.send({ type: "SEEDING_COMPLETE" });
-
-      expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_taxonomy_cache",
-      });
-      expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building taxonomy caches...",
-      );
-    });
-
-    it("should transition to building_caches when seeding is skipped", () => {
-      service.send({ type: "SEEDING_SKIPPED" });
 
       expect(service.getSnapshot().value).toEqual({
         building_caches: "building_taxonomy_cache",
@@ -322,7 +307,6 @@ describe("Setup State Machine", () => {
       service.send({ type: "USER_CREATION_SUCCESS" });
 
       expect(service.getSnapshot().value).toBe("setup_complete");
-      expect(service.getSnapshot().context.masterUser).toBe("admin");
       expect(service.getSnapshot().context.userCredentials).toBeUndefined();
     });
 
@@ -418,7 +402,6 @@ describe("Setup State Machine", () => {
 
       expect(service.getSnapshot().value).toBe("setup_complete");
       expect(service.getSnapshot().status).toBe("done");
-      expect(service.getSnapshot().context.masterUser).toBe("admin");
       expect(service.getSnapshot().context.cacheResults).toEqual({
         taxonomy: "success",
         embeddings: "success",

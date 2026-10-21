@@ -23,12 +23,7 @@ describe("Export option lists — caller's collections (#1381)", () => {
       {} as any,
       {} as any,
     );
-    gateway = new PrismWebSocketGateway(
-      {} as any,
-      {} as any,
-      {} as any,
-      exportService,
-    );
+    gateway = new PrismWebSocketGateway({} as any, {} as any, exportService);
   });
 
   it.each([

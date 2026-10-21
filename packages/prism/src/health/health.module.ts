@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
-import { HealthService } from "./health.service";
-import { CacheModule } from "../cache/cache.module";
+import { HealthController } from "./health.controller";
 
+/**
+ * `GET /health`: whether Prism can reach Postgres. The controller was never
+ * registered, so the route answered 404 (#1383). PostgresService comes from
+ * the global DatabaseModule.
+ */
 @Module({
-  imports: [CacheModule],
-  providers: [HealthService],
-  exports: [HealthService],
+  controllers: [HealthController],
 })
 export class HealthModule {}
