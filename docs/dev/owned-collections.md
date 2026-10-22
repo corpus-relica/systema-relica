@@ -40,20 +40,26 @@ public, since others may rely on it.
   `POST /method/dry-run`, `method:dry-run-script` / `POST /method/dry-run-script`,
   or set `collection_uid` on a fact. The importer takes it as `--collection`
   (its dry run writes there, and it reuses things only from there).
-- See what would dangle: `entity:collection-references` /
+- See what would block a drop: `entity:collection-references` /
   `GET /api/collections/:uid/references` counts the facts in other
   collections (that you can see) that use things defined only in this one,
-  before a drop or an empty.
-- Drop it: `entity:collection-delete` `{uid, confirmReferences?}` /
-  `DELETE /api/collections/:uid?confirmReferences=true`. When something
-  elsewhere still points into the collection, the drop is refused (REST 409)
-  unless confirmed; confirmed, those facts stay, pointing at things that no
-  longer exist.
-- Empty it: `entity:collection-empty` `{uid, confirmReferences?}` /
-  `POST /api/collections/:uid/empty?confirmReferences=true`. It deletes the
-  same facts a drop would, so it has the same check (#1314): refused (REST
-  409) while something elsewhere points into the collection, unless
-  confirmed.
+  and answers `refusal` when a drop would be refused (below).
+- Drop it: `entity:collection-delete` `{uid}` /
+  `DELETE /api/collections/:uid`. Refused, with nothing to confirm (#1073):
+  - while facts elsewhere still point into the collection (REST 409): they
+    would point at things that no longer exist;
+  - when it would cut any thing off from 730000 "anything" (REST 422): e.g.
+    the collection holds "collected is a specialization of root" and a kind
+    elsewhere is a specialization of "collected". A thing you can't see gets
+    the opaque denial instead.
+
+  Remove or move those facts first. Before #1073 a confirmation
+  (`confirmReferences`) let the facts stay, pointing at nothing (#1288 D3).
+- Empty it: `entity:collection-empty` `{uid}` /
+  `POST /api/collections/:uid/empty`. It deletes the same facts a drop
+  would, so it has the same checks (#1314, #1073).
+- Deleting a user (Shutter `DELETE /users/:id`) drops every collection they
+  own, so it is refused the same way: 409, and the user stays.
 
 ## Add vs modify
 

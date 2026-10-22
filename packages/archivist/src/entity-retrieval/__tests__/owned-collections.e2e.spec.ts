@@ -228,7 +228,8 @@ describe("owned collections — E2E (#1288)", () => {
     expect(await classification(uid)).toHaveLength(1);
   }, 20000);
 
-  it("reports facts elsewhere that use things defined only in it, and needs a confirm", async () => {
+  // #1073 reversed #1288 D3: no confirm lets those facts dangle.
+  it("reports facts elsewhere that use things defined only in it, and refuses to drop it", async () => {
     const home = await create();
     const uid = await create();
     const ford = await thingIn(uid);
@@ -259,37 +260,22 @@ describe("owned collections — E2E (#1288)", () => {
     expect(report.examples.map((e) => e.fact_uid)).toEqual([
       Number(reference.fact_uid),
     ]);
-    // A caller who can't see the default doesn't learn about it
-    expect(
-      (
-        await entityRetrieval.getCollectionReferences(uid, {
-          visibleCollections: [uid],
-          writableCollections: [uid],
-          defaultCollectionId: null,
-          isAdmin: false,
-        })
-      ).count,
-    ).toBe(0);
+    expect(report.refusal).toBe(COLLECTION_REFERENCED_MESSAGE);
+    // A caller who can't see the default doesn't learn about the fact, but
+    // the drop is still refused: Ford would be left undefined (#1073).
+    const blind = await entityRetrieval.getCollectionReferences(uid, {
+      visibleCollections: [uid],
+      writableCollections: [uid],
+      defaultCollectionId: null,
+      isAdmin: false,
+    });
+    expect(blind.count).toBe(0);
+    expect(blind.refusal).toMatch(/off from "anything"/);
 
     expect(
       (await entityRetrieval.deleteCollection(uid, owner(home, uid))).error,
     ).toBe(COLLECTION_REFERENCED_MESSAGE);
     expect(await classification(uid)).toHaveLength(1);
-
-    const confirmed = await entityRetrieval.deleteCollection(
-      uid,
-      owner(home, uid),
-      true,
-    );
-    expect(confirmed.success).toBe(true);
-    // The pointing fact stays, an orphan reference (D3)
-    expect(
-      (
-        await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [
-          reference.fact_uid,
-        ])
-      ).rows,
-    ).toHaveLength(1);
   }, 30000);
 
   it("empties an owned collection but keeps it", async () => {
@@ -308,7 +294,7 @@ describe("owned collections — E2E (#1288)", () => {
     expect(factsDeleted).toHaveBeenCalledTimes(1);
   }, 20000);
 
-  it("refuses emptying a collection facts elsewhere depend on, unless confirmed (#1314)", async () => {
+  it("refuses emptying a collection facts elsewhere depend on (#1314, #1073)", async () => {
     const home = await create();
     const uid = await create();
     const ford = await thingIn(uid);
@@ -336,15 +322,6 @@ describe("owned collections — E2E (#1288)", () => {
     ).rejects.toThrow(COLLECTION_REFERENCED_MESSAGE);
     expect(await rowsIn(uid)).toHaveLength(3);
     expect(factsDeleted).not.toHaveBeenCalled();
-
-    const result = await entityRetrieval.emptyCollection(
-      uid,
-      owner(home, uid),
-      true,
-    );
-    expect(result.deletedFactCount).toBe(2);
-    expect(await rowsIn(uid)).toHaveLength(1);
-    // The pointing fact stays, an orphan reference, as for a confirmed drop
     expect(
       (
         await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [

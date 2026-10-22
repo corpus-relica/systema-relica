@@ -9,14 +9,12 @@ import {
   Param,
   ParseIntPipe,
   Post,
-  Query,
   UseInterceptors,
 } from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiBody,
   ApiOperation,
-  ApiQuery,
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
@@ -87,50 +85,38 @@ export class CollectionsController {
 
   @Post(":uid/empty")
   @ApiOperation({ summary: "Delete a collection's facts, keep the collection" })
-  @ApiQuery({
-    name: "confirmReferences",
-    required: false,
-    description:
-      "Empty even though facts in other collections use things defined in it",
+  @ApiResponse({
+    status: 409,
+    description: "Facts in other collections use things defined in it",
   })
-  @ApiResponse({ status: 409, description: "Still referenced; not confirmed" })
+  @ApiResponse({
+    status: 422,
+    description: 'It would cut things off from "anything" (#1073)',
+  })
   async empty(
     @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
-    @Query("confirmReferences") confirmReferences?: string,
   ) {
-    return answer(() =>
-      this.collectionsService.empty(
-        callerOf(user),
-        uid,
-        confirmReferences === "true",
-      ),
-    );
+    return answer(() => this.collectionsService.empty(callerOf(user), uid));
   }
 
   @Delete(":uid")
   @ApiOperation({
     summary: "Delete a collection the caller owns, and its facts",
   })
-  @ApiQuery({
-    name: "confirmReferences",
-    required: false,
-    description:
-      "Delete even though facts in other collections use things defined in it",
+  @ApiResponse({
+    status: 409,
+    description: "Facts in other collections use things defined in it",
   })
-  @ApiResponse({ status: 409, description: "Still referenced; not confirmed" })
+  @ApiResponse({
+    status: 422,
+    description: 'It would cut things off from "anything" (#1073)',
+  })
   async drop(
     @User() user: AuthenticatedRequest["user"],
     @Param("uid", ParseIntPipe) uid: number,
-    @Query("confirmReferences") confirmReferences?: string,
   ) {
-    return answer(() =>
-      this.collectionsService.drop(
-        callerOf(user),
-        uid,
-        confirmReferences === "true",
-      ),
-    );
+    return answer(() => this.collectionsService.drop(callerOf(user), uid));
   }
 }
 

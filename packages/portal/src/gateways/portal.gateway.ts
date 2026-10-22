@@ -1936,11 +1936,7 @@ export class PortalGateway extends BaseGateway {
         // since #1288); only the uid and the confirmation come from the
         // payload
         return this.forwardDenial(() =>
-          this.collectionsService.drop(
-            caller,
-            payload.uid,
-            payload.confirmReferences === true,
-          ),
+          this.collectionsService.drop(caller, payload.uid),
         );
       },
       message,
@@ -1986,11 +1982,7 @@ export class PortalGateway extends BaseGateway {
         }
         // Only the uid and the confirmation come from the payload (#1314)
         return this.forwardDenial(() =>
-          this.collectionsService.empty(
-            caller,
-            payload.uid,
-            payload.confirmReferences === true,
-          ),
+          this.collectionsService.empty(caller, payload.uid),
         );
       },
       message,

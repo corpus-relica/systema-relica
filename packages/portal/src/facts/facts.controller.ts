@@ -1082,8 +1082,9 @@ export class FactsController {
       "triple (#810). Archivist decides: the caller may delete only where they " +
       "may write, a fact they can't see answers like a missing one, and a " +
       "delete that would leave a thing without a supertype or classification " +
-      "while other facts mention it, or a value still in use, is refused " +
-      "(success: false with the reason).",
+      'while other facts mention it, cut a thing off from "anything" ' +
+      "(#1073), or unlink a value still in use, is refused (success: false " +
+      "with the reason).",
   })
   @ApiBearerAuth()
   @ApiParam({ name: "uid", description: "fact_uid of the fact to delete" })

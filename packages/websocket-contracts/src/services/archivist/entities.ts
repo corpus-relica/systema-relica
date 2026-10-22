@@ -320,14 +320,15 @@ export type EntityCollectionUpdateResponse = z.infer<
  * `deleteScope` describes the caller (Portal builds it from the session,
  * Shutter describes itself for account teardown); Archivist applies the rules.
  * Since #1288 an owner may delete a collection they own, except their default
- * and except while it is public. When facts in other collections point at
- * things defined only in this one, the delete is refused unless
- * `confirmReferences` is set (see `entity:collection-references`).
+ * and except while it is public. It is refused when facts in other
+ * collections point at things defined only in this one, or when it would cut
+ * anything off from 730000 "anything" (#1073, which removed the confirmation
+ * that let such references dangle); `entity:collection-references` says so
+ * beforehand.
  */
 export const EntityCollectionDeleteMessageSchema = z.object({
   uid: z.number(),
   deleteScope: DeleteScopeSchema,
-  confirmReferences: z.boolean().optional(),
 });
 
 export type EntityCollectionDeleteMessage = z.infer<
@@ -395,16 +396,23 @@ export const CollectionReferencesSchema = z.object({
       rh_object_name: z.string().nullable(),
     }),
   ),
+  /**
+   * Set when the delete would be refused whatever is confirmed, because it
+   * would cut things off from 730000 "anything" (#1073): the refusal it would
+   * answer, naming what the caller can see, or the opaque denial when one of
+   * them is hidden.
+   */
+  refusal: z.string().optional(),
 });
 
 export type CollectionReferences = z.infer<typeof CollectionReferencesSchema>;
 
 /**
- * The refusal when a delete or an empty (#1314) would leave references and
- * wasn't confirmed.
+ * The refusal when a delete or an empty (#1314) would leave facts elsewhere
+ * pointing at things that no longer exist. Nothing confirms past it (#1073).
  */
 export const COLLECTION_REFERENCED_MESSAGE =
-  "Collection is still referenced: facts in other collections use things defined in it; confirm to delete anyway";
+  "Collection is still referenced: facts in other collections use things defined in it; remove or move them first";
 
 // =====================================================
 // ENTITY COLLECTION EMPTY CONTRACT (#1288)
@@ -415,12 +423,12 @@ export const COLLECTION_REFERENCED_MESSAGE =
  * (its classification and memberships). Not the caller's default, and not
  * while it is public. Like a drop, it is refused with
  * COLLECTION_REFERENCED_MESSAGE when facts in other collections use things
- * defined only in this one, unless `confirmReferences` is set (#1314).
+ * defined only in this one (#1314), and when it would cut anything off from
+ * 730000 "anything" (#1073).
  */
 export const EntityCollectionEmptyMessageSchema = z.object({
   uid: z.number(),
   callerScope: DeleteScopeSchema,
-  confirmReferences: z.boolean().optional(),
 });
 
 export type EntityCollectionEmptyMessage = z.infer<

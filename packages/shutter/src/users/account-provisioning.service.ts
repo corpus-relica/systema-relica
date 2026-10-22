@@ -155,7 +155,6 @@ export class AccountProvisioningService {
           await this.archivistClient.deleteCollection(
             defaultCollectionId,
             accountTeardownScope(defaultCollectionId),
-            true,
           );
         } catch (cleanupError) {
           this.logger.warn(

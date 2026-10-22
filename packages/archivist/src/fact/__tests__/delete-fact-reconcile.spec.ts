@@ -1,11 +1,13 @@
 import { FactService } from "../fact.service";
 import { deleteFactQuery } from "../../graph/queries.pg";
 import { valueUsesQuery } from "../value-in-use";
-import { staysDefinedQuery } from "../grounding";
+import { groundingQuery, staysDefinedQuery } from "../grounding";
 
 /**
  * #1047: deleting a 1146/1726 fact changes the taxonomy, so deleteFact
  * reconciles the fact's lh after COMMIT. Other deletes touch no cache.
+ * A 1146/1726/1225 delete is judged for cutting things off first (#1073):
+ * here every thing stays grounded.
  */
 describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
   let log: string[];
@@ -34,7 +36,7 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
   beforeEach(() => {
     log = [];
     client = {
-      query: jest.fn(async (sql: string) => {
+      query: jest.fn(async (sql: string, params?: unknown[]) => {
         log.push(
           sql === deleteFactQuery
             ? "DELETE"
@@ -42,8 +44,20 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
               ? "USES"
               : sql === staysDefinedQuery
                 ? "DEFINED"
-                : sql,
+                : sql === groundingQuery
+                  ? "GROUNDED"
+                  : sql,
         );
+        if (sql === groundingQuery) {
+          return {
+            rows: (params[0] as number[]).map((uid) => ({
+              uid,
+              exists: true,
+              lineage: true,
+              grounded: true,
+            })),
+          };
+        }
         return {
           rows:
             sql === staysDefinedQuery
@@ -64,6 +78,8 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
     expect(log).toEqual([
       "BEGIN",
       "DEFINED",
+      "GROUNDED",
+      "GROUNDED",
       "DELETE",
       "COMMIT",
       "reconcile 101",
@@ -78,6 +94,8 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
       "BEGIN",
       "USES",
       "DEFINED",
+      "GROUNDED",
+      "GROUNDED",
       "DELETE",
       "COMMIT",
       "reconcile 101",
@@ -88,7 +106,15 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
     await serviceFor(fact(1225)).deleteFact(9, null);
 
     // A classification is a defining fact (#810), not a taxonomy one.
-    expect(log).toEqual(["BEGIN", "DEFINED", "DELETE", "COMMIT", "reconcile "]);
+    expect(log).toEqual([
+      "BEGIN",
+      "DEFINED",
+      "GROUNDED",
+      "GROUNDED",
+      "DELETE",
+      "COMMIT",
+      "reconcile ",
+    ]);
   });
 
   it("reconciles nothing when the delete rolls back", async () => {

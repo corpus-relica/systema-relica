@@ -76,6 +76,9 @@ const Collections: React.FC = () => {
   // Facts in other collections that use things defined in the one being
   // deleted (#1288); null while unknown
   const [deleteReferences, setDeleteReferences] = useState<number | null>(null);
+  // Why Archivist would refuse the delete (#1073): those facts, or things it
+  // would cut off from "anything". Nothing confirms past it.
+  const [deleteRefusal, setDeleteRefusal] = useState<string | null>(null);
   const [collectionToDelete, setCollectionToDelete] =
     useState<Collection | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -232,14 +235,12 @@ const Collections: React.FC = () => {
       console.log("Deleting collection:", collection);
 
       // Deletes the collection and all its facts. Archivist decides who may
-      // (#1061, #1288): its owner or an admin, never one's own default. The
-      // dialog showed what would be left dangling, so deleting confirms it.
+      // (#1061, #1288): its owner or an admin, never one's own default; and
+      // refuses a delete that would leave anything dangling or cut off from
+      // "anything" (#1073).
       const result = await portalWs.sendRequest(
         EntityActions.COLLECTION_DELETE,
-        {
-          uid: collection.uid,
-          confirmReferences: (deleteReferences ?? 0) > 0,
-        },
+        { uid: collection.uid },
       );
 
       console.log("Collection delete result:", result);
@@ -280,6 +281,7 @@ const Collections: React.FC = () => {
   const confirmDeleteCollection = async (collection: Collection) => {
     setCollectionToDelete(collection);
     setDeleteReferences(null);
+    setDeleteRefusal(null);
     setDeleteDialogOpen(true);
     try {
       const references = await portalWs.sendRequest(
@@ -287,6 +289,7 @@ const Collections: React.FC = () => {
         { uid: collection.uid },
       );
       setDeleteReferences(Number(references?.count ?? 0));
+      setDeleteRefusal(references?.refusal ?? null);
     } catch (error) {
       // The delete itself refuses if references were missed
       console.warn("Could not check the collection's references:", error);
@@ -671,13 +674,22 @@ const Collections: React.FC = () => {
             )}
 
           {deleteReferences != null && deleteReferences > 0 && (
-            <Alert severity="warning" sx={{ mt: 2, mb: 2 }}>
+            <Alert severity="error" sx={{ mt: 2, mb: 2 }}>
               <Typography variant="body2">
                 <strong>
                   {deleteReferences} fact{deleteReferences === 1 ? "" : "s"}
                 </strong>{" "}
-                in other collections use things defined in this one. They will
-                stay, pointing at things that no longer exist.
+                in other collections use things defined in this one, so it
+                can&apos;t be deleted: they would point at things that no longer
+                exist. Remove or move them first.
+              </Typography>
+            </Alert>
+          )}
+
+          {deleteRefusal != null && !deleteReferences && (
+            <Alert severity="error" sx={{ mt: 2, mb: 2 }}>
+              <Typography variant="body2">
+                This collection can&apos;t be deleted. {deleteRefusal}
               </Typography>
             </Alert>
           )}
@@ -700,7 +712,7 @@ const Collections: React.FC = () => {
             }
             variant="contained"
             color="error"
-            disabled={isDeletingCollection}
+            disabled={isDeletingCollection || deleteRefusal != null}
             startIcon={
               isDeletingCollection ? <CircularProgress size={16} /> : undefined
             }

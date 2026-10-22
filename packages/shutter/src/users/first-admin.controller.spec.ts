@@ -129,7 +129,6 @@ describe("FirstAdminController", () => {
         writableCollections: [],
         isAdmin: true,
       },
-      true,
     );
     expect(usersService.delete).toHaveBeenCalledWith(1);
   });

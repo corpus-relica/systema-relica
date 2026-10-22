@@ -46,10 +46,7 @@ describe("Archivist delete client", () => {
         MethodActions.REMOVE_DEFINITION,
         { methodEntityUid: 7, deleteScope, key: "k" },
       ],
-      [
-        EntityActions.COLLECTION_DELETE,
-        { uid: 8, deleteScope, confirmReferences: false },
-      ],
+      [EntityActions.COLLECTION_DELETE, { uid: 8, deleteScope }],
     ]);
   });
 });

@@ -94,11 +94,11 @@ export class CollectionsService {
         error,
       );
       await this.archivistClient
-        .deleteCollection(
-          uid,
-          { visibleCollections: [uid], writableCollections: [], isAdmin: true },
-          true,
-        )
+        .deleteCollection(uid, {
+          visibleCollections: [uid],
+          writableCollections: [],
+          isAdmin: true,
+        })
         .catch((cleanup) =>
           this.logger.error(
             `Failed to delete unowned collection ${uid}`,
@@ -113,16 +113,11 @@ export class CollectionsService {
   }
 
   /** Drop a collection (Archivist decides); forget its owner afterwards. */
-  async drop(
-    caller: CollectionCaller,
-    collectionUid: number,
-    confirmReferences = false,
-  ): Promise<any> {
+  async drop(caller: CollectionCaller, collectionUid: number): Promise<any> {
     const userId = this.requireUser(caller);
     const result = await this.archivistClient.deleteCollection(
       collectionUid,
       toDeleteScope(caller),
-      confirmReferences,
     );
     const owned = (caller.ownedCollections ?? []).map(Number);
     if (owned.includes(collectionUid)) {
@@ -141,17 +136,19 @@ export class CollectionsService {
     return result;
   }
 
-  /** Empty a collection (Archivist decides); refused while referenced unless confirmed (#1314). */
+  /**
+   * Empty a collection (Archivist decides); refused while facts elsewhere use
+   * things defined in it (#1314), or when it would cut anything off from the
+   * root (#1073).
+   */
   async empty(
     caller: CollectionCaller,
     collectionUid: number,
-    confirmReferences = false,
   ): Promise<CollectionEmptied> {
     this.requireUser(caller);
     return this.archivistClient.emptyCollection(
       collectionUid,
       toDeleteScope(caller),
-      confirmReferences,
     );
   }
 

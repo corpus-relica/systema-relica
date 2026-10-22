@@ -200,7 +200,6 @@ describe("EntityHandlers collection delete (#1061)", () => {
     expect(entityRetrievalService.deleteCollection).toHaveBeenCalledWith(
       PUBLIC,
       adminScope,
-      false,
     );
     expect(response.success).toBe(true);
   });

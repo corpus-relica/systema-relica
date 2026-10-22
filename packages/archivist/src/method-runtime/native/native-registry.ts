@@ -1,5 +1,6 @@
 import type { MethodContext } from "../method-runtime.types";
 import { callerScopeOf } from "../caller-scope";
+import { isGrounded } from "../../fact/grounding";
 
 /** Categories with no individuals: roles are played, relations relate (#1268, #1127). */
 const NOT_INSTANTIABLE = new Set(["role", "relation"]);
@@ -1090,24 +1091,18 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
 
   /**
    * #1262, #810: the end-state check of the edit methods, after their deletes.
-   * The thing must still be grounded: a kind's lineage (overlay-aware, so it
-   * sees this run's writes) reaches "anything", or an individual keeps a
-   * classification under a kind that does. Reads every collection: grounding
-   * is taxonomy, the same for every caller.
+   * The thing must still be grounded (`isGrounded`, the #1073 rule): its
+   * 1146/1726 chain reaches "anything", or a kind it is classified as does.
+   * Read from Postgres on the run's own transaction, so it sees this run's
+   * writes. Reads every collection: grounding is taxonomy, the same for
+   * every caller.
    */
   endsGrounded: async (ctx, argUids) => {
     expectArgs("endsGrounded", argUids, 1);
     const [selfUid] = argUids;
-    if (await reachesAnything(ctx, selfUid)) return { valid: true };
-    const kinds = await ctx.graphService.execQuery(
-      `SELECT DISTINCT rh_object_uid FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
-      [selfUid],
-    );
-    for (const row of kinds ?? []) {
-      if (await reachesAnything(ctx, Number(row.rh_object_uid)))
-        return { valid: true };
-    }
+    const run = (sql: string, params: unknown[]) =>
+      ctx.graphService.execQuery(sql, params);
+    if (await isGrounded(run, selfUid)) return { valid: true };
     return {
       valid: false,
       message: `${await thingLabel(ctx, selfUid)} would be left with no supertype or classification that reaches "anything" (${ANYTHING})`,

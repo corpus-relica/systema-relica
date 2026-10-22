@@ -15,6 +15,7 @@ import { FactService } from "../fact/fact.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
+import { assertNoneCutOff, CutOffError } from "../fact/grounding";
 import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 
 /** Entity rename refusals (#1074); see `renameRefusal`. */
@@ -479,9 +480,13 @@ export class EntityRetrievalService {
    * - who may: see `mayDropOrEmpty` (an owner their own non-default,
    *   non-public collection; an admin any collection they can see except
    *   their own default);
-   * - when facts in other collections use things defined only in this one,
-   *   the delete is refused unless `confirmReferences` (#1288 D3; Shutter's
-   *   account teardown confirms);
+   * - when facts in other collections the caller can see use things defined
+   *   only in this one, refused (COLLECTION_REFERENCED_MESSAGE): they would
+   *   point at things that no longer exist (#1073 reverses #1288 D3, which
+   *   let a confirm leave them);
+   * - when it would cut any thing off from 730000 "anything", refused too
+   *   (#1073), internal callers included; this also catches references the
+   *   caller can't see, since the things they use would be left undefined;
    * - every row the delete touches outside the collection's own facts (its
    *   1225 classification and 1227/4730 memberships, which can sit in other
    *   collections or be global) must be deletable by the caller too.
@@ -496,7 +501,6 @@ export class EntityRetrievalService {
   async deleteCollection(
     collectionUid: number,
     scope: DeleteScope | null,
-    confirmReferences = false,
   ): Promise<{
     success: boolean;
     deletedCollection?: {
@@ -523,15 +527,8 @@ export class EntityRetrievalService {
       return { success: false, error: DELETE_DENIED_MESSAGE };
     }
 
-    if (scope !== null && !confirmReferences) {
-      const references = await this.collectionReferencesOf(
-        collectionUid,
-        scope,
-      );
-      if (references.count > 0) {
-        return { success: false, error: COLLECTION_REFERENCED_MESSAGE };
-      }
-    }
+    const refusal = await this.dropRefusal(collectionUid, scope, "drop");
+    if (refusal) return { success: false, error: refusal.message };
 
     // Start transaction for atomic deletion
     const client = await this.graphService.getClient();
@@ -668,7 +665,9 @@ export class EntityRetrievalService {
    * or unit. Only facts the caller can see count (their collections and
    * global facts); the collection's own classification and memberships,
    * which the delete removes, don't. Same access rule as the delete, except
-   * that it may be asked of one's own default.
+   * that it may be asked of one's own default. `refusal` is set when the
+   * delete would be refused (#1073): for these references, else for cutting
+   * things off from the root.
    */
   async getCollectionReferences(
     collectionUid: number,
@@ -681,7 +680,75 @@ export class EntityRetrievalService {
     ) {
       throw new Error(DELETE_DENIED_MESSAGE);
     }
-    return this.collectionReferencesOf(collectionUid, scope);
+    const references = await this.collectionReferencesOf(collectionUid, scope);
+    const refusal = references.count
+      ? new Error(COLLECTION_REFERENCED_MESSAGE)
+      : await this.cutOffRefusal(collectionUid, scope, "drop");
+    return refusal ? { ...references, refusal: refusal.message } : references;
+  }
+
+  /**
+   * Why a drop or an empty is refused, beyond who may (#1073): facts the
+   * caller can see that would point at things no longer existing
+   * (COLLECTION_REFERENCED_MESSAGE; an internal caller skips this, the
+   * cut-off check covers it), then anything it would cut off from the root.
+   */
+  private async dropRefusal(
+    collectionUid: number,
+    scope: DeleteScope | null,
+    what: "drop" | "empty",
+  ): Promise<Error | null> {
+    if (scope !== null) {
+      const references = await this.collectionReferencesOf(
+        collectionUid,
+        scope,
+      );
+      if (references.count > 0) return new Error(COLLECTION_REFERENCED_MESSAGE);
+    }
+    return this.cutOffRefusal(collectionUid, scope, what);
+  }
+
+  /**
+   * Why dropping or emptying the collection is refused for cutting things
+   * off from 730000 "anything" (#1073): a CutOffError naming what the caller
+   * can see, the opaque
+   * DeleteDeniedError when one of them is hidden, or null. The facts judged
+   * are the ones the drop or empty deletes (see their statements).
+   */
+  private async cutOffRefusal(
+    collectionUid: number,
+    scope: DeleteScope | null,
+    what: "drop" | "empty",
+  ): Promise<Error | null> {
+    const rows = await this.graphService.execQuery(
+      what === "drop"
+        ? `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
+            WHERE collection_uid = $1
+               OR ((lh_object_uid = $1 OR rh_object_uid = $1)
+                   AND rel_type_uid IN (1227, 4730))
+               OR (lh_object_uid = $1 AND rel_type_uid = 1225)`
+        : `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
+            WHERE collection_uid = $1
+              AND NOT (rel_type_uid = 1225 AND lh_object_uid = $1)
+              AND NOT (rel_type_uid IN (1227, 4730)
+                       AND (lh_object_uid = $1 OR rh_object_uid = $1))`,
+      [collectionUid],
+    );
+    try {
+      await assertNoneCutOff(
+        (sql, params) => this.graphService.execQuery(sql, params),
+        rows,
+        { removing: rows.map((row) => Number(row.fact_uid)), adding: [] },
+        scope,
+        () => new DeleteDeniedError(),
+      );
+      return null;
+    } catch (error) {
+      if (error instanceof CutOffError || error instanceof DeleteDeniedError) {
+        return error;
+      }
+      throw error;
+    }
   }
 
   private async collectionReferencesOf(
@@ -738,14 +805,13 @@ export class EntityRetrievalService {
    * classification and memberships stay (#1288). Who may: as for a delete
    * (`mayDropOrEmpty`), so never one's own default, which also holds the
    * account's person (#1019). Like a delete, it is refused when facts in
-   * other collections use things defined only in this one, unless
-   * `confirmReferences` (#1314). Caches, deletion events and embeddings
-   * follow as for any delete.
+   * other collections use things defined only in this one (#1314), or when
+   * it would cut a thing off from 730000 "anything" (#1073). Caches,
+   * deletion events and embeddings follow as for any delete.
    */
   async emptyCollection(
     collectionUid: number,
     scope: DeleteScope | null,
-    confirmReferences = false,
   ): Promise<CollectionEmptied> {
     if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
       throw new Error("Cannot empty system collections");
@@ -753,15 +819,8 @@ export class EntityRetrievalService {
     if (!(await this.mayDropOrEmpty(collectionUid, scope))) {
       throw new DeleteDeniedError();
     }
-    if (scope !== null && !confirmReferences) {
-      const references = await this.collectionReferencesOf(
-        collectionUid,
-        scope,
-      );
-      if (references.count > 0) {
-        throw new Error(COLLECTION_REFERENCED_MESSAGE);
-      }
-    }
+    const refusal = await this.dropRefusal(collectionUid, scope, "empty");
+    if (refusal) throw refusal;
 
     const client = await this.graphService.getClient();
     try {

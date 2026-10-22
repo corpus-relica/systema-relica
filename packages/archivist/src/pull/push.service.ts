@@ -139,11 +139,28 @@ export class PushService {
       draftsWithFlags.filter((draft) => draft.isNew),
       scope,
     );
-    await this.factService.assertUpdatesAllowed(
-      draftsWithFlags
-        .filter((draft) => !draft.isNew)
-        .map(({ isNew, ...draft }) => draft),
+    const updates = draftsWithFlags
+      .filter((draft) => !draft.isNew)
+      .map(({ isNew, ...draft }) => draft);
+    await this.factService.assertUpdatesAllowed(updates, scope);
+    // ...and judged together, the new facts beside the updates, so no
+    // update cuts a thing off from the root (#1073).
+    const change = await this.factService.assertUpdatesKeepGrounded(
+      updates,
       scope,
+      draftsWithFlags
+        .filter(
+          (draft) =>
+            draft.isNew &&
+            draft.lh_object_uid != null &&
+            draft.rel_type_uid != null &&
+            draft.rh_object_uid != null,
+        )
+        .map((draft) => ({
+          lh_object_uid: Number(draft.lh_object_uid),
+          rel_type_uid: Number(draft.rel_type_uid),
+          rh_object_uid: Number(draft.rh_object_uid),
+        })),
     );
 
     const created: any[] = [];
@@ -166,6 +183,7 @@ export class PushService {
             fact_uid,
             updates,
             scope,
+            change,
           );
           updated.push(result);
         }

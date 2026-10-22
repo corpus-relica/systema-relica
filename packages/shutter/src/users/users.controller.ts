@@ -7,6 +7,7 @@ import {
   Param,
   Request,
   UseGuards,
+  ConflictException,
   ForbiddenException,
   InternalServerErrorException,
   NotFoundException,
@@ -21,6 +22,17 @@ import { AdminGuard } from "../auth/admin.guard";
 import { AccountProvisioningService } from "./account-provisioning.service";
 import { CreateUserDto } from "./create-user.dto";
 import { accountTeardownScope } from "./account-scopes";
+import { DELETE_DENIED_MESSAGE } from "@relica/websocket-contracts";
+
+/**
+ * Archivist refuses a collection teardown that would leave facts elsewhere
+ * pointing at things that no longer exist, or cut a thing off from
+ * "anything" (#1073). Teardown sees only the collection it deletes, so what
+ * depends on it is hidden and the refusal arrives as the opaque denial; a
+ * named one is matched too.
+ */
+const isTeardownRefusal = (message: string) =>
+  message === DELETE_DENIED_MESSAGE || /off from "anything"/.test(message);
 
 @ApiTags("Users")
 @Controller("api/users")
@@ -82,13 +94,14 @@ export class UsersController {
       );
     }
 
+    const deleted: number[] = [];
     for (const collectionUid of toDelete) {
       try {
         await this.archivistClient.deleteCollection(
           collectionUid,
           accountTeardownScope(collectionUid),
-          true,
         );
+        deleted.push(collectionUid);
       } catch (error) {
         // Idempotent behavior: if the collection is already gone, allow user
         // deletion. The client rejects on any failure response, so "not
@@ -96,6 +109,23 @@ export class UsersController {
         const alreadyGone =
           error instanceof Error &&
           error.message.toLowerCase().includes("not found");
+        if (
+          !alreadyGone &&
+          error instanceof Error &&
+          isTeardownRefusal(error.message)
+        ) {
+          this.logger.warn(
+            `Collection ${collectionUid} of user ${userId} can't be deleted: ${error.message}`,
+          );
+          throw new ConflictException(
+            `The user's collection ${collectionUid} can't be deleted, so the ` +
+              `user was not deleted: facts or kinds in other collections ` +
+              `depend on it. Move or delete them first.` +
+              (deleted.length
+                ? ` Already deleted: collection ${deleted.join(", ")}.`
+                : ""),
+          );
+        }
         if (!alreadyGone) {
           this.logger.error(
             `Failed deleting collection ${collectionUid} for user ${userId}`,

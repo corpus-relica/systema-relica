@@ -50,10 +50,17 @@ import {
 } from "./update-access";
 import { assertNoDuplicates, findDuplicates, Readings } from "./duplicates";
 import {
+  AddedTriple,
+  assertNoneCutOff,
   assertStaysDefined,
+  CutOffError,
   definingRelations,
+  GraphChange,
+  GROUNDING_RELATIONS,
   LastDefinitionError,
+  RunQuery,
   staysDefinedQuery,
+  TouchedFact,
 } from "./grounding";
 import { FactNames } from "./fact-names";
 import { relationTreeOf } from "./relation-tree";
@@ -167,6 +174,10 @@ export class FactService {
     @Optional() private readonly deletionEvents?: DeletionEventBus,
     @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
+
+  /** One statement on the pool, or on the open transaction scope (#1046). */
+  private readonly run: RunQuery = (sql, params) =>
+    this.graphService.execQuery(sql, params);
 
   /** Fills and normalises every written fact's names (#1109). */
   private factNamesInstance?: FactNames;
@@ -476,6 +487,7 @@ export class FactService {
     factUid: number,
     updates: Partial<Fact> | Record<string, unknown>,
     scope: DeleteScope | null,
+    batch?: GraphChange,
   ): Promise<Fact> {
     const { fact_uid, ...changes } = updates as Record<string, unknown>;
     if (Object.keys(changes).length === 0) {
@@ -503,6 +515,19 @@ export class FactService {
     const columns = Object.keys(set);
     if (columns.length === 0) {
       return this.normalizeFactResult(before);
+    }
+
+    // A changed triple may not cut anything off from the root (#1073);
+    // `batch` is the change of the whole batch this update is part of.
+    const moved = movedTriple(before, set);
+    if (moved) {
+      await assertNoneCutOff(
+        this.run,
+        [before],
+        batch ?? { removing: [Number(factUid)], adding: [moved] },
+        scope,
+        () => new UpdateDeniedError(),
+      );
     }
 
     const setClause = columns
@@ -551,6 +576,41 @@ export class FactService {
   }
 
   /**
+   * Throws CutOffError (or, for a thing the caller can't see, UpdateDeniedError)
+   * if these updates, with the facts `creating` adds beside them, would cut
+   * anything off from the root (#1073), before anything is written. Answers
+   * the batch's change, which each `upsertFact` of the batch is then judged
+   * by, so the batch is judged as a whole rather than in its order.
+   */
+  async assertUpdatesKeepGrounded(
+    updates: Array<{ fact_uid: number } & Record<string, unknown>>,
+    scope: DeleteScope | null,
+    creating: AddedTriple[] = [],
+  ): Promise<GraphChange> {
+    const touched: TouchedFact[] = [];
+    const change: GraphChange = { removing: [], adding: [...creating] };
+    for (const { fact_uid, ...changes } of updates) {
+      const before = await this.gellishBaseService._getFactInternal(fact_uid);
+      const moved =
+        before && movedTriple(before, columnsToWrite(before, changes));
+      if (!moved) continue;
+      touched.push(before);
+      change.removing.push(Number(fact_uid));
+      change.adding.push(moved);
+    }
+    if (touched.length) {
+      await assertNoneCutOff(
+        this.run,
+        touched,
+        change,
+        scope,
+        () => new UpdateDeniedError(),
+      );
+    }
+    return change;
+  }
+
+  /**
    * Batch update facts with partial fields, all decided by one caller
    * description (#1051): a denial refuses the whole batch before anything
    * is written; a missing or unseen fact lands in `failed`.
@@ -564,6 +624,7 @@ export class FactService {
     failed: Array<{ fact_uid: number; error: string }>;
   }> {
     await this.assertUpdatesAllowed(updates, scope);
+    const change = await this.assertUpdatesKeepGrounded(updates, scope);
 
     const successful: Fact[] = [];
     const failed: Array<{ fact_uid: number; error: string }> = [];
@@ -572,7 +633,12 @@ export class FactService {
     for (const update of updates) {
       try {
         const { fact_uid, ...fields } = update;
-        const updatedFact = await this.upsertFact(fact_uid, fields, scope);
+        const updatedFact = await this.upsertFact(
+          fact_uid,
+          fields,
+          scope,
+          change,
+        );
         successful.push(updatedFact);
       } catch (error) {
         failed.push({
@@ -795,8 +861,10 @@ export class FactService {
    * visible but unwritable one throws DeleteDeniedError. A value's link to
    * its kind (1726) is refused while another fact mentions the value
    * (ValueInUseError, #1122), and a thing's last defining fact while other
-   * facts still mention the thing (LastDefinitionError, #810);
-   * `alsoDeleting` names the facts of the same batch, which don't count.
+   * facts still mention the thing (LastDefinitionError, #810), and a 1146,
+   * 1726 or 1225 whose loss would cut a thing off from the root (CutOffError,
+   * #1073); `alsoDeleting` names the facts of the same batch, which don't
+   * count.
    */
   deleteFact = async (
     uid,
@@ -844,6 +912,15 @@ export class FactService {
         ]);
         assertStaysDefined(fact.lh_object_name, rows[0]);
       }
+      if (GROUNDING_RELATIONS.includes(Number(fact.rel_type_uid))) {
+        await assertNoneCutOff(
+          async (sql, params) => (await client.query(sql, params)).rows,
+          [fact],
+          { removing: [Number(fact.fact_uid), ...alsoDeleting], adding: [] },
+          scope,
+          () => new DeleteDeniedError(),
+        );
+      }
 
       await client.query(deleteFactQuery, [fact.fact_uid]);
       await client.query("COMMIT");
@@ -853,7 +930,8 @@ export class FactService {
         this.logger.warn(`Delete of fact ${uid} denied by caller scope`);
       } else if (
         error instanceof ValueInUseError ||
-        error instanceof LastDefinitionError
+        error instanceof LastDefinitionError ||
+        error instanceof CutOffError
       ) {
         this.logger.warn(`Delete of fact ${uid} refused: ${error.message}`);
       } else {
@@ -873,8 +951,9 @@ export class FactService {
   /**
    * Delete several facts. Every fact is checked before any is deleted: with
    * a scope, one visible-but-unwritable fact denies the whole batch, while an
-   * unseen one is skipped exactly like a missing one (`false`); and a value's
-   * link (1726) still used by a fact outside the batch refuses it (#1122).
+   * unseen one is skipped exactly like a missing one (`false`); a value's
+   * link (1726) still used by a fact outside the batch refuses it (#1122),
+   * as does leaving a thing undefined (#810) or cut off from the root (#1073).
    */
   deleteFacts = async (uids, scope: DeleteScope | null) => {
     const facts = await Promise.all(
@@ -915,6 +994,17 @@ export class FactService {
       ]);
       assertStaysDefined(fact.lh_object_name, state);
     }
+    // ...and so does a thing the batch would cut off from the root (#1073).
+    await assertNoneCutOff(
+      this.run,
+      facts.filter(
+        (fact) =>
+          fact && classifyDeleteAccess(fact.collection_uid, scope) !== "unseen",
+      ),
+      { removing: batch, adding: [] },
+      scope,
+      () => new DeleteDeniedError(),
+    );
 
     const results = await Promise.all(
       uids.map(async (uid) => {
@@ -2136,4 +2226,27 @@ export class FactService {
       message: `Successfully deleted fact ${fact_uid}`,
     };
   }
+}
+
+/**
+ * The triple an update would leave, when it changes the fact's lh, rel or rh
+ * (`set` is `columnsToWrite`), else null: only such a change can cut a thing
+ * off from the root (#1073).
+ */
+function movedTriple(
+  before: Record<string, unknown>,
+  set: Record<string, unknown>,
+): AddedTriple | null {
+  const columns = ["lh_object_uid", "rel_type_uid", "rh_object_uid"] as const;
+  const changed = columns.some(
+    (column) => column in set && Number(set[column]) !== Number(before[column]),
+  );
+  if (!changed) return null;
+  const value = (column: (typeof columns)[number]) =>
+    Number(column in set ? set[column] : before[column]);
+  return {
+    lh_object_uid: value("lh_object_uid"),
+    rel_type_uid: value("rel_type_uid"),
+    rh_object_uid: value("rh_object_uid"),
+  };
 }

@@ -332,7 +332,6 @@ export class EntityHandlers {
     const result = await this.entityRetrievalService.deleteCollection(
       data.uid,
       requireDeleteScope(data),
-      data.confirmReferences === true,
     );
 
     if (!result.success) {
@@ -374,7 +373,6 @@ export class EntityHandlers {
     return this.entityRetrievalService.emptyCollection(
       data.uid,
       requireCallerScope(data),
-      data.confirmReferences === true,
     );
   }
 }

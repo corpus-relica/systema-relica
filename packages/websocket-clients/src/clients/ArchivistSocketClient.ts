@@ -445,12 +445,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   // Deletes the collection and all its facts. `deleteScope` describes the
   // caller; Archivist decides (#1061).
-  async deleteCollection(
-    uid: number,
-    deleteScope: DeleteScope,
-    confirmReferences = false,
-  ): Promise<any> {
-    const payload = { uid, deleteScope, confirmReferences };
+  async deleteCollection(uid: number, deleteScope: DeleteScope): Promise<any> {
+    const payload = { uid, deleteScope };
     return this.sendRequestMessage(EntityActions.COLLECTION_DELETE, payload);
   }
 
@@ -470,12 +466,10 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async emptyCollection(
     uid: number,
     callerScope: DeleteScope,
-    confirmReferences = false,
   ): Promise<CollectionEmptied> {
     return this.sendRequestMessage(EntityActions.COLLECTION_EMPTY, {
       uid,
       callerScope,
-      confirmReferences,
     });
   }
 

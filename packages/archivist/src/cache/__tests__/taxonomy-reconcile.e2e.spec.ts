@@ -14,6 +14,7 @@ import { checkTaxonomyInvariant } from "../taxonomy-invariant";
 import {
   e2ePool,
   e2eRedis,
+  insertFacts,
   mintIndividual,
   mintKind,
 } from "../../../test/e2e/harness";
@@ -53,6 +54,12 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
         relTypeUid: SPECIALIZATION,
       })
     ).uid;
+
+  /** A second supertype for an existing kind. */
+  const alsoSubtype = (lh: number, rh: number) =>
+    insertFacts(factService, [
+      { lh_object_uid: lh, rel_type_uid: SPECIALIZATION, rh_object_uid: rh },
+    ]);
 
   /** The fact that makes `lh` a subtype of `rh`. */
   const taxonomyFact = async (lh: number, rh: number): Promise<number> => {
@@ -449,6 +456,8 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       await expectInvariant([root, a, b, other]);
     });
 
+    // The leaf sits in the collection too: a leaf outside it would be cut
+    // off from the root, which refuses the delete (#1073).
     it("deleteCollection with delete_facts: the collection taxonomy facts leave the caches", async () => {
       const collection = await mintIndividual(factService, {
         name: uniqueName("Collection"),
@@ -462,7 +471,13 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
           collectionUid: collection.uid,
         })
       ).uid;
-      const leaf = await kind("Leaf", inCollection);
+      const leaf = (
+        await mintKind(factService, {
+          name: uniqueName("Leaf"),
+          parentUid: inCollection,
+          collectionUid: collection.uid,
+        })
+      ).uid;
 
       const result = await entityRetrieval.deleteCollection(
         collection.uid,
@@ -471,17 +486,20 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
 
       expect(result.success).toBe(true);
       expect(await cache.lineageOf(inCollection)).toEqual([]);
-      expect(await cache.lineageOf(leaf)).toEqual([leaf, inCollection]);
+      expect(await cache.lineageOf(leaf)).toEqual([]);
       expect(await cache.allDescendantsOf(root)).toEqual([]);
       await expectInvariant([root, inCollection]);
     });
   });
 
   describe("update paths", () => {
+    // The child keeps a second supertype, so the swap cuts nothing off from
+    // the root, which would be refused (#1073).
     it("FactService.upsertFact: FactPanel direction swap on a 1146 (#837)", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
       const parent = await kind("Parent", root);
       const child = await kind("Child", parent);
+      await alsoSubtype(child, root);
       const factUid = await taxonomyFact(child, parent);
 
       await factService.upsertFact(
@@ -490,22 +508,25 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
         null,
       );
 
-      expect(await cache.lineageOf(child)).toEqual([]);
+      expect(await cache.lineageOf(child)).not.toContain(parent);
       expect(await cache.lineageOf(parent)).toContain(child);
       expect(await cache.hasSubtype(parent, child)).toBe(false);
       await expectInvariant([root, parent, child]);
     });
 
+    // A keeps a second supertype, so leaving the taxonomy cuts nothing off
+    // from the root, which would be refused (#1073).
     it("FactService.upsertFact: relation-type swap off the taxonomy and back (#838)", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
       const a = await kind("A", root);
+      await alsoSubtype(a, PHYSICAL_OBJECT);
       const leaf = await kind("Leaf", a);
       const factUid = await taxonomyFact(a, root);
 
       await factService.upsertFact(factUid, { rel_type_uid: 1225 }, null);
 
-      expect(await cache.lineageOf(a)).toEqual([]);
-      expect(await cache.lineageOf(leaf)).toEqual([leaf, a]);
+      expect(await cache.lineageOf(a)).not.toContain(root);
+      expect(await cache.lineageOf(leaf)).not.toContain(root);
       expect(await cache.allDescendantsOf(root)).toEqual([]);
       await expectInvariant([root, a]);
 

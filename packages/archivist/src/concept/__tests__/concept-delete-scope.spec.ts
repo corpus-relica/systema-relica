@@ -8,7 +8,7 @@ import {
   allFactsInvolvingEntity,
   deleteEntityQuery,
 } from "../../graph/queries.pg";
-import { staysDefinedQuery } from "../../fact/grounding";
+import { groundingQuery, staysDefinedQuery } from "../../fact/grounding";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 
 /**
@@ -53,6 +53,14 @@ describe("ConceptService entity deletes — caller scope (#1045)", () => {
         // What the delete would leave undefined (#810): nothing here.
         if (sql === staysDefinedQuery)
           return [{ defined: true, mentioned: true }];
+        // What it would cut off from the root (#1073): nothing either.
+        if (sql === groundingQuery)
+          return uid.map((thing: number) => ({
+            uid: thing,
+            exists: true,
+            lineage: true,
+            grounded: true,
+          }));
         expect(sql).toBe(allFactsInvolvingEntity);
         expect(scope).toBeNull(); // enumeration must be unscoped
         return factsByEntity[uid] ?? [];

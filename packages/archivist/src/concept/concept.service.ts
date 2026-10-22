@@ -11,10 +11,18 @@ import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { QUALIFICATION_UID } from "../fact/value-in-use";
 import {
+  assertNoneCutOff,
   definingRelations,
   LastDefinitionError,
   staysDefinedQuery,
+  TouchedFact,
 } from "../fact/grounding";
+
+/** A fact an entity delete would take, as the unscoped enumeration answers it. */
+type InvolvedFact = TouchedFact & {
+  fact_uid: number | string;
+  lh_object_name: string;
+};
 
 @Injectable()
 export class ConceptService {
@@ -79,15 +87,11 @@ export class ConceptService {
    * the refusal names things the caller saw on facts they may delete
    * (assertEntityDeletable runs first), never what else mentions them.
    */
-  private async assertLeavesOthersDefined(uids: number[]) {
+  private async assertLeavesOthersDefined(
+    uids: number[],
+    facts: InvolvedFact[],
+  ) {
     const going = new Set(uids.map(Number));
-    const facts = (
-      await Promise.all(
-        [...going].map((uid) =>
-          this.graphService.execQuery(allFactsInvolvingEntity, [uid, null]),
-        ),
-      )
-    ).flat();
     const defining = await definingRelations(this.cacheService);
     const others = new Map<number, string>();
     for (const fact of facts) {
@@ -122,11 +126,49 @@ export class ConceptService {
     );
   }
 
+  /** Every fact the entities take part in, unscoped and internal only. */
+  private async factsInvolving(uids: number[]): Promise<InvolvedFact[]> {
+    return (
+      await Promise.all(
+        [...new Set(uids.map(Number))].map((uid) =>
+          this.graphService.execQuery(allFactsInvolvingEntity, [uid, null]),
+        ),
+      )
+    ).flat();
+  }
+
+  /**
+   * Refuse, before anything is deleted, if deleting `uids` would cut another
+   * thing off from the root (#1073): deleting "collected" takes "leaf is a
+   * specialization of collected" with it, and leaf (with what is below it)
+   * may then reach "anything" no other way. The deleted things themselves
+   * don't count. A cut-off thing the caller can't see gets the one generic
+   * denial (#898).
+   */
+  private async assertCutsNothingOff(
+    uids: number[],
+    facts: InvolvedFact[],
+    scope: DeleteScope | null,
+  ) {
+    const going = new Set(uids.map(Number));
+    await assertNoneCutOff(
+      (sql, params) => this.graphService.execQuery(sql, params),
+      facts.filter((fact) => !going.has(Number(fact.lh_object_uid))),
+      {
+        removing: [...new Set(facts.map((fact) => Number(fact.fact_uid)))],
+        adding: [],
+      },
+      scope,
+      () => new DeleteDeniedError(),
+    );
+  }
+
   /**
    * Delete an entity and every fact it takes part in. `scope` is the caller's
    * delete authority; `null` only for internal callers not acting for a user.
-   * Refused if it would leave another thing undefined (#810); `alsoDeleting`
-   * names the entities going in the same batch, which don't count.
+   * Refused if it would leave another thing undefined (#810) or cut it off
+   * from the root (#1073); `alsoDeleting` names the entities going in the
+   * same batch, which don't count.
    * The facts come from Postgres in one statement, which is atomic (#1044).
    * Its subtypes lose it as a parent, so they are reconciled with it (#1047).
    * The deletion is announced as the entity's, facts included (#1050); its
@@ -138,7 +180,10 @@ export class ConceptService {
     alsoDeleting: number[] = [],
   ) {
     if (scope !== null) await this.assertEntityDeletable(uid, scope);
-    await this.assertLeavesOthersDefined([uid, ...alsoDeleting]);
+    const going = [uid, ...alsoDeleting];
+    const facts = await this.factsInvolving(going);
+    await this.assertLeavesOthersDefined(going, facts);
+    await this.assertCutsNothingOff(going, facts, scope);
 
     const deletedFacts = await this.graphService.execWriteQuery(
       deleteEntityQuery,
@@ -152,15 +197,17 @@ export class ConceptService {
 
   /**
    * Delete several entities. Every entity is checked before any is deleted,
-   * so one denial (or one thing the batch would leave undefined, #810)
-   * leaves the whole batch untouched. Each delete re-checks, so a fact added
+   * so one denial (or one thing the batch would leave undefined, #810, or cut
+   * off from the root, #1073) leaves the whole batch untouched. Each delete re-checks, so a fact added
    * between the two passes still can't slip through.
    */
   async deleteEntities(uids: number[], scope: DeleteScope | null) {
     if (scope !== null) {
       for (const uid of uids) await this.assertEntityDeletable(uid, scope);
     }
-    await this.assertLeavesOthersDefined(uids);
+    const facts = await this.factsInvolving(uids);
+    await this.assertLeavesOthersDefined(uids, facts);
+    await this.assertCutsNothingOff(uids, facts, scope);
     return Promise.all(uids.map((uid) => this.deleteEntity(uid, scope, uids)));
   }
 }

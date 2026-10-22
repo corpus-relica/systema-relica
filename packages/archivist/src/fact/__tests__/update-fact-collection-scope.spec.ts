@@ -110,6 +110,9 @@ describe("push:persist updates — caller scope (#1051)", () => {
         _getFactInternal: jest.fn(async (uid: number) => stored[uid]),
       },
       assertUpdatesAllowed: FactService.prototype.assertUpdatesAllowed,
+      // Collection moves change no triple, so no grounding query runs (#1073).
+      assertUpdatesKeepGrounded:
+        FactService.prototype.assertUpdatesKeepGrounded,
       submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
       upsertFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
     };
@@ -142,6 +145,7 @@ describe("push:persist updates — caller scope (#1051)", () => {
       2000000011,
       updates,
       userScope,
+      { removing: [], adding: [] },
     );
     expect(result.failed).toEqual([]);
   });

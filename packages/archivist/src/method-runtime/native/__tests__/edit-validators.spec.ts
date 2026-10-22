@@ -75,8 +75,20 @@ function makeCtx(
 ) {
   const scope = opts.visibleCollections ?? [CALLER];
   const lineages = opts.lineages ?? LINEAGES;
+  const reaches = (u: number) => (lineages[u] ?? []).includes(ANYTHING);
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
     const uid = params[0] as number;
+    if (sql.includes("AS grounded")) {
+      // groundingQuery (#1073), with no change: from the mocked lineages.
+      return (params[0] as number[]).map((u) => ({
+        uid: u,
+        exists: true,
+        lineage: reaches(u),
+        grounded:
+          reaches(u) ||
+          FACTS.some((f) => f.lh === u && f.rel === 1225 && reaches(f.rh)),
+      }));
+    }
     if (sql.includes("SELECT lh_object_name")) {
       const coll = params[1] as number[];
       const row = FACTS.find(

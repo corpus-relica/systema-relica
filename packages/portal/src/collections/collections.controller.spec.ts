@@ -46,21 +46,24 @@ describe("CollectionsController", () => {
     });
   });
 
-  it("passes the drop confirmation only when it is 'true'", async () => {
-    await controller.drop(user, 44, "true");
-    await controller.drop(user, 44, "yes");
-    expect(service.drop.mock.calls.map(([, , c]) => c)).toEqual([true, false]);
-  });
-
   it("answers a drop that would leave references with 409", async () => {
     service.drop.mockRejectedValue(new Error(COLLECTION_REFERENCED_MESSAGE));
     expect(await statusOf(controller.drop(user, 44))).toBe(409);
   });
 
-  it("passes the empty confirmation only when it is 'true' (#1314)", async () => {
-    await controller.empty(user, 44, "true");
+  // Nothing can be confirmed past a refusal since #1073.
+  it("asks for no confirmation", async () => {
+    await controller.drop(user, 44);
     await controller.empty(user, 44);
-    expect(service.empty.mock.calls.map(([, , c]) => c)).toEqual([true, false]);
+    expect(service.drop).toHaveBeenCalledWith(user, 44);
+    expect(service.empty).toHaveBeenCalledWith(user, 44);
+  });
+
+  it('answers a drop that would cut things off from "anything" with 422', async () => {
+    service.drop.mockRejectedValue(
+      new Error('This would cut "leaf" off from "anything" (730000): …'),
+    );
+    expect(await statusOf(controller.drop(user, 44))).toBe(422);
   });
 
   it("answers an empty that would leave references with 409 (#1314)", async () => {

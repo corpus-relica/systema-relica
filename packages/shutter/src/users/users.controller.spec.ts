@@ -1,7 +1,9 @@
 import {
+  ConflictException,
   InternalServerErrorException,
   NotFoundException,
 } from "@nestjs/common";
+import { DELETE_DENIED_MESSAGE } from "@relica/websocket-contracts";
 import { UsersController } from "./users.controller";
 import { CreateUserDto } from "./create-user.dto";
 import { AccountProvisioningService } from "./account-provisioning.service";
@@ -144,7 +146,6 @@ describe("UsersController", () => {
       expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
         COLLECTION_UID,
         teardownScope,
-        true,
       );
       expect(usersService.delete).toHaveBeenCalledWith(42);
     });
@@ -160,7 +161,6 @@ describe("UsersController", () => {
       expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
         COLLECTION_UID,
         teardownScope,
-        true,
       );
       expect(usersService.delete).toHaveBeenCalledWith(42);
     });
@@ -183,7 +183,6 @@ describe("UsersController", () => {
       expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
         COLLECTION_UID,
         teardownScope,
-        true,
       );
       expect(usersService.delete).toHaveBeenCalledWith(42);
       expect(result.deleted_collection_id).toBe(COLLECTION_UID);
@@ -243,11 +242,31 @@ describe("UsersController", () => {
         default_collection_id: COLLECTION_UID,
       });
       (archivistClient.deleteCollection as jest.Mock).mockRejectedValue(
-        new Error("Delete denied: your privileges do not permit this deletion"),
+        new Error("connection reset"),
       );
 
       await expect(controller.delete(req, "42")).rejects.toThrow(
         InternalServerErrorException,
+      );
+      expect(usersService.delete).not.toHaveBeenCalled();
+    });
+
+    // #1073: a teardown that would orphan others' things is refused.
+    it("answers 409 with the reason when Archivist refuses a collection, keeping the user", async () => {
+      (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
+      (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
+        default_collection_id: COLLECTION_UID,
+        owned_collection_ids: [COLLECTION_UID, 7001],
+      });
+      (archivistClient.deleteCollection as jest.Mock)
+        .mockResolvedValueOnce({ success: true })
+        .mockRejectedValueOnce(new Error(DELETE_DENIED_MESSAGE));
+
+      const refusal = controller.delete(req, "42");
+
+      await expect(refusal).rejects.toThrow(ConflictException);
+      await expect(refusal).rejects.toThrow(
+        `The user's collection ${COLLECTION_UID} can't be deleted, so the user was not deleted: facts or kinds in other collections depend on it. Move or delete them first. Already deleted: collection 7001.`,
       );
       expect(usersService.delete).not.toHaveBeenCalled();
     });

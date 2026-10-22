@@ -54,7 +54,11 @@ describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () =>
     });
     service = new EntityRetrievalService(
       { reconcile: jest.fn(async () => log.push("reconcile")) } as any,
-      { getClient: jest.fn().mockResolvedValue(client) } as any,
+      {
+        getClient: jest.fn().mockResolvedValue(client),
+        // The #1073 cut-off check finds nothing to judge here.
+        execQuery: jest.fn(async () => []),
+      } as any,
       {} as any,
       bus,
     );

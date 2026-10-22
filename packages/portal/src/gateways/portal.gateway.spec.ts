@@ -1780,16 +1780,12 @@ describe("PortalGateway", () => {
           },
         });
 
-        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
-          77,
-          {
-            visibleCollections: [11, 22],
-            writableCollections: [11],
-            defaultCollectionId: 11,
-            isAdmin: false,
-          },
-          false,
-        );
+        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(77, {
+          visibleCollections: [11, 22],
+          writableCollections: [11],
+          defaultCollectionId: 11,
+          isAdmin: false,
+        });
       });
 
       it("drops an owned collection, forgets its owner and updates the owner's sockets (#1288)", async () => {
@@ -1803,12 +1799,11 @@ describe("PortalGateway", () => {
         setConnectedClient(otherTab, owned);
         shutterClient.removeCollectionOwner = jest.fn().mockResolvedValue([11]);
 
-        await deleteCollection(client, { uid: 77, confirmReferences: true });
+        await deleteCollection(client, { uid: 77 });
 
         expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
           77,
           expect.objectContaining({ writableCollections: [11, 77] }),
-          true,
         );
         expect(shutterClient.removeCollectionOwner).toHaveBeenCalledWith(7, 77);
         for (const socket of [client, otherTab]) {
@@ -1855,7 +1850,9 @@ describe("PortalGateway", () => {
           .mockResolvedValue({ uid: 77, name: "Import", deletedFactCount: 2 });
       });
 
-      it("passes the confirmation through only when it is true", async () => {
+      // Nothing can be confirmed past a refusal since #1073, so a client's
+      // `confirmReferences` is not passed on.
+      it("passes the caller's scope through, and no confirmation", async () => {
         const client = createClient("socket-coll-empty");
         setConnectedClient(client, {
           visibleCollections: [11, 22, 77],
@@ -1863,19 +1860,11 @@ describe("PortalGateway", () => {
         });
 
         await emptyCollection(client, { uid: 77, confirmReferences: true });
-        await emptyCollection(client, { uid: 77, confirmReferences: "yes" });
 
         expect(
-          (archivistClient.emptyCollection as jest.Mock).mock.calls.map(
-            ([uid, scope, confirm]) => [
-              uid,
-              scope.writableCollections,
-              confirm,
-            ],
-          ),
+          (archivistClient.emptyCollection as jest.Mock).mock.calls,
         ).toEqual([
-          [77, [11, 77], true],
-          [77, [11, 77], false],
+          [77, expect.objectContaining({ writableCollections: [11, 77] })],
         ]);
       });
     });
@@ -1938,7 +1927,6 @@ describe("PortalGateway", () => {
         expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
           88,
           expect.objectContaining({ visibleCollections: [88], isAdmin: true }),
-          true,
         );
       });
 

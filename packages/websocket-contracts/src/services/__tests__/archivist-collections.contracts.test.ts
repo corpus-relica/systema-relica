@@ -38,21 +38,22 @@ describe("Caller description (#1288)", () => {
     expect(isCallerDefault(scope, 10)).toBe(false);
   });
 
-  it("carries the delete and empty confirmations and the owned collections", () => {
+  // Nothing confirms past a refusal since #1073: a confirmation is dropped.
+  it("carries no confirmation on delete and empty, and the owned collections", () => {
     expect(
       EntityCollectionDeleteMessageSchema.parse({
         uid: 11,
         deleteScope: owner,
         confirmReferences: true,
-      }).confirmReferences,
-    ).toBe(true);
+      }),
+    ).toEqual({ uid: 11, deleteScope: owner });
     expect(
       EntityCollectionEmptyMessageSchema.parse({
         uid: 11,
         callerScope: owner,
         confirmReferences: true,
-      }).confirmReferences,
-    ).toBe(true);
+      }),
+    ).toEqual({ uid: 11, callerScope: owner });
     expect(
       MethodDryRunScriptPayloadSchema.parse({
         steps: [{ target: 1, method: "create" }],
