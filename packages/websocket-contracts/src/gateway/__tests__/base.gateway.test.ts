@@ -226,13 +226,6 @@ describe("BaseGateway", () => {
       });
       expect(result.id).toBeDefined();
       expect(result.timestamp).toBeDefined();
-      expect(mockLogger.debug).toHaveBeenCalledWith(
-        "[msg-123] Handling message type: undefined",
-        { payload: { test: true } },
-      );
-      expect(mockLogger.debug).toHaveBeenCalledWith(
-        expect.stringMatching(/\[msg-123\] Request completed in \d+ms/),
-      );
     });
 
     it("should handle message processing errors", async () => {

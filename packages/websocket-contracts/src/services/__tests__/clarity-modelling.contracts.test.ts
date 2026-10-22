@@ -55,7 +55,7 @@ describe("Clarity Modelling Contracts", () => {
       };
 
       expect(request.model).toBeDefined();
-      expect(request.model.nature).toBe("physical");
+      expect(request.model).toMatchObject({ nature: "physical" });
     });
   });
 
@@ -224,12 +224,16 @@ describe("Clarity Modelling Contracts", () => {
       };
 
       expect(temporalRequest.model).toMatchObject({ type: "point-in-time" });
-      expect(physicalRequest.model.nature).toBe("kind");
-      expect(physicalRequest.model.category).toBe("physical-object");
-      expect(occurrenceRequest.model.nature).toBe("kind");
-      expect(occurrenceRequest.model.category).toBe("occurrence");
-      expect(relationRequest.model.nature).toBe("kind");
-      expect(aspectRequest.model.nature).toBe("individual");
+      expect(physicalRequest.model).toMatchObject({
+        nature: "kind",
+        category: "physical-object",
+      });
+      expect(occurrenceRequest.model).toMatchObject({
+        nature: "kind",
+        category: "occurrence",
+      });
+      expect(relationRequest.model).toMatchObject({ nature: "kind" });
+      expect(aspectRequest.model).toMatchObject({ nature: "individual" });
     });
   });
 });

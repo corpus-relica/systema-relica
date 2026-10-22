@@ -69,8 +69,10 @@ const OBJECTIVE_ROLE = 5114;
 const ADOPTED_STATE_ROLE = 5451; // 5448's role-2 — must NOT be on the new kind
 
 const INTENDED_REL_NAME = "intended being in state";
-const INTENDED_REL_DEFINITION =
-  "indicates that the relator is intended (but not asserted) to be in a state; the state is the objective to be achieved or avoided.";
+// The library split (#1110), applied to this kind by migration 033 (#1144)
+const INTENDED_REL_PARTIAL_DEFINITION =
+  "that indicates that the relator is intended (but not asserted) to be in a state; the state is the objective to be achieved or avoided";
+const INTENDED_REL_FULL_DEFINITION = `is a binary relation between individual things ${INTENDED_REL_PARTIAL_DEFINITION}`;
 
 /**
  * Methods that must exist on dev: the writer/reader pair on 790123, plus the
@@ -368,8 +370,12 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect(spec.length).toBe(1);
       expect(Number(spec[0].rh_object_uid)).toBe(BINARY_INDIVIDUAL_REL);
       expect(String(spec[0].lh_object_name)).toBe(INTENDED_REL_NAME);
-      expect(String(spec[0].partial_definition)).toBe(INTENDED_REL_DEFINITION);
-      expect(String(spec[0].full_definition)).toBe(INTENDED_REL_DEFINITION);
+      expect(String(spec[0].partial_definition)).toBe(
+        INTENDED_REL_PARTIAL_DEFINITION,
+      );
+      expect(String(spec[0].full_definition)).toBe(
+        INTENDED_REL_FULL_DEFINITION,
+      );
       // vocabulary home, not the harness's arbitrary fixture collection
       expect(Number(spec[0].collection_uid)).toBe(mintCollectionUid);
 
