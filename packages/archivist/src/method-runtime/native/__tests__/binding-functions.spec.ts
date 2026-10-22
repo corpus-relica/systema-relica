@@ -319,4 +319,97 @@ describe("BINDING_FUNCTIONS", () => {
       );
     });
   });
+
+  /** #1395: numbers named as the library names its values, so equal numbers are one value. */
+  describe("numberText", () => {
+    const numberText = (value: unknown) =>
+      BINDING_FUNCTIONS.numberText([value, "length"]).name;
+
+    it("writes numbers as the library does", () => {
+      expect(numberText("148.3750")).toBe("148.375");
+      expect(numberText("90.0")).toBe("90");
+      expect(numberText("007")).toBe("7");
+      expect(numberText("+5")).toBe("5");
+      expect(numberText("-0.000")).toBe("0");
+      expect(numberText(" 30 ")).toBe("30");
+      expect(numberText("-2.50")).toBe("-2.5");
+      expect(numberText("0.000001")).toBe("0.000001");
+    });
+
+    it("takes a number as well as text (params from a script)", () => {
+      expect(numberText(30)).toBe("30");
+      expect(numberText(148.375)).toBe("148.375");
+    });
+
+    it("says how to write a leading or trailing point", () => {
+      expect(() => numberText(".5")).toThrow(
+        'numberText: write the length ".5" as "0.5"',
+      );
+      expect(() => numberText("-.5")).toThrow('as "-0.5"');
+      expect(() => numberText("5.")).toThrow(
+        'numberText: write the length "5." as "5"',
+      );
+    });
+
+    it("refuses float noise past 6 decimals", () => {
+      expect(() => numberText(0.1 + 0.2)).toThrow(
+        "numberText: the length 0.30000000000000004 has 17 decimals; round it to at most 6",
+      );
+      expect(() => numberText("1.0000001")).toThrow(/has 7 decimals/);
+    });
+
+    it("refuses anything but a plain decimal, naming it", () => {
+      expect(() => numberText("1e3")).toThrow(
+        'numberText: the length must be a plain decimal number like 148.375; got "1e3"',
+      );
+      expect(() => numberText("12 in")).toThrow(/plain decimal/);
+      expect(() => numberText(undefined)).toThrow(
+        "numberText: the length is missing",
+      );
+      expect(() => numberText("")).toThrow("the length is missing");
+    });
+
+    it("calls the number 'number' when the body names nothing", () => {
+      expect(() => BINDING_FUNCTIONS.numberText(["x", ""])).toThrow(
+        "the number must be a plain decimal",
+      );
+    });
+  });
+
+  describe("tripleText", () => {
+    const tripleText = (...values: unknown[]) =>
+      BINDING_FUNCTIONS.tripleText(values).name;
+
+    it("joins three numbers as the library's triples are named", () => {
+      expect(tripleText("90", "0", "0")).toBe("90, 0, 0");
+      expect(tripleText("10.50", "-0", 2)).toBe("10.5, 0, 2");
+    });
+
+    it("names the coordinate that is wrong", () => {
+      expect(() => tripleText("1", "two", "3")).toThrow(
+        'tripleText: the y must be a plain decimal number like 148.375; got "two"',
+      );
+      expect(() => tripleText("1", "2", undefined)).toThrow(
+        "tripleText: the z is missing",
+      );
+    });
+  });
+
+  describe("angleTripleText", () => {
+    const angleTripleText = (...values: unknown[]) =>
+      BINDING_FUNCTIONS.angleTripleText(values).name;
+
+    it("turns each angle into [0, 360), so -90 and 270 are one value", () => {
+      expect(angleTripleText("-90", "0", "0")).toBe("270, 0, 0");
+      expect(angleTripleText("270", "0", "0")).toBe("270, 0, 0");
+      expect(angleTripleText("360", "720.25", "-0.5")).toBe("0, 0.25, 359.5");
+      expect(angleTripleText("0", "90.0", "180")).toBe("0, 90, 180");
+    });
+
+    it("names the angle that is wrong", () => {
+      expect(() => angleTripleText("0", ".5", "0")).toThrow(
+        'angleTripleText: write the ry ".5" as "0.5"',
+      );
+    });
+  });
 });

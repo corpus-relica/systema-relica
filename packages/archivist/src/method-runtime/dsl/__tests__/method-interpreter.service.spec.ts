@@ -412,6 +412,80 @@ $entityRef > 1727 > $aspect
         mockCtx.gellishBaseService.findEntityByClassificationAndName,
       ).toHaveBeenCalledWith(1726, 100004, "120");
     });
+
+    describe("two bindings that name one value (#1395)", () => {
+      // A closet's length and width: each body checks its value's
+      // classification before writing it, as addQuantitativeAspect does.
+      const twoValues = `
+let $length = new($entityName-length)
+let $width = new($entityName-width)
+let $scalarKindRef = $scalarKind.$scalarKindName
+let $lengthValue = findOrNew($l, 1726, $scalarKind)
+let $widthValue = findOrNew($w, 1726, $scalarKind)
+let $lengthClass = query: $lengthValue > 1726 > *
+let $widthClass = query: $widthValue > 1726 > *
+if: $lengthClass not_exists
+  $lengthValue > 1726 > $scalarKindRef
+if: $widthClass not_exists
+  $widthValue > 1726 > $scalarKindRef
+$length > 5025 > $lengthValue
+$width > 5025 > $widthValue
+      `.trim();
+
+      const allSubmitted = () =>
+        (mockCtx.factService.submitBinaryFacts as jest.Mock).mock.calls.flatMap(
+          ([facts]) => facts,
+        );
+      const lookup = () =>
+        mockCtx.gellishBaseService
+          .findEntityByClassificationAndName as jest.Mock;
+
+      it("makes one new value and classifies it once", async () => {
+        mockCtx.params = { l: "30", w: "30", scalarKind: 100004 };
+
+        await interpreter.execute(twoValues, mockCtx);
+
+        const facts = allSubmitted();
+        const classifications = facts.filter((f) => f.rel_type_uid === 1726);
+        expect(classifications).toHaveLength(1);
+        const scales = facts.filter((f) => f.rel_type_uid === 5025);
+        expect(scales).toHaveLength(2);
+        expect(scales[0].rh_object_uid).toBe(scales[1].rh_object_uid);
+        expect(lookup()).toHaveBeenCalledTimes(1);
+      });
+
+      it("shares a value found in the graph, looked up once", async () => {
+        lookup().mockResolvedValueOnce(777777);
+        mockCtx.params = { l: "30", w: "30", scalarKind: 100004 };
+
+        await interpreter.execute(twoValues, mockCtx);
+
+        const scales = allSubmitted().filter((f) => f.rel_type_uid === 5025);
+        expect(scales.map((f) => f.rh_object_uid)).toEqual([777777, 777777]);
+        expect(lookup()).toHaveBeenCalledTimes(1);
+      });
+
+      it("matches names as the lookup does, ignoring case", async () => {
+        mockCtx.params = { l: "Thirty", w: "thirty", scalarKind: 100004 };
+
+        await interpreter.execute(twoValues, mockCtx);
+
+        const facts = allSubmitted();
+        expect(facts.filter((f) => f.rel_type_uid === 1726)).toHaveLength(1);
+        expect(lookup()).toHaveBeenCalledTimes(1);
+      });
+
+      it("keeps different names apart", async () => {
+        mockCtx.params = { l: "30", w: "40", scalarKind: 100004 };
+
+        await interpreter.execute(twoValues, mockCtx);
+
+        const facts = allSubmitted();
+        expect(facts.filter((f) => f.rel_type_uid === 1726)).toHaveLength(2);
+        const scales = facts.filter((f) => f.rel_type_uid === 5025);
+        expect(scales[0].rh_object_uid).not.toBe(scales[1].rh_object_uid);
+      });
+    });
   });
 
   describe("UID coercion", () => {
@@ -4537,6 +4611,60 @@ $self > 1146 > $to [definedAs=$clause]
         100099,
         expect.anything(),
       );
+    });
+
+    describe("a query naming it finds nothing (#1395)", () => {
+      // unplace with no coordinate system: every query about it is empty,
+      // so the body deletes nothing and answers removed: [].
+      const reads = [
+        "let $target = fxMaybe($answer)",
+        "let [$facts, $things] = query: $target > =5722 > *",
+        "let $placements = query:",
+        "  ?1 > =5722 > $target",
+        "  ?1 > =5825 > ?2",
+        "let [$moreFacts, $more] = query: $placements > =4962 > *",
+        "for_each $f, $e in $facts, $things:",
+        "  deprecate: $f",
+        "return:",
+        "  removed: $facts",
+        "  removed: $moreFacts",
+      ].join("\n");
+
+      it("runs no query, deletes nothing and answers empty lists", async () => {
+        mockCtx.params = { answer: "no" };
+
+        const result = await interpreter.execute(reads, mockCtx);
+
+        expect(mockQueryExecute).not.toHaveBeenCalled();
+        expect(result.deletedFacts).toEqual([]);
+        expect(result.returnMap?.removed).toEqual([]);
+      });
+
+      it("queries as usual when it answers a thing", async () => {
+        mockCtx.params = { answer: "yes" };
+
+        await interpreter.execute(reads, mockCtx);
+
+        expect(mockQueryExecute).toHaveBeenCalledWith(
+          "100099 > =5722 > ?",
+          expect.anything(),
+        );
+      });
+
+      it("still refuses a negated line naming it", async () => {
+        mockCtx.params = { answer: "no" };
+        const negated = [
+          "let $target = fxMaybe($answer)",
+          "let $xs = query:",
+          "  ?1 > =5722 > ?2",
+          "  !?1 > =5825 > $target",
+          "return $xs",
+        ].join("\n");
+
+        await expect(interpreter.execute(negated, mockCtx)).rejects.toThrow(
+          "Cannot resolve DSL ref $target",
+        );
+      });
     });
   });
 

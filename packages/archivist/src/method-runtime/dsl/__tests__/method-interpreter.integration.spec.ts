@@ -1205,28 +1205,18 @@ describe("MethodInterpreterService — live integration", () => {
   describe("openPeriod / closePeriod integration", () => {
     const PERIOD_IN_TIME_UID = 2064;
 
-    const TEST_PERIOD_UID = 1900000060 + testSuffix;
     const TEST_POINT_UID = 1900000061 + testSuffix;
 
-    it("openPeriod — invoke: create + findOrCreatePoint, then wire 1384", async () => {
+    // Since #1338 openPeriod classifies its own period (`create` makes
+    // physical objects only), so findOrCreatePoint is its only invoke.
+    it("openPeriod — classifies its period, then findOrCreatePoint and 1384", async () => {
       if (!environmentReady) return;
 
       const ctx = buildContext({ beginMs: 1686581422000 });
 
-      let invokeCallCount = 0;
       ctx.invokeMethod = jest
         .fn()
         .mockImplementation(async (_entityUid: number, methodName: string) => {
-          invokeCallCount++;
-          if (methodName === "create") {
-            return {
-              type: "passthrough" as const,
-              raw: {
-                returnMap: { newEntity: TEST_PERIOD_UID },
-                createdFacts: [nextFactUid()],
-              },
-            };
-          }
           if (methodName === "findOrCreatePoint") {
             return {
               type: "passthrough" as const,
@@ -1242,34 +1232,30 @@ describe("MethodInterpreterService — live integration", () => {
       const definition = openPeriodDsl;
       const result = await interpreter.execute(definition, ctx);
 
-      // Two invoke calls: create + findOrCreatePoint
-      expect(invokeCallCount).toBe(2);
       const invokeMock = ctx.invokeMethod as jest.Mock;
-      expect(invokeMock.mock.calls[0][1]).toBe("create");
-      expect(invokeMock.mock.calls[1][1]).toBe("findOrCreatePoint");
+      expect(invokeMock.mock.calls.map((call) => call[1])).toEqual([
+        "findOrCreatePoint",
+      ]);
 
       // findOrCreatePoint args: valueMs, unitUid, unitName
-      const focpArgs = invokeMock.mock.calls[1][2];
+      const focpArgs = invokeMock.mock.calls[0][2];
       expect(focpArgs.valueMs).toBe(1686581422000);
       expect(focpArgs.unitUid).toBe(1000000023);
       expect(focpArgs.unitName).toBe("time in milliseconds");
 
-      // Direct fact: period > 1384 > point
-      const submitCalls = (ctx.factService.submitBinaryFacts as jest.Mock).mock
-        .calls;
-      expect(submitCalls.length).toBe(1);
-      const submittedFacts = submitCalls[0][0];
-      expect(submittedFacts).toHaveLength(1);
-      expect(submittedFacts[0].rel_type_uid).toBe(1384);
-      expect(submittedFacts[0].lh_object_uid).toBe(TEST_PERIOD_UID);
-      expect(submittedFacts[0].rh_object_uid).toBe(TEST_POINT_UID);
+      // Direct facts: period > 1225 > period in time, then period > 1384 > point
+      const submittedFacts = (
+        ctx.factService.submitBinaryFacts as jest.Mock
+      ).mock.calls.flatMap(([facts]) => facts);
+      expect(submittedFacts.map((f) => f.rel_type_uid)).toEqual([1225, 1384]);
+      const [classification, begins] = submittedFacts;
+      expect(classification.lh_object_name).toBe("period·1686581422000");
+      expect(classification.rh_object_uid).toBe(PERIOD_IN_TIME_UID);
+      expect(begins.lh_object_uid).toBe(classification.lh_object_uid);
+      expect(begins.rh_object_uid).toBe(TEST_POINT_UID);
 
-      // Returns the period UID
-      expect(result.returnMap).toBeDefined();
-      expect(result.returnMap!.period).toBe(TEST_PERIOD_UID);
-
-      // createdFacts includes nested invoke facts + the direct 1384 fact
-      expect(result.createdFacts!.length).toBeGreaterThanOrEqual(4);
+      // Returns the period
+      expect(result.returnMap!.period).toBe(classification.lh_object_uid);
     });
 
     it("closePeriod — no existing 1281: periodMayEnd passes, wires 1281", async () => {

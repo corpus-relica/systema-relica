@@ -77,7 +77,15 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (5758, 'by definition being involved as mechanism', '5759', '4766 conceptual involving occurrence@4648', '5690 conceptual mechanism@5689', NULL, 'has by definition as possible mechanism a'),
   (5795, 'by definition being involved as output in an occurrence', '5418', '4766 conceptual involving occurrence@4648', '4765 conceptually involved in an occurrence@4648', NULL, 'has by definition as output a'),
   (5737, 'by definition equality between a magnitude of an aspect and number on scale', '5279', '4390 conceptually quantified characteristic@1791', '4949 conceptual quantifier of a characteristic@1791', NULL, NULL),
-  (5738, 'by definition being possessor of an intrinsic aspect', '5282', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', 'has by definition as possible intrinsic aspect a', NULL)
+  (5738, 'by definition being possessor of an intrinsic aspect', '5282', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', 'has by definition as possible intrinsic aspect a', NULL),
+  (1777, 'coordinate in a coordinates point', '5719', '5367 possessor of coordinate@1777', '4541 coordinate@1777', NULL, NULL),
+  (1876, 'coordinates in a coordinate system', '5719', '5365 defined in coordinate system@1876', '5366 coordinate system@1876', 'is defined in coordinate system', NULL),
+  (4962, 'involvement as parameter in a correlation', '5719', '5720 involving correlation@5719', '550983 parameter@4962', 'has as parameter', NULL),
+  (5714, 'modelling of an object by a correlation', '5776', '5733 correlator@5714', '5734 modelled@5714', 'is a correlation that models', NULL),
+  (5716, 'relation between an individual space and a dimension', '4719', '4893 relating individual thing@4719', '4894 related class@4719', 'is a dimension of', NULL),
+  (5722, 'involvement as reference object in a correlation', '5719', '5720 involving correlation@5719', '5721 involved as correlated@5719', 'has as reference object', NULL),
+  (5825, 'involvement as positioned object in a positioning relation', '4886', '4887 governing correlation@4886', '4681 subject of correlation@4886', 'has as positioned object', NULL),
+  (5841, 'orientation in a coordinates point', '5719', '5842 possessor of orientation@5841', '5843 direction angle@5841', 'has as orientation', NULL)
 ),
 expected_kind(uid, name, supertypes) AS (VALUES
   (928234, 'rational number with two decimals', '920008'),
@@ -114,7 +122,20 @@ expected_kind(uid, name, supertypes) AS (VALUES
   (610425, 'text', '610416'),
   (910107, 'message', '910003'),
   (550029, 'angle', '552251'),
-  (553777, 'wind direction', '5843')
+  (553777, 'wind direction', '5843'),
+  (550256, 'shape', '1355'),
+  (911239, 'solid block', '911241'),
+  (911478, 'geometric model', '910128,910980'),
+  (5382, '3D property space', '551977'),
+  (551212, 'distance in x-direction', '550018'),
+  (551213, 'distance in y-direction', '550018'),
+  (551214, 'distance in z-direction', '550018'),
+  (5718, 'positioning in a 3D space', '1772'),
+  (553729, 'displacement in 3D', '550583'),
+  (553790, '3D rotation angles', '553791'),
+  (553727, 'orientation in 3D', '550662'),
+  (920263, 'triple of real numbers', '2035'),
+  (928370, 'ordered triple of numbers', '928351')
 ),
 chain(rel, anc, lvl, path) AS (
   SELECT uid::bigint, uid::bigint, 0, ARRAY[uid::bigint] FROM expected_relation

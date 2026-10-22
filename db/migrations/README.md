@@ -981,6 +981,42 @@ yarn workspace @relica/archivist taxonomy:reconcile <uids>
 ```
 Environments holding deleted facts keep them until they reload.
 
+## Migration 035: Block Shapes and Placements (data)
+
+**File:** `035_block_shape_and_placement_methods.sql`
+**Issue:** #1395 - Methods that give a thing a block shape and place it in another's coordinate system (Part 8 model, for the Apt 302 floor plan)
+**Date:** 2026-10-22
+
+### What it does:
+Gellish Part 8 lays a thing out in 3D with a shape, modelled by a correlation
+in its own coordinate system, and placements of coordinate systems in other
+coordinate systems. No method wrote any of it. Four new methods on physical
+object individuals (2069 on 730044):
+- `setBlockShape(length, width, height, unitUid)`: a shape (550256, block
+  shape 550810) modelled by a solid block (911239) whose parameters (4962) are
+  the thing's length, width and height. The block's coordinate system is a 3D
+  property space (5382) whose axes carry the unit. Called again, it replaces
+  the three numbers. It refuses another unit, and it refuses an assembly.
+- `defineCoordinateSystem(unitUid)`: for an assembly, a shape modelled by a
+  geometric model (911478) in a coordinate system, with no block. Called again,
+  it returns what is there.
+- `placeIn(referenceUid, x, y, z, rx, ry, rz)`: a positioning (5718) of this
+  thing's coordinate system (5825) in the reference's (5722).
+  - Its displacement (553729) is in the reference's unit, and its 3D rotation
+    angles (553790) are in degrees. Each is one triple of real numbers (920263),
+    named as the library names its triples.
+  - Called again for the same pair, it replaces the values.
+- `unplace(referenceUid)`: deletes that placement and answers `removed`.
+- Numbers are written as the library writes them and found by name, so equal
+  numbers are one value. Lengths are rational numbers (920008).
+- Same as `seed_xls/099`. Idempotent. The report names their mounts.
+
+### Apply after the Archivist release with #1395:
+The bodies use #1395's binding functions (`numberText`, `coordinateSystemOf`,
+…) and asserts (`unitMatches`, `mayTakeBlockShape`, `notOwnSpace`). On older
+code every call of these methods fails, because the parser refuses an unknown
+binding function. No restart.
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

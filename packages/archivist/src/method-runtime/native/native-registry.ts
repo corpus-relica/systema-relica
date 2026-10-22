@@ -365,6 +365,167 @@ function expectFnArgs(fn: string, args: unknown[], count: number) {
   }
 }
 
+/** A number written as the library writes its values (#1395). */
+const PLAIN_DECIMAL = /^([+-]?)(\d+)(?:\.(\d+))?$/;
+/** More decimals than this is float noise ("0.30000000000000004"), not a measure. */
+const MAX_DECIMALS = 6;
+const SCALE = 10n ** BigInt(MAX_DECIMALS);
+/** A turn, in millionths of a degree. */
+const TURN = 360n * SCALE;
+
+/**
+ * A number as an exact count of millionths, from a param's text or number:
+ * plain decimals only, at most 6 decimals. `what` names it in the message.
+ */
+function millionthsOf(fn: string, what: string, value: unknown): bigint {
+  const text = textOf(value).trim();
+  if (value == null || text === "") {
+    throw new Error(`${fn}: the ${what} is missing`);
+  }
+  if (/^[+-]?\.\d+$/.test(text)) {
+    throw new Error(
+      `${fn}: write the ${what} "${text}" as "${text.replace(".", "0.")}"`,
+    );
+  }
+  if (/^[+-]?\d+\.$/.test(text)) {
+    throw new Error(
+      `${fn}: write the ${what} "${text}" as "${text.slice(0, -1)}"`,
+    );
+  }
+  const parts = PLAIN_DECIMAL.exec(text);
+  if (!parts) {
+    throw new Error(
+      `${fn}: the ${what} must be a plain decimal number like 148.375; got "${text}"`,
+    );
+  }
+  const [, sign, whole, fraction = ""] = parts;
+  if (fraction.length > MAX_DECIMALS) {
+    throw new Error(
+      `${fn}: the ${what} ${text} has ${fraction.length} decimals; round it to at most ${MAX_DECIMALS}`,
+    );
+  }
+  const magnitude =
+    BigInt(whole) * SCALE + BigInt(fraction.padEnd(MAX_DECIMALS, "0"));
+  return sign === "-" ? -magnitude : magnitude;
+}
+
+/** Millionths written back as the library writes them: "148.375", "90", "-0.5". */
+function textOfMillionths(n: bigint): string {
+  const sign = n < 0n ? "-" : "";
+  const magnitude = n < 0n ? -n : n;
+  const whole = (magnitude / SCALE).toString();
+  const fraction = (magnitude % SCALE)
+    .toString()
+    .padStart(MAX_DECIMALS, "0")
+    .replace(/0+$/, "");
+  return `${sign}${whole}${fraction === "" ? "" : `.${fraction}`}`;
+}
+
+/** An angle in degrees, turned into [0, 360): "-90" and "270" are one value. */
+const normalAngle = (n: bigint) => ((n % TURN) + TURN) % TURN;
+
+/** Kinds and values of Part 8's shape model (#1395). */
+const SHAPE = 550256;
+const BLOCK_SHAPE = 550810;
+const SOLID_BLOCK = 911239;
+
+/**
+ * A thing's shape chain in the caller's collections, Part 8 §5 (#1395): its
+ * shape (`thing > =1727 > S`, S a 550256), the correlation modelling it
+ * (`M > =5714 > S`), the correlation's kinds, and its coordinate system
+ * (`M > =1876 > C`). `null` when the thing has no shape. Two shapes, models
+ * or coordinate systems are refused: which one is meant can't be told.
+ */
+interface ShapeChain {
+  shape: number;
+  model?: number;
+  modelKinds: number[];
+  space?: BindingValue;
+}
+
+async function shapeChainOf(
+  ctx: MethodContext,
+  fn: string,
+  thing: number,
+): Promise<ShapeChain | null> {
+  if (ctx.visibleCollections.length === 0) return null;
+  const scope = ctx.visibleCollections;
+  const one = async <T>(rows: T[], several: string): Promise<T | undefined> => {
+    if (rows.length > 1) {
+      throw new Error(
+        `${fn}: ${await thingLabel(ctx, thing)} has ${rows.length} ${several}, so which one is meant can't be told`,
+      );
+    }
+    return rows[0];
+  };
+  const shapes = await ctx.graphService.execQuery(
+    `SELECT DISTINCT a.rh_object_uid AS uid
+       FROM facts a
+       JOIN facts k ON k.lh_object_uid = a.rh_object_uid
+        AND k.rel_type_uid = 1225 AND k.rh_object_uid = $3
+        AND k.collection_uid = ANY($2::bigint[])
+      WHERE a.lh_object_uid = $1 AND a.rel_type_uid = 1727
+        AND a.collection_uid = ANY($2::bigint[])`,
+    [thing, scope, SHAPE],
+  );
+  const shape = await one(shapes ?? [], "shapes");
+  if (!shape) return null;
+  const chain: ShapeChain = { shape: Number(shape.uid), modelKinds: [] };
+  const models = await ctx.graphService.execQuery(
+    `SELECT DISTINCT lh_object_uid AS uid FROM facts
+      WHERE rel_type_uid = 5714 AND rh_object_uid = $1
+        AND collection_uid = ANY($2::bigint[])`,
+    [chain.shape, scope],
+  );
+  const model = await one(models ?? [], "models of its shape");
+  if (!model) return chain;
+  chain.model = Number(model.uid);
+  const kinds = await ctx.graphService.execQuery(
+    `SELECT DISTINCT rh_object_uid AS uid FROM facts
+      WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+        AND collection_uid = ANY($2::bigint[])`,
+    [chain.model, scope],
+  );
+  chain.modelKinds = (kinds ?? []).map((row) => Number(row.uid));
+  const spaces = await ctx.graphService.execQuery(
+    `SELECT DISTINCT rh_object_uid AS uid, rh_object_name AS name FROM facts
+      WHERE lh_object_uid = $1 AND rel_type_uid = 1876
+        AND collection_uid = ANY($2::bigint[])`,
+    [chain.model, scope],
+  );
+  const space = await one(spaces ?? [], "coordinate systems");
+  if (space) {
+    chain.space = { uid: Number(space.uid), name: String(space.name ?? "") };
+  }
+  return chain;
+}
+
+/**
+ * The unit a coordinate system's axes are measured in: the uom of its
+ * `C > =5716 > axis` facts (Part 8 §6: "units are defined for the whole
+ * coordinate system"). `null` when it has none; two units are refused.
+ */
+async function unitOfSpaceIn(
+  ctx: MethodContext,
+  fn: string,
+  space: number,
+): Promise<BindingValue | null> {
+  if (ctx.visibleCollections.length === 0) return null;
+  const rows = await ctx.graphService.execQuery(
+    `SELECT DISTINCT uom_uid AS uid, uom_name AS name FROM facts
+      WHERE lh_object_uid = $1 AND rel_type_uid = 5716 AND uom_uid IS NOT NULL
+        AND collection_uid = ANY($2::bigint[])`,
+    [space, ctx.visibleCollections],
+  );
+  if ((rows?.length ?? 0) > 1) {
+    throw new Error(
+      `${fn}: ${await thingLabel(ctx, space)} has ${rows.length} units, so which one is meant can't be told`,
+    );
+  }
+  const row = rows?.[0];
+  return row ? { uid: Number(row.uid), name: String(row.name ?? "") } : null;
+}
+
 export const BINDING_FUNCTIONS = {
   /**
    * #1269, *Formal English* §7.5.3: a date is a one-day period whose UID is
@@ -497,6 +658,89 @@ export const BINDING_FUNCTIONS = {
       }
     }
     return null;
+  },
+
+  /**
+   * #1395: a number named as the library names its values, so equal numbers
+   * are one value (values are found by name): "148.3750" → "148.375", "90.0"
+   * → "90", "-0" → "0". `numberText($length?, "length")`: the text names the
+   * number in the refusals. Plain decimals only, at most 6 decimals (more is
+   * float noise); ".5" and "5." are refused with how to write them.
+   */
+  numberText: (args) => {
+    expectFnArgs("numberText", args, 2);
+    const what = textOf(args[1]).trim() || "number";
+    return {
+      name: textOfMillionths(millionthsOf("numberText", what, args[0])),
+    };
+  },
+
+  /**
+   * #1395: three numbers as one value's name, as the library writes its
+   * triples of real numbers (920263): "10, 0, 2.5".
+   */
+  tripleText: (args) => {
+    expectFnArgs("tripleText", args, 3);
+    const names = ["x", "y", "z"].map((what, i) =>
+      textOfMillionths(millionthsOf("tripleText", what, args[i])),
+    );
+    return { name: names.join(", ") };
+  },
+
+  /**
+   * #1395: three angles in degrees as one value's name, each turned into
+   * [0, 360), so "-90, 0, 0" and "270, 0, 0" are one value.
+   */
+  angleTripleText: (args) => {
+    expectFnArgs("angleTripleText", args, 3);
+    const names = ["rx", "ry", "rz"].map((what, i) =>
+      textOfMillionths(
+        normalAngle(millionthsOf("angleTripleText", what, args[i])),
+      ),
+    );
+    return { name: names.join(", ") };
+  },
+
+  /**
+   * #1395 `placeIn`: the coordinate system of a thing's shape (Part 8 §5:
+   * `thing > 1727 > shape`, `model > 5714 > shape`, `model > 1876 > space`),
+   * read in the caller's collections. Refuses a thing with none, and a thing
+   * with two shapes, models or coordinate systems.
+   */
+  coordinateSystemOf: async (args, ctx) => {
+    expectFnArgs("coordinateSystemOf", args, 1);
+    const thing = uidOf("coordinateSystemOf", "thing", args[0]);
+    const chain = await shapeChainOf(ctx, "coordinateSystemOf", thing);
+    if (chain?.space) return chain.space;
+    throw new Error(
+      `${await thingLabel(ctx, thing)} has no coordinate system: give it one with setBlockShape or defineCoordinateSystem first`,
+    );
+  },
+
+  /**
+   * #1395: as `coordinateSystemOf`, but nothing when the thing has no
+   * coordinate system (`if: $x exists` is then false). Ambiguity still
+   * refuses.
+   */
+  findCoordinateSystem: async (args, ctx) => {
+    expectFnArgs("findCoordinateSystem", args, 1);
+    const thing = uidOf("findCoordinateSystem", "thing", args[0]);
+    const chain = await shapeChainOf(ctx, "findCoordinateSystem", thing);
+    return chain?.space ?? null;
+  },
+
+  /**
+   * #1395 `placeIn`: the unit a coordinate system is measured in, which a
+   * displacement in it uses. Refuses a coordinate system with no unit.
+   */
+  unitOfSpace: async (args, ctx) => {
+    expectFnArgs("unitOfSpace", args, 1);
+    const space = uidOf("unitOfSpace", "coordinate system", args[0]);
+    const unit = await unitOfSpaceIn(ctx, "unitOfSpace", space);
+    if (unit) return unit;
+    throw new Error(
+      `${await thingLabel(ctx, space)} has no unit on its axes, so a displacement in it has none`,
+    );
   },
 } satisfies Record<string, BindingFunction>;
 
@@ -916,6 +1160,80 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     return {
       valid: false,
       message: `${label} already ends at ${when}. reanchorEnd moves an end.`,
+    };
+  },
+
+  /**
+   * #1395 `setBlockShape`, `defineCoordinateSystem`: a thing's coordinate
+   * system keeps one unit, so what is already placed in it keeps meaning what
+   * it meant. Passes when the thing has no coordinate system yet, or one with
+   * no unit; refuses another unit. `unitMatches($self, $unit)`.
+   */
+  unitMatches: async (ctx, argUids) => {
+    expectArgs("unitMatches", argUids, 2);
+    const [selfUid, unitUid] = argUids;
+    const chain = await shapeChainOf(ctx, "unitMatches", selfUid);
+    if (!chain?.space?.uid) return { valid: true };
+    const unit = await unitOfSpaceIn(ctx, "unitMatches", chain.space.uid);
+    if (!unit || unit.uid === unitUid) return { valid: true };
+    return {
+      valid: false,
+      message: `${await thingLabel(ctx, selfUid)} is measured in ${unit.name || `unit ${unit.uid}`}; a shape in ${await thingLabel(ctx, unitUid)} would mix units`,
+    };
+  },
+
+  /**
+   * #1395 `setBlockShape`: only a part gets a block shape. Refuses a thing
+   * whose shape is modelled by anything but a solid block (an assembly's
+   * geometric model, from `defineCoordinateSystem`: its parts get block
+   * shapes), or is qualified as anything but a block shape; ambiguity refuses
+   * too. A thing with no shape passes.
+   */
+  mayTakeBlockShape: async (ctx, argUids) => {
+    expectArgs("mayTakeBlockShape", argUids, 1);
+    const [selfUid] = argUids;
+    const chain = await shapeChainOf(ctx, "mayTakeBlockShape", selfUid);
+    if (!chain) return { valid: true };
+    if (chain.model != null && !chain.modelKinds.includes(SOLID_BLOCK)) {
+      return {
+        valid: false,
+        message: `${await thingLabel(ctx, selfUid)} is an assembly: its shape is modelled by ${await thingLabel(ctx, chain.model)}, not a solid block, so its parts get block shapes`,
+      };
+    }
+    const qualities = await ctx.graphService.execQuery(
+      `SELECT DISTINCT rh_object_uid AS uid FROM facts
+        WHERE lh_object_uid = $1 AND rel_type_uid = 5020
+          AND collection_uid = ANY($2::bigint[])`,
+      [chain.shape, ctx.visibleCollections],
+    );
+    const other = (qualities ?? [])
+      .map((row) => Number(row.uid))
+      .find((uid: number) => uid !== BLOCK_SHAPE);
+    if (other == null) return { valid: true };
+    return {
+      valid: false,
+      message: `${await thingLabel(ctx, selfUid)}'s shape is ${await kindLabel(ctx, other)}, not a block shape`,
+    };
+  },
+
+  /**
+   * #1395 `placeIn`: a thing can't be placed in itself. Refuses the thing as
+   * its own reference, and a reference whose coordinate system is the
+   * thing's own. `notOwnSpace($self, $reference)`.
+   */
+  notOwnSpace: async (ctx, argUids) => {
+    expectArgs("notOwnSpace", argUids, 2);
+    const [selfUid, referenceUid] = argUids;
+    const own = async () => {
+      if (selfUid === referenceUid) return true;
+      const mine = await shapeChainOf(ctx, "notOwnSpace", selfUid);
+      const theirs = await shapeChainOf(ctx, "notOwnSpace", referenceUid);
+      return mine?.space?.uid != null && mine.space.uid === theirs?.space?.uid;
+    };
+    if (!(await own())) return { valid: true };
+    return {
+      valid: false,
+      message: `${await thingLabel(ctx, selfUid)} can't be placed in itself`,
     };
   },
 

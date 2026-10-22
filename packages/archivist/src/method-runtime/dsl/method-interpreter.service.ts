@@ -41,6 +41,55 @@ interface ResolvedRef {
 }
 
 /**
+ * Whether a query names, on a positive line, a binding function's "nothing"
+ * (#1315): it finds nothing, as a fact about nothing can't exist (#1395), so
+ * a body can read around a thing that may be missing (unplace with no
+ * coordinate system answers `removed: []`). A negated line naming one is left
+ * to fail as an unresolved ref.
+ */
+const namesNothing = (
+  binding: Extract<DSLBinding, { type: "query" | "gelQuery" }>,
+  nothing: Set<string>,
+): boolean => {
+  if (nothing.size === 0) return false;
+  const tokens =
+    binding.type === "query"
+      ? [binding.pattern.lh, binding.pattern.rh]
+      : binding.lines
+          .filter((line) => !line.trim().startsWith("!"))
+          .flatMap((line) => line.split(">"));
+  return tokens.some((token) => nothing.has(token.trim().replace(/^=/, "")));
+};
+
+/** The value a findOrNew binding names: its classification and its name (#1395). */
+interface FindOrNewValue {
+  key: string;
+  classifyRelUid: number;
+  classifyUid: number;
+}
+
+/**
+ * Whether a fact step classifies a findOrNew value again (#1395). Two bindings
+ * that name one new value share it, and each body checks `if: $class
+ * not_exists` before writing the value's classification, so the second would
+ * write the same fact, which Submit refuses as given twice. The first write
+ * counts; later ones are skipped.
+ */
+const classifiesAgain = (
+  value: FindOrNewValue | undefined,
+  relUid: number,
+  rhUid: number,
+  classified: Set<string>,
+): boolean => {
+  if (!value) return false;
+  if (relUid !== value.classifyRelUid || rhUid !== value.classifyUid)
+    return false;
+  if (classified.has(value.key)) return true;
+  classified.add(value.key);
+  return false;
+};
+
+/**
  * Generic interpreter for method DSL definitions.
  *
  * Execution flow:
@@ -72,12 +121,16 @@ export class MethodInterpreterService {
     // Phase 1: Resolve all bindings (scalar refs and query arrays)
     const queryResults = new Map<string, QueryResultItem[]>();
     const collections = new Map<string, (number | ResolvedRef)[]>();
+    const values = new Map<string, FindOrNewValue>();
     const refs = await this.resolveBindings(
       parsed.bindings,
       ctx,
       queryResults,
       collections,
+      values,
     );
+    // The values whose classification this run has written (#1395).
+    const classified = new Set<string>();
 
     // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
@@ -167,6 +220,9 @@ export class MethodInterpreterService {
         const lh = this.resolveStepRef(step.lhRef, refs);
         const rh = this.resolveStepRef(step.rhRef, refs);
         const relUid = this.resolveRelUid(step.relUid, ctx);
+
+        if (classifiesAgain(values.get(step.lhRef), relUid, rh.uid, classified))
+          return "ok";
 
         const fact: Record<string, any> = {
           lh_object_uid: lh.uid,
@@ -548,9 +604,13 @@ export class MethodInterpreterService {
     ctx: MethodContext,
     queryResults: Map<string, QueryResultItem[]>,
     collections?: Map<string, (number | ResolvedRef)[]>,
+    values?: Map<string, FindOrNewValue>,
   ): Promise<Map<string, ResolvedRef>> {
     const refs = new Map<string, ResolvedRef>();
     const params = ctx.params;
+    // findOrNew bindings that name the same value share it (#1395): a 30 × 30
+    // closet's length and width are one "30", not two things of that name.
+    const valueRefs = new Map<string, ResolvedRef>();
 
     // Collect all UIDs that need name lookups
     const nameLookups = new Map<string, number>(); // nameVar → uid to look up
@@ -627,6 +687,8 @@ export class MethodInterpreterService {
 
     // Binding functions (#1269), before the name expressions so a str()/new()
     // can use their value: `str($speakerName's line: $opening)`.
+    // The ones that answered nothing (#1315): a query naming one finds nothing.
+    const nothing = new Set<string>();
     for (const binding of bindings) {
       if (binding.type !== "fn") continue;
       const args = binding.args.map((written) => {
@@ -642,7 +704,11 @@ export class MethodInterpreterService {
         throw new Error(`${binding.fn}(): unresolved argument ${arg}`);
       });
       const value = await callBindingFunction(binding.fn, args, ctx);
-      if (value === null) continue; // "nothing": `if: $x exists` is false (#1315)
+      if (value === null) {
+        // "nothing": `if: $x exists` is false (#1315)
+        nothing.add(binding.name);
+        continue;
+      }
       refs.set(binding.name, { uid: value.uid ?? 0, name: value.name });
     }
 
@@ -690,6 +756,21 @@ export class MethodInterpreterService {
             );
           }
 
+          // The lookup is case-insensitive, so the key is too.
+          const key = `${binding.classifyRelUid}|${classifyUid}|${ref.name.toLowerCase()}`;
+          values?.set(binding.name, {
+            key,
+            classifyRelUid: binding.classifyRelUid,
+            classifyUid,
+          });
+          const same = valueRefs.get(key);
+          if (same) {
+            ref.uid = same.uid;
+            ref.name = same.name;
+            continue;
+          }
+          valueRefs.set(key, ref);
+
           const existingUid =
             await ctx.gellishBaseService.findEntityByClassificationAndName(
               binding.classifyRelUid,
@@ -714,7 +795,12 @@ export class MethodInterpreterService {
     for (const binding of bindings) {
       let items: QueryResultItem[] | undefined;
 
-      if (binding.type === "query") {
+      if (
+        (binding.type === "query" || binding.type === "gelQuery") &&
+        namesNothing(binding, nothing)
+      ) {
+        items = [];
+      } else if (binding.type === "query") {
         items = await this.executeQueryBinding(
           binding,
           ctx,

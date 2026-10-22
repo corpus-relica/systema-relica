@@ -236,6 +236,10 @@ No remove method takes a fact UID (#1271, #1305, #1315): each takes the other th
 | `removeFromLocation` | Remove spatial location (5138 exactly: a sub-relation's fact, e.g. containment, stays; #1271) | `locationUid` | |
 | `enterState` | Entity enters a state | `stateKindUid` | |
 | `show` | Text shown on a screen (#1274). Mounted on visual display unit 70449, Gellish's screen kind (#1298) | `text` | |
+| `setBlockShape` | Give a part a block shape in its own coordinate system (Part 8, #1395). Its shape is modelled by a solid block (origin at a corner, length along x, width along y, height along z). Called again, it replaces the three numbers. Another unit is refused, and so is an assembly. Numbers are written as the library writes them (`148.375`) and found by name | `length`, `width`, `height`, `unitUid` | |
+| `defineCoordinateSystem` | Give an assembly (an apartment) a coordinate system for its parts to be placed in: its shape is modelled by a geometric model, with no block. Called again, it returns what is there (#1395) | `unitUid` | |
+| `placeIn` | Place this thing's coordinate system in the reference's: a displacement `x, y, z` in the **reference's** unit (the call takes no unit) and rotations `rx, ry, rz` in degrees, turned into [0, 360). Called again for the pair, it replaces the values. Refused when either thing has no coordinate system, or when the reference is the thing itself (#1395) | `referenceUid`, `x`, `y`, `z`, `rx`, `ry`, `rz` | |
+| `unplace` | Delete this thing's placement in the reference, with its displacement and orientation (the values stay). Answers `removed` (#1395) | `referenceUid` | |
 
 #### Read Operations
 
