@@ -1,6 +1,12 @@
 import type { EdgeData, EntityMetadata, Position } from "../types";
 import { CATEGORY_COLORS, entityAppearance } from "./entityAppearance";
 import PlaneSolver from "./PlaneSolver";
+import {
+  COLUMN_ORDER,
+  COMPARTMENT_SHAPES,
+  compartmentCentres,
+  type CompartmentShape,
+} from "./quintessentialTree";
 import type {
   LayoutBounds,
   LayoutChange,
@@ -26,8 +32,38 @@ const ORDER = Object.freeze(Object.keys(ROOTS) as Category[]);
 export interface QuintessentialOptions {
   radius: number;
   spacing: number;
-  nodeScale: number;
+  gap: number;
+  shape: CompartmentShape;
+  /** The column's planes, bottom to top; the tree shapes ignore it. */
   order: readonly Category[];
+  nodeScale: number;
+}
+/** A sphere around every compartment's disc, with room for node extent. */
+function treeBounds(
+  centres: ReadonlyMap<Category, Position>,
+  radius: number,
+  extent: number,
+): LayoutBounds {
+  const all = [...centres.values()];
+  const mid = (pick: (p: Position) => number, pad: number) =>
+    (Math.min(...all.map(pick)) - pad + Math.max(...all.map(pick)) + pad) / 2;
+  const center = {
+    x: mid((p) => p.x, radius),
+    y: mid((p) => p.y, 0),
+    z: mid((p) => p.z, radius),
+  };
+  return {
+    center,
+    radius:
+      Math.max(
+        ...all.map((p) =>
+          Math.hypot(
+            Math.hypot(p.x - center.x, p.z - center.z) + radius,
+            p.y - center.y,
+          ),
+        ),
+      ) + extent,
+  };
 }
 export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
   {
@@ -43,14 +79,36 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
       const options = value as Record<string, unknown>;
       if (
         Object.keys(options).some(
-          (key) => !["radius", "spacing", "nodeScale", "order"].includes(key),
+          (key) =>
+            ![
+              "radius",
+              "spacing",
+              "gap",
+              "shape",
+              "order",
+              "nodeScale",
+            ].includes(key),
         )
       )
         throw new TypeError("Unknown quintessential option");
+      const shape = options.shape ?? "cone";
+      if (!COMPARTMENT_SHAPES.includes(shape as CompartmentShape))
+        throw new TypeError("Invalid quintessential shape");
       const radius = options.radius ?? 42,
-        spacing = options.spacing ?? 24,
-        nodeScale = options.nodeScale ?? 1,
-        order = options.order ?? ORDER;
+        // Eight planes stack closer than four levels.
+        spacing = options.spacing ?? (shape === "column" ? 24 : 72),
+        gap = options.gap ?? 12,
+        order = options.order ?? COLUMN_ORDER,
+        nodeScale = options.nodeScale ?? 1;
+      if (
+        !Array.isArray(order) ||
+        order.length !== 8 ||
+        new Set(order).size !== 8 ||
+        order.some((category) => !ORDER.includes(category))
+      )
+        throw new TypeError(
+          "Plane order must contain each category exactly once",
+        );
       if (
         ![radius, spacing, nodeScale].every(
           (n) =>
@@ -61,29 +119,43 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         )
       )
         throw new RangeError("Invalid quintessential size");
+      if (
+        typeof gap !== "number" ||
+        !Number.isFinite(gap) ||
+        gap < 0 ||
+        !Number.isFinite(Math.fround(gap))
+      )
+        throw new RangeError("Invalid quintessential gap");
       const r = radius as number,
         s = spacing as number,
         scale = nodeScale as number;
       const extent = 1.618 * scale;
       if (
         Math.fround(r) <= Math.fround(extent) ||
-        !Number.isFinite(Math.fround(Math.hypot(r, 3.5 * s) + extent))
+        !Number.isFinite(
+          Math.fround(
+            treeBounds(
+              compartmentCentres({
+                radius: r,
+                spacing: s,
+                gap,
+                shape: shape as CompartmentShape,
+                order: order as Category[],
+              }),
+              r,
+              extent,
+            ).radius,
+          ),
+        )
       )
         throw new RangeError("Invalid quintessential bounds");
-      if (
-        !Array.isArray(order) ||
-        order.length !== 8 ||
-        new Set(order).size !== 8 ||
-        order.some((category) => !ORDER.includes(category))
-      )
-        throw new TypeError(
-          "Plane order must contain each category exactly once",
-        );
       return {
         radius: r,
         spacing: s,
+        gap,
+        shape: shape as CompartmentShape,
+        order: [...(order as Category[])],
         nodeScale: scale,
-        order: [...order],
       };
     },
     create: (options) => new QuintessentialLayoutStrategy(options),
@@ -110,25 +182,23 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
 
   constructor(private options: QuintessentialOptions) {
     const extent = 1.618 * options.nodeScale;
-    this.bounds = {
-      center: { x: 0, y: 0, z: 0 },
-      radius: Math.hypot(options.radius, 3.5 * options.spacing) + extent,
-    };
-    this.guides = options.order.map((category, index) => {
-      const y = (index - 3.5) * options.spacing;
+    const centres = compartmentCentres(options);
+    this.bounds = treeBounds(centres, options.radius, extent);
+    this.guides = ORDER.map((category) => {
+      const centre = centres.get(category)!;
       this.planes.set(
         category,
         new PlaneSolver(
-          y,
+          centre,
           ROOTS[category],
           options.radius - extent,
           options.nodeScale,
         ),
       );
       const points = Array.from({ length: 64 }, (_, i) => ({
-        x: options.radius * Math.cos((i * Math.PI) / 32),
-        y,
-        z: options.radius * Math.sin((i * Math.PI) / 32),
+        x: centre.x + options.radius * Math.cos((i * Math.PI) / 32),
+        y: centre.y,
+        z: centre.z + options.radius * Math.sin((i * Math.PI) / 32),
       }));
       points.push({ ...points[0] });
       return {
@@ -159,11 +229,20 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   }
   private safeSeed(seed?: Position): Position {
     if (!seed || ![seed.x, seed.y, seed.z].every(Number.isFinite))
-      return { x: 0, y: 0, z: 0 };
-    const length = Math.hypot(seed.x, seed.y, seed.z);
-    const factor =
-      length > this.bounds.radius ? this.bounds.radius / length : 1;
-    return { x: seed.x * factor, y: seed.y * factor, z: seed.z * factor };
+      return { ...this.bounds.center };
+    const { center, radius } = this.bounds;
+    const d = {
+      x: seed.x - center.x,
+      y: seed.y - center.y,
+      z: seed.z - center.z,
+    };
+    const length = Math.hypot(d.x, d.y, d.z);
+    const factor = length > radius ? radius / length : 1;
+    return {
+      x: center.x + d.x * factor,
+      y: center.y + d.y * factor,
+      z: center.z + d.z * factor,
+    };
   }
   private indexEdge(edge: Readonly<EdgeData>, add: boolean) {
     for (const uid of new Set([edge.source, edge.target])) {
@@ -221,6 +300,8 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         const old = this.membership.get(uid);
         if (exists && this.membership.has(uid) && category === old) continue;
         const seed = this.position(uid) ?? this.seeds.get(uid);
+        // A category move keeps the node's offset from its compartment centre.
+        const offset = old ? this.planes.get(old)!.local(uid) : undefined;
         if (old) {
           this.planes.get(old)!.remove(uid);
           physical = true;
@@ -233,15 +314,22 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         this.membership.set(uid, category);
         if (category) {
           const anchor = change.anchors.get(uid);
-          this.planes
-            .get(category)!
-            .add(
-              uid,
-              seed ? this.safeSeed(seed) : undefined,
-              anchor !== undefined && this.membership.get(anchor) === category
-                ? anchor
+          const plane = this.planes.get(category)!;
+          plane.add(
+            uid,
+            offset
+              ? {
+                  x: plane.center.x + offset.x,
+                  y: plane.center.y,
+                  z: plane.center.z + offset.z,
+                }
+              : seed
+                ? this.safeSeed(seed)
                 : undefined,
-            );
+            anchor !== undefined && this.membership.get(anchor) === category
+              ? anchor
+              : undefined,
+          );
           physical = true;
         } else this.pending.set(uid, this.safeSeed(seed));
       }
@@ -298,14 +386,20 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   step(_deltaSeconds: number) {
     let changed = false,
       stable = true;
-    // Sample every endpoint before stepping any plane: reversing the plane
-    // order must not bias alignment. Only XZ is coupled; category Y is immutable.
+    // Sample every endpoint before stepping any plane: plane iteration order
+    // must not bias alignment. Only XZ is coupled; category Y is immutable.
+    // Ends align their offsets from their own compartment centres, so a pull
+    // never drags a node toward a neighbouring compartment (#1399).
     const coupledAwake = [...this.coupledPlanes].some((plane) => plane.awake);
     for (const plane of this.planes.values()) plane.clearHorizontalForces();
     if (coupledAwake) {
       for (const edge of this.crossingEdges.values()) {
-        const source = this.position(edge.source)!,
-          target = this.position(edge.target)!;
+        const source = this.planes
+            .get(this.membership.get(edge.source)!)!
+            .local(edge.source)!,
+          target = this.planes
+            .get(this.membership.get(edge.target)!)!
+            .local(edge.target)!;
         // Bound each node's combined spring strength, including parallel facts.
         // Alignment dominates at ordinary separations; short-range repulsion
         // still separates neighbors. Degree normalization bounds hub forces.

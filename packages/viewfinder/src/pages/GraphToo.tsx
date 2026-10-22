@@ -13,6 +13,7 @@ import {
 
 import GraphContextMenu from "../components/GraphContextMenu";
 import GraphLegend from "../components/GraphLegend";
+import ColumnOrderControl from "../components/ColumnOrderControl";
 import { SessionGraphView } from "../components/SessionGraphView";
 import SelectionDetails from "../components/SelectionDetails";
 import { BORDER_SUBTLE } from "../tokens";
@@ -31,6 +32,8 @@ interface GraphAndSelectionProps
   > {
   layout: LayoutSelection;
   onLayoutChange: (name: string) => void;
+  onShapeChange?: (shape: string) => void;
+  onMovePlane?: (category: string, by: 1 | -1) => void;
   open: boolean;
   handleClose: () => void;
   x: number;
@@ -70,6 +73,8 @@ const GraphAndSelectionLayout = ({
   layout,
   viewState,
   onLayoutChange,
+  onShapeChange,
+  onMovePlane,
   facts,
   selectNode,
   nodeAffordances,
@@ -177,6 +182,44 @@ const GraphAndSelectionLayout = ({
             <ToggleButton value="spherical">Sphere</ToggleButton>
             <ToggleButton value="quintessential">Quintessential</ToggleButton>
           </ToggleButtonGroup>
+          {layout.name === "quintessential" && onShapeChange && (
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={
+                (layout.options as { shape?: string } | undefined)?.shape ??
+                "cone"
+              }
+              onChange={(_, shape) => {
+                if (shape) onShapeChange(shape);
+              }}
+              aria-label="Compartment arrangement"
+              sx={{
+                position: "absolute",
+                top: 12,
+                left: 172,
+                zIndex: 2,
+                bgcolor: "background.paper",
+              }}
+            >
+              <ToggleButton value="cone">Cone</ToggleButton>
+              <ToggleButton value="flat">Flat</ToggleButton>
+              <ToggleButton value="column">Column</ToggleButton>
+            </ToggleButtonGroup>
+          )}
+          {layout.name === "quintessential" &&
+            onMovePlane &&
+            (layout.options as { shape?: string } | undefined)?.shape ===
+              "column" && (
+              <ColumnOrderControl
+                order={
+                  (layout.options as { order?: string[] } | undefined)?.order ??
+                  []
+                }
+                onMove={onMovePlane}
+                sx={{ position: "absolute", top: 52, left: 12, zIndex: 2 }}
+              />
+            )}
           <SessionGraphView
             layout={layout}
             viewState={viewState}

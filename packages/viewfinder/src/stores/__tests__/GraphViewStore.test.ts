@@ -1,7 +1,8 @@
 /* eslint-env jest */
 import "../../../../3d-graph-ui/src/__tests__/graph-harness";
-import GraphViewStore from "../GraphViewStore";
+import GraphViewStore, { GraphView } from "../GraphViewStore";
 import AuthStore from "../AuthStore";
+import { COLUMN_ORDER } from "@relica/3d-graph-ui";
 
 // Isolate RootStore's dataset transaction from unrelated legacy fact-query code.
 jest.mock("../FactDataStore", () => {
@@ -100,4 +101,32 @@ it("publishes environment identity and facts atomically and clears spatial state
   expect(host.graphViewStore.get("one")).not.toBe(old);
   stop();
   host.graphViewStore.dispose();
+});
+
+it("passes the quintessential shape, and the column's order only for the column (#1399 trial)", () => {
+  const view = new GraphView();
+  expect(view.layout).toEqual({ name: "spherical" });
+  view.setLayout("quintessential");
+  expect(view.layout).toEqual({
+    name: "quintessential",
+    options: { shape: "cone" },
+  });
+  view.setQuintessentialShape("column");
+  expect(view.layout.options).toEqual({
+    shape: "column",
+    order: [...COLUMN_ORDER],
+  });
+  view.setQuintessentialShape("sphere");
+  expect(view.quintessentialShape).toBe("column");
+});
+
+it("moves a column plane one step, and not past either end", () => {
+  const view = new GraphView();
+  view.moveColumnPlane("physical-object", 1);
+  expect(view.columnOrder.slice(0, 2)).toEqual(["aspect", "physical-object"]);
+  view.moveColumnPlane("aspect", -1);
+  expect(view.columnOrder[0]).toBe("aspect");
+  view.moveColumnPlane("anything", 1);
+  expect(view.columnOrder[7]).toBe("anything");
+  expect(new Set(view.columnOrder).size).toBe(8);
 });

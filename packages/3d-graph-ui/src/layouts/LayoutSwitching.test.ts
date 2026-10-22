@@ -3,6 +3,7 @@ import LayoutRegistry from "./LayoutRegistry";
 import LayoutViewState from "./LayoutViewState";
 import { sphericalDefinition } from "./SphericalLayoutStrategy";
 import { quintessentialDefinition } from "./QuintessentialLayoutStrategy";
+import { compartmentCentres } from "./quintessentialTree";
 import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
 import type { LayoutContext, LayoutStrategy } from "./types";
 
@@ -287,7 +288,11 @@ it("reconciles late categories and crossing/self-loop edge edits during a real p
   s.controller.change({ metadata: [1] });
   s.settle();
   expect(s.controller.positions.getPositionOf(1)).toBeNull();
-  expect(s.controller.positions.getPositionOf(3)?.y).toBe(-36);
+  expect(s.controller.positions.getPositionOf(3)?.y).toBe(
+    compartmentCentres(quintessentialDefinition.parseOptions(undefined)).get(
+      "information",
+    )!.y,
+  );
   expect(s.controller.output.edges.get(11)?.opacity).toBe(1);
   expect(s.controller.output.nodes.has(1)).toBe(false);
   s.controller.dispose();

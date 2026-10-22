@@ -2,12 +2,16 @@ import createGraph, { Graph, Link } from "ngraph.graph";
 import createLayout, { Layout } from "ngraph.forcelayout";
 import type { EdgeData, Position } from "../types";
 
-/** Private 2D physics. The parent strategy/controller owns updates and stepping. */
+/**
+ * Private 2D physics around a compartment centre. Bodies live in local
+ * coordinates (the root pinned at the origin); positions in and out are world.
+ * The parent strategy/controller owns updates and stepping.
+ */
 export default class PlaneSolver {
   private graph: Graph = createGraph();
   private layout: Layout<Graph>;
   private links = new Map<number, Link>();
-  private additions = new Map<number, Position>();
+  private additions = new Map<number, { x: number; z: number }>();
   private horizontalForces = new Map<number, { x: number; z: number }>();
   private previous = new Map<number, { x: number; y: number }>();
   awake = false;
@@ -16,7 +20,7 @@ export default class PlaneSolver {
   private disposed = false;
 
   constructor(
-    readonly y: number,
+    readonly center: Position,
     private rootUid: number,
     private radius: number,
     private scale: number,
@@ -70,13 +74,14 @@ export default class PlaneSolver {
     // Stable UID jitter makes independent fixtures repeatable and avoids stacking
     // new nodes at precisely the same position. Crossing anchors are not passed in.
     const angle = (uid * 2.399963229728653) % (Math.PI * 2);
-    const near = anchor === undefined ? undefined : this.position(anchor);
+    const near = anchor === undefined ? undefined : this.local(anchor);
     const distance = Math.min(this.radius * 0.25, 5 * this.scale);
-    const start = seed ?? {
-      x: (near?.x ?? 0) + Math.cos(angle) * distance,
-      y: this.y,
-      z: (near?.z ?? 0) + Math.sin(angle) * distance,
-    };
+    const start = seed
+      ? { x: seed.x - this.center.x, z: seed.z - this.center.z }
+      : {
+          x: (near?.x ?? 0) + Math.cos(angle) * distance,
+          z: (near?.z ?? 0) + Math.sin(angle) * distance,
+        };
     this.graph.addNode(uid);
     this.additions.set(uid, start);
     this.wake();
@@ -117,12 +122,23 @@ export default class PlaneSolver {
     this.wake();
     return true;
   }
-  position(uid: number): Position | undefined {
+  /** Offset from the centre, in the horizontal plane. */
+  local(uid: number): { x: number; z: number } | undefined {
     const seed = this.additions.get(uid);
-    if (seed) return { x: seed.x, y: this.y, z: seed.z };
+    if (seed) return { ...seed };
     if (!this.graph.getNode(uid)) return undefined;
     const p = this.layout.getNodePosition(uid);
-    return { x: p.x, y: this.y, z: p.y };
+    return { x: p.x, z: p.y };
+  }
+  position(uid: number): Position | undefined {
+    const p = this.local(uid);
+    return (
+      p && {
+        x: this.center.x + p.x,
+        y: this.center.y,
+        z: this.center.z + p.z,
+      }
+    );
   }
   private constrain(uid: number) {
     const body = this.layout.getBody(uid)!;

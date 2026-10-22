@@ -196,13 +196,21 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
     rotation = new THREE.Quaternion();
   shaft.getMatrixAt(0, transform);
   transform.decompose(center, rotation, scale);
-  expect(center.toArray()).toEqual([0, -12, 0]);
-  expect(scale.y).toBeCloseTo(144 - 2 * 1.618);
+  // The two ends sit in different compartments; the shaft spans them.
+  const a = new THREE.Vector3().copy(positions.getPositionOf(1)!),
+    b = new THREE.Vector3().copy(positions.getPositionOf(2)!);
+  const middle = a.clone().add(b).multiplyScalar(0.5);
+  expect(a.y).not.toBe(b.y);
+  expect(center.distanceTo(middle)).toBeLessThan(1e-3);
+  expect(scale.y).toBeCloseTo(a.distanceTo(b) - 2 * 1.618, 3);
   expect(alpha[0].getX(0)).toBeCloseTo(0.65);
   hit.updateMatrixWorld();
+  const across = new THREE.Vector3()
+    .crossVectors(b.clone().sub(a), new THREE.Vector3(0, 1, 0))
+    .normalize();
   const hits = new THREE.Raycaster(
-    new THREE.Vector3(0, -12, 10),
-    new THREE.Vector3(0, 0, -1),
+    middle.clone().addScaledVector(across, 10),
+    across.clone().negate(),
   ).intersectObject(hit);
   expect(hits.length).toBeGreaterThan(0);
   expect([fact][hits[0].instanceId!].id).toBe(123);

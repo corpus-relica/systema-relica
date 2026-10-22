@@ -138,55 +138,77 @@ mocked in React tests; real geometry/shader-source assertions do not replace bro
 visual verification. Use `yarn lint --no-fix` for read-only root lint because several
 workspace lint scripts otherwise apply fixes.
 
-## Quintessential planes
+## Quintessential compartments
 
 `quintessentialDefinition` provides validated `QuintessentialOptions`. The strategy
-owns eight 2D solvers, using local XY as world XZ and assigning Y from
-resolved category. Crossing facts apply strong horizontal attraction between their
-endpoints; no force changes category Y. Every
+owns eight 2D solvers, one per compartment (a disc). Each solver works in local
+coordinates around its compartment centre (local XY as world XZ, the root pinned at
+the origin) and takes and gives world positions. Crossing facts apply strong
+horizontal attraction between their endpoints; no force changes category Y. Every
 within-plane non-self fact is a spring, including parallel facts; self-loops and
 crossing facts remain in the displayed graph and retain their original IDs.
 
-Default order runs from low to high Y, with spacing 24 centered around zero:
+Since #1399 the compartments' arrangement is the `shape` option
+(`quintessentialTree.ts`, `COMPARTMENT_TREE` and `compartmentCentres`), three
+shapes on trial while the operator compares them:
 
-| Category | Root UID | Y |
-| --- | --- | --- |
-| Physical object | 730044 | -84 |
-| Aspect | 790229 | -60 |
-| Information | 970002 | -36 |
-| Role | 160170 | -12 |
-| Relation | 2850 | 12 |
-| State | 790123 | 36 |
-| Occurrence | 193671 | 60 |
-| Anything | 730000 | 84 |
+- `cone` (default): the quintessential taxonomy as a cone around the vertical axis
+  (below).
+- `flat`: the same tree standing in one vertical plane, spread perpendicular to
+  `GraphCamera`'s default fit direction (1, 0.65, 1) so the fitted view sees it
+  face on (change both together); leaves take slots `2·radius + gap` apart and a
+  parent sits centred over its children.
+- `column`: the pre-#1399 single stack on the axis, planes `spacing` apart in
+  `order` (bottom to top; default `COLUMN_ORDER`: physical object, aspect,
+  information, role, relation, state, occurrence, anything).
 
-This display order is independent of backend category precedence. `anything` is
-selected only by returned category; universal-root ancestry does not assign a
-plane. Kinds, individuals and qualifications share category Y. A displayed category
-root is pinned to its matching plane center, as agreed for #1025. Missing roots are
-never synthesized, and empty planes retain their identities and guides.
+The cone:
 
-Options are `radius` (42), `spacing` (24), `nodeScale` (1), and `order` (a complete
-permutation of the eight category strings above). Sizes must be positive finite
-Float32-compatible values; radius must exceed the node's physical extent, and the
-whole scene bound must remain finite. Omitted options normalize to these defaults.
+```
+level 0   anything                                     (on the axis)
+level 1   physical object | aspect | relation          (around the axis)
+level 2                    role, information | state   (role, information further out)
+level 3                                      occurrence (straight below state)
+```
+
+Levels are `spacing` apart and centred on y = 0 (with defaults: 108, 36, −36, −108).
+`anything`'s children are spread evenly around the axis just far enough apart to
+keep `gap` between rims; a lone child sits straight below its parent; several
+children sit further out along their parent's direction, spread sideways by the
+same clearance. Discs on one level never come closer than `gap`.
+
+This arrangement is independent of backend category precedence and must not be
+derived from it. `anything` is selected only by returned category; universal-root
+ancestry does not assign a compartment. Kinds, individuals and qualifications share
+their category's compartment. A displayed category root is pinned to its
+compartment centre, as agreed for #1025. Missing roots are never synthesized, and
+empty compartments retain their identities and guides.
+
+Options are `radius` (42), `spacing` (between levels: 72 for the trees, 24 for the
+column), `gap` (12, between discs on a level), `shape` (`cone`), `order` (a
+complete permutation of the eight categories, read by the column only) and
+`nodeScale` (1). Sizes must be positive finite Float32-compatible values, `gap`
+may be 0; radius must exceed the node's physical extent, and the whole scene bound
+must remain finite. Omitted options normalize to these defaults.
 The controller rejects invalid options before replacing the active strategy.
 
 Each disk has gentle central attraction (0.006), stronger repulsion (-50 at unit
 node scale), 14-unit spring rest length (strength 0.15), and an extent-aware circular
-boundary. These defaults spread crowded planes; 24-unit vertical spacing separates the
-strata while retaining the 42-unit radius. Repulsion scales cubically with node scale;
+boundary. These defaults spread crowded planes. Repulsion scales cubically with node scale;
 spring length scales linearly.
 
 Crossing attraction uses strength 0.4 divided by the larger endpoint crossing
-degree, including parallel facts. Alignment takes priority at ordinary node
+degree, including parallel facts. It aligns the two ends' offsets from their own
+compartment centres, never their world positions, so a pull does not drag a node
+toward a neighbouring compartment. Alignment takes priority at ordinary node
 separations; short-range repulsion still keeps local neighbors apart. The combined
 pull on a hub remains bounded. All endpoint positions are sampled before stepping
 any plane, preventing plane-order bias. This encourages shorter, aligned links;
 it is not an explicit crossing-count optimizer. Pending endpoints and self-loops
 produce no crossing force. Boundary correction projects nodes inward and removes outward velocity;
 it does not bounce them. Same-plane spawn hints use UID-derived jitter. Compatible
-seeds and category migrations preserve XZ, constrained to the destination disk.
+seeds keep their world XZ and category migrations keep their offset from the
+compartment centre, constrained to the destination disk.
 Each plane sleeps after 30 successive steps with constrained displacement and
 velocity below 0.01 times node scale. Topology changes wake affected endpoints. Coupled planes continue stepping
 together while any of them is moving, so an idle plane responds to its moving
@@ -198,7 +220,8 @@ Graph batches scan final membership/edges once and retain unchanged bodies and
 springs. Metadata-only changes use UID membership and incident fact IDs to move
 nodes and repair internal/crossing springs. Names, palettes and nature-only changes
 update appearance without waking physics. No metadata retrieval occurs in a solver
-or animation frame. Pending nodes retain a finite seed position (or origin if new)
+or animation frame. Pending nodes retain a finite seed position (or the scene
+bounds' centre if new)
 and neutral appearance until metadata arrives; they have no local solver membership
 yet. This is not an extra plane or a valid `anything` result. Removed UIDs cannot be
 recreated by a late result. Seeds outside scene bounds are clipped.
@@ -212,8 +235,8 @@ updates as new relation types arrive, and publishes appearance changes without
 restarting physics. Replacing the map or unmounting disposes that subscription.
 Pending endpoints are not assumed to cross. Shared selection raises opacity and
 width without replacing semantic color. Eight closed, non-pickable circle guides
-use category colors at opacity 0.25. The reported scene sphere encloses the full
-stack plus physical extent. Guide/style allocation stays outside solver ticks;
+use category colors at opacity 0.25, one around each compartment centre. The reported
+scene sphere encloses every disc plus physical extent. Guide/style allocation stays outside solver ticks;
 only dirty plane positions publish.
 
 ### Exercise and smoke boundary

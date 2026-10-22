@@ -11,6 +11,22 @@ import {
 import App, { AppProps } from "./App";
 import type { Fact } from "@relica/types";
 import type { EntityMetadata } from "./types";
+import { compartmentCentres } from "./layouts/quintessentialTree";
+import { quintessentialDefinition } from "./layouts/QuintessentialLayoutStrategy";
+
+const heights = compartmentCentres(
+  quintessentialDefinition.parseOptions(undefined),
+);
+const PHYSICAL_Y = heights.get("physical-object")!.y,
+  ASPECT_Y = heights.get("aspect")!.y;
+/** Within the disc of a compartment (physical object and aspect share a height). */
+const inDisc = (
+  p: { x: number; z: number } | null | undefined,
+  category: EntityMetadata["category"],
+) => {
+  const c = heights.get(category)!;
+  return !!p && Math.hypot(p.x - c.x, p.z - c.z) <= 42;
+};
 
 const fact = (uid: number, lh = 1, rh = 2, type = 4907): Fact =>
   ({
@@ -344,9 +360,10 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
     ]),
   );
   await flush();
-  expect(store.positions.getPositionOf(1)?.y).toBe(-84);
-  expect(store.positions.getPositionOf(2)?.y).toBe(-84);
-  expect(store.positions.getPositionOf(3)?.y).toBe(-60);
+  expect(store.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
+  expect(store.positions.getPositionOf(2)?.y).toBe(PHYSICAL_Y);
+  expect(store.positions.getPositionOf(3)?.y).toBe(ASPECT_Y);
+  expect(inDisc(store.positions.getPositionOf(3), "aspect")).toBe(true);
   expect(store.output.nodes.get(1)?.border).toBe(
     store.output.nodes.get(2)?.background,
   );
@@ -381,7 +398,10 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
       { uid: 3, nature: "qualification", category: "physical-object" },
     ]),
   );
-  expect(store.positions.getPositionOf(3)?.y).toBe(-84);
+  expect(store.positions.getPositionOf(3)?.y).toBe(PHYSICAL_Y);
+  expect(inDisc(store.positions.getPositionOf(3), "physical-object")).toBe(
+    true,
+  );
   expect(store.output.edges.get(11)?.opacity).toBe(1);
   view.rerender(<App {...base} facts={[fact(11, 2, 2, 1981)]} />);
   await flush();
@@ -420,7 +440,7 @@ it("controls layout through props without facts reload, supports remount checkpo
   await flush();
   const originalStore = graphStore();
   expect(originalStore.output.guides).toHaveLength(8);
-  expect(originalStore.positions.getPositionOf(1)?.y).toBe(-84);
+  expect(originalStore.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
   const revision = originalStore.layoutController.layoutRevision;
   view.rerender(tree("quintessential"));
   await flush();

@@ -11,6 +11,8 @@ export { default as LayoutController } from "./layouts/LayoutController";
 export { sphericalDefinition } from "./layouts/SphericalLayoutStrategy";
 export { quintessentialDefinition } from "./layouts/QuintessentialLayoutStrategy";
 export type { QuintessentialOptions } from "./layouts/QuintessentialLayoutStrategy";
+export { COLUMN_ORDER } from "./layouts/quintessentialTree";
+export type { CompartmentShape } from "./layouts/quintessentialTree";
 
 export { default as LayoutViewState } from "./layouts/LayoutViewState";
 export type { SphericalOptions } from "./layouts/SphericalLayoutStrategy";

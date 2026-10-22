@@ -8,6 +8,7 @@ import { sphericalDefinition } from "./SphericalLayoutStrategy";
 import LayoutOutput from "./LayoutOutput";
 import PositionStore from "../stores/PositionStore";
 import { entityAppearance } from "./entityAppearance";
+import { compartmentCentres } from "./quintessentialTree";
 import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
 import type { LayoutChange } from "./types";
 import type { Layout } from "ngraph.forcelayout";
@@ -24,6 +25,22 @@ const categories: EntityMetadata["category"][] = [
   "anything",
 ];
 const roots = [730044, 790229, 970002, 160170, 2850, 790123, 193671, 730000];
+const centresFor = (options: { radius?: number; spacing?: number } = {}) =>
+  compartmentCentres({
+    ...quintessentialDefinition.parseOptions(undefined),
+    ...options,
+  });
+const centres = centresFor();
+const centreOf = (uid: number, c = centres) =>
+  c.get(categories[(uid - 1) % 8])!;
+/** Horizontal offset from a compartment centre. */
+const offset = (p: Position, c: Position) => ({ x: p.x - c.x, z: p.z - c.z });
+/** The position store keeps float32, so compare published positions loosely. */
+const expectNear = (p: Position | null | undefined, q: Position) => {
+  expect(p).toBeTruthy();
+  for (const axis of ["x", "y", "z"] as const)
+    expect(p![axis]).toBeCloseTo(q[axis], 4);
+};
 const graphChange: LayoutChange = {
   graph: true,
   labels: false,
@@ -126,11 +143,28 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
     { nodeScale: 1e-100 },
     { spacing: 1e39 },
     { radius: 1 },
+    { gap: -1 },
+    { gap: NaN },
+    { gap: "12" },
+    { gap: 1e39 },
     { order: categories.slice(1) },
     { order: categories.map(() => "anything") },
     { order: [...categories.slice(1), "unknown"] },
+    { shape: "sphere" },
+    { shape: 1 },
   ])
     expect(() => registry.prepare("quintessential", bad)).toThrow();
+  expect(quintessentialDefinition.parseOptions({ gap: 0 }).gap).toBe(0);
+  expect(quintessentialDefinition.parseOptions({ shape: "flat" }).shape).toBe(
+    "flat",
+  );
+  // The column stacks eight planes closer than the trees' four levels.
+  expect(
+    quintessentialDefinition.parseOptions({ shape: "column" }).spacing,
+  ).toBe(24);
+  expect(quintessentialDefinition.parseOptions(undefined).order).toEqual(
+    categories,
+  );
   const s = setup(0);
   expect(s.output.guides).toHaveLength(8);
   expect(s.strategy.step(1 / 60)).toEqual({
@@ -138,7 +172,14 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
     stable: true,
   });
   expect(s.strategy.capture().positions.size).toBe(0);
-  expect(s.output.bounds.radius).toBeGreaterThan(Math.hypot(42, 84));
+  const { center, radius } = s.output.bounds;
+  for (const c of centres.values())
+    expect(
+      Math.hypot(
+        Math.hypot(c.x - center.x, c.z - center.z) + 42,
+        c.y - center.y,
+      ),
+    ).toBeLessThan(radius);
   s.strategy.dispose();
 });
 
@@ -156,18 +197,20 @@ it("keeps eight stable circles and category-root anchors without synthesizing no
   s.strategy.update(graphChange);
   settle(s.strategy);
   s.publish();
+  const { center, radius } = s.output.bounds;
   for (let i = 0; i < 8; i++) {
-    const y = (i - 3.5) * 24;
-    expect(s.positions.getPositionOf(roots[i])).toEqual({ x: 0, y, z: 0 });
-    expect(s.positions.getPositionOf(i + 1)?.y).toBe(y);
+    const c = centres.get(categories[i])!;
+    expectNear(s.positions.getPositionOf(roots[i]), c);
+    expect(s.positions.getPositionOf(i + 1)?.y).toBe(c.y);
     const guide = s.output.guides[i];
+    expect(guide.id).toBe(`quintessential:${categories[i]}`);
     expect(guide.points[0]).toEqual(guide.points[guide.points.length - 1]);
     for (const point of guide.points) {
-      expect(point.y).toBe(y);
-      expect(Math.hypot(point.x, point.z)).toBeCloseTo(42);
-      expect(Math.hypot(point.x, point.y, point.z)).toBeLessThan(
-        s.output.bounds.radius,
-      );
+      expect(point.y).toBe(c.y);
+      expect(Math.hypot(point.x - c.x, point.z - c.z)).toBeCloseTo(42);
+      expect(
+        Math.hypot(point.x - center.x, point.y - center.y, point.z - center.z),
+      ).toBeLessThan(radius);
     }
   }
   expect([...s.strategy.capture().positions.keys()].sort()).toEqual(
@@ -249,7 +292,8 @@ it("keeps neutral pending nodes visible, migrates without classifier facts and i
   s.edges.set(10, edge(10, 1, 2, 4907));
   expect(s.strategy.update(graphChange)).toBe(false);
   s.publish();
-  expect(s.positions.getPositionOf(1)).toEqual({ x: 0, y: 0, z: 0 });
+  // Pending sits at the centre of the bounds, in no compartment.
+  expectNear(s.positions.getPositionOf(1), s.output.bounds.center);
   expect(s.output.nodes.get(1)?.background).toBe("#999");
   expect(internals(s.strategy).edgePlanes.size).toBe(0);
   s.nodes.delete(2);
@@ -263,7 +307,7 @@ it("keeps neutral pending nodes visible, migrates without classifier facts and i
   });
   expect(s.strategy.update(metadataChange(1, 2))).toBe(true);
   s.publish();
-  expect(s.positions.getPositionOf(1)?.y).toBe(84);
+  expect(s.positions.getPositionOf(1)?.y).toBe(centres.get("anything")!.y);
   expect(s.output.nodes.get(1)?.background).toBe("#C5A58D");
   expect(s.strategy.capture().positions.has(2)).toBe(false);
   expect(s.output.nodes.size).toBe(1);
@@ -301,14 +345,16 @@ it("sleeps locally and leaves unrelated planes and positions untouched during ap
   s.publish();
   expect(spy).not.toHaveBeenCalled();
   expect(s.positions.getPositionOf(2)).toEqual(old.get(2));
-  expect(s.positions.getPositionOf(1)?.y).toBe(-12);
+  expect(s.positions.getPositionOf(1)?.y).toBe(centres.get("role")!.y);
   s.strategy.dispose();
 });
 
 it("constrains radial motion and removes outward velocity even under sustained rim pressure", () => {
-  const plane = new PlaneSolver(12, 730044, 5, 1);
+  // An off-axis centre: the rim is around the compartment, not the world axis.
+  const center = { x: 30, y: 12, z: -20 };
+  const plane = new PlaneSolver(center, 730044, 5, 1);
   plane.beginUpdate();
-  plane.add(1, { x: 100, y: 99, z: 0 });
+  plane.add(1, { x: 130, y: 99, z: -20 });
   plane.endUpdate();
   const internal = physics(plane);
   internal.layout.simulator.addForce("outward-test", () => {
@@ -317,12 +363,14 @@ it("constrains radial motion and removes outward velocity even under sustained r
   for (let i = 0; i < 200; i++) {
     plane.step();
     const p = plane.position(1)!;
-    expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(5.000001);
+    const local = { x: p.x - center.x, z: p.z - center.z };
+    expect(plane.local(1)!.x).toBeCloseTo(local.x);
+    expect(Math.hypot(local.x, local.z)).toBeLessThanOrEqual(5.000001);
     expect(p.y).toBe(12);
     const body = internal.layout.getBody(1)!;
-    expect(body.velocity.x * p.x + body.velocity.y * p.z).toBeLessThanOrEqual(
-      1e-9,
-    );
+    expect(
+      body.velocity.x * local.x + body.velocity.y * local.z,
+    ).toBeLessThanOrEqual(1e-9);
   }
   expect(plane.awake).toBe(false);
   plane.dispose();
@@ -345,10 +393,13 @@ it.each([8, 100, 1000])(
     for (let i = 0; i < 120; i++) s.strategy.step(1 / 60);
     s.publish();
     expect(s.positions.slotCount).toBe(count);
+    const small = centresFor({ radius: 25, spacing: 12 });
     for (const [uid, p] of s.strategy.capture().positions) {
       expect([p.x, p.y, p.z].every(Number.isFinite)).toBe(true);
-      expect(p.y).toBe((((uid - 1) % 8) - 3.5) * 12);
-      expect(Math.hypot(p.x, p.z) + 1.618 * 1.5).toBeLessThanOrEqual(25.000001);
+      const c = centreOf(uid, small);
+      expect(p.y).toBe(c.y);
+      const o = offset(p, c);
+      expect(Math.hypot(o.x, o.z) + 1.618 * 1.5).toBeLessThanOrEqual(25.000001);
     }
     expect(s.output.edges.size).toBe(s.edges.size);
     s.strategy.dispose();
@@ -404,7 +455,9 @@ it("uses one controller frame chain, sleeps, restarts and cancels fully", () => 
   expect(controller.state).toBe("stable");
   expect(frames.size).toBe(0);
   const before = controller.positions.capture();
-  controller.activate("quintessential", { radius: 42, spacing: 24 });
+  controller.activate("quintessential", {
+    ...quintessentialDefinition.parseOptions(undefined),
+  });
   expect(frames.size).toBe(0);
   expect(() => controller.activate("quintessential", { order: [] })).toThrow();
   expect(controller.positions.capture()).toEqual(before);
@@ -415,10 +468,15 @@ it("uses one controller frame chain, sleeps, restarts and cancels fully", () => 
   expect(frames.size).toBe(0);
 });
 
-it("aligns crossing endpoints horizontally without plane-order bias or changing category Y", () => {
+it("aligns crossing endpoints' offsets from their centres without plane-order bias or changing category Y", () => {
   const unlinked = setup(16),
     linked = setup(16),
-    reordered = setup(16, { order: [...categories].reverse() });
+    reordered = setup(16);
+  // Step the planes in the opposite order: alignment must not depend on it.
+  const planes = internals(reordered.strategy).planes;
+  const reversed = [...planes].reverse();
+  planes.clear();
+  for (const [category, plane] of reversed) planes.set(category, plane);
   for (const s of [linked, reordered]) {
     for (let uid = 1; uid <= 8; uid++)
       s.edges.set(uid, edge(uid, uid, uid === 8 ? 9 : uid + 9));
@@ -432,8 +490,8 @@ it("aligns crossing endpoints horizontally without plane-order bias or changing 
   const distance = (s: ReturnType<typeof setup>) => {
     const positions = s.strategy.capture().positions;
     return [...linked.edges.values()].reduce((sum, e) => {
-      const a = positions.get(e.source)!,
-        b = positions.get(e.target)!;
+      const a = offset(positions.get(e.source)!, centreOf(e.source)),
+        b = offset(positions.get(e.target)!, centreOf(e.target));
       return sum + Math.hypot(a.x - b.x, a.z - b.z);
     }, 0);
   };
@@ -442,8 +500,8 @@ it("aligns crossing endpoints horizontally without plane-order bias or changing 
     const q = reordered.strategy.capture().positions.get(uid)!;
     expect(q.x).toBeCloseTo(p.x, 9);
     expect(q.z).toBeCloseTo(p.z, 9);
-    expect(q.y).toBe(-p.y);
-    expect(p.y).toBe((((uid - 1) % 8) - 3.5) * 24);
+    expect(q.y).toBe(p.y);
+    expect(p.y).toBe(centreOf(uid).y);
   }
   for (const s of [unlinked, linked, reordered]) s.strategy.dispose();
 });
@@ -492,13 +550,15 @@ it("separates a crowded plane and keeps roots pinned under crossing attraction",
   s.strategy.update(graphChange);
   for (let i = 0; i < 600; i++) s.strategy.step(1 / 60);
   const positions = s.strategy.capture().positions;
-  const leaves = [...positions].filter(([uid]) => uid <= 24).map(([, p]) => p);
+  const leaves = [...positions]
+    .filter(([uid]) => uid <= 24)
+    .map(([, p]) => offset(p, centres.get("physical-object")!));
   const meanRadius =
     leaves.reduce((sum, p) => sum + Math.hypot(p.x, p.z), 0) / leaves.length;
   expect(meanRadius).toBeGreaterThan(14);
   expect(meanRadius).toBeLessThan(40.382);
-  expect(positions.get(roots[0])).toEqual({ x: 0, y: -84, z: 0 });
-  expect(positions.get(roots[1])).toEqual({ x: 0, y: -60, z: 0 });
+  expect(positions.get(roots[0])).toEqual(centres.get("physical-object"));
+  expect(positions.get(roots[1])).toEqual(centres.get("aspect"));
   s.strategy.dispose();
 });
 
@@ -544,7 +604,10 @@ it("resolves a coincident pending batch and preserves bounded seeds on category 
     });
   s.strategy.update(metadataChange(...s.nodes.keys()));
   for (let i = 0; i < 300; i++) s.strategy.step(1 / 60);
-  const before = s.strategy.capture().positions.get(1)!;
+  const before = offset(
+    s.strategy.capture().positions.get(1)!,
+    centres.get("physical-object")!,
+  );
   expect(Math.hypot(before.x, before.z)).toBeGreaterThan(0);
   s.metadata.set(1, {
     uid: 1,
@@ -552,10 +615,12 @@ it("resolves a coincident pending batch and preserves bounded seeds on category 
     category: "information",
   });
   s.strategy.update(metadataChange(1));
+  // A category move keeps the offset from the compartment centre.
+  const target = centres.get("information")!;
   const moved = s.strategy.capture().positions.get(1)!;
-  expect(moved.x).toBe(before.x);
-  expect(moved.z).toBe(before.z);
-  expect(moved.y).toBe(-36);
+  expect(offset(moved, target).x).toBeCloseTo(before.x, 9);
+  expect(offset(moved, target).z).toBeCloseTo(before.z, 9);
+  expect(moved.y).toBe(target.y);
   s.nodes.delete(1);
   s.strategy.update(graphChange);
   s.nodes.set(1, node(1));

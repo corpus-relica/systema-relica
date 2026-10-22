@@ -367,9 +367,18 @@ const Graph = observer(() => {
           <CopyAllIcon />
         </Fab>
         <GraphAndSelectionLayout
-          layout={{ name: graphView.layoutName }}
+          layout={graphView.layout}
           viewState={graphView.checkpoints}
           onLayoutChange={(name: string) => graphView.setLayout(name)}
+          onShapeChange={(shape: string) =>
+            graphView.setQuintessentialShape(shape)
+          }
+          onMovePlane={(category: string, by: 1 | -1) =>
+            graphView.moveColumnPlane(
+              category as (typeof graphView.columnOrder)[number],
+              by,
+            )
+          }
           open={open}
           handleClose={handleClose}
           x={x}
