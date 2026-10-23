@@ -7,6 +7,38 @@ matches: `seed_xls/099` (Prism loads `seed_xls/` only). `seed_xls_bak/` was
 removed in #1356, since nothing loaded it. Earlier entries that also name
 `seed_xls_bak/100` describe what those migrations did at the time.
 
+## After applying a data migration (#951)
+
+A migration writes `facts` with plain SQL, so nothing derived from them
+follows by itself: not the Redis taxonomy caches, not the embeddings, not the
+copies of facts that Aperture's environments hold. Archivist's own writes
+announce every change; a migration has to name what it changed:
+
+```bash
+yarn workspace @relica/archivist facts:touched --facts <fact uid…> [--entities <uid…>]
+```
+
+- `--facts`: every fact the migration inserted, updated or deleted. Each is
+  read again: a 1146/1726 fact reconciles the taxonomy caches, the facts are
+  re-embedded where their text reads them, environments holding them get them
+  as they now read, and a deleted one is dropped from environments.
+- `--entities`: things whose facts were deleted, or moved off a 1146/1726
+  fact. The fact rows no longer name them, so name them here; each is
+  reconciled (with everything below it) and re-embedded.
+
+Write the UIDs in the migration's header, as 003 and 034 do, so each
+environment runs the same command. A migration that only changes columns no
+derived store reads needs nothing, and its section says so.
+`taxonomy:reconcile` and `embeddings:backfill` still work on their own (the
+backfill is also the net for anything not named, and for NOUS being down).
+
+The command talks to the running Archivist (`ARCHIVIST_URL`, default
+`http://localhost:3000`). The release on a droplet has no `scripts/` (it ships
+`package.json` and `dist`), so on stage and prod run it from a checkout,
+through an SSH tunnel to the droplet's Archivist, e.g.
+`ssh -N -L 3300:localhost:3000 <droplet>` and `ARCHIVIST_URL=http://localhost:3300`
+(not yet tried on a droplet).
+
 ## Migration 001: API Access Tokens
 
 **File:** `001_add_access_tokens_table.sql`  

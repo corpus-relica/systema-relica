@@ -956,6 +956,7 @@ export const FactEvents = {
   CREATED: "fact:created",
   UPDATED: "fact:updated",
   DELETED: "fact:deleted",
+  RESYNCED: "fact:resynced",
   RETRIEVED: "fact:retrieved",
   SUBTYPES: "fact:subtypes",
   SUPERTYPES: "fact:supertypes",

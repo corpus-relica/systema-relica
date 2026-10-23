@@ -38,6 +38,9 @@ export * from "./deletion-events";
 // Change events (#1377)
 export * from "./change-events";
 
+// After direct SQL: announce what changed (#951)
+export * from "./touched";
+
 // Definition operations
 export * from "./definition";
 

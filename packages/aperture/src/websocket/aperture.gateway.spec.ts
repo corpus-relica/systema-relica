@@ -546,13 +546,47 @@ describe("ApertureGateway", () => {
       );
     });
 
+    it("applies facts announced after direct SQL, then drops the missing ones, in one run (#951)", async () => {
+      const order: string[] = [];
+      environmentService.applyChanges.mockImplementationOnce(async () => {
+        order.push("apply");
+        return [];
+      });
+      environmentService.evictDeleted.mockImplementationOnce(async () => {
+        order.push("evict");
+        return [];
+      });
+
+      await listeners["fact:resynced"]({
+        facts: [{ ...row, fact_uid: "11" }],
+        missing: ["12"],
+      });
+
+      expect(environmentService.applyChanges).toHaveBeenCalledWith(
+        [{ fact_uid: 11, set: row }],
+        undefined,
+      );
+      expect(environmentService.evictDeleted).toHaveBeenCalledWith([12], []);
+      expect(order).toEqual(["apply", "evict"]);
+    });
+
+    it("skips the part of a resync that is empty", async () => {
+      await listeners["fact:resynced"]({ facts: [row], missing: [] });
+      await listeners["fact:resynced"]({ facts: [], missing: [12] });
+      await listeners["fact:resynced"]({ facts: [], missing: [] });
+
+      expect(environmentService.applyChanges).toHaveBeenCalledTimes(1);
+      expect(environmentService.evictDeleted).toHaveBeenCalledTimes(1);
+    });
+
     it("ignores a malformed event", async () => {
       await listeners["fact:updated"]({ updatedFact: row });
       await listeners["entity:renamed"]({ entity_uid: 1 });
       await listeners["entity:collection-updated"]({});
+      await listeners["fact:resynced"]({ facts: [row] });
 
       expect(environmentService.applyChanges).not.toHaveBeenCalled();
-      expect((gateway as any).logger.warn).toHaveBeenCalledTimes(3);
+      expect((gateway as any).logger.warn).toHaveBeenCalledTimes(4);
     });
 
     it("runs changes and evictions one at a time, in the order they came", async () => {

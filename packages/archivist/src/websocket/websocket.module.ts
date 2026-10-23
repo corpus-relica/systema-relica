@@ -14,6 +14,7 @@ import { PullHandlers } from "./handlers/pull.handlers";
 import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
 import { EmbeddingHandlers } from "./handlers/embedding.handlers";
+import { TouchedHandlers } from "./handlers/touched.handlers";
 import { EmbeddingBackfillModule } from "../embedding/embedding-backfill.module";
 
 // Import domain modules
@@ -62,6 +63,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     MethodHandlers,
     TaxonomyHandlers,
     EmbeddingHandlers,
+    TouchedHandlers,
   ],
   exports: [ArchivistGateway],
 })

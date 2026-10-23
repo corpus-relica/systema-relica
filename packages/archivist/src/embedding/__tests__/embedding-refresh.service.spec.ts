@@ -249,6 +249,18 @@ describe("EmbeddingRefreshService (#964)", () => {
     expect([...graph.rows.keys()]).toEqual([30]);
   });
 
+  it("re-embeds what facts announced after direct SQL now read (#951)", async () => {
+    const { graph, client, changes, refresh } = setup(
+      new Map([[10, thing("car", { definition: "is a vehicle that rolls" })]]),
+    );
+
+    changes.factsResynced([fact(10, 1146, 20)], [2]);
+    await refresh.idle();
+
+    expect(client.calls).toEqual([["car: is a vehicle that rolls"]]);
+    expect([...graph.rows.keys()]).toEqual([10]);
+  });
+
   it("removes the row of a thing that lost its last defining fact", async () => {
     const { graph, deletions, refresh } = setup(new Map());
     graph.rows.set(10, { hash: "old", model: MODEL });
@@ -352,12 +364,14 @@ describe("EmbeddingRefreshService (#964)", () => {
     changes.factsCreated([fact(5, 1227, PUBLIC_GROUP), fact(6, 1227, 999)]);
     deletions.factsDeleted([{ fact_uid: 1, ...fact(7, 1227, PUBLIC_GROUP) }]);
     changes.factChanged(fact(8, 1227, PUBLIC_GROUP), fact(8, 1227, 999));
+    changes.factsResynced([fact(9, 1227, PUBLIC_GROUP)], []);
     await refresh.idle();
 
     expect(backfill.queue.mock.calls.map(([p]) => p)).toEqual([
       { collectionUid: 5 },
       { collectionUid: 7 },
       { collectionUid: 8 },
+      { collectionUid: 9 },
     ]);
   });
 

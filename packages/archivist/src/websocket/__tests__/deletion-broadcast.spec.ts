@@ -33,6 +33,7 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
       ]),
       bus,
       new ThingChangeBus(),
+      {} as any,
     );
     (gateway as any).onGatewayInit(server);
   });

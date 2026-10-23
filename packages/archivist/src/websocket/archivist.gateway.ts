@@ -21,6 +21,7 @@ import {
   PushActions,
   UIDActions,
   TaxonomyActions,
+  TouchedActions,
   EmbeddingActions,
   FactEvents,
   ConceptEvents,
@@ -38,6 +39,7 @@ import { UIDHandlers } from "./handlers/uid.handlers";
 import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
 import { EmbeddingHandlers } from "./handlers/embedding.handlers";
+import { TouchedHandlers } from "./handlers/touched.handlers";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { changeBroadcastOf } from "./change-broadcast";
@@ -63,6 +65,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly embeddingHandlers: EmbeddingHandlers,
     private readonly deletionEvents: DeletionEventBus,
     private readonly thingChanges: ThingChangeBus,
+    private readonly touchedHandlers: TouchedHandlers,
   ) {
     super("Archivist");
   }
@@ -1162,6 +1165,22 @@ export class ArchivistGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       () => this.taxonomyHandlers.handleRebuildStatus(),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // AFTER DIRECT SQL (#951)
+  // =====================================================
+
+  @SubscribeMessage(TouchedActions.FACTS_TOUCHED)
+  async handleFactsTouched(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.touchedHandlers.handleFactsTouched(payload),
       message,
       client,
     );

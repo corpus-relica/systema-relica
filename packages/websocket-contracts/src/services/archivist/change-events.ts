@@ -61,3 +61,17 @@ export const CollectionUpdatedEventSchema = z.object({
 export type CollectionUpdatedEvent = z.infer<
   typeof CollectionUpdatedEventSchema
 >;
+
+/**
+ * `FactEvents.RESYNCED`: facts changed outside Archivist's write paths (a
+ * migration, a hand patch) and announced afterwards with `facts:touched`
+ * (#951). `facts` are the rows as they now read; `missing` are fact UIDs that
+ * no longer exist. A copy updates the facts it holds and drops the missing
+ * ones, never adds one. Sent in chunks, each applied as one change.
+ */
+export const FactsResyncedEventSchema = z.object({
+  facts: z.array(ChangedFactRowSchema),
+  missing: z.array(z.coerce.number()),
+});
+
+export type FactsResyncedEvent = z.infer<typeof FactsResyncedEventSchema>;

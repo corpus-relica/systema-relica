@@ -34,6 +34,7 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
       ]),
       new DeletionEventBus(),
       changes,
+      {} as any,
     );
     (gateway as any).onGatewayInit(server);
   });
@@ -99,6 +100,20 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
         },
       ],
     ]);
+  });
+
+  it("broadcasts facts announced after direct SQL on FactEvents.RESYNCED (#951)", () => {
+    changes.factsResynced([rawRow], [2000000002]);
+
+    expect(server.emit.mock.calls).toEqual([
+      [FactEvents.RESYNCED, { facts: [row], missing: [2000000002] }],
+    ]);
+  });
+
+  it("broadcasts no resync that names nothing", () => {
+    changes.factsResynced([], []);
+
+    expect(server.emit).not.toHaveBeenCalled();
   });
 
   it("broadcasts nothing for new facts or a new collection (no copy holds them)", () => {

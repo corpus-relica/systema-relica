@@ -76,10 +76,12 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       this.emitToHandlers("concepts:deleted", eventData);
     });
 
-    // Committed rewrites of existing facts (#1377): Aperture updates the
-    // copies its environments hold.
+    // Committed rewrites of existing facts (#1377), and facts announced
+    // after direct SQL (#951): Aperture updates the copies its environments
+    // hold.
     for (const event of [
       FactEvents.UPDATED,
+      FactEvents.RESYNCED,
       EntityEvents.RENAMED,
       EntityEvents.COLLECTION_UPDATED,
     ]) {

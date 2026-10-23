@@ -4,6 +4,7 @@ import {
   EntityEvents,
   EntityRenamedEvent,
   FactEvents,
+  FactsResyncedEvent,
   FactUpdatedEvent,
 } from "@relica/websocket-contracts";
 
@@ -12,6 +13,7 @@ import { withNumericColumns } from "../graph/numeric-columns";
 
 export type ChangeBroadcast =
   | { event: typeof FactEvents.UPDATED; payload: FactUpdatedEvent }
+  | { event: typeof FactEvents.RESYNCED; payload: FactsResyncedEvent }
   | { event: typeof EntityEvents.RENAMED; payload: EntityRenamedEvent }
   | {
       event: typeof EntityEvents.COLLECTION_UPDATED;
@@ -24,8 +26,8 @@ const asRow = (row: Record<string, any>) =>
 /**
  * What the gateway broadcasts for a change the services announced (#1377):
  * the rewrites of existing facts, which copies of them (Aperture's
- * environments) must follow. New facts and a new collection reach no copy,
- * so they aren't broadcast.
+ * environments) must follow, and facts announced after direct SQL (#951).
+ * New facts and a new collection reach no copy, so they aren't broadcast.
  */
 export function changeBroadcastOf(change: ThingChange): ChangeBroadcast | null {
   switch (change.kind) {
@@ -51,6 +53,11 @@ export function changeBroadcastOf(change: ThingChange): ChangeBroadcast | null {
           collection_name: change.name,
           facts: change.rows.map(asRow),
         },
+      };
+    case "facts-resynced":
+      return {
+        event: FactEvents.RESYNCED,
+        payload: { facts: change.rows.map(asRow), missing: change.missing },
       };
     default:
       return null;

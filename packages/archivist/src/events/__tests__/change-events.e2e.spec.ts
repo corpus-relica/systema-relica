@@ -85,6 +85,7 @@ describe("change events — E2E (#1377)", () => {
       ]),
       new DeletionEventBus(),
       thingChanges,
+      {} as any,
     );
     (gateway as any).onGatewayInit({
       emit: (event: string, payload: any) => emitted.push([event, payload]),

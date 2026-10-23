@@ -6,7 +6,8 @@ import { ArchivistSocketClient } from "../ArchivistSocketClient";
  * relays in `setupServiceSpecificEventHandlers` connect it to the socket, so
  * an Archivist event with no relay never reaches its subscriber, with no
  * error (see NOUSSocketClient.test.ts, #989). Aperture subscribes to the
- * deletion events (#1050) and the change events (#1377).
+ * deletion events (#1050), the change events (#1377) and the
+ * resyncs after direct SQL (#951).
  */
 describe("ArchivistSocketClient event relay", () => {
   const relays = () => {
@@ -29,6 +30,7 @@ describe("ArchivistSocketClient event relay", () => {
         "concept:deleted",
         "concepts:deleted",
         FactEvents.UPDATED,
+        FactEvents.RESYNCED,
         EntityEvents.RENAMED,
         EntityEvents.COLLECTION_UPDATED,
       ]),
@@ -37,6 +39,7 @@ describe("ArchivistSocketClient event relay", () => {
 
   it.each([
     FactEvents.UPDATED,
+    FactEvents.RESYNCED,
     EntityEvents.RENAMED,
     EntityEvents.COLLECTION_UPDATED,
   ])("forwards %s to a handler registered with on()", (event) => {

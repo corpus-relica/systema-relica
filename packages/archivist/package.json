@@ -31,7 +31,8 @@
     "search:eval:fixtures": "ts-node search-eval/fixtures/benson.ts",
     "embed:probe": "ts-node scripts/embed-probe.ts",
     "embeddings:backfill": "ts-node scripts/embeddings.ts backfill",
-    "embeddings:status": "ts-node scripts/embeddings.ts status"
+    "embeddings:status": "ts-node scripts/embeddings.ts status",
+    "facts:touched": "ts-node scripts/facts-touched.ts"
   },
   "dependencies": {
     "@nestjs-modules/ioredis": "^2.0.2",

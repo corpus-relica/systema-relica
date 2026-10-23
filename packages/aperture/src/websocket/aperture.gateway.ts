@@ -15,6 +15,7 @@ import {
   EntityEvents,
   CollectionUpdatedEventSchema,
   EntityRenamedEventSchema,
+  FactsResyncedEventSchema,
   FactUpdatedEventSchema,
   type EnvironmentChangeOrigin,
   type EntitiesDeletedEvent,
@@ -68,6 +69,25 @@ export class ApertureGateway extends BaseGateway {
       if (!parsed.success) return this.ignore(FactEvents.UPDATED, event);
       const { fact } = parsed.data;
       return this.applyChanges([{ fact_uid: fact.fact_uid, set: fact }]);
+    });
+    // And facts changed by direct SQL, named afterwards with `facts:touched`
+    // (#951): the rows as they now read, and those that no longer exist. One
+    // run per event, so a migration is a few changes, not one per fact.
+    this.archivistClient.on(FactEvents.RESYNCED, (event: unknown) => {
+      const parsed = FactsResyncedEventSchema.safeParse(event);
+      if (!parsed.success) return this.ignore(FactEvents.RESYNCED, event);
+      const { facts, missing } = parsed.data;
+      if (facts.length === 0 && missing.length === 0) {
+        return this.environmentChanges;
+      }
+      return this.serialize(async () => {
+        if (facts.length) {
+          await this.runChanges(
+            facts.map((fact) => ({ fact_uid: fact.fact_uid, set: fact })),
+          );
+        }
+        if (missing.length) await this.runEviction(missing, []);
+      });
     });
     this.archivistClient.on(EntityEvents.RENAMED, (event: unknown) => {
       const parsed = EntityRenamedEventSchema.safeParse(event);

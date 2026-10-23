@@ -169,6 +169,15 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
       case "thing-changed":
         this.enqueue([change.uid]);
         break;
+      case "facts-resynced":
+        // Direct SQL (#951): what a row was before is not known, so every
+        // thing it reads now is re-embedded, and its public membership
+        // counts as just made.
+        this.enqueue(thingsOf(change.rows));
+        this.watchMemberships(change.rows, (group) =>
+          membershipsOf(change.rows, group),
+        );
+        break;
     }
   }
 

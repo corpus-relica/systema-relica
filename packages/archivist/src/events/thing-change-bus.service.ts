@@ -33,7 +33,13 @@ export type ThingChange =
    */
   | { kind: "collection-updated"; uid: number; name: string; rows: FactRow[] }
   /** A thing's own facts rewritten some other way (a new collection). */
-  | { kind: "thing-changed"; uid: number };
+  | { kind: "thing-changed"; uid: number }
+  /**
+   * Facts changed by direct SQL and named afterwards with `facts:touched`
+   * (#951): `rows` as they now read, `missing` the fact UIDs that no longer
+   * exist. What they were before is not known.
+   */
+  | { kind: "facts-resynced"; rows: FactRow[]; missing: number[] };
 
 type Listener = (change: ThingChange) => void;
 
@@ -91,6 +97,13 @@ export class ThingChangeBus {
 
   thingChanged(uid: number): void {
     this.announce({ kind: "thing-changed", uid: Number(uid) });
+  }
+
+  factsResynced(rows: FactRow[], missing: number[]): void {
+    const read = (rows ?? []).filter(Boolean);
+    const gone = (missing ?? []).map(Number);
+    if (read.length === 0 && gone.length === 0) return;
+    this.announce({ kind: "facts-resynced", rows: read, missing: gone });
   }
 
   onChange(listener: Listener): () => void {
