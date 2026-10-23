@@ -1,5 +1,11 @@
 # Production Deployment Guide
 
+> **Out of date.** This guide describes a `docker-compose.prod.yml` that no
+> longer exists. Stage and prod are deployed by CI as a release artifact
+> (`.github/workflows/deploy-*.yml`, `scripts/ci/build-release.sh`,
+> `scripts/deploy-cd-artifact.sh`). For a long-lived local instance beside
+> the dev stack, see [`docs/dev/appliance.md`](docs/dev/appliance.md) (#1409).
+
 This guide covers deploying Systema Relica in a production environment using Docker Compose.
 
 ## Prerequisites

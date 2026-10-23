@@ -15,9 +15,13 @@
 # Required env vars:
 #   RELEASE_SHA     - git sha for this release (used in tarball filename)
 #   RELEASE_DOMAIN  - public domain baked into the viewfinder build
-#                     (e.g. "systema-relica.example.com")
+#                     (e.g. "systema-relica.example.com"); not needed when
+#                     RELEASE_ORIGIN is set
 #
 # Optional env vars:
+#   RELEASE_ORIGIN  - full origin baked into the viewfinder build instead of
+#                     "https://$RELEASE_DOMAIN" (e.g. "http://localhost:8204"
+#                     for the local appliance, docker/appliance/, #1409)
 #   RELEASE_DIR     - directory to stage the release tree (default: "release")
 #   TARBALL         - output tarball path (default: "release-<sha>.tar.gz")
 #
@@ -29,7 +33,10 @@
 set -euo pipefail
 
 : "${RELEASE_SHA:?RELEASE_SHA is required}"
-: "${RELEASE_DOMAIN:?RELEASE_DOMAIN is required}"
+if [ -z "${RELEASE_ORIGIN:-}" ]; then
+  : "${RELEASE_DOMAIN:?RELEASE_DOMAIN or RELEASE_ORIGIN is required}"
+  RELEASE_ORIGIN="https://$RELEASE_DOMAIN"
+fi
 
 RELEASE_DIR="${RELEASE_DIR:-release}"
 TARBALL="${TARBALL:-release-${RELEASE_SHA}.tar.gz}"
@@ -38,7 +45,7 @@ echo "==========================================================================
 echo "Build Release Artifact"
 echo "==========================================================================="
 echo "  SHA:      $RELEASE_SHA"
-echo "  Domain:   $RELEASE_DOMAIN"
+echo "  Origin:   $RELEASE_ORIGIN"
 echo "  Release:  $RELEASE_DIR"
 echo "  Tarball:  $TARBALL"
 echo ""
@@ -77,9 +84,9 @@ yarn workspace @relica/prism build
 yarn workspace @relica/portal build
 echo ""
 
-echo ">> Building viewfinder (domain: $RELEASE_DOMAIN)"
-export VITE_PORTAL_API_URL="https://$RELEASE_DOMAIN"
-export VITE_RELICA_API_URL="https://$RELEASE_DOMAIN"
+echo ">> Building viewfinder (origin: $RELEASE_ORIGIN)"
+export VITE_PORTAL_API_URL="$RELEASE_ORIGIN"
+export VITE_RELICA_API_URL="$RELEASE_ORIGIN"
 yarn workspace @relica/viewfinder build
 echo ""
 

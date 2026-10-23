@@ -1,0 +1,24 @@
+# Build context for docker/appliance/Dockerfile (#1409).
+#
+# appliance.sh builds from `git archive <ref>`, which holds tracked files only,
+# so this file matters only for a build from a working checkout. There it
+# keeps out what must never reach the image: env files (the viewfinder build
+# bakes its whole environment into the bundle) and local build output.
+# The root .dockerignore is NOT used for this Dockerfile: it drops *.sql and
+# docs/, which the image needs (db/, the check queries).
+
+**/.env*
+**/node_modules
+**/dist
+**/.git
+**/__pycache__
+**/venv
+**/.venv
+release/
+*.tar.gz
+seed_csv/
+seed_csv_bak/
+snapshots/
+postgres_backup/
+SCRATCHPAD_*.md
+SESSION_LOG_*
