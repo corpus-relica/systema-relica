@@ -290,7 +290,7 @@ it("reconciles late categories and crossing/self-loop edge edits during a real p
   expect(s.controller.positions.getPositionOf(1)).toBeNull();
   expect(s.controller.positions.getPositionOf(3)?.y).toBe(
     compartmentCentres(quintessentialDefinition.parseOptions(undefined)).get(
-      "information",
+      "concept:information",
     )!.y,
   );
   expect(s.controller.output.edges.get(11)?.opacity).toBe(1);
@@ -321,5 +321,43 @@ it("restores a settled sphere while metadata is pending after remount, then upda
   next.controller.change({ metadata: [1] });
   expect(next.controller.positions.capture()).toEqual(before);
   expect(next.controller.output.nodes.get(1)?.border).toBe("#4a86c5");
+  next.controller.dispose();
+});
+
+it("wakes a restored quintessential view whose node changed nature while it was away (#1400)", () => {
+  const view = new LayoutViewState();
+  const s = fixture();
+  for (const uid of [1, 2, 3])
+    s.metadata.set(uid, { uid, nature: "kind", category: "physical-object" });
+  s.controller.bindView(view);
+  s.controller.activate("quintessential");
+  for (let i = 0; i < 1800 && s.controller.state !== "stable"; i++) s.tick();
+  expect(s.controller.state).toBe("stable");
+  s.controller.dispose();
+  // Same nodes, edges and categories, but node 1 is now an individual: it
+  // belongs in the other tree, so the saved "stable" must not be restored.
+  const next = fixture();
+  for (const uid of [1, 2, 3])
+    next.metadata.set(uid, {
+      uid,
+      nature: "kind",
+      category: "physical-object",
+    });
+  next.metadata.set(1, {
+    uid: 1,
+    nature: "individual",
+    category: "physical-object",
+  });
+  next.controller.bindView(view);
+  next.controller.activate("quintessential");
+  expect(next.controller.state).toBe("running");
+  for (let i = 0; i < 1800 && next.controller.state === "running"; i++)
+    next.tick();
+  const centre = compartmentCentres(
+    quintessentialDefinition.parseOptions(undefined),
+  ).get("individual:physical-object")!;
+  const p = next.controller.positions.getPositionOf(1)!;
+  // Settled inside its own disc, not left on the rim nearest its old one.
+  expect(Math.hypot(p.x - centre.x, p.z - centre.z)).toBeLessThan(30);
   next.controller.dispose();
 });

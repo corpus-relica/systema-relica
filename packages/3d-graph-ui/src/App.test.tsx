@@ -11,20 +11,24 @@ import {
 import App, { AppProps } from "./App";
 import type { Fact } from "@relica/types";
 import type { EntityMetadata } from "./types";
-import { compartmentCentres } from "./layouts/quintessentialTree";
+import {
+  compartmentCentres,
+  type Compartment,
+} from "./layouts/quintessentialTree";
 import { quintessentialDefinition } from "./layouts/QuintessentialLayoutStrategy";
 
-const heights = compartmentCentres(
+const centres = compartmentCentres(
   quintessentialDefinition.parseOptions(undefined),
 );
-const PHYSICAL_Y = heights.get("physical-object")!.y,
-  ASPECT_Y = heights.get("aspect")!.y;
+// Twins share a height, so these hold in either tree.
+const PHYSICAL_Y = centres.get("concept:physical-object")!.y,
+  ASPECT_Y = centres.get("concept:aspect")!.y;
 /** Within the disc of a compartment (physical object and aspect share a height). */
 const inDisc = (
   p: { x: number; z: number } | null | undefined,
-  category: EntityMetadata["category"],
+  compartment: Compartment,
 ) => {
-  const c = heights.get(category)!;
+  const c = centres.get(compartment)!;
   return !!p && Math.hypot(p.x - c.x, p.z - c.z) <= 42;
 };
 
@@ -350,7 +354,7 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
     store.layoutController.activate("quintessential");
   });
   expect(resolve).toHaveBeenCalledTimes(1);
-  expect(store.output.guides).toHaveLength(8);
+  expect(store.output.guides).toHaveLength(15);
   expect([...store.nodeData.keys()]).toEqual([1, 2, 3]);
   await act(async () =>
     complete([
@@ -363,10 +367,18 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
   expect(store.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
   expect(store.positions.getPositionOf(2)?.y).toBe(PHYSICAL_Y);
   expect(store.positions.getPositionOf(3)?.y).toBe(ASPECT_Y);
-  expect(inDisc(store.positions.getPositionOf(3), "aspect")).toBe(true);
+  expect(inDisc(store.positions.getPositionOf(3), "concept:aspect")).toBe(true);
+  // The individual sits in its own tree, its kind in the concepts'.
+  expect(
+    inDisc(store.positions.getPositionOf(1), "individual:physical-object"),
+  ).toBe(true);
+  expect(
+    inDisc(store.positions.getPositionOf(2), "concept:physical-object"),
+  ).toBe(true);
   expect(store.output.nodes.get(1)?.border).toBe(
     store.output.nodes.get(2)?.background,
   );
+  expect(store.output.edges.get(10)?.opacity).toBe(0.65);
   expect(store.output.edges.get(11)?.opacity).toBe(0.65);
   expect(store.output.edges.get(12)?.opacity).toBe(1);
   act(() => store.layoutController.pause());
@@ -399,9 +411,9 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
     ]),
   );
   expect(store.positions.getPositionOf(3)?.y).toBe(PHYSICAL_Y);
-  expect(inDisc(store.positions.getPositionOf(3), "physical-object")).toBe(
-    true,
-  );
+  expect(
+    inDisc(store.positions.getPositionOf(3), "concept:physical-object"),
+  ).toBe(true);
   expect(store.output.edges.get(11)?.opacity).toBe(1);
   view.rerender(<App {...base} facts={[fact(11, 2, 2, 1981)]} />);
   await flush();
@@ -439,7 +451,7 @@ it("controls layout through props without facts reload, supports remount checkpo
   const view = render(tree("quintessential"));
   await flush();
   const originalStore = graphStore();
-  expect(originalStore.output.guides).toHaveLength(8);
+  expect(originalStore.output.guides).toHaveLength(15);
   expect(originalStore.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
   const revision = originalStore.layoutController.layoutRevision;
   view.rerender(tree("quintessential"));

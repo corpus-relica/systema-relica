@@ -73,9 +73,11 @@ minimum independent of visible width. Guides are non-pickable world-space polyli
 
 The controller retains at most two inactive layout/options checkpoints. Saving a
 view also includes the active checkpoint (three total). They contain copied target
-positions, topology/category compatibility evidence and physics run state. Removed
+positions, topology/category/nature compatibility evidence and physics run state. Removed
 UIDs are pruned; new UIDs seed from current display or the strategy's spawn policy.
-Compatible stable/paused/budget checkpoints restore without unnecessary reheating.
+Compatible stable/paused/budget checkpoints restore without unnecessary reheating;
+a node whose category or nature changed meanwhile makes the checkpoint incompatible
+(nature picks a quintessential node's tree, #1400), so the layout wakes.
 Pending metadata on remount does not discard the saved arrangement; resolved changes
 still pass through the strategy's update path. Interrupted transitions save strategy
 targets, never positions halfway toward another layout.
@@ -141,16 +143,17 @@ workspace lint scripts otherwise apply fixes.
 ## Quintessential compartments
 
 `quintessentialDefinition` provides validated `QuintessentialOptions`. The strategy
-owns eight 2D solvers, one per compartment (a disc). Each solver works in local
-coordinates around its compartment centre (local XY as world XZ, the root pinned at
-the origin) and takes and gives world positions. Crossing facts apply strong
+owns one 2D solver per compartment (a disc): fifteen with two trees, eight with one.
+Each solver works in local coordinates around its compartment centre (local XY as
+world XZ, the root, if any, pinned at the origin) and takes and gives world
+positions. Crossing facts apply strong
 horizontal attraction between their endpoints; no force changes category Y. Every
 within-plane non-self fact is a spring, including parallel facts; self-loops and
 crossing facts remain in the displayed graph and retain their original IDs.
 
 Since #1399 the compartments' arrangement is the `shape` option
-(`quintessentialTree.ts`, `COMPARTMENT_TREE` and `compartmentCentres`), three
-shapes on trial while the operator compares them:
+(`quintessentialTree.ts`, `COMPARTMENT_TREE` and `treeCentres`), three shapes on
+trial while the operator compares them:
 
 - `cone` (default): the quintessential taxonomy as a cone around the vertical axis
   (below).
@@ -177,18 +180,56 @@ keep `gap` between rims; a lone child sits straight below its parent; several
 children sit further out along their parent's direction, spread sideways by the
 same clearance. Discs on one level never come closer than `gap`.
 
+### Two trees
+
+Since #1400 individuals stand in a tree of their own (`trees: "two"`, the default),
+as in van Renssen's Figure 26, "The world of individual objects and the world of
+concepts": the individuals' tree on the fitted view's left, the concepts' tree on
+its right. `compartmentOf` picks an entity's compartment from its metadata
+`nature`:
+
+- `individual`: the individuals' tree, in its category's compartment. Roles are
+  never instantiated, so that tree has no role compartment, and a role individual
+  that exists anyway sits in the individuals' `anything`.
+- `kind`, `qualification` (values: colours, units, pieces of information) and
+  `anything` (the root): the concepts' tree.
+- Pending metadata: no compartment.
+
+Compartments are named `concept:<category>` and `individual:<category>`. The
+individuals' tree (`INDIVIDUAL_TREE`) is the concepts' tree without role, laid out
+on its own in the cone and flat shapes (so `information` sits straight below
+`aspect`); the column keeps role's plane empty, so every plane stays level with its
+twin. The two trees share levels, so an individual's compartment is at the height
+of its kind's. `compartmentCentres` sets them side by side along `FLAT_AXIS` (the
+fitted view's right, perpendicular to `GraphCamera`'s default fit direction; change
+both together), `treeGap` between their rims, the pair centred on the axis; neither
+moves toward or away from the camera. In the flat shape:
+
+```
+              individuals                                concepts
+                anything                                 anything
+physical object | aspect | relation      physical object | aspect   | relation
+            information  | state                  role, information | state
+                           occurrence                                 occurrence
+```
+
+`trees: "one"` keeps every entity in the concepts' tree, as #1399 drew it.
+
 This arrangement is independent of backend category precedence and must not be
 derived from it. `anything` is selected only by returned category; universal-root
-ancestry does not assign a compartment. Kinds, individuals and qualifications share
-their category's compartment. A displayed category root is pinned to its
-compartment centre, as agreed for #1025. Missing roots are never synthesized, and
+ancestry does not assign a compartment. With one tree, kinds, individuals and
+qualifications share their category's compartment; with two, individuals have their
+own (above). A displayed category root, a kind, is pinned to its compartment centre
+in the concepts' tree, as agreed for #1025; the individuals' compartments have no
+root. Missing roots are never synthesized, and
 empty compartments retain their identities and guides.
 
 Options are `radius` (42), `spacing` (between levels: 72 for the trees, 24 for the
 column), `gap` (12, between discs on a level), `shape` (`cone`), `order` (a
-complete permutation of the eight categories, read by the column only) and
+complete permutation of the eight categories, read by the column only), `trees`
+(`two`, or `one`), `treeGap` (between the two trees' rims; the radius) and
 `nodeScale` (1). Sizes must be positive finite Float32-compatible values, `gap`
-may be 0; radius must exceed the node's physical extent, and the whole scene bound
+and `treeGap` may be 0; radius must exceed the node's physical extent, and the whole scene bound
 must remain finite. Omitted options normalize to these defaults.
 The controller rejects invalid options before replacing the active strategy.
 
@@ -204,11 +245,13 @@ toward a neighbouring compartment. Alignment takes priority at ordinary node
 separations; short-range repulsion still keeps local neighbors apart. The combined
 pull on a hub remains bounded. All endpoint positions are sampled before stepping
 any plane, preventing plane-order bias. This encourages shorter, aligned links;
-it is not an explicit crossing-count optimizer. Pending endpoints and self-loops
+it is not an explicit crossing-count optimizer. With two trees, a classification
+fact from an individual to its kind crosses between twin compartments, so the pull
+lines the individual up with its kind, level across the gap between the trees. Pending endpoints and self-loops
 produce no crossing force. Boundary correction projects nodes inward and removes outward velocity;
 it does not bounce them. Same-plane spawn hints use UID-derived jitter. Compatible
-seeds keep their world XZ and category migrations keep their offset from the
-compartment centre, constrained to the destination disk.
+seeds keep their world XZ, and moves to another category or tree keep their offset
+from the compartment centre, constrained to the destination disk.
 Each plane sleeps after 30 successive steps with constrained displacement and
 velocity below 0.01 times node scale. Topology changes wake affected endpoints. Coupled planes continue stepping
 together while any of them is moving, so an idle plane responds to its moving
@@ -218,8 +261,10 @@ bodies/springs on disposal.
 
 Graph batches scan final membership/edges once and retain unchanged bodies and
 springs. Metadata-only changes use UID membership and incident fact IDs to move
-nodes and repair internal/crossing springs. Names, palettes and nature-only changes
-update appearance without waking physics. No metadata retrieval occurs in a solver
+nodes and repair internal/crossing springs. Names, palettes and nature changes within
+a tree (a kind becoming a value) update appearance without waking physics; a nature
+change between the trees (a kind becoming an individual) moves the node like a
+category change. No metadata retrieval occurs in a solver
 or animation frame. Pending nodes retain a finite seed position (or the scene
 bounds' centre if new)
 and neutral appearance until metadata arrives; they have no local solver membership
@@ -234,8 +279,9 @@ The App observes entries in the host palette map, including in-place MobX
 updates as new relation types arrive, and publishes appearance changes without
 restarting physics. Replacing the map or unmounting disposes that subscription.
 Pending endpoints are not assumed to cross. Shared selection raises opacity and
-width without replacing semantic color. Eight closed, non-pickable circle guides
-use category colors at opacity 0.25, one around each compartment centre. The reported
+width without replacing semantic color. Closed, non-pickable circle guides, one
+around each compartment centre (fifteen, or eight with one tree), use category
+colors at opacity 0.25. The reported
 scene sphere encloses every disc plus physical extent. Guide/style allocation stays outside solver ticks;
 only dirty plane positions publish.
 
@@ -244,7 +290,7 @@ only dirty plane positions publish.
 `App.test.tsx` activates the registered strategy through its captured graph store,
 then supplies delayed metadata, renames, re-expresses/unloads facts and checks
 original node/fact click IDs. Run the focused graph suite above. The strategy suite
-covers all categories/natures, root presence, empty/small/100/1000-node graphs,
+covers all categories/natures and the tree and compartment of each pair, root presence, empty/small/100/1000-node graphs,
 horizontal alignment, plane-order independence, degree-normalized crossing pulls,
 boundary velocity and coupled sleep/disposal. `LinksInstanced.test.ts` consumes actual quintessential output and
 raycasts the crossing link's real Three geometry.
@@ -256,8 +302,9 @@ registry.register(quintessentialDefinition);
 controller.activate('quintessential');
 ```
 
-Using the selector, smoke a mixed loaded graph: count eight stable planes,
-check roots at centers and distinct kind/individual labels, follow/select crossing
+Using the selector, smoke a mixed loaded graph: count fifteen stable planes
+(individuals left, concepts right; eight with one tree), check roots at the
+concepts' centers and distinct kind/individual labels, follow/select crossing
 facts and self-loops, then expand/remove/re-add and rename. Verify late metadata
 moves nodes to their category without changing graph membership, and inspect
 translucent overlaps. Capture screenshots with the complete stack in view.
@@ -267,6 +314,7 @@ Automated geometry/React tests do not establish final browser pixels or GPU cost
 #1026 review evidence uses the public App in a standalone 24-node WebGL fixture,
 with real callbacks/metadata resolution. The sphere and transition captures predate
 the force refinement; the plane capture uses the revised radius 42 / spacing 24.
+All four predate #1399's taxonomy shapes and #1400's two trees.
 An additional synthetic 113-node / 157-fact fixture exercises crowded planes and
 crossing links with the same defaults.
 They do not substitute for authenticated Portal/context-menu integration smoke.

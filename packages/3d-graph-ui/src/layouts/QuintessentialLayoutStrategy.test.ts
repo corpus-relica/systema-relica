@@ -8,7 +8,11 @@ import { sphericalDefinition } from "./SphericalLayoutStrategy";
 import LayoutOutput from "./LayoutOutput";
 import PositionStore from "../stores/PositionStore";
 import { entityAppearance } from "./entityAppearance";
-import { compartmentCentres } from "./quintessentialTree";
+import {
+  compartmentCentres,
+  compartmentOf,
+  type Compartment,
+} from "./quintessentialTree";
 import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
 import type { LayoutChange } from "./types";
 import type { Layout } from "ngraph.forcelayout";
@@ -25,14 +29,17 @@ const categories: EntityMetadata["category"][] = [
   "anything",
 ];
 const roots = [730044, 790229, 970002, 160170, 2850, 790123, 193671, 730000];
-const centresFor = (options: { radius?: number; spacing?: number } = {}) =>
-  compartmentCentres({
-    ...quintessentialDefinition.parseOptions(undefined),
-    ...options,
-  });
+const centresFor = (options: Record<string, unknown> = {}) =>
+  compartmentCentres(quintessentialDefinition.parseOptions(options));
 const centres = centresFor();
+/** The fixture's metadata: categories in turn, odd UIDs kinds, even individuals. */
+const fixtureMetadata = (uid: number): EntityMetadata => ({
+  uid,
+  category: categories[(uid - 1) % 8],
+  nature: uid % 2 ? "kind" : "individual",
+});
 const centreOf = (uid: number, c = centres) =>
-  c.get(categories[(uid - 1) % 8])!;
+  c.get(compartmentOf(fixtureMetadata(uid))!)!;
 /** Horizontal offset from a compartment centre. */
 const offset = (p: Position, c: Position) => ({ x: p.x - c.x, z: p.z - c.z });
 /** The position store keeps float32, so compare published positions loosely. */
@@ -71,11 +78,7 @@ function setup(count = 8, options?: unknown) {
   const seeds = new Map<number, Position>();
   for (let i = 1; i <= count; i++) {
     nodes.set(i, node(i));
-    metadata.set(i, {
-      uid: i,
-      category: categories[(i - 1) % 8],
-      nature: i % 2 ? "kind" : "individual",
-    });
+    metadata.set(i, fixtureMetadata(i));
     seeds.set(i, { x: (i % 17) - 8, y: 100, z: (i % 13) - 6 });
   }
   const palette = new Map([
@@ -108,7 +111,7 @@ function setup(count = 8, options?: unknown) {
 }
 function internals(strategy: QuintessentialLayoutStrategy) {
   return strategy as unknown as {
-    planes: Map<EntityMetadata["category"], PlaneSolver>;
+    planes: Map<Compartment, PlaneSolver>;
     edgePlanes: Map<number, string>;
     incident: Map<number, Set<number>>;
   };
@@ -152,6 +155,12 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
     { order: [...categories.slice(1), "unknown"] },
     { shape: "sphere" },
     { shape: 1 },
+    { trees: "three" },
+    { trees: 2 },
+    { treeGap: -1 },
+    { treeGap: NaN },
+    { treeGap: "42" },
+    { treeGap: 1e39 },
   ])
     expect(() => registry.prepare("quintessential", bad)).toThrow();
   expect(quintessentialDefinition.parseOptions({ gap: 0 }).gap).toBe(0);
@@ -165,8 +174,22 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
   expect(quintessentialDefinition.parseOptions(undefined).order).toEqual(
     categories,
   );
+  // Two trees, a disc radius apart, unless told otherwise.
+  expect(quintessentialDefinition.parseOptions(undefined)).toMatchObject({
+    trees: "two",
+    treeGap: 42,
+  });
+  expect(quintessentialDefinition.parseOptions({ radius: 25 }).treeGap).toBe(
+    25,
+  );
+  expect(quintessentialDefinition.parseOptions({ treeGap: 0 }).treeGap).toBe(0);
+  expect(quintessentialDefinition.parseOptions({ trees: "one" }).trees).toBe(
+    "one",
+  );
+  expect(setup(0, { trees: "one" }).output.guides).toHaveLength(8);
   const s = setup(0);
-  expect(s.output.guides).toHaveLength(8);
+  // Eight concept compartments and seven individual ones (no role).
+  expect(s.output.guides).toHaveLength(15);
   expect(s.strategy.step(1 / 60)).toEqual({
     changed: false,
     stable: true,
@@ -183,7 +206,7 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
   s.strategy.dispose();
 });
 
-it("keeps eight stable circles and category-root anchors without synthesizing nodes", () => {
+it("keeps a stable circle per compartment and category-root anchors in the concepts' tree without synthesizing nodes", () => {
   const s = setup();
   for (let i = 0; i < 8; i++) {
     s.nodes.set(roots[i], node(roots[i]));
@@ -199,11 +222,19 @@ it("keeps eight stable circles and category-root anchors without synthesizing no
   s.publish();
   const { center, radius } = s.output.bounds;
   for (let i = 0; i < 8; i++) {
-    const c = centres.get(categories[i])!;
+    const c = centres.get(`concept:${categories[i]}`)!;
     expectNear(s.positions.getPositionOf(roots[i]), c);
-    expect(s.positions.getPositionOf(i + 1)?.y).toBe(c.y);
-    const guide = s.output.guides[i];
-    expect(guide.id).toBe(`quintessential:${categories[i]}`);
+    expect(s.positions.getPositionOf(i + 1)?.y).toBe(centreOf(i + 1).y);
+  }
+  const compartments = [
+    ...categories.map((c) => `concept:${c}`),
+    ...categories.filter((c) => c !== "role").map((c) => `individual:${c}`),
+  ] as Compartment[];
+  expect(s.output.guides.map((g) => g.id)).toEqual(
+    compartments.map((c) => `quintessential:${c}`),
+  );
+  for (const [i, guide] of s.output.guides.entries()) {
+    const c = centres.get(compartments[i])!;
     expect(guide.points[0]).toEqual(guide.points[guide.points.length - 1]);
     for (const point of guide.points) {
       expect(point.y).toBe(c.y);
@@ -236,7 +267,7 @@ it("repairs only affected springs on category, endpoint, type and self-loop chan
   s.strategy.update(graphChange);
   s.publish();
   const state = internals(s.strategy);
-  const physical = physics(state.planes.get("physical-object")!);
+  const physical = physics(state.planes.get("concept:physical-object")!);
   expect(physical.links.size).toBe(2);
   expect(state.edgePlanes.size).toBe(2);
   expect(s.output.edges.get(12)).toEqual({
@@ -245,18 +276,20 @@ it("repairs only affected springs on category, endpoint, type and self-loop chan
     opacity: 0.65,
   });
   expect(s.output.edges.has(13)).toBe(true);
-  const unrelated = physics(state.planes.get("information")!).layout.getBody(3);
+  const unrelated = physics(
+    state.planes.get("concept:information")!,
+  ).layout.getBody(3);
   s.metadata.set(9, {
     uid: 9,
     category: "aspect",
-    nature: "qualification",
+    nature: "individual",
   });
   s.strategy.update(metadataChange(9));
   expect(physical.links.size).toBe(0);
   expect(state.edgePlanes.size).toBe(0);
   s.metadata.set(1, { uid: 1, category: "aspect", nature: "individual" });
   s.strategy.update(metadataChange(1));
-  const aspect = physics(state.planes.get("aspect")!);
+  const aspect = physics(state.planes.get("individual:aspect")!);
   expect(aspect.links.size).toBe(3);
   s.edges.set(10, edge(10, 1, 2, 4907));
   s.edges.set(11, edge(11, 1, 1));
@@ -270,9 +303,9 @@ it("repairs only affected springs on category, endpoint, type and self-loop chan
   s.edges.set(11, edge(11, 2, 9));
   s.strategy.update(graphChange);
   expect(aspect.links.has(11)).toBe(true);
-  expect(physics(state.planes.get("information")!).layout.getBody(3)).toBe(
-    unrelated,
-  );
+  expect(
+    physics(state.planes.get("concept:information")!).layout.getBody(3),
+  ).toBe(unrelated);
   s.nodes.delete(9);
   s.edges.delete(11);
   s.strategy.update(graphChange);
@@ -307,7 +340,9 @@ it("keeps neutral pending nodes visible, migrates without classifier facts and i
   });
   expect(s.strategy.update(metadataChange(1, 2))).toBe(true);
   s.publish();
-  expect(s.positions.getPositionOf(1)?.y).toBe(centres.get("anything")!.y);
+  expect(s.positions.getPositionOf(1)?.y).toBe(
+    centres.get("concept:anything")!.y,
+  );
   expect(s.output.nodes.get(1)?.background).toBe("#C5A58D");
   expect(s.strategy.capture().positions.has(2)).toBe(false);
   expect(s.output.nodes.size).toBe(1);
@@ -315,11 +350,13 @@ it("keeps neutral pending nodes visible, migrates without classifier facts and i
 });
 
 it("sleeps locally and leaves unrelated planes and positions untouched during appearance updates", () => {
-  const s = setup();
+  // In one tree a nature change moves nothing (with two trees, see the #1400 tests).
+  const s = setup(8, { trees: "one" });
+  const oneTree = centresFor({ trees: "one" });
   settle(s.strategy);
   s.publish();
   const state = internals(s.strategy);
-  const unrelated = physics(state.planes.get("aspect")!).layout;
+  const unrelated = physics(state.planes.get("concept:aspect")!).layout;
   const spy = jest.spyOn(unrelated, "step");
   const old = s.positions.capture(),
     version = s.positions.positionsVersion;
@@ -345,7 +382,7 @@ it("sleeps locally and leaves unrelated planes and positions untouched during ap
   s.publish();
   expect(spy).not.toHaveBeenCalled();
   expect(s.positions.getPositionOf(2)).toEqual(old.get(2));
-  expect(s.positions.getPositionOf(1)?.y).toBe(centres.get("role")!.y);
+  expect(s.positions.getPositionOf(1)?.y).toBe(oneTree.get("concept:role")!.y);
   s.strategy.dispose();
 });
 
@@ -378,6 +415,17 @@ it("constrains radial motion and removes outward velocity even under sustained r
   expect(internal.graph.getNodesCount()).toBe(0);
   expect(internal.layout.simulator.bodies).toHaveLength(0);
   expect(plane.step()).toBe(false);
+});
+
+it("pins nothing in a plane without a root", () => {
+  const center = { x: 30, y: 12, z: -20 };
+  const plane = new PlaneSolver(center, null, 40, 1);
+  plane.beginUpdate();
+  plane.add(730044, { x: 40, y: 12, z: -20 });
+  plane.endUpdate();
+  expect(physics(plane).layout.getBody(730044)!.isPinned).toBe(false);
+  expect(plane.local(730044)).toEqual({ x: 10, z: 0 });
+  plane.dispose();
 });
 
 it.each([8, 100, 1000])(
@@ -531,10 +579,11 @@ it("separates a crowded plane and keeps roots pinned under crossing attraction",
   const s = setup(0);
   for (let uid = 1; uid <= 24; uid++) {
     s.nodes.set(uid, node(uid));
+    // Kinds, so their springs to the root stay inside its compartment.
     s.metadata.set(uid, {
       uid,
       category: "physical-object",
-      nature: "individual",
+      nature: "kind",
     });
     s.edges.set(uid, edge(uid, uid, roots[0]));
   }
@@ -552,13 +601,15 @@ it("separates a crowded plane and keeps roots pinned under crossing attraction",
   const positions = s.strategy.capture().positions;
   const leaves = [...positions]
     .filter(([uid]) => uid <= 24)
-    .map(([, p]) => offset(p, centres.get("physical-object")!));
+    .map(([, p]) => offset(p, centres.get("concept:physical-object")!));
   const meanRadius =
     leaves.reduce((sum, p) => sum + Math.hypot(p.x, p.z), 0) / leaves.length;
   expect(meanRadius).toBeGreaterThan(14);
   expect(meanRadius).toBeLessThan(40.382);
-  expect(positions.get(roots[0])).toEqual(centres.get("physical-object"));
-  expect(positions.get(roots[1])).toEqual(centres.get("aspect"));
+  expect(positions.get(roots[0])).toEqual(
+    centres.get("concept:physical-object"),
+  );
+  expect(positions.get(roots[1])).toEqual(centres.get("concept:aspect"));
   s.strategy.dispose();
 });
 
@@ -606,7 +657,7 @@ it("resolves a coincident pending batch and preserves bounded seeds on category 
   for (let i = 0; i < 300; i++) s.strategy.step(1 / 60);
   const before = offset(
     s.strategy.capture().positions.get(1)!,
-    centres.get("physical-object")!,
+    centres.get("individual:physical-object")!,
   );
   expect(Math.hypot(before.x, before.z)).toBeGreaterThan(0);
   s.metadata.set(1, {
@@ -616,7 +667,7 @@ it("resolves a coincident pending batch and preserves bounded seeds on category 
   });
   s.strategy.update(metadataChange(1));
   // A category move keeps the offset from the compartment centre.
-  const target = centres.get("information")!;
+  const target = centres.get("individual:information")!;
   const moved = s.strategy.capture().positions.get(1)!;
   expect(offset(moved, target).x).toBeCloseTo(before.x, 9);
   expect(offset(moved, target).z).toBeCloseTo(before.z, 9);
@@ -630,4 +681,176 @@ it("resolves a coincident pending batch and preserves bounded seeds on category 
     expect([p.x, p.y, p.z].every(Number.isFinite)).toBe(true);
   expect(s.positions.slotCount).toBe(30);
   s.strategy.dispose();
+});
+
+describe("two trees (#1400)", () => {
+  const natures = ["kind", "individual", "qualification", "anything"] as const;
+  /** One entity per nature and category, with its expected compartment. */
+  const pairs = natures.flatMap((nature) =>
+    categories.map((category) => ({
+      nature,
+      category,
+      compartment: (nature !== "individual"
+        ? `concept:${category}`
+        : category === "role"
+          ? "individual:anything"
+          : `individual:${category}`) as Compartment,
+    })),
+  );
+  const fromMetadata = (s: ReturnType<typeof setup>) => {
+    for (const [i, { nature, category }] of pairs.entries()) {
+      s.nodes.set(i + 1, node(i + 1));
+      s.metadata.set(i + 1, { uid: i + 1, nature, category });
+    }
+    s.strategy.update(graphChange);
+    settle(s.strategy);
+    return s.strategy.capture().positions;
+  };
+  const inside = (p: Position, c: Position) =>
+    p.y === c.y && Math.hypot(p.x - c.x, p.z - c.z) <= 42;
+
+  it("puts each nature and category in its tree and compartment", () => {
+    const s = setup(0);
+    const positions = fromMetadata(s);
+    for (const [i, { nature, category, compartment }] of pairs.entries()) {
+      const p = positions.get(i + 1)!;
+      expect({
+        nature,
+        category,
+        inside: inside(p, centres.get(compartment)!),
+      }).toEqual({ nature, category, inside: true });
+    }
+    s.strategy.dispose();
+  });
+
+  it("shows a role individual in the individuals' anything", () => {
+    const s = setup(0);
+    s.nodes.set(1, node(1));
+    s.metadata.set(1, { uid: 1, nature: "individual", category: "role" });
+    s.strategy.update(graphChange);
+    const p = s.strategy.capture().positions.get(1)!;
+    expect(inside(p, centres.get("individual:anything")!)).toBe(true);
+    expect(
+      internals(s.strategy).planes.has("individual:role" as Compartment),
+    ).toBe(false);
+    s.strategy.dispose();
+  });
+
+  it("puts every entity in the concepts' tree with one tree", () => {
+    const s = setup(0, { trees: "one" });
+    const oneTree = centresFor({ trees: "one" });
+    const positions = fromMetadata(s);
+    for (const [i, { category }] of pairs.entries())
+      expect(
+        inside(positions.get(i + 1)!, oneTree.get(`concept:${category}`)!),
+      ).toBe(true);
+    s.strategy.dispose();
+  });
+
+  it("pins the category roots in the concepts' tree only", () => {
+    const s = setup(0);
+    // The physical-object root as a kind, and (as no real entity is) an individual.
+    s.nodes.set(730044, node(730044));
+    s.metadata.set(730044, {
+      uid: 730044,
+      nature: "kind",
+      category: "physical-object",
+    });
+    s.strategy.update(graphChange);
+    settle(s.strategy);
+    expectNear(
+      s.strategy.capture().positions.get(730044),
+      centres.get("concept:physical-object")!,
+    );
+    s.metadata.set(730044, {
+      uid: 730044,
+      nature: "individual",
+      category: "physical-object",
+    });
+    s.strategy.update(metadataChange(730044));
+    const plane = internals(s.strategy).planes.get(
+      "individual:physical-object",
+    )!;
+    expect(physics(plane).layout.getBody(730044)!.isPinned).toBe(false);
+    s.strategy.dispose();
+  });
+
+  it("moves a node between the trees, keeping its offset and height", () => {
+    const s = setup(0);
+    for (let uid = 1; uid <= 6; uid++) {
+      s.nodes.set(uid, node(uid));
+      s.metadata.set(uid, { uid, nature: "kind", category: "aspect" });
+    }
+    s.strategy.update(graphChange);
+    settle(s.strategy);
+    const kind = centres.get("concept:aspect")!,
+      individual = centres.get("individual:aspect")!;
+    const before = offset(s.strategy.capture().positions.get(1)!, kind);
+    expect(Math.hypot(before.x, before.z)).toBeGreaterThan(0);
+    s.metadata.set(1, { uid: 1, nature: "individual", category: "aspect" });
+    expect(s.strategy.update(metadataChange(1))).toBe(true);
+    const moved = s.strategy.capture().positions.get(1)!;
+    expect(offset(moved, individual).x).toBeCloseTo(before.x, 9);
+    expect(offset(moved, individual).z).toBeCloseTo(before.z, 9);
+    expect(moved.y).toBe(kind.y);
+    s.strategy.dispose();
+  });
+
+  it("leaves a kind that becomes a value where it is", () => {
+    const s = setup(0);
+    s.nodes.set(1, node(1));
+    s.metadata.set(1, { uid: 1, nature: "kind", category: "aspect" });
+    s.strategy.update(graphChange);
+    settle(s.strategy);
+    const before = s.strategy.capture().positions.get(1);
+    s.metadata.set(1, { uid: 1, nature: "qualification", category: "aspect" });
+    expect(s.strategy.update(metadataChange(1))).toBe(false);
+    expect(s.strategy.step(1 / 60)).toEqual({ changed: false, stable: true });
+    expect(s.strategy.capture().positions.get(1)).toEqual(before);
+    s.strategy.dispose();
+  });
+
+  it("lines an individual up with its kind across the trees", () => {
+    const linked = setup(0),
+      unlinked = setup(0);
+    for (const s of [linked, unlinked]) {
+      for (let uid = 1; uid <= 8; uid++) {
+        s.nodes.set(uid, node(uid));
+        // Kinds 1–4, individuals 5–8, each individual of kind uid − 4.
+        s.metadata.set(uid, {
+          uid,
+          nature: uid <= 4 ? "kind" : "individual",
+          category: "physical-object",
+        });
+      }
+    }
+    for (let uid = 5; uid <= 8; uid++)
+      linked.edges.set(uid, edge(uid, uid, uid - 4, 1225));
+    for (const s of [linked, unlinked]) {
+      s.strategy.update(graphChange);
+      for (let i = 0; i < 300; i++) s.strategy.step(1 / 60);
+      s.publish();
+    }
+    expect(linked.output.edges.get(5)?.opacity).toBe(0.65);
+    const apart = (s: ReturnType<typeof setup>) => {
+      const positions = s.strategy.capture().positions;
+      let sum = 0;
+      for (let uid = 5; uid <= 8; uid++) {
+        const a = offset(
+            positions.get(uid)!,
+            centres.get("individual:physical-object")!,
+          ),
+          b = offset(
+            positions.get(uid - 4)!,
+            centres.get("concept:physical-object")!,
+          );
+        sum += Math.hypot(a.x - b.x, a.z - b.z);
+        // Level across the gap.
+        expect(positions.get(uid)!.y).toBe(positions.get(uid - 4)!.y);
+      }
+      return sum;
+    };
+    expect(apart(linked)).toBeLessThan(apart(unlinked) * 0.2);
+    for (const s of [linked, unlinked]) s.strategy.dispose();
+  });
 });

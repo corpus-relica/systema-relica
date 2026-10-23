@@ -373,6 +373,9 @@ const Graph = observer(() => {
           onShapeChange={(shape: string) =>
             graphView.setQuintessentialShape(shape)
           }
+          onTreesChange={(trees: string) =>
+            graphView.setQuintessentialTrees(trees)
+          }
           onMovePlane={(category: string, by: 1 | -1) =>
             graphView.moveColumnPlane(
               category as (typeof graphView.columnOrder)[number],

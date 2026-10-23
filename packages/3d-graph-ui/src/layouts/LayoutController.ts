@@ -103,7 +103,11 @@ export default class LayoutController {
     return JSON.stringify([
       [...this.context.nodes.keys()]
         .sort((a, b) => a - b)
-        .map((uid) => [uid, this.context.metadata.get(uid)?.category ?? null]),
+        .map((uid) => {
+          const metadata = this.context.metadata.get(uid);
+          // Nature too: it picks a quintessential node's tree (#1400).
+          return [uid, metadata?.category ?? null, metadata?.nature ?? null];
+        }),
       [...this.context.edges.values()]
         .sort((a, b) => a.id - b.id)
         .map((e) => [e.id, e.source, e.target, e.type]),
@@ -111,11 +115,11 @@ export default class LayoutController {
   }
   private compatible(signature: string) {
     const [oldNodes, oldEdges] = JSON.parse(signature) as [
-      [number, string | null][],
+      [number, string | null, string | null][],
       number[][],
     ];
     const [nodes, edges] = JSON.parse(this.signature()) as [
-      [number, string | null][],
+      [number, string | null, string | null][],
       number[][],
     ];
     // On remount metadata may still be pending. Preserve the saved arrangement;
@@ -124,9 +128,10 @@ export default class LayoutController {
       JSON.stringify(oldEdges) === JSON.stringify(edges) &&
       oldNodes.length === nodes.length &&
       nodes.every(
-        ([uid, category], index) =>
+        ([uid, category, nature], index) =>
           oldNodes[index][0] === uid &&
-          (category === null || oldNodes[index][1] === category),
+          (category === null ||
+            (oldNodes[index][1] === category && oldNodes[index][2] === nature)),
       )
     );
   }

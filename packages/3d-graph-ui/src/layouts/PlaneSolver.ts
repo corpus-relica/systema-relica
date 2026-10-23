@@ -4,8 +4,8 @@ import type { EdgeData, Position } from "../types";
 
 /**
  * Private 2D physics around a compartment centre. Bodies live in local
- * coordinates (the root pinned at the origin); positions in and out are world.
- * The parent strategy/controller owns updates and stepping.
+ * coordinates (the root, if any, pinned at the origin); positions in and out
+ * are world. The parent strategy/controller owns updates and stepping.
  */
 export default class PlaneSolver {
   private graph: Graph = createGraph();
@@ -21,7 +21,8 @@ export default class PlaneSolver {
 
   constructor(
     readonly center: Position,
-    private rootUid: number,
+    /** Null for a compartment with no root of its own (the individuals'). */
+    private rootUid: number | null,
     private radius: number,
     private scale: number,
   ) {

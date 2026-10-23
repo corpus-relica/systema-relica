@@ -33,6 +33,7 @@ interface GraphAndSelectionProps
   layout: LayoutSelection;
   onLayoutChange: (name: string) => void;
   onShapeChange?: (shape: string) => void;
+  onTreesChange?: (trees: string) => void;
   onMovePlane?: (category: string, by: 1 | -1) => void;
   open: boolean;
   handleClose: () => void;
@@ -74,6 +75,7 @@ const GraphAndSelectionLayout = ({
   viewState,
   onLayoutChange,
   onShapeChange,
+  onTreesChange,
   onMovePlane,
   facts,
   selectNode,
@@ -182,30 +184,55 @@ const GraphAndSelectionLayout = ({
             <ToggleButton value="spherical">Sphere</ToggleButton>
             <ToggleButton value="quintessential">Quintessential</ToggleButton>
           </ToggleButtonGroup>
-          {layout.name === "quintessential" && onShapeChange && (
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={
-                (layout.options as { shape?: string } | undefined)?.shape ??
-                "cone"
-              }
-              onChange={(_, shape) => {
-                if (shape) onShapeChange(shape);
-              }}
-              aria-label="Compartment arrangement"
+          {layout.name === "quintessential" && (
+            <Box
               sx={{
                 position: "absolute",
                 top: 12,
                 left: 172,
                 zIndex: 2,
-                bgcolor: "background.paper",
+                display: "flex",
+                gap: 1,
               }}
             >
-              <ToggleButton value="cone">Cone</ToggleButton>
-              <ToggleButton value="flat">Flat</ToggleButton>
-              <ToggleButton value="column">Column</ToggleButton>
-            </ToggleButtonGroup>
+              {onShapeChange && (
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={
+                    (layout.options as { shape?: string } | undefined)?.shape ??
+                    "cone"
+                  }
+                  onChange={(_, shape) => {
+                    if (shape) onShapeChange(shape);
+                  }}
+                  aria-label="Compartment arrangement"
+                  sx={{ bgcolor: "background.paper" }}
+                >
+                  <ToggleButton value="cone">Cone</ToggleButton>
+                  <ToggleButton value="flat">Flat</ToggleButton>
+                  <ToggleButton value="column">Column</ToggleButton>
+                </ToggleButtonGroup>
+              )}
+              {onTreesChange && (
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={
+                    (layout.options as { trees?: string } | undefined)?.trees ??
+                    "two"
+                  }
+                  onChange={(_, trees) => {
+                    if (trees) onTreesChange(trees);
+                  }}
+                  aria-label="Individuals and concepts"
+                  sx={{ bgcolor: "background.paper" }}
+                >
+                  <ToggleButton value="two">Two trees</ToggleButton>
+                  <ToggleButton value="one">One tree</ToggleButton>
+                </ToggleButtonGroup>
+              )}
+            </Box>
           )}
           {layout.name === "quintessential" &&
             onMovePlane &&

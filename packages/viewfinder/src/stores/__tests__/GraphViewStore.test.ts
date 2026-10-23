@@ -120,6 +120,28 @@ it("passes the quintessential shape, and the column's order only for the column 
   expect(view.quintessentialShape).toBe("column");
 });
 
+it("passes one tree only when asked, two being the layout's default (#1400 trial)", () => {
+  const view = new GraphView();
+  view.setLayout("quintessential");
+  expect(view.quintessentialTrees).toBe("two");
+  expect(view.layout.options).toEqual({ shape: "cone" });
+  view.setQuintessentialTrees("one");
+  expect(view.layout.options).toEqual({ shape: "cone", trees: "one" });
+  view.setQuintessentialShape("column");
+  expect(view.layout.options).toEqual({
+    shape: "column",
+    order: [...COLUMN_ORDER],
+    trees: "one",
+  });
+  view.setQuintessentialTrees("three");
+  expect(view.quintessentialTrees).toBe("one");
+  view.setQuintessentialTrees("two");
+  expect(view.layout.options).toEqual({
+    shape: "column",
+    order: [...COLUMN_ORDER],
+  });
+});
+
 it("moves a column plane one step, and not past either end", () => {
   const view = new GraphView();
   view.moveColumnPlane("physical-object", 1);

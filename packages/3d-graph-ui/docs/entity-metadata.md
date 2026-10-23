@@ -60,6 +60,10 @@ LayoutOutput to NodeLabel; the renderer does not interpret semantic nature. The 
 ring around an inset fill (no overlapping backing surfaces), and both preserve
 the node picking UID. Observable resolution rerenders colors
 without waking physics; the normal React/r3f demand-render path requests a frame.
+In the quintessential layout nature also picks the tree (#1400): individuals stand
+in the individuals' tree; kinds, qualifications and the root in the concepts' tree.
+A node whose nature changes between individual and the others moves to the other
+tree.
 
 ## Validation
 

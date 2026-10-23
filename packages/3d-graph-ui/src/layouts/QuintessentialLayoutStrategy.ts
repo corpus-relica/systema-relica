@@ -4,8 +4,13 @@ import PlaneSolver from "./PlaneSolver";
 import {
   COLUMN_ORDER,
   COMPARTMENT_SHAPES,
+  TREES,
+  categoryOf,
   compartmentCentres,
+  compartmentOf,
+  type Compartment,
   type CompartmentShape,
+  type Trees,
 } from "./quintessentialTree";
 import type {
   LayoutBounds,
@@ -29,6 +34,13 @@ const ROOTS: Readonly<Record<Category, number>> = Object.freeze({
   anything: 730000,
 });
 const ORDER = Object.freeze(Object.keys(ROOTS) as Category[]);
+/** The concepts' compartments, then the individuals' (which have no role). */
+const COMPARTMENTS: readonly Compartment[] = Object.freeze([
+  ...ORDER.map((category) => `concept:${category}` as const),
+  ...ORDER.filter((category) => category !== "role").map(
+    (category) => `individual:${category}` as Compartment,
+  ),
+]);
 export interface QuintessentialOptions {
   radius: number;
   spacing: number;
@@ -36,11 +48,15 @@ export interface QuintessentialOptions {
   shape: CompartmentShape;
   /** The column's planes, bottom to top; the tree shapes ignore it. */
   order: readonly Category[];
+  /** Individuals in their own tree beside the concepts', or one tree (#1400). */
+  trees: Trees;
+  /** Least distance between the two trees' rims. */
+  treeGap: number;
   nodeScale: number;
 }
 /** A sphere around every compartment's disc, with room for node extent. */
 function treeBounds(
-  centres: ReadonlyMap<Category, Position>,
+  centres: ReadonlyMap<Compartment, Position>,
   radius: number,
   extent: number,
 ): LayoutBounds {
@@ -86,6 +102,8 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
               "gap",
               "shape",
               "order",
+              "trees",
+              "treeGap",
               "nodeScale",
             ].includes(key),
         )
@@ -99,7 +117,10 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         spacing = options.spacing ?? (shape === "column" ? 24 : 72),
         gap = options.gap ?? 12,
         order = options.order ?? COLUMN_ORDER,
+        trees = options.trees ?? "two",
         nodeScale = options.nodeScale ?? 1;
+      if (!TREES.includes(trees as Trees))
+        throw new TypeError("Invalid quintessential trees");
       if (
         !Array.isArray(order) ||
         order.length !== 8 ||
@@ -119,13 +140,16 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         )
       )
         throw new RangeError("Invalid quintessential size");
-      if (
-        typeof gap !== "number" ||
-        !Number.isFinite(gap) ||
-        gap < 0 ||
-        !Number.isFinite(Math.fround(gap))
-      )
-        throw new RangeError("Invalid quintessential gap");
+      // The trees stand a disc radius apart unless told otherwise.
+      const treeGap = options.treeGap ?? radius;
+      const distance = (n: unknown): n is number =>
+        typeof n === "number" &&
+        Number.isFinite(n) &&
+        n >= 0 &&
+        Number.isFinite(Math.fround(n));
+      if (!distance(gap)) throw new RangeError("Invalid quintessential gap");
+      if (!distance(treeGap))
+        throw new RangeError("Invalid quintessential tree gap");
       const r = radius as number,
         s = spacing as number,
         scale = nodeScale as number;
@@ -141,6 +165,8 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
                 gap,
                 shape: shape as CompartmentShape,
                 order: order as Category[],
+                trees: trees as Trees,
+                treeGap,
               }),
               r,
               extent,
@@ -155,6 +181,8 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         gap,
         shape: shape as CompartmentShape,
         order: [...(order as Category[])],
+        trees: trees as Trees,
+        treeGap,
         nodeScale: scale,
       };
     },
@@ -163,9 +191,9 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
 
 export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   private context!: LayoutContext;
-  private planes = new Map<Category, PlaneSolver>();
-  // Undefined is pending metadata, not the valid category `anything`.
-  private membership = new Map<number, Category | undefined>();
+  private planes = new Map<Compartment, PlaneSolver>();
+  // Undefined is pending metadata, not the valid compartment `anything`.
+  private membership = new Map<number, Compartment | undefined>();
   private pending = new Map<number, Position>();
   private seeds = new Map<number, Position>();
   private edges = new Map<number, Readonly<EdgeData>>();
@@ -173,7 +201,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   private crossingEdges = new Map<number, Readonly<EdgeData>>();
   private crossingDegree = new Map<number, number>();
   private coupledPlanes = new Set<PlaneSolver>();
-  private edgePlanes = new Map<number, Category>();
+  private edgePlanes = new Map<number, Compartment>();
   private dirty = true;
   private pendingDirty = true;
   private sceneDirty = true;
@@ -184,13 +212,17 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     const extent = 1.618 * options.nodeScale;
     const centres = compartmentCentres(options);
     this.bounds = treeBounds(centres, options.radius, extent);
-    this.guides = ORDER.map((category) => {
-      const centre = centres.get(category)!;
+    this.guides = COMPARTMENTS.filter((compartment) =>
+      centres.has(compartment),
+    ).map((compartment) => {
+      const centre = centres.get(compartment)!,
+        category = categoryOf(compartment);
       this.planes.set(
-        category,
+        compartment,
         new PlaneSolver(
           centre,
-          ROOTS[category],
+          // The roots are kinds (and `anything`): only the concepts' tree has them.
+          compartment.startsWith("concept:") ? ROOTS[category] : null,
           options.radius - extent,
           options.nodeScale,
         ),
@@ -202,7 +234,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
       }));
       points.push({ ...points[0] });
       return {
-        id: `quintessential:${category}`,
+        id: `quintessential:${compartment}`,
         points,
         color: CATEGORY_COLORS[category],
         opacity: 0.25,
@@ -222,9 +254,9 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     this.seeds.clear();
   }
   private position(uid: number) {
-    const category = this.membership.get(uid);
-    return category
-      ? this.planes.get(category)!.position(uid)
+    const compartment = this.membership.get(uid);
+    return compartment
+      ? this.planes.get(compartment)!.position(uid)
       : this.pending.get(uid);
   }
   private safeSeed(seed?: Position): Position {
@@ -294,13 +326,14 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
       for (const uid of uids) {
         const exists = this.context.nodes.has(uid);
         if (!exists && !this.membership.has(uid)) continue;
-        const category = exists
-          ? this.context.metadata.get(uid)?.category
+        const compartment = exists
+          ? compartmentOf(this.context.metadata.get(uid), this.options.trees)
           : undefined;
         const old = this.membership.get(uid);
-        if (exists && this.membership.has(uid) && category === old) continue;
+        if (exists && this.membership.has(uid) && compartment === old) continue;
         const seed = this.position(uid) ?? this.seeds.get(uid);
-        // A category move keeps the node's offset from its compartment centre.
+        // A move to another category or tree keeps the node's offset from its
+        // compartment centre.
         const offset = old ? this.planes.get(old)!.local(uid) : undefined;
         if (old) {
           this.planes.get(old)!.remove(uid);
@@ -311,10 +344,10 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         this.pendingDirty = true;
         for (const id of this.incident.get(uid) ?? []) affectedEdges.add(id);
         if (!exists) continue;
-        this.membership.set(uid, category);
-        if (category) {
+        this.membership.set(uid, compartment);
+        if (compartment) {
           const anchor = change.anchors.get(uid);
-          const plane = this.planes.get(category)!;
+          const plane = this.planes.get(compartment)!;
           plane.add(
             uid,
             offset
@@ -326,7 +359,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
               : seed
                 ? this.safeSeed(seed)
                 : undefined,
-            anchor !== undefined && this.membership.get(anchor) === category
+            anchor !== undefined && this.membership.get(anchor) === compartment
               ? anchor
               : undefined,
           );
@@ -337,7 +370,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         const edge = this.edges.get(uid);
         const source = edge && this.membership.get(edge.source);
         const target = edge && this.membership.get(edge.target);
-        const category =
+        const compartment =
           edge && edge.source !== edge.target && source && source === target
             ? source
             : undefined;
@@ -353,13 +386,13 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
           physical = true;
         }
         const old = this.edgePlanes.get(uid);
-        if (old && old !== category) {
+        if (old && old !== compartment) {
           physical = this.planes.get(old)!.removeEdge(uid) || physical;
           this.edgePlanes.delete(uid);
         }
-        if (category && edge) {
-          physical = this.planes.get(category)!.upsertEdge(edge) || physical;
-          this.edgePlanes.set(uid, category);
+        if (compartment && edge) {
+          physical = this.planes.get(compartment)!.upsertEdge(edge) || physical;
+          this.edgePlanes.set(uid, compartment);
         }
       }
     } finally {
@@ -379,8 +412,8 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   }
   private wakeEndpoints(edge: Readonly<EdgeData>) {
     for (const uid of [edge.source, edge.target]) {
-      const category = this.membership.get(uid);
-      if (category) this.planes.get(category)!.wake();
+      const compartment = this.membership.get(uid);
+      if (compartment) this.planes.get(compartment)!.wake();
     }
   }
   step(_deltaSeconds: number) {
@@ -389,7 +422,8 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     // Sample every endpoint before stepping any plane: plane iteration order
     // must not bias alignment. Only XZ is coupled; category Y is immutable.
     // Ends align their offsets from their own compartment centres, so a pull
-    // never drags a node toward a neighbouring compartment (#1399).
+    // never drags a node toward a neighbouring compartment (#1399), and an
+    // individual lines up with its kind across the trees (#1400).
     const coupledAwake = [...this.coupledPlanes].some((plane) => plane.awake);
     for (const plane of this.planes.values()) plane.clearHorizontalForces();
     if (coupledAwake) {

@@ -1,6 +1,10 @@
 import { makeAutoObservable, reaction } from "mobx";
 import { COLUMN_ORDER, LayoutViewState } from "@relica/3d-graph-ui";
-import type { CompartmentShape, EntityMetadata } from "@relica/3d-graph-ui";
+import type {
+  CompartmentShape,
+  EntityMetadata,
+  Trees,
+} from "@relica/3d-graph-ui";
 
 type EntityCategory = EntityMetadata["category"];
 import type AuthStore from "./AuthStore";
@@ -11,6 +15,8 @@ export class GraphView {
   quintessentialShape: CompartmentShape = "cone";
   /** The column's planes, bottom to top. */
   columnOrder: EntityCategory[] = [...COLUMN_ORDER];
+  /** Individuals in their own tree, or one tree as before (#1400 trial). */
+  quintessentialTrees: Trees = "two";
   readonly checkpoints = new LayoutViewState();
   constructor() {
     makeAutoObservable(this, { checkpoints: false });
@@ -20,10 +26,12 @@ export class GraphView {
     const shape = this.quintessentialShape;
     return {
       name: this.layoutName,
-      options:
-        shape === "column"
-          ? { shape, order: [...this.columnOrder] }
-          : { shape },
+      options: {
+        shape,
+        ...(shape === "column" && { order: [...this.columnOrder] }),
+        // Two trees is the layout's default, so only one tree is passed.
+        ...(this.quintessentialTrees === "one" && { trees: "one" as const }),
+      },
     };
   }
   setLayout(name: string) {
@@ -33,6 +41,9 @@ export class GraphView {
   setQuintessentialShape(shape: string) {
     if (shape === "cone" || shape === "flat" || shape === "column")
       this.quintessentialShape = shape;
+  }
+  setQuintessentialTrees(trees: string) {
+    if (trees === "two" || trees === "one") this.quintessentialTrees = trees;
   }
   /** Move a plane up (+1) or down (−1) the column. */
   moveColumnPlane(category: EntityCategory, by: 1 | -1) {
