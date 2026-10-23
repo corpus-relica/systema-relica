@@ -57,10 +57,10 @@ Practical consequences when working here:
   - PortalRestClient: src/transport/portal_rest.py
   - **Tool registries — there are TWO, and the split is a safety boundary**
     (src/tools/build.py):
-    - `build_registry()` — 13 read-only tools (src/tools/read_tools.py). Also
+    - `build_registry()` — 12 read-only tools (src/tools/read_tools.py). Also
       used by `definition_generator.py`, the ✨ button.
-    - `build_agent_registry()` — those 13 plus the 9 environment-management
-      tools (src/tools/environment_tools.py) = 22. Used by the agent loop only.
+    - `build_agent_registry()` — those 12 plus the 9 environment-management
+      tools (src/tools/environment_tools.py) = 21. Used by the agent loop only.
     - Composing the environment tools into `build_registry()` would let
       *generating a definition* move the user's screen as a side effect. Add a
       new tool to the right one (#995).
@@ -179,7 +179,16 @@ Practical consequences when working here:
       puts a cache marker on the previous turn's last message: shortening
       rewrites that turn at each boundary, so without a read point just before
       it every turn would re-write the whole history. It never writes state:
-      the checkpoint keeps every result in full.
+      the checkpoint keeps every result in full. `fit` (#999) is the last
+      guard on THIS turn's answers: the bridge holds each to 40,000
+      characters (halving the largest list, leaving a `<key>Omitted` count)
+      and a `TurnBudget` holds one turn's answers to 240,000 together, after
+      which a call gets a short "budget spent" note, never a `TOOL_ERROR`.
+    - `src/tools/shaping.py` (#999) — the limits and `page()`: the cone,
+      related-fact and environment reads answer a page at a time (100, at
+      most 300, cut early by size so the reported range and `nextOffset` are
+      true), the cone in `cone_order` (nearest subtypes first, fixed for the
+      same rows). Every cone page asks Portal again: no cache, by decision.
     - `tools/environment_tools.py` — `without_environment` replaces the whole
       environment Aperture returns from every load/unload with
       `environmentFactCount`, keeping `facts` (what the change did). Otherwise
@@ -256,8 +265,11 @@ Practical consequences when working here:
     exactly the right entities and still not traverse between them.
     `load_all_related_facts` is the tool that carries lateral structure. This
     limit is unresolved and bears on the premise above.
-  - **`load_subtypes_cone` can end a turn**: ~254k tokens for 730044, ~920k for
-    970002, against a 200k window (#999). Prompt prose is the only guard.
+  - **A big load no longer ends a turn through its reply** (#999): the reply
+    repeats at most 50 of the facts it loaded. What the environment holds is
+    still uncapped (ADR-027 §4), and the next message's `<environment>`
+    header still lists the whole batch, so a very large load can crowd out
+    that turn instead. Prompt prose is the guard for that.
 - **Error Handling**: Python exception handling with Socket.IO error event emission
 - **Testing Approach**: Python unit tests with mocked service clients and LangChain components
 - **Debugging Tips**: 

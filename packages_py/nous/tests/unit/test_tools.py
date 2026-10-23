@@ -20,7 +20,6 @@ from src.tools.read_tools import READ_TOOLS
 EXPECTED = {
     "search_text",
     "search_by_uid",
-    "resolve_entities",
     "get_entity_category",
     "get_entity_type",
     "get_model",
@@ -77,9 +76,15 @@ class TestRegistry:
             assert not offending, f"{name} looks like a write: {offending}"
 
     def test_near_duplicates_are_absent(self, registry):
-        # get_model auto-detects, and the cone covers get_subtypes. Offering
-        # both costs the agent a decision it cannot make well.
-        for excluded in ("get_kind_model", "get_individual_model", "get_subtypes"):
+        # get_model auto-detects, and the cone covers get_subtypes and
+        # resolve_entities (removed in #999). Offering both costs the agent a
+        # decision it cannot make well.
+        for excluded in (
+            "get_kind_model",
+            "get_individual_model",
+            "get_subtypes",
+            "resolve_entities",
+        ):
             assert excluded not in registry.names()
 
     def test_schemas_are_well_formed(self, registry):
@@ -113,7 +118,6 @@ class TestCredentialHandling:
         minimal = {
             "search_text": {"searchTerm": "car"},
             "search_by_uid": {"uid": 1},
-            "resolve_entities": {"uids": [1]},
             "get_entity_category": {"uid": 1},
             "get_entity_type": {"uid": 1},
             "get_model": {"uid": 1},
@@ -245,11 +249,6 @@ class TestEndpointMapping:
             assert rest.get.call_args.kwargs["params"]["uid"] == 730044
 
     async def test_posted_tools_send_bodies(self, registry, rest, ctx):
-        await registry.invoke("resolve_entities", ctx, {"uids": [1, 2]})
-        assert rest.post.call_args.args[0] == "/concept/entities"
-        assert rest.post.call_args.kwargs["json"] == {"uids": [1, 2]}
-
-        rest.post.reset_mock()
         await registry.invoke("validate_query", ctx, {"query": "?1 > 1146 > 730044"})
         assert rest.post.call_args.args[0] == "/query/validate"
         assert rest.post.call_args.kwargs["json"] == {"query": "?1 > 1146 > 730044"}
@@ -265,15 +264,122 @@ class TestEndpointMapping:
         body = rest.post.call_args.kwargs["json"]
         assert body["page"] == 2 and body["pageSize"] == 50
 
+    async def test_execute_query_page_size_stays_within_bounds(self, registry, rest, ctx):
+        # #999: Portal takes any pageSize, so the model could ask for 100,000.
+        for asked, sent in ((100_000, 50), (0, 1), (-3, 1), (30, 30)):
+            await registry.invoke(
+                "execute_query", ctx, {"query": "?1 > 1146 > 730044", "pageSize": asked}
+            )
+            assert rest.post.call_args.kwargs["json"]["pageSize"] == sent, asked
+
 
 @pytest.mark.asyncio
 class TestPassthrough:
-    async def test_portal_json_is_returned_unshaped(self, registry, rest, ctx):
-        # Shaping depends on the agent's context budget, which #989 defines.
-        payload = {"success": True, "facts": [{"fact_uid": 1}, {"fact_uid": 2}]}
+    async def test_small_answers_are_returned_unshaped(self, registry, rest, ctx):
+        # get_model and the lookups are bounded on the server and carry
+        # structure a projection would destroy (#999): every field stays.
+        payload = {"uid": 1, "name": "car", "category": "physical object", "facts": [{"fact_uid": 1}]}
         rest.get = AsyncMock(return_value=payload)
 
-        assert await registry.invoke("get_all_related_facts", ctx, {"uid": 1}) is payload
+        for name in ("get_model", "get_entity_category", "get_entity_type", "search_by_uid"):
+            assert await registry.invoke(name, ctx, {"uid": 1}) is payload, name
+
+
+def spec_row(fact_uid, sub, sup, **extra):
+    """A raw 1146 row as Portal answers it, extra columns included."""
+    return {
+        "fact_uid": fact_uid,
+        "lh_object_uid": sub,
+        "lh_object_name": f"kind {sub}",
+        "rel_type_uid": 1146,
+        "rel_type_name": "is a specialization of",
+        "rh_object_uid": sup,
+        "rh_object_name": f"kind {sup}",
+        "partial_definition": "that is a kind with a fairly long definition " * 3,
+        "author": "someone@example.com",
+        "collection_name": "Gellish",
+        **extra,
+    }
+
+
+def wide_cone(root, n):
+    """`n` subtypes of `root`, each with one child, in a scrambled order."""
+    rows = []
+    for i in range(n // 2):
+        rows.append(spec_row(10_000 + i, 1_000 + i, root))
+        rows.append(spec_row(20_000 + i, 5_000 + i, 1_000 + i))
+    rows.reverse()
+    return rows
+
+
+@pytest.mark.asyncio
+class TestSubtypesCone:
+    """#999: the 970002 cone was 3.7 MB, four times the model's window."""
+
+    ROOT = 970002
+
+    async def answer(self, registry, rest, ctx, rows, **args):
+        rest.get = AsyncMock(return_value={"success": True, "cone": rows})
+        return await registry.invoke("get_subtypes_cone", ctx, {"uid": self.ROOT, **args})
+
+    async def test_rows_are_the_seven_fields(self, registry, rest, ctx):
+        from src.environment.projection import FACT_FIELDS
+
+        result = await self.answer(registry, rest, ctx, wide_cone(self.ROOT, 4))
+        assert all(set(row) == set(FACT_FIELDS) for row in result["cone"])
+
+    async def test_nearest_subtypes_come_first(self, registry, rest, ctx):
+        result = await self.answer(registry, rest, ctx, wide_cone(self.ROOT, 10))
+        steps = [row["rh_object_uid"] == self.ROOT for row in result["cone"]]
+        assert steps == [True] * 5 + [False] * 5
+
+    async def test_a_small_cone_comes_whole_with_its_counts(self, registry, rest, ctx):
+        result = await self.answer(registry, rest, ctx, wide_cone(self.ROOT, 10))
+        assert len(result["cone"]) == 10
+        assert result["totalCount"] == 10
+        assert result["subtypeCount"] == 10
+        assert result["success"] is True
+        assert "note" not in result and "nextOffset" not in result
+
+    async def test_pages_join_into_the_whole_ordered_cone(self, registry, rest, ctx):
+        rows = wide_cone(self.ROOT, 350)
+        whole = await self.answer(registry, rest, ctx, rows, limit=300)
+        everything = []
+        offset = 0
+        while True:
+            result = await self.answer(registry, rest, ctx, rows, offset=offset)
+            everything += result["cone"]
+            if "nextOffset" not in result:
+                break
+            offset = result["nextOffset"]
+        assert len(everything) == 350
+        assert len({row["fact_uid"] for row in everything}) == 350
+        assert everything[: len(whole["cone"])] == whole["cone"]
+
+    async def test_a_cut_page_says_where_it_is_and_how_to_go_on(self, registry, rest, ctx):
+        result = await self.answer(registry, rest, ctx, wide_cone(self.ROOT, 350))
+        assert result["shown"] == 100
+        assert result["nextOffset"] == 100
+        assert "1 to 100 of 350" in result["note"]
+        assert "offset=100" in result["note"]
+        assert "get_subtypes_cone on one of the subtypes" in result["note"]
+
+    async def test_the_biggest_cone_s_first_page_fits(self, registry, rest, ctx):
+        from src.tools.shaping import MAX_RESULT_CHARS, size_of
+
+        result = await self.answer(registry, rest, ctx, wide_cone(self.ROOT, 4_000), limit=300)
+        assert size_of(result) <= MAX_RESULT_CHARS
+        assert result["totalCount"] == 4_000
+        assert result["nextOffset"] == result["shown"]
+
+    async def test_an_offset_past_the_end_is_an_empty_page(self, registry, rest, ctx):
+        result = await self.answer(registry, rest, ctx, wide_cone(self.ROOT, 10), offset=50)
+        assert result["cone"] == []
+        assert result["totalCount"] == 10
+
+    async def test_an_answer_without_a_cone_passes_through(self, registry, rest, ctx):
+        rest.get = AsyncMock(return_value={"success": True})
+        assert await registry.invoke("get_subtypes_cone", ctx, {"uid": 1}) == {"success": True}
 
 
 class TestEnvironmentFactsTool:
@@ -354,3 +460,105 @@ class TestEnvironmentFactsTool:
         )
 
         assert result == {"facts": [], "totalCount": 0}
+
+    @staticmethod
+    def environment_of(n):
+        return {
+            "facts": [
+                {
+                    "fact_uid": 2_000_000_000 + i,
+                    "lh_object_uid": 1_000 + i,
+                    "lh_object_name": f"kind of information {i}",
+                    "rel_type_uid": 1146,
+                    "rel_type_name": "is a specialization of",
+                    "rh_object_uid": 970002,
+                    "rh_object_name": "information",
+                    "author": "someone@example.com",
+                }
+                for i in reversed(range(n))
+            ]
+        }
+
+    @pytest.mark.asyncio
+    async def test_a_big_environment_comes_a_page_at_a_time(self):
+        # #999: after a 970002 cone load the environment holds about 4,000
+        # facts, and the header tells the agent to call this tool.
+        from src.tools.read_tools import get_environment_facts
+        from src.tools.shaping import MAX_RESULT_CHARS, size_of
+
+        rest = MagicMock()
+        rest.get = AsyncMock(return_value=self.environment_of(4_000))
+        ctx = ToolContext(rest=rest, jwt="jwt")
+
+        first = await get_environment_facts.handler(ctx)
+        assert first["totalCount"] == 4_000
+        assert len(first["facts"]) == 100
+        assert size_of(first) <= MAX_RESULT_CHARS
+        assert first["facts"][0]["fact_uid"] == 2_000_000_000  # oldest first
+
+        second = await get_environment_facts.handler(ctx, offset=first["nextOffset"])
+        assert second["facts"][0]["fact_uid"] == 2_000_000_100
+
+
+def related_row(fact_uid, rel, **extra):
+    return {
+        "fact_uid": fact_uid,
+        "lh_object_uid": 700008,
+        "lh_object_name": "city",
+        "rel_type_uid": rel,
+        "rel_type_name": f"relation {rel}",
+        "rh_object_uid": 9_000 + fact_uid,
+        "rh_object_name": f"thing {fact_uid}",
+        "author": "someone@example.com",
+        **extra,
+    }
+
+
+@pytest.mark.asyncio
+class TestAllRelatedFacts:
+    """#999: `city` has 442 related facts; nothing bounded the answer."""
+
+    async def answer(self, registry, rest, ctx, rows, **args):
+        rest.get = AsyncMock(return_value={"success": True, "facts": rows})
+        return await registry.invoke("get_all_related_facts", ctx, {"uid": 700008, **args})
+
+    async def test_facts_are_grouped_by_relation_then_fact(self, registry, rest, ctx):
+        rows = [related_row(3, 5025), related_row(1, 1225), related_row(2, 5025), related_row(4, 1225)]
+        result = await self.answer(registry, rest, ctx, rows)
+        assert [(f["rel_type_uid"], f["fact_uid"]) for f in result["facts"]] == [
+            (1225, 1), (1225, 4), (5025, 2), (5025, 3)
+        ]
+
+    async def test_rows_keep_their_meaning_and_lose_the_bookkeeping(self, registry, rest, ctx):
+        rows = [related_row(1, 5025, uom_uid=570423, uom_name="metre", partial_definition="")]
+        fact = (await self.answer(registry, rest, ctx, rows))["facts"][0]
+        assert fact["uom_name"] == "metre"
+        assert "author" not in fact and "partial_definition" not in fact
+
+    async def test_a_few_facts_come_whole(self, registry, rest, ctx):
+        result = await self.answer(registry, rest, ctx, [related_row(i, 1225) for i in range(5)])
+        assert len(result["facts"]) == 5
+        assert result["totalCount"] == 5
+        assert result["success"] is True
+        assert "note" not in result
+
+    async def test_many_facts_page_and_join_back_up(self, registry, rest, ctx):
+        rows = [related_row(i, 1225 + i % 7) for i in range(442)]
+        seen, offset = [], 0
+        while True:
+            result = await self.answer(registry, rest, ctx, rows, offset=offset, limit=150)
+            seen += [f["fact_uid"] for f in result["facts"]]
+            if "nextOffset" not in result:
+                break
+            offset = result["nextOffset"]
+        assert sorted(seen) == list(range(442))
+        assert len(seen) == 442
+
+    async def test_long_definitions_stop_a_page_early_and_say_so(self, registry, rest, ctx):
+        from src.tools.shaping import MAX_RESULT_CHARS, size_of
+
+        rows = [related_row(i, 1225, partial_definition="d" * 2_000) for i in range(100)]
+        result = await self.answer(registry, rest, ctx, rows)
+        assert size_of(result) <= MAX_RESULT_CHARS
+        assert result["shown"] < 100
+        assert result["nextOffset"] == result["shown"]

@@ -9,11 +9,16 @@ Deliberately NOT here:
   * `get_kind_model` / `get_individual_model` — `get_model` auto-detects, and
     two near-duplicates cost the agent a decision it cannot make well.
   * `get_subtypes` — the cone covers it.
+  * `resolve_entities` (removed in #999) — the descendant UIDs of several
+    kinds, with no names, though its name suggests it names them; the cone
+    covers it, one kind at a time and paged.
   * every write, and method invocation including dry-run. #982 is read-only.
 
-Output is Portal's JSON, unshaped. The right summarization depends on an
-agent's context budget, which #989 defines — shaping it here would mean
-guessing now and again later.
+Output is mostly Portal's JSON: the bridge compacts fact rows on their way to
+the model (#1087, `agent/results.py`). The tools whose answers can grow
+without bound shape and PAGE them here instead (#999, `shaping.py`): one cone
+read used to be several times the model's whole context window. Small answers
+(`get_model`, the category and type lookups) pass through with every field.
 
 Descriptions are written for an LLM deciding which tool to reach for, so they
 say when to use a tool rather than merely what it wraps. `relica-mcp` was the
@@ -22,9 +27,19 @@ constraint that does not apply here.
 """
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
+from ..environment.projection import compact_fact, distill_all
 from .registry import ToolContext, ToolRegistry, UID_PARAM, tool
+from .shaping import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    MAX_RESULT_CHARS,
+    cone_order,
+    distinct_subtypes,
+    number_of,
+    page,
+)
 
 # --------------------------------------------------------------------------
 # Finding things
@@ -164,30 +179,6 @@ async def search_by_uid(ctx: ToolContext, uid: int) -> Any:
     return await ctx.rest.get("/generalSearch/uid", ctx.jwt, params={"uid": uid})
 
 
-@tool(
-    name="resolve_entities",
-    description=(
-        "Get the full subtype cone (every descendant kind) of several UIDs at "
-        "once. Use ONLY when you genuinely need descendant sets for multiple "
-        "entities together — for one entity prefer get_subtypes_cone. "
-        "WARNING: this returns very large results. A single broad kind can "
-        "have thousands of descendants, so ask for the narrowest kinds you "
-        "can and never call this to find out what a UID is named — it "
-        "returns NO names. To name a UID, use search_by_uid."
-    ),
-    properties={
-        "uids": {
-            "type": "array",
-            "items": {"type": "integer"},
-            "description": "The UIDs to resolve.",
-        }
-    },
-    required=["uids"],
-)
-async def resolve_entities(ctx: ToolContext, uids: List[int]) -> Any:
-    return await ctx.rest.post("/concept/entities", ctx.jwt, json={"uids": uids})
-
-
 # --------------------------------------------------------------------------
 # What KIND of thing is this
 # --------------------------------------------------------------------------
@@ -265,16 +256,56 @@ async def get_specialization_hierarchy(ctx: ToolContext, uid: int) -> Any:
 @tool(
     name="get_subtypes_cone",
     description=(
-        "Return ALL descendants of a kind, transitively — the whole subtree, not "
-        "just immediate children. Answers 'what kinds of X are there?'. Beware "
-        "breadth: a cone over a high-level kind can run to hundreds of entities, "
-        "so prefer a specific starting kind over a root."
+        "Return the descendants of a kind, transitively: the whole subtree, not "
+        "just immediate children. Answers 'what kinds of X are there?'. Each "
+        "fact is one subtype and one of its supertypes (a kind with two "
+        "supertypes has two facts), nearest subtypes first.\n\n"
+        f"Paged: {DEFAULT_LIMIT} facts a page unless `limit` says otherwise (at "
+        f"most {MAX_LIMIT}), and a page also stops before "
+        f"{MAX_RESULT_CHARS} characters, so a large page often holds about 150. "
+        "`totalCount` is how many facts the cone has and `subtypeCount` how many "
+        "kinds; a page that is not all of it says which facts it shows and the "
+        "`offset` for the next page. Every page computes the whole cone again, "
+        "which is slow for a big kind, so narrowing to one of the listed "
+        "subtypes is usually better than paging on. The root, 730000 "
+        "'anything', is likely too big to answer before the request times "
+        "out: start from a narrower kind."
     ),
-    properties={"uid": UID_PARAM},
+    properties={
+        "uid": UID_PARAM,
+        "limit": {
+            "type": "integer",
+            "description": f"Facts in the page ({DEFAULT_LIMIT} if omitted, at most {MAX_LIMIT}).",
+        },
+        "offset": {
+            "type": "integer",
+            "description": "How many facts to skip: a cut page's note gives the one for the next page (0 if omitted).",
+        },
+    },
     required=["uid"],
 )
-async def get_subtypes_cone(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.get("/fact/subtypes-cone", ctx.jwt, params={"uid": uid})
+async def get_subtypes_cone(
+    ctx: ToolContext, uid: int, limit: int = None, offset: int = None
+) -> Any:
+    body = await ctx.rest.get("/fact/subtypes-cone", ctx.jwt, params={"uid": uid})
+    if not isinstance(body, dict) or not isinstance(body.get("cone"), list):
+        return body
+
+    # Seven fields a row (#989's projection): a cone is names and UIDs, and a
+    # definition is one get_model away. With definitions it was twice the size.
+    rows = cone_order(distill_all(body["cone"]), uid)
+    kept, meta = page(rows, limit, offset)
+    if meta.get("truncated"):
+        meta["note"] += (
+            " Or call get_subtypes_cone on one of the subtypes shown, for just "
+            "its part of the tree."
+        )
+    return {
+        **{k: v for k, v in body.items() if k != "cone"},
+        "cone": kept,
+        "subtypeCount": distinct_subtypes(rows),
+        **meta,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -291,18 +322,55 @@ async def get_subtypes_cone(ctx: ToolContext, uid: int) -> Any:
         "Note: taxonomic facts (relation 1146) are EXCLUDED by design, so a "
         "kind that only sits in the taxonomy returns nothing here. That is not "
         "an error — use get_specialization_hierarchy or get_subtypes_cone for "
-        "the taxonomic spine."
+        "the taxonomic spine.\n\n"
+        "Facts come grouped by relation type. Paged like get_subtypes_cone: "
+        f"{DEFAULT_LIMIT} facts unless `limit` says otherwise (at most "
+        f"{MAX_LIMIT}), never more than {MAX_RESULT_CHARS} characters, and a "
+        "page that is not all of them says which it shows, `totalCount`, and "
+        "the `offset` for the next page. Most things have a few facts; a "
+        "widely used kind (city, country) has hundreds."
     ),
-    properties={"uid": UID_PARAM},
+    properties={
+        "uid": UID_PARAM,
+        "limit": {
+            "type": "integer",
+            "description": f"Facts in the page ({DEFAULT_LIMIT} if omitted, at most {MAX_LIMIT}).",
+        },
+        "offset": {
+            "type": "integer",
+            "description": "How many facts to skip: a cut page's note gives the one for the next page (0 if omitted).",
+        },
+    },
     required=["uid"],
 )
-async def get_all_related_facts(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.get("/fact/all-related", ctx.jwt, params={"uid": uid})
+async def get_all_related_facts(
+    ctx: ToolContext, uid: int, limit: int = None, offset: int = None
+) -> Any:
+    body = await ctx.rest.get("/fact/all-related", ctx.jwt, params={"uid": uid})
+    if not isinstance(body, dict) or not isinstance(body.get("facts"), list):
+        return body
+
+    # Compacted here, not only in the bridge, so the page is sized as the model
+    # sees it: these keep definitions, units and roles, which a related fact
+    # often means by (unlike a cone row).
+    rows = sorted(
+        (compact_fact(f) for f in body["facts"] if isinstance(f, dict)),
+        key=lambda f: (number_of(f.get("rel_type_uid")), number_of(f.get("fact_uid"))),
+    )
+    kept, meta = page(rows, limit, offset)
+    return {**body, "facts": kept, **meta}
 
 
 # --------------------------------------------------------------------------
 # GEL — the escape hatch
 # --------------------------------------------------------------------------
+
+
+# Archivist's own page size when none is asked for, and the most the model may
+# ask for (#999): Portal takes any pageSize, and each result can bring its
+# grounding facts and variable values with it.
+QUERY_DEFAULT_PAGE_SIZE = 20
+QUERY_MAX_PAGE_SIZE = 50
 
 
 @tool(
@@ -317,12 +385,18 @@ async def get_all_related_facts(ctx: ToolContext, uid: int) -> Any:
         "them together. Concrete relation UIDs expand to their subtypes "
         "automatically — prefix with `=` (e.g. `=1146`) for an exact match.\n\n"
         "Example — every kind of physical object: `?1 > 1146 > 730044`.\n\n"
-        "Validate first with validate_query if the syntax is uncertain."
+        "Validate first with validate_query if the syntax is uncertain.\n\n"
+        f"Paged: {QUERY_DEFAULT_PAGE_SIZE} results a page unless `pageSize` "
+        f"says otherwise (at most {QUERY_MAX_PAGE_SIZE}). `totalCount` says how "
+        "many match; ask for the next `page` for more, or narrow the query."
     ),
     properties={
         "query": {"type": "string", "description": "The GEL query text."},
         "page": {"type": "integer", "description": "1-based page number."},
-        "pageSize": {"type": "integer", "description": "Results per page."},
+        "pageSize": {
+            "type": "integer",
+            "description": f"Results per page (at most {QUERY_MAX_PAGE_SIZE}).",
+        },
     },
     required=["query"],
 )
@@ -333,7 +407,7 @@ async def execute_query(
     if page is not None:
         body["page"] = page
     if pageSize is not None:
-        body["pageSize"] = pageSize
+        body["pageSize"] = max(1, min(int(pageSize), QUERY_MAX_PAGE_SIZE))
     return await ctx.rest.post("/query/execute", ctx.jwt, json=body)
 
 
@@ -388,18 +462,6 @@ async def list_methods(ctx: ToolContext, uid: int, forIndividuals: bool = False)
 # What the user is currently looking at
 # --------------------------------------------------------------------------
 
-# The fields that make a fact readable. The route returns 36 per fact —
-# provenance, bitemporality, cardinalities, roles, language — and about 1.3 KB
-# each, so a few hundred loaded facts would be hundreds of KB of context spent
-# on columns nobody asked about. The triple plus its UIDs is what a question
-# about the environment is actually about; anything more comes from
-# get_all_related_facts on a specific entity.
-# The projection moved to `src/environment/projection.py` in #995: the tracker
-# and the diffs report the same seven fields, and three copies of "what the
-# environment's contents are" is three chances to disagree.
-from ..environment.projection import FACT_FIELDS as _FACT_FIELDS
-
-
 @tool(
     name="get_environment_facts",
     description=(
@@ -408,12 +470,27 @@ from ..environment.projection import FACT_FIELDS as _FACT_FIELDS
         "user message already lists them when there are few enough; use this "
         "when that block says there are too many to list, or to see the "
         "environment again after you have loaded or unloaded something in "
-        "this turn (the block only updates with the user's next message)."
+        "this turn (the block only updates with the user's next message).\n\n"
+        f"Paged, oldest fact first: {DEFAULT_LIMIT} facts unless `limit` says "
+        f"otherwise (at most {MAX_LIMIT}), never more than {MAX_RESULT_CHARS} "
+        "characters. `totalCount` is everything loaded; a page that is not "
+        "all of it says which facts it shows and the `offset` for the next."
     ),
-    properties={},
+    properties={
+        "limit": {
+            "type": "integer",
+            "description": f"Facts in the page ({DEFAULT_LIMIT} if omitted, at most {MAX_LIMIT}).",
+        },
+        "offset": {
+            "type": "integer",
+            "description": "How many facts to skip: a cut page's note gives the one for the next page (0 if omitted).",
+        },
+    },
     required=[],
 )
-async def get_environment_facts(ctx: ToolContext) -> Any:
+async def get_environment_facts(
+    ctx: ToolContext, limit: int = None, offset: int = None
+) -> Any:
     body = await ctx.rest.get("/environment/retrieve", ctx.jwt)
 
     env = body if isinstance(body, dict) else {}
@@ -422,22 +499,20 @@ async def get_environment_facts(ctx: ToolContext) -> Any:
     if isinstance(env.get("environment"), dict):
         env = env["environment"]
 
-    facts = env.get("facts") or []
-
-    return {
-        "facts": [
-            {field: fact.get(field) for field in _FACT_FIELDS}
-            for fact in facts
-            if isinstance(fact, dict)
-        ],
-        "totalCount": len(facts),
-    }
+    # The seven readable fields (src/environment/projection.py, #995): the
+    # route returns 36 a fact, and the tracker and the diffs report these
+    # seven, so the agent is shown one shape everywhere.
+    facts = sorted(
+        distill_all(env.get("facts") or []),
+        key=lambda f: number_of(f.get("fact_uid")),
+    )
+    kept, meta = page(facts, limit, offset)
+    return {"facts": kept, **meta}
 
 
 READ_TOOLS = [
     search_text,
     search_by_uid,
-    resolve_entities,
     get_environment_facts,
     get_entity_category,
     get_entity_type,

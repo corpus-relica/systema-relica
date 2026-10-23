@@ -19,11 +19,18 @@ the ADR:
     answerable without showing anything.
   * **Prefer targeted loads to cones.** `load_subtypes_cone` is available and
     discouraged; a single cone can be thousands of facts.
+
+A change's reply repeats at most `LOAD_ECHO_LIMIT` of the facts it moved
+(#999): the whole of a cone load in the reply used to be enough to end the
+turn. Everything is still loaded; ADR-027's "no cap on what the environment
+holds" stands, and `get_environment_facts` reads it a page at a time.
 """
 
 from typing import Any, Dict, List
 
+from ..environment.projection import distill_all
 from .registry import ToolContext, ToolRegistry, UID_PARAM, tool
+from .shaping import LOAD_ECHO_LIMIT
 
 UIDS_PARAM = {
     "type": "array",
@@ -59,8 +66,39 @@ def without_environment(result: Any) -> Any:
     return trimmed
 
 
+def with_few_facts(result: Any, verb: str) -> Any:
+    """A change's result repeating at most `LOAD_ECHO_LIMIT` of its facts.
+
+    Aperture answers a load with every fact it just loaded. For a cone that is
+    thousands, and the model got them all in the reply, on top of the
+    environment it now holds. The reply keeps the first few (as the seven
+    readable fields), the true count (`totalCount`), and says where the rest
+    are. Nothing about the change itself is undone.
+    """
+    if not isinstance(result, dict):
+        return result
+    facts = result.get("facts")
+    if not isinstance(facts, list) or len(facts) <= LOAD_ECHO_LIMIT:
+        return result
+    return {
+        **result,
+        "facts": distill_all(facts[:LOAD_ECHO_LIMIT]),
+        "totalCount": len(facts),
+        "shown": LOAD_ECHO_LIMIT,
+        "truncated": True,
+        "note": (
+            f"This change {verb} {len(facts)} facts; the first {LOAD_ECHO_LIMIT} "
+            "are shown. All of them are in the environment as it now stands: "
+            "get_environment_facts reads it a page at a time."
+        ),
+    }
+
+
 async def _change(ctx: ToolContext, path: str, body: Dict[str, Any]) -> Any:
-    return without_environment(await ctx.rest.post(path, ctx.jwt, json=body))
+    verb = "unloaded" if "/unload" in path or path.endswith("/clear") else "loaded"
+    return with_few_facts(
+        without_environment(await ctx.rest.post(path, ctx.jwt, json=body)), verb
+    )
 
 
 # --------------------------------------------------------------------------
@@ -125,7 +163,10 @@ async def load_all_related_facts(ctx: ToolContext, uid: int) -> Any:
         "else you are holding, and it fills the user's screen with a whole "
         "branch they did not ask for. Reach for load_all_related_facts, "
         "load_entities, or the read tool get_subtypes_cone first, and use "
-        "this only when the user explicitly wants a taxonomy branch shown."
+        "this only when the user explicitly wants a taxonomy branch shown. "
+        f"The reply repeats at most {LOAD_ECHO_LIMIT} of the facts it loaded, "
+        "with their total; get_environment_facts reads all of them a page at "
+        "a time."
     ),
     properties={"uid": UID_PARAM},
     required=["uid"],

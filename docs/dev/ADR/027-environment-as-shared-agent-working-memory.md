@@ -212,6 +212,13 @@ as the only guard. Measured: `get_subtypes_cone` returns ~254k tokens for 730044
 not degrade the turn, it ends it, on any model. Filed as #999. The prose guard stands
 by decision; the number is worth knowing before relying on it.
 
+*Update 2026-10-23 (#999):* what the tools TELL the model is now capped; what the
+environment HOLDS is not, so §4 stands. Every NOUS tool answer is held to 40,000
+characters and one turn's answers to 240,000 together; the cone, related-fact and
+environment reads come a page at a time with an `offset`, and a load's reply repeats at
+most 50 of the facts it loaded with their true count. The `<environment>` header's diff is
+still uncapped, so a very large load can still crowd out the user's next message.
+
 **Known limit, not a deviation.** `load_entity` resolves an entity's *definitive* facts
 (1146/1225/1726), so what lands in working memory is classifications, not relationships:
 the agent can load exactly the right entities and still be unable to traverse between

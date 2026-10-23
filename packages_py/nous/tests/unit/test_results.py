@@ -23,6 +23,7 @@ from src.agent.results import (
     compact,
     compact_fact,
     environment_block,
+    fit,
     is_fact_row,
     make_shrink_hook,
     shorten,
@@ -138,11 +139,97 @@ class TestCompaction:
 
 
 # --------------------------------------------------------------------------
+# The size guard (#999)
+# --------------------------------------------------------------------------
+
+
+def size(value):
+    return len(json.dumps(value, ensure_ascii=False, default=str))
+
+
+class TestFit:
+    LIMIT = 5_000
+
+    def test_an_answer_under_the_limit_is_the_same_object(self):
+        answer = {"facts": [row()], "totalCount": 1}
+        assert fit(answer, self.LIMIT) is answer
+
+    def test_a_big_list_is_halved_until_it_fits_and_says_how_many_went(self):
+        answer = {"facts": [compact_fact(row(fact_uid=i)) for i in range(400)], "totalCount": 400}
+        cut = fit(answer, self.LIMIT)
+        assert size(cut) <= self.LIMIT
+        assert cut["facts"] == answer["facts"][: len(cut["facts"])]
+        assert len(cut["facts"]) + cut["factsOmitted"] == 400
+        assert cut["totalCount"] == 400
+        assert "cut to stay under 5000" in cut["cutNote"]
+
+    def test_the_caller_s_answer_is_left_whole(self):
+        answer = {"facts": [compact_fact(row(fact_uid=i)) for i in range(400)]}
+        fit(answer, self.LIMIT)
+        assert len(answer["facts"]) == 400
+
+    def test_nested_lists_are_cut_too(self):
+        answer = {"entity": {"facts": [compact_fact(row(fact_uid=i)) for i in range(400)]}}
+        cut = fit(answer, self.LIMIT)
+        assert size(cut) <= self.LIMIT
+        assert cut["entity"]["factsOmitted"] > 0
+
+    def test_a_bare_list_comes_back_wrapped_with_its_count(self):
+        answer = [compact_fact(row(fact_uid=i)) for i in range(400)]
+        cut = fit(answer, self.LIMIT)
+        assert size(cut) <= self.LIMIT
+        assert len(cut["items"]) + cut["itemsOmitted"] == 400
+
+    def test_one_huge_text_is_shortened_and_says_so(self):
+        answer = {"definition": "x" * 50_000, "uid": 1}
+        cut = fit(answer, self.LIMIT)
+        assert size(cut) <= self.LIMIT
+        assert "more characters]" in cut["definition"]
+        assert cut["uid"] == 1
+
+    def test_a_big_plain_string_is_shortened(self):
+        cut = fit("y" * 50_000, self.LIMIT)
+        assert len(cut) <= self.LIMIT
+        assert cut.endswith("more characters]")
+
+    def test_a_failure_is_never_cut(self):
+        failure = f"{TOOL_ERROR_PREFIX}: get_model failed: " + "z" * 50_000
+        assert fit(failure, self.LIMIT) == failure
+
+    def test_the_same_answer_is_always_cut_the_same_way(self):
+        answer = {
+            "facts": [compact_fact(row(fact_uid=i)) for i in range(400)],
+            "groundingFacts": [compact_fact(row(fact_uid=i)) for i in range(300)],
+        }
+        assert fit(answer, self.LIMIT) == fit(answer, self.LIMIT)
+
+
+# --------------------------------------------------------------------------
 # The one-line stand-in
 # --------------------------------------------------------------------------
 
 
 class TestShorten:
+    def test_a_page_says_which_part_of_the_whole_it_was(self):
+        # #999: a stand-in for one page of a cone must not read as the cone.
+        facts = [compact_fact(row(fact_uid=i, lh=(1000 + i, f"thing {i}"))) for i in range(100)]
+        content = json.dumps(
+            {"cone": facts, "totalCount": 3586, "offset": 100, "shown": 100, "truncated": True}
+        )
+        line = shorten("get_subtypes_cone", content)
+        assert "100 facts (101 to 200 of 3586)" in line
+        assert shorten("get_subtypes_cone", content) == line  # same bytes every call
+
+    def test_a_whole_answer_names_no_range(self):
+        facts = [compact_fact(row(fact_uid=i, lh=(1000 + i, f"thing {i}"))) for i in range(40)]
+        content = json.dumps({"facts": facts, "totalCount": 40})
+        assert " of 40)" not in shorten("get_all_related_facts", content)
+
+    def test_a_load_reply_gives_its_true_count(self):
+        facts = [compact_fact(row(fact_uid=i, lh=(1000 + i, f"thing {i}"))) for i in range(50)]
+        content = json.dumps({"facts": facts, "totalCount": 4000, "shown": 50, "truncated": True})
+        assert "(1 to 50 of 4000)" in shorten("load_subtypes_cone", content)
+
     def test_it_names_the_entities_with_their_uids(self):
         text = json.dumps({"facts": [compact_fact(row())]})
 

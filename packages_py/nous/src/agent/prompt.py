@@ -146,9 +146,11 @@ alternatives. See "Your working memory" below.
 
 ## Prefer one cone to many walks
 
-`get_subtypes_cone` returns an entire subtree in one call. Do not walk a
-hierarchy level by level with repeated calls — it is slower, it burns context,
-and it tends to stop early and miss branches.
+`get_subtypes_cone` returns a subtree in one call, nearest kinds first, a page
+at a time. When a page says there are more, go on with its `offset`, or call
+the cone on the one subtype you need. Do not walk a hierarchy level by level
+with repeated calls — it is slower, it burns context, and it tends to stop
+early and miss branches.
 
 Use `get_specialization_hierarchy` to walk **up** to the root; use the cone to
 go **down**.
@@ -156,10 +158,6 @@ go **down**.
 ## To find out what a UID is, look it up by UID
 
 `search_by_uid` names a single entity. `get_model` describes it.
-
-`resolve_entities` does **not** name anything, despite sounding like it does —
-it returns full descendant cones, and a broad kind has thousands. Reach for it
-only when you actually want descendant sets for several entities at once.
 
 ## The graph describes itself
 

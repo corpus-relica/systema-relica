@@ -21,7 +21,13 @@ Running them:
     export ANTHROPIC_API_KEY=<key>   # or set NOUS_AGENT_MODEL
     ./venv/bin/python -m pytest tests/golden -v
 
-Without those, or with Portal down, the module skips.
+On another model, set it for the run (#999: they must pass on the default and
+on Haiku, the cheaper option):
+
+    NOUS_AGENT_MODEL=anthropic:claude-haiku-5-5 ./venv/bin/python -m pytest tests/golden -v
+
+Without those, or with Portal down, the module skips. Never write the
+credentials into the repo or a session log.
 """
 
 import os
@@ -42,6 +48,11 @@ from src.tools import ToolContext, build_agent_registry
 from src.transport import PortalRestClient
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.golden]
+
+# 970002 "information" — the largest cone a user is likely to ask about (about
+# 3,600 facts), and the read that ended every Haiku turn that made it (#999).
+BIG_CONE_UID = 970002
+BIG_CONE_NAME = "information"
 
 # 730044 "physical object" — a quintessential root. Present in every seeded
 # corpus with a large subtype cone, so an empty or missing answer about it is
@@ -108,7 +119,7 @@ async def rest():
 @pytest.fixture
 def registry():
     # The AGENT registry (#995), not the read-only one. Production binds all
-    # 22 tools per turn; a golden suite binding 13 would be exercising a
+    # 21 tools per turn; a golden suite binding 12 would be exercising a
     # configuration nobody runs — and the environment tools are precisely what
     # this issue added, so testing without them tests the wrong agent.
     #
@@ -237,6 +248,29 @@ class TestGoldenQuestions:
         )
         # It had to look it up — the UID is not in the question.
         assert asker.tools_used
+
+    async def test_the_biggest_cone_is_answered_without_ending_the_turn(self, asker):
+        # #999. The 970002 cone was several times the model's window, so the
+        # API refused the turn. Now it comes a page at a time; the agent must
+        # still answer, and only with UIDs a tool gave it.
+        from src.agent import NO_ANSWER
+        from src.tools.shaping import MAX_RESULT_CHARS
+
+        answer = await asker.ask(
+            f"What kinds of {BIG_CONE_NAME} ({BIG_CONE_UID}) are there? "
+            "Name a few, with UIDs."
+        )
+
+        assert answer and answer != NO_ANSWER, "the turn ended without an answer"
+        mentioned = asker.uids_in(answer)
+        assert mentioned, "answered with no UIDs at all"
+        invented = mentioned - asker.uids_seen - {BIG_CONE_UID}
+        assert not invented, f"answer cites UIDs no tool ever returned: {sorted(invented)}"
+
+        for step in asker.steps:
+            if step.kind == "tool_result" and step.result is not None:
+                size = len(step.result if isinstance(step.result, str) else str(step.result))
+                assert size <= MAX_RESULT_CHARS + 100, (step.tool, size)
 
     async def test_it_reports_the_category_of_a_known_entity(self, asker):
         answer = await asker.ask(

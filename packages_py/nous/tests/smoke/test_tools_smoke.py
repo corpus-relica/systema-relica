@@ -182,12 +182,6 @@ class TestEveryToolReturnsRealData:
         result = await registry.invoke("search_by_uid", ctx, {"uid": ANCHOR_UID})
         assert_real_data(result, "search_by_uid")
 
-    async def test_resolve_entities(self, registry, ctx):
-        result = await registry.invoke(
-            "resolve_entities", ctx, {"uids": [ANCHOR_UID]}
-        )
-        assert_real_data(result, "resolve_entities")
-
     async def test_get_entity_category(self, registry, ctx):
         result = await registry.invoke(
             "get_entity_category", ctx, {"uid": ANCHOR_UID}
@@ -219,6 +213,23 @@ class TestEveryToolReturnsRealData:
         # The physical-object cone is large in any real corpus. A handful of
         # rows would mean scoping is quietly clipping it.
         assert len(facts_of(result)) > 5, "cone suspiciously small"
+
+    async def test_the_biggest_cone_comes_a_fitting_page_at_a_time(self, registry, ctx):
+        # #999: the 970002 cone was 3.7 MB in one answer.
+        from src.tools.shaping import MAX_RESULT_CHARS, size_of
+
+        first = await registry.invoke("get_subtypes_cone", ctx, {"uid": 970002, "limit": 300})
+        assert_real_data(first, "get_subtypes_cone")
+        assert size_of(first) <= MAX_RESULT_CHARS
+        assert first["truncated"] is True
+        assert first["totalCount"] > len(first["cone"])
+
+        second = await registry.invoke(
+            "get_subtypes_cone", ctx, {"uid": 970002, "limit": 300, "offset": first["nextOffset"]}
+        )
+        assert second["offset"] == first["nextOffset"]
+        firsts = {row["fact_uid"] for row in first["cone"]}
+        assert not firsts & {row["fact_uid"] for row in second["cone"]}, "pages overlap"
 
     async def test_get_all_related_facts(self, registry, ctx):
         # NB: 1146 taxonomic facts are excluded by design, so this can be

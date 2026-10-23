@@ -195,8 +195,7 @@ class GroundingResolver:
     async def _name_of(
         registry: ToolRegistry, ctx: ToolContext, uid: int
     ) -> Optional[str]:
-        # search_by_uid, NOT resolve_entities: the latter returns descendant
-        # cones and no names at all — thousands of UIDs for a broad kind.
+        # search_by_uid: it names the one entity asked about.
         result = await registry.invoke("search_by_uid", ctx, {"uid": uid})
 
         for fact in _facts_of(result):

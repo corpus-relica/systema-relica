@@ -107,6 +107,15 @@ class TestOperationalDoctrine:
         assert "get_subtypes_cone" in OPERATIONAL_DOCTRINE
         assert says(OPERATIONAL_DOCTRINE, "level by level")
 
+    def test_the_cone_is_paged_and_can_be_narrowed(self):
+        # #999: the cone comes a page at a time, nearest kinds first.
+        assert says(OPERATIONAL_DOCTRINE, "nearest kinds first")
+        assert "`offset`" in OPERATIONAL_DOCTRINE
+        assert says(OPERATIONAL_DOCTRINE, "the one subtype you need")
+
+    def test_the_removed_tool_is_not_mentioned(self):
+        assert "resolve_entities" not in build_system_prompt()
+
 
     def test_search_hits_are_read_for_what_the_thing_is(self):
         # #1208: a hit already says kind or individual, category, definition

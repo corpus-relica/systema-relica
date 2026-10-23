@@ -150,6 +150,44 @@ class TestResultsCarryTheChangeNotTheEnvironment:
             assert result["facts"] == self.APERTURE_ANSWER["facts"], name
             assert result["success"] is True
 
+    @pytest.mark.asyncio
+    async def test_a_big_load_repeats_a_few_facts_and_the_true_count(self, ctx, rest):
+        # #999: a 970002 cone load handed the model every fact it loaded.
+        from src.tools.shaping import LOAD_ECHO_LIMIT, MAX_RESULT_CHARS, size_of
+
+        loaded = [
+            {
+                "fact_uid": 2_000_000_000 + i,
+                "lh_object_uid": 1_000 + i,
+                "lh_object_name": f"kind {i}",
+                "rel_type_uid": 1146,
+                "rel_type_name": "is a specialization of",
+                "rh_object_uid": 970002,
+                "rh_object_name": "information",
+                "partial_definition": "a definition " * 20,
+            }
+            for i in range(4_000)
+        ]
+        rest.post = AsyncMock(return_value={"success": True, "facts": loaded})
+
+        result = await build_agent_registry().invoke("load_subtypes_cone", ctx, {"uid": 970002})
+
+        assert len(result["facts"]) == LOAD_ECHO_LIMIT
+        assert result["facts"][0]["fact_uid"] == 2_000_000_000
+        assert result["totalCount"] == 4_000
+        assert result["truncated"] is True
+        assert "loaded 4000 facts" in result["note"]
+        assert "get_environment_facts" in result["note"]
+        assert size_of(result) <= MAX_RESULT_CHARS
+
+    @pytest.mark.asyncio
+    async def test_a_big_unload_says_unloaded(self, ctx, rest):
+        rest.post = AsyncMock(
+            return_value={"success": True, "facts": [{"fact_uid": i} for i in range(80)]}
+        )
+        result = await build_agent_registry().invoke("unload_entity", ctx, {"uid": 1})
+        assert "unloaded 80 facts" in result["note"]
+
     def test_a_nested_answer_is_trimmed_too(self):
         from src.tools.environment_tools import without_environment
 

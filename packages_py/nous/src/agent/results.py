@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
-from ..environment.projection import FACT_FIELDS
+from ..environment.projection import FACT_FIELDS, MEANINGFUL_FIELDS, compact_fact
 
 # Marks a failed tool call in the string handed back to the model.
 #
@@ -37,25 +37,6 @@ from ..environment.projection import FACT_FIELDS
 # and a model told nothing went wrong will confidently report that the graph
 # contains nothing. #982 diagnosed exactly that failure, one layer down.
 TOOL_ERROR_PREFIX = "TOOL_ERROR"
-
-# Columns kept beyond the triple, and only when they hold something. Everything
-# else on a fact row is bookkeeping (timestamps, approval status, cardinalities,
-# language, successor) or scope the agent cannot act on (collection), or
-# personal data it has no use for (author).
-MEANINGFUL_FIELDS = (
-    "partial_definition",
-    "full_definition",
-    "uom_uid",
-    "uom_name",
-    "lh_role_uid",
-    "lh_role_name",
-    "rh_role_uid",
-    "rh_role_name",
-    "validity_context_uid",
-    "validity_context_name",
-    "intention",
-    "remarks",
-)
 
 # A result from an earlier turn this small is kept whole: shortening it would
 # save almost nothing and could lose the one detail the next turn needs (a
@@ -112,22 +93,6 @@ def is_fact_row(value: Any) -> bool:
     )
 
 
-def compact_fact(row: Dict[str, Any]) -> Dict[str, Any]:
-    """One fact row cut to the triple plus whatever optional meaning it has."""
-    fact = {field: row.get(field) for field in FACT_FIELDS}
-
-    for field in MEANINGFUL_FIELDS:
-        value = row.get(field)
-        if value is None or value == "":
-            continue
-        # A full definition identical to the partial one is the same text twice.
-        if field == "full_definition" and value == row.get("partial_definition"):
-            continue
-        fact[field] = value
-
-    return fact
-
-
 def compact(result: Any) -> Any:
     """`result` with every fact row inside it compacted, wherever it sits.
 
@@ -142,6 +107,122 @@ def compact(result: Any) -> Any:
     if isinstance(result, list):
         return [compact(item) for item in result]
     return result
+
+
+# --------------------------------------------------------------------------
+# This turn: no answer bigger than the model can take (#999)
+# --------------------------------------------------------------------------
+
+# Says, on an answer `fit` had to cut, what was done to it.
+CUT_NOTE = (
+    "This answer was cut to stay under {limit} characters: its longest lists "
+    "keep their first items (a `…Omitted` key beside a list says how many went), "
+    "and its longest texts were shortened. Ask a narrower question for the rest."
+)
+
+# A text `fit` shortens keeps at least this much, and says what went.
+_MIN_TEXT = 200
+
+# Enough rounds to halve any list a tool returns down to one item; a bound so
+# the loop can never run away.
+_MAX_ROUNDS = 200
+
+
+def _json_size(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False, default=str))
+
+
+def _largest(value: Any, parent: Any = None, key: Any = None):
+    """`value`'s JSON size, and the largest list and text inside it.
+
+    Sizes are summed bottom-up with `json.dumps`'s own separators, so one walk
+    measures the whole answer and finds what to cut.
+    """
+    best_list = best_text = None  # (size, container, key, value)
+    if isinstance(value, dict):
+        size = 2 + 2 * max(len(value) - 1, 0)
+        for k, v in value.items():
+            child, child_list, child_text = _largest(v, value, k)
+            size += _json_size(str(k)) + 2 + child
+            if child_list and (not best_list or child_list[0] > best_list[0]):
+                best_list = child_list
+            if child_text and (not best_text or child_text[0] > best_text[0]):
+                best_text = child_text
+        return size, best_list, best_text
+    if isinstance(value, list):
+        size = 2 + 2 * max(len(value) - 1, 0)
+        for i, v in enumerate(value):
+            child, child_list, child_text = _largest(v, value, i)
+            size += child
+            if child_list and (not best_list or child_list[0] > best_list[0]):
+                best_list = child_list
+            if child_text and (not best_text or child_text[0] > best_text[0]):
+                best_text = child_text
+        if len(value) > 1 and (not best_list or size > best_list[0]):
+            best_list = (size, parent, key, value)
+        return size, best_list, best_text
+    size = _json_size(value)
+    if isinstance(value, str) and len(value) > _MIN_TEXT:
+        best_text = (size, parent, key, value)
+    return size, best_list, best_text
+
+
+def fit(result: Any, limit: int) -> Any:
+    """`result` cut until its JSON is at most `limit` characters.
+
+    The last guard before an answer reaches the model: a tool nobody shaped
+    (`get_model`, `list_methods`, a tool added later) must not be able to end
+    the turn by being too big. Paged answers are sized before they get here
+    and pass through as they are.
+
+    Cuts the largest list in half until the answer fits, leaving a
+    `<key>Omitted` count beside it, and, when no list is left to cut, halves
+    the largest text. Deterministic: the same answer is always cut the same
+    way. A failure (`TOOL_ERROR`) is never cut.
+    """
+    if isinstance(result, str):
+        if result.startswith(TOOL_ERROR_PREFIX) or len(result) <= limit:
+            return result
+        keep = max(limit - 100, _MIN_TEXT)
+        return f"{result[:keep]} … [cut: {len(result) - keep} more characters]"
+
+    if _json_size(result) <= limit:
+        return result
+
+    # A copy, so the caller's object (the registry's answer) stays whole.
+    work: Any = {"items": json.loads(json.dumps(result, default=str))}
+    omitted_in_lists = 0
+    for _ in range(_MAX_ROUNDS):
+        size, big_list, big_text = _largest(work["items"], work, "items")
+        if size + _json_size(CUT_NOTE.format(limit=limit)) + 40 <= limit:
+            break
+        if big_list:
+            _, parent, key, items = big_list
+            drop = len(items) - len(items) // 2
+            parent[key] = items[: len(items) // 2]
+            if isinstance(parent, dict):
+                counter = f"{key}Omitted"
+                parent[counter] = parent.get(counter, 0) + drop
+            else:
+                omitted_in_lists += drop
+        elif big_text:
+            _, parent, key, text = big_text
+            keep = max(len(text) // 2, _MIN_TEXT)
+            parent[key] = f"{text[:keep]} … [cut: {len(text) - keep} more characters]"
+        else:
+            break
+
+    note = CUT_NOTE.format(limit=limit)
+    if omitted_in_lists:
+        note += f" {omitted_in_lists} items of nested lists went."
+    items = work["items"]
+    if isinstance(items, dict):
+        return {**items, "cutNote": note}
+    return {
+        "items": items,
+        "itemsOmitted": work.get("itemsOmitted", 0),
+        "cutNote": note,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -198,6 +279,21 @@ def _named(entities: Sequence[Tuple[Any, Any]]) -> str:
     return named
 
 
+def _page_of(parsed: Any) -> str:
+    """Which part of a paged answer it was (#999), e.g. " (101 to 200 of 3586)".
+
+    Without it, a stand-in for one page of a cone reads as if the cone held
+    only that page, and the agent never asks for the rest.
+    """
+    if not isinstance(parsed, dict):
+        return ""
+    total, shown = parsed.get("totalCount"), parsed.get("shown")
+    if not isinstance(total, int) or not isinstance(shown, int) or shown >= total:
+        return ""
+    start = parsed.get("offset") if isinstance(parsed.get("offset"), int) else 0
+    return f" ({start + 1} to {start + shown} of {total})"
+
+
 def shorten(tool: Optional[str], content: str) -> str:
     """The one-line stand-in for a result read in an earlier turn.
 
@@ -226,7 +322,8 @@ def shorten(tool: Optional[str], content: str) -> str:
         noun = "fact" if len(rows) == 1 else "facts"
         about = f", about {named}" if named else ""
         return (
-            f"[Shortened: read in an earlier turn. {len(rows)} {noun}{about}. "
+            f"[Shortened: read in an earlier turn. {len(rows)} {noun}"
+            f"{_page_of(parsed)}{about}. "
             f"Call {tool_name} again if you need the full result.]"
         )
 

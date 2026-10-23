@@ -213,3 +213,119 @@ class TestFailureIsVisible:
         await bound.ainvoke({"searchTerm": "x"})
 
         assert any("failed" in r.getMessage() for r in caplog.records)
+
+
+class TestNoAnswerIsTooBig:
+    """#999: one read used to be several times the model's whole window, which
+    ends the turn. Whatever a tool returns, the model gets at most
+    MAX_RESULT_CHARS of it."""
+
+    async def test_an_oversized_answer_reaches_the_model_cut(self):
+        from src.tools.shaping import MAX_RESULT_CHARS, size_of
+
+        async def huge(ctx, **kwargs):
+            return {"items": [{"n": i, "text": "x" * 200} for i in range(5_000)]}
+
+        bound = bind_tools(ToolRegistry([make_tool(handler=huge)]), ctx_for())[0]
+        result = await bound.ainvoke({"searchTerm": "x"})
+
+        assert size_of(result) <= MAX_RESULT_CHARS
+        assert result["itemsOmitted"] > 0
+        assert "cutNote" in result
+
+    async def test_a_page_the_tool_already_sized_passes_untouched(self):
+        from src.tools.shaping import page
+
+        rows = [{"n": i, "text": "x" * 200} for i in range(5_000)]
+        kept, meta = page(rows, limit=300)
+        answered = {"items": kept, **meta}
+
+        async def paged(ctx, **kwargs):
+            return answered
+
+        bound = bind_tools(ToolRegistry([make_tool(handler=paged)]), ctx_for())[0]
+
+        assert await bound.ainvoke({"searchTerm": "x"}) == answered
+
+
+class TestTurnBudget:
+    """All of one turn's answers together stay under TURN_BUDGET_CHARS: each
+    stays in the turn's history in full, so many answers that each fit could
+    still overflow it (#999)."""
+
+    @staticmethod
+    def answer_of(chars):
+        async def handler(ctx, **kwargs):
+            return {"text": "x" * chars}
+
+        return handler
+
+    async def test_answers_draw_on_one_budget_per_binding(self):
+        from src.agent.tool_bridge import TurnBudget
+        from src.tools.shaping import size_of
+
+        budget = TurnBudget(10_000)
+        bound = bind_tools(
+            ToolRegistry([make_tool(handler=self.answer_of(3_000))]), ctx_for(), budget
+        )[0]
+
+        first = await bound.ainvoke({"searchTerm": "x"})
+        await bound.ainvoke({"searchTerm": "x"})
+
+        assert budget.remaining == 10_000 - 2 * size_of(first)
+
+    async def test_a_cut_answer_uses_what_is_left_and_the_next_gets_the_note(self):
+        from src.agent.tool_bridge import BUDGET_SPENT, TurnBudget
+        from src.tools.shaping import size_of
+
+        budget = TurnBudget(10_000)
+        big = bind_tools(
+            ToolRegistry([make_tool(handler=self.answer_of(7_000))]), ctx_for(), budget
+        )[0]
+
+        await big.ainvoke({"searchTerm": "x"})
+        second = await big.ainvoke({"searchTerm": "x"})
+        third = await big.ainvoke({"searchTerm": "x"})
+
+        assert size_of(second) <= 10_000 - 7_000
+        assert "more characters]" in second["text"]
+        assert third == BUDGET_SPENT.format(limit=10_000)
+
+    async def test_the_spent_note_is_not_a_failure_and_stays_whole_later(self):
+        from src.agent.results import KEEP_UNDER_CHARS
+        from src.agent.tool_bridge import BUDGET_SPENT
+
+        note = BUDGET_SPENT.format(limit=240_000)
+        assert not note.startswith(TOOL_ERROR_PREFIX)
+        assert len(note) < KEEP_UNDER_CHARS
+
+    async def test_an_answer_that_uses_exactly_the_rest_is_allowed(self):
+        from src.agent.tool_bridge import BUDGET_SPENT, TurnBudget
+        from src.tools.shaping import size_of
+
+        exact = {"text": "x" * 4_000}
+        budget = TurnBudget(size_of(exact))
+
+        async def handler(ctx, **kwargs):
+            return exact
+
+        bound = bind_tools(ToolRegistry([make_tool(handler=handler)]), ctx_for(), budget)[0]
+
+        assert await bound.ainvoke({"searchTerm": "x"}) == exact
+        assert await bound.ainvoke({"searchTerm": "x"}) == BUDGET_SPENT.format(
+            limit=budget.limit
+        )
+
+    async def test_each_binding_starts_a_fresh_budget(self):
+        registry = ToolRegistry([make_tool(handler=self.answer_of(30_000))])
+
+        alice = bind_tools(registry, ctx_for(jwt="jwt-alice"))[0]
+        bob = bind_tools(registry, ctx_for(jwt="jwt-bob"))[0]
+
+        # Alice reads until her turn has spent its budget (the last answers
+        # before that come back cut to what is left) ...
+        answers = [await alice.ainvoke({"searchTerm": "x"}) for _ in range(20)]
+        assert isinstance(answers[-1], str)
+
+        # ... while Bob's turn, bound at the same time, still has all of his.
+        assert (await bob.ainvoke({"searchTerm": "x"}))["text"] == "x" * 30_000
