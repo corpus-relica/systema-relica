@@ -142,6 +142,26 @@ it("passes one tree only when asked, two being the layout's default (#1400 trial
   });
 });
 
+it("passes the individuals' mode only when not at kind height, and only with two trees (#1401 trial)", () => {
+  const view = new GraphView();
+  view.setLayout("quintessential");
+  expect(view.quintessentialIndividuals).toBe("kind");
+  expect(view.layout.options).toEqual({ shape: "cone" });
+  view.setQuintessentialIndividuals("force");
+  expect(view.layout.options).toEqual({ shape: "cone", individuals: "force" });
+  view.setQuintessentialIndividuals("float");
+  expect(view.quintessentialIndividuals).toBe("force");
+  view.setQuintessentialIndividuals("flat");
+  expect(view.layout.options).toEqual({ shape: "cone", individuals: "flat" });
+  // One tree shares the kinds' cylinders: individuals stand at kind height.
+  view.setQuintessentialTrees("one");
+  expect(view.layout.options).toEqual({ shape: "cone", trees: "one" });
+  view.setQuintessentialTrees("two");
+  expect(view.layout.options).toEqual({ shape: "cone", individuals: "flat" });
+  view.setQuintessentialIndividuals("kind");
+  expect(view.layout.options).toEqual({ shape: "cone" });
+});
+
 it("moves a column plane one step, and not past either end", () => {
   const view = new GraphView();
   view.moveColumnPlane("physical-object", 1);

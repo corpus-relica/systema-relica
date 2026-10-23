@@ -12,6 +12,13 @@ import {
   type CompartmentShape,
   type Trees,
 } from "./quintessentialTree";
+import {
+  INDIVIDUAL_MODES,
+  bandOf,
+  cylinderHeight,
+  heightOf,
+  type IndividualMode,
+} from "./quintessentialHeight";
 import type {
   LayoutBounds,
   LayoutChange,
@@ -34,12 +41,15 @@ const ROOTS: Readonly<Record<Category, number>> = Object.freeze({
   anything: 730000,
 });
 const ORDER = Object.freeze(Object.keys(ROOTS) as Category[]);
-/** The concepts' compartments, then the individuals' (which have no role). */
+/**
+ * The concepts' compartments, then the individuals' (which have no role and
+ * no `anything`).
+ */
 const COMPARTMENTS: readonly Compartment[] = Object.freeze([
   ...ORDER.map((category) => `concept:${category}` as const),
-  ...ORDER.filter((category) => category !== "role").map(
-    (category) => `individual:${category}` as Compartment,
-  ),
+  ...ORDER.filter(
+    (category) => category !== "role" && category !== "anything",
+  ).map((category) => `individual:${category}` as Compartment),
 ]);
 export interface QuintessentialOptions {
   radius: number;
@@ -52,12 +62,25 @@ export interface QuintessentialOptions {
   trees: Trees;
   /** Least distance between the two trees' rims. */
   treeGap: number;
+  /**
+   * Where individuals stand in their cylinders (#1401). With one tree they
+   * share their kinds' cylinders, so they always stand at their kind's height.
+   */
+  individuals: IndividualMode;
   nodeScale: number;
 }
-/** A sphere around every compartment's disc, with room for node extent. */
+/** The cylinders' walls are faint, so the nodes inside stay readable. */
+const WALL_OPACITY = 0.015;
+/**
+ * Edges between compartments are drawn faint (#1401); the renderer draws one
+ * fully while either end is hovered or selected.
+ */
+const CROSSING_OPACITY = 0.2;
+/** A sphere around every compartment's cylinder, with room for node extent. */
 function treeBounds(
   centres: ReadonlyMap<Compartment, Position>,
   radius: number,
+  height: number,
   extent: number,
 ): LayoutBounds {
   const all = [...centres.values()];
@@ -75,7 +98,7 @@ function treeBounds(
         ...all.map((p) =>
           Math.hypot(
             Math.hypot(p.x - center.x, p.z - center.z) + radius,
-            p.y - center.y,
+            Math.abs(p.y - center.y) + height / 2,
           ),
         ),
       ) + extent,
@@ -104,6 +127,7 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
               "order",
               "trees",
               "treeGap",
+              "individuals",
               "nodeScale",
             ].includes(key),
         )
@@ -118,9 +142,12 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         gap = options.gap ?? 12,
         order = options.order ?? COLUMN_ORDER,
         trees = options.trees ?? "two",
+        individuals = options.individuals ?? "kind",
         nodeScale = options.nodeScale ?? 1;
       if (!TREES.includes(trees as Trees))
         throw new TypeError("Invalid quintessential trees");
+      if (!INDIVIDUAL_MODES.includes(individuals as IndividualMode))
+        throw new TypeError("Invalid quintessential individuals");
       if (
         !Array.isArray(order) ||
         order.length !== 8 ||
@@ -169,6 +196,7 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
                 treeGap,
               }),
               r,
+              cylinderHeight(s),
               extent,
             ).radius,
           ),
@@ -183,6 +211,7 @@ export const quintessentialDefinition: LayoutDefinition<QuintessentialOptions> =
         order: [...(order as Category[])],
         trees: trees as Trees,
         treeGap,
+        individuals: trees === "one" ? "kind" : (individuals as IndividualMode),
         nodeScale: scale,
       };
     },
@@ -202,6 +231,9 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   private crossingDegree = new Map<number, number>();
   private coupledPlanes = new Set<PlaneSolver>();
   private edgePlanes = new Map<number, Compartment>();
+  /** Each placed node's height above its compartment's centre (#1401). */
+  private heights = new Map<number, number>();
+  private readonly band: number;
   private dirty = true;
   private pendingDirty = true;
   private sceneDirty = true;
@@ -211,7 +243,9 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   constructor(private options: QuintessentialOptions) {
     const extent = 1.618 * options.nodeScale;
     const centres = compartmentCentres(options);
-    this.bounds = treeBounds(centres, options.radius, extent);
+    const height = cylinderHeight(options.spacing);
+    this.band = bandOf(options.spacing, extent);
+    this.bounds = treeBounds(centres, options.radius, height, extent);
     this.guides = COMPARTMENTS.filter((compartment) =>
       centres.has(compartment),
     ).map((compartment) => {
@@ -225,6 +259,11 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
           compartment.startsWith("concept:") ? ROOTS[category] : null,
           options.radius - extent,
           options.nodeScale,
+          // Free individuals find their own heights inside the band.
+          compartment.startsWith("individual:") &&
+          options.individuals === "force"
+            ? this.band
+            : null,
         ),
       );
       const points = Array.from({ length: 64 }, (_, i) => ({
@@ -238,6 +277,12 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         points,
         color: CATEGORY_COLORS[category],
         opacity: 0.25,
+        tube: {
+          center: centre,
+          radius: options.radius,
+          height,
+          wallOpacity: WALL_OPACITY,
+        },
       };
     });
   }
@@ -337,6 +382,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         const offset = old ? this.planes.get(old)!.local(uid) : undefined;
         if (old) {
           this.planes.get(old)!.remove(uid);
+          this.heights.delete(uid);
           physical = true;
         }
         this.pending.delete(uid);
@@ -395,6 +441,9 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
           this.edgePlanes.set(uid, compartment);
         }
       }
+      // Heights follow depths, which may change with no change of
+      // compartment, and a new depth may re-space a whole cylinder.
+      physical = this.standByDepth() || physical;
     } finally {
       for (const plane of this.planes.values()) plane.endUpdate();
     }
@@ -410,6 +459,59 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     }
     return physical;
   }
+  /**
+   * Kinds, values and roots stand by their depth below their category root
+   * (#1401): the root at the top of its cylinder, the deepest shown at the
+   * floor. Individuals stand as their mode says. A thing of unknown depth
+   * stands at mid-height.
+   */
+  private standByDepth() {
+    const scales = new Map<Compartment, number>();
+    for (const [uid, compartment] of this.membership) {
+      const metadata = this.context.metadata.get(uid);
+      if (
+        !compartment ||
+        metadata?.nature === "individual" ||
+        metadata?.depth === undefined
+      )
+        continue;
+      scales.set(
+        compartment,
+        Math.max(scales.get(compartment) ?? 0, metadata.depth),
+      );
+    }
+    let moved = false;
+    for (const [uid, compartment] of this.membership) {
+      if (!compartment) continue;
+      const metadata = this.context.metadata.get(uid);
+      const scale =
+        metadata?.nature === "individual"
+          ? this.kindScale(compartment, scales)
+          : scales.get(compartment);
+      const height =
+        metadata?.depth === undefined || scale === undefined
+          ? 0
+          : heightOf(metadata.depth, scale, this.band);
+      if (this.heights.get(uid) === height) continue;
+      this.heights.set(uid, height);
+      this.planes.get(compartment)!.setHeight(uid, height);
+      moved = true;
+    }
+    return moved;
+  }
+  /**
+   * The scale an individual stands on at its kind's height: its kinds'
+   * cylinder's, whether or not its kind is shown, since its depth is its
+   * deepest kind's. None at mid-height (flat), or with no kind shown in that
+   * cylinder.
+   */
+  private kindScale(
+    compartment: Compartment,
+    scales: ReadonlyMap<Compartment, number>,
+  ) {
+    if (this.options.individuals !== "kind") return undefined;
+    return scales.get(`concept:${categoryOf(compartment)}`);
+  }
   private wakeEndpoints(edge: Readonly<EdgeData>) {
     for (const uid of [edge.source, edge.target]) {
       const compartment = this.membership.get(uid);
@@ -420,7 +522,8 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     let changed = false,
       stable = true;
     // Sample every endpoint before stepping any plane: plane iteration order
-    // must not bias alignment. Only XZ is coupled; category Y is immutable.
+    // must not bias alignment. Only XZ is coupled; heights come from depth
+    // and the individuals' mode, never from these pulls (#1025, #1401).
     // Ends align their offsets from their own compartment centres, so a pull
     // never drags a node toward a neighbouring compartment (#1399), and an
     // individual lines up with its kind across the trees (#1400).
@@ -483,7 +586,10 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
         target.edge(edge.id, {
           color: this.context.palette().get(edge.type) || "white",
           width: 0.05,
-          opacity: source && destination && source !== destination ? 0.65 : 1,
+          opacity:
+            source && destination && source !== destination
+              ? CROSSING_OPACITY
+              : 1,
         });
       }
       this.dirty = false;
@@ -514,5 +620,6 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     this.crossingEdges.clear();
     this.crossingDegree.clear();
     this.coupledPlanes.clear();
+    this.heights.clear();
   }
 }

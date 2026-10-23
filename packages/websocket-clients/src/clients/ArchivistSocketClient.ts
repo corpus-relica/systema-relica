@@ -305,13 +305,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 
+  /** With `depth`, each thing also says how deep it stands below its category root (#1401). */
   async getEntitiesMetadata(
     uids: number[],
     visibleCollections: number[],
+    { depth = false }: { depth?: boolean } = {},
   ): Promise<EntitiesMetadataResult> {
     const payload = EntitiesMetadataMessageSchema.parse({
       uids,
       visibleCollections,
+      ...(depth && { withDepth: true }),
     });
     const result = await this.sendRequestMessage(
       EntityActions.METADATA_GET,

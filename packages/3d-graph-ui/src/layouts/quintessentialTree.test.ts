@@ -41,14 +41,8 @@ it("follows the quintessential taxonomy, not category precedence", () => {
 
 describe("two trees (#1400)", () => {
   const natures = ["kind", "individual", "qualification", "anything"] as const;
-  const individualLevel = (category: keyof typeof INDIVIDUAL_TREE): number => {
-    const parent = INDIVIDUAL_TREE[category];
-    return parent ? individualLevel(parent) + 1 : 0;
-  };
-
-  it("gives individuals the concepts' tree without role", () => {
+  it("gives individuals the concepts' tree without role and without anything's compartment", () => {
     expect(INDIVIDUAL_TREE).toEqual({
-      anything: null,
       "physical-object": "anything",
       aspect: "anything",
       relation: "anything",
@@ -56,13 +50,12 @@ describe("two trees (#1400)", () => {
       state: "relation",
       occurrence: "state",
     });
-    // Each individual compartment sits at its twin's level.
+    // Each individual compartment hangs where its twin does, so it sits at
+    // its twin's level (anything's level stays, empty).
     for (const category of Object.keys(INDIVIDUAL_TREE) as Array<
       keyof typeof INDIVIDUAL_TREE
-    >) {
+    >)
       expect(INDIVIDUAL_TREE[category]).toBe(COMPARTMENT_TREE[category]);
-      expect(individualLevel(category)).toBe(level(category));
-    }
   });
 
   it.each(
@@ -74,24 +67,23 @@ describe("two trees (#1400)", () => {
     const expected =
       m.nature !== "individual"
         ? `concept:${m.category}`
-        : m.category === "role"
-          ? "individual:anything"
+        : m.category === "role" || m.category === "anything"
+          ? undefined
           : `individual:${m.category}`;
     expect(compartmentOf(metadata)).toBe(expected);
     expect(compartmentOf(metadata, "two")).toBe(expected);
-    expect(categoryOf(compartmentOf(metadata)!)).toBe(
-      m.nature === "individual" && m.category === "role"
-        ? "anything"
-        : m.category,
-    );
+    if (expected) expect(categoryOf(expected)).toBe(m.category);
     // One tree: everything in the concepts' tree, role included.
     expect(compartmentOf(metadata, "one")).toBe(`concept:${m.category}`);
   });
 
-  it("puts a role individual in the individuals' anything", () => {
+  it("has no compartment for a role individual or an individual in no category (#1401)", () => {
     expect(
       compartmentOf({ uid: 1, nature: "individual", category: "role" }),
-    ).toBe("individual:anything");
+    ).toBeUndefined();
+    expect(
+      compartmentOf({ uid: 1, nature: "individual", category: "anything" }),
+    ).toBeUndefined();
   });
 
   it("puts pending metadata in no compartment", () => {

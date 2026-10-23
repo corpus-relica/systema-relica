@@ -14,6 +14,7 @@ import {
   type Compartment,
 } from "./quintessentialTree";
 import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
+import { bandOf } from "./quintessentialHeight";
 import type { LayoutChange } from "./types";
 import type { Layout } from "ngraph.forcelayout";
 import type { Graph } from "ngraph.graph";
@@ -32,12 +33,22 @@ const roots = [730044, 790229, 970002, 160170, 2850, 790123, 193671, 730000];
 const centresFor = (options: Record<string, unknown> = {}) =>
   compartmentCentres(quintessentialDefinition.parseOptions(options));
 const centres = centresFor();
-/** The fixture's metadata: categories in turn, odd UIDs kinds, even individuals. */
-const fixtureMetadata = (uid: number): EntityMetadata => ({
-  uid,
-  category: categories[(uid - 1) % 8],
-  nature: uid % 2 ? "kind" : "individual",
-});
+/**
+ * The fixture's metadata: categories in turn, odd UIDs kinds, even
+ * individuals, except that roles and `anything` are always kinds (an
+ * individual of either has no compartment, #1401).
+ */
+const fixtureMetadata = (uid: number): EntityMetadata => {
+  const category = categories[(uid - 1) % 8];
+  return {
+    uid,
+    category,
+    nature:
+      uid % 2 || category === "role" || category === "anything"
+        ? "kind"
+        : "individual",
+  };
+};
 const centreOf = (uid: number, c = centres) =>
   c.get(compartmentOf(fixtureMetadata(uid))!)!;
 /** Horizontal offset from a compartment centre. */
@@ -161,6 +172,8 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
     { treeGap: NaN },
     { treeGap: "42" },
     { treeGap: 1e39 },
+    { individuals: "up" },
+    { individuals: 1 },
   ])
     expect(() => registry.prepare("quintessential", bad)).toThrow();
   expect(quintessentialDefinition.parseOptions({ gap: 0 }).gap).toBe(0);
@@ -179,6 +192,23 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
     trees: "two",
     treeGap: 42,
   });
+  // Individuals at their kind's height unless told otherwise (#1401); with
+  // one tree they share their kinds' cylinders, so always there.
+  expect(quintessentialDefinition.parseOptions(undefined).individuals).toBe(
+    "kind",
+  );
+  expect(
+    quintessentialDefinition.parseOptions({ individuals: "flat" }).individuals,
+  ).toBe("flat");
+  expect(
+    registry.prepare("quintessential", { individuals: "flat" }).key,
+  ).not.toBe(registry.prepare("quintessential").key);
+  expect(
+    quintessentialDefinition.parseOptions({
+      trees: "one",
+      individuals: "force",
+    }).individuals,
+  ).toBe("kind");
   expect(quintessentialDefinition.parseOptions({ radius: 25 }).treeGap).toBe(
     25,
   );
@@ -188,8 +218,8 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
   );
   expect(setup(0, { trees: "one" }).output.guides).toHaveLength(8);
   const s = setup(0);
-  // Eight concept compartments and seven individual ones (no role).
-  expect(s.output.guides).toHaveLength(15);
+  // Eight concept compartments and six individual ones (no role, no anything).
+  expect(s.output.guides).toHaveLength(14);
   expect(s.strategy.step(1 / 60)).toEqual({
     changed: false,
     stable: true,
@@ -204,6 +234,71 @@ it("validates options and canonicalizes explicit defaults without disturbing an 
       ),
     ).toBeLessThan(radius);
   s.strategy.dispose();
+});
+
+it("draws each compartment as a cylinder and bounds the cylinders whole (#1401)", () => {
+  for (const [options, height] of [
+    [{}, 60],
+    [{ shape: "flat" }, 60],
+    [{ shape: "column" }, 20],
+  ] as const) {
+    const s = setup(0, options);
+    const c = centresFor(options);
+    const { center, radius } = s.output.bounds;
+    for (const guide of s.output.guides) {
+      const centre = c.get(
+        guide.id.slice("quintessential:".length) as Compartment,
+      )!;
+      expect(guide.tube).toEqual({
+        center: centre,
+        radius: 42,
+        height,
+        wallOpacity: 0.015,
+      });
+      for (const side of [1, -1])
+        expect(
+          Math.hypot(
+            Math.hypot(centre.x - center.x, centre.z - center.z) + 42,
+            centre.y + (side * height) / 2 - center.y,
+          ),
+        ).toBeLessThan(radius);
+    }
+    s.strategy.dispose();
+  }
+});
+
+it("refuses a tube it can't draw", () => {
+  const positions = new PositionStore();
+  const output = new LayoutOutput(positions, {
+    nodes: new Map(),
+    edges: new Map(),
+  });
+  const bounds = { center: { x: 0, y: 0, z: 0 }, radius: 10 };
+  const guide = (tube: Record<string, unknown>) => ({
+    id: "g",
+    points: [],
+    color: "red",
+    opacity: 0.25,
+    tube: {
+      center: { x: 0, y: 0, z: 0 },
+      radius: 1,
+      height: 2,
+      wallOpacity: 0.07,
+      ...tube,
+    },
+  });
+  expect(() => output.scene(bounds, [guide({})])).not.toThrow();
+  expect(() => output.scene(bounds, [guide({ height: 0 })])).not.toThrow();
+  for (const bad of [
+    { radius: 0 },
+    { height: -1 },
+    { height: NaN },
+    { wallOpacity: 2 },
+    { center: { x: 0, y: Infinity, z: 0 } },
+  ])
+    expect(() => output.scene(bounds, [guide(bad) as never])).toThrow(
+      "Invalid layout guide",
+    );
 });
 
 it("keeps a stable circle per compartment and category-root anchors in the concepts' tree without synthesizing nodes", () => {
@@ -228,7 +323,9 @@ it("keeps a stable circle per compartment and category-root anchors in the conce
   }
   const compartments = [
     ...categories.map((c) => `concept:${c}`),
-    ...categories.filter((c) => c !== "role").map((c) => `individual:${c}`),
+    ...categories
+      .filter((c) => c !== "role" && c !== "anything")
+      .map((c) => `individual:${c}`),
   ] as Compartment[];
   expect(s.output.guides.map((g) => g.id)).toEqual(
     compartments.map((c) => `quintessential:${c}`),
@@ -273,7 +370,7 @@ it("repairs only affected springs on category, endpoint, type and self-loop chan
   expect(s.output.edges.get(12)).toEqual({
     color: "#654321",
     width: 0.05,
-    opacity: 0.65,
+    opacity: 0.2,
   });
   expect(s.output.edges.has(13)).toBe(true);
   const unrelated = physics(
@@ -692,9 +789,9 @@ describe("two trees (#1400)", () => {
       category,
       compartment: (nature !== "individual"
         ? `concept:${category}`
-        : category === "role"
-          ? "individual:anything"
-          : `individual:${category}`) as Compartment,
+        : category === "role" || category === "anything"
+          ? undefined
+          : `individual:${category}`) as Compartment | undefined,
     })),
   );
   const fromMetadata = (s: ReturnType<typeof setup>) => {
@@ -717,22 +814,29 @@ describe("two trees (#1400)", () => {
       expect({
         nature,
         category,
-        inside: inside(p, centres.get(compartment)!),
+        // An individual with no compartment waits like pending metadata.
+        inside: compartment
+          ? inside(p, centres.get(compartment)!)
+          : JSON.stringify(p) === JSON.stringify(s.output.bounds.center),
       }).toEqual({ nature, category, inside: true });
     }
     s.strategy.dispose();
   });
 
-  it("shows a role individual in the individuals' anything", () => {
+  it("gives a role individual, or an individual in no category, no compartment (#1401)", () => {
     const s = setup(0);
     s.nodes.set(1, node(1));
     s.metadata.set(1, { uid: 1, nature: "individual", category: "role" });
+    s.nodes.set(2, node(2));
+    s.metadata.set(2, { uid: 2, nature: "individual", category: "anything" });
     s.strategy.update(graphChange);
-    const p = s.strategy.capture().positions.get(1)!;
-    expect(inside(p, centres.get("individual:anything")!)).toBe(true);
-    expect(
-      internals(s.strategy).planes.has("individual:role" as Compartment),
-    ).toBe(false);
+    const positions = s.strategy.capture().positions;
+    for (const uid of [1, 2])
+      expect(positions.get(uid)).toEqual(s.output.bounds.center);
+    for (const compartment of ["individual:role", "individual:anything"])
+      expect(internals(s.strategy).planes.has(compartment as Compartment)).toBe(
+        false,
+      );
     s.strategy.dispose();
   });
 
@@ -831,7 +935,7 @@ describe("two trees (#1400)", () => {
       for (let i = 0; i < 300; i++) s.strategy.step(1 / 60);
       s.publish();
     }
-    expect(linked.output.edges.get(5)?.opacity).toBe(0.65);
+    expect(linked.output.edges.get(5)?.opacity).toBe(0.2);
     const apart = (s: ReturnType<typeof setup>) => {
       const positions = s.strategy.capture().positions;
       let sum = 0;
@@ -852,5 +956,279 @@ describe("two trees (#1400)", () => {
     };
     expect(apart(linked)).toBeLessThan(apart(unlinked) * 0.2);
     for (const s of [linked, unlinked]) s.strategy.dispose();
+  });
+});
+
+describe("heights by depth (#1401)", () => {
+  const band = bandOf(72, 1.618);
+  const po = centres.get("concept:physical-object")!;
+  const place = (
+    s: ReturnType<typeof setup>,
+    uid: number,
+    metadata: Partial<EntityMetadata> = {},
+  ) => {
+    s.nodes.set(uid, node(uid));
+    s.metadata.set(uid, {
+      uid,
+      nature: "kind",
+      category: "physical-object",
+      ...metadata,
+    });
+  };
+  const y = (s: ReturnType<typeof setup>, uid: number) =>
+    s.strategy.capture().positions.get(uid)!.y;
+
+  it("stands the root at the top, the deepest at the floor and the rest evenly between", () => {
+    const s = setup(0);
+    place(s, 730044, { depth: 0 });
+    place(s, 1, { depth: 1 });
+    place(s, 2, { nature: "qualification", depth: 2 });
+    place(s, 3, { depth: 3 });
+    s.strategy.update(graphChange);
+    // New nodes stand at their height at once.
+    expect(y(s, 730044)).toBeCloseTo(po.y + band);
+    expect(y(s, 1)).toBeCloseTo(po.y + band / 3);
+    expect(y(s, 2)).toBeCloseTo(po.y - band / 3);
+    expect(y(s, 3)).toBeCloseTo(po.y - band);
+    settle(s.strategy);
+    const root = s.strategy.capture().positions.get(730044)!;
+    expect(root.x).toBeCloseTo(po.x);
+    expect(root.z).toBeCloseTo(po.z);
+    expect(y(s, 3)).toBeCloseTo(po.y - band);
+    s.strategy.dispose();
+  });
+
+  it("moves nothing when an ancestor loads, and re-spaces the cylinder for a deeper kind", () => {
+    const s = setup(0);
+    place(s, 1, { depth: 2 });
+    place(s, 2, { depth: 4 });
+    s.strategy.update(graphChange);
+    settle(s.strategy);
+    const before = [y(s, 1), y(s, 2)];
+    place(s, 3, { depth: 1 });
+    s.strategy.update(graphChange);
+    settle(s.strategy);
+    expect([y(s, 1), y(s, 2)]).toEqual(before);
+    place(s, 4, { depth: 8 });
+    expect(s.strategy.update(graphChange)).toBe(true);
+    settle(s.strategy);
+    expect(y(s, 1)).toBeCloseTo(po.y + band / 2);
+    expect(y(s, 2)).toBeCloseTo(po.y);
+    expect(y(s, 4)).toBeCloseTo(po.y - band);
+    s.strategy.dispose();
+  });
+
+  it("stands a thing of unknown depth at mid-height and moves it when its depth arrives", () => {
+    const s = setup(0);
+    place(s, 1);
+    place(s, 2, { depth: 2 });
+    s.strategy.update(graphChange);
+    expect(y(s, 1)).toBe(po.y);
+    expect(y(s, 2)).toBeCloseTo(po.y - band);
+    settle(s.strategy);
+    s.metadata.set(1, { ...s.metadata.get(1)!, depth: 0 });
+    expect(s.strategy.update(metadataChange(1))).toBe(true);
+    settle(s.strategy);
+    expect(y(s, 1)).toBeCloseTo(po.y + band);
+    s.strategy.dispose();
+  });
+
+  it("keeps each cylinder's own scale", () => {
+    const s = setup(0);
+    place(s, 1, { depth: 1 });
+    place(s, 2, { depth: 3, category: "aspect" });
+    place(s, 3, { depth: 1, category: "aspect" });
+    s.strategy.update(graphChange);
+    const aspect = centres.get("concept:aspect")!;
+    expect(y(s, 1)).toBeCloseTo(po.y - band);
+    expect(y(s, 3)).toBeCloseTo(aspect.y + band / 3);
+    s.strategy.dispose();
+  });
+
+  it("fits the column's lower cylinders", () => {
+    const s = setup(0, { shape: "column" });
+    place(s, 730044, { depth: 0 });
+    place(s, 1, { depth: 1 });
+    s.strategy.update(graphChange);
+    const c = centresFor({ shape: "column" }).get("concept:physical-object")!;
+    expect(y(s, 730044)).toBeCloseTo(c.y + bandOf(24, 1.618));
+    expect(y(s, 1)).toBeCloseTo(c.y - bandOf(24, 1.618));
+    s.strategy.dispose();
+  });
+
+  it("never lets a crossing pull change a height", () => {
+    const s = setup(0);
+    place(s, 1, { depth: 0 });
+    place(s, 2, { depth: 2 });
+    place(s, 3, { nature: "individual" });
+    s.edges.set(10, edge(10, 3, 2, 1225));
+    s.strategy.update(graphChange);
+    const heights = [y(s, 1), y(s, 2), y(s, 3)];
+    for (let i = 0; i < 200; i++) {
+      s.strategy.step(1 / 60);
+      expect([y(s, 1), y(s, 2), y(s, 3)]).toEqual(heights);
+    }
+    s.strategy.dispose();
+  });
+});
+
+describe("individuals' heights (#1401)", () => {
+  const band = bandOf(72, 1.618);
+  const kinds = centres.get("concept:physical-object")!;
+  const individuals = centres.get("individual:physical-object")!;
+  const place = (
+    s: ReturnType<typeof setup>,
+    uid: number,
+    metadata: Partial<EntityMetadata> = {},
+  ) => {
+    s.nodes.set(uid, node(uid));
+    s.metadata.set(uid, {
+      uid,
+      nature: "kind",
+      category: "physical-object",
+      ...metadata,
+    });
+  };
+  const y = (s: ReturnType<typeof setup>, uid: number) =>
+    s.strategy.capture().positions.get(uid)!.y;
+  /** A root at 0 and a kind at 2, with individuals of depths 1, 2 and 5. */
+  const scene = (options?: unknown) => {
+    const s = setup(0, options);
+    place(s, 730044, { depth: 0 });
+    place(s, 1, { depth: 2 });
+    place(s, 11, { nature: "individual", depth: 2 });
+    place(s, 12, { nature: "individual", depth: 1 });
+    place(s, 13, { nature: "individual", depth: 5 });
+    s.edges.set(20, edge(20, 11, 1, 1225));
+    s.strategy.update(graphChange);
+    return s;
+  };
+
+  it("stands an individual level with its kind, shown or not, on the floor past the deepest kind", () => {
+    const s = scene();
+    expect(individuals.y).toBe(kinds.y);
+    expect(y(s, 11)).toBeCloseTo(y(s, 1));
+    expect(y(s, 11)).toBeCloseTo(individuals.y - band);
+    // Its kind isn't shown, but stands one step below the root.
+    expect(y(s, 12)).toBeCloseTo(individuals.y);
+    expect(y(s, 13)).toBeCloseTo(individuals.y - band);
+    s.strategy.dispose();
+  });
+
+  it("stands individuals at mid-height with no kind shown in their kinds' cylinder", () => {
+    const s = setup(0);
+    place(s, 11, { nature: "individual", depth: 2 });
+    s.strategy.update(graphChange);
+    expect(y(s, 11)).toBe(individuals.y);
+    place(s, 1, { depth: 2 });
+    expect(s.strategy.update(graphChange)).toBe(true);
+    settle(s.strategy);
+    expect(y(s, 11)).toBeCloseTo(individuals.y - band);
+    s.strategy.dispose();
+  });
+
+  it("stands every individual at mid-height when flat, leaving the kinds where they were", () => {
+    const flat = scene({ individuals: "flat" }),
+      kind = scene();
+    for (const uid of [11, 12, 13]) expect(y(flat, uid)).toBe(individuals.y);
+    for (const uid of [730044, 1]) expect(y(flat, uid)).toBe(y(kind, uid));
+    flat.strategy.dispose();
+    kind.strategy.dispose();
+  });
+
+  it("stands an individual level with its kind in one tree", () => {
+    const s = scene({ trees: "one" });
+    expect(y(s, 11)).toBeCloseTo(y(s, 1));
+    s.strategy.dispose();
+  });
+});
+
+describe("free individuals (#1401)", () => {
+  const band = bandOf(72, 1.618);
+  const c = centres.get("individual:physical-object")!;
+  const crowd = (count: number) => {
+    const s = setup(0, { individuals: "force" });
+    for (let uid = 1; uid <= count; uid++) {
+      s.nodes.set(uid, node(uid));
+      s.metadata.set(uid, {
+        uid,
+        nature: "individual",
+        category: "physical-object",
+        depth: 3,
+      });
+    }
+    s.strategy.update(graphChange);
+    return s;
+  };
+
+  it("lets individuals find their own heights inside the cylinder", () => {
+    const s = crowd(40);
+    for (let i = 0; i < 600; i++) s.strategy.step(1 / 60);
+    const heights = [...s.strategy.capture().positions.values()].map(
+      (p) => p.y - c.y,
+    );
+    for (const p of s.strategy.capture().positions.values()) {
+      expect(Math.abs(p.y - c.y)).toBeLessThanOrEqual(band + 1e-9);
+      expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeLessThanOrEqual(
+        42 - 1.618 + 1e-9,
+      );
+    }
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(band);
+    s.strategy.dispose();
+  });
+
+  it("keeps a seed's height, inside the band", () => {
+    const s = setup(0, { individuals: "force" });
+    s.seeds.clear();
+    s.nodes.set(1, node(1));
+    s.metadata.set(1, {
+      uid: 1,
+      nature: "individual",
+      category: "physical-object",
+    });
+    s.nodes.set(2, node(2));
+    s.metadata.set(2, {
+      uid: 2,
+      nature: "individual",
+      category: "physical-object",
+    });
+    const fresh = new QuintessentialLayoutStrategy(
+      quintessentialDefinition.parseOptions({ individuals: "force" }),
+    );
+    fresh.initialize({
+      ...s,
+      seeds: new Map([
+        [1, { x: c.x, y: c.y + 10, z: c.z }],
+        [2, { x: c.x + 5, y: c.y + 1000, z: c.z }],
+      ]),
+    });
+    const positions = fresh.capture().positions;
+    expect(positions.get(1)!.y).toBeCloseTo(c.y + 10);
+    expect(positions.get(2)!.y).toBeCloseTo(c.y + band);
+    fresh.dispose();
+    s.strategy.dispose();
+  });
+
+  it("keeps kinds standing by depth", () => {
+    const s = setup(0, { individuals: "force" });
+    const kinds = centres.get("concept:physical-object")!;
+    for (const [uid, depth] of [
+      [730044, 0],
+      [1, 2],
+    ]) {
+      s.nodes.set(uid, node(uid));
+      s.metadata.set(uid, {
+        uid,
+        nature: "kind",
+        category: "physical-object",
+        depth,
+      });
+    }
+    s.strategy.update(graphChange);
+    for (let i = 0; i < 100; i++) s.strategy.step(1 / 60);
+    const positions = s.strategy.capture().positions;
+    expect(positions.get(730044)!.y).toBeCloseTo(kinds.y + band);
+    expect(positions.get(1)!.y).toBeCloseTo(kinds.y - band);
+    s.strategy.dispose();
   });
 });

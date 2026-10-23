@@ -24,10 +24,25 @@ export interface LayoutBounds {
 }
 export interface LayoutGuide {
   id: string;
-  /** A closed or open polyline in world coordinates. */
+  /**
+   * A closed or open polyline in world coordinates. With a tube, its
+   * mid-height ring, which the renderer leaves undrawn.
+   */
   points: readonly Position[];
   color: string;
   opacity: number;
+  /**
+   * An open cylinder standing on a vertical axis (#1401), drawn as a faint
+   * wall with rims at `opacity` around its top and bottom.
+   */
+  tube?: LayoutTube;
+}
+export interface LayoutTube {
+  /** The axis's middle. */
+  center: Position;
+  radius: number;
+  height: number;
+  wallOpacity: number;
 }
 export interface LayoutGraph {
   nodes: ReadonlyMap<number, Readonly<NodeData>>;

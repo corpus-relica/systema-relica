@@ -2,7 +2,10 @@ import { Client } from "pg";
 import { config } from "dotenv";
 import { resolve } from "path";
 import { performance } from "perf_hooks";
-import { ENTITY_METADATA_QUERY } from "../entity-metadata.query";
+import {
+  ENTITY_METADATA_DEPTH_QUERY,
+  ENTITY_METADATA_QUERY,
+} from "../entity-metadata.query";
 import { GellishBaseService } from "../gellish-base.service";
 
 // Explicit opt-in: uses a connection-local temporary facts table, never live facts.
@@ -53,6 +56,15 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
       [14, 1225, 193671, 10],
       [14, 1225, 730044, 10],
       [15, 1726, 3, 10],
+      // A diamond below physical object: 32 is one step down directly and
+      // three steps down through 31 and 30 (#1401).
+      [30, 1146, 730044, 10],
+      [31, 1146, 30, 10],
+      [32, 1146, 31, 10],
+      [32, 1146, 730044, 10],
+      [33, 1225, 30, 10],
+      [33, 1225, 32, 10],
+      [34, 1726, 32, 10],
     ];
     for (const row of rows)
       await client.query("INSERT INTO facts VALUES ($1,$2,$3,$4)", row);
@@ -128,27 +140,83 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
       entities: [],
     });
   });
+  it("counts the longest visible route to the category root (#1401)", async () => {
+    const depths = async (uids: number[], scope: number[]) =>
+      (
+        await service.getEntitiesMetadata(uids, scope, { depth: true })
+      ).entities.map((e) => [e.uid, e.category, e.depth]);
+    expect(
+      await depths(
+        [730044, 160170, 193671, 730000, 1, 2, 3, 4, 8, 11, 13, 14, 15],
+        [10],
+      ),
+    ).toEqual([
+      // Roots and the universal root stand at 0.
+      [730044, "physical-object", 0],
+      [160170, "role", 0],
+      [193671, "occurrence", 0],
+      [730000, "anything", 0],
+      [1, "physical-object", 1],
+      // An individual stands at its kind's depth, a value one below its kind.
+      [2, "physical-object", 1],
+      [3, "aspect", 1],
+      // "anything" is measured to 730000.
+      [4, "anything", 1],
+      // A cycle on the way up gives no depth.
+      [8, "occurrence", undefined],
+      [11, "information", 0],
+      // A role counts to the role root, not to aspect above it.
+      [13, "role", 1],
+      [14, "physical-object", 0],
+      [15, "aspect", 2],
+    ]);
+    // The longest route through a diamond; an individual takes its deepest
+    // kind; a value stands one below its kind.
+    expect(await depths([30, 31, 32, 33, 34], [10])).toEqual([
+      [30, "physical-object", 1],
+      [31, "physical-object", 2],
+      [32, "physical-object", 3],
+      [33, "physical-object", 3],
+      [34, "physical-object", 4],
+    ]);
+    // A middle fact the caller can't see: no route, so no depth.
+    expect(await depths([5], [10])).toEqual([[5, "anything", undefined]]);
+    expect(await depths([5], [10, 20])).toEqual([[5, "information", 2]]);
+    expect(
+      (await service.getEntitiesMetadata([1], [10])).entities[0],
+    ).not.toHaveProperty("depth");
+  });
   it("uses one SQL call for 1 and 500 resolved UIDs", async () => {
-    for (const size of [1, 500]) {
-      query.mockClear();
-      const uids = Array.from({ length: size }, (_, i) => i + 10000);
-      const start = performance.now();
-      const result = await service.getEntitiesMetadata(uids, [10]);
-      const elapsed = performance.now() - start;
-      expect(result.entities).toHaveLength(size);
-      expect(
-        result.entities.every((e) => e.category === "physical-object"),
-      ).toBe(true);
-      expect(query).toHaveBeenCalledTimes(1);
-      const plan = await client.query(
-        "EXPLAIN (ANALYZE, FORMAT JSON) " + ENTITY_METADATA_QUERY,
-        [uids, [10], [730044, 160170, 970002, 790229, 193671, 790123, 2850]],
-      );
-      console.info(
-        `metadata fixture: ${size} UIDs, 1 query, ${elapsed.toFixed(
-          2,
-        )} ms wall, ${plan.rows[0]["QUERY PLAN"][0]["Execution Time"]} ms SQL`,
-      );
-    }
+    for (const [query_, depth] of [
+      [ENTITY_METADATA_QUERY, false],
+      [ENTITY_METADATA_DEPTH_QUERY, true],
+    ] as const)
+      for (const size of [1, 500]) {
+        query.mockClear();
+        const uids = Array.from({ length: size }, (_, i) => i + 10000);
+        const start = performance.now();
+        const result = await service.getEntitiesMetadata(uids, [10], {
+          depth,
+        });
+        const elapsed = performance.now() - start;
+        expect(result.entities).toHaveLength(size);
+        expect(
+          result.entities.every(
+            (e) =>
+              e.category === "physical-object" &&
+              e.depth === (depth ? 1 : undefined),
+          ),
+        ).toBe(true);
+        expect(query).toHaveBeenCalledTimes(1);
+        const plan = await client.query(
+          "EXPLAIN (ANALYZE, FORMAT JSON) " + query_,
+          [uids, [10], [730044, 160170, 970002, 790229, 193671, 790123, 2850]],
+        );
+        console.info(
+          `metadata fixture${depth ? " with depth" : ""}: ${size} UIDs, 1 query, ${elapsed.toFixed(
+            2,
+          )} ms wall, ${plan.rows[0]["QUERY PLAN"][0]["Execution Time"]} ms SQL`,
+        );
+      }
   });
 });

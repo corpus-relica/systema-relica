@@ -203,7 +203,7 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
   expect(a.y).not.toBe(b.y);
   expect(center.distanceTo(middle)).toBeLessThan(1e-3);
   expect(scale.y).toBeCloseTo(a.distanceTo(b) - 2 * 1.618, 3);
-  expect(alpha[0].getX(0)).toBeCloseTo(0.65);
+  expect(alpha[0].getX(0)).toBeCloseTo(0.2);
   hit.updateMatrixWorld();
   const across = new THREE.Vector3()
     .crossVectors(b.clone().sub(a), new THREE.Vector3(0, 1, 0))
@@ -235,4 +235,77 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
   }
+});
+
+it("draws a faint edge fully while either end is hovered or selected (#1401)", () => {
+  const positions = new PositionStore();
+  const nodes = new Map<number, NodeData>(
+    [1, 2, 3].map((id) => [id, { id, name: String(id), val: 0.25 }]),
+  );
+  nodes.forEach((n) => positions.add(n.id));
+  positions.write(1, { x: 0, y: 0, z: 0 });
+  positions.write(2, { x: 10, y: 0, z: 0 });
+  positions.write(3, { x: 20, y: 0, z: 0 });
+  const edges = new Map<number, EdgeData>([
+    [10, { id: 10, source: 1, target: 2, type: 1, label: "" }],
+    [11, { id: 11, source: 2, target: 3, type: 1, label: "" }],
+  ]);
+  const output = new LayoutOutput(positions, { nodes, edges });
+  for (const uid of nodes.keys())
+    output.node(uid, {
+      scale: 1,
+      extent: 1,
+      background: "blue",
+      text: "white",
+      border: null,
+    });
+  output.edge(10, { width: 0.05, color: "lime", opacity: 0.2 });
+  output.edge(11, { width: 0.05, color: "red", opacity: 0.2 });
+  const mesh = (material: THREE.Material) =>
+    new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(1, 1, 1, 3),
+      material,
+      2,
+    );
+  const shaft = mesh(instanceOpacityMaterial()),
+    hit = mesh(new THREE.MeshBasicMaterial()),
+    cone = mesh(instanceOpacityMaterial());
+  const alpha = [0, 1].map(
+    () => new THREE.InstancedBufferAttribute(new Float32Array(2), 1),
+  );
+  const write = (hoveredNode: number | null, selectedNode: number | null) => {
+    writeLinkInstances(
+      [...edges.values()],
+      2,
+      positions,
+      output,
+      null,
+      null,
+      shaft,
+      hit,
+      cone,
+      alpha,
+      hoveredNode,
+      selectedNode,
+    );
+    return [alpha[0].getX(0), alpha[0].getX(1), alpha[1].getX(0)];
+  };
+  expect(write(null, null)).toEqual([
+    Math.fround(0.2),
+    Math.fround(0.2),
+    Math.fround(0.2),
+  ]);
+  // Hovering node 1 shows its edge, shaft and arrowhead, not the other one.
+  expect(write(1, null)).toEqual([1, Math.fround(0.2), 1]);
+  // Either end counts; selection counts like hover.
+  expect(write(null, 3)).toEqual([Math.fround(0.2), 1, Math.fround(0.2)]);
+  expect(write(2, null)).toEqual([1, 1, 1]);
+  // Shown fully, not thickened.
+  const matrix = new THREE.Matrix4(),
+    position = new THREE.Vector3(),
+    scale = new THREE.Vector3(),
+    rotation = new THREE.Quaternion();
+  shaft.getMatrixAt(0, matrix);
+  matrix.decompose(position, rotation, scale);
+  expect(scale.x).toBeCloseTo(0.05);
 });

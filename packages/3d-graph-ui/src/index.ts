@@ -13,6 +13,8 @@ export { quintessentialDefinition } from "./layouts/QuintessentialLayoutStrategy
 export type { QuintessentialOptions } from "./layouts/QuintessentialLayoutStrategy";
 export { COLUMN_ORDER, TREES } from "./layouts/quintessentialTree";
 export type { CompartmentShape, Trees } from "./layouts/quintessentialTree";
+export { INDIVIDUAL_MODES } from "./layouts/quintessentialHeight";
+export type { IndividualMode } from "./layouts/quintessentialHeight";
 
 export { default as LayoutViewState } from "./layouts/LayoutViewState";
 export type { SphericalOptions } from "./layouts/SphericalLayoutStrategy";

@@ -64,12 +64,23 @@ export default class LayoutOutput implements LayoutOutputWriter {
       bounds.radius < 0
     )
       throw new RangeError("Invalid layout bounds");
+    const fraction = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1;
     for (const guide of guides) {
+      const tube = guide.tube;
       if (
-        !Number.isFinite(guide.opacity) ||
-        guide.opacity < 0 ||
-        guide.opacity > 1 ||
-        guide.points.some((p) => ![p.x, p.y, p.z].every(Number.isFinite))
+        !fraction(guide.opacity) ||
+        guide.points.some((p) => ![p.x, p.y, p.z].every(Number.isFinite)) ||
+        (tube &&
+          !(
+            [tube.center.x, tube.center.y, tube.center.z].every(
+              Number.isFinite,
+            ) &&
+            Number.isFinite(tube.radius) &&
+            tube.radius > 0 &&
+            Number.isFinite(tube.height) &&
+            tube.height >= 0 &&
+            fraction(tube.wallOpacity)
+          ))
       )
         throw new RangeError("Invalid layout guide");
     }

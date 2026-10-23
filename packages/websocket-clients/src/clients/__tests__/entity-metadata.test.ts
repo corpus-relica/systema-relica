@@ -27,6 +27,19 @@ describe("Archivist metadata client", () => {
       });
     },
   );
+  it("asks for depth when told to and keeps it in the result (#1401)", async () => {
+    send.mockResolvedValue({
+      entities: [{ uid: 1, nature: "kind", category: "role", depth: 2 }],
+    });
+    expect(
+      (await client.getEntitiesMetadata([1], [10], { depth: true })).entities,
+    ).toEqual([{ uid: 1, nature: "kind", category: "role", depth: 2 }]);
+    expect(send).toHaveBeenCalledWith(EntityActions.METADATA_GET, {
+      uids: [1],
+      visibleCollections: [10],
+      withDepth: true,
+    });
+  });
   it("rejects malformed input before sending, malformed responses and upstream errors", async () => {
     await expect(client.getEntitiesMetadata([0], [10])).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();

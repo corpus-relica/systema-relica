@@ -58,6 +58,8 @@ export function writeLinkInstances(
   hit: THREE.InstancedMesh,
   cone: THREE.InstancedMesh,
   alpha: THREE.InstancedBufferAttribute[],
+  hoveredNode: number | null = null,
+  selectedNode: number | null = null,
 ) {
   const P = positions.positions;
 
@@ -84,7 +86,14 @@ export function writeLinkInstances(
 
     const hovered = hoveredLink === e.id;
     const selected = selectedEdge === e.id;
-    const appearance = edgeInteraction(base, hovered, selected);
+    const appearance = edgeInteraction(
+      base,
+      hovered,
+      selected,
+      [hoveredNode, selectedNode].some(
+        (uid) => uid !== null && (uid === e.source || uid === e.target),
+      ),
+    );
     const width = appearance.width;
     translucent ||= appearance.opacity < 1;
     const sourceExtent = output.nodes.get(e.source)?.extent ?? 0;
@@ -220,6 +229,8 @@ const LinksInstanced: React.FC = observer(() => {
   const lastVersion = useRef(-1);
   const lastHovered = useRef<number | null>(null);
   const lastSelected = useRef<number | null>(null);
+  const lastHoveredNode = useRef<number | null>(null);
+  const lastSelectedNode = useRef<number | null>(null);
 
   useFrame(() => {
     const shaft = shaftRef.current;
@@ -233,12 +244,16 @@ const LinksInstanced: React.FC = observer(() => {
     const version = positions.positionsVersion;
     const hoveredLink = rootStore.hoveredLink;
     const selectedEdge = rootStore.selectedEdge;
+    const hoveredNode = rootStore.hoveredNode;
+    const selectedNode = rootStore.selectedNode;
     if (
       !dirtyRef.current &&
       version === lastVersion.current &&
       output.revision === lastOutputRevision.current &&
       hoveredLink === lastHovered.current &&
-      selectedEdge === lastSelected.current
+      selectedEdge === lastSelected.current &&
+      hoveredNode === lastHoveredNode.current &&
+      selectedNode === lastSelectedNode.current
     ) {
       return;
     }
@@ -246,6 +261,8 @@ const LinksInstanced: React.FC = observer(() => {
     lastOutputRevision.current = output.revision;
     lastHovered.current = hoveredLink;
     lastSelected.current = selectedEdge;
+    lastHoveredNode.current = hoveredNode;
+    lastSelectedNode.current = selectedNode;
     dirtyRef.current = false;
 
     const list = edgesRef.current;
@@ -255,12 +272,14 @@ const LinksInstanced: React.FC = observer(() => {
       count,
       positions,
       output,
-      rootStore.hoveredLink,
-      rootStore.selectedEdge,
+      hoveredLink,
+      selectedEdge,
       shaft,
       hit,
       cone,
       alpha,
+      hoveredNode,
+      selectedNode,
     );
   });
 

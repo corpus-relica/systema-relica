@@ -354,7 +354,7 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
     store.layoutController.activate("quintessential");
   });
   expect(resolve).toHaveBeenCalledTimes(1);
-  expect(store.output.guides).toHaveLength(15);
+  expect(store.output.guides).toHaveLength(14);
   expect([...store.nodeData.keys()]).toEqual([1, 2, 3]);
   await act(async () =>
     complete([
@@ -378,8 +378,8 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
   expect(store.output.nodes.get(1)?.border).toBe(
     store.output.nodes.get(2)?.background,
   );
-  expect(store.output.edges.get(10)?.opacity).toBe(0.65);
-  expect(store.output.edges.get(11)?.opacity).toBe(0.65);
+  expect(store.output.edges.get(10)?.opacity).toBe(0.2);
+  expect(store.output.edges.get(11)?.opacity).toBe(0.2);
   expect(store.output.edges.get(12)?.opacity).toBe(1);
   act(() => store.layoutController.pause());
   const before = store.positions.capture();
@@ -451,7 +451,7 @@ it("controls layout through props without facts reload, supports remount checkpo
   const view = render(tree("quintessential"));
   await flush();
   const originalStore = graphStore();
-  expect(originalStore.output.guides).toHaveLength(15);
+  expect(originalStore.output.guides).toHaveLength(14);
   expect(originalStore.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
   const revision = originalStore.layoutController.layoutRevision;
   view.rerender(tree("quintessential"));

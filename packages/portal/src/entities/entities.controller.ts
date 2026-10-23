@@ -70,9 +70,10 @@ export class EntitiesController {
   @UseInterceptors(CollectionScopeInterceptor)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: "Resolve collection-scoped entity nature and category in a batch",
+    summary:
+      "Resolve collection-scoped entity nature, category and depth in a batch",
     description:
-      "Duplicates are removed in first-occurrence order. Empty batches return an empty entities array. Entities without visible defining facts are omitted. Scope is resolved from the authenticated user.",
+      "Duplicates are removed in first-occurrence order. Empty batches return an empty entities array. Entities without visible defining facts are omitted. Scope is resolved from the authenticated user. Depth is the number of steps below the entity's category root along the longest visible route; it is omitted when unknown.",
   })
   @ApiBody({
     schema: {
@@ -106,6 +107,7 @@ export class EntitiesController {
               uid: { type: "integer" },
               nature: { type: "string", enum: EntityNatureSchema.options },
               category: { type: "string", enum: EntityCategorySchema.options },
+              depth: { type: "integer", minimum: 0 },
             },
           },
         },
@@ -133,9 +135,11 @@ export class EntitiesController {
           " positive safe integers",
       );
     try {
+      // The graph is this route's caller, and it places kinds by depth (#1401).
       return await this.entitiesService.getEntitiesMetadata(
         parsed.data.uids,
         user?.visibleCollections || [],
+        { depth: true },
       );
     } catch {
       throw new BadGatewayException("Failed to retrieve entity metadata");

@@ -3,7 +3,10 @@ import {
   EntitiesMetadataResult,
   EntityMetadata,
 } from "@relica/websocket-contracts";
-import { ENTITY_METADATA_QUERY } from "./entity-metadata.query";
+import {
+  ENTITY_METADATA_DEPTH_QUERY,
+  ENTITY_METADATA_QUERY,
+} from "./entity-metadata.query";
 import {
   OCCURRENCE_UID,
   PHYSICAL_OBJECT_UID,
@@ -35,13 +38,20 @@ export class GellishBaseService {
   // Read Operations
   ////////////////////////////////////////////////////////////////////////////////
 
+  /**
+   * Nature and category of each thing, from the caller's facts. With
+   * `depth`, also how many steps it stands below its category root (#1401);
+   * only the graph asks, so other callers keep the cheaper query.
+   */
   async getEntitiesMetadata(
     uids: number[],
     visibleCollections: number[],
+    { depth = false }: { depth?: boolean } = {},
   ): Promise<EntitiesMetadataResult> {
     const input = EntitiesMetadataMessageSchema.parse({
       uids,
       visibleCollections,
+      withDepth: depth,
     });
     const uniqueUids = [...new Set(input.uids)];
     if (!uniqueUids.length || !input.visibleCollections.length)
@@ -65,11 +75,10 @@ export class GellishBaseService {
       "state",
       "relation",
     ];
-    const rows = await this.graphService.execQuery(ENTITY_METADATA_QUERY, [
-      uniqueUids,
-      input.visibleCollections,
-      roots,
-    ]);
+    const rows = await this.graphService.execQuery(
+      input.withDepth ? ENTITY_METADATA_DEPTH_QUERY : ENTITY_METADATA_QUERY,
+      [uniqueUids, input.visibleCollections, roots],
+    );
     const byUid = new Map<number, EntityMetadata>(
       rows.map((row) => {
         const uid = Number(row.uid);
@@ -82,6 +91,8 @@ export class GellishBaseService {
               row.nature === "anything" || row.category_index == null
                 ? "anything"
                 : categories[Number(row.category_index) - 1],
+            ...(input.withDepth &&
+              row.depth != null && { depth: Number(row.depth) }),
           },
         ];
       }),

@@ -39,3 +39,14 @@ it("rejects failures and malformed output, but accepts omission and valid anythi
   ]);
   expect(post).toHaveBeenCalledTimes(4);
 });
+
+it("keeps each entity's depth from Portal's answer (#1401)", async () => {
+  const entities = [
+    { uid: 1, nature: "kind", category: "physical-object", depth: 6 },
+    { uid: 2, nature: "kind", category: "anything" },
+  ];
+  const post = jest.fn().mockResolvedValue({ data: { entities } });
+  expect(await createEntityMetadataResolver({ post })([1, 2])).toEqual(
+    entities,
+  );
+});

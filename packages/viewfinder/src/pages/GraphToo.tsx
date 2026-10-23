@@ -34,6 +34,7 @@ interface GraphAndSelectionProps
   onLayoutChange: (name: string) => void;
   onShapeChange?: (shape: string) => void;
   onTreesChange?: (trees: string) => void;
+  onIndividualsChange?: (mode: string) => void;
   onMovePlane?: (category: string, by: 1 | -1) => void;
   open: boolean;
   handleClose: () => void;
@@ -76,6 +77,7 @@ const GraphAndSelectionLayout = ({
   onLayoutChange,
   onShapeChange,
   onTreesChange,
+  onIndividualsChange,
   onMovePlane,
   facts,
   selectNode,
@@ -232,6 +234,28 @@ const GraphAndSelectionLayout = ({
                   <ToggleButton value="one">One tree</ToggleButton>
                 </ToggleButtonGroup>
               )}
+              {/* With one tree, individuals share their kinds' cylinders. */}
+              {onIndividualsChange &&
+                (layout.options as { trees?: string } | undefined)?.trees !==
+                  "one" && (
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    value={
+                      (layout.options as { individuals?: string } | undefined)
+                        ?.individuals ?? "kind"
+                    }
+                    onChange={(_, mode) => {
+                      if (mode) onIndividualsChange(mode);
+                    }}
+                    aria-label="Where individuals stand"
+                    sx={{ bgcolor: "background.paper" }}
+                  >
+                    <ToggleButton value="kind">At kind</ToggleButton>
+                    <ToggleButton value="force">Free</ToggleButton>
+                    <ToggleButton value="flat">Level</ToggleButton>
+                  </ToggleButtonGroup>
+                )}
             </Box>
           )}
           {layout.name === "quintessential" &&

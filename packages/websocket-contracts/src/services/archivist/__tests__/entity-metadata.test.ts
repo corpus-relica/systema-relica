@@ -51,6 +51,46 @@ describe("entity metadata contract", () => {
       }),
     ).toEqual({ uids: [1] });
   });
+  it("asks for depth only internally: REST input strips a client-supplied withDepth (#1401)", () => {
+    expect(
+      EntitiesMetadataMessageSchema.parse({
+        uids: [1],
+        visibleCollections: [],
+        withDepth: true,
+      }).withDepth,
+    ).toBe(true);
+    expect(
+      EntitiesMetadataMessageSchema.safeParse({
+        uids: [1],
+        visibleCollections: [],
+        withDepth: "yes",
+      }).success,
+    ).toBe(false);
+    expect(
+      EntitiesMetadataInputSchema.parse({ uids: [1], withDepth: true }),
+    ).toEqual({ uids: [1] });
+  });
+  it("answers depth as an optional whole number of steps (#1401)", () => {
+    for (const depth of [0, 7]) {
+      expect(
+        EntitiesMetadataResultSchema.parse({
+          entities: [{ uid: 1, nature: "kind", category: "role", depth }],
+        }).entities[0].depth,
+      ).toBe(depth);
+    }
+    expect(
+      EntitiesMetadataResultSchema.parse({
+        entities: [{ uid: 1, nature: "kind", category: "role" }],
+      }).entities[0],
+    ).not.toHaveProperty("depth");
+    for (const depth of [-1, 1.5, "2", null]) {
+      expect(
+        EntitiesMetadataResultSchema.safeParse({
+          entities: [{ uid: 1, nature: "kind", category: "role", depth }],
+        }).success,
+      ).toBe(false);
+    }
+  });
   it("accepts every nature/category and rejects legacy spelling or unresolved nature", () => {
     for (const nature of EntityNatureSchema.options)
       for (const category of EntityCategorySchema.options) {

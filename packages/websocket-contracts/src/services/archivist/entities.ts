@@ -30,6 +30,13 @@ export const EntityMetadataSchema = z.object({
   uid: MetadataUidSchema,
   nature: EntityNatureSchema,
   category: EntityCategorySchema,
+  /**
+   * Steps below the thing's category root along the longest route through
+   * the caller's 1146/1726 facts (#1401): the roots and 730000 are 0, a value
+   * is one below its kind, an individual stands at its deepest kind's depth.
+   * Absent when not asked for or unknown (no visible route to the root).
+   */
+  depth: z.number().int().nonnegative().optional(),
 });
 export const EntitiesMetadataInputSchema = z.object({
   uids: z.array(MetadataUidSchema).max(ENTITY_METADATA_BATCH_LIMIT),
@@ -37,6 +44,8 @@ export const EntitiesMetadataInputSchema = z.object({
 export const EntitiesMetadataMessageSchema = EntitiesMetadataInputSchema.extend(
   {
     visibleCollections: z.array(MetadataUidSchema),
+    /** Also answer each thing's `depth` (#1401). */
+    withDepth: z.boolean().optional(),
   },
 );
 export const EntitiesMetadataResultSchema = z.object({

@@ -4,6 +4,7 @@ import LayoutViewState from "./LayoutViewState";
 import { sphericalDefinition } from "./SphericalLayoutStrategy";
 import { quintessentialDefinition } from "./QuintessentialLayoutStrategy";
 import { compartmentCentres } from "./quintessentialTree";
+import { bandOf } from "./quintessentialHeight";
 import type { EdgeData, EntityMetadata, NodeData, Position } from "../types";
 import type { LayoutContext, LayoutStrategy } from "./types";
 
@@ -280,7 +281,7 @@ it("reconciles late categories and crossing/self-loop edge edits during a real p
     label: "crossing",
   });
   s.controller.change({ graph: true, metadata: [1, 3] });
-  expect(s.controller.output.edges.get(11)?.opacity).toBe(0.65);
+  expect(s.controller.output.edges.get(11)?.opacity).toBe(0.2);
   s.edges.set(11, { id: 11, source: 3, target: 3, type: 1981, label: "self" });
   s.nodes.delete(1);
   s.controller.change({ graph: true });
@@ -360,4 +361,51 @@ it("wakes a restored quintessential view whose node changed nature while it was 
   // Settled inside its own disc, not left on the rim nearest its old one.
   expect(Math.hypot(p.x - centre.x, p.z - centre.z)).toBeLessThan(30);
   next.controller.dispose();
+});
+
+it("flips the individuals' mode live (#1401)", () => {
+  const s = fixture();
+  s.metadata.set(1, {
+    uid: 1,
+    nature: "kind",
+    category: "physical-object",
+    depth: 0,
+  });
+  s.metadata.set(2, {
+    uid: 2,
+    nature: "kind",
+    category: "physical-object",
+    depth: 2,
+  });
+  s.metadata.set(3, {
+    uid: 3,
+    nature: "individual",
+    category: "physical-object",
+    depth: 2,
+  });
+  s.controller.setReducedMotion(true);
+  const c = compartmentCentres(
+    quintessentialDefinition.parseOptions(undefined),
+  ).get("individual:physical-object")!;
+  const band = bandOf(72, 1.618);
+  const y = (uid: number) => s.controller.positions.getPositionOf(uid)!.y;
+  const settle = () => {
+    for (let i = 0; i < 3000 && s.controller.state === "running"; i++) s.tick();
+  };
+  s.controller.activate("quintessential");
+  settle();
+  expect(y(3)).toBeCloseTo(c.y - band, 4);
+  expect(y(3)).toBeCloseTo(y(2), 4);
+  s.controller.activate("quintessential", { individuals: "flat" });
+  settle();
+  expect(y(3)).toBeCloseTo(c.y, 4);
+  expect(y(2)).toBeCloseTo(c.y - band, 4);
+  s.controller.activate("quintessential", { individuals: "force" });
+  settle();
+  expect(Math.abs(y(3) - c.y)).toBeLessThanOrEqual(band + 1e-4);
+  expect(y(2)).toBeCloseTo(c.y - band, 4);
+  s.controller.activate("quintessential");
+  settle();
+  expect(y(3)).toBeCloseTo(c.y - band, 4);
+  s.controller.dispose();
 });

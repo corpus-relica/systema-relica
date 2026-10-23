@@ -38,11 +38,12 @@ export class EntityHandlers {
   }
 
   async handleEntitiesMetadata(data: unknown) {
-    const { uids, visibleCollections } =
+    const { uids, visibleCollections, withDepth } =
       EntitiesMetadataMessageSchema.parse(data);
     return this.gellishBaseService.getEntitiesMetadata(
       uids,
       visibleCollections,
+      { depth: withDepth },
     );
   }
 

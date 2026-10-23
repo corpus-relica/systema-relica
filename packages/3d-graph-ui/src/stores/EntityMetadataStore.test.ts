@@ -271,3 +271,29 @@ it("does not dispatch a retired batch between scheduling and invocation", async 
   expect(resolve).not.toHaveBeenCalled();
   expect(store.size).toBe(0);
 });
+
+it("keeps each entity's depth through a batch, a refresh and a replacement (#1401)", async () => {
+  const deep = (uid: number, depth?: number): EntityMetadata => ({
+    uid,
+    nature: "kind",
+    category: "physical-object",
+    ...(depth !== undefined && { depth }),
+  });
+  const resolve = jest
+    .fn()
+    .mockResolvedValueOnce([deep(1, 6), deep(2)])
+    .mockResolvedValueOnce([deep(1, 7)]);
+  const store = new EntityMetadataStore();
+  store.setResolver(resolve);
+  store.start();
+  store.syncDisplayed([1, 2]);
+  await flush();
+  expect(store.get(1)).toEqual(deep(1, 6));
+  expect(store.get(2)).not.toHaveProperty("depth");
+  store.refresh([1]);
+  await flush();
+  expect(store.get(1)?.depth).toBe(7);
+  store.replace([deep(2, 3)]);
+  expect(store.get(2)?.depth).toBe(3);
+  store.stop();
+});

@@ -1,8 +1,13 @@
 import { makeAutoObservable, reaction } from "mobx";
-import { COLUMN_ORDER, LayoutViewState } from "@relica/3d-graph-ui";
+import {
+  COLUMN_ORDER,
+  INDIVIDUAL_MODES,
+  LayoutViewState,
+} from "@relica/3d-graph-ui";
 import type {
   CompartmentShape,
   EntityMetadata,
+  IndividualMode,
   Trees,
 } from "@relica/3d-graph-ui";
 
@@ -17,6 +22,8 @@ export class GraphView {
   columnOrder: EntityCategory[] = [...COLUMN_ORDER];
   /** Individuals in their own tree, or one tree as before (#1400 trial). */
   quintessentialTrees: Trees = "two";
+  /** Where individuals stand in their cylinders (#1401 trial). */
+  quintessentialIndividuals: IndividualMode = "kind";
   readonly checkpoints = new LayoutViewState();
   constructor() {
     makeAutoObservable(this, { checkpoints: false });
@@ -31,6 +38,11 @@ export class GraphView {
         ...(shape === "column" && { order: [...this.columnOrder] }),
         // Two trees is the layout's default, so only one tree is passed.
         ...(this.quintessentialTrees === "one" && { trees: "one" as const }),
+        // At kind height is the default, and the only way with one tree.
+        ...(this.quintessentialTrees === "two" &&
+          this.quintessentialIndividuals !== "kind" && {
+            individuals: this.quintessentialIndividuals,
+          }),
       },
     };
   }
@@ -44,6 +56,10 @@ export class GraphView {
   }
   setQuintessentialTrees(trees: string) {
     if (trees === "two" || trees === "one") this.quintessentialTrees = trees;
+  }
+  setQuintessentialIndividuals(mode: string) {
+    if ((INDIVIDUAL_MODES as readonly string[]).includes(mode))
+      this.quintessentialIndividuals = mode as IndividualMode;
   }
   /** Move a plane up (+1) or down (−1) the column. */
   moveColumnPlane(category: EntityCategory, by: 1 | -1) {

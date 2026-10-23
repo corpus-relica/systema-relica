@@ -21,23 +21,23 @@ export const COMPARTMENT_TREE: Readonly<Record<Category, Category | null>> =
     occurrence: "state",
   });
 
-type IndividualCategory = Exclude<Category, "role">;
+type IndividualCategory = Exclude<Category, "role" | "anything">;
 
 /**
  * The individuals' tree (#1400): the concepts' tree without role, since roles
- * are never instantiated.
+ * are never instantiated, and without a compartment for `anything` (#1401),
+ * since every individual is of a kind in one of the seven categories. Its
+ * top level stays, empty, so every compartment is level with its twin.
  */
-export const INDIVIDUAL_TREE: Readonly<
-  Record<IndividualCategory, IndividualCategory | null>
-> = Object.freeze({
-  anything: null,
-  "physical-object": "anything",
-  aspect: "anything",
-  relation: "anything",
-  information: "aspect",
-  state: "relation",
-  occurrence: "state",
-});
+export const INDIVIDUAL_TREE: Readonly<Record<IndividualCategory, Category>> =
+  Object.freeze({
+    "physical-object": "anything",
+    aspect: "anything",
+    relation: "anything",
+    information: "aspect",
+    state: "relation",
+    occurrence: "state",
+  });
 
 /**
  * Individuals in their own tree beside the concepts' tree, or every entity in
@@ -54,8 +54,9 @@ export type Compartment =
 /**
  * Which compartment an entity sits in (#1400): individuals in the
  * individuals' tree; kinds, values (nature `qualification`) and the root in
- * the concepts' tree. A role individual, which shouldn't exist, sits in the
- * individuals' `anything`. Pending metadata belongs to no compartment.
+ * the concepts' tree. Pending metadata belongs to no compartment, and neither
+ * does an individual that quintessential modelling has no place for (#1401):
+ * a role individual, or one whose kinds reach none of the seven roots.
  */
 export function compartmentOf(
   metadata: EntityMetadata | undefined,
@@ -64,7 +65,9 @@ export function compartmentOf(
   if (!metadata) return undefined;
   if (trees === "one" || metadata.nature !== "individual")
     return `concept:${metadata.category}`;
-  return `individual:${metadata.category === "role" ? "anything" : metadata.category}`;
+  if (metadata.category === "role" || metadata.category === "anything")
+    return undefined;
+  return `individual:${metadata.category}`;
 }
 
 /** The category a compartment holds. */

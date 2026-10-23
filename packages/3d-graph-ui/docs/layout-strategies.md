@@ -143,11 +143,12 @@ workspace lint scripts otherwise apply fixes.
 ## Quintessential compartments
 
 `quintessentialDefinition` provides validated `QuintessentialOptions`. The strategy
-owns one 2D solver per compartment (a disc): fifteen with two trees, eight with one.
-Each solver works in local coordinates around its compartment centre (local XY as
-world XZ, the root, if any, pinned at the origin) and takes and gives world
-positions. Crossing facts apply strong
-horizontal attraction between their endpoints; no force changes category Y. Every
+owns one solver per compartment (a cylinder, #1401): fourteen with two trees, eight
+with one. Each solver works in local coordinates around its compartment centre
+(local XY as world XZ, the root, if any, pinned at the origin) and takes and gives
+world positions. Its physics is 2D, and each node stands at a height the strategy
+sets; free individuals (below) are the one 3D case. Crossing facts apply strong
+horizontal attraction between their endpoints; no crossing force changes a height. Every
 within-plane non-self fact is a spring, including parallel facts; self-loops and
 crossing facts remain in the displayed graph and retain their original IDs.
 
@@ -189,8 +190,11 @@ its right. `compartmentOf` picks an entity's compartment from its metadata
 `nature`:
 
 - `individual`: the individuals' tree, in its category's compartment. Roles are
-  never instantiated, so that tree has no role compartment, and a role individual
-  that exists anyway sits in the individuals' `anything`.
+  never instantiated and every individual is of a kind in one of the seven
+  categories, so that tree has no role compartment and none for `anything`
+  (#1401). An individual that quintessential modelling has no place for (a role
+  individual, or one whose kinds reach no root) gets no compartment and waits
+  like pending metadata.
 - `kind`, `qualification` (values: colours, units, pieces of information) and
   `anything` (the root): the concepts' tree.
 - Pending metadata: no compartment.
@@ -198,8 +202,8 @@ its right. `compartmentOf` picks an entity's compartment from its metadata
 Compartments are named `concept:<category>` and `individual:<category>`. The
 individuals' tree (`INDIVIDUAL_TREE`) is the concepts' tree without role, laid out
 on its own in the cone and flat shapes (so `information` sits straight below
-`aspect`); the column keeps role's plane empty, so every plane stays level with its
-twin. The two trees share levels, so an individual's compartment is at the height
+`aspect`), with `anything`'s top level kept but empty; the column keeps role's and
+`anything`'s planes empty, so every plane stays level with its twin. The two trees share levels, so an individual's compartment is at the height
 of its kind's. `compartmentCentres` sets them side by side along `FLAT_AXIS` (the
 fitted view's right, perpendicular to `GraphCamera`'s default fit direction; change
 both together), `treeGap` between their rims, the pair centred on the axis; neither
@@ -215,6 +219,40 @@ physical object | aspect | relation      physical object | aspect   | relation
 
 `trees: "one"` keeps every entity in the concepts' tree, as #1399 drew it.
 
+### Cylinders and depth
+
+Since #1401 each compartment is a cylinder five sixths of the level spacing tall
+(60, or 20 in the column), so a sixth stays clear above a lone child standing
+straight below its parent; node centres keep their extent inside it
+(`quintessentialHeight.ts`: `cylinderHeight`, `bandOf`, `heightOf`).
+
+Kinds, values and roots stand by `depth`, the metadata field Portal's route
+answers: steps below the thing's category root along the longest route through the
+user's facts. In each concept compartment the root stands at the top and the
+deepest thing shown on the floor, with even steps between, so the depths shown fill
+the cylinder: loading an ancestor moves nothing, a deeper kind re-spaces its
+cylinder, and anything deeper than the deepest thing shown stands on the floor. A
+thing of unknown depth stands at mid-height. Heights are recomputed on every graph
+or metadata change, so a depth that arrives late moves its node.
+
+`individuals` says where individuals stand:
+
+- `kind` (default): on their kinds' cylinder's scale, by their own depth (their
+  deepest kind's), so an individual is level with its kind whether or not the kind is
+  shown, and its classification fact runs flat across the gap. With no kind of its
+  category shown it stands at mid-height.
+- `flat`: every individual at mid-height, as before #1401.
+- `force`: free inside the cylinder. The individuals' solvers are 3D (ngraph's third
+  axis is the height), seeded from the seed's height, held toward mid-height at 0.03
+  (at the horizontal 0.006 free nodes piled on the top and bottom), with the band's
+  top and bottom acting like the rim.
+
+With one tree individuals share their kinds' cylinders, so they always stand at
+their kind's height (the option normalizes to `kind`). A new node stands at its
+height at once; a node already standing glides a fifth of the way each step, which
+keeps its plane awake until it lands. Heights come only from depth and the mode,
+never from crossing pulls (#1025).
+
 This arrangement is independent of backend category precedence and must not be
 derived from it. `anything` is selected only by returned category; universal-root
 ancestry does not assign a compartment. With one tree, kinds, individuals and
@@ -227,7 +265,8 @@ empty compartments retain their identities and guides.
 Options are `radius` (42), `spacing` (between levels: 72 for the trees, 24 for the
 column), `gap` (12, between discs on a level), `shape` (`cone`), `order` (a
 complete permutation of the eight categories, read by the column only), `trees`
-(`two`, or `one`), `treeGap` (between the two trees' rims; the radius) and
+(`two`, or `one`), `treeGap` (between the two trees' rims; the radius),
+`individuals` (`kind`, `force` or `flat`; always `kind` with one tree) and
 `nodeScale` (1). Sizes must be positive finite Float32-compatible values, `gap`
 and `treeGap` may be 0; radius must exceed the node's physical extent, and the whole scene bound
 must remain finite. Omitted options normalize to these defaults.
@@ -264,7 +303,7 @@ springs. Metadata-only changes use UID membership and incident fact IDs to move
 nodes and repair internal/crossing springs. Names, palettes and nature changes within
 a tree (a kind becoming a value) update appearance without waking physics; a nature
 change between the trees (a kind becoming an individual) moves the node like a
-category change. No metadata retrieval occurs in a solver
+category change, and a depth change moves it up or down its cylinder. No metadata retrieval occurs in a solver
 or animation frame. Pending nodes retain a finite seed position (or the scene
 bounds' centre if new)
 and neutral appearance until metadata arrives; they have no local solver membership
@@ -274,15 +313,17 @@ recreated by a late result. Seeds outside scene bounds are clipped.
 Both strategies share a small semantic label helper: approved category colors,
 filled kinds/qualifications, outlined individuals and white universal root. Each
 strategy chooses its output. Quintessential edges retain relation-palette color,
-shaft radius 0.05, and opacity 1 internally or 0.65 for resolved crossing facts.
+shaft radius 0.05, and opacity 1 internally or 0.2 for resolved crossing facts
+(#1401), which the renderer draws fully while either end is hovered or selected.
 The App observes entries in the host palette map, including in-place MobX
 updates as new relation types arrive, and publishes appearance changes without
 restarting physics. Replacing the map or unmounting disposes that subscription.
 Pending endpoints are not assumed to cross. Shared selection raises opacity and
-width without replacing semantic color. Closed, non-pickable circle guides, one
-around each compartment centre (fifteen, or eight with one tree), use category
-colors at opacity 0.25. The reported
-scene sphere encloses every disc plus physical extent. Guide/style allocation stays outside solver ticks;
+width without replacing semantic color. Non-pickable tube guides, one per
+compartment (fourteen, or eight with one tree), draw each cylinder as a 1.5% wall with
+category-colored rims at opacity 0.25 around its top and bottom; a guide's `points`
+are its mid-height ring, left undrawn. The reported
+scene sphere encloses every cylinder plus physical extent. Guide/style allocation stays outside solver ticks;
 only dirty plane positions publish.
 
 ### Exercise and smoke boundary
@@ -290,7 +331,7 @@ only dirty plane positions publish.
 `App.test.tsx` activates the registered strategy through its captured graph store,
 then supplies delayed metadata, renames, re-expresses/unloads facts and checks
 original node/fact click IDs. Run the focused graph suite above. The strategy suite
-covers all categories/natures and the tree and compartment of each pair, root presence, empty/small/100/1000-node graphs,
+covers all categories/natures and the tree and compartment of each pair, heights by depth and each individuals mode, root presence, empty/small/100/1000-node graphs,
 horizontal alignment, plane-order independence, degree-normalized crossing pulls,
 boundary velocity and coupled sleep/disposal. `LinksInstanced.test.ts` consumes actual quintessential output and
 raycasts the crossing link's real Three geometry.
@@ -302,9 +343,11 @@ registry.register(quintessentialDefinition);
 controller.activate('quintessential');
 ```
 
-Using the selector, smoke a mixed loaded graph: count fifteen stable planes
-(individuals left, concepts right; eight with one tree), check roots at the
-concepts' centers and distinct kind/individual labels, follow/select crossing
+Using the selector, smoke a mixed loaded graph: count fourteen stable cylinders
+(individuals left, concepts right; eight with one tree), check roots at the top of
+the concepts' cylinders, subtypes and values stepping down by depth, individuals
+level with their kinds (At kind), at mid-height (Level) and free (Free), faint
+crossing facts that show fully on hovering an end, and distinct kind/individual labels, follow/select crossing
 facts and self-loops, then expand/remove/re-add and rename. Verify late metadata
 moves nodes to their category without changing graph membership, and inspect
 translucent overlaps. Capture screenshots with the complete stack in view.

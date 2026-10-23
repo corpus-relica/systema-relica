@@ -60,7 +60,9 @@ describe("POST /retrieveEntities/metadata", () => {
       });
       expect(resolveForJwt).toHaveBeenCalledWith(user);
       expect(getEntitiesMetadata).toHaveBeenCalledTimes(1);
-      expect(getEntitiesMetadata).toHaveBeenCalledWith([1], [scope]);
+      expect(getEntitiesMetadata).toHaveBeenCalledWith([1], [scope], {
+        depth: true,
+      });
     },
   );
   it("rejects unauthenticated requests", async () => {
@@ -98,7 +100,23 @@ describe("POST /retrieveEntities/metadata", () => {
       .send({ uids: [] });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ entities: [] });
-    expect(getEntitiesMetadata).toHaveBeenCalledWith([], []);
+    expect(getEntitiesMetadata).toHaveBeenCalledWith([], [], { depth: true });
+  });
+  it("always asks for depth, passes it on, and ignores a body withDepth (#1401)", async () => {
+    getEntitiesMetadata.mockResolvedValue({
+      entities: [{ uid: 1, nature: "kind", category: "role", depth: 3 }],
+    });
+    const res = await request(app.getHttpServer())
+      .post("/retrieveEntities/metadata")
+      .set("Authorization", "alice")
+      .send({ uids: [1], withDepth: false });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      entities: [{ uid: 1, nature: "kind", category: "role", depth: 3 }],
+    });
+    expect(getEntitiesMetadata).toHaveBeenCalledWith([1], [10], {
+      depth: true,
+    });
   });
   it("reports upstream failure as HTTP 502", async () => {
     getEntitiesMetadata.mockRejectedValue(new Error("internal DB detail"));

@@ -2,7 +2,10 @@
 
 `GraphView` requires `resolveEntities: (uids: number[]) => Promise<EntityMetadata[]>`
 in place of the old `categories` prop. `EntityMetadata` is the shared contract's
-`{ uid, nature, category }`. Viewfinder supplies a stable adapter over its authenticated
+`{ uid, nature, category, depth? }`; `depth` (#1401) is how many steps the entity
+stands below its category root along the longest route through the user's facts
+(0 for the roots, a value one below its kind, an individual at its deepest kind),
+absent when unknown. Portal's route always answers it. Viewfinder supplies a stable adapter over its authenticated
 Axios client to `POST /retrieveEntities/metadata`, validates the response, and unwraps
 `entities`. The graph has no Portal, collection-scope or authentication implementation.
 
