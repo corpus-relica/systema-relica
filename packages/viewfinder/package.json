@@ -10,7 +10,7 @@
     "lint": "eslint --fix --ext .js,.jsx,.ts,.tsx ./src",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs}\" --ignore-path ../../.prettierignore",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,cjs,mjs}\" --ignore-path ../../.prettierignore",
-    "test:metadata": "jest --config jest.metadata.config.cjs"
+    "test": "jest"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",

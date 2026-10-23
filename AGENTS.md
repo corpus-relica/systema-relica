@@ -10,9 +10,9 @@
 ## Build, Test, and Development Commands
 - Install: `yarn install`
 - Build all packages: `yarn build`
-- Type check: `yarn type-check`
+- Type check: `yarn type-check` (every package, one at a time)
 - Lint and format: `yarn lint`, `yarn lint:fix`, `yarn format`
-- Test (all workspaces): `yarn test`, `yarn test:watch`, `yarn test:cov`
+- Test (all workspaces, one at a time; skips packages without tests): `yarn test`; per package: `yarn workspace @relica/<pkg> test` (`test:watch`, `test:cov` where the package has them)
 - Start dev services: `yarn start:dev` (databases via Docker), or only DBs: `yarn start:databases`
 - Per-package example: `yarn workspace @relica/portal start:dev`
 
@@ -32,7 +32,7 @@
 - Conventional Commits with optional emojis; scope by package.
   - Examples: `✨ feat(portal): add related-entity endpoint`, `🐛 fix(types): correct aspect schema`, `♻️ refactor(clarity2): extract temporal module`.
 - PRs must include: clear description, linked issue (`Closes #123`), screenshots for UI, reproduction steps for bugs, and notes on migrations/config changes.
-- Ensure `yarn build`, `yarn test:cov`, and linters pass before review.
+- Ensure `yarn build`, `yarn type-check`, `yarn test`, and linters pass before review.
 
 ## Security & Configuration Tips
 - Never commit secrets. Copy `.env.example` to `.env` and override locally.

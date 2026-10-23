@@ -69,10 +69,10 @@ yarn install
 # Build all packages
 yarn build
 
-# Run type checking across all packages
+# Run type checking across all packages, one at a time
 yarn type-check
 
-# Run tests across all packages
+# Run every package's tests, one at a time (packages with none are listed as skipped)
 yarn test
 
 # Start all services for development

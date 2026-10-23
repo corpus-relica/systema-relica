@@ -28,7 +28,6 @@
     "build:types": "tsc -p tsconfig.types.json",
     "dev": "tsc --watch",
     "type-check": "tsc --noEmit",
-    "test": "echo \"Error: no test specified\" && exit 1",
     "lint": "echo \"No linting configured\"",
     "format": "echo \"No formatting configured\"",
     "clean": "rm -rf dist"

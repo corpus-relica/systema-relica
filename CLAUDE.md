@@ -173,9 +173,9 @@ database round trips.
 ### Essential Daily Commands
 ```bash
 yarn build                 # Build all packages (run first after git pull)
-yarn type-check           # Type check all TypeScript (run before committing)
+yarn type-check           # Type check every package, one at a time; lists every failure (run before committing)
 yarn lint                 # Lint and fix all packages
-yarn test                 # Run all tests
+yarn test                 # Every package's tests, one at a time (512 MB, --runInBand); lists every failure
 yarn start:dev            # Start all services for development
 yarn start:databases      # Start only databases
 ```
@@ -212,6 +212,8 @@ cd packages/clarity2 && NODE_OPTIONS='--max-old-space-size=512' npx jest src/pat
 ### Development Workflows
 **Start Session**: `git pull` -> `yarn build` -> `yarn type-check` -> `yarn start:dev`
 **Before Commit**: `yarn build` -> `yarn type-check` -> `yarn lint` -> `yarn test`
+
+Root `yarn test`, `yarn test:cov`, `yarn type-check` and `yarn clean` go through `scripts/run-workspaces.js`, which skips packages without the script and lists them (yarn 1's `workspaces run` stops at the first one); `node scripts/run-workspaces.js test --list` shows the plan without running anything. Watch mode is per package only (`yarn workspace @relica/<pkg> test:watch`): one package's watcher never ends, so a root one never reached the next package.
 
 ## Configuration & Environment
 

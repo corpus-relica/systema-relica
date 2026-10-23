@@ -71,9 +71,9 @@ tree.
 ## Validation
 
 Run `yarn workspace @relica/3d-graph-ui test --runInBand` and
-`yarn workspace @relica/viewfinder test:metadata --runInBand`. The latter is a focused
-runner for the adapter and authenticated-user boundary, not a migration of historical
-Viewfinder tests. Tests keep real graph reconciliation/stores and mock WebGL drawing.
+`yarn workspace @relica/viewfinder test`, which runs every Viewfinder test, the adapter
+and authenticated-user boundary among them. Tests keep real graph reconciliation/stores
+and mock WebGL drawing.
 
 Build the graph library before validating Viewfinder; Viewfinder consumes its built
 `dist`, including public declarations. Its dev server may need Vite dependency

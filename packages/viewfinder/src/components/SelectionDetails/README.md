@@ -175,7 +175,7 @@ All panels consume data from Clarity2's semantic model API:
 
 Unit tests verify the panel routing logic:
 ```bash
-yarn test useSelectionState.test.ts
+yarn workspace @relica/viewfinder test useSelectionState
 ```
 
 Integration testing will expand in RLC-161.

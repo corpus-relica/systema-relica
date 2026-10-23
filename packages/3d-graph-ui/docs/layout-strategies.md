@@ -132,10 +132,10 @@ Graph tests include a registered test strategy exercised through the unchanged A
 reconciliation path, dense removal, complete spring data after endpoint/type edits,
 self-loop conversions, cadence/convergence/cleanup, real Three instance matrices,
 shader alpha injection, and the existing label/affordance and metadata tests.
-Viewfinder's focused metadata suite verifies the authenticated-user lifetime.
+Viewfinder's metadata tests verify the authenticated-user lifetime.
 
 Run `yarn workspace @relica/3d-graph-ui test:cov --runInBand`, build the graph, and run
-`yarn workspace @relica/viewfinder test:metadata --runInBand`. Graph rendering is
+`yarn workspace @relica/viewfinder test`. Graph rendering is
 mocked in React tests; real geometry/shader-source assertions do not replace browser
 visual verification. Use `yarn lint --no-fix` for read-only root lint because several
 workspace lint scripts otherwise apply fixes.
