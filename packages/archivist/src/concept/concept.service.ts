@@ -17,12 +17,19 @@ import {
   staysDefinedQuery,
   TouchedFact,
 } from "../fact/grounding";
+import {
+  CascadeFact,
+  deleteFactsByUidQuery,
+  factsMentioningAnyQuery,
+  LOCATION_IN_TIME_UID,
+  timeCascade,
+} from "./time-cascade";
 
 /** A fact an entity delete would take, as the unscoped enumeration answers it. */
-type InvolvedFact = TouchedFact & {
-  fact_uid: number | string;
-  lh_object_name: string;
-};
+type InvolvedFact = TouchedFact &
+  CascadeFact & {
+    lh_object_name: string;
+  };
 
 @Injectable()
 export class ConceptService {
@@ -163,51 +170,102 @@ export class ConceptService {
     );
   }
 
+  /** 4800 "location in time" and its subtypes (4871, 4872, 1785 …). */
+  private async timeRelations(): Promise<number[]> {
+    return [
+      LOCATION_IN_TIME_UID,
+      ...(await this.cacheService.allDescendantsOf(LOCATION_IN_TIME_UID)).map(
+        Number,
+      ),
+    ];
+  }
+
   /**
    * Delete an entity and every fact it takes part in. `scope` is the caller's
    * delete authority; `null` only for internal callers not acting for a user.
    * Refused if it would leave another thing undefined (#810) or cut it off
-   * from the root (#1073); `alsoDeleting` names the entities going in the
-   * same batch, which don't count.
-   * The facts come from Postgres in one statement, which is atomic (#1044).
+   * from the root (#1073).
+   * The thing's period, the period's points and their time values go too,
+   * when nothing else uses them and the caller may delete them (#1392).
    * Its subtypes lose it as a parent, so they are reconciled with it (#1047).
    * The deletion is announced as the entity's, facts included (#1050); its
    * facts get no fact-deletion event of their own.
    */
-  async deleteEntity(
-    uid,
-    scope: DeleteScope | null,
-    alsoDeleting: number[] = [],
-  ) {
-    if (scope !== null) await this.assertEntityDeletable(uid, scope);
-    const going = [uid, ...alsoDeleting];
-    const facts = await this.factsInvolving(going);
-    await this.assertLeavesOthersDefined(going, facts);
-    await this.assertCutsNothingOff(going, facts, scope);
-
-    const deletedFacts = await this.graphService.execWriteQuery(
-      deleteEntityQuery,
-      [uid],
-    );
-    await this.cacheService.reconcile([uid, ...taxonomyLhUids(deletedFacts)]);
-    this.deletionEvents?.entitiesDeleted([uid], deletedFacts);
-
+  async deleteEntity(uid, scope: DeleteScope | null) {
+    const deletedFacts = await this.deleteAll([uid], scope);
     return { result: "success", uid: uid, deletedFacts };
   }
 
   /**
    * Delete several entities. Every entity is checked before any is deleted,
    * so one denial (or one thing the batch would leave undefined, #810, or cut
-   * off from the root, #1073) leaves the whole batch untouched. Each delete re-checks, so a fact added
-   * between the two passes still can't slip through.
+   * off from the root, #1073) leaves the whole batch untouched, and the batch
+   * is deleted in one transaction. A period two of them share goes when both
+   * go (#1392).
    */
   async deleteEntities(uids: number[], scope: DeleteScope | null) {
-    if (scope !== null) {
-      for (const uid of uids) await this.assertEntityDeletable(uid, scope);
-    }
-    const facts = await this.factsInvolving(uids);
-    await this.assertLeavesOthersDefined(uids, facts);
-    await this.assertCutsNothingOff(uids, facts, scope);
-    return Promise.all(uids.map((uid) => this.deleteEntity(uid, scope, uids)));
+    const deletedFacts = await this.deleteAll(uids, scope);
+    return uids.map((uid) => ({
+      result: "success",
+      uid,
+      deletedFacts: deletedFacts.filter(
+        (fact) =>
+          Number(fact.lh_object_uid) === Number(uid) ||
+          Number(fact.rh_object_uid) === Number(uid),
+      ),
+    }));
+  }
+
+  /**
+   * Check, then delete `uids` with what they take along from their place in
+   * time, all or nothing (it joins an enclosing transaction, e.g. a method
+   * run's). The caches and the announcement follow the commit (#1044): after
+   * it when the delete has its own transaction, deferred to it otherwise.
+   */
+  private async deleteAll(uids: number[], scope: DeleteScope | null) {
+    const { going, deletedFacts } = await this.graphService.runCommitted(
+      async () => {
+        if (scope !== null) {
+          for (const uid of uids) await this.assertEntityDeletable(uid, scope);
+        }
+        const facts = await this.factsInvolving(uids);
+        const along = await timeCascade(
+          uids.map(Number),
+          facts,
+          await this.timeRelations(),
+          (candidates) =>
+            this.graphService.execQuery(factsMentioningAnyQuery, [candidates]),
+          scope,
+        );
+        const going = [...uids.map(Number), ...along.uids];
+        const involved = [...facts, ...along.facts];
+        await this.assertLeavesOthersDefined(going, involved);
+        await this.assertCutsNothingOff(going, involved, scope);
+
+        const deletedFacts = [];
+        for (const uid of uids) {
+          deletedFacts.push(
+            ...(await this.graphService.execWriteQuery(deleteEntityQuery, [
+              uid,
+            ])),
+          );
+        }
+        if (along.facts.length) {
+          deletedFacts.push(
+            ...(await this.graphService.execWriteQuery(deleteFactsByUidQuery, [
+              along.facts.map((fact) => fact.fact_uid),
+            ])),
+          );
+        }
+        return { going, deletedFacts };
+      },
+    );
+
+    await this.cacheService.reconcile([
+      ...going,
+      ...taxonomyLhUids(deletedFacts),
+    ]);
+    this.deletionEvents?.entitiesDeleted(going, deletedFacts);
+    return deletedFacts;
   }
 }

@@ -36,6 +36,11 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
     follows:
       "collection update (2), rename (1), collection delete (3), empty (1): reconcile + both buses",
   },
+  "archivist/src/concept/time-cascade.ts": {
+    count: 1,
+    follows:
+      "the delete of what an entity delete takes along (#1392), run by ConceptService.deleteAll: reconcile + DeletionEventBus",
+  },
   "archivist/src/submission/submission.service.ts": {
     count: 1,
     follows: "collection create: thingChanged (a 1225, no taxonomy effect)",

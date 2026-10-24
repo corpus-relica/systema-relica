@@ -10,6 +10,10 @@ import {
 } from "../../graph/queries.pg";
 import { groundingQuery, staysDefinedQuery } from "../../fact/grounding";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
+import {
+  deleteFactsByUidQuery,
+  factsMentioningAnyQuery,
+} from "../time-cascade";
 
 /**
  * #1045: an entity delete removes every fact touching the entity, so the
@@ -38,7 +42,11 @@ const fact = (fact_uid: number, rel_type_uid: number, collection_uid: any) => ({
 
 describe("ConceptService entity deletes — caller scope (#1045)", () => {
   let service: ConceptService;
-  let graphService: { execQuery: jest.Mock; execWriteQuery: jest.Mock };
+  let graphService: {
+    execQuery: jest.Mock;
+    execWriteQuery: jest.Mock;
+    runCommitted: jest.Mock;
+  };
   let factsByEntity: Record<number, any[]>;
 
   const entityDeletes = () =>
@@ -66,6 +74,7 @@ describe("ConceptService entity deletes — caller scope (#1045)", () => {
         return factsByEntity[uid] ?? [];
       }),
       execWriteQuery: jest.fn().mockResolvedValue([]),
+      runCommitted: jest.fn((fn) => fn()),
     };
     // No defining relations, so the #810 check finds nothing to look up.
     const cacheService = {
@@ -172,7 +181,11 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
     { ...fact(3, 1146, OWN), lh_object_uid: 77, rh_object_uid: 42 }, // a child
   ];
   let log: string[];
-  let graphService: { execQuery: jest.Mock; execWriteQuery: jest.Mock };
+  let graphService: {
+    execQuery: jest.Mock;
+    execWriteQuery: jest.Mock;
+    runCommitted: jest.Mock;
+  };
   let reconcile: jest.Mock;
   let service: ConceptService;
 
@@ -183,6 +196,12 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
       execWriteQuery: jest.fn(async (sql, params) => {
         log.push(sql === deleteEntityQuery ? `DELETE ${params[0]}` : sql);
         return rows;
+      }),
+      runCommitted: jest.fn(async (fn) => {
+        log.push("BEGIN");
+        const result = await fn();
+        log.push("COMMIT");
+        return result;
       }),
     };
     reconcile = jest.fn(async (uids) => {
@@ -207,7 +226,9 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
     const result = await service.deleteEntity(42, null);
 
     expect(log).toEqual([
+      "BEGIN",
       "DELETE 42",
+      "COMMIT",
       "reconcile 42,42,77",
       "entities 42: facts 1,2,3",
     ]);
@@ -219,7 +240,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
 
     await expect(service.deleteEntity(42, null)).rejects.toThrow("boom");
     expect(reconcile).not.toHaveBeenCalled();
-    expect(log).toEqual([]);
+    expect(log).toEqual(["BEGIN"]);
   });
 
   it("announces nothing when the caller may not delete the entity", async () => {
@@ -228,7 +249,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
     await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
-    expect(log).toEqual([]);
+    expect(log).toEqual(["BEGIN"]);
   });
 
   it("announces nothing for an entity with no facts", async () => {
@@ -236,7 +257,84 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
 
     await service.deleteEntity(42, null);
 
-    expect(log).toEqual(["reconcile 42"]);
+    expect(log).toEqual(["BEGIN", "COMMIT", "reconcile 42"]);
+  });
+});
+
+describe("ConceptService.deleteEntity takes the thing's period along (#1392)", () => {
+  const MEETING = 42;
+  const PERIOD = 90;
+  const row = (fact_uid: number, lh: number, rel: number, rh: number) => ({
+    fact_uid,
+    lh_object_uid: lh,
+    rel_type_uid: rel,
+    rh_object_uid: rh,
+    collection_uid: OWN,
+  });
+  const meetingFacts = [
+    row(1, MEETING, 1225, 193671),
+    row(2, MEETING, 4872, PERIOD),
+  ];
+  const periodFacts = [row(3, PERIOD, 1225, 2064)];
+  let log: string[];
+  let service: ConceptService;
+
+  beforeEach(() => {
+    log = [];
+    const graphService = {
+      execQuery: jest.fn(async (sql, [uids]) => {
+        if (sql === allFactsInvolvingEntity) return meetingFacts;
+        if (sql === factsMentioningAnyQuery) {
+          expect(uids).toEqual([PERIOD]);
+          return [...periodFacts, meetingFacts[1]];
+        }
+        return [];
+      }),
+      execWriteQuery: jest.fn(async (sql, [arg]) => {
+        if (sql === deleteEntityQuery) {
+          log.push(`DELETE ${arg}`);
+          return meetingFacts;
+        }
+        expect(sql).toBe(deleteFactsByUidQuery);
+        log.push(`DELETE FACTS ${arg}`);
+        return periodFacts;
+      }),
+      runCommitted: jest.fn(async (fn) => {
+        log.push("BEGIN");
+        const result = await fn();
+        log.push("COMMIT");
+        return result;
+      }),
+    };
+    const bus = new DeletionEventBus();
+    bus.onEntitiesDeleted((event) =>
+      log.push(
+        `entities ${event.uids}: facts ${event.deletedFacts.map((f) => f.fact_uid)}`,
+      ),
+    );
+    service = new ConceptService(
+      graphService as any,
+      {
+        reconcile: jest.fn(async (uids) => log.push(`reconcile ${uids}`)),
+        allDescendantsOf: jest.fn(async (uid) => (uid === 4800 ? [4872] : [])),
+      } as any,
+      {} as any,
+      bus,
+    );
+  });
+
+  it("deletes the period's facts in the same transaction and announces both", async () => {
+    const result = await service.deleteEntity(MEETING, userScope);
+
+    expect(log).toEqual([
+      "BEGIN",
+      `DELETE ${MEETING}`,
+      "DELETE FACTS 3",
+      "COMMIT",
+      `reconcile ${MEETING},${PERIOD}`,
+      `entities ${MEETING},${PERIOD}: facts 1,2,3`,
+    ]);
+    expect(result.deletedFacts.map((f) => f.fact_uid)).toEqual([1, 2, 3]);
   });
 });
 
