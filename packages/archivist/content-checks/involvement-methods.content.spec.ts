@@ -1,28 +1,15 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+} from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
  * End-to-end tests for the involvement methods (#691):
@@ -39,22 +26,15 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  *   3. Add then remove leaves no fact.
  *   4. Participant wrappers delegate correctly via invoke:.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
  */
-describe("Involvement methods — E2E (#691)", () => {
+describe("Involvement methods — content check (#691)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let uidService: UIDService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const OCCURRENCE_UID = 193671;
   const PHYSICAL_OBJECT_UID = 730044;
@@ -88,7 +68,7 @@ describe("Involvement methods — E2E (#691)", () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const { uid } = await mintIndividual(factService, {
+    const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
       kindName,
@@ -97,154 +77,59 @@ describe("Involvement methods — E2E (#691)", () => {
     return uid;
   };
 
+  const REQUIRED_METHODS = [
+    { kindUid: 193671, name: "addInvolvement" },
+    { kindUid: 193671, name: "addParticipant" },
+    { kindUid: 193671, name: "removeInvolvement" },
+    { kindUid: 193671, name: "removeParticipant" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
     }
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
+    // Provision synthetic occurrence and physical-object kind
+    // specializations. FactService maintains their lineage caches.
+    ({ uid: occurrenceKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestOccurrenceKind"),
+      parentUid: OCCURRENCE_UID,
+      parentName: "occurrence",
+      collectionUid,
+    }));
+    ({ uid: poKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestPOKind"),
+      parentUid: PHYSICAL_OBJECT_UID,
+      parentName: "physical object",
+      collectionUid,
+    }));
+  }, 60000);
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Provision synthetic occurrence and physical-object kind
-      // specializations. FactService maintains their lineage caches.
-      ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName("TestOccurrenceKind"),
-        parentUid: OCCURRENCE_UID,
-        parentName: "occurrence",
-        collectionUid,
-      }));
-      ({ uid: poKindUid } = await mintKind(factService, {
-        name: uniqueName("TestPOKind"),
-        parentUid: PHYSICAL_OBJECT_UID,
-        parentName: "physical object",
-        collectionUid,
-      }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
-      );
-    }
-  }, 15000);
-
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   describe("one fact, seen from both ends", () => {
     it("Occurrence-side addInvolvement creates a fact visible from PO side", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createIndividual(
         occurrenceKindUid,
         "occurrence",
@@ -256,7 +141,7 @@ describe("Involvement methods — E2E (#691)", () => {
         uniqueName("Attendee"),
       );
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         occUid,
         "addInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
@@ -286,8 +171,6 @@ describe("Involvement methods — E2E (#691)", () => {
 
   describe("multiple involvement subtypes on one occurrence", () => {
     it("coexist — participant (5644), focal point (5584), input (4785) — each reachable by rel UID", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createIndividual(
         occurrenceKindUid,
         "occurrence",
@@ -316,7 +199,7 @@ describe("Involvement methods — E2E (#691)", () => {
       ];
 
       for (const { rel, obj } of rels) {
-        const result: any = await runtime.invoke(
+        const result: any = await s.runtime.invoke(
           occUid,
           "addInvolvement",
           { objectUid: obj, involvementRelUid: rel },
@@ -347,8 +230,6 @@ describe("Involvement methods — E2E (#691)", () => {
 
   describe("add-remove roundtrip", () => {
     it("addInvolvement then removeInvolvement — fact is deprecated (gone from queries)", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createIndividual(
         occurrenceKindUid,
         "occurrence",
@@ -361,7 +242,7 @@ describe("Involvement methods — E2E (#691)", () => {
       );
 
       // Add
-      const addResult: any = await runtime.invoke(
+      const addResult: any = await s.runtime.invoke(
         occUid,
         "addInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
@@ -377,7 +258,7 @@ describe("Involvement methods — E2E (#691)", () => {
       expect(before).toHaveLength(1);
 
       // Remove
-      const rmResult: any = await runtime.invoke(
+      const rmResult: any = await s.runtime.invoke(
         occUid,
         "removeInvolvement",
         { objectUid: poUid, involvementRelUid: HAS_PARTICIPANT_REL },
@@ -396,8 +277,6 @@ describe("Involvement methods — E2E (#691)", () => {
 
   describe("rewired addParticipant / removeParticipant wrappers", () => {
     it("addParticipant(participantUid) dispatches via invoke: to addInvolvement with rel 5644", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createIndividual(
         occurrenceKindUid,
         "occurrence",
@@ -409,7 +288,7 @@ describe("Involvement methods — E2E (#691)", () => {
         uniqueName("Actor"),
       );
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         occUid,
         "addParticipant",
         { participantUid },
@@ -429,8 +308,6 @@ describe("Involvement methods — E2E (#691)", () => {
     }, 15000);
 
     it("removeParticipant(participantUid) — NEW signature, no factUid — dispatches via invoke: to removeInvolvement", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createIndividual(
         occurrenceKindUid,
         "occurrence",
@@ -443,7 +320,7 @@ describe("Involvement methods — E2E (#691)", () => {
       );
 
       // Seed the fact via addParticipant
-      const addRes: any = await runtime.invoke(
+      const addRes: any = await s.runtime.invoke(
         occUid,
         "addParticipant",
         { participantUid },
@@ -453,7 +330,7 @@ describe("Involvement methods — E2E (#691)", () => {
       const addedFactUid = Number(unwrap(addRes).createdFacts[0]);
 
       // Remove via the new participantUid-param signature
-      const rmRes: any = await runtime.invoke(
+      const rmRes: any = await s.runtime.invoke(
         occUid,
         "removeParticipant",
         { participantUid },

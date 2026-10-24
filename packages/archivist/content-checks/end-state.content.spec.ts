@@ -1,43 +1,20 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   mintIndividual,
   mintKind,
-} from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+} from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
-describe("endState compound method — E2E (#739)", () => {
+describe("endState compound method — content check (#739)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let uidService: UIDService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const STATE_UID = 790123;
   const OCCURRENCE_UID = 193671;
@@ -68,7 +45,7 @@ describe("endState compound method — E2E (#739)", () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const { uid } = await mintIndividual(factService, {
+    const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
       kindName,
@@ -77,160 +54,63 @@ describe("endState compound method — E2E (#739)", () => {
     return uid;
   };
 
+  const REQUIRED_METHODS = [
+    { kindUid: 790123, name: "endState" },
+    { kindUid: 790123, name: "setOccurrenceBegin" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
     }
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
+    // Synthetic state kind (⊂ 790123) and occurrence kind (⊂ 193671).
+    // FactService maintains their lineage caches.
+    ({ uid: stateKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestStateKind"),
+      parentUid: STATE_UID,
+      parentName: "state",
+      collectionUid,
+    }));
+    ({ uid: occurrenceKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestOccKind"),
+      parentUid: OCCURRENCE_UID,
+      parentName: "occurrence",
+      collectionUid,
+    }));
+  }, 60000);
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Synthetic state kind (⊂ 790123) and occurrence kind (⊂ 193671).
-      // FactService maintains their lineage caches.
-      ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName("TestStateKind"),
-        parentUid: STATE_UID,
-        parentName: "state",
-        collectionUid,
-      }));
-      ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName("TestOccKind"),
-        parentUid: OCCURRENCE_UID,
-        parentName: "occurrence",
-        collectionUid,
-      }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
-      );
-    }
-  }, 15000);
-
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   it("endState without atMs creates via-occurrence + wires 4672", async () => {
-    if (!servicesReady) return;
-
     const stateUid = await createIndividual(
       stateKindUid,
       "state",
       uniqueName("ActiveState"),
     );
 
-    const result: any = await runtime.invoke(
+    const result: any = await s.runtime.invoke(
       stateUid,
       "endState",
       { viaOccurrenceKindUid: occurrenceKindUid },
@@ -267,8 +147,6 @@ describe("endState compound method — E2E (#739)", () => {
   });
 
   it("endState with atMs + pre-established open period closes the period", async () => {
-    if (!servicesReady) return;
-
     const stateUid = await createIndividual(
       stateKindUid,
       "state",
@@ -276,7 +154,7 @@ describe("endState compound method — E2E (#739)", () => {
     );
 
     // Pre-establish an open period via setOccurrenceBegin
-    await runtime.invoke(
+    await s.runtime.invoke(
       stateUid,
       "setOccurrenceBegin",
       { atMs: 1000000000000 },
@@ -285,7 +163,7 @@ describe("endState compound method — E2E (#739)", () => {
     );
 
     // Now end the state with atMs
-    const result: any = await runtime.invoke(
+    const result: any = await s.runtime.invoke(
       stateUid,
       "endState",
       { viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000060000 },
@@ -319,15 +197,13 @@ describe("endState compound method — E2E (#739)", () => {
   });
 
   it("endState with atMs but no pre-established period gives the state a period that only ends (#1349)", async () => {
-    if (!servicesReady) return;
-
     const stateUid = await createIndividual(
       stateKindUid,
       "state",
       uniqueName("NoPeriodState"),
     );
 
-    const result: any = await runtime.invoke(
+    const result: any = await s.runtime.invoke(
       stateUid,
       "endState",
       { viaOccurrenceKindUid: occurrenceKindUid, atMs: 1000000120000 },
@@ -367,15 +243,13 @@ describe("endState compound method — E2E (#739)", () => {
   });
 
   it("returned UID is the state, not the via-occurrence", async () => {
-    if (!servicesReady) return;
-
     const stateUid = await createIndividual(
       stateKindUid,
       "state",
       uniqueName("ReturnCheck"),
     );
 
-    const result: any = await runtime.invoke(
+    const result: any = await s.runtime.invoke(
       stateUid,
       "endState",
       { viaOccurrenceKindUid: occurrenceKindUid },

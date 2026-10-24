@@ -1,21 +1,21 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
 import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { MethodContext, MethodDefinition } from "../../method-runtime.types";
-import { MethodRegistry } from "../../method-registry";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
+import { MethodContext } from "../../method-runtime.types";
 import { PullService } from "../../../pull/pull.service";
 import { MethodResolutionService } from "../method-resolution.service";
 import { TypeDetectorService } from "../type-detector";
 import { EntityNature, QuintessentialType } from "../resolution.types";
-import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  mintFixtureKind,
+  mintIndividual,
+} from "../../../../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../../../../test/e2e/method-services";
 
 /**
  * End-to-end tests for the method resolution layer.
@@ -23,56 +23,91 @@ import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
  * Tests the full pipeline: method execution → type detection → canonical spec
  * selection → Pull hydration → verify against PostgreSQL rows + Redis cache.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Platform (#1081): the methods are fixture bodies run through the
+ * interpreter, copies of the seeded shapes (addQuantitativeAspect, createKind,
+ * connect, addInvolvement, removeAspect's answer), and the things they act on
+ * are minted here, so a change to dev's methods or data can't change what
+ * this checks. The interpreter's queries answer nothing, so the remove shape
+ * always matches nothing: what is checked is how an empty answer hydrates.
  */
 describe("Method resolution — E2E", () => {
-  let interpreter: MethodInterpreterService;
   let pgPool: Pool;
   let redis: Redis;
-  let factService: FactService;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let graphService: GraphServicePg;
-  let registry: MethodRegistry;
-  let conceptService: ConceptService;
-  let pullService: PullService;
+  let s: MethodServices;
+  let interpreter: MethodInterpreterService;
   let resolutionService: MethodResolutionService;
   let typeDetector: TypeDetectorService;
-  let servicesReady = false;
-
-  let addQuantitativeAspectDef: MethodDefinition;
-  let createKindDef: MethodDefinition;
-  let connectDef: MethodDefinition;
-  let addInvolvementOccurrenceDef: MethodDefinition;
-  let removeAspectDef: MethodDefinition;
 
   const PHYSICAL_OBJECT_UID = 730044;
   const OCCURRENCE_UID = 193671;
-  const CONNECTION_ASSEMBLY_UID = 340022; // connect's mount since #1302
+  const ASPECT_UID = 790229;
+  const CONNECTION = 1487;
+  const PARTICIPANT = 5644;
+
   let collectionUid: number;
-  let instanceUid: number; // existing Physical Object individual
+  let thingKindUid: number;
+  let aspectKindUid: number;
+  let doingKindUid: number;
+  let instanceUid: number;
+  let instanceName: string;
 
-  const uniqueName = (prefix: string) =>
-    `${prefix}_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  // addQuantitativeAspect's shape, without its lookups (queries answer nothing).
+  const QUANTITATIVE_ASPECT_DSL = [
+    "let $aspect = new($aspectName)",
+    "let $entityRef = $entityUid.$entityName",
+    "let $aspectKindRef = $aspectKindUid.$aspectKindName",
+    "let $scalarKindRef = 928234",
+    "let $value = new($valueStr)",
+    "$aspect > 1225 > $aspectKindRef",
+    "$value > 1726 > $scalarKindRef",
+    "$aspect > 5025 > $value",
+    "$entityRef > 1727 > $aspect",
+    "return $aspect",
+  ].join("\n");
+  const CREATE_KIND_DSL = [
+    "let $newKind = new($name)",
+    "let $supertypeRef = $supertypeUid.$supertypeName",
+    "$newKind > 1146 > $supertypeRef [definedAs=$description]",
+    "return $newKind",
+  ].join("\n");
+  const CONNECT_DSL = [
+    "let $entityRef = $entityUid.$entityName",
+    "let $targetRef = $targetUid.$targetName",
+    `let $f = $entityRef > ${CONNECTION} > $targetRef`,
+    "return $f",
+  ].join("\n");
+  const ADD_INVOLVEMENT_DSL = [
+    "let $occRef = $entityUid.$entityName",
+    "let $objRef = $objectUid.$objectName",
+    "let $f = $occRef > $involvementRelUid > $objRef",
+    "return $f",
+  ].join("\n");
+  // removeAspect's answer: the facts its query found, as `removed`.
+  const REMOVE_ASPECT_DSL = [
+    "let $selfRef = $entityUid.$entityName",
+    "let $aspectRef = $aspectUid.$aspectName",
+    "let [$removed, $aspects] = query: $selfRef > =1727 > $aspectRef",
+    "for_each $f, $a in $removed, $aspects:",
+    "  delete: $a",
+    "return $removed",
+  ].join("\n");
 
-  const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
-    const result = await pgPool.query(
-      `SELECT * FROM facts WHERE ${where}`,
-      params,
-    );
-    return result.rows;
-  };
+  let counter = 0;
+  const uniqueName = (prefix: string) => `fx ${prefix} ${++counter}`;
+
+  const queryFacts = async (where: string, params: any[]): Promise<any[]> =>
+    (await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params)).rows;
 
   const buildContext = (
     entityUid: number,
     kindUid: number,
     params: Record<string, unknown>,
   ): MethodContext => ({
-    factService: factService as any,
-    gellishBaseService: gellishBaseService as any,
-    cacheService: cacheService as any,
-    conceptService: conceptService as any,
-    graphService: graphService as any,
+    factService: s.factService as any,
+    gellishBaseService: s.gellishBaseService as any,
+    cacheService: s.cacheService as any,
+    conceptService: s.conceptService as any,
+    graphService: s.graphService as any,
     entityUid,
     kindUid,
     visibleCollections: [collectionUid],
@@ -81,146 +116,71 @@ describe("Method resolution — E2E", () => {
     params,
   });
 
+  const individual = async (name: string, kindUid: number): Promise<number> =>
+    (
+      await mintIndividual(s.factService, {
+        name,
+        kindUid,
+        collectionUid,
+      })
+    ).uid;
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn("Skipping E2E: PostgreSQL unavailable.", err.message);
-      return;
-    }
-
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", err.message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
 
-    const instanceRows = await pgPool.query(
-      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = $1 LIMIT 1`,
-      [PHYSICAL_OBJECT_UID],
+    typeDetector = new TypeDetectorService(s.graphService, s.cacheService);
+    resolutionService = new MethodResolutionService(
+      new PullService(s.graphService, s.cacheService, s.gellishBaseService),
+      typeDetector,
+      s.cacheService,
+      s.graphService,
     );
-    if (instanceRows.rows.length === 0) {
-      console.warn("Skipping E2E: no Physical Object instance found.");
-      return;
-    }
-    instanceUid = Number(instanceRows.rows[0].lh_object_uid);
+    interpreter = new MethodInterpreterService({
+      execute: jest.fn().mockResolvedValue({
+        facts: [],
+        groundingFacts: [],
+        vars: [],
+        totalCount: 0,
+      }),
+    } as any);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
+    thingKindUid = await mintFixtureKind(s.factService, {
+      name: "fx_resolutionThing",
+      parentUid: PHYSICAL_OBJECT_UID,
+      parentName: "physical object",
+      collectionUid,
+    });
+    aspectKindUid = await mintFixtureKind(s.factService, {
+      name: "fx_resolutionAspect",
+      parentUid: ASPECT_UID,
+      parentName: "aspect",
+      collectionUid,
+    });
+    doingKindUid = await mintFixtureKind(s.factService, {
+      name: "fx_resolutionDoing",
+      parentUid: OCCURRENCE_UID,
+      parentName: "occurrence",
+      collectionUid,
+    });
+    instanceName = uniqueName("thing");
+    instanceUid = await individual(instanceName, thingKindUid);
+  }, 60000);
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      const uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        conceptService,
-        uidService,
-        { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
-        { executeQuery: jest.fn() } as any,
-      );
-
-      pullService = new PullService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      resolutionService = new MethodResolutionService(
-        pullService,
-        typeDetector,
-        cacheService,
-        graphService,
-      );
-      interpreter = new MethodInterpreterService({
-        execute: jest.fn().mockResolvedValue({
-          facts: [],
-          groundingFacts: [],
-          vars: [],
-          totalCount: 0,
-        }),
-      } as any);
-      registry = new MethodRegistry(graphService);
-
-      const lookups = await Promise.all([
-        registry.lookup(PHYSICAL_OBJECT_UID, "addQuantitativeAspect"),
-        registry.lookup(PHYSICAL_OBJECT_UID, "createKind"),
-        registry.lookup(CONNECTION_ASSEMBLY_UID, "connect"),
-        registry.lookup(OCCURRENCE_UID, "addInvolvement"),
-        registry.lookup(PHYSICAL_OBJECT_UID, "removeAspect"),
-      ]);
-      if (lookups.some((d) => !d)) {
-        console.warn("Skipping E2E: methods not found in graph");
-        return;
-      }
-      [
-        addQuantitativeAspectDef,
-        createKindDef,
-        connectDef,
-        addInvolvementOccurrenceDef,
-        removeAspectDef,
-      ] = lookups as MethodDefinition[];
-      servicesReady = true;
-    } catch (err) {
-      console.warn("Skipping E2E: service construction failed.", err.message);
-    }
-  }, 15000);
-
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   // Helper: execute method + resolve
@@ -229,51 +189,28 @@ describe("Method resolution — E2E", () => {
     return resolutionService.resolve(result, [collectionUid]);
   };
 
-  // =====================================================================
-  // addQuantitativeAspect round-trip
-  // =====================================================================
-
-  describe("addQuantitativeAspect → hydrated aspect model", () => {
+  describe("a quantitative aspect → hydrated aspect model", () => {
     it("should return resolved entity with value, kind, and name fields matching PG data", async () => {
-      if (!servicesReady) return;
-
-      // Find an aspect kind
-      const aspectKindRows = await pgPool.query(
-        `SELECT lh_object_uid, lh_object_name FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = 790229 LIMIT 1`,
-      );
-      if (aspectKindRows.rows.length === 0) return;
-      const aspectKindUid = Number(aspectKindRows.rows[0].lh_object_uid);
-      const aspectKindName = aspectKindRows.rows[0].lh_object_name;
-
-      // Get entity name
-      const entityNames = await gellishBaseService.getNames(instanceUid);
-      const entityName = entityNames[0] || "TestEntity";
-
-      const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
+      const ctx = buildContext(instanceUid, thingKindUid, {
         entityUid: instanceUid,
-        entityName,
+        entityName: instanceName,
+        aspectName: uniqueName("aspect"),
         aspectKindUid,
-        aspectKindName,
+        aspectKindName: "fx_resolutionAspect",
         valueStr: "42.5",
-        scalarKind: 928234,
-        scalarKindName: "rational number 2 dec",
       });
 
-      const resolved = await executeAndResolve(
-        addQuantitativeAspectDef.definition,
-        ctx,
-      );
+      const resolved = await executeAndResolve(QUANTITATIVE_ASPECT_DSL, ctx);
 
       expect(resolved.type).toBe("resolved");
       if (resolved.type !== "resolved") return;
-
       expect(resolved.entities).toHaveLength(1);
+
       const entity = resolved.entities[0];
       expect(entity.quintType).toBe(QuintessentialType.ASPECT);
       expect(entity.nature).toBe(EntityNature.INDIVIDUAL);
       expect(entity.model._uid).toBeDefined();
 
-      // Verify PG: classification fact exists
       const classFacts = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = 1225",
         [entity.uid],
@@ -281,47 +218,34 @@ describe("Method resolution — E2E", () => {
       expect(classFacts).toHaveLength(1);
       expect(Number(classFacts[0].rh_object_uid)).toBe(aspectKindUid);
 
-      // Verify PG: value fact exists (5025)
       const valueFacts = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = 5025",
         [entity.uid],
       );
       expect(valueFacts).toHaveLength(1);
-    });
+    }, 20000);
   });
 
-  // =====================================================================
-  // createKind round-trip
-  // =====================================================================
-
-  describe("createKind → hydrated kind model", () => {
+  describe("a new kind → hydrated kind model", () => {
     it("should return resolved kind with name matching PG data", async () => {
-      if (!servicesReady) return;
-
-      const kindName = uniqueName("TestKind");
-      const createKindMethod = createKindDef;
-
+      const kindName = uniqueName("kind");
       const ctx = buildContext(0, PHYSICAL_OBJECT_UID, {
         name: kindName,
         supertypeUid: PHYSICAL_OBJECT_UID,
         supertypeName: "physical object",
-        description: "A test kind for E2E",
+        description: "that is a test kind for E2E",
       });
 
-      const resolved = await executeAndResolve(
-        createKindMethod.definition,
-        ctx,
-      );
+      const resolved = await executeAndResolve(CREATE_KIND_DSL, ctx);
 
       expect(resolved.type).toBe("resolved");
       if (resolved.type !== "resolved") return;
-
       expect(resolved.entities).toHaveLength(1);
+
       const entity = resolved.entities[0];
       expect(entity.nature).toBe(EntityNature.KIND);
       expect(entity.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
 
-      // Verify PG: specialization fact (1146)
       const specFacts = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = 1146",
         [entity.uid],
@@ -329,73 +253,38 @@ describe("Method resolution — E2E", () => {
       expect(specFacts).toHaveLength(1);
       expect(Number(specFacts[0].rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
       expect(specFacts[0].lh_object_name).toBe(kindName);
-
-      // Verify hydrated model has name
       expect(entity.model.name).toBeDefined();
-
-      // Verify Redis: the new kind's lineage is maintained
-      expect(await cacheService.lineageOf(entity.uid)).toContain(
+      expect(await s.cacheService.lineageOf(entity.uid)).toContain(
         PHYSICAL_OBJECT_UID,
       );
-    });
+    }, 20000);
   });
-
-  // =====================================================================
-  // Type detection across quintessential types
-  // =====================================================================
 
   describe("type detection across quintessential types", () => {
     it("should correctly detect Physical Object individual", async () => {
-      if (!servicesReady) return;
-
-      // instanceUid is a known Physical Object individual
       const detection = await typeDetector.detect(instanceUid);
+
       expect(detection.kind).toBe("entity");
       if (detection.kind !== "entity") return;
       expect(detection.nature).toBe(EntityNature.INDIVIDUAL);
       expect(detection.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
 
-      // Cross-reference: PG has classification (1225) for this entity
-      const classFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225",
-        [instanceUid],
-      );
-      expect(classFacts.length).toBeGreaterThanOrEqual(1);
-
-      // Cross-reference: Redis lineage of its kind should include 730044
-      const kindUid = Number(classFacts[0].rh_object_uid);
-      const lineage = await cacheService.lineageOf(kindUid);
-      expect([kindUid, ...lineage]).toContain(PHYSICAL_OBJECT_UID);
+      const lineage = await s.cacheService.lineageOf(thingKindUid);
+      expect(lineage).toContain(PHYSICAL_OBJECT_UID);
     });
 
     it("should correctly detect Physical Object kind", async () => {
-      if (!servicesReady) return;
+      const detection = await typeDetector.detect(thingKindUid);
 
-      // Find a kind that specializes Physical Object
-      const kindRows = await pgPool.query(
-        `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = $1 LIMIT 1`,
-        [PHYSICAL_OBJECT_UID],
-      );
-      if (kindRows.rows.length === 0) return;
-      const kindUid = Number(kindRows.rows[0].lh_object_uid);
-
-      const detection = await typeDetector.detect(kindUid);
       expect(detection.kind).toBe("entity");
       if (detection.kind !== "entity") return;
       expect(detection.nature).toBe(EntityNature.KIND);
       expect(detection.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
     });
 
-    it("should correctly detect Aspect kind if one exists", async () => {
-      if (!servicesReady) return;
-
-      const aspectKindRows = await pgPool.query(
-        `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = 790229 LIMIT 1`,
-      );
-      if (aspectKindRows.rows.length === 0) return;
-      const aspectKindUid = Number(aspectKindRows.rows[0].lh_object_uid);
-
+    it("should correctly detect Aspect kind", async () => {
       const detection = await typeDetector.detect(aspectKindUid);
+
       expect(detection.kind).toBe("entity");
       if (detection.kind !== "entity") return;
       expect(detection.nature).toBe(EntityNature.KIND);
@@ -403,173 +292,99 @@ describe("Method resolution — E2E", () => {
     });
   });
 
-  // =====================================================================
-  // Deletion method passthrough
-  // =====================================================================
-
   describe("deletion method answer", () => {
-    it("answers removeAspect's `removed` as a list, empty when nothing matched (#1315)", async () => {
-      if (!servicesReady) return;
-
-      // First create an aspect to remove
-      const aspectKindRows = await pgPool.query(
-        `SELECT lh_object_uid, lh_object_name FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = 790229 LIMIT 1`,
+    it("answers `removed` as a list, empty when nothing matched (#1315)", async () => {
+      const created = await interpreter.execute(
+        QUANTITATIVE_ASPECT_DSL,
+        buildContext(instanceUid, thingKindUid, {
+          entityUid: instanceUid,
+          entityName: instanceName,
+          aspectName: uniqueName("aspect"),
+          aspectKindUid,
+          aspectKindName: "fx_resolutionAspect",
+          valueStr: "99",
+        }),
       );
-      if (aspectKindRows.rows.length === 0) return;
-      const aspectKindUid = Number(aspectKindRows.rows[0].lh_object_uid);
-      const aspectKindName = aspectKindRows.rows[0].lh_object_name;
+      const aspectUid = Number(created.returnMap.aspect);
+      expect(
+        await queryFacts(
+          "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
+          [instanceUid, aspectUid],
+        ),
+      ).toHaveLength(1);
 
-      // Get entity name
-      const entityNames = await gellishBaseService.getNames(instanceUid);
-      const entityName = entityNames[0] || "TestEntity";
-
-      // Create aspect
-      const createCtx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
-        entityUid: instanceUid,
-        entityName,
-        aspectKindUid,
-        aspectKindName,
-        valueStr: "99",
-        scalarKind: 928234,
-        scalarKindName: "rational number 2 dec",
-      });
-      const createResult = await interpreter.execute(
-        addQuantitativeAspectDef.definition,
-        createCtx,
-      );
-      const aspectUid = createResult.entityUid!;
-
-      // The 1727 fact linking entity → aspect
-      const aspectFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
-        [instanceUid, aspectUid],
-      );
-      expect(aspectFacts).toHaveLength(1);
-
-      // Remove aspect via resolution, on its owner (#1315)
-      const removeCtx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
-        aspectUid,
-      });
       const resolved = await executeAndResolve(
-        removeAspectDef.definition,
-        removeCtx,
+        REMOVE_ASPECT_DSL,
+        buildContext(instanceUid, thingKindUid, { aspectUid }),
       );
 
-      // removeAspect answers `removed` (#1315). This spec's QueryService is a
-      // stub that matches nothing, so it finds no aspect and removes nothing:
-      // the answer says so with an empty list. The deletes, and a non-empty
-      // `removed`, are checked in remove-aspect.e2e and the content check
-      // remove-exact-relation.
       expect(resolved.type).toBe("resolved");
       if (resolved.type !== "resolved") return;
       expect(resolved.returnMap.removed).toEqual([]);
       expect(resolved.raw.deletedFacts).toEqual([]);
-    });
+    }, 20000);
   });
 
-  // =====================================================================
-  // Relation method → fact envelope
-  // =====================================================================
-
   describe("relation method fact envelope", () => {
-    it("should return resolved fact envelope for connect with LH/rel/RH matching PG", async () => {
-      if (!servicesReady) return;
-
-      // Find a second Physical Object individual to connect to
-      const targetRows = await pgPool.query(
-        `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = $1 AND lh_object_uid != $2 LIMIT 1`,
-        [PHYSICAL_OBJECT_UID, instanceUid],
-      );
-      if (targetRows.rows.length === 0) return;
-      const targetUid = Number(targetRows.rows[0].lh_object_uid);
-
-      // Get names for both entities
-      const instanceNames = await gellishBaseService.getNames(instanceUid);
-      const targetNames = await gellishBaseService.getNames(targetUid);
-
-      const ctx = buildContext(instanceUid, PHYSICAL_OBJECT_UID, {
+    it("should return resolved fact envelope for a connection with LH/rel/RH matching PG", async () => {
+      const targetName = uniqueName("target");
+      const targetUid = await individual(targetName, thingKindUid);
+      const ctx = buildContext(instanceUid, thingKindUid, {
         entityUid: instanceUid,
-        entityName: instanceNames[0] || "Entity",
+        entityName: instanceName,
         targetUid,
-        targetName: targetNames[0] || "Target",
+        targetName,
       });
 
-      const resolved = await executeAndResolve(connectDef.definition, ctx);
+      const resolved = await executeAndResolve(CONNECT_DSL, ctx);
 
       expect(resolved.type).toBe("resolved");
       if (resolved.type !== "resolved") return;
-
-      // Should have a fact envelope, not entity
       expect(resolved.facts).toHaveLength(1);
       expect(resolved.entities).toHaveLength(0);
 
       const factEnvelope = resolved.facts[0];
       expect(factEnvelope._factUid).toBeDefined();
       expect(factEnvelope.lh._uid).toBe(instanceUid);
-      expect(factEnvelope.rel._uid).toBe(1487);
+      expect(factEnvelope.rel._uid).toBe(CONNECTION);
       expect(factEnvelope.rh._uid).toBe(targetUid);
 
-      // Verify PG: connection fact exists with correct relation
       const connectionFact = await queryFacts("fact_uid = $1", [
         factEnvelope._factUid,
       ]);
       expect(connectionFact).toHaveLength(1);
-      expect(Number(connectionFact[0].rel_type_uid)).toBe(1487);
+      expect(Number(connectionFact[0].rel_type_uid)).toBe(CONNECTION);
       expect(Number(connectionFact[0].lh_object_uid)).toBe(instanceUid);
       expect(Number(connectionFact[0].rh_object_uid)).toBe(targetUid);
-
-      // Verify fact envelope names match PG row
       expect(factEnvelope.lh.name).toBe(connectionFact[0].lh_object_name);
       expect(factEnvelope.rh.name).toBe(connectionFact[0].rh_object_name);
-    });
+    }, 20000);
 
-    it("should return resolved fact envelope for addInvolvement with occurrence/object/rel context", async () => {
-      if (!servicesReady) return;
-
-      // Find an occurrence individual
-      const OCCURRENCE_UID = 193671;
-      const occurrenceRows = await pgPool.query(
-        `SELECT lh_object_uid, lh_object_name FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid IN (SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND rh_object_uid = $1) LIMIT 1`,
-        [OCCURRENCE_UID],
-      );
-      if (occurrenceRows.rows.length === 0) {
-        // Try direct classification
-        const directRows = await pgPool.query(
-          `SELECT lh_object_uid, lh_object_name FROM facts WHERE rel_type_uid = 1225 AND rh_object_uid = $1 LIMIT 1`,
-          [OCCURRENCE_UID],
-        );
-        if (directRows.rows.length === 0) return;
-        occurrenceRows.rows = directRows.rows;
-      }
-      const occurrenceUid = Number(occurrenceRows.rows[0].lh_object_uid);
-      const occurrenceName = occurrenceRows.rows[0].lh_object_name;
-
-      const ctx = buildContext(occurrenceUid, OCCURRENCE_UID, {
+    it("should return resolved fact envelope for an involvement with occurrence/object/rel context", async () => {
+      const occurrenceName = uniqueName("doing");
+      const occurrenceUid = await individual(occurrenceName, doingKindUid);
+      const ctx = buildContext(occurrenceUid, doingKindUid, {
         entityUid: occurrenceUid,
         entityName: occurrenceName,
         objectUid: instanceUid,
-        objectName: "Test Participant",
-        involvementRelUid: 5644,
+        objectName: instanceName,
+        involvementRelUid: PARTICIPANT,
       });
 
-      const resolved = await executeAndResolve(
-        addInvolvementOccurrenceDef.definition,
-        ctx,
-      );
+      const resolved = await executeAndResolve(ADD_INVOLVEMENT_DSL, ctx);
 
       expect(resolved.type).toBe("resolved");
       if (resolved.type !== "resolved") return;
-
       expect(resolved.facts).toHaveLength(1);
+
       const factEnvelope = resolved.facts[0];
-      expect(factEnvelope.rel._uid).toBe(5644); // involvement relation
+      expect(factEnvelope.rel._uid).toBe(PARTICIPANT);
       expect(factEnvelope.lh._uid).toBe(occurrenceUid);
       expect(factEnvelope.rh._uid).toBe(instanceUid);
 
-      // Verify PG
       const pgFact = await queryFacts("fact_uid = $1", [factEnvelope._factUid]);
       expect(pgFact).toHaveLength(1);
-      expect(Number(pgFact[0].rel_type_uid)).toBe(5644);
-    });
+      expect(Number(pgFact[0].rel_type_uid)).toBe(PARTICIPANT);
+    }, 20000);
   });
 });

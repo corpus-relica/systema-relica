@@ -3,34 +3,25 @@ import {
   METHOD_KIND_UID,
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
-} from "../method-definition.constants";
-import { e2ePool } from "../../../test/e2e/harness";
+} from "../src/method-runtime/method-definition.constants";
+import { e2ePool } from "../test/e2e/harness";
 
 /**
- * E2E verification that method definitions are populated in the knowledge graph.
+ * Method definitions are populated in the knowledge graph — content check.
  *
  * Resolves the "Relica method definition" kind UID dynamically from the graph.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048);
- * requires methods seeded in the graph the template was built from.
+ * Content check (#1056, moved from src/ in #1081): checks what dev holds, on
+ * a throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
+ * content:check`). It fails if the method definition kind is missing. A
+ * failure is a finding about dev content.
  */
-describe("Seed method definitions — E2E verification", () => {
+describe("Seed method definitions — content check", () => {
   let pgPool: Pool;
-  let servicesReady = false;
   let methodDefKindUid: number;
 
   beforeAll(async () => {
     pgPool = e2ePool();
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
-    }
 
     const kindResult = await pgPool.query(
       `SELECT lh_object_uid FROM facts
@@ -41,28 +32,18 @@ describe("Seed method definitions — E2E verification", () => {
       [METHOD_KIND_UID],
     );
     if (kindResult.rows.length === 0) {
-      console.warn(
-        "Skipping E2E: Relica method definition kind not found in graph",
+      throw new Error(
+        "Content check: the Relica method definition kind is not in the dev snapshot",
       );
-      return;
     }
     methodDefKindUid = Number(kindResult.rows[0].lh_object_uid);
-    servicesReady = true;
   }, 15000);
 
   afterAll(async () => {
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await pgPool?.end();
   });
 
   it("has at least 70 unique method entities classified as Relica method definition", async () => {
-    if (!servicesReady) return;
-
     const result = await pgPool.query(
       `SELECT DISTINCT lh_object_name
        FROM facts
@@ -75,8 +56,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("addQualifiedAspect method entity exists with valid full_definition", async () => {
-    if (!servicesReady) return;
-
     const result = await pgPool.query(
       `SELECT lh_object_uid, full_definition
        FROM facts
@@ -98,8 +77,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("addQualifiedAspect has 2069 wiring to both Physical Object and State", async () => {
-    if (!servicesReady) return;
-
     const entityResult = await pgPool.query(
       `SELECT lh_object_uid
        FROM facts
@@ -127,8 +104,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("createKind has 5 kind-side (1727) wiring facts, one per quintessential type (#1304)", async () => {
-    if (!servicesReady) return;
-
     const entityResult = await pgPool.query(
       `SELECT lh_object_uid
        FROM facts
@@ -160,8 +135,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("create method has one kind-side (1727) wiring fact, on Physical Object (#1304, #1338)", async () => {
-    if (!servicesReady) return;
-
     const entityResult = await pgPool.query(
       `SELECT lh_object_uid
        FROM facts
@@ -190,8 +163,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("enterState method entity has valid DSL in full_definition", async () => {
-    if (!servicesReady) return;
-
     const result = await pgPool.query(
       `SELECT full_definition
        FROM facts
@@ -212,8 +183,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("subjectTo method has involvementRelUid param, not roleUid (#812)", async () => {
-    if (!servicesReady) return;
-
     const result = await pgPool.query(
       `SELECT full_definition
        FROM facts
@@ -242,33 +211,10 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   // --- burger-world domain (#818, re-modeled #821) ---
-  // Soft-skips when the live DB predates the burger-world seed (no standalone
-  // reseed exists; delivery is via reseed or surgical patch).
 
   const BURGER_METHODS = ["cook", "assembleBurger", "serve", "eat"];
 
-  const burgerWorldSeeded = async (): Promise<boolean> => {
-    const probe = await pgPool.query(
-      `SELECT 1 FROM facts
-       WHERE rel_type_uid = 1225
-         AND rh_object_uid = $1
-         AND lh_object_name = 'cook'
-       LIMIT 1`,
-      [methodDefKindUid],
-    );
-    if (probe.rows.length === 0) {
-      console.warn(
-        "Skipping burger-world assertion: domain not present in live DB (#818)",
-      );
-      return false;
-    }
-    return true;
-  };
-
   it("burger-world: all 4 domain methods exist with valid full_definition", async () => {
-    if (!servicesReady) return;
-    if (!(await burgerWorldSeeded())) return;
-
     for (const name of BURGER_METHODS) {
       const result = await pgPool.query(
         `SELECT full_definition
@@ -297,9 +243,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("burger-world: methods are wired to their domain kinds via 2069", async () => {
-    if (!servicesReady) return;
-    if (!(await burgerWorldSeeded())) return;
-
     const kindUidByName = async (name: string): Promise<number> => {
       const result = await pgPool.query(
         `SELECT lh_object_uid FROM facts
@@ -337,9 +280,6 @@ describe("Seed method definitions — E2E verification", () => {
   });
 
   it("burger-world: eat DSL transitions to the eaten state via an eating occurrence", async () => {
-    if (!servicesReady) return;
-    if (!(await burgerWorldSeeded())) return;
-
     const result = await pgPool.query(
       `SELECT full_definition FROM facts
        WHERE rel_type_uid = 1225

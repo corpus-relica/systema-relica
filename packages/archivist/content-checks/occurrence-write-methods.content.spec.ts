@@ -1,23 +1,10 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
-import { e2ePool, e2eRedis, mintKind } from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
  * End-to-end tests for the three atomic occurrence write methods (#690):
@@ -35,34 +22,27 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  * the outer method's `createdFacts` array, so `result.createdFacts.length`
  * reflects the full set of facts produced during the invocation (direct + nested).
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
  */
-describe("Atomic occurrence write methods — E2E (#690)", () => {
+describe("Atomic occurrence write methods — content check (#690)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let uidService: UIDService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const OCCURRENCE_UID = 193671;
   const PERIOD_IN_TIME_UID = 2064;
   const POINT_IN_TIME_UID = 550023;
-  const TIME_IN_MS_UID = 1000000023;
 
   let collectionUid: number;
+  // Relica-made (its UID differs per environment), so found by name.
+  let TIME_IN_MS_UID: number;
   let occurrenceKindUid: number;
   // Only a creation or termination (1341) may play the roles of 2026
   // "triggering", so the trigger tests' occurrences are of this kind (#1266).
   let triggerKindUid: number;
-  let occurrenceKindClassFactUid: number;
   let occurrenceKindName: string;
 
   const uniqueName = (prefix: string) =>
@@ -147,159 +127,82 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
     return allFacts;
   };
 
+  const REQUIRED_METHODS = [
+    { kindUid: 193671, name: "createOccurrence" },
+    { kindUid: 790123, name: "setOccurrencePoint" },
+    { kindUid: 790123, name: "setOccurrencePeriod" },
+    { kindUid: 2064, name: "closePeriod" },
+    { kindUid: 193671, name: "occursAfter" },
+    { kindUid: 193671, name: "getPredecessorOccurrences" },
+    { kindUid: 193671, name: "getSuccessorOccurrences" },
+    { kindUid: 1341, name: "isTriggeringOf" },
+    { kindUid: 1341, name: "isTriggeredBy" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
     }
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
-
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
-
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Provision a synthetic occurrence kind (specialization of Occurrence 193671).
-      // FactService maintains its lineage cache, so MethodRuntimeService dispatch
-      // can walk [kindUid, 193671, ...ancestors] to find registered methods.
-      occurrenceKindName = uniqueName("TestMeetingKind");
-      ({ uid: occurrenceKindUid, factUid: occurrenceKindClassFactUid } =
-        await mintKind(factService, {
-          name: occurrenceKindName,
-          parentUid: OCCURRENCE_UID,
-          parentName: "occurrence",
-          collectionUid,
-        }));
-      ({ uid: triggerKindUid } = await mintKind(factService, {
-        name: uniqueName("TestTriggerKind"),
-        parentUid: 1341,
-        parentName: "creation or termination",
-        collectionUid,
-      }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
+    const [unit] = (
+      await pgPool.query(
+        `SELECT lh_object_uid FROM facts
+          WHERE lh_object_name = 'time in milliseconds'
+            AND rel_type_uid = 1146 AND rh_object_uid = 4690
+          ORDER BY fact_uid LIMIT 1`,
+      )
+    ).rows;
+    if (!unit) {
+      throw new Error(
+        "Content check: no 'time in milliseconds' kind under 4690 in the dev snapshot",
       );
     }
-  }, 15000);
+    TIME_IN_MS_UID = Number(unit.lh_object_uid);
 
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+    // Provision a synthetic occurrence kind (specialization of Occurrence 193671).
+    // FactService maintains its lineage cache, so MethodRuntimeService dispatch
+    // can walk [kindUid, 193671, ...ancestors] to find registered methods.
+    occurrenceKindName = uniqueName("TestMeetingKind");
+    ({ uid: occurrenceKindUid } = await mintKind(s.factService, {
+      name: occurrenceKindName,
+      parentUid: OCCURRENCE_UID,
+      parentName: "occurrence",
+      collectionUid,
+    }));
+    ({ uid: triggerKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestTriggerKind"),
+      parentUid: 1341,
+      parentName: "creation or termination",
+      collectionUid,
+    }));
+  }, 60000);
+
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   describe("createOccurrence", () => {
     it("delegates to `create` via invoke: and produces a real 1225 classification fact in PG", async () => {
-      if (!servicesReady) return;
-
       const name = uniqueName("TestMeeting");
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         occurrenceKindUid,
         "createOccurrence",
         { name, kindUid: occurrenceKindUid },
@@ -318,6 +221,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const classRow = await queryFacts("fact_uid = $1", [raw.createdFacts[0]]);
       expect(classRow).toHaveLength(1);
       expect(Number(classRow[0].rel_type_uid)).toBe(1225);
+      expect(Number(classRow[0].lh_object_uid)).toBe(occurrenceUid);
       expect(Number(classRow[0].rh_object_uid)).toBe(occurrenceKindUid);
       expect(classRow[0].lh_object_name).toBe(name);
       expect(Number(classRow[0].collection_uid)).toBe(collectionUid);
@@ -326,11 +230,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
   describe("setOccurrencePeriod", () => {
     it("wires a 10-fact period chain onto an existing occurrence", async () => {
-      if (!servicesReady) return;
-
       // Step 1: create an occurrence (1 fact)
       const name = uniqueName("PeriodMeeting");
-      const createRes: any = await runtime.invoke(
+      const createRes: any = await s.runtime.invoke(
         occurrenceKindUid,
         "createOccurrence",
         { name, kindUid: occurrenceKindUid },
@@ -347,7 +249,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const endMs = beginMs + 3600_000;
 
       // Step 2: wire the period chain
-      const periodRes: any = await runtime.invoke(
+      const periodRes: any = await s.runtime.invoke(
         occurrenceUid,
         "setOccurrencePeriod",
         { beginMs, endMs },
@@ -453,11 +355,9 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
   describe("closePeriod double-close (#728, #1349)", () => {
     it("is refused when the period already has a 1281 (terminates at) fact", async () => {
-      if (!servicesReady) return;
-
       // Create an occurrence with a fully-closed period
       const name = uniqueName("DoubleCloseMeeting");
-      const createRes: any = await runtime.invoke(
+      const createRes: any = await s.runtime.invoke(
         occurrenceKindUid,
         "createOccurrence",
         { name, kindUid: occurrenceKindUid },
@@ -470,14 +370,13 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const beginMs = Date.now();
       const endMs = beginMs + 3600_000;
 
-      const periodRes: any = await runtime.invoke(
+      await s.runtime.invoke(
         occurrenceUid,
         "setOccurrencePeriod",
         { beginMs, endMs },
         [collectionUid],
         collectionUid,
       );
-      const periodRaw = unwrap(periodRes);
 
       // Extract the period UID from the 4872 fact
       const duringRows = await queryFacts(
@@ -495,7 +394,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
       // Attempt to close again: refused, naming the occurrence and its end (#1349)
       await expect(
-        runtime.invoke(
+        s.runtime.invoke(
           periodUid,
           "closePeriod",
           { endMs: endMs + 1000 },
@@ -517,13 +416,11 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
   describe("occursAfter — temporal sequence write (#730)", () => {
     it("creates a single 1388 fact and is found by successor/predecessor read methods", async () => {
-      if (!servicesReady) return;
-
       // Create two occurrences
       const nameA = uniqueName("OccA");
       const nameB = uniqueName("OccB");
 
-      const resA: any = await runtime.invoke(
+      const resA: any = await s.runtime.invoke(
         occurrenceKindUid,
         "createOccurrence",
         { name: nameA, kindUid: occurrenceKindUid },
@@ -533,7 +430,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
 
-      const resB: any = await runtime.invoke(
+      const resB: any = await s.runtime.invoke(
         occurrenceKindUid,
         "createOccurrence",
         { name: nameB, kindUid: occurrenceKindUid },
@@ -544,7 +441,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const occB = Number(rawB.returnMap?.newEntity);
 
       // occB.occursAfter(occA) → "B occurs after A"
-      const seqRes: any = await runtime.invoke(
+      const seqRes: any = await s.runtime.invoke(
         occB,
         "occursAfter",
         { predecessorUid: occA },
@@ -566,7 +463,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       expect(Number(seqRows[0].rh_object_uid)).toBe(occB);
 
       // Read round-trip: getSuccessorOccurrences on occA → should find occB
-      const succRes: any = await runtime.invoke(
+      const succRes: any = await s.runtime.invoke(
         occA,
         "getSuccessorOccurrences",
         {},
@@ -578,7 +475,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       expect(succUids).toContain(occB);
 
       // Read round-trip: getPredecessorOccurrences on occB → should find occA
-      const predRes: any = await runtime.invoke(
+      const predRes: any = await s.runtime.invoke(
         occB,
         "getPredecessorOccurrences",
         {},
@@ -593,12 +490,10 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
   describe("trigger methods — triggering relation writes (#731, #811)", () => {
     it("isTriggeringOf creates a single 2026 fact", async () => {
-      if (!servicesReady) return;
-
       const nameA = uniqueName("TrigA");
       const nameB = uniqueName("TrigB");
 
-      const resA: any = await runtime.invoke(
+      const resA: any = await s.runtime.invoke(
         triggerKindUid,
         "createOccurrence",
         { name: nameA, kindUid: triggerKindUid },
@@ -608,7 +503,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
 
-      const resB: any = await runtime.invoke(
+      const resB: any = await s.runtime.invoke(
         triggerKindUid,
         "createOccurrence",
         { name: nameB, kindUid: triggerKindUid },
@@ -619,7 +514,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const occB = Number(rawB.returnMap?.newEntity);
 
       // occA.isTriggeringOf(occB) → "A is triggering of B"
-      const trigRes: any = await runtime.invoke(
+      const trigRes: any = await s.runtime.invoke(
         occA,
         "isTriggeringOf",
         { targetUid: occB },
@@ -639,12 +534,10 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
     }, 30000);
 
     it("isTriggeredBy creates a single 2026 fact (trigger=lh, self=rh)", async () => {
-      if (!servicesReady) return;
-
       const nameA = uniqueName("TbA");
       const nameB = uniqueName("TbB");
 
-      const resA: any = await runtime.invoke(
+      const resA: any = await s.runtime.invoke(
         triggerKindUid,
         "createOccurrence",
         { name: nameA, kindUid: triggerKindUid },
@@ -654,7 +547,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const rawA = unwrap(resA);
       const occA = Number(rawA.returnMap?.newEntity);
 
-      const resB: any = await runtime.invoke(
+      const resB: any = await s.runtime.invoke(
         triggerKindUid,
         "createOccurrence",
         { name: nameB, kindUid: triggerKindUid },
@@ -665,7 +558,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const occB = Number(rawB.returnMap?.newEntity);
 
       // occB.isTriggeredBy(occA) → "B is triggered by A"
-      const trigRes: any = await runtime.invoke(
+      const trigRes: any = await s.runtime.invoke(
         occB,
         "isTriggeredBy",
         { triggerUid: occA },
@@ -687,10 +580,8 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
   describe("setOccurrencePoint", () => {
     it("wires a 4-fact direct-point anchor via 4800 (location in time)", async () => {
-      if (!servicesReady) return;
-
       const name = uniqueName("InstantMeeting");
-      const createRes: any = await runtime.invoke(
+      const createRes: any = await s.runtime.invoke(
         occurrenceKindUid,
         "createOccurrence",
         { name, kindUid: occurrenceKindUid },
@@ -701,7 +592,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       const occurrenceUid = Number(createRaw.returnMap?.newEntity);
 
       const atMs = Date.now();
-      const pointRes: any = await runtime.invoke(
+      const pointRes: any = await s.runtime.invoke(
         occurrenceUid,
         "setOccurrencePoint",
         { atMs },
@@ -757,10 +648,8 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
 
     // #1139: one point per millisecond, shared
     it("reuses the interned point for an instant that already has one", async () => {
-      if (!servicesReady) return;
-
       const occurrenceAt = async (prefix: string) => {
-        const res: any = await runtime.invoke(
+        const res: any = await s.runtime.invoke(
           occurrenceKindUid,
           "createOccurrence",
           { name: uniqueName(prefix), kindUid: occurrenceKindUid },
@@ -771,7 +660,7 @@ describe("Atomic occurrence write methods — E2E (#690)", () => {
       };
       const anchor = async (occurrenceUid: number, atMs: number) =>
         unwrap(
-          await runtime.invoke(
+          await s.runtime.invoke(
             occurrenceUid,
             "setOccurrencePoint",
             { atMs },

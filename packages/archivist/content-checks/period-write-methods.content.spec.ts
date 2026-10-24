@@ -1,23 +1,10 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
-import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+import { e2ePool, e2eRedis } from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
  * E2E tests for canonical period-in-time write methods (#726):
@@ -29,21 +16,15 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  * nested invoke: findOrCreatePoint(...) (openPeriod classifies its period
  * itself since #1338, not through create).
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
  */
-describe("Canonical period write methods — E2E (#726)", () => {
+describe("Canonical period write methods — content check (#726)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const PERIOD_IN_TIME_UID = 2064;
   const POINT_IN_TIME_UID = 550023;
@@ -60,156 +41,46 @@ describe("Canonical period write methods — E2E (#726)", () => {
     return res.rows;
   };
 
+  const REQUIRED_METHODS = [
+    { kindUid: 2064, name: "openPeriod" },
+    { kindUid: 2064, name: "periodUntil" },
+    { kindUid: 2064, name: "closePeriod" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
-    }
-
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
-    );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
-
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
-
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      const uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Verify lineage caches for period-in-time and point-in-time kinds
-      const periodLineage = await cacheService.lineageOf(PERIOD_IN_TIME_UID);
-      if (periodLineage.length === 0) {
-        console.warn(
-          "Skipping E2E: period-in-time lineage not in Redis cache.",
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
         );
-        return;
       }
-      const pointLineage = await cacheService.lineageOf(POINT_IN_TIME_UID);
-      if (pointLineage.length === 0) {
-        console.warn("Skipping E2E: point-in-time lineage not in Redis cache.");
-        return;
-      }
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
-      );
     }
-  }, 15000);
 
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
+    );
+  }, 60000);
+
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   describe("openPeriod", () => {
     it("creates a period entity with a begin point wired via 1384", async () => {
-      if (!servicesReady) return;
-
       const beginMs = Date.now() + Math.floor(Math.random() * 1000000);
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         PERIOD_IN_TIME_UID,
         "openPeriod",
         { beginMs },
@@ -265,11 +136,9 @@ describe("Canonical period write methods — E2E (#726)", () => {
 
   describe("periodUntil (#1349)", () => {
     it("creates a period entity with an end point wired via 1281 and no begin", async () => {
-      if (!servicesReady) return;
-
       const endMs = Date.now() + Math.floor(Math.random() * 1000000);
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         PERIOD_IN_TIME_UID,
         "periodUntil",
         { endMs },
@@ -322,11 +191,9 @@ describe("Canonical period write methods — E2E (#726)", () => {
     let beginMs: number;
 
     beforeAll(async () => {
-      if (!servicesReady) return;
-
       beginMs = Date.now() + Math.floor(Math.random() * 1000000);
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         PERIOD_IN_TIME_UID,
         "openPeriod",
         { beginMs },
@@ -341,11 +208,9 @@ describe("Canonical period write methods — E2E (#726)", () => {
     }, 20000);
 
     it("wires an end point onto an open period via 1281", async () => {
-      if (!servicesReady) return;
-
       const endMs = beginMs + 3600_000;
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         openPeriodUid,
         "closePeriod",
         { endMs },
@@ -383,14 +248,12 @@ describe("Canonical period write methods — E2E (#726)", () => {
     }, 20000);
 
     it("double-close is refused, naming the end the period has (#1349)", async () => {
-      if (!servicesReady) return;
-
       const endMs = beginMs + 3600_000;
       const endMs2 = beginMs + 7200_000;
 
       // The period is the period of nothing, so the refusal names the period
       await expect(
-        runtime.invoke(
+        s.runtime.invoke(
           openPeriodUid,
           "closePeriod",
           { endMs: endMs2 },

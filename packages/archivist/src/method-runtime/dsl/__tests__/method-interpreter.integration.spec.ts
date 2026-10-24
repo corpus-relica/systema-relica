@@ -3,7 +3,6 @@ import { ConfigModule } from "@nestjs/config";
 import { GraphServicePg } from "../../../graph/graph.service.pg";
 import { MethodInterpreterService } from "../method-interpreter.service";
 import { MethodContext, MethodDefinition } from "../../method-runtime.types";
-import { MethodRegistry } from "../../method-registry";
 import { QueryService } from "../../../query/query.service";
 import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
 import { QueryResultProcessor } from "../../../query/query-result-processor.service";
@@ -32,16 +31,47 @@ describe("MethodInterpreterService — live integration", () => {
   let graphService: GraphServicePg;
   let redis: Redis;
   let factService: FactService;
-  let registry: MethodRegistry;
   let interpreter: MethodInterpreterService;
   let environmentReady = true;
 
-  const POINT_IN_TIME_KIND_UID = 550023;
-  const PERIOD_IN_TIME_KIND_UID = 2064;
-
-  let findOrCreatePointDsl: string;
-  let openPeriodDsl: string;
-  let closePeriodDsl: string;
+  // The interning and period shapes, as fixture bodies (#1081): copies of
+  // the seeded findOrCreatePoint, openPeriod and closePeriod as of #1349, so
+  // these tests pin the interpreter, not what dev's methods say today
+  // (content-checks/find-or-create-point and period-write-methods do that).
+  const findOrCreatePointDsl = [
+    "let $pointInTimeKind = 550023",
+    "let $timeUnit = $unitUid.$unitName",
+    "let $point = findOrNew($valueMs·$unitUid, 1225, $pointInTimeKind)",
+    "let $value = new($valueMs)",
+    "let $existingValue = query: $point > 5025 > *",
+    "if: $existingValue not_exists",
+    "  $point > 1225 > $pointInTimeKind",
+    "  $value > 1726 > $timeUnit",
+    "  $point > 5025 > $value",
+    "return $point",
+  ].join("\n");
+  const openPeriodDsl = [
+    "let $periodInTimeKind = 2064",
+    "let $pointInTimeKind = 550023",
+    "let $timeUnitUid = 1000000023",
+    "let $timeUnitName = str(time in milliseconds)",
+    "let $periodName = str(period·$beginMs)",
+    "let $period = new($periodName)",
+    "$period > 1225 > $periodInTimeKind",
+    "let $beginPoint = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$beginMs, unitUid=$timeUnitUid, unitName=$timeUnitName)",
+    "$period > 1384 > $beginPoint",
+    "return $period",
+  ].join("\n");
+  const closePeriodDsl = [
+    "let $periodRef = $entityUid.$entityName",
+    "let $pointInTimeKind = 550023",
+    "let $timeUnitUid = 1000000023",
+    "let $timeUnitName = str(time in milliseconds)",
+    "assert: periodMayEnd($periodRef)",
+    "let $endPoint = invoke: findOrCreatePoint($pointInTimeKind, valueMs=$endMs, unitUid=$timeUnitUid, unitName=$timeUnitName)",
+    "$periodRef > 1281 > $endPoint",
+    "return $periodRef",
+  ].join("\n");
 
   // Use high UIDs to avoid collisions with real data
   const testSuffix = Date.now() % 1000000;
@@ -149,7 +179,6 @@ describe("MethodInterpreterService — live integration", () => {
 
     graphService = testingModule.get(GraphServicePg);
     interpreter = testingModule.get(MethodInterpreterService);
-    registry = new MethodRegistry(graphService);
 
     try {
       await graphService.execQuery("SELECT 1 AS health_check");
@@ -177,15 +206,6 @@ describe("MethodInterpreterService — live integration", () => {
         { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
         { executeQuery: jest.fn() } as any,
       );
-
-      const [focpDef, opDef, cpDef] = await Promise.all([
-        registry.lookup(POINT_IN_TIME_KIND_UID, "findOrCreatePoint"),
-        registry.lookup(PERIOD_IN_TIME_KIND_UID, "openPeriod"),
-        registry.lookup(PERIOD_IN_TIME_KIND_UID, "closePeriod"),
-      ]);
-      if (focpDef) findOrCreatePointDsl = focpDef.definition;
-      if (opDef) openPeriodDsl = opDef.definition;
-      if (cpDef) closePeriodDsl = cpDef.definition;
     } catch (error) {
       environmentReady = false;
       console.warn(

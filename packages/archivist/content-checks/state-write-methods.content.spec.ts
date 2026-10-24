@@ -1,29 +1,16 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
 import {
   e2ePool,
   e2eRedis,
   insertFacts,
   mintIndividual,
   mintKind,
-} from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+} from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
  * End-to-end tests for state write methods (#692):
@@ -40,22 +27,15 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  *      state linked to same PO, with the transition bundle (1199/4672/4671)
  *      wired atomically
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
  */
-describe("State write methods — E2E (#692)", () => {
+describe("State write methods — content check (#692)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let uidService: UIDService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const PHYSICAL_OBJECT_UID = 730044;
   const STATE_UID = 790123;
@@ -102,7 +82,7 @@ describe("State write methods — E2E (#692)", () => {
     kindName: string,
     name: string,
   ): Promise<number> => {
-    const { uid } = await mintIndividual(factService, {
+    const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
       kindName,
@@ -111,168 +91,75 @@ describe("State write methods — E2E (#692)", () => {
     return uid;
   };
 
+  const REQUIRED_METHODS = [
+    { kindUid: 730044, name: "enterState" },
+    { kindUid: 730044, name: "enterStateAt" },
+    { kindUid: 790123, name: "exitState" },
+    { kindUid: 790123, name: "transitionState" },
+    { kindUid: 790123, name: "setOccurrenceBegin" },
+    { kindUid: 790123, name: "setOccurrenceEnd" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
     }
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
+    // Provision synthetic physical-object, state and occurrence kind
+    // specializations. FactService maintains their lineage caches so
+    // dispatch walks reach the right registrations.
+    ({ uid: poKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestPOKind"),
+      parentUid: PHYSICAL_OBJECT_UID,
+      parentName: "physical object",
+      collectionUid,
+    }));
+    ({ uid: stateKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestStateKind"),
+      parentUid: STATE_UID,
+      parentName: "state",
+      collectionUid,
+    }));
+    ({ uid: occurrenceKindUid } = await mintKind(s.factService, {
+      name: uniqueName("TestOccurrenceKind"),
+      parentUid: OCCURRENCE_UID,
+      parentName: "occurrence",
+      collectionUid,
+    }));
+  }, 60000);
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Provision synthetic physical-object, state and occurrence kind
-      // specializations. FactService maintains their lineage caches so
-      // dispatch walks reach the right registrations.
-      ({ uid: poKindUid } = await mintKind(factService, {
-        name: uniqueName("TestPOKind"),
-        parentUid: PHYSICAL_OBJECT_UID,
-        parentName: "physical object",
-        collectionUid,
-      }));
-      ({ uid: stateKindUid } = await mintKind(factService, {
-        name: uniqueName("TestStateKind"),
-        parentUid: STATE_UID,
-        parentName: "state",
-        collectionUid,
-      }));
-      ({ uid: occurrenceKindUid } = await mintKind(factService, {
-        name: uniqueName("TestOccurrenceKind"),
-        parentUid: OCCURRENCE_UID,
-        parentName: "occurrence",
-        collectionUid,
-      }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
-      );
-    }
-  }, 15000);
-
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   describe("enterState (no time)", () => {
     it("creates a state entity + classification + 5448 fact (PO lh, state rh) — 2 facts total", async () => {
-      if (!servicesReady) return;
-
       const poUid = await createIndividual(
         poKindUid,
         "physical object",
         uniqueName("Pump"),
       );
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         poUid,
         "enterState",
         { stateKindUid },
@@ -319,8 +206,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("enterStateAt (with begin time)", () => {
     it("creates state + 5448 + full begin-period chain — 8 facts total", async () => {
-      if (!servicesReady) return;
-
       const poUid = await createIndividual(
         poKindUid,
         "physical object",
@@ -328,7 +213,7 @@ describe("State write methods — E2E (#692)", () => {
       );
       const beginMs = Date.now();
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         poUid,
         "enterStateAt",
         { stateKindUid, beginAtMs: beginMs },
@@ -372,8 +257,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("setOccurrenceBegin → setOccurrenceEnd sequence (#728)", () => {
     it("opens then closes one period — no duplicate periods created", async () => {
-      if (!servicesReady) return;
-
       const stateUid = await createIndividual(
         stateKindUid,
         "state",
@@ -383,7 +266,7 @@ describe("State write methods — E2E (#692)", () => {
       const t1 = Date.now();
 
       // Step 1: open a period via setOccurrenceBegin
-      const beginRes: any = await runtime.invoke(
+      const beginRes: any = await s.runtime.invoke(
         stateUid,
         "setOccurrenceBegin",
         { atMs: t0 },
@@ -415,7 +298,7 @@ describe("State write methods — E2E (#692)", () => {
       expect(midEndRows).toHaveLength(0);
 
       // Step 2: close the period via setOccurrenceEnd
-      const endRes: any = await runtime.invoke(
+      const endRes: any = await s.runtime.invoke(
         stateUid,
         "setOccurrenceEnd",
         { atMs: t1 },
@@ -451,8 +334,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("setOccurrenceEnd with no period (#1349)", () => {
     it("gives the entity a period that ends at atMs and has no begin — 6 facts", async () => {
-      if (!servicesReady) return;
-
       const stateUid = await createIndividual(
         stateKindUid,
         "state",
@@ -460,7 +341,7 @@ describe("State write methods — E2E (#692)", () => {
       );
       const atMs = Date.now();
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateUid,
         "setOccurrenceEnd",
         { atMs },
@@ -501,21 +382,19 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("setOccurrenceEnd on a period that already ends (#1349)", () => {
     it("is refused, naming the end it has, and writes nothing", async () => {
-      if (!servicesReady) return;
-
       const name = uniqueName("S-ended");
       const stateUid = await createIndividual(stateKindUid, "state", name);
       const t0 = Date.now() - 20_000;
       const t1 = Date.now() - 10_000;
 
-      await runtime.invoke(
+      await s.runtime.invoke(
         stateUid,
         "setOccurrenceBegin",
         { atMs: t0 },
         [collectionUid],
         collectionUid,
       );
-      await runtime.invoke(
+      await s.runtime.invoke(
         stateUid,
         "setOccurrenceEnd",
         { atMs: t1 },
@@ -533,7 +412,7 @@ describe("State write methods — E2E (#692)", () => {
       ]);
 
       await expect(
-        runtime.invoke(
+        s.runtime.invoke(
           stateUid,
           "setOccurrenceEnd",
           { atMs: Date.now() },
@@ -555,8 +434,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("Point interning — same timestamp yields same point entity (#728)", () => {
     it("two setOccurrenceBegin calls at the same instant share one point UID", async () => {
-      if (!servicesReady) return;
-
       const stateA = await createIndividual(
         stateKindUid,
         "state",
@@ -570,7 +447,7 @@ describe("State write methods — E2E (#692)", () => {
       const sharedMs = Date.now();
 
       // First call — point is new (6 facts)
-      const resA: any = await runtime.invoke(
+      const resA: any = await s.runtime.invoke(
         stateA,
         "setOccurrenceBegin",
         { atMs: sharedMs },
@@ -581,7 +458,7 @@ describe("State write methods — E2E (#692)", () => {
       expect(rawA.createdFacts).toHaveLength(6);
 
       // Second call — point already interned (3 facts: create period + 1384 + 4872)
-      const resB: any = await runtime.invoke(
+      const resB: any = await s.runtime.invoke(
         stateB,
         "setOccurrenceBegin",
         { atMs: sharedMs },
@@ -625,8 +502,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("transitionState (no atMs)", () => {
     it("wires 3 structural facts (1199, 4672, 4671) without any period chain", async () => {
-      if (!servicesReady) return;
-
       const poUid = await createIndividual(
         poKindUid,
         "physical object",
@@ -648,7 +523,7 @@ describe("State write methods — E2E (#692)", () => {
         uniqueName("CloseEvent"),
       );
       // Link the PO to fromState so the transition has context
-      await insertFacts(factService, [
+      await insertFacts(s.factService, [
         {
           lh_object_uid: poUid,
           lh_object_name: "po",
@@ -660,7 +535,7 @@ describe("State write methods — E2E (#692)", () => {
         },
       ]);
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         fromStateUid,
         "transitionState",
         { toStateUid, viaOccurrenceUid },
@@ -708,8 +583,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("transitionState (with atMs) — fromState has no prior period (#727, #1349)", () => {
     it("wires 3 structural + 6 (fromState's period that only ends) + 3 (toState's begin, point shared) = 12 facts", async () => {
-      if (!servicesReady) return;
-
       const fromStateUid = await createIndividual(
         stateKindUid,
         "state",
@@ -727,7 +600,7 @@ describe("State write methods — E2E (#692)", () => {
       );
       const transitionMs = Date.now();
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         fromStateUid,
         "transitionState",
         { toStateUid, viaOccurrenceUid, atMs: transitionMs },
@@ -772,8 +645,6 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("Full lifecycle — enterStateAt → transitionState integration", () => {
     it("PO enters S-1, transitions to S-2 via occurrence: both states linked to PO, transition bundle complete", async () => {
-      if (!servicesReady) return;
-
       const poUid = await createIndividual(
         poKindUid,
         "physical object",
@@ -783,7 +654,7 @@ describe("State write methods — E2E (#692)", () => {
       const t1 = t0 + 3600_000;
 
       // Enter S-1
-      const enter1Res: any = await runtime.invoke(
+      const enter1Res: any = await s.runtime.invoke(
         poUid,
         "enterStateAt",
         { stateKindUid, beginAtMs: t0 },
@@ -794,7 +665,7 @@ describe("State write methods — E2E (#692)", () => {
       const s1Uid = Number(enter1Raw.returnMap.state);
 
       // Enter S-2 (also on the same PO — second state)
-      const enter2Res: any = await runtime.invoke(
+      const enter2Res: any = await s.runtime.invoke(
         poUid,
         "enterStateAt",
         { stateKindUid, beginAtMs: t1 },
@@ -812,7 +683,7 @@ describe("State write methods — E2E (#692)", () => {
       );
 
       // Transition S-1 → S-2 via the occurrence
-      const transRes: any = await runtime.invoke(
+      const transRes: any = await s.runtime.invoke(
         s1Uid,
         "transitionState",
         { toStateUid: s2Uid, viaOccurrenceUid, atMs: t1 },
@@ -898,15 +769,13 @@ describe("State write methods — E2E (#692)", () => {
 
   describe("exitState — if: independent blocks", () => {
     it("exitState() with no args — 0 facts", async () => {
-      if (!servicesReady) return;
-
       const stateUid = await createIndividual(
         stateKindUid,
         "state",
         uniqueName("S-noop"),
       );
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateUid,
         "exitState",
         {},
@@ -919,8 +788,6 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
 
     it("exitState(atMs only) — pre-established period is closed (#727)", async () => {
-      if (!servicesReady) return;
-
       const stateUid = await createIndividual(
         stateKindUid,
         "state",
@@ -930,16 +797,15 @@ describe("State write methods — E2E (#692)", () => {
       const atMs = Date.now();
 
       // Pre-establish open period so setOccurrenceEnd has something to close
-      const beginRes: any = await runtime.invoke(
+      await s.runtime.invoke(
         stateUid,
         "setOccurrenceBegin",
         { atMs: beginMs },
         [collectionUid],
         collectionUid,
       );
-      const beginRaw = unwrap(beginRes);
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateUid,
         "exitState",
         { atMs },
@@ -980,8 +846,6 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
 
     it("exitState(atMs only) with no period — the state gets one that ends at atMs and has no begin (#1349)", async () => {
-      if (!servicesReady) return;
-
       // Entered with no time, as enterState does: no 4872 period
       const stateUid = await createIndividual(
         stateKindUid,
@@ -990,7 +854,7 @@ describe("State write methods — E2E (#692)", () => {
       );
       const atMs = Date.now();
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateUid,
         "exitState",
         { atMs },
@@ -1017,8 +881,6 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
 
     it("exitState(atMs) on a state that already ended — refused, nothing written (#1349)", async () => {
-      if (!servicesReady) return;
-
       const name = uniqueName("S-exited");
       const stateUid = await createIndividual(stateKindUid, "state", name);
       const viaOccurrenceUid = await createIndividual(
@@ -1028,7 +890,7 @@ describe("State write methods — E2E (#692)", () => {
       );
       const firstExitMs = Date.now() - 10_000;
 
-      await runtime.invoke(
+      await s.runtime.invoke(
         stateUid,
         "exitState",
         { atMs: firstExitMs },
@@ -1044,7 +906,7 @@ describe("State write methods — E2E (#692)", () => {
 
       // A second exit, with a cause: refused as a whole, so the cause isn't written either
       await expect(
-        runtime.invoke(
+        s.runtime.invoke(
           stateUid,
           "exitState",
           { atMs: Date.now(), viaOccurrenceUid },
@@ -1064,8 +926,6 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
 
     it("exitState(viaOccurrenceUid only) — second if block runs, 1 fact (4672 cause-of-end)", async () => {
-      if (!servicesReady) return;
-
       const stateUid = await createIndividual(
         stateKindUid,
         "state",
@@ -1077,7 +937,7 @@ describe("State write methods — E2E (#692)", () => {
         uniqueName("ShutdownEvent"),
       );
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateUid,
         "exitState",
         { viaOccurrenceUid },
@@ -1104,8 +964,6 @@ describe("State write methods — E2E (#692)", () => {
     }, 15000);
 
     it("exitState(atMs + via) — both if blocks run, 5 facts total (closePeriod 4 + cause-of-end 1)", async () => {
-      if (!servicesReady) return;
-
       const stateUid = await createIndividual(
         stateKindUid,
         "state",
@@ -1120,16 +978,15 @@ describe("State write methods — E2E (#692)", () => {
       const atMs = Date.now();
 
       // Pre-establish open period so setOccurrenceEnd has something to close
-      const beginRes: any = await runtime.invoke(
+      await s.runtime.invoke(
         stateUid,
         "setOccurrenceBegin",
         { atMs: beginMs },
         [collectionUid],
         collectionUid,
       );
-      const beginRaw = unwrap(beginRes);
 
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateUid,
         "exitState",
         { atMs, viaOccurrenceUid },

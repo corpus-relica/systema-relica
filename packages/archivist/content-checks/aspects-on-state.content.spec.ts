@@ -1,27 +1,10 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
+import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
 import {
-  e2ePool,
-  e2eRedis,
-  mintIndividual,
-} from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
  * End-to-end tests for aspect methods dispatched on State entities (#689).
@@ -39,29 +22,21 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  *   4. The kind-agnostic DSL bodies actually create real facts in PG when
  *      $entityUid resolves to a state entity.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
  */
-describe("Aspect methods on State entities — E2E (#689)", () => {
+describe("Aspect methods on State entities — content check (#689)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let uidService: UIDService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const STATE_UID = 790123;
 
   let collectionUid: number;
   let stateInstanceUid: number;
   let stateInstanceName: string;
-  let stateInstanceClassFactUid: number;
 
   // Discovered from existing DB rows — same approach as remove-aspect.e2e.spec.ts
   let aspectKindUid: number;
@@ -70,40 +45,35 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
   const uniqueName = (prefix: string) =>
     `${prefix}_aspects_on_state_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+  const REQUIRED_METHODS = [
+    { kindUid: 790123, name: "addQualifiedAspect" },
+    { kindUid: 790123, name: "addQuantitativeAspect" },
+    { kindUid: 790123, name: "getAspects" },
+    { kindUid: 790123, name: "removeAspect" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
     }
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    // Find a real collection
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
 
-    // Find an existing qualified aspect to derive aspect kind + qualification UIDs
+    // An existing qualified aspect gives an aspect kind and one of its values.
     const aspectRows = await pgPool.query(
       `SELECT f1.rh_object_uid AS aspect_uid,
               f2.rh_object_uid AS aspect_kind_uid,
@@ -112,126 +82,34 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
          JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = 1225
          JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = 5020
          WHERE f1.rel_type_uid = 1727
+         ORDER BY f1.fact_uid
          LIMIT 1`,
     );
     if (aspectRows.rows.length === 0) {
-      console.warn(
-        "Skipping E2E: no qualified aspect found in DB to derive kind/qualification UIDs.",
+      throw new Error(
+        "Content check: no qualified aspect in the dev snapshot to take an aspect kind and value from",
       );
-      return;
     }
     aspectKindUid = Number(aspectRows.rows[0].aspect_kind_uid);
     qualificationUid = Number(aspectRows.rows[0].qualification_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
+    // Provision a synthetic state instance classified directly under State
+    // (790123). The runtime will detect it as an INDIVIDUAL of quintType
+    // STATE, walk lineageOf(790123), and look up methods at 790123.
+    stateInstanceName = uniqueName("TestState");
+    ({ uid: stateInstanceUid } = await mintIndividual(s.factService, {
+      name: stateInstanceName,
+      kindUid: STATE_UID,
+      kindName: "state",
+      collectionUid,
+    }));
+  }, 60000);
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      // Real ConceptService for delete: steps in removeAspect
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      // Provision a synthetic state instance classified directly under State
-      // (790123). The runtime will detect it as an INDIVIDUAL of quintType
-      // STATE, walk lineageOf(790123), and look up methods at 790123.
-      stateInstanceName = uniqueName("TestState");
-      ({ uid: stateInstanceUid, factUid: stateInstanceClassFactUid } =
-        await mintIndividual(factService, {
-          name: stateInstanceName,
-          kindUid: STATE_UID,
-          kindName: "state",
-          collectionUid,
-        }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
-      );
-    }
-  }, 15000);
-
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   describe("full lifecycle — addQualifiedAspect → getAspects → removeAspect on a state instance", () => {
@@ -239,9 +117,7 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
     let possessionFactUid: number;
 
     it("addQualifiedAspect dispatches to the State-registered method and writes real facts", async () => {
-      if (!servicesReady) return;
-
-      await runtime.invoke(
+      await s.runtime.invoke(
         stateInstanceUid,
         "addQualifiedAspect",
         { aspectKindUid, qualificationUid },
@@ -288,9 +164,7 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
     }, 15000);
 
     it("getAspects on the state instance returns the aspect created above", async () => {
-      if (!servicesReady) return;
-
-      const result: any = await runtime.invoke(
+      const result: any = await s.runtime.invoke(
         stateInstanceUid,
         "getAspects",
         {},
@@ -308,9 +182,7 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
     }, 15000);
 
     it("removeAspect on the state instance deletes the aspect and its possession fact", async () => {
-      if (!servicesReady) return;
-
-      await runtime.invoke(
+      await s.runtime.invoke(
         stateInstanceUid,
         "removeAspect",
         { aspectUid: createdAspectUid },
@@ -336,9 +208,7 @@ describe("Aspect methods on State entities — E2E (#689)", () => {
 
   describe("addQuantitativeAspect — dispatches to State-registered method", () => {
     it("writes a quantitative aspect to a state instance", async () => {
-      if (!servicesReady) return;
-
-      await runtime.invoke(
+      await s.runtime.invoke(
         stateInstanceUid,
         "addQuantitativeAspect",
         {

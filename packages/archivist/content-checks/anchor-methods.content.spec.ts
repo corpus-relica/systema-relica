@@ -1,23 +1,10 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { ConfigService } from "@nestjs/config";
-import { MethodRegistry } from "../../method-registry";
-import { MethodRuntimeService } from "../../method-runtime.service";
-import { MethodInterpreterService } from "../../dsl/method-interpreter.service";
-import { QueryService } from "../../../query/query.service";
-import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
-import { QueryResultProcessor } from "../../../query/query-result-processor.service";
-import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { FactService } from "../../../fact/fact.service";
-import { CacheService } from "../../../cache/cache.service";
-import { GellishBaseService } from "../../../gellish-base/gellish-base.service";
-import { LinearizationService } from "../../../linearization/linearization.service";
-import { UIDService } from "../../../uid/uid.service";
-import { ConceptService } from "../../../concept/concept.service";
-import { TypeDetectorService } from "../../resolution/type-detector";
-import { ResolvedResult } from "../../resolution/resolution.types";
-import { e2ePool, e2eRedis, mintKind } from "../../../../test/e2e/harness";
-import { withRealValidation } from "../../../../test/e2e/method-services";
+import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
 
 /**
  * End-to-end tests for the Vantage-API anchor wrapper methods (#737):
@@ -28,22 +15,15 @@ import { withRealValidation } from "../../../../test/e2e/method-services";
  *
  * Each wrapper is a thin delegation — produces identical facts to its target.
  *
- * Runs on a per-file clone of the E2E template (`yarn test:e2e`, #1048).
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
  */
-describe("Anchor wrapper methods — E2E (#737)", () => {
+describe("Anchor wrapper methods — content check (#737)", () => {
   let pgPool: Pool;
   let redis: Redis;
-  let graphService: GraphServicePg;
-  let cacheService: CacheService;
-  let gellishBaseService: GellishBaseService;
-  let factService: FactService;
-  let conceptService: ConceptService;
-  let typeDetector: TypeDetectorService;
-  let interpreter: MethodInterpreterService;
-  let registry: MethodRegistry;
-  let runtime: MethodRuntimeService;
-  let uidService: UIDService;
-  let servicesReady = false;
+  let s: MethodServices;
 
   const OCCURRENCE_UID = 193671;
   const POINT_IN_TIME_UID = 550023;
@@ -51,7 +31,6 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
 
   let collectionUid: number;
   let occurrenceKindUid: number;
-  let occurrenceKindClassFactUid: number;
   let occurrenceKindName: string;
 
   const uniqueName = (prefix: string) =>
@@ -79,7 +58,7 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
 
   const createOccurrence = async (prefix: string): Promise<number> => {
     const name = uniqueName(prefix);
-    const res: any = await runtime.invoke(
+    const res: any = await s.runtime.invoke(
       occurrenceKindUid,
       "createOccurrence",
       { name, kindUid: occurrenceKindUid },
@@ -90,153 +69,58 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
     return Number(raw.returnMap?.newEntity);
   };
 
+  const REQUIRED_METHODS = [
+    { kindUid: 193671, name: "createOccurrence" },
+    { kindUid: 790123, name: "anchorAtPoint" },
+    { kindUid: 790123, name: "anchorWithPeriod" },
+    { kindUid: 790123, name: "anchorBegin" },
+    { kindUid: 790123, name: "anchorEnd" },
+  ];
+
   beforeAll(async () => {
     pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
 
-    redis = e2eRedis({ lazyConnect: true });
-
-    try {
-      await pgPool.query("SELECT 1");
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: PostgreSQL unavailable.",
-        (err as Error).message,
-      );
-      return;
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+        );
+      }
     }
 
-    try {
-      await redis.connect();
-      await redis.ping();
-    } catch (err) {
-      console.warn("Skipping E2E: Redis unavailable.", (err as Error).message);
-      return;
-    }
-
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+    collectionUid = Number(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+        )
+      ).rows[0].collection_uid,
     );
-    if (collRows.rows.length === 0) {
-      console.warn("Skipping E2E: no collection found.");
-      return;
-    }
-    collectionUid = Number(collRows.rows[0].collection_uid);
 
-    try {
-      const configService = new ConfigService();
-      graphService = new GraphServicePg(configService);
-      await graphService.execQuery("SELECT 1");
+    occurrenceKindName = uniqueName("TestAnchorKind");
+    // FactService maintains the kind's lineage cache.
+    ({ uid: occurrenceKindUid } = await mintKind(s.factService, {
+      name: occurrenceKindName,
+      parentUid: OCCURRENCE_UID,
+      parentName: "occurrence",
+      collectionUid,
+    }));
+  }, 60000);
 
-      const linearizationService = new LinearizationService(
-        graphService,
-        null as any,
-      );
-      cacheService = new CacheService(redis, linearizationService);
-      gellishBaseService = new GellishBaseService(graphService, cacheService);
-      (linearizationService as any).gellishBaseService = gellishBaseService;
-
-      uidService = new UIDService(graphService);
-      await uidService.onModuleInit();
-
-      factService = new FactService(
-        graphService,
-        gellishBaseService,
-        cacheService,
-        { deleteEntity: jest.fn() } as any,
-        uidService,
-        null as any, // validationService: the real one, below
-        { executeQuery: jest.fn() } as any,
-      );
-      withRealValidation(factService);
-
-      conceptService = new ConceptService(
-        graphService,
-        cacheService,
-        gellishBaseService,
-      );
-      typeDetector = new TypeDetectorService(graphService, cacheService);
-      const converter = new GellishToSQLConverter({} as any);
-      const processor = new QueryResultProcessor();
-      const queryService = new QueryService(
-        graphService,
-        gellishBaseService,
-        converter,
-        processor,
-      );
-      interpreter = new MethodInterpreterService(queryService);
-      registry = new MethodRegistry(graphService);
-
-      const passthroughResolution = {
-        resolve: async (raw: any): Promise<ResolvedResult> => ({
-          type: "passthrough",
-          raw,
-        }),
-      };
-
-      runtime = new MethodRuntimeService(
-        registry,
-        interpreter,
-        factService,
-        gellishBaseService,
-        cacheService,
-        conceptService as any,
-        graphService,
-        passthroughResolution as any,
-        typeDetector,
-      );
-
-      occurrenceKindName = uniqueName("TestAnchorKind");
-      // FactService maintains the kind's lineage cache.
-      ({ uid: occurrenceKindUid, factUid: occurrenceKindClassFactUid } =
-        await mintKind(factService, {
-          name: occurrenceKindName,
-          parentUid: OCCURRENCE_UID,
-          parentName: "occurrence",
-          collectionUid,
-        }));
-
-      servicesReady = true;
-    } catch (err) {
-      console.warn(
-        "Skipping E2E: service construction failed.",
-        (err as Error).message,
-      );
-    }
-  }, 15000);
-
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  // No data cleanup: the clone is dropped after the file.
   afterAll(async () => {
-    if (graphService) {
-      try {
-        await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (redis) {
-      try {
-        redis.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (pgPool) {
-      try {
-        await pgPool.end();
-      } catch {
-        /* ignore */
-      }
-    }
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
   }, 15000);
 
   describe("anchorAtPoint", () => {
     it("produces the same 4-fact direct-point anchor as setOccurrencePoint", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createOccurrence("AnchorPt");
 
       const atMs = Date.now();
-      const res: any = await runtime.invoke(
+      const res: any = await s.runtime.invoke(
         occUid,
         "anchorAtPoint",
         { atMs },
@@ -273,13 +157,11 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
 
   describe("anchorWithPeriod", () => {
     it("produces the same 10-fact period chain as setOccurrencePeriod", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createOccurrence("AnchorPeriod");
 
       const beginMs = Date.now();
       const endMs = beginMs + 3600_000;
-      const res: any = await runtime.invoke(
+      const res: any = await s.runtime.invoke(
         occUid,
         "anchorWithPeriod",
         { beginMs, endMs },
@@ -322,12 +204,10 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
 
   describe("anchorBegin", () => {
     it("opens a period with begin point, no end (same as setOccurrenceBegin)", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createOccurrence("AnchorBegin");
 
       const atMs = Date.now();
-      const res: any = await runtime.invoke(
+      const res: any = await s.runtime.invoke(
         occUid,
         "anchorBegin",
         { atMs },
@@ -363,13 +243,11 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
 
   describe("anchorEnd", () => {
     it("closes an existing open period (same as setOccurrenceEnd)", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createOccurrence("AnchorEnd");
 
       // First open a period via anchorBegin
       const beginMs = Date.now();
-      await runtime.invoke(
+      await s.runtime.invoke(
         occUid,
         "anchorBegin",
         { atMs: beginMs },
@@ -385,7 +263,7 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
 
       // Now close via anchorEnd
       const endMs = beginMs + 3600_000;
-      const endRes: any = await runtime.invoke(
+      const endRes: any = await s.runtime.invoke(
         occUid,
         "anchorEnd",
         { atMs: endMs },
@@ -405,11 +283,9 @@ describe("Anchor wrapper methods — E2E (#737)", () => {
     }, 30000);
 
     it("gives an occurrence with no period one that only ends (#1349)", async () => {
-      if (!servicesReady) return;
-
       const occUid = await createOccurrence("AnchorEndNoPeriod");
 
-      const res: any = await runtime.invoke(
+      const res: any = await s.runtime.invoke(
         occUid,
         "anchorEnd",
         { atMs: Date.now() },
