@@ -86,6 +86,7 @@ describe("entity metadata service and WebSocket route", () => {
         any,
         any,
       ]),
+      {} as any, // StatsHandlers (#1043)
     );
     expect(Reflect.getMetadata("message", gateway.handleEntitiesMetadata)).toBe(
       EntityActions.METADATA_GET,

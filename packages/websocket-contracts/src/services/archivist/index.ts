@@ -41,6 +41,9 @@ export * from "./change-events";
 // After direct SQL: announce what changed (#951)
 export * from "./touched";
 
+// Dashboard stats (#1043)
+export * from "./stats";
+
 // Definition operations
 export * from "./definition";
 

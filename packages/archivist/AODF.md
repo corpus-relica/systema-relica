@@ -39,6 +39,7 @@
   - facts/submit-fact -> src/websocket/handlers/fact.handlers.ts:handleSubmitFact
   - search/general -> src/websocket/handlers/search.handlers.ts:handleGeneralSearch
   - search:hybrid -> src/websocket/handlers/search.handlers.ts:handleHybridSearch
+  - stats:get / stats:run-sweep -> src/websocket/handlers/stats.handlers.ts (#1043)
   - query/execute -> src/websocket/handlers/query.handlers.ts:handleExecuteQuery
   - entity/load -> src/websocket/handlers/entity.handlers.ts:handleLoadEntity
 - **Database Models**: TypeORM entities in individual service directories
@@ -339,6 +340,16 @@ A piece of information is a value of an information kind (`note > 1726 > kind`, 
 - **Search** finds pieces of information by default (see Name search).
 - **Exceptions**: method definitions and image data sets stay individuals. Nothing refuses an information individual at write time; `docs/dev/information-individuals.check.sql` reports any (0 rows = clean).
 - **Tests**: unit `method-runtime.service.spec.ts` (values), `resolution/__tests__/information-resolution.spec.ts`, `fact/__tests__/relation-tree.spec.ts`, `native/__tests__/version-readers.spec.ts`, `websocket/__tests__/relation-tree-route.spec.ts`; E2E `information-value-dispatch.e2e.spec.ts`, `resolution/__tests__/information-resolution.e2e.spec.ts`, `search-hybrid.e2e.spec.ts`; content checks `information-values`, `envelope-document-version-lifecycle`, `tort-evidentiary-methods`.
+
+## DASHBOARD STATS (#1043)
+
+Archivist describes its own data for Viewfinder's dashboard (`src/stats/`, `StatsModule`, WS `stats:get` / `stats:run-sweep` through Portal). Nothing here runs on a timer.
+
+- **Counters** (`stats-counters.service.ts`): subscribe to `ThingChangeBus` and `DeletionEventBus`, so only committed writes count (a dry run or a rolled-back invoke counts nothing) and no write path counts for itself. One MULTI per announcement into the UTC hour's hash `rlc:stats:counters:<yyyymmddhh>` (25 h TTL): `created|updated|deleted:<collection or global>`, `renamed`, `resynced`; the last write's time, author and collection in `rlc:stats:last-write`. A write that announces nothing is not counted (the #951 policy spec keeps write paths on the buses); `thing-changed` (a new collection's own facts) isn't counted. `read(scope)` answers 24 hours: the caller's visible collections by name (names from `facts.collection_name`), global facts as `uid: null`, the rest summed into `other`, the last writer's name only for a write the caller can see.
+- **Checks** (`stats-checks.service.ts`, SQL in `checks.sql.ts`): run when asked and the stored result (`rlc:stats:check:<name>`, 1 day TTL) is older than the request's `maxAge` (0 always runs); concurrent askers share one run; a check that fails answers `unavailable` with the reason. Taxonomy coverage and the last rebuild run again, however young their stored result, while a rebuild runs or once one has finished after it; `stats:get` also answers the rebuild's live status (`TaxonomyRebuildService.status()`), so the page can follow it. Postgres is the truth; Redis is only inspected: taxonomy coverage COUNTS lineage keys against distinct 1146/1726 left sides and subtypes keys against right sides (SCAN, never KEYS; no content comparison, the caches are correct by construction, #1047), amber while a rebuild runs, red over 1% short. Others: row counts, UID sequences behind their range's max (red), kinds not reaching 730000 (red, #1073), facts in a collection that is no collection (red), relation types in use not reaching 2850 (amber), embeddings against `countEmbeddableThingsQuery`, the last rebuild (`TaxonomyRebuildService.lastRebuild()`, kept in `rlc:stats:last-rebuild` when a rebuild ends). Each under 250 ms on dev.
+- **Sweeps** (`stats-sweeps.service.ts`): `rootless-kinds`, `undefined-things` (named in other facts, no defining fact: 1,045 library references on dev), `name-drift` (left names disagree, leaving out lh = rh rows, #894). Run only by `stats:run-sweep` (admins: Portal and the handler both check), 30 s statement timeout, kept in `rlc:stats:sweep:<name>` with the collections of the facts naming each item; reading lists only items a visible or global fact names, the rest counted as `hidden`.
+- **Scope**: whole-graph numbers are the same for everyone; anything naming a collection, a thing or a user follows the caller description Portal sends (`callerScope`).
+- **Tests**: unit `stats/__tests__/stats-counters.service.spec.ts`, `stats-checks.service.spec.ts`, `stats-sweeps.service.spec.ts`; E2E `stats.e2e.spec.ts` (counters on commit only, red on a rootless kind and on lost lineage keys).
 
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features

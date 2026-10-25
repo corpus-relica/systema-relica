@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Layout, useRedirect, useStore } from "react-admin";
+import { useLocation } from "react-router-dom";
 import { Box, Slide, IconButton, Typography } from "@mui/material";
 import { ExpandLess, ExpandMore, Chat as ChatIcon } from "@mui/icons-material";
 import {
@@ -46,6 +47,10 @@ export const MyLayout = observer((props: any) => {
 
   const [replOpen, setReplOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  // NOUS chat works on what the graph shows (the environment), so it is
+  // offered on the Graph page only; elsewhere it has nothing to work on.
+  // The conversation is kept (nousDataStore) for when you come back.
+  const chatHere = useLocation().pathname.startsWith("/env/graph");
 
   const { addFacts, addConcepts } = factDataStore;
   const [isConnected, setIsConnected] = useState(false);
@@ -404,7 +409,12 @@ export const MyLayout = observer((props: any) => {
         </Slide>
 
         {/* Chat Panel */}
-        <Slide direction="left" in={chatOpen} mountOnEnter unmountOnExit>
+        <Slide
+          direction="left"
+          in={chatOpen && chatHere}
+          mountOnEnter
+          unmountOnExit
+        >
           <Box
             sx={{
               position: "fixed",
@@ -467,24 +477,26 @@ export const MyLayout = observer((props: any) => {
         </IconButton>
 
         {/* Chat Toggle Button */}
-        <IconButton
-          color="primary"
-          aria-label="open chat"
-          onClick={toggleChat}
-          sx={{
-            position: "fixed",
-            right: "20px",
-            top: "50%",
-            transform: "translateY(-50%)",
-            zIndex: 1301,
-            backgroundColor: (theme) => theme.palette.background.paper,
-            "&:hover": {
-              backgroundColor: (theme) => theme.palette.action.hover,
-            },
-          }}
-        >
-          <ChatIcon />
-        </IconButton>
+        {chatHere && (
+          <IconButton
+            color="primary"
+            aria-label="open chat"
+            onClick={toggleChat}
+            sx={{
+              position: "fixed",
+              right: "20px",
+              top: "50%",
+              transform: "translateY(-50%)",
+              zIndex: 1301,
+              backgroundColor: (theme) => theme.palette.background.paper,
+              "&:hover": {
+                backgroundColor: (theme) => theme.palette.action.hover,
+              },
+            }}
+          >
+            <ChatIcon />
+          </IconButton>
+        )}
 
         {/* Version readout (#923) — release version + short sha, injected at
             build time (vite define). zIndex sits under the REPL/chat panels

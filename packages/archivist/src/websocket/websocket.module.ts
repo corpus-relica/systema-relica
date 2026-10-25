@@ -15,7 +15,9 @@ import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
 import { EmbeddingHandlers } from "./handlers/embedding.handlers";
 import { TouchedHandlers } from "./handlers/touched.handlers";
+import { StatsHandlers } from "./handlers/stats.handlers";
 import { EmbeddingBackfillModule } from "../embedding/embedding-backfill.module";
+import { StatsModule } from "../stats/stats.module";
 
 // Import domain modules
 import { UIDModule } from "../uid/uid.module";
@@ -43,6 +45,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     PullModule,
     MethodRuntimeModule,
     EmbeddingBackfillModule,
+    StatsModule,
   ],
   providers: [
     // Main gateway
@@ -64,6 +67,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     TaxonomyHandlers,
     EmbeddingHandlers,
     TouchedHandlers,
+    StatsHandlers,
   ],
   exports: [ArchivistGateway],
 })

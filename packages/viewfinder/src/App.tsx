@@ -44,7 +44,7 @@ import Users from "./pages/Users";
 import Modelling from "./pages/Modelling/";
 import Collections from "./pages/Collections";
 import { ModellingSessionPage } from "./pages/Modelling/session";
-import Dashboard from "./Dashboard";
+import Dashboard from "./pages/Dashboard";
 import KindsListPage from "./components/KindsListPage";
 import Playground from "./pages/Playground";
 import MethodWorkspace from "./pages/MethodWorkspace";

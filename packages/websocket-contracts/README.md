@@ -508,6 +508,16 @@ Archivist's services announce every committed change to existing facts after COM
 
 Aperture applies them to the facts its environments hold and announces `ApertureEvents.UNLOADED_FACTS` / `UPDATED_FACTS` per changed environment, which Portal forwards to `env:<id>` as `system:unloadedFacts` / `system:updatedFacts`. Portal's own `entity:renamed` and `fact:updated` to Viewfinder are a different socket, payload `{ data }`, sent to the editor's environment only.
 
+## 📊 Dashboard stats
+
+`stats:get` and `stats:run-sweep` (`services/archivist/stats.ts`, #1043) feed Viewfinder's dashboard, its landing page. Clients send `StatsGetClientPayloadSchema` (`{checks: [{name, maxAge}], sweeps?}`) or `{name}`; Portal adds the session's caller description (`callerScope`) and refuses guests, and `stats:run-sweep` is admins only. Nothing runs on a timer:
+- **counters**: committed writes counted from Archivist's change and deletion announcements, 24 hourly buckets: created, updated and deleted per visible collection (global as `uid: null`), everything else summed into `other`; renames; facts resynced after direct SQL; the last write (its author and collection only if the caller can see it);
+- **checks**: each runs when its stored result is older than the asked `maxAge` (0 always runs), else the stored result answers; `ok | warn | fail` with a typed `value`, or `unavailable` with the error;
+- **sweeps**: lists run only on `stats:run-sweep`; `stats:get` answers the last run, listing only things a fact the caller can see names (the rest counted in `hidden`);
+- **rebuild**: the taxonomy rebuild as it is now (`TaxonomyRebuildStatusSchema`, held in memory), so a page can follow one while it runs (Viewfinder polls every 2 s then, else every 15 s).
+
+Whole-graph numbers (row counts, cache coverage, sequences) are the same for everyone.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

@@ -73,6 +73,7 @@ describe("facts:touched — E2E (#951)", () => {
       new DeletionEventBus(),
       thingChanges,
       {} as any,
+      {} as any, // StatsHandlers (#1043)
     );
     (gateway as any).onGatewayInit({
       emit: (event: string, payload: any) => emitted.push([event, payload]),

@@ -2589,6 +2589,94 @@ describe("PortalGateway", () => {
     });
   });
 
+  describe("dashboard stats (#1043)", () => {
+    const snapshot = {
+      counters: { hours: [], lastWrite: null },
+      checks: {},
+      sweeps: {},
+    };
+
+    beforeEach(() => {
+      archivistClient.getStats = jest.fn().mockResolvedValue(snapshot);
+      archivistClient.runStatsSweep = jest
+        .fn()
+        .mockResolvedValue({ name: "name-drift" });
+    });
+
+    it("answers any signed-in user with the session's scope, never the payload's", async () => {
+      const user: any = createClient("socket-stats-user");
+      setConnectedClient(user, { isAdmin: false });
+
+      const response = await gateway.handleStatsGet(
+        user,
+        createMessage({
+          checks: [{ name: "row-counts", maxAge: 60 }],
+          sweeps: ["name-drift"],
+          callerScope: {
+            visibleCollections: [999],
+            writableCollections: [999],
+            isAdmin: true,
+          },
+        }),
+      );
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.getStats).toHaveBeenCalledWith({
+        checks: [{ name: "row-counts", maxAge: 60 }],
+        sweeps: ["name-drift"],
+        callerScope: expect.objectContaining({
+          visibleCollections: [11, 22],
+          isAdmin: false,
+        }),
+      });
+    });
+
+    it("refuses a guest, an unauthenticated socket and a malformed request", async () => {
+      const guest: any = createClient("socket-stats-guest");
+      setConnectedClient(guest, { isGuest: true, visibleCollections: [22] });
+      const anon: any = createClient("socket-stats-anon");
+      const user: any = createClient("socket-stats-bad");
+      setConnectedClient(user);
+
+      for (const [client, payload] of [
+        [guest, { checks: [] }],
+        [anon, { checks: [] }],
+        [user, { checks: [{ name: "facts-sets", maxAge: 60 }] }],
+      ]) {
+        const response = await gateway.handleStatsGet(
+          client,
+          createMessage(payload),
+        );
+        expect(response.success).toBe(false);
+      }
+      expect(archivistClient.getStats).not.toHaveBeenCalled();
+    });
+
+    it("runs a sweep for an admin only", async () => {
+      const user: any = createClient("socket-sweep-user");
+      setConnectedClient(user, { isAdmin: false });
+      const refused = await gateway.handleStatsRunSweep(
+        user,
+        createMessage({ name: "name-drift" }),
+      );
+      expect(refused.success).toBe(false);
+      expect(refused.error).toContain("Admin access required");
+      expect(archivistClient.runStatsSweep).not.toHaveBeenCalled();
+
+      const admin: any = createClient("socket-sweep-admin");
+      setConnectedClient(admin, { isAdmin: true });
+      const response = await gateway.handleStatsRunSweep(
+        admin,
+        createMessage({ name: "name-drift" }),
+      );
+      expect(response.success).toBe(true);
+      expect(archivistClient.runStatsSweep).toHaveBeenCalledWith({
+        name: "name-drift",
+        callerScope: expect.objectContaining({ isAdmin: true }),
+      });
+    });
+  });
+
   describe("setup actions answer only until setup is complete (#1381)", () => {
     const user = { username: "admin", email: "a@b.c", password: "pw" };
 

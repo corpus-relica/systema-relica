@@ -142,6 +142,19 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       expect(status.status).toBe("error");
       expect(status.error).toBe("database went away");
       expect(await redis.exists(lineageKey(STALE))).toBe(1);
+      // #1043: the outcome outlives the process.
+      const later = new TaxonomyRebuildService(
+        graphService,
+        linearization,
+        redis,
+      );
+      expect(await later.lastRebuild()).toEqual(
+        expect.objectContaining({
+          status: "error",
+          error: "database went away",
+          finishedAt: status.finishedAt,
+        }),
+      );
     });
 
     it("rebuilds everything: residue goes, write-path state stays, C3 failures are reported", async () => {
@@ -190,6 +203,15 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       expect(status.processed).toBe(status.total);
       expect(status.c3Errors).toEqual(expect.arrayContaining([cycleA, cycleB]));
       expect(status.staleKeysRemoved).toBeGreaterThanOrEqual(2);
+      expect(await rebuild.lastRebuild()).toEqual({
+        status: "complete",
+        startedAt: status.startedAt,
+        finishedAt: status.finishedAt,
+        lineageKeys: status.lineageKeys,
+        subtypesKeys: status.subtypesKeys,
+        c3Errors: status.c3Errors.length,
+        error: null,
+      });
 
       expect(await redis.exists(lineageKey(STALE))).toBe(0);
       expect(await redis.exists(subtypesKey(STALE))).toBe(0);

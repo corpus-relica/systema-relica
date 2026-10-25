@@ -45,6 +45,9 @@ import {
   NOUSActions,
   PortalUserActions,
   PrismActions,
+  StatsActions,
+  StatsGetClientPayloadSchema,
+  StatsRunSweepClientPayloadSchema,
   SelectEntityRequestSchema,
   SelectFactRequestSchema,
   UnloadEntitiesRequestSchema,
@@ -1660,6 +1663,61 @@ export class PortalGateway extends BaseGateway {
         this.requireAdmin(client);
         const result = await this.prismClient.rebuildCache();
         return result;
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // DASHBOARD STATS (#1043)
+  // =====================================================
+
+  /**
+   * The dashboard's counters, checks and last sweeps. Any signed-in user may
+   * ask: Archivist limits what names a collection, a thing or a user to the
+   * caller description built here from the session (any scope in the
+   * payload is ignored).
+   */
+  @SubscribeMessage(StatsActions.GET)
+  async handleStatsGet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const callerScope = this.requireDeleteScope(client, "read stats");
+        const parsed = StatsGetClientPayloadSchema.safeParse(payload);
+        if (!parsed.success) {
+          throw WebSocketErrors.badRequest(
+            "stats:get needs { checks: [{ name, maxAge }], sweeps? }",
+          );
+        }
+        return this.archivistClient.getStats({ ...parsed.data, callerScope });
+      },
+      message,
+      client,
+    );
+  }
+
+  /** Runs a sweep: admins only, as Archivist checks again. */
+  @SubscribeMessage(StatsActions.RUN_SWEEP)
+  async handleStatsRunSweep(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        this.requireAdmin(client);
+        const callerScope = this.requireDeleteScope(client, "run sweeps");
+        const parsed = StatsRunSweepClientPayloadSchema.safeParse(payload);
+        if (!parsed.success) {
+          throw WebSocketErrors.badRequest("stats:run-sweep needs { name }");
+        }
+        return this.archivistClient.runStatsSweep({
+          name: parsed.data.name,
+          callerScope,
+        });
       },
       message,
       client,

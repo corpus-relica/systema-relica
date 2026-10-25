@@ -1,7 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Redis } from "ioredis";
 import { InjectRedis } from "@nestjs-modules/ioredis";
-import type { TaxonomyRebuildStatus } from "@relica/websocket-contracts";
+import {
+  StatsLastRebuildSchema,
+  type StatsLastRebuild,
+  type TaxonomyRebuildStatus,
+} from "@relica/websocket-contracts";
 
 import { GraphServicePg } from "../graph/graph.service.pg";
 import {
@@ -15,6 +19,8 @@ const CONCURRENCY = 8;
 const WRITE_BATCH = 500;
 const SADD_BATCH = 1000;
 const TMP_PREFIX = "rlc:rebuild:subtypes:";
+/** How the last rebuild ended, for the dashboard (#1043). */
+export const LAST_REBUILD_KEY = "rlc:stats:last-rebuild";
 
 /**
  * Full build of the taxonomy caches (#1047): bootstrap after a seed or a
@@ -124,6 +130,37 @@ export class TaxonomyRebuildService {
       };
       this.logger.error("Taxonomy rebuild failed", error);
     }
+    await this.remember();
+  }
+
+  /**
+   * Keep how this rebuild ended in Redis, so the dashboard still knows after
+   * a restart (#1043). The rebuild's outcome doesn't depend on it.
+   */
+  private async remember() {
+    const state = this.state;
+    const last: StatsLastRebuild = {
+      status: state.status === "complete" ? "complete" : "error",
+      startedAt: state.startedAt ?? null,
+      finishedAt: state.finishedAt ?? new Date().toISOString(),
+      lineageKeys: state.lineageKeys ?? null,
+      subtypesKeys: state.subtypesKeys ?? null,
+      c3Errors: state.c3Errors.length,
+      error: state.error ?? null,
+    };
+    try {
+      await this.redis.set(LAST_REBUILD_KEY, JSON.stringify(last));
+    } catch (error) {
+      this.logger.warn(`Couldn't keep the rebuild's outcome: ${error}`);
+    }
+  }
+
+  /** How the last rebuild ended, in this process or an earlier one. */
+  async lastRebuild(): Promise<StatsLastRebuild | null> {
+    const stored = await this.redis.get(LAST_REBUILD_KEY);
+    if (!stored) return null;
+    const parsed = StatsLastRebuildSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : null;
   }
 
   /** Every taxonomy lh and its lineage, keyset-paginated. Writes nothing. */

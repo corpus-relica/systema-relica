@@ -16,6 +16,11 @@ import {
   QueryActions,
   UIDActions,
   TaxonomyActions,
+  StatsActions,
+  type StatsGetPayload,
+  type StatsRunSweepPayload,
+  type StatsSnapshot,
+  type StatsSweepResult,
   TaxonomyReconcileSummary,
   TaxonomyRebuildStatus,
   EmbeddingActions,
@@ -431,6 +436,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async getEmbeddingBackfillStatus(): Promise<EmbeddingBackfillStatus> {
     return this.sendRequestMessage(EmbeddingActions.BACKFILL_STATUS, {});
+  }
+
+  // Dashboard stats (#1043). Both refuse at once while Archivist is away:
+  // a request queued for the reconnect would answer a page long gone.
+
+  async getStats(payload: StatsGetPayload): Promise<StatsSnapshot> {
+    if (!this.isConnected()) throw new Error("Archivist isn't connected.");
+    return this.sendRequestMessage(StatsActions.GET, payload);
+  }
+
+  async runStatsSweep(
+    payload: StatsRunSweepPayload,
+  ): Promise<StatsSweepResult> {
+    if (!this.isConnected()) throw new Error("Archivist isn't connected.");
+    return this.sendRequestMessage(StatsActions.RUN_SWEEP, payload);
   }
 
   // Renames / redescribes a collection. `callerScope` describes the caller;
