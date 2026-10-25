@@ -25,7 +25,7 @@ const BORDER_WIDTH = 0.045;
 const NodeLabel: React.FC<NodeLabelProps> = observer(
   ({ id, name, appearance, hovered }) => {
     const rootStore = useStores();
-    const { selectedNode, positions } = rootStore;
+    const { selectedNode, displayPositions: positions } = rootStore;
     const groupRef = useRef<THREE.Group>(null);
     const [planeDimensions, setPlaneDimensions] = useState<[number, number]>([
       0, 0,
@@ -38,6 +38,9 @@ const NodeLabel: React.FC<NodeLabelProps> = observer(
       // origin before the next simulation tick
       const p = positions.getPositionOf(id);
       if (p) group.position.set(p.x, p.y, p.z);
+      group.scale.setScalar(
+        rootStore.cameraLens ? rootStore.viewProjection.scaleAt(id) : 1,
+      );
       rootStore.labelGroups.set(id, group);
       return () => {
         rootStore.labelGroups.delete(id);

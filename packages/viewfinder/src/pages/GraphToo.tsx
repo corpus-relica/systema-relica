@@ -1,5 +1,9 @@
 import React, { useRef, useCallback } from "react";
-import type { AppProps, LayoutSelection } from "@relica/3d-graph-ui";
+import type {
+  AppProps,
+  CameraLensMode,
+  LayoutSelection,
+} from "@relica/3d-graph-ui";
 import { useStore } from "react-admin";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
@@ -32,6 +36,8 @@ interface GraphAndSelectionProps
   > {
   layout: LayoutSelection;
   onLayoutChange: (name: string) => void;
+  sphereLens?: CameraLensMode | "off";
+  onLensChange?: (mode: string) => void;
   onShapeChange?: (shape: string) => void;
   onTreesChange?: (trees: string) => void;
   onIndividualsChange?: (mode: string) => void;
@@ -75,6 +81,8 @@ const GraphAndSelectionLayout = ({
   layout,
   viewState,
   onLayoutChange,
+  sphereLens = "off",
+  onLensChange,
   onShapeChange,
   onTreesChange,
   onIndividualsChange,
@@ -186,6 +194,40 @@ const GraphAndSelectionLayout = ({
             <ToggleButton value="spherical">Sphere</ToggleButton>
             <ToggleButton value="quintessential">Quintessential</ToggleButton>
           </ToggleButtonGroup>
+          {layout.name === "spherical" && onLensChange && (
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={sphereLens}
+              onChange={(_, mode) => {
+                if (mode) onLensChange(mode);
+              }}
+              aria-label="Sphere lens"
+              sx={{
+                position: "absolute",
+                top: 56,
+                left: 12,
+                zIndex: 2,
+                bgcolor: "background.paper",
+              }}
+            >
+              <ToggleButton value="off" title="No lens: the plain view">
+                No lens
+              </ToggleButton>
+              <ToggleButton
+                value="depth"
+                title="Magnification varies with distance from the camera"
+              >
+                Depth lens
+              </ToggleButton>
+              <ToggleButton
+                value="center"
+                title="Magnifying bubble at the center of the view"
+              >
+                Center lens
+              </ToggleButton>
+            </ToggleButtonGroup>
+          )}
           {layout.name === "quintessential" && (
             <Box
               sx={{
@@ -272,6 +314,11 @@ const GraphAndSelectionLayout = ({
               />
             )}
           <SessionGraphView
+            cameraLens={
+              layout.name === "spherical" && sphereLens !== "off"
+                ? sphereLens
+                : false
+            }
             layout={layout}
             viewState={viewState}
             resolveEntities={resolveEntities}

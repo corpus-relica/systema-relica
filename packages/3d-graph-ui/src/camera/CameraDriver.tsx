@@ -7,7 +7,13 @@ import { useStores } from "../context/RootStoreContext";
 import GraphCamera, { CameraControls } from "./GraphCamera";
 
 const CameraDriver = observer(() => {
-  const { layoutController: controller, selectedNode } = useStores();
+  const {
+    layoutController: controller,
+    selectedNode,
+    viewProjection,
+    cameraLens,
+    distanceFadeColor,
+  } = useStores();
   const { camera, scene, size } = useThree();
   const controls = useRef<CameraControls | null>(null);
   const driver = useRef<GraphCamera | null>(null);
@@ -28,6 +34,7 @@ const CameraDriver = observer(() => {
       camera as PerspectiveCamera,
       controls.current!,
       fog,
+      viewProjection,
     );
     driver.current = next;
     controller.setCameraStep(next.step);
@@ -37,7 +44,11 @@ const CameraDriver = observer(() => {
       driver.current = null;
       scene.fog = oldFog;
     };
-  }, [camera, controller, scene]);
+  }, [camera, controller, scene, viewProjection]);
+  useEffect(() => {
+    if (scene.fog instanceof Fog) scene.fog.color.set(distanceFadeColor);
+    controller.requestCamera();
+  }, [scene, controller, distanceFadeColor]);
   useEffect(() => {
     const old = previous.current;
     if (
@@ -54,7 +65,15 @@ const CameraDriver = observer(() => {
       selected: selectedNode,
     };
     controller.requestCamera();
-  }, [controller, revision, selectedNode, size.width, size.height, reduced]);
+  }, [
+    controller,
+    revision,
+    selectedNode,
+    size.width,
+    size.height,
+    reduced,
+    cameraLens,
+  ]);
   return (
     <OrbitControls
       ref={controls as never}

@@ -20,6 +20,12 @@ import {
   TEXT_Z_OFFSET,
 } from "./constants";
 import { TEXT_HIGHLIGHT_COLOR } from "./colors";
+import type CameraDepthLens from "./camera/CameraDepthLens";
+import {
+  CURVE_SEGMENTS,
+  linkUidAt,
+  writeProjectedLinks,
+} from "./ProjectedLinks";
 
 // #908 Task 3: ALL binary edges render as three InstancedMeshes — visible
 // shafts (unit cylinder, per-instance width/length/orientation via matrix,
@@ -60,7 +66,25 @@ export function writeLinkInstances(
   alpha: THREE.InstancedBufferAttribute[],
   hoveredNode: number | null = null,
   selectedNode: number | null = null,
+  projection?: CameraDepthLens,
 ) {
+  if (projection?.enabled) {
+    writeProjectedLinks(
+      list,
+      count,
+      output,
+      hoveredLink,
+      selectedEdge,
+      shaft,
+      hit,
+      cone,
+      alpha,
+      hoveredNode,
+      selectedNode,
+      projection,
+    );
+    return;
+  }
   const P = positions.positions;
 
   let translucent = false;
@@ -165,7 +189,16 @@ export function writeLinkInstances(
 
 const LinksInstanced: React.FC = observer(() => {
   const rootStore = useStores();
-  const { edgeData, output, positions } = rootStore;
+  const {
+    edgeData,
+    output,
+    displayPositions: positions,
+    viewProjection,
+    cameraLens,
+  } = rootStore;
+  const segments = cameraLens ? CURVE_SEGMENTS : 1;
+  const segmentsRef = useRef(segments);
+  segmentsRef.current = segments;
 
   // Structural edge list (binary only — self-loops are UnaryLink territory).
   // Rebuilt on observer re-renders (edge add/remove/re-express); the ref hands
@@ -197,7 +230,16 @@ const LinksInstanced: React.FC = observer(() => {
   const linkUserData = useMemo(
     () => ({
       type: "link",
-      resolveUid: (instanceId: number) => edgesRef.current[instanceId]?.id,
+      resolveUid: (instanceId: number) =>
+        linkUidAt(edgesRef.current, instanceId, segmentsRef.current),
+    }),
+    [],
+  );
+  const coneUserData = useMemo(
+    () => ({
+      type: "link",
+      resolveUid: (instanceId: number) =>
+        linkUidAt(edgesRef.current, instanceId),
     }),
     [],
   );
@@ -208,7 +250,7 @@ const LinksInstanced: React.FC = observer(() => {
       ref.current?.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     });
     dirtyRef.current = true;
-  }, [capacity]);
+  }, [capacity, segments]);
 
   const materials = useMemo(
     () => [instanceOpacityMaterial(), instanceOpacityMaterial()],
@@ -220,13 +262,17 @@ const LinksInstanced: React.FC = observer(() => {
   );
   const alpha = useMemo(
     () => [
-      new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1),
+      new THREE.InstancedBufferAttribute(
+        new Float32Array(capacity * segments).fill(1),
+        1,
+      ),
       new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(1), 1),
     ],
-    [capacity],
+    [capacity, segments],
   );
   const lastOutputRevision = useRef(-1);
   const lastVersion = useRef(-1);
+  const lastLensRevision = useRef(-1);
   const lastHovered = useRef<number | null>(null);
   const lastSelected = useRef<number | null>(null);
   const lastHoveredNode = useRef<number | null>(null);
@@ -242,6 +288,7 @@ const LinksInstanced: React.FC = observer(() => {
     // therefore change-detected HERE (they don't re-render this observer, so
     // dirtyRef alone would miss them and the recolor would be skipped).
     const version = positions.positionsVersion;
+    const lensRevision = cameraLens ? viewProjection.revision : -1;
     const hoveredLink = rootStore.hoveredLink;
     const selectedEdge = rootStore.selectedEdge;
     const hoveredNode = rootStore.hoveredNode;
@@ -249,6 +296,7 @@ const LinksInstanced: React.FC = observer(() => {
     if (
       !dirtyRef.current &&
       version === lastVersion.current &&
+      lensRevision === lastLensRevision.current &&
       output.revision === lastOutputRevision.current &&
       hoveredLink === lastHovered.current &&
       selectedEdge === lastSelected.current &&
@@ -258,6 +306,7 @@ const LinksInstanced: React.FC = observer(() => {
       return;
     }
     lastVersion.current = version;
+    lastLensRevision.current = lensRevision;
     lastOutputRevision.current = output.revision;
     lastHovered.current = hoveredLink;
     lastSelected.current = selectedEdge;
@@ -280,16 +329,17 @@ const LinksInstanced: React.FC = observer(() => {
       alpha,
       hoveredNode,
       selectedNode,
+      cameraLens ? viewProjection : undefined,
     );
   });
 
   return (
     <>
       <instancedMesh
-        key={`shaft-${capacity}`}
+        key={`shaft-${capacity}-${segments}`}
         ref={shaftRef}
         // @ts-ignore r3f accepts undefined geometry/material args for children
-        args={[undefined, undefined, capacity]}
+        args={[undefined, undefined, capacity * segments]}
         frustumCulled={false}
         userData={linkUserData}
         material={materials[0]}
@@ -299,10 +349,10 @@ const LinksInstanced: React.FC = observer(() => {
         </cylinderGeometry>
       </instancedMesh>
       <instancedMesh
-        key={`hit-${capacity}`}
+        key={`hit-${capacity}-${segments}`}
         ref={hitRef}
         // @ts-ignore
-        args={[undefined, undefined, capacity]}
+        args={[undefined, undefined, capacity * segments]}
         frustumCulled={false}
         userData={linkUserData}
         visible={false}
@@ -318,7 +368,7 @@ const LinksInstanced: React.FC = observer(() => {
         // @ts-ignore
         args={[undefined, undefined, capacity]}
         frustumCulled={false}
-        userData={linkUserData}
+        userData={coneUserData}
         material={materials[1]}
       >
         <coneGeometry args={[CONE_RADIUS, CONE_HEIGHT, CONE_SEGMENTS]}>
@@ -334,7 +384,7 @@ const LinksInstanced: React.FC = observer(() => {
 // label text/mount is React's job but per-frame motion never re-renders.
 export const LinkLabel: React.FC<{ uid: number | null }> = observer(
   ({ uid }) => {
-    const { edgeData, positions } = useStores();
+    const { edgeData, positions, cameraLens, viewProjection } = useStores();
     const groupRef = useRef<THREE.Group>(null);
 
     const edge = uid != null ? edgeData.get(uid) : undefined;
@@ -345,11 +395,13 @@ export const LinkLabel: React.FC<{ uid: number | null }> = observer(
       const t = positions.slotOf(edge.target);
       if (s === undefined || t === undefined) return;
       const P = positions.positions;
-      groupRef.current.position.set(
-        (P[s * 3] + P[t * 3]) * 0.5,
-        (P[s * 3 + 1] + P[t * 3 + 1]) * 0.5,
-        (P[s * 3 + 2] + P[t * 3 + 2]) * 0.5,
-      );
+      const middle = {
+        x: (P[s * 3] + P[t * 3]) * 0.5,
+        y: (P[s * 3 + 1] + P[t * 3 + 1]) * 0.5,
+        z: (P[s * 3 + 2] + P[t * 3 + 2]) * 0.5,
+      };
+      const p = cameraLens ? viewProjection.project(middle) : middle;
+      groupRef.current.position.set(p.x, p.y, p.z);
     });
 
     if (!edge || edge.source === edge.target) return null;

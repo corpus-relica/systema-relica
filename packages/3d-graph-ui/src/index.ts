@@ -18,3 +18,5 @@ export type { IndividualMode } from "./layouts/quintessentialHeight";
 
 export { default as LayoutViewState } from "./layouts/LayoutViewState";
 export type { SphericalOptions } from "./layouts/SphericalLayoutStrategy";
+
+export type { CameraLensMode } from "./camera/CameraDepthLens";

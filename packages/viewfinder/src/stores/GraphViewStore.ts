@@ -5,6 +5,7 @@ import {
   LayoutViewState,
 } from "@relica/3d-graph-ui";
 import type {
+  CameraLensMode,
   CompartmentShape,
   EntityMetadata,
   IndividualMode,
@@ -16,6 +17,9 @@ import type AuthStore from "./AuthStore";
 
 export class GraphView {
   layoutName = "spherical";
+  /** View-only trial, off unless chosen; kept separate from the solver
+   * selection and checkpoints. */
+  sphereLens: CameraLensMode | "off" = "off";
   /** Trial switches while the compartment arrangement is tried out (#1399). */
   quintessentialShape: CompartmentShape = "cone";
   /** The column's planes, bottom to top. */
@@ -45,6 +49,10 @@ export class GraphView {
           }),
       },
     };
+  }
+  setSphereLens(mode: string) {
+    if (mode === "off" || mode === "depth" || mode === "center")
+      this.sphereLens = mode;
   }
   setLayout(name: string) {
     if (name === "spherical" || name === "quintessential")

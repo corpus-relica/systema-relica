@@ -5,6 +5,54 @@ The host still supplies facts, an entity metadata resolver and UID callbacks.
 control passes `layout={{ name, options }}` to GraphView. Equivalent normalized
 options are a no-op. The host supplies no node formatting or plane assignments.
 
+## Distance fading
+
+Nodes (backings, outlines and text), link shafts, arrowheads and self-loops use
+Three's material fog to blend their color toward the host background with camera
+depth. This draws no fog volume and adds no layout forces or per-node React work.
+As before #1035, the front stays bright and the back half sinks to black, nearly
+fully black at the graph's farthest depth; unlike the old fixed 25–100 fog, the
+fade scales with the graph's bounds, so zooming out never blacks it all out. It
+follows camera travel even while physics is paused. Both lenses preserve camera
+depth, so fading remains consistent with their projected geometry. The fade color
+is black unless a host passes `distanceFadeColor`; Viewfinder doesn't.
+
+## Camera-relative lenses
+
+Viewfinder's Sphere control offers **No lens / Depth lens / Center lens**. No lens
+is the default; Depth has the stronger foreground expansion. Switching lenses keeps the
+same camera pose. The lens choice is retained per session view, separate from
+layout options, so switching does not reseed, reheat or reset the solver.
+
+Depth varies magnification across the whole view according to distance from the
+camera. Scrolling/dollying closer fades it in; pulling back to the fitted overview
+returns to 1:1. Equal camera depths have equal gain. Foreground gain reaches 2.2
+(previously 1.45); background compression stays bounded at 0.55 as before.
+
+Center is a circular magnifying bubble fixed to the viewport center. Its gain is
+`1 + 0.45 exp(-r²)`, where r is angular distance from the view axis divided by
+half the narrower viewport radius. It fades smoothly to 1 outside the center,
+works in portrait and landscape, and has no radial foldovers. Glyphs use local
+transverse gain, rather than an anisotropic deformation of their text/shape.
+
+Both preserve the existing orbit, pan and wheel controls. Selecting a node moves
+the camera to it again, using the original focus distance and animation. Focus
+aims at the raw node; on the view axis its projected position is the same, avoiding
+feedback between the moving camera and lens. Deselecting stops following; manual
+camera movement interrupts focus as before.
+
+These are experimental view projections, not hyperbolic isometries or new graph
+layouts. Sphere remains the existing Euclidean ngraph simulation with unchanged
+springs, forces, root pin and saved layouts. No view coordinates seed physics or
+checkpoints. `RootStore.positions` stays unmodified; `CameraDepthLens` writes a
+separate display buffer for rendering and picking. Camera depth is preserved.
+
+Node glyphs and self-loops use local gain; sampled edge paths, labels, hit segments
+and arrow tangents follow the projection. A distinct lens revision updates glyph
+size even when an on-axis node's position does not change. The camera scheduler
+updates the lens while physics is paused and stops when idle. Other graph consumers
+opt in with `cameraLens="center"`, `"depth"`, or `true` (depth); default is false.
+
 A strategy owns positions and ordinary node/edge appearance. It receives read-only
 graph access, the shared metadata lookup, a palette accessor and seed positions.
 It implements `initialize`, `update`, `step`, `writeOutput`, `capture` and `dispose`.

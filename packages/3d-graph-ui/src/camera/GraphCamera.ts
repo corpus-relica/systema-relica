@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import type LayoutController from "../layouts/LayoutController";
 import type { LayoutBounds } from "../layouts/types";
+import type CameraDepthLens from "./CameraDepthLens";
 
 /** Fit a sphere against the narrower viewport angle, including portrait canvases. */
 export function fitDistance(bounds: LayoutBounds, fov: number, aspect: number) {
@@ -25,17 +26,21 @@ export default class GraphCamera {
   private destination = new Vector3();
   private target = new Vector3();
   private direction = new Vector3(1, 0.65, 1).normalize();
+  private viewForward = new Vector3();
   constructor(
     private controller: LayoutController,
     private camera: PerspectiveCamera,
     private controls: CameraControls,
     private fog: { near: number; far: number },
+    private projection?: CameraDepthLens,
   ) {}
   fit() {
+    this.projection?.reset();
     this.mode = "fit";
     this.controller.requestCamera();
   }
   focus(uid: number | null) {
+    // Aim at the raw node: on the view axis its projected position is identical.
     this.selected = uid;
     this.mode = uid === null ? null : "focus";
     this.direction.copy(this.camera.position).sub(this.controls.target);
@@ -95,14 +100,29 @@ export default class GraphCamera {
       this.controls.update();
       // Keep the intent while idle: future displayed movement can resume following.
     }
+    this.camera.getWorldDirection(this.viewForward);
+    this.projection?.updateCamera(
+      this.camera.position,
+      this.viewForward,
+      distance,
+      this.camera.fov,
+      this.camera.aspect,
+    );
     const center = bounds.center;
     const viewDistance = Math.hypot(
       this.camera.position.x - center.x,
       this.camera.position.y - center.y,
       this.camera.position.z - center.z,
     );
-    this.fog.near = Math.max(0, viewDistance + radius * 0.5);
-    this.fog.far = viewDistance + radius * 3;
+    // The look from before #1035: the front stays bright and the back half
+    // sinks to black, nearly fully black at the graph's farthest depth. Scaled
+    // to the graph, so zooming out never blacks the whole graph out.
+    // Camera depth is preserved by both lenses, so they share the same fade.
+    this.fog.near = Math.max(0, viewDistance - radius * 0.5);
+    this.fog.far = Math.max(
+      this.fog.near + radius * 0.8,
+      viewDistance + radius * 1.2,
+    );
     return active;
   };
 }

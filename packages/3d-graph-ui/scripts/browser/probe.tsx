@@ -41,6 +41,9 @@ export function wake() {
   if (latest?.store.layoutController) latest.store.layoutController.wake();
   else latest?.store.wake();
 }
+export function pause() {
+  latest?.store.layoutController?.pause();
+}
 export function snapshot(start: number) {
   const rows = metrics.renders.filter((r) => r.at >= start);
   const sorted = rows.map((r) => r.ms).sort((a, b) => a - b);

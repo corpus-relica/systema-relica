@@ -4,10 +4,116 @@ import { instanceOpacityMaterial } from "./instanceOpacity";
 import PositionStore from "./stores/PositionStore";
 import LayoutOutput from "./layouts/LayoutOutput";
 import type { EdgeData, NodeData } from "./types";
+import CameraDepthLens from "./camera/CameraDepthLens";
+import { CURVE_SEGMENTS, linkUidAt } from "./ProjectedLinks";
 jest.mock("@react-three/drei", () => ({
   Billboard: () => null,
   Text: () => null,
 }));
+
+it.each(["depth", "center"] as const)(
+  "projects existing edge geometry and picking through %s lens without writing layout positions",
+  (mode) => {
+    const raw = new PositionStore();
+    const nodes = new Map<number, NodeData>(
+      [1, 2, 3].map((id) => [id, { id, name: "", val: 1 }]),
+    );
+    nodes.forEach((node) => raw.add(node.id));
+    raw.write(1, { x: 42, y: -24, z: 0 });
+    raw.write(2, { x: 42, y: 24, z: 0 });
+    raw.write(3, { x: 0, y: 40, z: 0 });
+    const original = raw.capture(),
+      sourceRevision = raw.positionsVersion;
+    const lens = new CameraDepthLens(raw, () => ({
+      center: { x: 0, y: 0, z: 0 },
+      radius: 61.8,
+    }));
+    lens.setMode(mode);
+    lens.setEnabled(true);
+    lens.updateCamera(
+      { x: 0, y: 60, z: 60 },
+      { x: 0, y: -Math.SQRT1_2, z: -Math.SQRT1_2 },
+      180,
+    );
+    const edge: EdgeData = { id: 91, source: 1, target: 2, type: 1, label: "" };
+    const output = new LayoutOutput(raw, {
+      nodes,
+      edges: new Map([[91, edge]]),
+    });
+    for (const uid of nodes.keys())
+      output.node(uid, {
+        scale: 1,
+        extent: 0,
+        background: "blue",
+        text: "white",
+        border: null,
+      });
+    output.edge(91, { width: 0.05, color: "lime", opacity: 1 });
+    const mesh = (count: number) =>
+      new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(1, 1, 1, 4),
+        instanceOpacityMaterial(),
+        count,
+      );
+    const shaft = mesh(CURVE_SEGMENTS),
+      hit = mesh(CURVE_SEGMENTS),
+      cone = mesh(1);
+    const alpha = [
+      new THREE.InstancedBufferAttribute(new Float32Array(CURVE_SEGMENTS), 1),
+      new THREE.InstancedBufferAttribute(new Float32Array(1), 1),
+    ];
+    writeLinkInstances(
+      [edge],
+      1,
+      lens.positions,
+      output,
+      null,
+      null,
+      shaft,
+      hit,
+      cone,
+      alpha,
+      null,
+      null,
+      lens,
+    );
+    const matrix = new THREE.Matrix4(),
+      center = new THREE.Vector3(),
+      rotation = new THREE.Quaternion(),
+      size = new THREE.Vector3();
+    shaft.getMatrixAt(7, matrix);
+    matrix.decompose(center, rotation, size);
+    const middle = lens.project({ x: 42, y: 0, z: 0 });
+    const chordMiddle = new THREE.Vector3()
+      .copy(lens.positions.getPositionOf(1)!)
+      .add(new THREE.Vector3().copy(lens.positions.getPositionOf(2)!))
+      .multiplyScalar(0.5);
+    expect(
+      new THREE.Vector3().copy(middle).distanceTo(chordMiddle),
+    ).toBeGreaterThan(mode === "depth" ? 0.5 : 0.1);
+    expect(center.distanceTo(new THREE.Vector3().copy(middle))).toBeLessThan(4);
+    hit.updateMatrixWorld();
+    const hits = new THREE.Raycaster(
+      center.clone().add(new THREE.Vector3(0, 0, 10)),
+      new THREE.Vector3(0, 0, -1),
+    ).intersectObject(hit);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(linkUidAt([edge], hits[0].instanceId!, CURVE_SEGMENTS)).toBe(91);
+    cone.getMatrixAt(0, matrix);
+    matrix.decompose(center, rotation, size);
+    expect(
+      center.distanceTo(
+        new THREE.Vector3().copy(lens.positions.getPositionOf(2)!),
+      ),
+    ).toBeLessThan(1e-4);
+    expect(raw.capture()).toEqual(original);
+    expect(raw.positionsVersion).toBe(sourceRevision);
+    for (const item of [shaft, hit, cone]) {
+      item.geometry.dispose();
+      (item.material as THREE.Material).dispose();
+    }
+  },
+);
 
 it("writes variable extent, width and opacity into real instanced geometry; picking follows dense removal", () => {
   const positions = new PositionStore();

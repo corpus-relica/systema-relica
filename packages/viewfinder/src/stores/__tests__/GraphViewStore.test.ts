@@ -172,3 +172,24 @@ it("moves a column plane one step, and not past either end", () => {
   expect(view.columnOrder[7]).toBe("anything");
   expect(new Set(view.columnOrder).size).toBe(8);
 });
+
+it("retains the reversible Sphere lens separately from layout and checkpoints", () => {
+  const store = new GraphViewStore(new AuthStore());
+  const view = store.get("a"),
+    checkpoints = view.checkpoints;
+  expect(view.sphereLens).toBe("off");
+  view.setSphereLens("center");
+  expect(view.layout).toEqual({ name: "spherical" });
+  view.setLayout("quintessential");
+  view.setLayout("spherical");
+  expect(store.get("a").sphereLens).toBe("center");
+  expect(store.get("b").sphereLens).toBe("off");
+  expect(view.checkpoints).toBe(checkpoints);
+  view.setSphereLens("invalid");
+  expect(view.sphereLens).toBe("center");
+  view.setSphereLens("depth");
+  expect(view.sphereLens).toBe("depth");
+  view.setSphereLens("off");
+  expect(view.sphereLens).toBe("off");
+  store.dispose();
+});

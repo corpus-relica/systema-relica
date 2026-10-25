@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { observable, runInAction } from "mobx";
 import App from "./src/App";
-import { snapshot, wake } from "./probe";
+import { snapshot, wake, pause } from "./probe";
 declare const __BEFORE__: boolean;
 const count = Math.min(
   1000,
@@ -52,6 +52,10 @@ const cones = categories.map((name, i) => ({
     .map(([uid]) => uid),
 }));
 function Fixture() {
+  const [lensEnabled, setLensEnabled] = useState(
+    new URLSearchParams(location.search).get("lens") !== "off",
+  );
+  const [lensMode, setLensMode] = useState<"depth" | "center">("depth");
   const [name, setName] = useState("spherical"),
     [selected, setSelected] = useState<number | null>(null),
     [shown, setShown] = useState(true),
@@ -92,6 +96,29 @@ function Fixture() {
         {!__BEFORE__ && (
           <button onClick={() => setName("quintessential")}>Planes</button>
         )}
+        {!__BEFORE__ && (
+          <>
+            <button
+              aria-pressed={lensEnabled}
+              onClick={() => setLensEnabled(!lensEnabled)}
+            >
+              Lens enabled
+            </button>
+            <button
+              aria-pressed={lensMode === "depth"}
+              onClick={() => setLensMode("depth")}
+            >
+              Depth lens
+            </button>
+            <button
+              aria-pressed={lensMode === "center"}
+              onClick={() => setLensMode("center")}
+            >
+              Center lens
+            </button>
+            <button onClick={pause}>Pause layout</button>
+          </>
+        )}
         <button onClick={() => setSelected(1)}>Focus entity 1</button>
         <button onClick={() => setShown(!shown)}>
           {shown ? "Unmount" : "Mount"}
@@ -109,6 +136,7 @@ function Fixture() {
       <div id="graph">
         {shown && (
           <App
+            cameraLens={name === "spherical" && lensEnabled ? lensMode : false}
             categories={cones}
             facts={data}
             resolveEntities={resolve}

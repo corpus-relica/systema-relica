@@ -48,9 +48,13 @@ afterEach(() => {
 
 // Real host fact store, menu, unload hook and graph reconciliation. Transport and
 // WebGL are mocked; these tests do not establish live Portal event delivery/picking.
-it.each(["spherical", "quintessential"])(
-  "preserves host actions and fact edits in %s",
-  async (name) => {
+it.each([
+  ["spherical", "depth"],
+  ["spherical", "center"],
+  ["quintessential", false],
+] as const)(
+  "preserves host actions and fact edits in %s with %s lens",
+  async (name, lens) => {
     const data = new FactDataStore();
     data.addFacts([fact(10, 1, 2), fact(11, 2, 3)] as never);
     const host = {
@@ -73,6 +77,7 @@ it.each(["spherical", "quintessential"])(
       const { unloadEntity } = useUnloadEntity();
       return (
         <GraphView
+          cameraLens={lens}
           facts={data.facts}
           resolveEntities={resolve}
           layout={{ name }}

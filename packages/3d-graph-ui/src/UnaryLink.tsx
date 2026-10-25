@@ -58,8 +58,11 @@ export const UnaryCluster: React.FC<{
   useEffect(() => {
     const group = groupRef.current;
     if (!group) return;
-    const p = rootStore.positions.getPositionOf(nodeUid);
+    const p = rootStore.displayPositions.getPositionOf(nodeUid);
     if (p) group.position.set(p.x, p.y, p.z);
+    group.scale.setScalar(
+      rootStore.cameraLens ? rootStore.viewProjection.scaleAt(nodeUid) : 1,
+    );
     rootStore.unaryGroups.set(nodeUid, group);
     return () => {
       rootStore.unaryGroups.delete(nodeUid);

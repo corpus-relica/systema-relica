@@ -370,6 +370,8 @@ const Graph = observer(() => {
           layout={graphView.layout}
           viewState={graphView.checkpoints}
           onLayoutChange={(name: string) => graphView.setLayout(name)}
+          sphereLens={graphView.sphereLens}
+          onLensChange={(mode: string) => graphView.setSphereLens(mode)}
           onShapeChange={(shape: string) =>
             graphView.setQuintessentialShape(shape)
           }

@@ -10,24 +10,42 @@ import { useStores } from "./context/RootStoreContext";
 // mounted groups self-position in their own effects, so the gate is safe.
 const PositionsDriver: React.FC = () => {
   const rootStore = useStores();
-  const { positions } = rootStore;
+  const { displayPositions: positions } = rootStore;
   const lastVersion = useRef(-1);
+  const lastPositions = useRef(positions);
+  const lastLensRevision = useRef(-1);
 
   useFrame(() => {
     const version = positions.positionsVersion;
-    if (version === lastVersion.current) return;
+    const lensRevision = rootStore.cameraLens
+      ? rootStore.viewProjection.revision
+      : -1;
+    if (
+      version === lastVersion.current &&
+      lastPositions.current === positions &&
+      lensRevision === lastLensRevision.current
+    )
+      return;
     lastVersion.current = version;
+    lastPositions.current = positions;
+    lastLensRevision.current = lensRevision;
 
     const P = positions.positions;
     rootStore.labelGroups.forEach((group, uid) => {
       const slot = positions.slotOf(uid);
       if (slot === undefined) return;
       group.position.set(P[slot * 3], P[slot * 3 + 1], P[slot * 3 + 2]);
+      group.scale?.setScalar(
+        rootStore.cameraLens ? rootStore.viewProjection.scaleAt(uid) : 1,
+      );
     });
     rootStore.unaryGroups.forEach((group, uid) => {
       const slot = positions.slotOf(uid);
       if (slot === undefined) return;
       group.position.set(P[slot * 3], P[slot * 3 + 1], P[slot * 3 + 2]);
+      group.scale?.setScalar(
+        rootStore.cameraLens ? rootStore.viewProjection.scaleAt(uid) : 1,
+      );
     });
   });
 

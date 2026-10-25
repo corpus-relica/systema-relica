@@ -12,13 +12,32 @@ import LayoutController from "../layouts/LayoutController";
 import LayoutRegistry from "../layouts/LayoutRegistry";
 import { quintessentialDefinition } from "../layouts/QuintessentialLayoutStrategy";
 import { sphericalDefinition } from "../layouts/SphericalLayoutStrategy";
+import CameraDepthLens from "../camera/CameraDepthLens";
 
 class RootStore {
   layoutController: LayoutController;
+  readonly viewProjection: CameraDepthLens;
+  cameraLens = false;
+  distanceFadeColor = "#000000";
+  setDistanceFadeColor = (color: string) => {
+    this.distanceFadeColor = color;
+    this.layoutController.requestCamera();
+  };
   private stopMetadataReaction: (() => void) | null = null;
   get positions() {
     return this.layoutController.positions;
   }
+  get displayPositions() {
+    return this.cameraLens ? this.viewProjection.positions : this.positions;
+  }
+  setCameraLens = (
+    lens: boolean | import("../camera/CameraDepthLens").CameraLensMode,
+  ) => {
+    this.cameraLens = !!lens;
+    if (lens) this.viewProjection.setMode(lens === true ? "depth" : lens);
+    this.viewProjection.setEnabled(!!lens);
+    this.layoutController.requestCamera();
+  };
   get output() {
     return this.layoutController.output;
   }
@@ -62,14 +81,20 @@ class RootStore {
   // Per-mount (NOT module-level) so two graph instances can't collide.
   labelGroups: Map<
     number,
-    { position: { set(x: number, y: number, z: number): void } }
+    {
+      position: { set(x: number, y: number, z: number): void };
+      scale?: { setScalar(value: number): void };
+    }
   > = new Map();
 
   // #908 Task 7: same contract for unary/self-loop cluster groups (one per
   // node with self-loops), keyed by the node uid.
   unaryGroups: Map<
     number,
-    { position: { set(x: number, y: number, z: number): void } }
+    {
+      position: { set(x: number, y: number, z: number): void };
+      scale?: { setScalar(value: number): void };
+    }
   > = new Map();
 
   constructor() {
@@ -79,6 +104,7 @@ class RootStore {
       unaryGroups: false,
       affordanceStripEl: false,
       layoutController: false,
+      viewProjection: false,
       // @ts-ignore private lifecycle handle is not observable
       stopMetadataReaction: false,
     });
@@ -92,6 +118,10 @@ class RootStore {
       metadata: this.metadataStore,
       palette: () => this.paletteMap,
     });
+    this.viewProjection = new CameraDepthLens(
+      this.positions,
+      () => this.output.bounds,
+    );
   }
 
   // MobX action as well as strategy batch: metadata observers see the final
@@ -227,6 +257,7 @@ class RootStore {
     this.stopMetadataReaction?.();
     this.stopMetadataReaction = null;
     this.layoutController.dispose();
+    this.viewProjection.reset();
   };
   setInvalidate = (fn: (() => void) | null) =>
     this.layoutController.setInvalidate(fn);

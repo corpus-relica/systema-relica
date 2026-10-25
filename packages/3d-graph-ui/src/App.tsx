@@ -22,6 +22,10 @@ export interface AppProps {
   layout?: LayoutSelection;
   /** Optional session-memory retention for one logical view. Never metadata scope. */
   viewState?: LayoutViewState;
+  /** View distortion only; true selects the original depth lens. */
+  cameraLens?: boolean | import("./camera/CameraDepthLens").CameraLensMode;
+  /** Match distance fading to the host surface behind the transparent canvas. */
+  distanceFadeColor?: string;
   onNodeClick: (id: number) => void | null;
   onStageClick: () => void | null;
   onNodeRightClick: (uid: number | null, e: MouseEvent) => void | null;
@@ -91,6 +95,8 @@ const App: React.FC<AppProps> = observer(
     facts,
     layout,
     viewState,
+    cameraLens = false,
+    distanceFadeColor = "#000000",
     onNodeClick,
     onNodeRightClick,
     onStageClick,
@@ -115,9 +121,17 @@ const App: React.FC<AppProps> = observer(
     // there is no global UID cache.
     const [rootStore] = useState(() => new RootStore());
 
+    useEffect(() => {
+      rootStore.setCameraLens(cameraLens);
+    }, [rootStore, cameraLens]);
+    useEffect(() => {
+      rootStore.setDistanceFadeColor(distanceFadeColor);
+    }, [rootStore, distanceFadeColor]);
+
     // Save the old view before the facts effect observes incoming membership.
     useEffect(() => {
       rootStore.layoutController.bindView(viewState);
+      rootStore.viewProjection.reset();
     }, [rootStore, viewState]);
 
     useEffect(() => {
