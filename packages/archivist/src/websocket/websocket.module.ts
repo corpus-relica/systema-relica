@@ -18,6 +18,8 @@ import { TouchedHandlers } from "./handlers/touched.handlers";
 import { StatsHandlers } from "./handlers/stats.handlers";
 import { EmbeddingBackfillModule } from "../embedding/embedding-backfill.module";
 import { StatsModule } from "../stats/stats.module";
+import { ReconciliationModule } from "../reconciliation/reconciliation.module";
+import { ReconcileHandlers } from "./handlers/reconcile.handlers";
 
 // Import domain modules
 import { UIDModule } from "../uid/uid.module";
@@ -46,6 +48,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     MethodRuntimeModule,
     EmbeddingBackfillModule,
     StatsModule,
+    ReconciliationModule,
   ],
   providers: [
     // Main gateway
@@ -68,6 +71,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     EmbeddingHandlers,
     TouchedHandlers,
     StatsHandlers,
+    ReconcileHandlers,
   ],
   exports: [ArchivistGateway],
 })

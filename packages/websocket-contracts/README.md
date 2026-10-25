@@ -518,6 +518,14 @@ Aperture applies them to the facts its environments hold and announces `Aperture
 
 Whole-graph numbers (row counts, cache coverage, sequences) are the same for everyone.
 
+## 🩹 Things cut off from "anything"
+
+`reconcile:list-cut-off`, `reconcile:preview-attach` and `reconcile:attach` (`services/archivist/reconcile.ts`, #1397) find things that don't reach 730000 "anything" (#1073's rule: their own 1146/1726 chain, or that of a kind they are classified as) and re-attach them, from Viewfinder's dashboard. Clients send `ReconcileListClientPayloadSchema` (`{limit?}`) or `ReconcileAttachClientPayloadSchema` (`{breakUid, targetUid, definition?}`); Portal adds `callerScope` and, on the two attach actions, `author` (the session's username) and refuses guests. These are people's actions, not graph methods.
+
+- **list** answers each break: a `dead-end` (something cut-off things point at that has no supertype) or a `loop` (kinds that are each other's supertypes), with what hangs below it, a few examples, the collection an attach writes to, and `canAttach` / `why`. Only what the caller can see is named; the rest is counted (`hidden`, `hiddenBelow`).
+- **preview-attach** answers the fact `break > 1146 > target` that would be written, what it fixes, the break's category afterwards and the `reasons` it would be refused; **attach** checks again and answers `attached` or `refused` (data). An unseen break or target is the opaque create denial (Portal: forbidden).
+- The link goes in the break's own collection; a caller who may not write there is refused ("ask an admin"). `definition` is the "that …" clause, stored the library way.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

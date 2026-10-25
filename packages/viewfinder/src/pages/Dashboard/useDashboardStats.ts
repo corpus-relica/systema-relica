@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   PrismActions,
+  ReconcileActions,
   StatsActions,
+  type AttachPreview,
+  type AttachResult,
+  type CutOffList,
+  type ReconcileAttachClientPayload,
   type StatsSnapshot,
   type StatsSweepName,
   type StatsSweepResult,
@@ -60,5 +65,60 @@ export function useRebuildCache() {
     },
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY }),
+  });
+}
+
+export const CUT_OFF_QUERY_KEY = ["dashboard-cut-off"];
+
+/**
+ * Things cut off from "anything" (#1397), asked only while `enabled` (the
+ * panel is open, or the rootless-kinds card isn't ok) and never polled: an
+ * attach refreshes it.
+ */
+export function useCutOff(enabled: boolean) {
+  return useQuery({
+    queryKey: CUT_OFF_QUERY_KEY,
+    queryFn: async (): Promise<CutOffList> => {
+      await portalWs.whenAuthenticated();
+      return portalWs.sendRequest(ReconcileActions.LIST_CUT_OFF, {});
+    },
+    enabled,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
+/** What attaching `breakUid` under `targetUid` would write and fix. */
+export function useAttachPreview(breakUid: number, targetUid: number | null) {
+  return useQuery({
+    queryKey: ["dashboard-attach-preview", breakUid, targetUid],
+    queryFn: async (): Promise<AttachPreview> => {
+      await portalWs.whenAuthenticated();
+      return portalWs.sendRequest(ReconcileActions.PREVIEW_ATTACH, {
+        breakUid,
+        targetUid,
+      });
+    },
+    enabled: targetUid !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+/** Attaches; then the list and the dashboard's numbers are asked again. */
+export function useAttach() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      request: ReconcileAttachClientPayload,
+    ): Promise<AttachResult> => {
+      await portalWs.whenAuthenticated();
+      return portalWs.sendRequest(ReconcileActions.ATTACH, request);
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: CUT_OFF_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STATS_QUERY_KEY });
+    },
   });
 }

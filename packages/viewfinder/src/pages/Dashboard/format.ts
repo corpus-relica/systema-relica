@@ -1,4 +1,5 @@
 import type {
+  CutOffCounts,
   StatsCheckName,
   StatsChecks,
   StatsGetClientPayload,
@@ -318,3 +319,29 @@ export function collectionTotals(hours: StatsHour[]) {
     resynced: hours.reduce((sum, hour) => sum + hour.resynced, 0),
   };
 }
+
+/**
+ * "2 kinds, 1 value and 1 individual", for what hangs below a cut-off break
+ * (#1397); things the viewer can't see are only counted.
+ */
+export function cutOffCounts(counts: CutOffCounts, hidden = 0): string {
+  const parts = [
+    counts.kinds && count(counts.kinds, "kind"),
+    counts.values && count(counts.values, "value"),
+    counts.individuals && count(counts.individuals, "individual"),
+  ].filter(Boolean) as string[];
+  const seen =
+    parts.length > 1
+      ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`
+      : parts[0] ?? "";
+  const unseen = hidden ? `${n(hidden)} you can't see` : "";
+  if (seen && unseen) return `${seen}, and ${unseen}`;
+  return seen || unseen || "nothing";
+}
+
+/** The dashboard asks for the cut-off list by itself only when the
+ *  rootless-kinds card says something is cut off. */
+export const cutOffSuspected = (checks: StatsChecks) => {
+  const status = checks["rootless-kinds"]?.status;
+  return status === "fail" || status === "warn";
+};

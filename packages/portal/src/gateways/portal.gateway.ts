@@ -48,6 +48,9 @@ import {
   StatsActions,
   StatsGetClientPayloadSchema,
   StatsRunSweepClientPayloadSchema,
+  ReconcileActions,
+  ReconcileListClientPayloadSchema,
+  ReconcileAttachClientPayloadSchema,
   SelectEntityRequestSchema,
   SelectFactRequestSchema,
   UnloadEntitiesRequestSchema,
@@ -1718,6 +1721,104 @@ export class PortalGateway extends BaseGateway {
           name: parsed.data.name,
           callerScope,
         });
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // THINGS CUT OFF FROM "ANYTHING" (#1397)
+  // =====================================================
+
+  /**
+   * Lists the breaks of things cut off from "anything". Any signed-in user
+   * (guests refused); Archivist names only what the session's collections
+   * show, from the caller description built here.
+   */
+  @SubscribeMessage(ReconcileActions.LIST_CUT_OFF)
+  async handleReconcileList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const callerScope = this.requireDeleteScope(
+          client,
+          "list cut-off things",
+        );
+        const parsed = ReconcileListClientPayloadSchema.safeParse(
+          payload ?? {},
+        );
+        if (!parsed.success) {
+          throw WebSocketErrors.badRequest(
+            "reconcile:list-cut-off needs { limit? }",
+          );
+        }
+        return this.archivistClient.listCutOff({
+          ...parsed.data,
+          callerScope,
+        });
+      },
+      message,
+      client,
+    );
+  }
+
+  /**
+   * The caller and author of an attach: the session's caller description,
+   * and its username as the new fact's author (no username = refused, as
+   * for any fact create, #1102). The payload's own claims are dropped.
+   */
+  private describeAttach(client: Socket, payload: unknown) {
+    const callerScope = this.requireDeleteScope(
+      client,
+      "attach cut-off things",
+    );
+    const { username } = this.requireAuth(client);
+    if (!username) {
+      throw WebSocketErrors.unauthorized(
+        "Your session has no username; sign in again to write facts",
+      );
+    }
+    const parsed = ReconcileAttachClientPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw WebSocketErrors.badRequest(
+        "reconcile needs { breakUid, targetUid, definition? }",
+      );
+    }
+    return { ...parsed.data, author: username, callerScope };
+  }
+
+  @SubscribeMessage(ReconcileActions.PREVIEW_ATTACH)
+  async handleReconcilePreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const request = this.describeAttach(client, payload);
+        return this.forwardDenial(() =>
+          this.archivistClient.previewAttach(request),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /** Writes `break > 1146 > target`; a refusal is data, a denial forbidden. */
+  @SubscribeMessage(ReconcileActions.ATTACH)
+  async handleReconcileAttach(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const request = this.describeAttach(client, payload);
+        return this.forwardDenial(() =>
+          this.archivistClient.attachCutOff(request),
+        );
       },
       message,
       client,

@@ -17,6 +17,12 @@ import {
   UIDActions,
   TaxonomyActions,
   StatsActions,
+  ReconcileActions,
+  type ReconcileListPayload,
+  type ReconcileAttachPayload,
+  type CutOffList,
+  type AttachPreview,
+  type AttachResult,
   type StatsGetPayload,
   type StatsRunSweepPayload,
   type StatsSnapshot,
@@ -451,6 +457,25 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   ): Promise<StatsSweepResult> {
     if (!this.isConnected()) throw new Error("Archivist isn't connected.");
     return this.sendRequestMessage(StatsActions.RUN_SWEEP, payload);
+  }
+
+  // Things cut off from "anything", and re-attaching them (#1397). All three
+  // refuse at once while Archivist is away: an attach queued for the
+  // reconnect would write after its caller gave up.
+
+  async listCutOff(payload: ReconcileListPayload): Promise<CutOffList> {
+    if (!this.isConnected()) throw new Error("Archivist isn't connected.");
+    return this.sendRequestMessage(ReconcileActions.LIST_CUT_OFF, payload);
+  }
+
+  async previewAttach(payload: ReconcileAttachPayload): Promise<AttachPreview> {
+    if (!this.isConnected()) throw new Error("Archivist isn't connected.");
+    return this.sendRequestMessage(ReconcileActions.PREVIEW_ATTACH, payload);
+  }
+
+  async attachCutOff(payload: ReconcileAttachPayload): Promise<AttachResult> {
+    if (!this.isConnected()) throw new Error("Archivist isn't connected.");
+    return this.sendRequestMessage(ReconcileActions.ATTACH, payload);
   }
 
   // Renames / redescribes a collection. `callerScope` describes the caller;

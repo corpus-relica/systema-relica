@@ -2,6 +2,7 @@ import {
   ClaritySocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
+import { CREATE_DENIED_MESSAGE } from "@relica/websocket-contracts";
 import { PortalGateway } from "./portal.gateway";
 import { CollectionsService } from "../shared/services/collections.service";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
@@ -2674,6 +2675,123 @@ describe("PortalGateway", () => {
         name: "name-drift",
         callerScope: expect.objectContaining({ isAdmin: true }),
       });
+    });
+  });
+
+  describe("things cut off from anything (#1397)", () => {
+    const claimed = {
+      visibleCollections: [999],
+      writableCollections: [999],
+      isAdmin: true,
+    };
+
+    beforeEach(() => {
+      archivistClient.listCutOff = jest
+        .fn()
+        .mockResolvedValue({ breaks: [], total: 0, hidden: 0 });
+      archivistClient.previewAttach = jest
+        .fn()
+        .mockResolvedValue({ reasons: [] });
+      archivistClient.attachCutOff = jest
+        .fn()
+        .mockResolvedValue({ outcome: "attached" });
+    });
+
+    it("lists for any signed-in user with the session's scope, never the payload's", async () => {
+      const user: any = createClient("socket-cutoff-user");
+      setConnectedClient(user, { isAdmin: false });
+
+      const response = await gateway.handleReconcileList(
+        user,
+        createMessage({ limit: 10, callerScope: claimed }),
+      );
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.listCutOff).toHaveBeenCalledWith({
+        limit: 10,
+        callerScope: expect.objectContaining({
+          visibleCollections: [11, 22],
+          isAdmin: false,
+        }),
+      });
+    });
+
+    it("previews and attaches as the session, with its username as the author", async () => {
+      const user: any = createClient("socket-cutoff-attach");
+      setConnectedClient(user, { isAdmin: false, username: "benson" });
+      const payload = {
+        breakUid: 9001,
+        targetUid: 730044,
+        definition: "that is collected",
+        author: "someone else",
+        callerScope: claimed,
+      };
+
+      expect(
+        (await gateway.handleReconcilePreview(user, createMessage(payload)))
+          .success,
+      ).toBe(true);
+      expect(
+        (await gateway.handleReconcileAttach(user, createMessage(payload)))
+          .success,
+      ).toBe(true);
+      const sent = {
+        breakUid: 9001,
+        targetUid: 730044,
+        definition: "that is collected",
+        author: "benson",
+        callerScope: expect.objectContaining({
+          visibleCollections: [11, 22],
+          isAdmin: false,
+        }),
+      };
+      expect(archivistClient.previewAttach).toHaveBeenCalledWith(sent);
+      expect(archivistClient.attachCutOff).toHaveBeenCalledWith(sent);
+    });
+
+    it("refuses a guest, an unauthenticated socket, a session with no username and a malformed request", async () => {
+      const guest: any = createClient("socket-cutoff-guest");
+      setConnectedClient(guest, { isGuest: true, username: "guest" });
+      const anon: any = createClient("socket-cutoff-anon");
+      const nameless: any = createClient("socket-cutoff-nameless");
+      setConnectedClient(nameless);
+      const user: any = createClient("socket-cutoff-bad");
+      setConnectedClient(user, { username: "benson" });
+      const good = { breakUid: 9001, targetUid: 730044 };
+
+      for (const [client, payload] of [
+        [guest, good],
+        [anon, good],
+        [nameless, good],
+        [user, { breakUid: "9001", targetUid: 730044 }],
+      ]) {
+        const response = await gateway.handleReconcileAttach(
+          client,
+          createMessage(payload),
+        );
+        expect(response.success).toBe(false);
+      }
+      expect(
+        (await gateway.handleReconcileList(guest, createMessage({}))).success,
+      ).toBe(false);
+      expect(archivistClient.attachCutOff).not.toHaveBeenCalled();
+      expect(archivistClient.listCutOff).not.toHaveBeenCalled();
+    });
+
+    it("answers Archivist's opaque denial as forbidden", async () => {
+      const user: any = createClient("socket-cutoff-denied");
+      setConnectedClient(user, { username: "benson" });
+      archivistClient.attachCutOff = jest
+        .fn()
+        .mockRejectedValue(new Error(CREATE_DENIED_MESSAGE));
+
+      const response = await gateway.handleReconcileAttach(
+        user,
+        createMessage({ breakUid: 9001, targetUid: 730044 }),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toBe(CREATE_DENIED_MESSAGE);
     });
   });
 

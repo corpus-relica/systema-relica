@@ -21,6 +21,7 @@ import {
   PushActions,
   UIDActions,
   StatsActions,
+  ReconcileActions,
   TaxonomyActions,
   TouchedActions,
   EmbeddingActions,
@@ -42,6 +43,7 @@ import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
 import { EmbeddingHandlers } from "./handlers/embedding.handlers";
 import { TouchedHandlers } from "./handlers/touched.handlers";
 import { StatsHandlers } from "./handlers/stats.handlers";
+import { ReconcileHandlers } from "./handlers/reconcile.handlers";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { changeBroadcastOf } from "./change-broadcast";
@@ -69,6 +71,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly thingChanges: ThingChangeBus,
     private readonly touchedHandlers: TouchedHandlers,
     private readonly statsHandlers: StatsHandlers,
+    private readonly reconcileHandlers: ReconcileHandlers,
   ) {
     super("Archivist");
   }
@@ -1196,6 +1199,46 @@ export class ArchivistGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       (payload) => this.statsHandlers.handleRunSweep(payload),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // THINGS CUT OFF FROM "ANYTHING" (#1397)
+  // =====================================================
+
+  @SubscribeMessage(ReconcileActions.LIST_CUT_OFF)
+  async handleReconcileList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.reconcileHandlers.handleList(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ReconcileActions.PREVIEW_ATTACH)
+  async handleReconcilePreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.reconcileHandlers.handlePreview(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ReconcileActions.ATTACH)
+  async handleReconcileAttach(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.reconcileHandlers.handleAttach(payload),
       message,
       client,
     );

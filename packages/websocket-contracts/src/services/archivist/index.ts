@@ -44,6 +44,9 @@ export * from "./touched";
 // Dashboard stats (#1043)
 export * from "./stats";
 
+// Things cut off from "anything", and re-attaching them (#1397)
+export * from "./reconcile";
+
 // Definition operations
 export * from "./definition";
 

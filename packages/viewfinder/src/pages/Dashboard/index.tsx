@@ -10,8 +10,9 @@ import type { StatsSweepName } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
 import StatusCard from "./StatusCard";
 import SweepsPanel from "./SweepsPanel";
+import CutOffPanel from "./CutOffPanel";
 import WritesPanel from "./WritesPanel";
-import { checkCards, isRebuilding } from "./format";
+import { checkCards, cutOffSuspected, isRebuilding } from "./format";
 import {
   useDashboardStats,
   useRebuildCache,
@@ -139,6 +140,10 @@ const Dashboard: React.FC = () => {
             isAdmin={isAdmin}
             running={running}
             onRun={onRun}
+          />
+          <CutOffPanel
+            suspected={cutOffSuspected(stats.data.checks)}
+            now={now}
           />
         </>
       )}

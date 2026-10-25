@@ -26,13 +26,11 @@ import { QueryService } from "../../query/query.service";
 import { GellishParser } from "../../query/GellishParser2";
 import { flattenToAtoms } from "../../query/gel-parser-result-handler";
 import { isVariableRef } from "../../query/gel-ir";
+import { splitDefinition } from "../../fact/definition-split";
 
 /** Well-known scalar kind UIDs for value formatting. */
 const SCALAR_KIND_RATIONAL_2DEC = 928234;
 const SCALAR_KIND_INTEGER = 920005;
-
-/** "a" or "an" before a name, as Clarity2's `article` (#1111). */
-const article = (name: string) => (/^[aeiou]/i.test(name) ? "an" : "a");
 
 /** Resolved reference: a uid + name pair. */
 interface ResolvedRef {
@@ -1279,11 +1277,10 @@ export class MethodInterpreterService {
       if (value === "") continue;
 
       if (key === SPLIT_DEFINITION_KEY) {
-        const kind = String(fact.rh_object_name ?? "").trim();
-        fact.partial_definition = value;
-        fact.full_definition = kind
-          ? `is ${article(kind)} ${kind} ${value}`
-          : value;
+        Object.assign(
+          fact,
+          splitDefinition(value, String(fact.rh_object_name ?? "")),
+        );
         continue;
       }
       for (const col of stringColumns) {

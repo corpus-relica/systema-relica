@@ -74,6 +74,7 @@ describe("facts:touched — E2E (#951)", () => {
       thingChanges,
       {} as any,
       {} as any, // StatsHandlers (#1043)
+      {} as any, // ReconcileHandlers (#1397)
     );
     (gateway as any).onGatewayInit({
       emit: (event: string, payload: any) => emitted.push([event, payload]),
