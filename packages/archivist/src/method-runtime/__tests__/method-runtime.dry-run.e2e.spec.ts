@@ -129,7 +129,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
     }
 
     const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
     );
     if (collRows.rows.length === 0) {
       console.warn("Skipping E2E: no collection found.");

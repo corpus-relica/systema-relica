@@ -225,7 +225,11 @@ return:
     );
     define("fx_refresh_deprecate", "deprecate: $factUid");
 
-    [publicCollection] = await entityRetrieval.getPublicCollectionUids();
+    // A public collection outside the library: methods can't write the
+    // library (#1340).
+    publicCollection = (await entityRetrieval.getPublicCollectionUids())
+      .map(Number)
+      .find((uid) => uid >= 1_000_000_000)!;
     publicGroup = Number(
       (
         await pgPool.query(

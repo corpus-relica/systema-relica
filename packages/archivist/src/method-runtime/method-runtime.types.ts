@@ -55,6 +55,12 @@ export interface MethodContext {
    * the default they are where the method may write and delete.
    */
   ownedCollections?: number[];
+  /**
+   * An admin's deliberate library edit (#1340, `LibraryEditService`): the
+   * library is writable for this call. Every other method call has the
+   * library read-only (`callerScopeOf`).
+   */
+  libraryEdit?: boolean;
   params: Record<string, unknown>;
   /** Current recursive call depth for DSL call steps. 0 on top-level invocations. */
   callDepth?: number;

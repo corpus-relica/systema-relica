@@ -88,6 +88,7 @@ describe("change events — E2E (#1377)", () => {
       {} as any,
       {} as any, // StatsHandlers (#1043)
       {} as any, // ReconcileHandlers (#1397)
+      {} as any, // LibraryHandlers (#1340)
     );
     (gateway as any).onGatewayInit({
       emit: (event: string, payload: any) => emitted.push([event, payload]),
@@ -96,7 +97,7 @@ describe("change events — E2E (#1377)", () => {
     collectionUid = Number(
       (
         await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
             ORDER BY collection_uid LIMIT 1`,
         )
       ).rows[0].collection_uid,

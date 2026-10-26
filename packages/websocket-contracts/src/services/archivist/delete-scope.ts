@@ -18,12 +18,18 @@ import { z } from "zod";
  * - isAdmin: may delete in any VISIBLE collection, and global (0/NULL) facts.
  *   Admins get no visibility bypass: a fact in an unseen collection still
  *   denies.
+ * - libraryReadOnly: the library (see `isLibraryCollection`) may not be
+ *   changed, admins included (#1340). Archivist sets it for every method
+ *   call, which is what apps and agents use, so a library change is never a
+ *   side effect of an everyday call; admins change the library on purpose
+ *   with the library actions.
  */
 export const DeleteScopeSchema = z.object({
   visibleCollections: z.array(z.number()),
   writableCollections: z.array(z.number()),
   defaultCollectionId: z.number().nullable().optional(),
   isAdmin: z.boolean(),
+  libraryReadOnly: z.boolean().optional(),
 });
 
 export type DeleteScope = z.infer<typeof DeleteScopeSchema>;
@@ -61,6 +67,71 @@ export const CREATE_DENIED_MESSAGE =
  * Portal also answers it to a non-admin's cache rebuild (#1381).
  */
 export const ADMIN_REQUIRED_MESSAGE = "Admin access required";
+
+/**
+ * Collections below this UID are the library (#1340): setup loads them from
+ * Gellish with Gellish's own UIDs, while every collection Relica makes
+ * (setup's, a signup's, a created one) gets an entity UID from 1,000,000,000
+ * up.
+ */
+export const LIBRARY_COLLECTION_UID_LIMIT = 1_000_000_000;
+
+/**
+ * Whether a fact stored in `collectionUid` is part of the library (#1340):
+ * one of the collections setup loads from Gellish, or none (a global fact).
+ * Something that isn't a collection UID counts as library, which refuses
+ * more, never less.
+ */
+export function isLibraryCollection(collectionUid: unknown): boolean {
+  const uid = Number(collectionUid ?? 0);
+  if (!Number.isInteger(uid) || uid <= 0) return true;
+  return uid < LIBRARY_COLLECTION_UID_LIMIT;
+}
+
+/**
+ * The refusal when a method would change the library (#1340). `subject`
+ * says what (a fact, a thing's name or definition); the collection is named
+ * because every library collection is public and global facts are readable
+ * by everyone, so nothing hidden is revealed.
+ */
+export function libraryReadOnlyMessage(
+  subject: string,
+  collection: { uid: unknown; name?: string | null },
+): string {
+  const uid = Number(collection.uid ?? 0);
+  const where =
+    Number.isInteger(uid) && uid > 0
+      ? `the library collection ${collection.name ? `"${collection.name}"` : uid}`
+      : "the library (a global fact)";
+  return `${subject} is in ${where}: methods can't change the library. An admin changes it with the library actions.`;
+}
+
+/**
+ * A denial that names the visible collection in the way (#1340), for a
+ * rename the caller may not make. It starts with UPDATE_DENIED_MESSAGE, so
+ * `isDenialMessage` (and Portal's 403) still recognise it.
+ */
+export function namedUpdateDeniedMessage(
+  subject: string,
+  collectionName: string,
+): string {
+  return `${UPDATE_DENIED_MESSAGE}: ${subject} is defined in "${collectionName}", which you can't change.`;
+}
+
+/**
+ * Whether `message` is one of Archivist's denials: the opaque ones, the
+ * admin refusal, or an update denial naming a visible collection.
+ */
+export function isDenialMessage(message: unknown): boolean {
+  if (typeof message !== "string") return false;
+  return (
+    message === DELETE_DENIED_MESSAGE ||
+    message === UPDATE_DENIED_MESSAGE ||
+    message === CREATE_DENIED_MESSAGE ||
+    message === ADMIN_REQUIRED_MESSAGE ||
+    message.startsWith(`${UPDATE_DENIED_MESSAGE}: `)
+  );
+}
 
 /**
  * Whether `collectionUid` is the caller's own default (#1288). Without a

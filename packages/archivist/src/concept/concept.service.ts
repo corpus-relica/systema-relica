@@ -8,6 +8,7 @@ import { CacheService, taxonomyLhUids } from "../cache/cache.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { DeleteScope } from "@relica/websocket-contracts";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
+import { libraryDenial } from "../fact/library";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { QUALIFICATION_UID } from "../fact/value-in-use";
 import {
@@ -54,10 +55,18 @@ export class ConceptService {
       uid,
       null,
     ]);
-    const denied = facts.some(
-      (fact) => classifyDeleteAccess(fact.collection_uid, scope) !== "allowed",
+    const access = facts.map((fact) =>
+      classifyDeleteAccess(fact.collection_uid, scope),
     );
-    if (denied) throw new DeleteDeniedError();
+    // A hidden fact keeps the denial opaque, whatever else is in the way.
+    if (access.includes("unseen")) throw new DeleteDeniedError();
+    const denied = facts.find((_, i) => access[i] === "forbidden");
+    if (denied) {
+      throw (
+        libraryDenial(denied, scope, `Fact ${denied.fact_uid}`) ??
+        new DeleteDeniedError()
+      );
+    }
   }
 
   /**

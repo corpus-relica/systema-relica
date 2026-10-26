@@ -47,6 +47,9 @@ export * from "./stats";
 // Things cut off from "anything", and re-attaching them (#1397)
 export * from "./reconcile";
 
+// Changing the library on purpose (#1340)
+export * from "./library-edits";
+
 // Definition operations
 export * from "./definition";
 

@@ -23,6 +23,11 @@ import {
   type CutOffList,
   type AttachPreview,
   type AttachResult,
+  LibraryEditActions,
+  type LibraryEditPreviewPayload,
+  type LibraryEditCommitPayload,
+  type LibraryEditPreview,
+  type LibraryEditResult,
   type StatsGetPayload,
   type StatsRunSweepPayload,
   type StatsSnapshot,
@@ -476,6 +481,51 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   async attachCutOff(payload: ReconcileAttachPayload): Promise<AttachResult> {
     if (!this.isConnected()) throw new Error("Archivist isn't connected.");
     return this.sendRequestMessage(ReconcileActions.ATTACH, payload);
+  }
+
+  // Changing the library on purpose (#1340). Each runs a script's dry run or
+  // commit, so it takes the scripts' time limit; both refuse at once while
+  // Archivist is away, and a commit with no answer in time is `uncertain`,
+  // since Archivist may still be writing it.
+
+  async previewLibraryEdit(
+    payload: LibraryEditPreviewPayload,
+  ): Promise<LibraryEditPreview> {
+    if (!this.isConnected()) throw new Error("Archivist isn't connected.");
+    return this.sendRequestMessage(
+      LibraryEditActions.PREVIEW_EDIT,
+      payload,
+      DRY_RUN_TIMEOUT_MS,
+    );
+  }
+
+  async commitLibraryEdit(
+    payload: LibraryEditCommitPayload,
+  ): Promise<LibraryEditResult> {
+    if (!this.isConnected()) {
+      throw new Error(
+        "Archivist isn't connected; nothing was written. Try again.",
+      );
+    }
+    try {
+      return await this.sendRequestMessage(
+        LibraryEditActions.COMMIT_EDIT,
+        payload,
+        DRY_RUN_TIMEOUT_MS,
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Request timeout")
+      ) {
+        return {
+          outcome: "uncertain",
+          message:
+            "Archivist didn't answer in time, so the edit may or may not have been written. Look at the thing before trying again.",
+        };
+      }
+      throw error;
+    }
   }
 
   // Renames / redescribes a collection. `callerScope` describes the caller;

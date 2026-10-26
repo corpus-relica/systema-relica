@@ -1,5 +1,7 @@
 import {
   DeleteScope,
+  libraryReadOnlyMessage,
+  namedUpdateDeniedMessage,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import {
@@ -192,5 +194,86 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
 
     definingRows = [defining(1146, 911621, null, "Relica method definition")];
     expect((await rename(null)).error).toBe(RENAME_SYSTEM_KIND_REFUSAL);
+  });
+
+  describe("naming the collection in the way (#1340)", () => {
+    const LIBRARY = 1049;
+    const MARCS = 1000000000;
+    const named = (collection_uid: number, collection_name: string) => ({
+      ...defining(1146, 730044, collection_uid, "physical object"),
+      collection_name,
+    });
+    const caller = (overrides: Partial<DeleteScope>): DeleteScope => ({
+      visibleCollections: [OWN_DEFAULT, LIBRARY, MARCS],
+      writableCollections: [OWN_DEFAULT],
+      isAdmin: false,
+      ...overrides,
+    });
+
+    it("names a visible collection the caller may not change", async () => {
+      definingRows = [named(MARCS, "Marc's Facts")];
+
+      const result = await rename(caller({}));
+
+      expect(result.error).toBe(
+        namedUpdateDeniedMessage('"physical object"', "Marc's Facts"),
+      );
+      expect(updates()).toEqual([]);
+    });
+
+    it("refuses the library inside a method call, admins included", async () => {
+      definingRows = [named(LIBRARY, "facts about concepts")];
+      const message = libraryReadOnlyMessage(
+        'The definition of "physical object"',
+        { uid: LIBRARY, name: "facts about concepts" },
+      );
+
+      for (const isAdmin of [true, false]) {
+        const result = await rename(caller({ isAdmin, libraryReadOnly: true }));
+        expect(result.error).toBe(message);
+      }
+      expect(updates()).toEqual([]);
+    });
+
+    it("still lets an admin rename the library outside a method call", async () => {
+      definingRows = [named(LIBRARY, "facts about concepts")];
+
+      expect((await rename(caller({ isAdmin: true }))).success).toBe(true);
+    });
+
+    it("refuses a global definition inside a method call", async () => {
+      definingRows = [
+        { ...defining(1146, 730044, null), collection_name: null },
+      ];
+
+      const result = await rename(
+        caller({ isAdmin: true, libraryReadOnly: true }),
+      );
+
+      expect(result.error).toContain("the library (a global fact)");
+    });
+
+    it("stays opaque when any defining fact is hidden", async () => {
+      definingRows = [
+        named(LIBRARY, "facts about concepts"),
+        { ...named(HIDDEN, "someone's facts"), rel_type_uid: 1726 },
+      ];
+
+      const result = await rename(
+        caller({ isAdmin: true, libraryReadOnly: true }),
+      );
+
+      expect(result.error).toBe(UPDATE_DENIED_MESSAGE);
+    });
+
+    it("lets a method rename what isn't in the library", async () => {
+      definingRows = [named(MARCS, "Marc's Facts")];
+
+      const result = await rename(
+        caller({ writableCollections: [MARCS], libraryReadOnly: true }),
+      );
+
+      expect(result.success).toBe(true);
+    });
   });
 });

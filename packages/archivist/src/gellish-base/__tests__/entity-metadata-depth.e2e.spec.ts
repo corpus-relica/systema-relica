@@ -55,7 +55,7 @@ describe("entity metadata depth — E2E (#1401)", () => {
     visible = Number(library.rows[0].collection_uid);
     const other = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid IS NOT NULL AND collection_uid > 0
+       WHERE collection_uid >= 1000000000
          AND collection_uid <> $1
        ORDER BY collection_uid LIMIT 1`,
       [visible],

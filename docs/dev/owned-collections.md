@@ -19,6 +19,13 @@ A fact moved to another collection needs that collection writable too, and
 only admins change global facts (no collection) or make a fact global
 (#1051).
 
+Methods (invokes, dry runs, script commits) never change the library, admins
+included (#1340): the collections setup loads from Gellish (UIDs below
+1,000,000,000) and global facts. Admins change it on purpose with the library
+edits (`library:preview-edit` / `library:commit-edit`, the library button on
+a library thing's details panel). Every collection you create is above that
+range, so this never affects your own collections.
+
 Nobody, admins included, sees a private collection they don't own. A
 collection becomes public only through Prism setup today; an owner keeps
 ownership of a public collection but can't drop or empty it while it's

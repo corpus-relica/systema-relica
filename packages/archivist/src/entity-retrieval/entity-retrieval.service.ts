@@ -6,6 +6,7 @@ import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
   isCallerDefault,
+  namedUpdateDeniedMessage,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 
@@ -15,6 +16,7 @@ import { FactService } from "../fact/fact.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
+import { libraryDenial } from "../fact/library";
 import { assertNoneCutOff, CutOffError } from "../fact/grounding";
 import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 
@@ -285,8 +287,10 @@ export class EntityRetrievalService {
    * - every fact defining the entity (1146/1225/1726, entity on the left)
    *   must be in a collection the caller may write (`classifyDeleteAccess`:
    *   own default, or visible for an admin; global = admin only); an entity
-   *   with no defining fact is refused. Denials are the opaque
-   *   UPDATE_DENIED_MESSAGE;
+   *   with no defining fact is refused. A defining fact the caller can't see
+   *   gives the opaque UPDATE_DENIED_MESSAGE; when they can see every one,
+   *   the denial names the collection in the way (#1340), and in a method
+   *   call the library is read-only for everyone (`libraryDenial`);
    * - only then (so an unseen entity never reveals what it is),
    *   `renameRefusal`: collection entities, method definitions and the system
    *   kinds the platform finds by name are refused for everyone.
@@ -339,22 +343,31 @@ export class EntityRetrievalService {
       const definingRows = (
         await client.query(
           `SELECT fact_uid, rel_type_uid, rh_object_uid, lh_object_name,
-                  collection_uid
+                  collection_uid, collection_name
            FROM facts
            WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)`,
           [entityUid],
         )
       ).rows;
 
-      if (
-        scope !== null &&
-        (definingRows.length === 0 ||
-          definingRows.some(
-            (row) =>
-              classifyDeleteAccess(row.collection_uid, scope) !== "allowed",
-          ))
-      ) {
-        throw new Error(UPDATE_DENIED_MESSAGE);
+      if (scope !== null) {
+        if (definingRows.length === 0) throw new Error(UPDATE_DENIED_MESSAGE);
+        const access = definingRows.map((row) =>
+          classifyDeleteAccess(row.collection_uid, scope),
+        );
+        if (access.includes("unseen")) throw new Error(UPDATE_DENIED_MESSAGE);
+        const denied = definingRows.find((_, i) => access[i] === "forbidden");
+        if (denied) {
+          const subject = `"${denied.lh_object_name}"`;
+          throw (
+            libraryDenial(denied, scope, `The definition of ${subject}`) ??
+            new Error(
+              denied.collection_name
+                ? namedUpdateDeniedMessage(subject, denied.collection_name)
+                : UPDATE_DENIED_MESSAGE,
+            )
+          );
+        }
       }
 
       const refusal = await this.renameRefusal(client, definingRows);

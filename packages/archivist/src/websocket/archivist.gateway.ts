@@ -22,6 +22,7 @@ import {
   UIDActions,
   StatsActions,
   ReconcileActions,
+  LibraryEditActions,
   TaxonomyActions,
   TouchedActions,
   EmbeddingActions,
@@ -44,6 +45,7 @@ import { EmbeddingHandlers } from "./handlers/embedding.handlers";
 import { TouchedHandlers } from "./handlers/touched.handlers";
 import { StatsHandlers } from "./handlers/stats.handlers";
 import { ReconcileHandlers } from "./handlers/reconcile.handlers";
+import { LibraryHandlers } from "./handlers/library.handlers";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { changeBroadcastOf } from "./change-broadcast";
@@ -72,6 +74,7 @@ export class ArchivistGateway extends BaseGateway {
     private readonly touchedHandlers: TouchedHandlers,
     private readonly statsHandlers: StatsHandlers,
     private readonly reconcileHandlers: ReconcileHandlers,
+    private readonly libraryHandlers: LibraryHandlers,
   ) {
     super("Archivist");
   }
@@ -1239,6 +1242,34 @@ export class ArchivistGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       (payload) => this.reconcileHandlers.handleAttach(payload),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // CHANGING THE LIBRARY ON PURPOSE (#1340)
+  // =====================================================
+
+  @SubscribeMessage(LibraryEditActions.PREVIEW_EDIT)
+  async handleLibraryEditPreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.libraryHandlers.handlePreview(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(LibraryEditActions.COMMIT_EDIT)
+  async handleLibraryEditCommit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.libraryHandlers.handleCommit(payload),
       message,
       client,
     );

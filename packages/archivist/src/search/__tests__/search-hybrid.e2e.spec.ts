@@ -61,7 +61,7 @@ describe("search:hybrid — E2E (#959)", () => {
 
     const collections = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid IS NOT NULL AND collection_uid > 0
+       WHERE collection_uid >= 1000000000
        ORDER BY collection_uid LIMIT 3`,
     );
     [visible, hidden, other] = collections.rows.map((row) =>

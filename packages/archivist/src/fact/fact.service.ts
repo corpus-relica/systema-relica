@@ -43,6 +43,7 @@ import {
   ValueInUseError,
 } from "./value-in-use";
 import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
+import { libraryDenial } from "./library";
 import {
   classifyUpdateAccess,
   columnsToWrite,
@@ -505,7 +506,15 @@ export class FactService {
     }
     if (access === "forbidden") {
       this.logger.warn(`Update of fact ${factUid} denied by caller scope`);
-      throw new UpdateDeniedError();
+      throw (
+        libraryDenial(before, scope, `Fact ${factUid}`) ??
+        libraryDenial(
+          { collection_uid: changes.collection_uid },
+          scope,
+          `Moving fact ${factUid}: its target`,
+        ) ??
+        new UpdateDeniedError()
+      );
     }
 
     const set = columnsToWrite(before, changes);
@@ -570,7 +579,10 @@ export class FactService {
         before &&
         classifyUpdateAccess(before, changes, scope) === "forbidden"
       ) {
-        throw new UpdateDeniedError();
+        throw (
+          libraryDenial(before, scope, `Fact ${fact_uid}`) ??
+          new UpdateDeniedError()
+        );
       }
     }
   }
@@ -894,7 +906,10 @@ export class FactService {
         return false;
       }
       if (access === "forbidden") {
-        throw new DeleteDeniedError(); // catch below rolls back
+        // catch below rolls back
+        throw (
+          libraryDenial(fact, scope, `Fact ${uid}`) ?? new DeleteDeniedError()
+        );
       }
       if (isQualification(fact)) {
         const { rows: uses } = await client.query(valueUsesQuery, [
@@ -960,12 +975,17 @@ export class FactService {
       uids.map((uid) => this.gellishBaseService._getFactInternal(uid)),
     );
     if (scope !== null) {
-      const denied = facts.some(
+      const denied = facts.find(
         (fact) =>
           fact &&
           classifyDeleteAccess(fact.collection_uid, scope) === "forbidden",
       );
-      if (denied) throw new DeleteDeniedError();
+      if (denied) {
+        throw (
+          libraryDenial(denied, scope, `Fact ${denied.fact_uid}`) ??
+          new DeleteDeniedError()
+        );
+      }
     }
     const batch = uids.map(Number);
     for (const fact of facts) {

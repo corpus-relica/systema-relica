@@ -939,6 +939,7 @@ $entityRef > 1727 > $aspect
         writableCollections: [500001],
         defaultCollectionId: 500001,
         isAdmin: false,
+        libraryReadOnly: true, // #1340
       });
     });
 
@@ -1133,6 +1134,7 @@ $ref > 1727 > $kindRef
         writableCollections: [11],
         defaultCollectionId: 11,
         isAdmin: false,
+        libraryReadOnly: true, // #1340
       };
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, scope);
       expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
@@ -1165,6 +1167,7 @@ $ref > 1727 > $kindRef
         writableCollections: [],
         defaultCollectionId: null,
         isAdmin: false,
+        libraryReadOnly: true,
       });
     });
 

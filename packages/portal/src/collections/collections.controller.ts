@@ -18,11 +18,13 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
-import { COLLECTION_REFERENCED_MESSAGE } from "@relica/websocket-contracts";
+import {
+  COLLECTION_REFERENCED_MESSAGE,
+  isDenialMessage,
+} from "@relica/websocket-contracts";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
-import { DENIAL_MESSAGES } from "../shared/services/collection-scope.service";
 import {
   CollectionCaller,
   CollectionCallerRefusal,
@@ -130,10 +132,7 @@ async function answer<T>(call: () => Promise<T>) {
     return { success: true, data: await call() };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (
-      error instanceof CollectionCallerRefusal ||
-      DENIAL_MESSAGES.includes(message)
-    ) {
+    if (error instanceof CollectionCallerRefusal || isDenialMessage(message)) {
       throw new ForbiddenException(message);
     }
     if (message === COLLECTION_REFERENCED_MESSAGE) {

@@ -57,7 +57,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     s = await buildMethodServices(redis);
     const collections = (
       await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 ORDER BY 1 LIMIT 2`,
+        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 ORDER BY 1 LIMIT 2`,
       )
     ).rows.map((r) => Number(r.collection_uid));
     [collectionUid, otherCollectionUid] = collections;

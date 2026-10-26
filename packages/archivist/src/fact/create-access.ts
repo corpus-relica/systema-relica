@@ -3,6 +3,7 @@ import {
   DeleteScope,
 } from "@relica/websocket-contracts";
 import { classifyDeleteAccess } from "./delete-access";
+import { libraryDenial } from "./library";
 
 /**
  * Fact-create authorization (#1102).
@@ -33,7 +34,10 @@ export function assertCreateAccess(
 ): void {
   for (const fact of facts) {
     if (classifyDeleteAccess(fact?.collection_uid, scope) !== "allowed") {
-      throw new CreateDeniedError();
+      throw (
+        libraryDenial(fact, scope, "A fact it would write") ??
+        new CreateDeniedError()
+      );
     }
   }
 }

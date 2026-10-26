@@ -146,8 +146,19 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         77,
         true,
         [],
+        { libraryEdit: false },
       ],
-      [193696, "addPart", { name: "the call" }, [500], 500, 77, true, []],
+      [
+        193696,
+        "addPart",
+        { name: "the call" },
+        [500],
+        500,
+        77,
+        true,
+        [],
+        { libraryEdit: false },
+      ],
       [
         1002,
         "addParticipant",
@@ -157,6 +168,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         77,
         true,
         [],
+        { libraryEdit: false },
       ],
     ]);
     expect(events).toEqual([

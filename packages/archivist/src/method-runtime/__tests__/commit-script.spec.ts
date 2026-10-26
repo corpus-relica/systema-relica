@@ -151,6 +151,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
       77,
       true,
       [77],
+      { libraryEdit: false },
     ]);
   });
 

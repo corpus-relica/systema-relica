@@ -45,7 +45,7 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
 
     const collections = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid IS NOT NULL AND collection_uid > 0
+       WHERE collection_uid >= 1000000000
        ORDER BY collection_uid LIMIT 1`,
     );
     visible = Number(collections.rows[0].collection_uid);

@@ -114,7 +114,7 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
     collectionUid = Number(
       (
         await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
             ORDER BY collection_uid LIMIT 1`,
         )
       ).rows[0].collection_uid,

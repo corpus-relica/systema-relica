@@ -526,6 +526,12 @@ Whole-graph numbers (row counts, cache coverage, sequences) are the same for eve
 - **preview-attach** answers the fact `break > 1146 > target` that would be written, what it fixes, the break's category afterwards and the `reasons` it would be refused; **attach** checks again and answers `attached` or `refused` (data). An unseen break or target is the opaque create denial (Portal: forbidden).
 - The link goes in the break's own collection; a caller who may not write there is refused ("ask an admin"). `definition` is the "that …" clause, stored the library way.
 
+## 📚 The library in method calls
+
+The library is every collection setup loads from Gellish (UIDs below 1,000,000,000, `isLibraryCollection`) and global facts. Inside a method call (`method:invoke`, the dry runs, `method:commit-script`) it is read-only for everyone, admins included (#1340): a method can't rename a library thing, change or delete a library fact, or write into the library. The refusal names the collection (`libraryReadOnlyMessage`, REST 422, a script's failed step), since the library is public; a hidden fact anywhere keeps the opaque denial. Outside methods the rules are unchanged. A rename the caller may not make names the visible collection in the way (`namedUpdateDeniedMessage`; `isDenialMessage` recognises it as a denial, 403).
+
+`library:preview-edit` and `library:commit-edit` (`services/archivist/library-edits.ts`) are the deliberate way, for admins only: an edit is `rename {uid, name}`, `move {uid, fromUid, toUid, definition?}` (a kind under another supertype) or `reclassify {uid, fromKindUid, newKindUid}` (an individual). Each runs the everyday method (`rename`, `changeSupertype`, `reclassify`) with all its checks, the library writable for that one call, and writes the new fact in the collection of the fact it replaces. Clients send `LibraryEditPreviewClientPayloadSchema` (`{edit}`) or `LibraryEditCommitClientPayloadSchema` (`{edit, key}`); Portal adds `callerScope`. The preview answers what would be written and removed (and for a rename how many facts carry the name), the `reasons` it would be refused, and a `key` when nothing refuses; the commit answers `written`, `refused` (`invalid`, `changed`: preview again, `timeout`, `busy`) or `uncertain` (look at the thing before trying again). Only for library things; a thing the caller can't see is the opaque denial.
+
 ## 🔗 Related Documentation
 
 - [WebSocket API Documentation](WEBSOCKET_API_DOCS.md) - Comprehensive API reference for all services

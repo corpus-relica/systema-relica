@@ -32,6 +32,7 @@ import {
 import { panelTabSx } from "../shared/styles";
 import { useEntityDefinitiveFactCollection } from "../hooks/useCollections";
 import { useEntityFacts } from "../hooks/useEntityFacts";
+import { LibraryEditButton } from "../shared/LibraryEditButton";
 
 import { EntityRefList } from "../shared/EntityRefList";
 import { OtherRelations } from "../shared/OtherRelations";
@@ -225,7 +226,15 @@ const IndividualDetails: React.FC = () => {
       subtitle={category}
       onClose={handleClose}
       actions={[
+        <LibraryEditButton
+          key="library"
+          uid={uid}
+          name={name}
+          nature="individual"
+          parents={classifiers ?? []}
+        />,
         <IconButton
+          key="copy"
           size="small"
           onClick={pushDataToClipboard}
           sx={{ color: "text.secondary" }}

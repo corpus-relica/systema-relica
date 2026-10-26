@@ -36,6 +36,7 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
       {} as any,
       {} as any, // StatsHandlers (#1043)
       {} as any, // ReconcileHandlers (#1397)
+      {} as any, // LibraryHandlers (#1340)
     );
     (gateway as any).onGatewayInit(server);
   });

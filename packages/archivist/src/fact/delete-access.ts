@@ -2,6 +2,7 @@ import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
   DeleteScopeSchema,
+  isLibraryCollection,
 } from "@relica/websocket-contracts";
 
 /**
@@ -32,6 +33,9 @@ export class DeleteDeniedError extends Error {
  * - global (0/NULL): admins only
  * - not visible: 'unseen' (admins get no visibility bypass)
  * - visible: admins, or the caller's writable collections
+ * - the library (a collection below 1B, or global) when the caller is a
+ *   method call (`libraryReadOnly`, #1340): 'forbidden' for everyone, admins
+ *   included ('unseen' still wins); `libraryDenial` says why
  */
 export function classifyDeleteAccess(
   collectionUid: unknown,
@@ -41,6 +45,11 @@ export function classifyDeleteAccess(
 
   // pg returns bigint columns as strings
   const collection = Number(collectionUid ?? 0);
+  if (scope.libraryReadOnly && isLibraryCollection(collection)) {
+    return collection && !scope.visibleCollections.includes(collection)
+      ? "unseen"
+      : "forbidden";
+  }
   if (!collection) return scope.isAdmin ? "allowed" : "forbidden";
 
   if (!scope.visibleCollections.includes(collection)) return "unseen";

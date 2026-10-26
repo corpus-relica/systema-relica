@@ -109,7 +109,7 @@ describe("deletion events — E2E (#1050)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
     );
     collectionUid = Number(collRows.rows[0].collection_uid);
 

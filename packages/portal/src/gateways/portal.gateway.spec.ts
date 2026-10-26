@@ -2,7 +2,11 @@ import {
   ClaritySocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
-import { CREATE_DENIED_MESSAGE } from "@relica/websocket-contracts";
+import {
+  ADMIN_REQUIRED_MESSAGE,
+  CREATE_DENIED_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+} from "@relica/websocket-contracts";
 import { PortalGateway } from "./portal.gateway";
 import { CollectionsService } from "../shared/services/collections.service";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
@@ -2792,6 +2796,112 @@ describe("PortalGateway", () => {
 
       expect(response.success).toBe(false);
       expect(response.error).toBe(CREATE_DENIED_MESSAGE);
+    });
+  });
+
+  describe("changing the library on purpose (#1340)", () => {
+    const claimed = {
+      visibleCollections: [999],
+      writableCollections: [999],
+      isAdmin: true,
+    };
+    const edit = { kind: "rename", uid: 730044, name: "physical thing" };
+
+    beforeEach(() => {
+      archivistClient.previewLibraryEdit = jest
+        .fn()
+        .mockResolvedValue({ reasons: [], key: "k" });
+      archivistClient.commitLibraryEdit = jest
+        .fn()
+        .mockResolvedValue({ outcome: "written", created: [], deleted: [] });
+    });
+
+    it("previews and commits for an admin, with the session's scope", async () => {
+      const admin: any = createClient("socket-library-admin");
+      setConnectedClient(admin, { isAdmin: true, username: "HugoEbris" });
+
+      expect(
+        (
+          await gateway.handleLibraryEditPreview(
+            admin,
+            createMessage({ edit, callerScope: claimed }),
+          )
+        ).success,
+      ).toBe(true);
+      expect(
+        (
+          await gateway.handleLibraryEditCommit(
+            admin,
+            createMessage({ edit, key: "k", callerScope: claimed }),
+          )
+        ).success,
+      ).toBe(true);
+      const callerScope = expect.objectContaining({
+        visibleCollections: [11, 22],
+        isAdmin: true,
+      });
+      expect(archivistClient.previewLibraryEdit).toHaveBeenCalledWith({
+        edit,
+        callerScope,
+      });
+      expect(archivistClient.commitLibraryEdit).toHaveBeenCalledWith({
+        edit,
+        key: "k",
+        callerScope,
+      });
+    });
+
+    it("refuses a non-admin, a guest, an unauthenticated socket and a malformed edit", async () => {
+      const user: any = createClient("socket-library-user");
+      setConnectedClient(user, { isAdmin: false, username: "benson" });
+      const guest: any = createClient("socket-library-guest");
+      setConnectedClient(guest, { isGuest: true, username: "guest" });
+      const anon: any = createClient("socket-library-anon");
+      const admin: any = createClient("socket-library-bad");
+      setConnectedClient(admin, { isAdmin: true, username: "HugoEbris" });
+
+      const refused = await gateway.handleLibraryEditPreview(
+        user,
+        createMessage({ edit }),
+      );
+      expect(refused.success).toBe(false);
+      expect(refused.error).toBe(ADMIN_REQUIRED_MESSAGE);
+      for (const [client, payload] of [
+        [guest, { edit }],
+        [anon, { edit }],
+        [admin, { edit: { kind: "delete", uid: 1 } }],
+      ]) {
+        expect(
+          (
+            await gateway.handleLibraryEditPreview(
+              client,
+              createMessage(payload),
+            )
+          ).success,
+        ).toBe(false);
+      }
+      expect(
+        (await gateway.handleLibraryEditCommit(admin, createMessage({ edit })))
+          .success,
+      ).toBe(false);
+      expect(archivistClient.previewLibraryEdit).not.toHaveBeenCalled();
+      expect(archivistClient.commitLibraryEdit).not.toHaveBeenCalled();
+    });
+
+    it("answers Archivist's opaque denial as forbidden", async () => {
+      const admin: any = createClient("socket-library-denied");
+      setConnectedClient(admin, { isAdmin: true, username: "HugoEbris" });
+      archivistClient.previewLibraryEdit = jest
+        .fn()
+        .mockRejectedValue(new Error(UPDATE_DENIED_MESSAGE));
+
+      const response = await gateway.handleLibraryEditPreview(
+        admin,
+        createMessage({ edit }),
+      );
+
+      expect(response.success).toBe(false);
+      expect(response.error).toBe(UPDATE_DENIED_MESSAGE);
     });
   });
 

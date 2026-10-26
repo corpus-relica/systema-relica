@@ -85,7 +85,7 @@ describe("fact updates — caller scope, E2E (#1051)", () => {
 
     [own, shared] = (
       await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0
+        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
           ORDER BY collection_uid LIMIT 2`,
       )
     ).rows.map((r) => Number(r.collection_uid));

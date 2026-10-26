@@ -8,6 +8,11 @@ import type { MethodContext } from "./method-runtime.types";
  * collection and the collections they own (#1288), or any visible
  * collection (and global) for admins; never an unseen one. A
  * `[collection=…]` override is checked the same way.
+ *
+ * The library is read-only in a method call, admins included (#1340):
+ * methods are what apps and agents call, so an admin's account used by one
+ * can't change the library by accident. Admins change it with the library
+ * actions, which run the method with `libraryEdit` set.
  */
 export function callerScopeOf(ctx: MethodContext): DeleteScope {
   const defaultCollectionId =
@@ -25,5 +30,6 @@ export function callerScopeOf(ctx: MethodContext): DeleteScope {
     ),
     defaultCollectionId,
     isAdmin: ctx.isAdmin === true,
+    libraryReadOnly: ctx.libraryEdit !== true,
   };
 }

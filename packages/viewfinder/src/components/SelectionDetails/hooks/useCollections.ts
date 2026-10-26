@@ -25,6 +25,9 @@ export const useEntityDefinitiveFactCollection = (entityUid: number | null) => {
       if (!entityUid) return null;
 
       try {
+        // On a reload the panel asks before Portal has registered the
+        // socket; a request sent then is refused (#1340 found it).
+        await portalWs.whenAuthenticated();
         const result = await portalWs.sendRequest(FactActions.GET_DEFINITIVE, {
           uid: Number(entityUid),
         });

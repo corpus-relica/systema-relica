@@ -96,7 +96,7 @@ describe("entity rename authorization — E2E (#1074)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL AND collection_uid > 0 LIMIT 1`,
+      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
     );
     home = Number(collRows.rows[0].collection_uid);
 
@@ -164,7 +164,13 @@ describe("entity rename authorization — E2E (#1074)", () => {
       user(own, home),
     );
 
-    expect(result).toEqual({ success: false, error: UPDATE_DENIED_MESSAGE });
+    // The collection is visible, so the denial names it (#1340).
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(
+      new RegExp(
+        `^${UPDATE_DENIED_MESSAGE}: "${name}" is defined in ".+", which you can't change\\.$`,
+      ),
+    );
     expect(await namesOf(uid)).toEqual([name]);
   }, 20000);
 

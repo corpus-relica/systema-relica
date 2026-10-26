@@ -51,6 +51,9 @@ import {
   ReconcileActions,
   ReconcileListClientPayloadSchema,
   ReconcileAttachClientPayloadSchema,
+  LibraryEditActions,
+  LibraryEditPreviewClientPayloadSchema,
+  LibraryEditCommitClientPayloadSchema,
   SelectEntityRequestSchema,
   SelectFactRequestSchema,
   UnloadEntitiesRequestSchema,
@@ -60,6 +63,7 @@ import {
   MethodActions,
   DeleteScope,
   ADMIN_REQUIRED_MESSAGE,
+  isDenialMessage,
 } from "@relica/websocket-contracts";
 import type {
   EnvironmentChangeOrigin,
@@ -79,7 +83,6 @@ import {
 import { scopeExportCollections } from "../prism/export-scope";
 import {
   CollectionScopeService,
-  DENIAL_MESSAGES,
   describeFactCreate,
   describeFactUpdate,
   FactCreateRefusal,
@@ -390,7 +393,7 @@ export class PortalGateway extends BaseGateway {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof Error && DENIAL_MESSAGES.includes(error.message)) {
+      if (error instanceof Error && isDenialMessage(error.message)) {
         throw WebSocketErrors.forbidden(error.message);
       }
       if (error instanceof CollectionCallerRefusal) {
@@ -1818,6 +1821,77 @@ export class PortalGateway extends BaseGateway {
         const request = this.describeAttach(client, payload);
         return this.forwardDenial(() =>
           this.archivistClient.attachCutOff(request),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // CHANGING THE LIBRARY ON PURPOSE (#1340)
+  // =====================================================
+
+  /**
+   * The caller description for a library edit: admins only (guests never
+   * are), as Archivist checks again. Methods can't change the library, so
+   * these are the deliberate way.
+   */
+  private requireLibraryEditor(client: Socket): DeleteScope {
+    const scope = this.requireDeleteScope(client, "edit the library");
+    if (!scope.isAdmin) {
+      throw WebSocketErrors.forbidden(ADMIN_REQUIRED_MESSAGE);
+    }
+    return scope;
+  }
+
+  /** What a library edit would change, and why it would be refused. */
+  @SubscribeMessage(LibraryEditActions.PREVIEW_EDIT)
+  async handleLibraryEditPreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const callerScope = this.requireLibraryEditor(client);
+        const parsed = LibraryEditPreviewClientPayloadSchema.safeParse(payload);
+        if (!parsed.success) {
+          throw WebSocketErrors.badRequest(
+            "library:preview-edit needs { edit }",
+          );
+        }
+        return this.forwardDenial(() =>
+          this.archivistClient.previewLibraryEdit({
+            ...parsed.data,
+            callerScope,
+          }),
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /** Makes a previewed library edit; a refusal is data, a denial forbidden. */
+  @SubscribeMessage(LibraryEditActions.COMMIT_EDIT)
+  async handleLibraryEditCommit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const callerScope = this.requireLibraryEditor(client);
+        const parsed = LibraryEditCommitClientPayloadSchema.safeParse(payload);
+        if (!parsed.success) {
+          throw WebSocketErrors.badRequest(
+            "library:commit-edit needs { edit, key }",
+          );
+        }
+        return this.forwardDenial(() =>
+          this.archivistClient.commitLibraryEdit({
+            ...parsed.data,
+            callerScope,
+          }),
         );
       },
       message,

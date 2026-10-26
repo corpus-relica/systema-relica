@@ -75,7 +75,7 @@ describe("endState compound method — content check (#739)", () => {
     collectionUid = Number(
       (
         await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0 LIMIT 1`,
+          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
         )
       ).rows[0].collection_uid,
     );

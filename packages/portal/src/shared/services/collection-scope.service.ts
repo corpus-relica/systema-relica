@@ -7,13 +7,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import {
-  CREATE_DENIED_MESSAGE,
-  ADMIN_REQUIRED_MESSAGE,
-  DELETE_DENIED_MESSAGE,
-  DeleteScope,
-  UPDATE_DENIED_MESSAGE,
-} from "@relica/websocket-contracts";
+import { DeleteScope, isDenialMessage } from "@relica/websocket-contracts";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 export interface CollectionScopeResult {
@@ -117,22 +111,12 @@ export function ownedBesidesDefault(session: {
 }
 
 /**
- * Archivist's opaque denials (#1045, #1072, #1102) and its refusal of a
- * non-admin method author (#1326); each maps to 403.
- */
-export const DENIAL_MESSAGES: readonly string[] = [
-  ADMIN_REQUIRED_MESSAGE,
-  DELETE_DENIED_MESSAGE,
-  UPDATE_DENIED_MESSAGE,
-  CREATE_DENIED_MESSAGE,
-];
-
-/**
- * REST: turn one of Archivist's opaque denials into a 403 carrying the same
- * generic message. Anything else is rethrown unchanged.
+ * REST: turn one of Archivist's denials (`isDenialMessage`: the opaque ones,
+ * the admin refusal, an update denial naming a visible collection, #1340)
+ * into a 403 carrying the same message. Anything else is rethrown unchanged.
  */
 export function rethrowDenial(error: unknown): never {
-  if (error instanceof Error && DENIAL_MESSAGES.includes(error.message)) {
+  if (error instanceof Error && isDenialMessage(error.message)) {
     throw new ForbiddenException(error.message);
   }
   throw error;

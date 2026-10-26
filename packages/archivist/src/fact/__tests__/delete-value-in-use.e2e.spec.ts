@@ -89,7 +89,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
 
     const collections = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid IS NOT NULL AND collection_uid > 0
+       WHERE collection_uid >= 1000000000
        ORDER BY collection_uid LIMIT 2`,
     );
     [own, hidden] = collections.rows.map((row) => Number(row.collection_uid));

@@ -37,6 +37,7 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
       {} as any,
       {} as any, // StatsHandlers (#1043)
       {} as any, // ReconcileHandlers (#1397)
+      {} as any, // LibraryHandlers (#1340)
     );
     (gateway as any).onGatewayInit(server);
   });

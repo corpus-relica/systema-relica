@@ -1,9 +1,7 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
 import {
-  CREATE_DENIED_MESSAGE,
-  DELETE_DENIED_MESSAGE,
+  isDenialMessage,
   MethodScriptSchema,
-  UPDATE_DENIED_MESSAGE,
   type DryRunValidation,
   SCRIPT_COMMIT_UNCERTAIN_MESSAGE,
   type MethodCommitScriptResult,
@@ -98,13 +96,6 @@ class ScriptCommitRefused extends Error {
   }
 }
 
-/** Archivist's opaque denials: a script passes them on as errors. */
-const DENIAL_MESSAGES: readonly string[] = [
-  DELETE_DENIED_MESSAGE,
-  UPDATE_DENIED_MESSAGE,
-  CREATE_DENIED_MESSAGE,
-];
-
 export interface ResolveResult {
   entityUid: number;
   methodName: string;
@@ -129,6 +120,8 @@ interface ScriptCaller {
   collectionUid?: number;
   isAdmin: boolean;
   ownedCollections: number[];
+  /** An admin's library edit (#1340): the library is writable. */
+  libraryEdit?: boolean;
 }
 
 /** What running a script's steps inside a scope gave (runScript). */
@@ -206,6 +199,7 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
+    { libraryEdit = false }: { libraryEdit?: boolean } = {},
   ): Promise<ResolvedResult> {
     return this.graphService.runCommitted(
       () =>
@@ -219,6 +213,7 @@ export class MethodRuntimeService {
           0,
           isAdmin,
           ownedCollections,
+          libraryEdit,
         ),
       {
         timeoutMs: INVOKE_TIME_LIMIT_MS,
@@ -310,6 +305,7 @@ export class MethodRuntimeService {
     callDepth: number,
     isAdmin: boolean,
     ownedCollections: number[] = [],
+    libraryEdit = false,
   ): Promise<ResolvedResult> {
     if (callDepth > MAX_CALL_DEPTH) {
       throw new Error(
@@ -341,10 +337,11 @@ export class MethodRuntimeService {
         collectionUid,
         isAdmin,
         ownedCollections,
+        libraryEdit,
         params,
         callDepth,
-        // Nested calls act for the same user, so they inherit isAdmin and
-        // the owned collections
+        // Nested calls act for the same user, so they inherit isAdmin, the
+        // owned collections and a library edit
         invokeMethod: (
           nestedEntityUid,
           nestedMethodName,
@@ -363,6 +360,7 @@ export class MethodRuntimeService {
             callDepth + 1,
             isAdmin,
             ownedCollections,
+            libraryEdit,
           ),
       };
 
@@ -593,6 +591,7 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
+    { libraryEdit = false }: { libraryEdit?: boolean } = {},
   ): Promise<MethodDryRunScriptResult> {
     const script = this.parseScript(steps);
     const run = await this.graphService.runRolledBack(() =>
@@ -602,6 +601,7 @@ export class MethodRuntimeService {
         collectionUid,
         isAdmin,
         ownedCollections,
+        libraryEdit,
       }),
     );
 
@@ -652,6 +652,7 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
+    { libraryEdit = false }: { libraryEdit?: boolean } = {},
   ): Promise<MethodCommitScriptResult> {
     const script = this.parseScript(steps);
     const caller: ScriptCaller = {
@@ -660,6 +661,7 @@ export class MethodRuntimeService {
       collectionUid,
       isAdmin,
       ownedCollections,
+      libraryEdit,
     };
 
     if (this.committingScript) {
@@ -819,6 +821,7 @@ export class MethodRuntimeService {
           caller.collectionUid,
           caller.isAdmin,
           caller.ownedCollections,
+          { libraryEdit: caller.libraryEdit },
         );
         // The interpreter's own result is under `raw` (#929).
         const raw: MethodResult = (resolved as any).raw ?? resolved;
@@ -858,7 +861,9 @@ export class MethodRuntimeService {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (DENIAL_MESSAGES.includes(message)) throw error;
+        // A denial is passed on as an error; a library refusal (#1340) is a
+        // failed step like any other.
+        if (isDenialMessage(message)) throw error;
         fail(message, target);
         break;
       }
