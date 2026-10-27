@@ -1,14 +1,41 @@
 import { Injectable } from "@nestjs/common";
 import { Socket } from "socket.io";
 import { SearchService } from "../../search/search.service";
+import { ResolveService } from "../../resolve/resolve.service";
 import {
   HybridSearchMessageSchema,
+  ResolveMessageSchema,
   SearchMessage,
 } from "@relica/websocket-contracts";
 
+const payloadIssues = (issues: { path: PropertyKey[]; message: string }[]) =>
+  issues
+    .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+    .join("; ");
+
 @Injectable()
 export class SearchHandlers {
-  constructor(private readonly searchService: SearchService) {}
+  constructor(
+    private readonly searchService: SearchService,
+    private readonly resolveService: ResolveService,
+  ) {}
+
+  /**
+   * search:resolve (#1309): which existing thing each mention means. The
+   * payload carries the caller's collections (Portal fills them from the
+   * session); a malformed one is refused, and so is a hidden `under` or
+   * related UID.
+   */
+  async handleResolve(data: unknown, client: Socket) {
+    const parsed = ResolveMessageSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(
+        `Invalid search:resolve payload: ${payloadIssues(parsed.error.issues)}`,
+      );
+    }
+    const { visibleCollections, ...input } = parsed.data;
+    return await this.resolveService.resolve(input, visibleCollections);
+  }
 
   async handleGeneralSearch(
     data: SearchMessage & { visibleCollections?: number[] },

@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  EvidenceCardSchema,
+  RESOLVE_MAX_CANDIDATES,
+  RESOLVE_MAX_MENTIONS,
+  ResolveMentionSchema,
+  ResolveVerdictSchema,
+} from "./archivist/resolve";
+import { HybridSearchRetrievalSchema } from "./archivist/search";
 
 // NOUS WebSocket Actions - direct event names matching Python server
 export const NOUSActions = {
@@ -11,6 +19,8 @@ export const NOUSActions = {
   SESSION_SUGGEST: "nous.session/suggest",
   /** Texts → unit-length vectors; stateless, reads no graph data (#962). */
   EMBED: "nous.ai/embed",
+  /** Mention + candidates' evidence cards → a verdict; stateless, reads no graph data (#1309). */
+  JUDGE: "nous.ai/judge",
 } as const;
 
 // NOUS WebSocket Events - server emission events
@@ -176,6 +186,69 @@ export const NOUSEmbedResponseSchema = z.discriminatedUnion("ok", [
   }),
 ]);
 
+/**
+ * Judge resolve's candidates (#1309). Stateless like EMBED: Archivist sends the
+ * mention and the evidence cards it already read under the caller's scope, and
+ * NOUS reads no graph data, checks no scope and holds no credential (ADR-026
+ * "Scope Clarification"). The judge model, its cut-off and the verdict rules
+ * are NOUS's, so #1310 calibrates them in one place.
+ *
+ * One item per mention; `retrieval` is the mention's search, so the judge never
+ * answers `probably-new` when meaning search was unavailable.
+ */
+export const NOUSJudgeItemSchema = z.object({
+  mention: ResolveMentionSchema,
+  candidates: z.array(EvidenceCardSchema).max(RESOLVE_MAX_CANDIDATES),
+  retrieval: HybridSearchRetrievalSchema,
+});
+
+export const NOUSJudgeRequestSchema = z.object({
+  items: z
+    .array(NOUSJudgeItemSchema)
+    .min(1, "At least one mention is required")
+    .max(RESOLVE_MAX_MENTIONS),
+});
+
+/**
+ * One item's judgement. `probabilities` has one entry per candidate (by UID)
+ * and one for "a new thing" (`uid: null`). `failed` says the judge couldn't
+ * answer this item (the verdict is then `ambiguous`).
+ */
+export const NOUSJudgementSchema = z.object({
+  verdict: ResolveVerdictSchema,
+  uid: z.number().optional(),
+  probability: z.number().optional(),
+  probabilities: z.array(
+    z.object({ uid: z.number().nullable(), probability: z.number() }),
+  ),
+  failed: z.string().optional(),
+});
+
+/**
+ * NOUS's answer to JUDGE, returned as the ack; a failure is DATA, as for EMBED.
+ * `calibrated` is false until #1310 sets the cut-off on held-out cases.
+ */
+export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    /** One judgement per item, in the order of `items`. */
+    judgements: z.array(NOUSJudgementSchema),
+    model: z.string().min(1),
+    cutoff: z.number(),
+    calibrated: z.boolean(),
+  }),
+  z.object({
+    ok: z.literal(false),
+    /**
+     * - `not_configured`: NOUS has no key for the judge
+     * - `invalid`: the request broke the schema; retrying won't help
+     * - `provider_error`: the judge failed or timed out; may pass later
+     */
+    code: z.enum(["not_configured", "invalid", "provider_error"]),
+    message: z.string(),
+  }),
+]);
+
 // Response Schemas
 export const ChatResponseSchema = z.object({
   response: z.string(),
@@ -312,6 +385,10 @@ export type ChatReceiptAcknowledgment = z.infer<
 export type NOUSErrorResponse = z.infer<typeof ErrorResponseSchema>;
 export type NOUSEmbedRequest = z.input<typeof NOUSEmbedRequestSchema>;
 export type NOUSEmbedResponse = z.infer<typeof NOUSEmbedResponseSchema>;
+export type NOUSJudgeItem = z.infer<typeof NOUSJudgeItemSchema>;
+export type NOUSJudgeRequest = z.input<typeof NOUSJudgeRequestSchema>;
+export type NOUSJudgement = z.infer<typeof NOUSJudgementSchema>;
+export type NOUSJudgeResponse = z.infer<typeof NOUSJudgeResponseSchema>;
 
 // Union types for convenience
 export type NOUSRequest =

@@ -2,6 +2,8 @@ import { BadRequestException } from "@nestjs/common";
 import {
   HybridSearchInput,
   HybridSearchInputSchema,
+  ResolveInput,
+  ResolveInputSchema,
   SearchFilter,
   SearchFilterSchema,
   hybridSearchHiddenCollectionMessage,
@@ -72,6 +74,19 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
  * only, #965), numbers and booleans arriving as strings. Anything malformed
  * is a 400.
  */
+/** A resolve request's body (#1309), or 400 naming what's wrong. */
+export function parseResolveBody(body: unknown): ResolveInput {
+  const parsed = ResolveInputSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new BadRequestException(
+      `Invalid resolve request: ${parsed.error.issues
+        .map((issue) => `${issue.path.join(".") || "(body)"} ${issue.message}`)
+        .join("; ")}`,
+    );
+  }
+  return parsed.data;
+}
+
 export function parseHybridSearchParams(params: {
   query?: unknown;
   filter?: unknown;

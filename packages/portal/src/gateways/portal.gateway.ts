@@ -25,6 +25,7 @@ import {
   ExecuteQueryRequestSchema,
   ExecuteSearchRequestSchema,
   HybridSearchRequestSchema,
+  ResolveRequestSchema,
   MethodCommitScriptInputSchema,
   MethodDefineInputSchema,
   MethodDefineWithKeyInputSchema,
@@ -1425,6 +1426,39 @@ export class PortalGateway extends BaseGateway {
         assertSearchableCollection(input, visibleCollections);
         return await this.archivistClient.searchHybrid(
           input,
+          visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /**
+   * search:resolve for the caller, in the session's collections (#1309).
+   * Every field of the input is passed on: a field missing here is silently
+   * dropped on WS while REST keeps it.
+   */
+  @SubscribeMessage(PortalUserActions.RESOLVE)
+  async handleResolve(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        const validation = ResolveRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")}`,
+          );
+        }
+
+        const visibleCollections = this.requireVisibleCollections(clientData);
+        const { mentions } = validation.data;
+        return await this.archivistClient.resolve(
+          { mentions },
           visibleCollections,
         );
       },

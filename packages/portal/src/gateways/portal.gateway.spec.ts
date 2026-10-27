@@ -96,6 +96,7 @@ describe("PortalGateway", () => {
       executeQuery: jest.fn().mockResolvedValue({ rows: [] }),
       searchText: jest.fn().mockResolvedValue({ rows: [] }),
       searchHybrid: jest.fn().mockResolvedValue({ hits: [] }),
+      resolve: jest.fn().mockResolvedValue({ answers: [], judge: {} }),
       getEntityCollections: jest.fn().mockResolvedValue([]),
       createFact: jest.fn().mockResolvedValue({ success: true }),
       updateFact: jest.fn().mockResolvedValue({ success: true }),
@@ -1180,6 +1181,66 @@ describe("PortalGateway", () => {
       expect(response.success).toBe(false);
       expect(response.error).toContain("No visible collections");
       expect(archivistClient.searchHybrid).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("resolve (#1309)", () => {
+    const resolve = (client: any, payload: any, id = "resolve-1") =>
+      gateway.handleResolve(
+        client as any,
+        createMessage(payload, id, "user:resolve"),
+      );
+    const mentions = [
+      {
+        mention: "Trinity",
+        want: "individual",
+        under: 990010,
+        context: {
+          description: "a hacker who works with Morpheus",
+          related: [{ name: "Morpheus" }],
+          ends: undefined,
+        },
+      },
+    ];
+
+    it("forwards every mention with the session's collections, never the payload's", async () => {
+      const client = createClient("socket-resolve");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+
+      const response = await resolve(client, {
+        userId: 7,
+        mentions,
+        visibleCollections: [1],
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.resolve).toHaveBeenCalledWith(
+        { mentions },
+        [500, 1049],
+      );
+    });
+
+    it("refuses a malformed request, an anonymous socket and a session with no collections", async () => {
+      const client = createClient("socket-resolve-bad");
+      setConnectedClient(client);
+      expect(
+        (
+          await resolve(client, {
+            userId: 7,
+            mentions: [{ mention: "grey", want: "value" }],
+          })
+        ).error,
+      ).toContain("Invalid payload format");
+      expect(
+        (await resolve(createClient("socket-resolve-anon"), { mentions }))
+          .error,
+      ).toContain("Not authenticated");
+      const empty = createClient("socket-resolve-empty");
+      setConnectedClient(empty, { visibleCollections: [] });
+      expect((await resolve(empty, { userId: 7, mentions })).error).toContain(
+        "No visible collections",
+      );
+      expect(archivistClient.resolve).not.toHaveBeenCalled();
     });
   });
 

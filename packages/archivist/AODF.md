@@ -368,6 +368,45 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 - **Library edits** (`src/library/`, `LibraryModule`, WS `library:preview-edit` / `library:commit-edit` through Portal, admins only): the deliberate way. Each runs the stored method (`rename`, `changeSupertype`, `reclassify`) as a one-step script with `libraryEdit` set (threaded from `dryRunScript`/`commitScript` through `invoke`, `_invoke`, the method context and nested invokes; `callerScopeOf` then leaves the library writable), so every check the method makes still applies, and writes in the collection of the fact it replaces. The preview is the script's dry run (plus, for a rename, the name now and how many facts carry it); the commit is a script commit (all or nothing, one at a time), refused as `changed` unless the preview's key (the script key, the current name and that count) still matches. Only for library things (something else is pointed back at the method); a thing the caller can't fully see gets `UPDATE_DENIED_MESSAGE`; a global replaced fact is refused (they can't write global yet).
 - **Tests**: unit `fact/__tests__/library.spec.ts`, `entity-retrieval/__tests__/rename-entity-scope.spec.ts`, `library/__tests__/library-edit.service.spec.ts`; E2E `method-runtime/__tests__/library-read-only.e2e.spec.ts` (730044 for a user and an admin, dry run, delete, write, `libraryEdit`); content check `content-checks/library-edits.content.spec.ts` (the stored methods through the edits). E2E specs pick their collection with `collection_uid >= 1000000000`: an arbitrary pick was library collection 1042.
 
+## RESOLVE (#1309)
+
+`search:resolve` answers which existing thing each mention means, for programs (an importer filling a method's parameter, the modeller agent filling a session field). Designed and measured in the resolve lab (ctx `resolve-lab/DECISIONS.md`).
+
+- **Flow** (`src/resolve/`, `ResolveModule`, `ResolveService.resolve`, routed on `ArchivistGateway` through `SearchHandlers.handleResolve`):
+  1. Refuse a hidden `under` or a hidden related or end UID (`resolveHiddenThingMessage`); an empty scope reads nothing.
+  2. Find candidates (`candidate-nets.ts`).
+  3. Keep, for a relation with both `ends` known, only the relations whose roles the ends can play (`fitsEnds`).
+  4. Write an evidence card for each (`evidence-card.ts`).
+  5. Ask NOUS's judge (`JudgeClient` → `nous.ai/judge`).
+  6. For a matched relation, say which wording it used (`relation-reading.ts`, through `@relica/types` `relationReadings`; 5138 and its subtypes read their name and 1981 role 2 first).
+- **Reads** go through `ResolveReads` (`reads.ts`): one `memoised` instance per call, already scoped, so a batch's mentions share their reads, and the nets and cards are unit-tested on a fake graph (`__tests__/fake-reads.ts`).
+- **The nets:**
+  - **Name:** `search:hybrid` on the mention and its variants (`mention-normalise.ts`), with `searchFilterOf(want, under)` (`want-filter.ts`):
+
+    | want | filter |
+    |---|---|
+    | `kind` | constraint, `under` or 730000 |
+    | `individual` | individuals-of |
+    | `value` | `valuesOf` |
+    | `relation` | constraint 2850, excluding 790123 (state is under relation) |
+    | `any` | none; plain values dropped |
+
+  - **Description:** the same search on `context.description`.
+  - **Neighbour:** a related thing's neighbours named close to the mention: one step, and a second step through 4767 (involvement) and 5138 (location) only, never through a kind.
+  - **Cross:** the batch's other mentions' top 2 candidates' neighbours.
+  - **Ranking** (`CandidatePool`): name hits first in their order, the rest by how many nets found them, cut at `RESOLVE_MAX_CANDIDATES` (8). In the lab the other nets added evidence, not recall, which is why each card's `signals.foundBy` lists them.
+- **A card** holds:
+  - names (1981/1982/1983/1986 self-rows, 5523 symbols);
+  - nature, category, definition, collection;
+  - kinds and kind chain;
+  - for a relation: readings and required roles;
+  - up to 10 facts as stored sentences. Those touching a related thing come first, including through a shared scene or place, written "(with Morpheus)"; then the facts that describe it; then the rest;
+  - signals.
+
+  The text NOUS renders from a card must stay the lab's, field for field.
+- **The judge** (`judge-client.service.ts`) never throws. NOUS away is `unavailable` at once; after a failure that might pass, it pauses 30 s, like `EmbeddingClient`. With no judge, every verdict is `ambiguous` and the candidates are still answered. NOUS owns the verdict rules; Archivist re-checks two of them: never `probably-new` when meaning search was `unavailable`, and never a UID off the list.
+- **Tests:** unit specs in `resolve/__tests__/` (variants, filters, closeness, pool, nets, cards, readings, ends, judge client); `websocket/__tests__/search-resolve-route.spec.ts`; E2E `resolve/__tests__/resolve.e2e.spec.ts` (two same-named people told apart by context, no context → ambiguous, no judge, hidden UIDs, a relation's reading, empty scope).
+
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features
 - **Related Files**: 

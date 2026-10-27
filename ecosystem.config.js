@@ -232,7 +232,14 @@ module.exports = {
         // re-embedding every stored vector.
         EMBED_PROVIDER: process.env.EMBED_PROVIDER || '',
         EMBED_MODEL: process.env.EMBED_MODEL || '',
-        EMBED_DIMENSIONS: process.env.EMBED_DIMENSIONS || ''
+        EMBED_DIMENSIONS: process.env.EMBED_DIMENSIONS || '',
+        // Resolve's judge (#1309). Unset = NOUS's defaults (TypeSafe's Jev,
+        // jev-1.13.0, cut-off 0.75, not calibrated).
+        TYPESAFE_API_KEY: process.env.TYPESAFE_API_KEY || '',
+        JUDGE_PROVIDER: process.env.JUDGE_PROVIDER || '',
+        JUDGE_MODEL: process.env.JUDGE_MODEL || '',
+        JUDGE_CUTOFF: process.env.JUDGE_CUTOFF || '',
+        JUDGE_CALIBRATED: process.env.JUDGE_CALIBRATED || ''
       }
     },
 

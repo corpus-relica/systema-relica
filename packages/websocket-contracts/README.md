@@ -476,6 +476,26 @@ An entity delete (`user:deleteEntity`, `POST /concept/entities/delete`, a method
 
 `search:hybrid` / `user:hybridSearch` (`services/archivist/search.ts`, #965) use them for meaning matches: name matches come first, then things whose meaning is close to the term. `vectors: false` asks for names only, and the answer's `retrieval.vectors` (`used | skipped | unavailable`) says whether meaning matches were part of it; `unavailable` (NOUS down, slow or unconfigured) is never an error. Each hit's `sources` says which side found it; `score` only orders one answer.
 
+## 🎯 Resolve
+
+`search:resolve` / `user:resolve` (`services/archivist/resolve.ts`; Portal `POST /generalSearch/resolve`, 200, #1309) answers which existing thing each mention means, for a program filling a slot (an importer's method parameter, a modelling-session field).
+
+**The request.** Clients send `ResolveInputSchema` `{mentions}`: up to 25 mentions from one document, which may feed each other candidates. Each mention is `{mention, want, under?, context?}`:
+- `want`: `kind | individual | value | relation | any`. A `value` needs `under`, and `any` answers no plain values.
+- `context`: `{passage?, description?, related?, source?, ends?}`. `related` and `ends` are names, with UIDs once known; `ends` are a relation's two sides as written.
+
+Portal adds the session's `visibleCollections`. A hidden `under` or related UID is refused with `resolveHiddenThingMessage`, never answered empty.
+
+**The answer** (`ResolveResultSchema`) holds `judge` and one `answers` entry per mention, in order.
+- **Per mention:**
+  - `verdict`: `matched` (with `uid`, and for a relation `reading` `{first: role1 | role2, phrase, via: name | 1981 | 1986}`), `probably-new` or `ambiguous`;
+  - the judge's `probability`;
+  - `candidates`: up to 8, each with its evidence card (`EvidenceCardSchema`: names, nature, category, definition, collection, kinds and chain, a relation's readings and roles, up to 10 facts as sentences, and signals such as `foundBy`);
+  - search's `retrieval`.
+- **`judge`**: `{model, cutoff, calibrated, available, reason?}`. `calibrated` is false until #1310 measures the cut-off. With no judge (NOUS down or unconfigured), `available` is false and every verdict is `ambiguous`.
+
+**Who judges.** Archivist calls NOUS's stateless judge, `nous.ai/judge` (`NOUSJudgeRequestSchema`: items of `{mention, candidates, retrieval}`; `NOUSJudgeResponseSchema`: judgements, or a failure as data). NOUS owns the model, the cut-off and the verdict rules. It never answers `probably-new` when meaning search was unavailable, and never a UID that isn't among the candidates. The design and its measurements are in ctx `resolve-lab/DECISIONS.md`.
+
 ## 🌳 Relation trees
 
 `fact:getRelationTree` (`services/archivist/facts.ts`, #1358) answers the tree a thing belongs to along one relation. Send `FactGetRelationTreeMessageSchema` (`{uid, relationUid, visibleCollections}`); the answer is `RelationTreeSchema`:

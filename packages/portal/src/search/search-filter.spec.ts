@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import {
   assertSearchableCollection,
   parseHybridSearchParams,
+  parseResolveBody,
   parseSearchFilterParam,
 } from "./search-filter";
 
@@ -178,6 +179,25 @@ describe("assertSearchableCollection (#1217)", () => {
       new BadRequestException(
         "collectionUID 4242 is not one of your collections",
       ),
+    );
+  });
+});
+
+describe("parseResolveBody (#1309)", () => {
+  it("takes the mentions", () => {
+    expect(
+      parseResolveBody({ mentions: [{ mention: "car", want: "kind" }] }),
+    ).toEqual({
+      mentions: [{ mention: "car", want: "kind" }],
+    });
+  });
+
+  it("is a 400 naming what's wrong", () => {
+    expect(() =>
+      parseResolveBody({ mentions: [{ mention: "grey", want: "value" }] }),
+    ).toThrow(/Invalid resolve request: mentions\.0\.under/);
+    expect(() => parseResolveBody(undefined)).toThrow(
+      /Invalid resolve request/,
     );
   });
 });

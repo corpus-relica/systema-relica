@@ -33,6 +33,7 @@ import { KindModule } from "../kind/kind.module";
 import { CoreModule } from "../core/core.module";
 import { PullModule } from "../pull/pull.module";
 import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
+import { ResolveModule } from "../resolve/resolve.module";
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
     StatsModule,
     ReconciliationModule,
     LibraryModule,
+    ResolveModule,
   ],
   providers: [
     // Main gateway

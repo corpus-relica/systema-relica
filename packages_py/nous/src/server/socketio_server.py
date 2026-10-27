@@ -13,6 +13,8 @@ import time
 
 from .. import config
 from ..services.embedder import EmbedError, build_embedder
+from ..services.resolver.judge import JudgeError, build_judge
+from ..services.resolver.verdict import judge_items
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +28,12 @@ SESSION_SUGGESTIONS = "nous.session/suggestions"
 EMBED = "nous.ai/embed"
 EMBED_MAX_TEXTS_PER_REQUEST = 256
 EMBED_INPUT_TYPES = ("query", "document")
+
+# Resolve's judge (#1309): websocket-contracts NOUSActions.JUDGE,
+# RESOLVE_MAX_MENTIONS and RESOLVE_MAX_CANDIDATES. Change both sides together.
+JUDGE = "nous.ai/judge"
+JUDGE_MAX_ITEMS = 25
+JUDGE_MAX_CANDIDATES = 8
 
 # The largest message NOUS accepts. engineio's default is 1,000,000 bytes and a
 # frame over it CLOSES the socket; 256 texts to embed can pass that.
@@ -58,6 +66,9 @@ class NOUSSocketIOServer:
         # (e.g. the key was missing), so a fixed config needs no restart logic.
         self._embedder_factory = build_embedder
         self._embedder = None
+        # The same for resolve's judge (#1309).
+        self._judge_factory = build_judge
+        self._judge = None
 
         # Register event handlers
         self.sio.on("connect", self.handle_connect)
@@ -72,6 +83,7 @@ class NOUSSocketIOServer:
         self.sio.on("conjure-definition", self.handle_conjure_definition_direct)
         self.sio.on(SESSION_SUGGEST, self.handle_session_suggest_direct)
         self.sio.on(EMBED, self.handle_embed_direct)
+        self.sio.on(JUDGE, self.handle_judge_direct)
 
         # Register standard handlers for backwards compatibility
         # self.register_handler('ping', self.handle_ping)
@@ -459,6 +471,50 @@ class NOUSSocketIOServer:
     @staticmethod
     def _embed_failure(code: str, message: str) -> Dict[str, Any]:
         return {"ok": False, "code": code, "message": message}
+
+    async def handle_judge_direct(self, sid: str, data):
+        """Resolve's candidates → verdicts (#1309), answered in the ack.
+
+        Stateless like embed: the cards come from Archivist, read under the
+        caller's scope; NOUS reads no graph and holds no credential. A failure
+        is data (`ok: false` with a code); one mention the judge couldn't
+        answer is `ambiguous` with `failed`.
+        """
+        payload = data.get("payload") if isinstance(data, dict) else None
+        items = payload.get("items") if isinstance(payload, dict) else None
+        if not isinstance(items, list) or not items:
+            return self._embed_failure("invalid", "A judge request needs at least one item")
+        if len(items) > JUDGE_MAX_ITEMS:
+            return self._embed_failure("invalid", f"{len(items)} items is more than the {JUDGE_MAX_ITEMS} one request may carry")
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("mention"), dict):
+                return self._embed_failure("invalid", "Each item needs a mention")
+            if len(item.get("candidates") or []) > JUDGE_MAX_CANDIDATES:
+                return self._embed_failure("invalid", f"At most {JUDGE_MAX_CANDIDATES} candidates per mention")
+        try:
+            if self._judge is None:
+                self._judge = self._judge_factory()
+            judge = self._judge
+            judgements = await asyncio.wait_for(
+                judge_items(judge, items, config.JUDGE_CUTOFF), timeout=config.JUDGE_DEADLINE_SECONDS
+            )
+        except JudgeError as e:
+            if e.code != "invalid":
+                logger.warning(f"Judge failed ({e.code}): {e.message}")
+            return self._embed_failure(e.code, e.message)
+        except asyncio.TimeoutError:
+            logger.warning(f"Judging {len(items)} mentions passed {config.JUDGE_DEADLINE_SECONDS}s")
+            return self._embed_failure("provider_error", f"Judging took longer than {config.JUDGE_DEADLINE_SECONDS}s")
+        except Exception as e:
+            logger.error(f"Judge failed: {e}", exc_info=True)
+            return self._embed_failure("provider_error", f"{type(e).__name__}: {e}")
+        return {
+            "ok": True,
+            "judgements": judgements,
+            "model": judge.model,
+            "cutoff": config.JUDGE_CUTOFF,
+            "calibrated": config.JUDGE_CALIBRATED,
+        }
 
     async def handle_session_suggest_direct(self, sid: str, data):
         """Proposals for a modelling session's current step (#1170).

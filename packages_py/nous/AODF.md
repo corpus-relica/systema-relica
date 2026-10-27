@@ -15,10 +15,11 @@
   - NOUSActions.CONJURE_DEFINITION -> src/server/socketio_server.py:handle_conjure_definition_direct (line 262)
   - NOUSActions.SESSION_SUGGEST -> src/server/socketio_server.py:handle_session_suggest_direct (line 385); answers later with NOUSEvents.SESSION_SUGGESTIONS (#1170)
   - NOUSActions.EMBED (`nous.ai/embed`) -> src/server/socketio_server.py:handle_embed_direct — texts (1–256) → unit-length vectors, answered in the ack with the model id (`openai/text-embedding-3-large@1536`) and the indices it cut (texts over 8,000 characters); a failure is DATA, `{ok: false, code: not_configured | invalid | provider_error}`, never `success: false` (#962). Stateless: no graph read, no credential; Archivist calls it directly. The provider sits behind `src/services/embedder.py` (`build_embedder`), which normalizes every vector whatever the provider
+  - NOUSActions.JUDGE (`nous.ai/judge`) -> src/server/socketio_server.py:handle_judge_direct — resolve's judge (#1309): up to 25 mentions, each with up to 8 candidates' evidence cards from Archivist, → one judgement each (`matched` with a UID, `probably-new` or `ambiguous`, with a probability per candidate and for "a new thing"), answered in the ack with the model, cut-off and `calibrated`; a failure is data (`ok: false`, code `not_configured | invalid | provider_error`), and a mention the judge couldn't answer is `ambiguous` with `failed`. Stateless like embed. `src/services/resolver/`: `cards.py` renders the mention and each card as the resolve lab's text (field for field, so the lab's cut-off still means something), `judge.py` (`build_judge`: Jev through TypeSafe's API, or OpenAI's Decisions API), `verdict.py` (one choice over the candidates and "a new thing"; `probably-new` never when meaning search was unavailable). **The cards can carry text from the asker's private collections, and go to the judge's provider** (TypeSafe or OpenAI), as chat sends graph text to Anthropic (operator, #1309)
   - NOUSActions.CHAT_CLEAR_HISTORY -> (handler not implemented)
 - **REST Endpoints**: `GET /health` only (#988). Everything else is Socket.IO.
 - **Dependencies**: **Portal, and nothing else** (ADR-026, #988). LangChain/LangGraph for the agent; the embeddings provider (OpenAI) for `nous.ai/embed`.
-- **Dependents**: Portal (AI interface), Archivist (embeddings, #962), Frontend applications (chat/reasoning interface)
+- **Dependents**: Portal (AI interface), Archivist (embeddings, #962; resolve's judge, #1309), Frontend applications (chat/reasoning interface)
 - **Data Stores**:
   - No direct persistence (stateless reasoning)
   - Reads the graph through Portal, as the requesting user
@@ -295,6 +296,7 @@ Practical consequences when working here:
   - `OPENAI_API_KEY`: used by the definition generator and embeddings
   - `EMBED_PROVIDER` / `EMBED_MODEL` / `EMBED_DIMENSIONS`: embeddings (#962), default `openai` / `text-embedding-3-large` / `1536` (the #961 choice); a change means re-embedding every stored vector. `EMBED_TIMEOUT_SECONDS` (12, per provider request), `EMBED_MAX_RETRIES` (1), `EMBED_DEADLINE_SECONDS` (25, the whole call, under the caller's 30 s)
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
+  - `TYPESAFE_API_KEY`: resolve's judge (#1309), Jev through TypeSafe's own API. `JUDGE_PROVIDER` (`typesafe` default, or `openai`: the Decisions API with `OPENAI_API_KEY`), `JUDGE_MODEL` (`jev-1.13.0`, pinned: the cut-off is tuned per version; `gpt-6-luna` for openai), `JUDGE_CUTOFF` (0.75, the lab's starting point), `JUDGE_CALIBRATED` (false until #1310 measures the cut-off), `JUDGE_TIMEOUT_SECONDS` (15, per mention), `JUDGE_DEADLINE_SECONDS` (20, the whole request, under Archivist's 22 s)
   - `NOUS_IMPORT_MODEL`: the document importer's model (#1273), default `anthropic:claude-opus-5-5`
   - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
   - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. On

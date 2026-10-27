@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TextSearchSchema } from "../archivist/query";
+import { ResolveInputSchema } from "../archivist/resolve";
 import {
   HybridSearchInputSchema,
   HybridSearchResultSchema,
@@ -29,6 +30,8 @@ export const PortalUserActions = {
   VALIDATE_QUERY: "user:validateQuery",
   EXECUTE_SEARCH: "user:executeSearch",
   HYBRID_SEARCH: "user:hybridSearch",
+  /** `search:resolve` for the caller (#1309). */
+  RESOLVE: "user:resolve",
   EXECUTE_UID_SEARCH: "user:executeUidSearch",
   GET_COLLECTIONS: "user:getCollections",
   START_BULK_EXPORT: "user:startBulkExport",
@@ -156,6 +159,12 @@ export const ExecuteSearchRequestSchema = z.object({
 
 /** `search:hybrid` for the caller; their collections come from the session (#959). */
 export const HybridSearchRequestSchema = HybridSearchInputSchema.extend({
+  userId: z.number(),
+  environmentId: z.string().optional(),
+});
+
+/** `search:resolve` for the caller; their collections come from the session (#1309). */
+export const ResolveRequestSchema = ResolveInputSchema.extend({
   userId: z.number(),
   environmentId: z.string().optional(),
 });
@@ -392,6 +401,7 @@ export type ValidateQueryResponse = z.infer<typeof ValidateQueryResponseSchema>;
 export type ExecuteSearchRequest = z.infer<typeof ExecuteSearchRequestSchema>;
 export type ExecuteSearchResponse = z.infer<typeof ExecuteSearchResponseSchema>;
 export type HybridSearchRequest = z.infer<typeof HybridSearchRequestSchema>;
+export type ResolveRequest = z.infer<typeof ResolveRequestSchema>;
 export type HybridSearchResponse = z.infer<typeof HybridSearchResponseSchema>;
 export type ExecuteUidSearchRequest = z.infer<
   typeof ExecuteUidSearchRequestSchema

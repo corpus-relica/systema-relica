@@ -291,6 +291,8 @@ export const SearchActions = {
   EXECUTE: "search:execute",
   UID: "search:uid",
   HYBRID: "search:hybrid",
+  /** Which existing thing a mention means (#1309): see ./resolve. */
+  RESOLVE: "search:resolve",
 } as const;
 
 export type SearchActionType =

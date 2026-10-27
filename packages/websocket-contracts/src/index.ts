@@ -359,4 +359,12 @@ export {
   NOUSEmbedResponseSchema,
   type NOUSEmbedRequest,
   type NOUSEmbedResponse,
+  NOUSJudgeItemSchema,
+  NOUSJudgeRequestSchema,
+  NOUSJudgementSchema,
+  NOUSJudgeResponseSchema,
+  type NOUSJudgeItem,
+  type NOUSJudgeRequest,
+  type NOUSJudgement,
+  type NOUSJudgeResponse,
 } from "./services/nous";

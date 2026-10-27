@@ -13,7 +13,16 @@ import {
   ChatReceiptAcknowledgment,
   NOUSEmbedRequest,
   NOUSEmbedResponse,
+  NOUSJudgeRequest,
+  NOUSJudgeResponse,
 } from "@relica/websocket-contracts";
+
+/**
+ * How long a judge request may take (#1309). NOUS gives itself 20 s; this is
+ * a little more, and short enough that Archivist's resolve still answers
+ * within the 30 s a WS request gets.
+ */
+export const JUDGE_TIMEOUT_MS = 22_000;
 
 /**
  * NOUS isn't connected, so the request was not sent (#962). Thrown instead of
@@ -148,6 +157,28 @@ export class NOUSSocketClient extends BaseWebSocketClient {
       throw new NOUSUnavailableError();
     }
     return this.sendRequestMessage(NOUSActions.EMBED, request);
+  }
+
+  // =====================================================
+  // JUDGE (#1309)
+  // =====================================================
+
+  /**
+   * Resolve's candidates → verdicts (#1309). Like `embed`: a failure NOUS
+   * reports is data, and when NOUS isn't connected this throws
+   * `NOUSUnavailableError` at once and sends nothing (resolve then answers
+   * `ambiguous` instead of waiting for a reconnect).
+   */
+  async judge(request: NOUSJudgeRequest): Promise<NOUSJudgeResponse> {
+    if (!this.isConnected()) {
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new NOUSUnavailableError();
+    }
+    return this.sendRequestMessage(
+      NOUSActions.JUDGE,
+      request,
+      JUDGE_TIMEOUT_MS,
+    );
   }
 
   // =====================================================

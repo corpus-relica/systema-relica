@@ -168,6 +168,12 @@ graph data on someone's behalf still goes through Portal as above. A caller
 treats NOUS as optional and degrades without it (search falls back to
 trigram), since Archivist starts before NOUS.
 
+A second such utility since #1309: resolve's judge (`nous.ai/judge`). Archivist
+sends a mention with its candidates' evidence cards, which it read under the
+caller's collections, and NOUS answers which candidate it is. NOUS still reads
+nothing and decides no scope; the cards can carry private text, which goes to
+the judge's model provider, as chat's graph text goes to the chat model's.
+
 ## Future Considerations
 
 - **Writes are out of scope** for the revival; NOUS is read-only, with method

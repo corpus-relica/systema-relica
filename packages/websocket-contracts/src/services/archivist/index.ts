@@ -14,6 +14,9 @@ export * from "./facts";
 // Search operations
 export * from "./search";
 
+// Resolve a mention to an existing thing (#1309)
+export * from "./resolve";
+
 // Concept operations
 export * from "./concepts";
 

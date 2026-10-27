@@ -49,6 +49,8 @@ import {
   SearchFilter,
   HybridSearchInput,
   HybridSearchResult,
+  ResolveInput,
+  ResolveResult,
   FactValidateBatchResult,
   MethodDryRunScriptPayload,
   MethodDryRunScriptResult,
@@ -658,6 +660,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     visibleCollections: number[],
   ): Promise<HybridSearchResult> {
     return this.sendRequestMessage(SearchActions.HYBRID, {
+      ...input,
+      visibleCollections,
+    });
+  }
+
+  /**
+   * search:resolve (#1309): which existing thing each mention means, in the
+   * caller's collections, with the candidates and their evidence. A hidden
+   * `under` or related UID is refused (an error), never answered empty.
+   */
+  async resolve(
+    input: ResolveInput,
+    visibleCollections: number[],
+  ): Promise<ResolveResult> {
+    return this.sendRequestMessage(SearchActions.RESOLVE, {
       ...input,
       visibleCollections,
     });

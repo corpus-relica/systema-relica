@@ -1041,6 +1041,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(SearchActions.RESOLVE)
+  async handleSearchResolve(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleResolve(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(SearchActions.INDIVIDUAL)
   async handleSearchIndividual(
     @ConnectedSocket() client: Socket,

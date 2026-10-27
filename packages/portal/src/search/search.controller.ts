@@ -1,7 +1,10 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
+  HttpCode,
+  Post,
   Query,
   UseInterceptors,
 } from "@nestjs/common";
@@ -10,12 +13,14 @@ import {
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiQuery,
 } from "@nestjs/swagger";
 import { SearchService } from "./search.service";
 import {
   assertSearchableCollection,
   parseHybridSearchParams,
+  parseResolveBody,
   parseSearchFilterParam,
 } from "./search-filter";
 import { User } from "../shared/decorators/user.decorator";
@@ -185,6 +190,46 @@ export class SearchController {
       return {
         success: false,
         error: error.message || "Failed to perform hybrid search",
+      };
+    }
+  }
+
+  @Post("generalSearch/resolve")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Which existing thing each mention means (#1309): candidates with their evidence, judged",
+    description:
+      "Send the mentions of one document: each with `want` (kind | individual | value | relation | any), an optional `under` kind and an optional `context` (passage, description, related things, source, and for a relation its two `ends`). Answers a verdict per mention: matched (with `uid`, and `reading` for a relation), probably-new or ambiguous, with the candidates and their evidence cards. A hidden `under` or related UID is refused. Without a judge (NOUS down) every verdict is ambiguous.",
+  })
+  @ApiBearerAuth()
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["mentions"],
+      properties: { mentions: { type: "array", maxItems: 25 } },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      "{ answers: [{ mention, verdict, uid?, probability?, reading?, candidates: [{ uid, name, probability?, card }], retrieval }], judge: { model, cutoff, calibrated, available, reason? } }; a failure is { success: false, error }",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async resolve(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: unknown,
+  ) {
+    try {
+      const input = parseResolveBody(body);
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((uid) => Number(uid))
+        .filter((uid) => Number.isFinite(uid));
+      return await this.searchService.resolve(input, visibleCollections);
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message || "Failed to resolve",
       };
     }
   }
