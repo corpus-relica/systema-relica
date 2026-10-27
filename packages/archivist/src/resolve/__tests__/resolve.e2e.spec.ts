@@ -77,7 +77,13 @@ describe("search:resolve — E2E (#1309)", () => {
               probabilities: [{ uid: c.uid, probability: 0.9 }],
             };
           }
-          return { verdict: "ambiguous", probabilities: [] };
+          return {
+            verdict: "ambiguous",
+            probabilities: [
+              ...item.candidates.map((c) => ({ uid: c.uid, probability: 0.4 })),
+              { uid: null, probability: 0.2 },
+            ],
+          };
         }),
       };
     },
@@ -183,6 +189,7 @@ describe("search:resolve — E2E (#1309)", () => {
       uid: uids.hacker,
       probability: 0.9,
     });
+    expect(a.newProbability).toBeUndefined();
     const hacker = a.candidates.find((c) => c.uid === uids.hacker)!.card;
     expect(hacker.facts[0]).toBe(
       `${trin} is located in ${ship} (with ${morph})`,
@@ -202,6 +209,9 @@ describe("search:resolve — E2E (#1309)", () => {
     expect(answers[0].candidates.map((c) => c.uid)).toEqual(
       expect.arrayContaining([uids.hacker, uids.nurse]),
     );
+    // The judge's p("a new thing") is answered whatever the verdict (#1310).
+    expect(answers[0].newProbability).toBe(0.2);
+    expect(answers[0].probability).toBeUndefined();
   });
 
   it("answers ambiguous, with the candidates, when no judge answers", async () => {

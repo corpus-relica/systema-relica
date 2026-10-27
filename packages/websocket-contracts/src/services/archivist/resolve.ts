@@ -17,7 +17,7 @@ import { HybridSearchRetrievalSchema } from "./search";
  * an evidence card for each from the caller's collections, and asks NOUS's
  * judge (`nous.ai/judge`) to pick one. The answer is a verdict with the
  * candidates and their cards. Designed and measured in the resolve lab
- * (ctx `resolve-lab/DECISIONS.md`).
+ * (ctx `resolve-eval/DECISIONS.md`).
  */
 
 /** The most mentions one call may carry: a call is answered within one WS request. */
@@ -209,8 +209,9 @@ export const ResolveVerdictSchema = z.enum([
 export type ResolveVerdict = z.infer<typeof ResolveVerdictSchema>;
 
 /**
- * Who judged, with what cut-off. `calibrated` is false until #1310 measures
- * the cut-off on held-out cases. `available: false` means no judge answered
+ * Who judged, with what cut-off. `calibrated` is true when that model and
+ * cut-off were measured on held-out cases (#1310: jev-1.13.0 at 0.75), false
+ * for any other. `available: false` means no judge answered
  * (NOUS down, slow or unconfigured): every verdict is `ambiguous`.
  */
 export const ResolveJudgeInfoSchema = z.object({
@@ -231,7 +232,18 @@ export const ResolveAnswerSchema = z.object({
   uid: z.number().optional(),
   /** The judge's probability for its pick ("a new thing" included). */
   probability: z.number().optional(),
-  /** For a matched relation: which end its wording puts first. */
+  /**
+   * The judge's probability that none of the candidates is it ("a new thing"),
+   * whatever the verdict; absent when no judge answered. With each candidate's
+   * `probability` it lets a caller (#1310's calibration) apply another cut-off.
+   */
+  newProbability: z.number().optional(),
+  /**
+   * For a matched relation: which end its wording puts first. Absent when the
+   * mention is none of the relation's wordings and isn't clearly closer to
+   * one direction's ("is married to" between "is married with" and "is
+   * married by", #1310): the caller decides which way round the fact goes.
+   */
   reading: ResolveReadingSchema.optional(),
   candidates: z.array(ResolveCandidateSchema),
   retrieval: HybridSearchRetrievalSchema,

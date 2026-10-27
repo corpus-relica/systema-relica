@@ -226,7 +226,8 @@ export const NOUSJudgementSchema = z.object({
 
 /**
  * NOUS's answer to JUDGE, returned as the ack; a failure is DATA, as for EMBED.
- * `calibrated` is false until #1310 sets the cut-off on held-out cases.
+ * `calibrated` is true when the model and cut-off are the ones #1310 measured
+ * on held-out cases (jev-1.13.0 at 0.75).
  */
 export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
   z.object({

@@ -18,9 +18,12 @@ export interface Candidate {
 
 /**
  * One mention's candidates, merged by UID: every net that found each, and the
- * hit it was found best by. Ranked name hits first (in their order), then
- * what only the other nets found, by how many nets found it: in the lab the
- * other nets added evidence, not recall (#1309, resolve lab L3).
+ * hit it was found best by. Ranked name hits first, those more nets also found
+ * ahead (then in their name order), then what only the other nets found, by
+ * how many nets found it: in the lab the other nets added evidence, not recall
+ * (#1309, resolve lab L3). The nets count among name hits too since #1310: a
+ * name like "kitchen" can find more than 8 things, and the one a related
+ * thing's neighbours also found (the Oracle's kitchen) mustn't be cut.
  */
 export class CandidatePool {
   private readonly byUid = new Map<number, Candidate & { best: number }>();
@@ -63,12 +66,10 @@ export class CandidatePool {
   ranked(limit: number): Candidate[] {
     const key = (c: Candidate) => {
       const byName = c.found.filter((f) => f.net === "name");
-      if (byName.length) return [0, Math.min(...byName.map((f) => f.rank)), 0];
-      return [
-        1,
-        -new Set(c.found.map((f) => f.net)).size,
-        Math.min(...c.found.map((f) => f.rank)),
-      ];
+      const nets = -new Set(c.found.map((f) => f.net)).size;
+      if (byName.length)
+        return [0, nets, Math.min(...byName.map((f) => f.rank))];
+      return [1, nets, Math.min(...c.found.map((f) => f.rank))];
     };
     return [...this.byUid.values()]
       .sort((a, b) => {

@@ -10,10 +10,11 @@ Two rules are code, not prompt:
   * Every UID in a step (a target, or an argument that takes a UID) was shown
     by a tool in this run, or is on the import menu. The model never invents
     one, and no kind is ever created: there's no tool for it.
-  * Existing individuals come from the corpus collection only (operator,
-    2026-10-08): inside it, a "Trinity" is the same Trinity; elsewhere it is
-    probably someone else, so a match there is listed for the reviewer and
-    never usable.
+  * Existing things come from `resolve` (#1310, superseding the corpus-only
+    rule of 2026-10-08): a `matched` mention's thing is usable wherever it
+    lives; an `ambiguous` one's candidates are usable, the model chooses, and
+    the mention is recorded for the reviewer; a `probably-new` one's
+    candidates are shown but not usable, so a new thing is made.
 
 A step is checked when it is added (method known, `let` unique, every `$ref`
 defined by an earlier step, UIDs seen, at most 500 steps), so a slip fails at
@@ -35,7 +36,11 @@ MAX_SCRIPT_STEPS = 500
 
 ANYTHING = 730000
 SEARCH_LIMIT = 8
-POSSIBLE_MATCH_LIMIT = 5
+# Resolve takes at most 25 mentions a call (RESOLVE_MAX_MENTIONS); its judge
+# answers within 22 s, under Portal's own 30 s request limit.
+RESOLVE_MAX_MENTIONS = 25
+RESOLVE_TIMEOUT = 45
+WANTS = ("individual", "kind", "value", "relation", "any")
 
 LET_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REF = re.compile(r"^\$([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)?$")
@@ -53,13 +58,18 @@ class ImportRun:
         token: TokenSource,
         collection_uid: Optional[int],
         menu_uids: Set[int] = frozenset(),
+        source: Optional[str] = None,
     ):
         self.rest = rest
         self.token = token
         self.collection_uid = collection_uid
         self.seen: Set[int] = set(menu_uids)
         self.steps: List[Dict[str, Any]] = []
+        self.source = source
         self.possible_matches: Dict[str, List[Dict[str, Any]]] = {}
+        # Every resolve answer, and the mentions it handed back, for the reviewer.
+        self.resolutions: List[Dict[str, Any]] = []
+        self.ambiguous: Dict[str, List[Dict[str, Any]]] = {}
         self.last_dry_run: Optional[Dict[str, Any]] = None
         self._dry_run_steps: Optional[List[Dict[str, Any]]] = None
         self.dry_runs = 0
@@ -83,6 +93,12 @@ class ImportRun:
         )
         data = answer.get("data", answer) if isinstance(answer, dict) else {}
         return data.get("hits") or []
+
+    async def resolve(self, mentions: List[Dict[str, Any]]) -> Dict[str, Any]:
+        answer = await self.rest.post(
+            "/generalSearch/resolve", await self.token(), json={"mentions": mentions}, timeout=RESOLVE_TIMEOUT
+        )
+        return answer.get("data", answer) if isinstance(answer, dict) else {}
 
     async def methods(self) -> List[Dict[str, Any]]:
         """Every method definition, one row per kind it is mounted on."""
@@ -121,6 +137,23 @@ class ImportRun:
                 "category": hit.get("category"),
                 "parents": [f"{p.get('name')} ({p.get('uid')})" for p in parents],
                 "definition": _short(hit.get("definition")),
+            }
+            shown.append({k: v for k, v in item.items() if v not in (None, "", [])})
+        return shown
+
+    def show_candidates(self, answer: Dict[str, Any], usable: bool) -> List[Dict[str, Any]]:
+        shown = []
+        for c in answer.get("candidates") or []:
+            card = c.get("card") or {}
+            if usable:
+                self.seen.add(int(c["uid"]))
+            item = {
+                "uid": c["uid"],
+                "name": c.get("name"),
+                "kinds": card.get("kinds") or [k for level in (card.get("kindChain") or [])[:1] for k in level],
+                "definition": _short(card.get("definition")),
+                "collection": card.get("collection"),
+                "probability": round(c["probability"], 2) if c.get("probability") is not None else None,
             }
             shown.append({k: v for k, v in item.items() if v not in (None, "", [])})
         return shown
@@ -251,34 +284,68 @@ def build_tools(run: ImportRun) -> List[Tool]:
         return {"values": run.show_hits(hits)}
 
     @tool(
-        name="find_in_corpus",
+        name="resolve",
         description=(
-            "Look for an individual that already exists in this import's "
-            "collection (a person, a place, a thing the document names). Use "
-            "a hit only if it is clearly the same one. Things found only in "
-            "other collections are probably someone else: they are listed for "
-            "the reviewer and you can't use them, so make a new one."
+            "Before making a person, place or thing the document names or "
+            "describes, ask whether it already exists. Send all of a scene's "
+            "mentions in one call (up to 25), each with what the document says "
+            "about it, so they can be told apart from others with the same "
+            "name. Each answer is matched (use `use`), probably-new (make a new "
+            "one; the candidates shown can't be used) or ambiguous (choose a "
+            "candidate if one is clearly it, else make a new one; the reviewer "
+            "is told)."
         ),
         properties={
-            "term": {"type": "string", "description": "The name, e.g. \"Trinity\"."},
-            "kind": {"type": "integer", "description": "Only individuals of this kind or its subtypes."},
+            "mentions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "mention": {"type": "string", "description": "As written, e.g. \"Mr. Anderson\"."},
+                        "want": {"type": "string", "enum": list(WANTS),
+                                 "description": "What it is; individual unless it's a kind, value or relation."},
+                        "under": {"type": "integer", "description": "Only things of this kind, e.g. 990010 person."},
+                        "description": {"type": "string",
+                                        "description": "What the document says it is, in a few words: \"a hacker Morpheus works with\"."},
+                        "passage": {"type": "string", "description": "The sentence or two around the mention."},
+                        "related": {"type": "array", "items": {"type": "string"},
+                                    "description": "Names of things the document connects it to (who it's with, where it is)."},
+                    },
+                    "required": ["mention"],
+                },
+            },
         },
-        required=["term"],
+        required=["mentions"],
     )
-    async def find_in_corpus(ctx, term: str, kind: int = None):
-        individuals = {"type": "individuals-of", "uid": kind or ANYTHING}
-        inside: List[Dict[str, Any]] = []
-        if run.collection_uid is not None:
-            inside = await run.search(term, filter=individuals, collectionUID=run.collection_uid)
-        everywhere = await run.search(term, limit=POSSIBLE_MATCH_LIMIT + len(inside), filter=individuals)
-        inside_uids = {h["uid"] for h in inside}
-        elsewhere = [h for h in everywhere if h["uid"] not in inside_uids][:POSSIBLE_MATCH_LIMIT]
-        if elsewhere:
-            run.possible_matches[term] = run.show_hits(elsewhere, usable=False)
-        answer: Dict[str, Any] = {"inCorpus": run.show_hits(inside)}
-        if elsewhere:
-            answer["elsewhere"] = f"{len(elsewhere)} in other collections, listed for the reviewer; not usable"
-        return answer
+    async def resolve(ctx, mentions: List[Dict[str, Any]]):
+        if not mentions:
+            return {"error": "Send at least one mention."}
+        if len(mentions) > RESOLVE_MAX_MENTIONS:
+            return {"error": f"At most {RESOLVE_MAX_MENTIONS} mentions a call; split the scene."}
+        sent = [_mention(m, run.source) for m in mentions]
+        answer = await run.resolve(sent)
+        judge = answer.get("judge") or {}
+        out = []
+        for m, a in zip(sent, answer.get("answers") or []):
+            verdict = a.get("verdict")
+            item: Dict[str, Any] = {"mention": m["mention"], "verdict": verdict}
+            if verdict == "matched":
+                run.seen.add(int(a["uid"]))
+                name = next((c.get("name") for c in a.get("candidates") or [] if c["uid"] == a["uid"]), None)
+                item["use"] = {"uid": a["uid"], "name": name}
+            elif verdict == "ambiguous":
+                item["candidates"] = run.show_candidates(a, usable=True)
+                run.ambiguous[m["mention"]] = item["candidates"]
+            else:
+                item["nearest"] = run.show_candidates(a, usable=False)[:3]
+            run.resolutions.append({"mention": m, "verdict": verdict, "uid": a.get("uid"),
+                                    "probability": a.get("probability"),
+                                    "candidates": [c["uid"] for c in a.get("candidates") or []]})
+            out.append(item)
+        result: Dict[str, Any] = {"answers": out}
+        if not judge.get("available"):
+            result["note"] = f"No judge answered ({judge.get('reason')}): every mention is ambiguous; decide yourself."
+        return result
 
     @tool(
         name="describe_method",
@@ -368,7 +435,30 @@ def build_tools(run: ImportRun) -> List[Tool]:
             return {"ok": False, "refused": "The script has no steps yet."}
         return summarize(await run.dry_run())
 
-    return [find_kind, find_value, find_in_corpus, describe_method, add_steps, replace_steps, show_script, dry_run]
+    return [find_kind, find_value, resolve, describe_method, add_steps, replace_steps, show_script, dry_run]
+
+
+def _mention(m: Dict[str, Any], source: Optional[str]) -> Dict[str, Any]:
+    """A tool mention as resolve takes it: context in `context`, related names as objects."""
+    out: Dict[str, Any] = {"mention": str(m.get("mention", "")).strip(), "want": m.get("want") or "individual"}
+    if out["want"] not in WANTS:
+        out["want"] = "individual"
+    if out["want"] == "value" and not isinstance(m.get("under"), int):
+        out["want"] = "any"  # a value is always a value of some kind; without it, ask for anything
+    if isinstance(m.get("under"), int) and not isinstance(m.get("under"), bool):
+        out["under"] = m["under"]
+    context: Dict[str, Any] = {}
+    for key, limit in (("description", 500), ("passage", 2000)):
+        if m.get(key):
+            context[key] = str(m[key])[:limit]
+    related = [str(r) for r in (m.get("related") or []) if str(r).strip()][:20]
+    if related:
+        context["related"] = [{"name": r} for r in related]
+    if source:
+        context["source"] = source[:300]
+    if context:
+        out["context"] = context
+    return out
 
 
 def _short(text: Any, limit: int = 160) -> Optional[str]:

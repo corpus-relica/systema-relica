@@ -1,6 +1,6 @@
 """The mention and its candidates as the judge reads them.
 
-The text is the resolve lab's (ctx `resolve-lab/lab/cards.py` `render`), field
+The text is the resolve lab's (ctx `resolve-eval/lab/cards.py` `render`), field
 for field, so the cut-off measured there still means what it meant. Change the
 wording and the cut-off has to be measured again (#1310).
 """

@@ -113,6 +113,7 @@ async def test_a_run_finds_a_kind_builds_the_script_and_dry_runs_it():
     assert result["dryRun"]["ok"] is True and result["dryRun"]["submitCheck"]["valid"] is True
     assert result["notes"] == "Made one man. Left nothing out."
     assert result["stopped"] == "finished"
+    assert result["ambiguous"] == {} and result["resolutions"] == []
     assert [t["tool"] for t in result["trace"]] == ["find_kind", "add_steps", "dry_run"]
     # The script was dry-run as it ends, so no second run.
     assert result["dryRuns"] == 1 and len(portal.dry_runs) == 1

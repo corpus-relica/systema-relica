@@ -77,15 +77,18 @@ EMBED_MAX_RETRIES = int(os.getenv('EMBED_MAX_RETRIES') or '1')
 EMBED_DEADLINE_SECONDS = float(os.getenv('EMBED_DEADLINE_SECONDS') or '25')
 
 # Resolve's judge (#1309): a decision model picks which candidate a mention
-# means (ctx `resolve-lab/DECISIONS.md`). Jev through TypeSafe's own API
+# means (ctx `resolve-eval/DECISIONS.md`). Jev through TypeSafe's own API
 # (TYPESAFE_API_KEY), pinned: the cut-off is tuned per version. `openai` uses the
-# Decisions API (gpt-6-luna, OPENAI_API_KEY), the lab's comparison. The cut-off
-# is the lab's starting point; `JUDGE_CALIBRATED` turns true only once #1310
-# has measured it on held-out cases. Read with `or`, as above.
+# Decisions API (gpt-6-luna, OPENAI_API_KEY), the lab's comparison. #1310
+# measured jev-1.13.0 at 0.75 on its frozen set's hold-out (ctx `resolve-eval/
+# runs/holdout-set3.md`), so `calibrated` defaults to true for exactly that pair
+# and false for any other model or cut-off. Read with `or`, as above.
+CALIBRATED_JUDGES = {('jev-1.13.0', 0.75)}
 JUDGE_PROVIDER = os.getenv('JUDGE_PROVIDER') or 'typesafe'
 JUDGE_MODEL = os.getenv('JUDGE_MODEL') or ('gpt-6-luna' if JUDGE_PROVIDER == 'openai' else 'jev-1.13.0')
 JUDGE_CUTOFF = float(os.getenv('JUDGE_CUTOFF') or '0.75')
-JUDGE_CALIBRATED = (os.getenv('JUDGE_CALIBRATED') or 'false').lower() == 'true'
+JUDGE_CALIBRATED = (os.getenv('JUDGE_CALIBRATED') or
+                    str((JUDGE_MODEL, JUDGE_CUTOFF) in CALIBRATED_JUDGES)).lower() == 'true'
 # Per mention, and for a whole request: under the 22 s Archivist waits
 # (websocket-clients JUDGE_TIMEOUT_MS), itself under a WS request's 30 s.
 JUDGE_TIMEOUT_SECONDS = float(os.getenv('JUDGE_TIMEOUT_SECONDS') or '15')

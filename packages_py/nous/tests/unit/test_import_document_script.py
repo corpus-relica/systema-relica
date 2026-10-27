@@ -41,11 +41,12 @@ def test_the_summary():
         "stopped": "finished", "seconds": 300, "toolCalls": 80, "dryRuns": 6, "steps": [{}] * 110,
         "dryRun": {"ok": False, "facts": 200, "failedStep": {"index": 40, "method": "say", "message": "no speaker"},
                    "submitCheck": {"valid": False, "errors": [{}, {}], "moreErrors": 3}},
-        "possibleMatches": {"Trinity": []}, "model": "m",
+        "possibleMatches": {"Trinity": []}, "ambiguous": {"the One": []}, "model": "m",
         "usage": {"m": {"input_tokens": 10, "output_tokens": 2}}, "notes": "Left out the fire.",
     }
     lines = cli.summary_lines(result)
     assert lines[2] == "dry run: FAILED, 200 facts, Submit's check NOT valid (5 errors)"
     assert lines[3] == "  failed step 40 (say): no speaker"
     assert "possible matches for the reviewer: Trinity" in lines
+    assert "handed back by resolve, for the reviewer: the One" in lines
     assert lines[-1] == "Left out the fire."

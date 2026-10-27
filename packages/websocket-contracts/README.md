@@ -488,13 +488,13 @@ Portal adds the session's `visibleCollections`. A hidden `under` or related UID 
 
 **The answer** (`ResolveResultSchema`) holds `judge` and one `answers` entry per mention, in order.
 - **Per mention:**
-  - `verdict`: `matched` (with `uid`, and for a relation `reading` `{first: role1 | role2, phrase, via: name | 1981 | 1986}`), `probably-new` or `ambiguous`;
-  - the judge's `probability`;
+  - `verdict`: `matched` (with `uid`, and for a relation `reading` `{first: role1 | role2, phrase, via: name | 1981 | 1986}`, absent when the mention is none of its wordings and not clearly nearer one direction's), `probably-new` or `ambiguous`;
+  - the judge's `probability`, and `newProbability`, its probability for "a new thing" whatever the verdict (#1310: with each candidate's `probability` it lets a caller try another cut-off);
   - `candidates`: up to 8, each with its evidence card (`EvidenceCardSchema`: names, nature, category, definition, collection, kinds and chain, a relation's readings and roles, up to 10 facts as sentences, and signals such as `foundBy`);
   - search's `retrieval`.
-- **`judge`**: `{model, cutoff, calibrated, available, reason?}`. `calibrated` is false until #1310 measures the cut-off. With no judge (NOUS down or unconfigured), `available` is false and every verdict is `ambiguous`.
+- **`judge`**: `{model, cutoff, calibrated, available, reason?}`. `calibrated` is true when the model and cut-off were measured on held-out cases (#1310: jev-1.13.0 at 0.75 on a frozen set's hold-out: 35 right, 3 duplicates, 1 wrong, 9 ambiguous of 48), false for any other. A `matched` at that setting was right 38 times in 39 there; a `probably-new` on an epithet or a description ("his mentor", "the One") is unreliable, since the judge can't see what retrieval didn't find (ctx `resolve-eval/runs/holdout-set3.md`). With no judge (NOUS down or unconfigured), `available` is false and every verdict is `ambiguous`.
 
-**Who judges.** Archivist calls NOUS's stateless judge, `nous.ai/judge` (`NOUSJudgeRequestSchema`: items of `{mention, candidates, retrieval}`; `NOUSJudgeResponseSchema`: judgements, or a failure as data). NOUS owns the model, the cut-off and the verdict rules. It never answers `probably-new` when meaning search was unavailable, and never a UID that isn't among the candidates. The design and its measurements are in ctx `resolve-lab/DECISIONS.md`.
+**Who judges.** Archivist calls NOUS's stateless judge, `nous.ai/judge` (`NOUSJudgeRequestSchema`: items of `{mention, candidates, retrieval}`; `NOUSJudgeResponseSchema`: judgements, or a failure as data). NOUS owns the model, the cut-off and the verdict rules. It never answers `probably-new` when meaning search was unavailable, and never a UID that isn't among the candidates. The design and its measurements are in ctx `resolve-eval/DECISIONS.md`.
 
 ## 🌳 Relation trees
 

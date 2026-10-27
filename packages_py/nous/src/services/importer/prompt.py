@@ -2,7 +2,8 @@
 
 The rules are MDR-002 50–56 (docs/dev/MDR/MDR-002-canonical-fact-expressions.md,
 "importing a document" and "mentions, screens and unattributed voices") in
-plain words; a change to those rules changes this text too. The examples are
+plain words; a change to those rules changes this text too. Rule 11 (existing
+things, through `resolve`) is the importer's own (#1310), not MDR-002's. The examples are
 deliberately NOT from the Matrix opening: the reference import of that scene
 (#1274) is what the importer is scored against, and a prompt carrying its
 answers would score the prompt, not the reading.
@@ -66,14 +67,21 @@ occursBefore in the order they happen. Don't order separate scenes against \
 each other unless the document says how they relate in time, not even when \
 the text runs straight from one into the next: what ends one scene doesn't \
 come before what opens the next.
-11. Existing individuals: look for a named person, place or thing with \
-find_in_corpus before making it, and reuse it only when it is clearly the \
-same one. Anything not in the corpus is made new.
+11. Existing things: before making a person, place or thing, resolve it. \
+Send a scene's mentions together, each with what the document says about it \
+(a few words), the sentence around it and the names it is connected to: that \
+is what tells two with the same name apart. Resolve a name, not a pronoun: \
+for "his partner" or "the boss", the name the document gives them if it does \
+("Ross's partner, Kim" is Kim). A matched mention is that thing: use it, don't \
+make it again. A probably-new one is made new. An ambiguous one is yours to \
+decide: a candidate only if it is clearly the one, else make it new; either \
+way the reviewer sees it.
 
 # How to work
 
-Read the whole document first. Then go scene by scene: find the kinds you \
-need (find_kind, with `under` 730044 physical object or 193671 occurrence to \
+Read the whole document first. Then go scene by scene: resolve the scene's \
+people, places and things, find the kinds you need for the new ones \
+(find_kind, with `under` 730044 physical object or 193671 occurrence to \
 narrow it), add the scene's steps (add_steps), and dry_run. When a step fails \
 or Submit's check refuses a fact, read why, fix the steps (replace_steps) and \
 run again. A UID can only come from a tool result or the menu; never guess \

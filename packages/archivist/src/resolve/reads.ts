@@ -57,6 +57,43 @@ export interface Role {
 
 export const uidOf = (value: number | string) => Number(value);
 
+/**
+ * The most reads one resolve call runs at once. A batch fans out (mentions ×
+ * nets × cards × facts), and unbounded it took every connection in the pool
+ * (20, waiting 2 s for one), so a 15-mention batch failed as a whole (#1310).
+ * A search can run a few queries of its own, so this stays well under 20.
+ */
+export const READ_CONCURRENCY = 6;
+
+/** Runs at most `limit` of the reads at once, the rest waiting their turn. */
+export function limited(reads: ResolveReads, limit: number): ResolveReads {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  const slot =
+    <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (running >= limit)
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      running++;
+      try {
+        return await fn(...args);
+      } finally {
+        running--;
+        waiting.shift()?.();
+      }
+    };
+  return {
+    search: slot((i) => reads.search(i)),
+    factsOf: slot((u) => reads.factsOf(u)),
+    metadata: slot((uids) => reads.metadata(uids)),
+    coneOf: slot((u) => reads.coneOf(u)),
+    kindChain: slot((u, s) => reads.kindChain(u, s)),
+    subtypeNames: slot((u) => reads.subtypeNames(u)),
+    requiredRoles: slot((u) => reads.requiredRoles(u)),
+    canPlay: slot((t, r) => reads.canPlay(t, r)),
+  };
+}
+
 /** Memoises every read by its arguments, for one call. */
 export function memoised(reads: ResolveReads): ResolveReads {
   const cache = new Map<string, Promise<unknown>>();

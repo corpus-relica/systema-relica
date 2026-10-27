@@ -370,7 +370,7 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 
 ## RESOLVE (#1309)
 
-`search:resolve` answers which existing thing each mention means, for programs (an importer filling a method's parameter, the modeller agent filling a session field). Designed and measured in the resolve lab (ctx `resolve-lab/DECISIONS.md`).
+`search:resolve` answers which existing thing each mention means, for programs (an importer filling a method's parameter, the modeller agent filling a session field). Designed and measured in the resolve lab (ctx `resolve-eval/DECISIONS.md`).
 
 - **Flow** (`src/resolve/`, `ResolveModule`, `ResolveService.resolve`, routed on `ArchivistGateway` through `SearchHandlers.handleResolve`):
   1. Refuse a hidden `under` or a hidden related or end UID (`resolveHiddenThingMessage`); an empty scope reads nothing.

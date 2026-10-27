@@ -124,14 +124,19 @@ Practical consequences when working here:
       (default `anthropic:claude-opus-5-5`; chat keeps `NOUS_AGENT_MODEL`),
       recursion limit 500, 45 min. The model builds the script step by step
       with the run's tools (`tools.py`): `find_kind` (hits with parents, so
-      sense traps show), `find_value`, `find_in_corpus`, `describe_method`,
+      sense traps show), `find_value`, `resolve` (#1310), `describe_method`,
       `add_steps`/`replace_steps`, `show_script`, `dry_run`. Tool calls run
       one at a time under the run's lock, in order, and are traced.
     - Rules in code: a step's UID (target, or an argument that takes one)
       must have been shown by a tool in THIS run or be on the menu; no kind is
-      ever made (no tool for it); existing individuals come only from the
-      corpus collection (`--collection`, `search:hybrid` `collectionUID`),
-      matches elsewhere are listed as `possibleMatches`, never usable.
+      ever made (no tool for it); existing things come from `resolve`
+      (`POST /generalSearch/resolve`, a scene's mentions with their context and
+      the document's title as `source`), in everything the user can see (#1310
+      superseded the corpus-only rule of 2026-10-08): a `matched` UID is usable,
+      an `ambiguous` mention's candidates are usable and the mention is listed
+      in the result's `ambiguous` for the reviewer, a `probably-new` one's
+      candidates are shown but not usable. Every answer is kept in
+      `resolutions`.
       `add_steps` checks method, `let`, `$refs` and the 500-step limit at once.
     - The menu (`menu.py`): the eleven methods the reference import used,
       params read live from `/method/all`, each with its own usage line
@@ -296,7 +301,7 @@ Practical consequences when working here:
   - `OPENAI_API_KEY`: used by the definition generator and embeddings
   - `EMBED_PROVIDER` / `EMBED_MODEL` / `EMBED_DIMENSIONS`: embeddings (#962), default `openai` / `text-embedding-3-large` / `1536` (the #961 choice); a change means re-embedding every stored vector. `EMBED_TIMEOUT_SECONDS` (12, per provider request), `EMBED_MAX_RETRIES` (1), `EMBED_DEADLINE_SECONDS` (25, the whole call, under the caller's 30 s)
   - `GROQ_API_KEY` / `ANTHROPIC_API_KEY`: LLM provider keys (agent, #989)
-  - `TYPESAFE_API_KEY`: resolve's judge (#1309), Jev through TypeSafe's own API. `JUDGE_PROVIDER` (`typesafe` default, or `openai`: the Decisions API with `OPENAI_API_KEY`), `JUDGE_MODEL` (`jev-1.13.0`, pinned: the cut-off is tuned per version; `gpt-6-luna` for openai), `JUDGE_CUTOFF` (0.75, the lab's starting point), `JUDGE_CALIBRATED` (false until #1310 measures the cut-off), `JUDGE_TIMEOUT_SECONDS` (15, per mention), `JUDGE_DEADLINE_SECONDS` (20, the whole request, under Archivist's 22 s)
+  - `TYPESAFE_API_KEY`: resolve's judge (#1309), Jev through TypeSafe's own API. `JUDGE_PROVIDER` (`typesafe` default, or `openai`: the Decisions API with `OPENAI_API_KEY`), `JUDGE_MODEL` (`jev-1.13.0`, pinned: the cut-off is tuned per version; `gpt-6-luna` for openai), `JUDGE_CUTOFF` (0.75, chosen on #1310's tune rows), `JUDGE_CALIBRATED` (by default true only for jev-1.13.0 at 0.75, the pair #1310 measured on its hold-out: 35 right / 3 duplicates / 1 wrong / 9 ambiguous of 48; false for any other model or cut-off), `JUDGE_TIMEOUT_SECONDS` (15, per mention), `JUDGE_DEADLINE_SECONDS` (20, the whole request, under Archivist's 22 s)
   - `NOUS_IMPORT_MODEL`: the document importer's model (#1273), default `anthropic:claude-opus-5-5`
   - `NOUS_CACHE_TTL`: prompt-cache lifetime for Anthropic models, `5m` (default) or `1h`
   - `NOUS_SEARCH_LOG`: file for the search log (#1204); unset = no log. On

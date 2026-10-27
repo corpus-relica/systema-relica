@@ -44,7 +44,8 @@ async def test_it_is_registered_on_the_judge_action():
 
 
 @pytest.mark.asyncio
-async def test_it_answers_judgements_with_the_model_and_cut_off():
+async def test_it_answers_judgements_with_the_model_and_cut_off(monkeypatch):
+    monkeypatch.setattr(socketio_server.config, "JUDGE_CALIBRATED", False)
     out = await server_with(StubJudge()).handle_judge_direct("sid", request(items=[ITEM]))
     assert out["ok"] is True
     assert out["model"] == "jev-stub" and out["calibrated"] is False

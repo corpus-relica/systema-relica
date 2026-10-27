@@ -88,7 +88,7 @@ class DocumentImporter:
 
     async def run(self, text: str, title: Optional[str] = None) -> Dict[str, Any]:
         started = time.monotonic()
-        run = ImportRun(self.rest, self.token, self.collection_uid)
+        run = ImportRun(self.rest, self.token, self.collection_uid, source=title)
         menu, menu_uids = build_menu(await run.methods())
         run.seen |= menu_uids
 
@@ -124,6 +124,8 @@ class DocumentImporter:
             "dryRun": summarize(answer) if answer else None,
             "dryRunAnswer": answer or None,
             "possibleMatches": run.possible_matches,
+            "ambiguous": run.ambiguous,
+            "resolutions": run.resolutions,
             "notes": notes,
             "stopped": stopped,
             "model": self.model_name,

@@ -42,30 +42,51 @@ export async function readingsOf(
 }
 
 /**
+ * How much closer a mention must be to one direction's wordings than to the
+ * other's for an unrecorded wording to get a reading (#1310): "is the father
+ * of" is 0.81 from "is a father of" (role 1) and about 0.4 from "has as
+ * father", but "is married to" is 0.85 from "is married by" (role 2) and 0.73
+ * from "is married with" (role 1), too close to tell.
+ */
+export const READING_MARGIN = 0.2;
+
+/**
  * Which of the matched relation's wordings the mention used, and so which end
- * it puts first: "has as part" (1986 of 1190) puts role 2 first.
+ * it puts first: "has as part" (1986 of 1190) puts role 2 first. A mention
+ * that is none of the wordings reads like the closest one only when that
+ * direction is clearly closer (READING_MARGIN); otherwise there is no reading
+ * (undefined), and the caller decides which way round the fact goes.
  */
 export async function readingOf(
   reads: ResolveReads,
   uid: number,
   name: string,
   mention: string,
-): Promise<ResolveReading> {
+): Promise<ResolveReading | undefined> {
   const r = await readingsOf(reads, uid, name);
-  const m = mention.trim().toLowerCase();
+  const m = mention.trim().replace(/\s+/g, " ").toLowerCase();
   const wordings = [...r.role1First, ...r.role2First].filter(Boolean);
-  const phrase = wordings.reduce((best, w) => {
-    const score = (x: string) =>
-      x.toLowerCase() === m ? 2 : similarity(m, x.toLowerCase());
-    return score(w) > score(best) ? w : best;
-  }, wordings[0] ?? name);
-  const via =
+  const via = (phrase: string) =>
     phrase === name ? "name" : r.synonyms.includes(phrase) ? "1981" : "1986";
-  return {
+  const reading = (phrase: string): ResolveReading => ({
     first: r.role1First.includes(phrase) ? "role1" : "role2",
     phrase,
-    via,
-  };
+    via: via(phrase),
+  });
+  const exact = wordings.find((w) => w.toLowerCase() === m);
+  if (exact) return reading(exact);
+  const best = (list: string[]) =>
+    list
+      .filter(Boolean)
+      .map((w) => ({ w, s: similarity(m, w.toLowerCase()) }))
+      .sort((a, b) => b.s - a.s)[0];
+  const one = best(r.role1First);
+  const two = best(r.role2First);
+  const top = !two || (one && one.s >= two.s) ? one : two;
+  const other = top === one ? two : one;
+  if (!top) return undefined;
+  if (other && top.s - other.s < READING_MARGIN) return undefined;
+  return reading(top.w);
 }
 
 /**

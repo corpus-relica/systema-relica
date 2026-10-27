@@ -17,6 +17,14 @@ describe("readingOf", () => {
         name: "concerning",
         meta: { nature: "kind", category: "relation" },
       },
+      5287: {
+        name: "parentship between father and child",
+        meta: { nature: "kind", category: "relation" },
+      },
+      990125: {
+        name: "marriage",
+        meta: { nature: "kind", category: "relation" },
+      },
     },
     facts: [
       [1190, 1981, "is a part of", 1190],
@@ -25,6 +33,10 @@ describe("readingOf", () => {
       [5138, 1986, "is the location of", 5138],
       [5530, 1981, "is concerned in", 5530],
       [5530, 1986, "is by definition concerning a", 5530],
+      [5287, 1981, "is a father of", 5287],
+      [5287, 1986, "has as father", 5287],
+      [990125, 1981, "is married with", 990125],
+      [990125, 1986, "is married by", 990125],
     ],
   };
   const reads = fakeReads(graph);
@@ -61,6 +73,20 @@ describe("readingOf", () => {
     expect(
       await readingOf(reads, 1190, name(1190), "has as parts"),
     ).toMatchObject({ phrase: "has as part", first: "role2" });
+    expect(
+      await readingOf(reads, 5287, name(5287), "is the father of"),
+    ).toMatchObject({ phrase: "is a father of", first: "role1" });
+  });
+
+  // #1310: "is married to" is nearer "is married by" (role 2) than "is married
+  // with" (role 1), but not by enough to say which way round it reads.
+  it("gives no reading when neither direction is clearly closer", async () => {
+    expect(
+      await readingOf(reads, 990125, name(990125), "is married to"),
+    ).toBeUndefined();
+    expect(
+      await readingOf(reads, 990125, name(990125), "Is Married  With"),
+    ).toMatchObject({ first: "role1", via: "1981" });
   });
 });
 

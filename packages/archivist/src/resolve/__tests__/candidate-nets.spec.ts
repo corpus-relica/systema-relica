@@ -24,9 +24,11 @@ describe("CandidatePool", () => {
     pool.add("name", [hitOf(twoTrinitys, 2), hitOf(twoTrinitys, 1)], "used");
     pool.add("neighbour", [hitOf(twoTrinitys, 1), hitOf(twoTrinitys, 3)]);
     pool.add("cross", [hitOf(twoTrinitys, 3)]);
-    expect(pool.ranked(10).map((c) => c.uid)).toEqual([2, 1, 3, 7]);
+    // #1310: among name hits, those more nets also found come first, so a
+    // name with many hits doesn't cut the one the context points at.
+    expect(pool.ranked(10).map((c) => c.uid)).toEqual([1, 2, 3, 7]);
     expect(pool.nets(1).sort()).toEqual(["description", "name", "neighbour"]);
-    expect(pool.ranked(2).map((c) => c.uid)).toEqual([2, 1]);
+    expect(pool.ranked(2).map((c) => c.uid)).toEqual([1, 2]);
   });
 
   it("says unavailable if any of the mention's searches was", () => {
@@ -64,7 +66,8 @@ describe("findCandidates", () => {
       fakeReads({ ...twoTrinitys, cones: { 4767: [5644] } }),
     );
     const [r] = await findCandidates(reads, [trinity]);
-    expect(r.candidates.map((c) => c.uid).slice(0, 2)).toEqual([2, 1]);
+    // The right one first: more nets found it (#1310).
+    expect(r.candidates.map((c) => c.uid).slice(0, 2)).toEqual([1, 2]);
     expect(r.pool.nets(1).sort()).toEqual(["description", "name", "neighbour"]);
     expect(r.pool.nets(2)).toEqual(["name"]);
   });

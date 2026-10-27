@@ -18,7 +18,9 @@ import { findCandidates, kindsOf } from "./candidate-nets";
 import { evidenceCard } from "./evidence-card";
 import { isJudgeFailure, JudgeClient } from "./judge-client.service";
 import {
+  limited,
   memoised,
+  READ_CONCURRENCY,
   uidOf,
   type FactRow,
   type Metadata,
@@ -35,7 +37,7 @@ const ANYTHING = 730000;
  * the caller's collections; NOUS's judge picks, with its own cut-off and
  * verdict rules (ADR-026 "Scope Clarification": the judge reads no graph).
  * Without a judge every verdict is `ambiguous`, never `probably-new`.
- * Designed in the resolve lab (ctx `resolve-lab/DECISIONS.md`).
+ * Designed in the resolve lab (ctx `resolve-eval/DECISIONS.md`).
  */
 @Injectable()
 export class ResolveService {
@@ -69,7 +71,9 @@ export class ResolveService {
         },
       };
     }
-    const reads = memoised(this.readsFor(visibleCollections));
+    const reads = memoised(
+      limited(this.readsFor(visibleCollections), READ_CONCURRENCY),
+    );
     await this.refuseHidden(reads, mentions);
 
     const kinds = await kindsOf(reads);
@@ -124,9 +128,11 @@ export class ResolveService {
             x.uid === null ? [] : [[x.uid, x.probability] as const],
           ),
         );
+        const newThing = judgement?.probabilities.find((x) => x.uid === null);
         const answer: ResolveAnswer = {
           mention: mention.mention,
           verdict: judgement?.verdict ?? "ambiguous",
+          ...(newThing ? { newProbability: newThing.probability } : {}),
           candidates: candidates.map((c, j) => ({
             uid: c.uid,
             name: c.hit.name,
@@ -156,12 +162,13 @@ export class ResolveService {
           answer.uid = judgement!.uid;
           if (mention.want === "relation") {
             const picked = candidates.find((c) => c.uid === answer.uid)!;
-            answer.reading = await readingOf(
+            const reading = await readingOf(
               reads,
               picked.uid,
               picked.hit.name,
               mention.mention,
             );
+            if (reading) answer.reading = reading;
           }
         }
         return answer;

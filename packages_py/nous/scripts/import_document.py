@@ -13,11 +13,11 @@ The token: NOUS_IMPORT_TOKEN, or the output of --token-command, which is run
 again every 10 minutes (access tokens live 15, a run may take longer). The
 token is never printed or saved.
 
---collection is the corpus collection: existing individuals are reused only
-from it, and the dry run writes into it. Use a collection you own (#1288,
-docs/dev/owned-collections.md), so the import can be committed there and
-dropped when done. Without it nothing existing is reused and the dry run
-writes into your default.
+--collection is the corpus collection: the dry run writes into it. Use a
+collection you own (#1288, docs/dev/owned-collections.md), so the import can
+be committed there and dropped when done; without it the dry run writes into
+your default. Existing things are found with `resolve` (#1310) in everything
+the token's holder can see.
 """
 
 import argparse
@@ -79,6 +79,8 @@ def summary_lines(result):
             lines.append(f"  failed step {f.get('index')} ({f.get('method')}): {f.get('message')}")
     if result.get("possibleMatches"):
         lines.append(f"possible matches for the reviewer: {', '.join(result['possibleMatches'])}")
+    if result.get("ambiguous"):
+        lines.append(f"handed back by resolve, for the reviewer: {', '.join(result['ambiguous'])}")
     lines.append(f"tokens: {tokens['input_tokens']} in, {tokens['output_tokens']} out ({result['model']})")
     if result.get("notes"):
         lines += ["notes:", result["notes"]]

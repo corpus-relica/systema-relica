@@ -161,6 +161,8 @@ describe("search:resolve contract", () => {
         {
           mention: "Cabie",
           verdict: "probably-new",
+          probability: 0.92,
+          newProbability: 0.92,
           candidates: [],
           retrieval: { vectors: "used" },
         },

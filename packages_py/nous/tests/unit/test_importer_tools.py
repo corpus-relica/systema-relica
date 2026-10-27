@@ -1,6 +1,6 @@
 """The importer's tools (#1273): what the model is shown, and the two rules
 that are code: UIDs only from this run's searches or the menu, and existing
-individuals only from the corpus collection."""
+things only as resolve answers them (#1310)."""
 
 import json
 from urllib.parse import parse_qs, urlparse
@@ -30,10 +30,29 @@ TRINITY_HERE = {"uid": 1000001, "name": "Trinity", "nature": "individual", "pare
 TRINITY_THERE = {"uid": 2000002, "name": "Trinity", "nature": "individual", "parents": [{"uid": 990013, "name": "woman", "via": 1225}]}
 
 
+def card(uid, name, kinds=("woman",)):
+    return {"uid": uid, "name": name, "probability": 0.5,
+            "card": {"uid": uid, "names": [name], "kinds": list(kinds), "kindChain": [list(kinds)],
+                     "definition": f"{name}, described", "collection": "resolve lab"}}
+
+
+ANSWERS = {
+    "Trinity": {"mention": "Trinity", "verdict": "matched", "uid": 2000002, "probability": 0.97,
+                "candidates": [card(2000002, "Trinity"), card(1000001, "Trinity")], "retrieval": {"vectors": "used"}},
+    "the One": {"mention": "the One", "verdict": "ambiguous",
+                "candidates": [card(3000003, "Neo", ["man"]), card(3000004, "Oracle")], "retrieval": {"vectors": "used"}},
+    "Dozer": {"mention": "Dozer", "verdict": "probably-new", "probability": 0.9,
+              "candidates": [card(4000004, "Dozer's dog", ["dog"])], "retrieval": {"vectors": "used"}},
+}
+JEV = {"model": "jev-1.13.0", "cutoff": 0.75, "calibrated": True, "available": True}
+
+
 class FakePortal:
     def __init__(self):
         self.searches = []
         self.dry_runs = []
+        self.resolves = []
+        self.judge = JEV
 
     def __call__(self, request):
         url = urlparse(str(request.url))
@@ -48,6 +67,13 @@ class FakePortal:
             else:
                 hits = [MAN]
             return httpx.Response(200, json={"hits": hits})
+        if url.path == "/generalSearch/resolve":
+            body = json.loads(request.content)
+            self.resolves.append(body)
+            answers = [ANSWERS[m["mention"]] for m in body["mentions"]]
+            if not self.judge["available"]:
+                answers = [{**a, "verdict": "ambiguous"} for a in answers]
+            return httpx.Response(200, json={"success": True, "data": {"answers": answers, "judge": self.judge}})
         if url.path == "/method/dry-run-script":
             self.dry_runs.append(json.loads(request.content))
             return httpx.Response(201, json={"success": True, "data": {"ok": True, "steps": [], "wouldCreate": [],
@@ -55,7 +81,7 @@ class FakePortal:
         return httpx.Response(404, json={"message": "no"})
 
 
-def make_run(collection=CORPUS, menu_uids=frozenset({4761})):
+def make_run(collection=CORPUS, menu_uids=frozenset({4761}), source=None):
     portal = FakePortal()
     rest = PortalRestClient(base_url="http://portal.test")
     rest._client = httpx.AsyncClient(base_url="http://portal.test", transport=httpx.MockTransport(portal))
@@ -63,7 +89,7 @@ def make_run(collection=CORPUS, menu_uids=frozenset({4761})):
     async def token():
         return "jwt"
 
-    run = ImportRun(rest, token, collection, menu_uids=menu_uids)
+    run = ImportRun(rest, token, collection, menu_uids=menu_uids, source=source)
     return run, {t.name: t for t in build_tools(run)}, portal
 
 
@@ -132,22 +158,69 @@ async def test_the_step_limit():
 
 
 @pytest.mark.asyncio
-async def test_only_individuals_in_the_corpus_are_usable():
-    run, tools, portal = make_run()
-    answer = await call(tools, "find_in_corpus", term="Trinity")
-    assert [h["uid"] for h in answer["inCorpus"]] == [1000001]
-    assert "1 in other collections" in answer["elsewhere"]
-    assert [h["uid"] for h in run.possible_matches["Trinity"]] == [2000002]
-    assert 1000001 in run.seen and 2000002 not in run.seen
-    assert portal.searches[0]["collectionUID"] == str(CORPUS)
+async def test_resolve_sends_the_scene_with_its_context_and_the_document():
+    run, tools, portal = make_run(source="The Matrix")
+    await call(tools, "resolve", mentions=[
+        {"mention": "Trinity", "under": 990010, "description": "a hacker", "passage": "Trinity runs.",
+         "related": ["Morpheus"]},
+        {"mention": "Dozer", "want": "nonsense"},
+    ])
+    sent = portal.resolves[0]["mentions"]
+    assert sent[0] == {"mention": "Trinity", "want": "individual", "under": 990010,
+                       "context": {"description": "a hacker", "passage": "Trinity runs.",
+                                   "related": [{"name": "Morpheus"}], "source": "The Matrix"}}
+    assert sent[1] == {"mention": "Dozer", "want": "individual", "context": {"source": "The Matrix"}}
 
 
 @pytest.mark.asyncio
-async def test_without_a_corpus_nothing_existing_is_usable():
-    run, tools, _ = make_run(collection=None)
-    answer = await call(tools, "find_in_corpus", term="Trinity")
-    assert answer["inCorpus"] == []
-    assert run.seen.isdisjoint({1000001, 2000002})
+async def test_a_match_is_usable_wherever_it_lives():
+    # Resolve wins over the old corpus-only rule (#1310): 2000002 is in another collection.
+    run, tools, _ = make_run()
+    answer = await call(tools, "resolve", mentions=[{"mention": "Trinity"}])
+    assert answer["answers"] == [{"mention": "Trinity", "verdict": "matched",
+                                  "use": {"uid": 2000002, "name": "Trinity"}}]
+    assert 2000002 in run.seen and 1000001 not in run.seen
+    assert run.resolutions[0]["verdict"] == "matched" and run.resolutions[0]["uid"] == 2000002
+
+
+@pytest.mark.asyncio
+async def test_an_ambiguous_mention_is_the_models_choice_and_goes_to_the_reviewer():
+    run, tools, _ = make_run()
+    answer = await call(tools, "resolve", mentions=[{"mention": "the One"}])
+    candidates = answer["answers"][0]["candidates"]
+    assert [c["uid"] for c in candidates] == [3000003, 3000004]
+    assert candidates[0]["kinds"] == ["man"] and candidates[0]["collection"] == "resolve lab"
+    assert {3000003, 3000004} <= run.seen
+    assert list(run.ambiguous) == ["the One"]
+
+
+@pytest.mark.asyncio
+async def test_a_probably_new_mention_is_made_new():
+    run, tools, _ = make_run(menu_uids=frozenset({990007}))
+    answer = await call(tools, "resolve", mentions=[{"mention": "Dozer"}])
+    assert answer["answers"][0]["verdict"] == "probably-new"
+    assert [c["uid"] for c in answer["answers"][0]["nearest"]] == [4000004]
+    assert 4000004 not in run.seen
+    step = {"target": 4000004, "method": "say", "args": {"text": "hi"}}
+    assert "wasn't shown" in (await call(tools, "add_steps", steps=[step]))["problems"][0]
+
+
+@pytest.mark.asyncio
+async def test_without_a_judge_every_mention_is_handed_back_and_said_so():
+    run, tools, portal = make_run()
+    portal.judge = {"model": None, "cutoff": None, "calibrated": False, "available": False,
+                    "reason": "NOUS is not connected"}
+    answer = await call(tools, "resolve", mentions=[{"mention": "Trinity"}])
+    assert answer["answers"][0]["verdict"] == "ambiguous"
+    assert "No judge answered (NOUS is not connected)" in answer["note"]
+
+
+@pytest.mark.asyncio
+async def test_resolve_takes_one_to_25_mentions():
+    _, tools, portal = make_run()
+    assert "at least one" in (await call(tools, "resolve", mentions=[]))["error"]
+    assert "At most 25" in (await call(tools, "resolve", mentions=[{"mention": "x"}] * 26))["error"]
+    assert portal.resolves == []
 
 
 @pytest.mark.asyncio
