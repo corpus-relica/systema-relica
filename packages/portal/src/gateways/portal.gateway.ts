@@ -26,6 +26,7 @@ import {
   ExecuteSearchRequestSchema,
   HybridSearchRequestSchema,
   ResolveRequestSchema,
+  SuggestSupertypeRequestSchema,
   MethodCommitScriptInputSchema,
   MethodDefineInputSchema,
   MethodDefineWithKeyInputSchema,
@@ -1459,6 +1460,39 @@ export class PortalGateway extends BaseGateway {
         const { mentions } = validation.data;
         return await this.archivistClient.resolve(
           { mentions },
+          visibleCollections,
+        );
+      },
+      message,
+      client,
+    );
+  }
+
+  /**
+   * search:suggest-supertype for the caller, in the session's collections
+   * (#1427). Every field of the input is passed on: a field missing here is
+   * silently dropped on WS while REST keeps it.
+   */
+  @SubscribeMessage(PortalUserActions.SUGGEST_SUPERTYPE)
+  async handleSuggestSupertype(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const clientData = this.requireAuth(client);
+
+        const validation = SuggestSupertypeRequestSchema.safeParse(payload);
+        if (!validation.success) {
+          throw WebSocketErrors.validation(
+            `Invalid payload format: ${validation.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")}`,
+          );
+        }
+
+        const visibleCollections = this.requireVisibleCollections(clientData);
+        const { concepts } = validation.data;
+        return await this.archivistClient.suggestSupertype(
+          { concepts },
           visibleCollections,
         );
       },

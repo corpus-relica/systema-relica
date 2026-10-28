@@ -3,6 +3,7 @@ import {
   assertSearchableCollection,
   parseHybridSearchParams,
   parseResolveBody,
+  parseSuggestSupertypeBody,
   parseSearchFilterParam,
 } from "./search-filter";
 
@@ -198,6 +199,22 @@ describe("parseResolveBody (#1309)", () => {
     ).toThrow(/Invalid resolve request: mentions\.0\.under/);
     expect(() => parseResolveBody(undefined)).toThrow(
       /Invalid resolve request/,
+    );
+  });
+});
+
+describe("parseSuggestSupertypeBody (#1427)", () => {
+  it("takes the concepts", () => {
+    const concepts = [{ term: "hovercraft", definition: "a vehicle on air" }];
+    expect(parseSuggestSupertypeBody({ concepts })).toEqual({ concepts });
+  });
+
+  it("is a 400 naming what's wrong", () => {
+    expect(() =>
+      parseSuggestSupertypeBody({ concepts: [{ term: "hovercraft" }] }),
+    ).toThrow(/Invalid suggest-supertype request: concepts\.0\.definition/);
+    expect(() => parseSuggestSupertypeBody(undefined)).toThrow(
+      /Invalid suggest-supertype request/,
     );
   });
 });

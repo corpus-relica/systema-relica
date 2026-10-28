@@ -97,6 +97,7 @@ describe("PortalGateway", () => {
       searchText: jest.fn().mockResolvedValue({ rows: [] }),
       searchHybrid: jest.fn().mockResolvedValue({ hits: [] }),
       resolve: jest.fn().mockResolvedValue({ answers: [], judge: {} }),
+      suggestSupertype: jest.fn().mockResolvedValue({ answers: [], judge: {} }),
       getEntityCollections: jest.fn().mockResolvedValue([]),
       createFact: jest.fn().mockResolvedValue({ success: true }),
       updateFact: jest.fn().mockResolvedValue({ success: true }),
@@ -1241,6 +1242,59 @@ describe("PortalGateway", () => {
         "No visible collections",
       );
       expect(archivistClient.resolve).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("suggest-supertype (#1427)", () => {
+    const suggest = (client: any, payload: any, id = "suggest-1") =>
+      gateway.handleSuggestSupertype(
+        client as any,
+        createMessage(payload, id, "user:suggestSupertype"),
+      );
+    const concepts = [
+      {
+        term: "hovercraft",
+        definition: "a vehicle that rides on a cushion of air",
+        definitionSource: "drafted",
+        category: "physical-object",
+        sentences: ["The hovercraft skims the bay."],
+        source: "a screenplay",
+      },
+    ];
+
+    it("forwards every concept with the session's collections, never the payload's", async () => {
+      const client = createClient("socket-suggest");
+      setConnectedClient(client, { visibleCollections: [500, 1049] });
+
+      const response = await suggest(client, {
+        userId: 7,
+        concepts,
+        visibleCollections: [1],
+      });
+
+      expect(response.success).toBe(true);
+      expect(archivistClient.suggestSupertype).toHaveBeenCalledWith(
+        { concepts },
+        [500, 1049],
+      );
+    });
+
+    it("refuses a malformed request, an anonymous socket and a session with no collections", async () => {
+      const client = createClient("socket-suggest-bad");
+      setConnectedClient(client);
+      expect(
+        (await suggest(client, { userId: 7, concepts: [{ term: "x" }] })).error,
+      ).toContain("Invalid payload format");
+      expect(
+        (await suggest(createClient("socket-suggest-anon"), { concepts }))
+          .error,
+      ).toContain("Not authenticated");
+      const empty = createClient("socket-suggest-empty");
+      setConnectedClient(empty, { visibleCollections: [] });
+      expect((await suggest(empty, { userId: 7, concepts })).error).toContain(
+        "No visible collections",
+      );
+      expect(archivistClient.suggestSupertype).not.toHaveBeenCalled();
     });
   });
 

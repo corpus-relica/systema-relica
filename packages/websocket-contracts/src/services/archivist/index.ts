@@ -17,6 +17,9 @@ export * from "./search";
 // Resolve a mention to an existing thing (#1309)
 export * from "./resolve";
 
+// Suggest an existing supertype for a new concept (#1427)
+export * from "./suggest-supertype";
+
 // Concept operations
 export * from "./concepts";
 

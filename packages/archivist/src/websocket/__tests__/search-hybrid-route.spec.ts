@@ -23,7 +23,11 @@ describe("search:hybrid route", () => {
     const searchService = {
       searchHybrid: jest.fn().mockResolvedValue({ hits: [] }),
     };
-    const handlers = new SearchHandlers(searchService as any, {} as any);
+    const handlers = new SearchHandlers(
+      searchService as any,
+      {} as any,
+      {} as any,
+    );
 
     beforeEach(() => searchService.searchHybrid.mockClear());
 

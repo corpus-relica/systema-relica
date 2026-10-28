@@ -21,6 +21,7 @@ import {
   assertSearchableCollection,
   parseHybridSearchParams,
   parseResolveBody,
+  parseSuggestSupertypeBody,
   parseSearchFilterParam,
 } from "./search-filter";
 import { User } from "../shared/decorators/user.decorator";
@@ -230,6 +231,49 @@ export class SearchController {
       return {
         success: false,
         error: error.message || "Failed to resolve",
+      };
+    }
+  }
+
+  @Post("generalSearch/suggest-supertype")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Which existing kinds each new concept is a kind of (#1427): candidate parents with cards, judged",
+    description:
+      "Send up to 10 new concepts, each with its word (`term`) and what it means (`definition`, found or drafted); `category`, `sentences` and `source` are kept for a reviewer and don't change the answer. Answers per concept a status (confident: the first candidate may be pre-selected; review; unplaced), up to 5 candidate parents best first with their cards (definitions, lineage, direct supertypes, existing subtypes), existing kinds it may already be (`existsAs`) and same-word kinds in another sense (`senseTraps`). Without a judge (NOUS down) the search's kinds come back, every status review.",
+  })
+  @ApiBearerAuth()
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["concepts"],
+      properties: { concepts: { type: "array", maxItems: 10 } },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      "{ answers: [{ term, status, confidence?, noneProbability?, category?, candidates: [{ uid, name, probability?, isA?, card }], existsAs, senseTraps, retrieval, failed? }], judge: { model, cutoff, calibrated, available, reason? } }; a failure is { success: false, error }",
+  })
+  @UseInterceptors(CollectionScopeInterceptor)
+  async suggestSupertype(
+    @User() user: AuthenticatedRequest["user"],
+    @Body() body: unknown,
+  ) {
+    try {
+      const input = parseSuggestSupertypeBody(body);
+      const visibleCollections = (user?.visibleCollections || [])
+        .map((uid) => Number(uid))
+        .filter((uid) => Number.isFinite(uid));
+      return await this.searchService.suggestSupertype(
+        input,
+        visibleCollections,
+      );
+    } catch (error) {
+      return {
+        success: false,
+        error: error.message || "Failed to suggest supertypes",
       };
     }
   }

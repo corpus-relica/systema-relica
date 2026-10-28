@@ -94,6 +94,30 @@ JUDGE_CALIBRATED = (os.getenv('JUDGE_CALIBRATED') or
 JUDGE_TIMEOUT_SECONDS = float(os.getenv('JUDGE_TIMEOUT_SECONDS') or '15')
 JUDGE_DEADLINE_SECONDS = float(os.getenv('JUDGE_DEADLINE_SECONDS') or '20')
 
+# The placer (#1427): which existing kinds a new concept is a kind of. Jev walks the
+# caller's 1146 spine (services/placer, from ctx `place-eval/`, #1426); a placement is
+# `confident` at PLACEMENT_CUTOFF. The operator chose jev-1.13.0 at 0.9 on place-eval
+# set 4's tune split, with the "to occur" verb tree left out of the spine (Archivist's
+# EXCLUDED_FROM_PLACEMENT). #1427 measured it on the set's hold-out, three runs: 82-85%
+# of 39 acceptable or better, 6 wrong, confident right 10 of 13 (ctx `place-eval/runs/
+# holdout-set4.md`), so `calibrated` defaults to true for exactly that pair. A change to
+# the questions (services/placer/questions.py), the retrieval or the excluded tree is a
+# re-run on a new set, as a new model or cut-off is.
+CALIBRATED_PLACEMENTS = {('jev-1.13.0', 0.9)}
+PLACEMENT_PROVIDER = os.getenv('PLACEMENT_PROVIDER') or 'typesafe'
+PLACEMENT_MODEL = os.getenv('PLACEMENT_MODEL') or 'jev-1.13.0'
+PLACEMENT_CUTOFF = float(os.getenv('PLACEMENT_CUTOFF') or '0.9')
+PLACEMENT_CALIBRATED = (os.getenv('PLACEMENT_CALIBRATED') or
+                        str((PLACEMENT_MODEL, PLACEMENT_CUTOFF) in CALIBRATED_PLACEMENTS)).lower() == 'true'
+# The limits nest: one Jev request < one concept < the whole call < the 24 s Archivist
+# waits (websocket-clients PLACE_TIMEOUT_MS) < a WS request's 30 s. A concept takes
+# about 2 s (10 requests, #1427 T0); one that runs out of time or requests is `review`.
+PLACEMENT_REQUEST_TIMEOUT_SECONDS = float(os.getenv('PLACEMENT_REQUEST_TIMEOUT_SECONDS') or '15')
+PLACEMENT_CONCEPT_SECONDS = float(os.getenv('PLACEMENT_CONCEPT_SECONDS') or '18')
+PLACEMENT_DEADLINE_SECONDS = float(os.getenv('PLACEMENT_DEADLINE_SECONDS') or '22')
+PLACEMENT_MAX_REQUESTS = int(os.getenv('PLACEMENT_MAX_REQUESTS') or '40')
+PLACEMENT_CONCURRENCY = int(os.getenv('PLACEMENT_CONCURRENCY') or '4')
+
 # The quintessential category roots now live in `agent/grounding.py`, where the
 # names are read back from the live graph rather than asserted here (#989).
 #

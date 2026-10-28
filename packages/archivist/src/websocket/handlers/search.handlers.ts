@@ -2,10 +2,12 @@ import { Injectable } from "@nestjs/common";
 import { Socket } from "socket.io";
 import { SearchService } from "../../search/search.service";
 import { ResolveService } from "../../resolve/resolve.service";
+import { PlacementService } from "../../placement/placement.service";
 import {
   HybridSearchMessageSchema,
   ResolveMessageSchema,
   SearchMessage,
+  SuggestSupertypeMessageSchema,
 } from "@relica/websocket-contracts";
 
 const payloadIssues = (issues: { path: PropertyKey[]; message: string }[]) =>
@@ -18,7 +20,24 @@ export class SearchHandlers {
   constructor(
     private readonly searchService: SearchService,
     private readonly resolveService: ResolveService,
+    private readonly placementService: PlacementService,
   ) {}
+
+  /**
+   * search:suggest-supertype (#1427): which existing kinds each new concept is
+   * a kind of. The payload carries the caller's collections (Portal fills them
+   * from the session); a malformed one is refused.
+   */
+  async handleSuggestSupertype(data: unknown, client: Socket) {
+    const parsed = SuggestSupertypeMessageSchema.safeParse(data);
+    if (!parsed.success) {
+      throw new Error(
+        `Invalid search:suggest-supertype payload: ${payloadIssues(parsed.error.issues)}`,
+      );
+    }
+    const { visibleCollections, ...input } = parsed.data;
+    return await this.placementService.suggest(input, visibleCollections);
+  }
 
   /**
    * search:resolve (#1309): which existing thing each mention means. The

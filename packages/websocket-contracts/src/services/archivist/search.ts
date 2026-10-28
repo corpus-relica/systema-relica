@@ -293,6 +293,8 @@ export const SearchActions = {
   HYBRID: "search:hybrid",
   /** Which existing thing a mention means (#1309): see ./resolve. */
   RESOLVE: "search:resolve",
+  /** Which existing kinds a new concept is a kind of (#1427): see ./suggest-supertype. */
+  SUGGEST_SUPERTYPE: "search:suggest-supertype",
 } as const;
 
 export type SearchActionType =

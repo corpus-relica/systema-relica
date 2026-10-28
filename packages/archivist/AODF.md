@@ -407,6 +407,21 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 - **The judge** (`judge-client.service.ts`) never throws. NOUS away is `unavailable` at once; after a failure that might pass, it pauses 30 s, like `EmbeddingClient`. With no judge, every verdict is `ambiguous` and the candidates are still answered. NOUS owns the verdict rules; Archivist re-checks two of them: never `probably-new` when meaning search was `unavailable`, and never a UID off the list.
 - **Tests:** unit specs in `resolve/__tests__/` (variants, filters, closeness, pool, nets, cards, readings, ends, judge client); `websocket/__tests__/search-resolve-route.spec.ts`; E2E `resolve/__tests__/resolve.e2e.spec.ts` (two same-named people told apart by context, no context → ambiguous, no judge, hidden UIDs, a relation's reading, empty scope).
 
+## SUGGEST A SUPERTYPE (#1427)
+
+`search:suggest-supertype` answers which existing kinds a new concept is a kind of. The pipeline was measured in ctx `place-eval/` (#1426) and runs in NOUS's placer; Archivist reads and writes the cards.
+
+- **Flow** (`src/placement/`, `PlacementModule`, `PlacementService.suggest`, routed on `ArchivistGateway` through `SearchHandlers.handleSuggestSupertype`):
+  1. An empty scope reads nothing (every status `review`).
+  2. Read the spine (`spine.ts` `spineQuery`): every 1146 fact in the caller's collections and global ones, by fact UID, definition = `full_definition` else `partial_definition` (the one measured). Over `PLACE_MAX_SPINE_ROWS` is refused.
+  3. Find each concept's nearest kinds (`retrieval.ts`): `search:hybrid` on the word (constraint 730000, 40 hits) and `nearestKindsQuery` (the stored embedding nearest "term: definition", NO similarity cut, among the spine's kinds), each kept to the pruned spine, cut to 24, merged by reciprocal rank (`mergeRanks`, names first in ties). The concepts are embedded in one call with a 3 s deadline; late or failing, the search is names only and `retrieval.vectors` is `unavailable`.
+  4. Ask NOUS's placer (`PlacementClient` → `nous.ai/place`) with the WHOLE spine and `excluded` (`EXCLUDED_FROM_PLACEMENT`, the 192806 "to occur" verb tree): NOUS builds the spine first and prunes after, as place-eval did. Pruning the rows first reorders some kinds' subtypes, which changes the questions (found by the #1427 replay).
+  5. Write each candidate's card from the spine (`Spine.card`).
+- **The pruned spine** (`Spine.withoutExcluded`, place-eval's `gone_with`: the kind and every kind it leaves with no supertype) is used for the search and the cards; a kind with a supertype outside the tree stays, without the link.
+- **The placer** (`placement-client.service.ts`) never throws, like `JudgeClient`: NOUS away is `unavailable` at once, a failure pauses 30 s. With no placer, the search's kinds come back as candidates, every status `review`. NOUS owns the status rules; Archivist re-checks two: a candidate (and an `existsAs`) must be a kind of the spine it sent, and nothing is `confident` without meaning search.
+- **Time limits** nest: NOUS gives a call 22 s, `PLACE_TIMEOUT_MS` is 24 s, so with the search first the answer fits a WS request's 30 s.
+- **Tests:** `placement/__tests__/spine.spec.ts` (order, the verb tree's pruning, cards, the merge), `placement.service.spec.ts`, `websocket/__tests__/search-suggest-supertype-route.spec.ts`; E2E `placement.e2e.spec.ts` (the real spine and its scope, the verb tree out of the search, the no-cut meaning scan, cards).
+
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features
 - **Related Files**: 

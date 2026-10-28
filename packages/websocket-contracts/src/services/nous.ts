@@ -7,6 +7,11 @@ import {
   ResolveVerdictSchema,
 } from "./archivist/resolve";
 import { HybridSearchRetrievalSchema } from "./archivist/search";
+import {
+  SUGGEST_SUPERTYPE_MAX_CANDIDATES,
+  SUGGEST_SUPERTYPE_MAX_CONCEPTS,
+  SuggestSupertypeStatusSchema,
+} from "./archivist/suggest-supertype";
 
 // NOUS WebSocket Actions - direct event names matching Python server
 export const NOUSActions = {
@@ -21,6 +26,8 @@ export const NOUSActions = {
   EMBED: "nous.ai/embed",
   /** Mention + candidates' evidence cards → a verdict; stateless, reads no graph data (#1309). */
   JUDGE: "nous.ai/judge",
+  /** New concepts + the caller's 1146 spine → candidate parents; stateless, reads no graph data (#1427). */
+  PLACE: "nous.ai/place",
 } as const;
 
 // NOUS WebSocket Events - server emission events
@@ -250,6 +257,90 @@ export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
   }),
 ]);
 
+/**
+ * Place new concepts under existing kinds (#1427). Stateless like JUDGE:
+ * Archivist sends the spine it read under the caller's scope (every 1146 fact
+ * as `[kind, kind's name, supertype, supertype's name, definition]`, by fact
+ * UID), the kinds to leave out with what they orphan (`excluded`: the "to
+ * occur" verb tree), and each concept's nearest kinds (`found`, best first,
+ * none of them left out). NOUS builds the whole spine first and leaves the
+ * excluded kinds out after, as place-eval measured it: pruning the rows first
+ * reorders some kinds' subtypes, which changes the questions. NOUS's placer
+ * walks the spine with its judge; it reads no graph data and keeps nothing
+ * between calls. The questions, thresholds and status rules are NOUS's (ctx
+ * `place-eval/`).
+ */
+export const PLACE_MAX_SPINE_ROWS = 60000;
+
+/** The most nearest kinds sent per concept (place-eval keeps 24). */
+export const PLACE_MAX_FOUND = 40;
+
+export const NOUSPlaceSpineRowSchema = z.tuple([
+  z.number(),
+  z.string(),
+  z.number(),
+  z.string(),
+  z.string(),
+]);
+
+export const NOUSPlaceConceptSchema = z.object({
+  term: z.string().min(1),
+  definition: z.string().min(1),
+  found: z.array(z.number()).max(PLACE_MAX_FOUND),
+  /** Whether meaning search took part in `found`; never `confident` without it. */
+  retrieval: HybridSearchRetrievalSchema,
+});
+
+export const NOUSPlaceRequestSchema = z.object({
+  concepts: z
+    .array(NOUSPlaceConceptSchema)
+    .min(1, "At least one concept is required")
+    .max(SUGGEST_SUPERTYPE_MAX_CONCEPTS),
+  spine: z.array(NOUSPlaceSpineRowSchema).max(PLACE_MAX_SPINE_ROWS),
+  excluded: z.array(z.number()).max(20),
+});
+
+/**
+ * One concept's placement, by UID (Archivist names them and writes the cards).
+ * `candidates` are best first. `failed` says the judge couldn't place it (the
+ * status is then `review`, with no candidates).
+ */
+export const NOUSPlacementSchema = z.object({
+  status: SuggestSupertypeStatusSchema,
+  candidates: z
+    .array(
+      z.object({
+        uid: z.number(),
+        probability: z.number(),
+        isA: z.number(),
+      }),
+    )
+    .max(SUGGEST_SUPERTYPE_MAX_CANDIDATES),
+  confidence: z.number().optional(),
+  noneProbability: z.number().optional(),
+  category: z.object({ name: z.string(), probability: z.number() }).optional(),
+  existsAs: z.array(z.object({ uid: z.number(), probability: z.number() })),
+  senseTraps: z.array(z.object({ uid: z.number(), probability: z.number() })),
+  failed: z.string().optional(),
+});
+
+/** NOUS's answer to PLACE, returned as the ack; a failure is DATA, as for JUDGE. */
+export const NOUSPlaceResponseSchema = z.discriminatedUnion("ok", [
+  z.object({
+    ok: z.literal(true),
+    /** One placement per concept, in the order of `concepts`. */
+    placements: z.array(NOUSPlacementSchema),
+    model: z.string().min(1),
+    cutoff: z.number(),
+    calibrated: z.boolean(),
+  }),
+  z.object({
+    ok: z.literal(false),
+    code: z.enum(["not_configured", "invalid", "provider_error"]),
+    message: z.string(),
+  }),
+]);
+
 // Response Schemas
 export const ChatResponseSchema = z.object({
   response: z.string(),
@@ -390,6 +481,11 @@ export type NOUSJudgeItem = z.infer<typeof NOUSJudgeItemSchema>;
 export type NOUSJudgeRequest = z.input<typeof NOUSJudgeRequestSchema>;
 export type NOUSJudgement = z.infer<typeof NOUSJudgementSchema>;
 export type NOUSJudgeResponse = z.infer<typeof NOUSJudgeResponseSchema>;
+export type NOUSPlaceSpineRow = z.infer<typeof NOUSPlaceSpineRowSchema>;
+export type NOUSPlaceConcept = z.infer<typeof NOUSPlaceConceptSchema>;
+export type NOUSPlaceRequest = z.input<typeof NOUSPlaceRequestSchema>;
+export type NOUSPlacement = z.infer<typeof NOUSPlacementSchema>;
+export type NOUSPlaceResponse = z.infer<typeof NOUSPlaceResponseSchema>;
 
 // Union types for convenience
 export type NOUSRequest =

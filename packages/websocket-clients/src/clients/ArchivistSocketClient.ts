@@ -51,6 +51,8 @@ import {
   HybridSearchResult,
   ResolveInput,
   ResolveResult,
+  SuggestSupertypeInput,
+  SuggestSupertypeResult,
   FactValidateBatchResult,
   MethodDryRunScriptPayload,
   MethodDryRunScriptResult,
@@ -675,6 +677,21 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     visibleCollections: number[],
   ): Promise<ResolveResult> {
     return this.sendRequestMessage(SearchActions.RESOLVE, {
+      ...input,
+      visibleCollections,
+    });
+  }
+
+  /**
+   * search:suggest-supertype (#1427): which existing kinds each new concept is
+   * a kind of, in the caller's collections, with the candidates' cards. With
+   * NOUS away the candidates still come back, every status `review`.
+   */
+  async suggestSupertype(
+    input: SuggestSupertypeInput,
+    visibleCollections: number[],
+  ): Promise<SuggestSupertypeResult> {
+    return this.sendRequestMessage(SearchActions.SUGGEST_SUPERTYPE, {
       ...input,
       visibleCollections,
     });

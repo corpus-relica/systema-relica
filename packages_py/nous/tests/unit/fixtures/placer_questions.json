@@ -1,0 +1,213 @@
+{
+ "state": {
+  "new_kind": {
+   "term": "flashlight",
+   "definition": "a small portable electric lamp"
+  }
+ },
+ "category": {
+  "type": "choice",
+  "instructions": {
+   "question": "Which fundamental category does `new_kind` belong to?",
+   "focus": "Judge what the thing IS according to `new_kind.definition`, not what it is used for."
+  },
+  "criteria": {
+   "physical object": "A material thing that occupies space: equipment, a substance, a person, an organization, a place",
+   "role": "A part played by something within a relation or activity: customer, owner, performer, cause",
+   "information": "Content that can be communicated or recorded: a document, statement, requirement, identifier, data set",
+   "aspect": "A characteristic possessed by something: a property, quality, quantity, shape, colour, priority",
+   "occurrence": "Something that happens over time: an activity, process, event, act",
+   "state": "A condition something is in for a period: open, broken, frozen, asleep",
+   "relation": "A connection between things: is part of, is located in, is owned by",
+   "none of those": "`new_kind` does not fit any of the listed categories"
+  }
+ },
+ "step": {
+  "type": "choice",
+  "instructions": {
+   "current_kind": {
+    "name": "lamp",
+    "definition": "that emits light",
+    "example_subtypes": [
+     "oil lamp",
+     "electric lamp",
+     "lantern"
+    ]
+   },
+   "question": "`new_kind` is a kind of `current_kind`. Each option is an existing, narrower subtype of `current_kind`. Which option is `new_kind` also a kind of?",
+   "focus": "Every `new_kind` must be an instance of the chosen option. Choose \"(none of these)\" if no option is broad enough to contain every `new_kind`."
+  },
+  "criteria": {
+   "oil lamp": {
+    "definition": "that burns oil"
+   },
+   "electric lamp": {
+    "definition": "that is powered by electricity"
+   },
+   "lantern": {
+    "definition": "that is hung in a room"
+   },
+   "(none of these)": "`new_kind` is not a kind of any listed option; it is a direct subtype of lamp"
+  }
+ },
+ "isa": {
+  "type": "noul",
+  "instructions": {
+   "candidate": {
+    "name": "lamp",
+    "definition": "that emits light",
+    "direct_supertypes": [
+     "device"
+    ],
+    "broader_kinds": [
+     "artefact",
+     "physical object",
+     "anything"
+    ],
+    "example_subtypes": [
+     "oil lamp",
+     "electric lamp",
+     "lantern"
+    ]
+   },
+   "question": "Is every `new_kind` necessarily also a `candidate`?"
+  },
+  "criteria": {
+   "true": "`candidate` is a broader concept in the same sense: anything matching `new_kind.definition` also matches the candidate's definition",
+   "false": "`candidate` is narrower than `new_kind`, merely related to it, or the same word used in a different sense or domain"
+  }
+ },
+ "relation": {
+  "type": "choice",
+  "instructions": {
+   "candidate": {
+    "name": "table",
+    "definition": "that has a flat top",
+    "direct_supertypes": [
+     "furniture"
+    ],
+    "broader_kinds": [
+     "artefact",
+     "physical object",
+     "anything"
+    ]
+   },
+   "question": "How does the existing kind `candidate` relate to `new_kind`?",
+   "focus": "Compare the definitions, `candidate.direct_supertypes` and `candidate.broader_kinds`, not just the names. The same word can name different concepts."
+  },
+  "criteria": {
+   "same": "`candidate` and `new_kind` are one and the same concept; `new_kind` would duplicate it",
+   "broader": "`candidate` is a more general concept: every `new_kind` is a `candidate`",
+   "narrower": "`candidate` is a more specific concept: every `candidate` is a `new_kind`",
+   "related": "Same subject area, but neither contains the other: a sibling, a part, a role, or an associated activity",
+   "unrelated": "A different subject area, or the same word used in a different sense"
+  }
+ },
+ "runoff": {
+  "type": "choice",
+  "instructions": {
+   "question": "Which option is the most specific existing kind such that every `new_kind` is an instance of it?",
+   "focus": "Prefer the narrowest option that still contains every `new_kind`. Use `direct_supertypes` and `broader_kinds` to tell apart options that share a name."
+  },
+  "criteria": {
+   "lamp": {
+    "definition": "that emits light",
+    "direct_supertypes": [
+     "device"
+    ],
+    "broader_kinds": [
+     "artefact",
+     "physical object",
+     "anything"
+    ],
+    "example_subtypes": [
+     "oil lamp",
+     "electric lamp",
+     "lantern"
+    ]
+   },
+   "device": {
+    "definition": "that performs a function",
+    "direct_supertypes": [
+     "artefact"
+    ],
+    "broader_kinds": [
+     "physical object",
+     "anything"
+    ],
+    "example_subtypes": [
+     "lamp"
+    ]
+   },
+   "(none of these)": "None of the options contains every `new_kind`"
+  }
+ },
+ "family": {
+  "type": "choice",
+  "instructions": {
+   "question": "`new_kind` will be added as a direct subtype of one option, becoming a sibling of that option's `existing_subtypes`. Under which option does `new_kind` belong?",
+   "focus": "Every `new_kind` must be an instance of the chosen option. `new_kind` should be at the same level of detail as the option's `existing_subtypes`: not a kind of one of them, and not broader than them. An option whose name is just a near-synonym or sibling of `new_kind` is wrong."
+  },
+  "criteria": {
+   "lamp": {
+    "definition": "that emits light",
+    "direct_supertypes": [
+     "device"
+    ],
+    "broader_kinds": [
+     "artefact",
+     "physical object",
+     "anything"
+    ],
+    "existing_subtypes": [
+     "oil lamp",
+     "electric lamp",
+     "lantern"
+    ]
+   },
+   "oil lamp": {
+    "definition": "that burns oil",
+    "direct_supertypes": [
+     "lamp"
+    ],
+    "broader_kinds": [
+     "device",
+     "artefact",
+     "physical object"
+    ],
+    "existing_subtypes": "(none yet: `new_kind` would be its first subtype)",
+    "kinds_at_the_same_level_as_this_option": [
+     "electric lamp",
+     "lantern"
+    ]
+   },
+   "(none of these)": "`new_kind` does not belong as a direct subtype of any option"
+  }
+ },
+ "T": {
+  "BEAM": 3,
+  "STEP_MIN_PROB": 0.08,
+  "ISA_MIN": 0.6,
+  "ISA_MIN_FAR": 0.3,
+  "UP_LEVELS": 4,
+  "UP_MIN": 0.3,
+  "UP_KEEP": 8,
+  "UP_DESCEND": 3,
+  "UP_CHUNK": 60,
+  "NOUL_ALL_MAX": 40,
+  "CHUNK": 120,
+  "RETRIEVE_K": 24,
+  "CATEGORY_ALSO": 0.25,
+  "SEED_MIN": 0.5,
+  "DUPLICATE_MIN": 0.6,
+  "SIBLING_MIN": 0.4,
+  "SIBLING_PARENTS": 10,
+  "MAX_SEEDS": 4,
+  "FINAL_SHORTLIST": 4,
+  "FINAL_SUBTYPES": 12,
+  "ESCALATE_OPTIONS": 6,
+  "AUTO_CONFIDENCE": 0.8,
+  "AUTO_ISA": 0.8,
+  "MAX_DEPTH": 24
+ }
+}

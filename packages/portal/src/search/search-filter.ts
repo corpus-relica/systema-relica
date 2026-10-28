@@ -4,6 +4,8 @@ import {
   HybridSearchInputSchema,
   ResolveInput,
   ResolveInputSchema,
+  SuggestSupertypeInput,
+  SuggestSupertypeInputSchema,
   SearchFilter,
   SearchFilterSchema,
   hybridSearchHiddenCollectionMessage,
@@ -80,6 +82,21 @@ export function parseResolveBody(body: unknown): ResolveInput {
   if (!parsed.success) {
     throw new BadRequestException(
       `Invalid resolve request: ${parsed.error.issues
+        .map((issue) => `${issue.path.join(".") || "(body)"} ${issue.message}`)
+        .join("; ")}`,
+    );
+  }
+  return parsed.data;
+}
+
+/** POST /generalSearch/suggest-supertype's body (#1427); a bad one is a 400 naming what's wrong. */
+export function parseSuggestSupertypeBody(
+  body: unknown,
+): SuggestSupertypeInput {
+  const parsed = SuggestSupertypeInputSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new BadRequestException(
+      `Invalid suggest-supertype request: ${parsed.error.issues
         .map((issue) => `${issue.path.join(".") || "(body)"} ${issue.message}`)
         .join("; ")}`,
     );

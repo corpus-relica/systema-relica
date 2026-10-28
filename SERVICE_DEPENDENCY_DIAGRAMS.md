@@ -99,19 +99,22 @@ NOUS ←WebSocket→ Portal  (session auth, environment event stream via env:<id
 NOUS ──REST────→ Portal  (tool calls, Bearer <caller's JWT>)
 ```
 
-Services may call NOUS's **stateless** AI utilities directly. Two are in use:
-embeddings (#962) and resolve's judge (#1309):
+Services may call NOUS's **stateless** AI utilities directly. Three are in use:
+embeddings (#962), resolve's judge (#1309) and the placer (#1427):
 
 ```
 Archivist ──WebSocket──→ NOUS  (nous.ai/embed: texts → unit-length vectors + model id)
 Archivist ──WebSocket──→ NOUS  (nous.ai/judge: a mention + candidates' evidence cards → a verdict)
+Archivist ──WebSocket──→ NOUS  (nous.ai/place: new concepts + the caller's 1146 spine → candidate parents)
 ```
 
-Neither reads graph data or decides scope, so ADR-026's routing doesn't apply
-(see its "Scope Clarification"): the judge gets cards Archivist already read
-under the caller's collections. They are Archivist's only calls to another
-service, on the one NOUS socket `EmbeddingModule` holds, and both degrade (the
-judge: every verdict `ambiguous`, the candidates still answered). Embeddings
+None reads graph data or decides scope, so ADR-026's routing doesn't apply
+(see its "Scope Clarification"): the judge gets cards, and the placer the
+spine, that Archivist already read under the caller's collections; NOUS keeps
+neither. They are Archivist's only calls to another service, on the one NOUS
+socket `EmbeddingModule` holds, and all degrade (the judge: every verdict
+`ambiguous`, the candidates still answered; the placer: every status
+`review`, the search's kinds still answered). Embeddings
 degrade like this: Archivist's `EmbeddingClient` never throws, answers
 `unavailable` at once when NOUS isn't connected (no queueing), and after a
 failure stops asking for 30 s before one probe, so search falls back to
@@ -184,8 +187,8 @@ Shutter: REST-only authentication service
 │ NOUS (AI/ML)                                    │
 │ - Graph access: via Portal ONLY (ADR-026, #988) │
 │ - No direct database access                     │
-│ - Stateless utilities (embed #962, judge #1309) │
-│   services call directly                        │
+│ - Stateless utilities (embed #962, judge #1309, │
+│   place #1427) services call directly           │
 │ - Reads as the requesting user, not as itself   │
 │ - Provides: AI reasoning, semantic understanding│
 └─────────────────────────────────────────────────┘
@@ -240,7 +243,8 @@ Single Service Failures:
 - Aperture down → Environment operations fail, affects NOUS context
 - NOUS down → AI features fail, manual operations continue; search loses
   meaning matches and answers by name only, without an error (#965); resolve
-  answers every verdict `ambiguous`, with its candidates (#1309)
+  answers every verdict `ambiguous`, with its candidates (#1309);
+  suggest-supertype answers every status `review`, with the search's kinds (#1427)
 - Prism down → Setup/health monitoring fails, services continue
 
 Cascade Failure Patterns:

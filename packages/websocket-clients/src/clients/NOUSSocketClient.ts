@@ -15,6 +15,8 @@ import {
   NOUSEmbedResponse,
   NOUSJudgeRequest,
   NOUSJudgeResponse,
+  NOUSPlaceRequest,
+  NOUSPlaceResponse,
 } from "@relica/websocket-contracts";
 
 /**
@@ -23,6 +25,14 @@ import {
  * within the 30 s a WS request gets.
  */
 export const JUDGE_TIMEOUT_MS = 22_000;
+
+/**
+ * How long a place request may take (#1427). NOUS gives a call 22 s (a
+ * concept about 2 s); this is a little more, and short enough that
+ * Archivist's suggest-supertype (its search and embed first) still answers
+ * within a WS request's 30 s.
+ */
+export const PLACE_TIMEOUT_MS = 24_000;
 
 /**
  * NOUS isn't connected, so the request was not sent (#962). Thrown instead of
@@ -178,6 +188,28 @@ export class NOUSSocketClient extends BaseWebSocketClient {
       NOUSActions.JUDGE,
       request,
       JUDGE_TIMEOUT_MS,
+    );
+  }
+
+  // =====================================================
+  // PLACE (#1427)
+  // =====================================================
+
+  /**
+   * New concepts + the caller's 1146 spine → candidate parents (#1427). Like
+   * `judge`: a failure NOUS reports is data, and when NOUS isn't connected
+   * this throws `NOUSUnavailableError` at once and sends nothing (Archivist
+   * then answers the search candidates, every status `review`).
+   */
+  async place(request: NOUSPlaceRequest): Promise<NOUSPlaceResponse> {
+    if (!this.isConnected()) {
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new NOUSUnavailableError();
+    }
+    return this.sendRequestMessage(
+      NOUSActions.PLACE,
+      request,
+      PLACE_TIMEOUT_MS,
     );
   }
 

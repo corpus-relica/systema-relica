@@ -3,6 +3,7 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import {
   HybridSearchInput,
   ResolveInput,
+  SuggestSupertypeInput,
   SearchFilter,
 } from "@relica/websocket-contracts";
 
@@ -55,6 +56,25 @@ export class SearchService {
     } catch (error) {
       this.logger.error(
         `Failed to resolve ${input.mentions.length} mention(s):`,
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /** search:suggest-supertype (#1427), in the caller's collections. */
+  async suggestSupertype(
+    input: SuggestSupertypeInput,
+    visibleCollections: number[],
+  ) {
+    try {
+      return await this.archivistClient.suggestSupertype(
+        input,
+        visibleCollections,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to suggest supertypes for ${input.concepts.length} concept(s):`,
         error,
       );
       throw error;

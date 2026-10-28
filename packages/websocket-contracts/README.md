@@ -496,6 +496,20 @@ Portal adds the session's `visibleCollections`. A hidden `under` or related UID 
 
 **Who judges.** Archivist calls NOUS's stateless judge, `nous.ai/judge` (`NOUSJudgeRequestSchema`: items of `{mention, candidates, retrieval}`; `NOUSJudgeResponseSchema`: judgements, or a failure as data). NOUS owns the model, the cut-off and the verdict rules. It never answers `probably-new` when meaning search was unavailable, and never a UID that isn't among the candidates. The design and its measurements are in ctx `resolve-eval/DECISIONS.md`.
 
+## 🪜 Suggest a supertype
+
+`search:suggest-supertype` / `user:suggestSupertype` (`services/archivist/suggest-supertype.ts`; Portal `POST /generalSearch/suggest-supertype`, 200, #1427) answers which existing kinds a new concept is a kind of, for a program bringing new concepts in (stage E). It is not `resolve`: resolve asks which existing thing a mention IS, this asks what a thing that isn't there yet is a kind OF.
+
+**The request.** Clients send `SuggestSupertypeInputSchema` `{concepts}`: up to 10 (`SUGGEST_SUPERTYPE_MAX_CONCEPTS`), usually one document's. Each is `{term, definition, definitionSource?, category?, sentences?, source?}`: the judge reads the word and the definition (found or drafted); the others are kept for a reviewer (#1429) and don't change the answer, because the measured setting read neither. Portal adds the session's `visibleCollections`.
+
+**The answer** (`SuggestSupertypeResultSchema`) holds `judge` and one `answers` entry per concept, in order:
+- `status`: `confident` (the first candidate may be pre-selected), `review` or `unplaced` (nothing found contains it);
+- `candidates`: up to 5, best first, each with the judge's `probability`, `isA` and a card (`SupertypeCardSchema`: definitions, lineage from "anything", direct supertypes, existing subtypes and their count);
+- `existsAs`: existing kinds the concept may already be (then `review`); `senseTraps`: same-word kinds in another sense;
+- the judge's `confidence`, `noneProbability` and the `category` it read; `retrieval` (`vectors: used | unavailable`); `failed` when the judge couldn't place that concept (then `review` with the search's kinds).
+
+**Who places.** Archivist reads the caller's 1146 spine and each concept's nearest kinds (names by `search:hybrid`, meaning by stored embeddings with no cut) and sends them to NOUS's stateless placer, `nous.ai/place` (`NOUSPlaceRequestSchema`: the spine as rows, `excluded` kinds, each concept's `found`; `NOUSPlaceResponseSchema`: placements by UID, or a failure as data). NOUS walks the spine with Jev and owns the questions, the cut-off (0.9) and the status rules; it never answers `confident` without meaning search, and Archivist keeps only candidates of the spine it sent. The "to occur" verb tree (192806) is left out of every placement. With no judge (NOUS down or unconfigured), `available` is false and every status is `review`, with the search's kinds as candidates. Measured in ctx `place-eval/` (set 4, #1426, #1427): on its hold-out, three runs, 82–85% of the suggestions were acceptable or better and a `confident` was right 10 times in 13 (every miss one concept whose answer is a state, not a kind; see `runs/holdout-set4.md`). `calibrated` is true for exactly that setting (jev-1.13.0 at 0.9), false for any other.
+
 ## 🌳 Relation trees
 
 `fact:getRelationTree` (`services/archivist/facts.ts`, #1358) answers the tree a thing belongs to along one relation. Send `FactGetRelationTreeMessageSchema` (`{uid, relationUid, visibleCollections}`); the answer is `RelationTreeSchema`:

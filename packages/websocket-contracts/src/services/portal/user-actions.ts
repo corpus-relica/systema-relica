@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TextSearchSchema } from "../archivist/query";
 import { ResolveInputSchema } from "../archivist/resolve";
+import { SuggestSupertypeInputSchema } from "../archivist/suggest-supertype";
 import {
   HybridSearchInputSchema,
   HybridSearchResultSchema,
@@ -32,6 +33,8 @@ export const PortalUserActions = {
   HYBRID_SEARCH: "user:hybridSearch",
   /** `search:resolve` for the caller (#1309). */
   RESOLVE: "user:resolve",
+  /** `search:suggest-supertype` for the caller (#1427). */
+  SUGGEST_SUPERTYPE: "user:suggestSupertype",
   EXECUTE_UID_SEARCH: "user:executeUidSearch",
   GET_COLLECTIONS: "user:getCollections",
   START_BULK_EXPORT: "user:startBulkExport",
@@ -168,6 +171,14 @@ export const ResolveRequestSchema = ResolveInputSchema.extend({
   userId: z.number(),
   environmentId: z.string().optional(),
 });
+
+/** `search:suggest-supertype` for the caller; their collections come from the session (#1427). */
+export const SuggestSupertypeRequestSchema = SuggestSupertypeInputSchema.extend(
+  {
+    userId: z.number(),
+    environmentId: z.string().optional(),
+  },
+);
 
 export const ExecuteUidSearchRequestSchema = z.object({
   userId: z.number(),

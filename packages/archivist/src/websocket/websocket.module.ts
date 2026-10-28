@@ -34,6 +34,7 @@ import { CoreModule } from "../core/core.module";
 import { PullModule } from "../pull/pull.module";
 import { MethodRuntimeModule } from "../method-runtime/method-runtime.module";
 import { ResolveModule } from "../resolve/resolve.module";
+import { PlacementModule } from "../placement/placement.module";
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { ResolveModule } from "../resolve/resolve.module";
     ReconciliationModule,
     LibraryModule,
     ResolveModule,
+    PlacementModule,
   ],
   providers: [
     // Main gateway

@@ -15,6 +15,8 @@ from .. import config
 from ..services.embedder import EmbedError, build_embedder
 from ..services.resolver.judge import JudgeError, build_judge
 from ..services.resolver.verdict import judge_items
+from ..services.placer.judge import build_placement_judge_factory
+from ..services.placer.run import place_concepts
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,14 @@ EMBED_INPUT_TYPES = ("query", "document")
 JUDGE = "nous.ai/judge"
 JUDGE_MAX_ITEMS = 25
 JUDGE_MAX_CANDIDATES = 8
+
+# The placer (#1427): websocket-contracts NOUSActions.PLACE,
+# SUGGEST_SUPERTYPE_MAX_CONCEPTS, PLACE_MAX_SPINE_ROWS and PLACE_MAX_FOUND.
+# Change both sides together.
+PLACE = "nous.ai/place"
+PLACE_MAX_CONCEPTS = 10
+PLACE_MAX_SPINE_ROWS = 60000
+PLACE_MAX_FOUND = 40
 
 # The largest message NOUS accepts. engineio's default is 1,000,000 bytes and a
 # frame over it CLOSES the socket; 256 texts to embed can pass that.
@@ -69,6 +79,10 @@ class NOUSSocketIOServer:
         # The same for resolve's judge (#1309).
         self._judge_factory = build_judge
         self._judge = None
+        # The placer's judge factory (#1427), built the same way. It holds the
+        # key and the model only: every call builds its spine and judges anew.
+        self._placer_factory = build_placement_judge_factory
+        self._placer = None
 
         # Register event handlers
         self.sio.on("connect", self.handle_connect)
@@ -84,6 +98,7 @@ class NOUSSocketIOServer:
         self.sio.on(SESSION_SUGGEST, self.handle_session_suggest_direct)
         self.sio.on(EMBED, self.handle_embed_direct)
         self.sio.on(JUDGE, self.handle_judge_direct)
+        self.sio.on(PLACE, self.handle_place_direct)
 
         # Register standard handlers for backwards compatibility
         # self.register_handler('ping', self.handle_ping)
@@ -514,6 +529,65 @@ class NOUSSocketIOServer:
             "model": judge.model,
             "cutoff": config.JUDGE_CUTOFF,
             "calibrated": config.JUDGE_CALIBRATED,
+        }
+
+    async def handle_place_direct(self, sid: str, data):
+        """New concepts + the caller's spine → candidate parents (#1427), answered in the ack.
+
+        Stateless like the judge: the spine and each concept's nearest kinds come from
+        Archivist, read under the caller's scope; NOUS reads no graph, holds no
+        credential and keeps nothing between calls. A failure is data (`ok: false`
+        with a code); a concept the judge couldn't place is `review` with `failed`.
+        """
+        payload = data.get("payload") if isinstance(data, dict) else None
+        concepts = payload.get("concepts") if isinstance(payload, dict) else None
+        spine = payload.get("spine") if isinstance(payload, dict) else None
+        excluded = (payload.get("excluded") if isinstance(payload, dict) else None) or []
+        if not isinstance(concepts, list) or not concepts:
+            return self._embed_failure("invalid", "A place request needs at least one concept")
+        if len(concepts) > PLACE_MAX_CONCEPTS:
+            return self._embed_failure("invalid", f"{len(concepts)} concepts is more than the {PLACE_MAX_CONCEPTS} one request may carry")
+        if not isinstance(spine, list) or len(spine) > PLACE_MAX_SPINE_ROWS:
+            return self._embed_failure("invalid", f"A place request needs a spine of at most {PLACE_MAX_SPINE_ROWS} rows")
+        if not isinstance(excluded, list) or any(not isinstance(u, int) for u in excluded):
+            return self._embed_failure("invalid", "`excluded` is a list of kind UIDs")
+        if any(not isinstance(r, list) or len(r) != 5 for r in spine):
+            return self._embed_failure("invalid", "Each spine row is [kind, name, supertype, supertype's name, definition]")
+        for c in concepts:
+            if not isinstance(c, dict) or not c.get("term") or not c.get("definition"):
+                return self._embed_failure("invalid", "Each concept needs a term and a definition")
+            if len(c.get("found") or []) > PLACE_MAX_FOUND:
+                return self._embed_failure("invalid", f"At most {PLACE_MAX_FOUND} nearest kinds per concept")
+        try:
+            if self._placer is None:
+                self._placer = self._placer_factory()
+            factory = self._placer
+            placements = await asyncio.wait_for(
+                place_concepts(
+                    factory, concepts, spine, config.PLACEMENT_CUTOFF,
+                    concept_seconds=config.PLACEMENT_CONCEPT_SECONDS,
+                    call_seconds=config.PLACEMENT_DEADLINE_SECONDS,
+                    concurrency=config.PLACEMENT_CONCURRENCY,
+                    excluded=excluded,
+                ),
+                timeout=config.PLACEMENT_DEADLINE_SECONDS + 1,
+            )
+        except JudgeError as e:
+            if e.code != "invalid":
+                logger.warning(f"Placer failed ({e.code}): {e.message}")
+            return self._embed_failure(e.code, e.message)
+        except asyncio.TimeoutError:
+            logger.warning(f"Placing {len(concepts)} concepts passed {config.PLACEMENT_DEADLINE_SECONDS}s")
+            return self._embed_failure("provider_error", f"Placing took longer than {config.PLACEMENT_DEADLINE_SECONDS}s")
+        except Exception as e:
+            logger.error(f"Placer failed: {e}", exc_info=True)
+            return self._embed_failure("provider_error", f"{type(e).__name__}: {e}")
+        return {
+            "ok": True,
+            "placements": placements,
+            "model": factory.model,
+            "cutoff": config.PLACEMENT_CUTOFF,
+            "calibrated": config.PLACEMENT_CALIBRATED,
         }
 
     async def handle_session_suggest_direct(self, sid: str, data):

@@ -22,7 +22,11 @@ describe("search:resolve route", () => {
   const resolveService = {
     resolve: jest.fn().mockResolvedValue({ answers: [] }),
   };
-  const handlers = new SearchHandlers({} as any, resolveService as any);
+  const handlers = new SearchHandlers(
+    {} as any,
+    resolveService as any,
+    {} as any,
+  );
   beforeEach(() => resolveService.resolve.mockClear());
 
   it("passes the input and the collections apart", async () => {
