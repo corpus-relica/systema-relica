@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { MODULE_METADATA } from "@nestjs/common/constants";
 
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CoreModule } from "../../core/core.module";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { SubmissionService } from "../../submission/submission.service";
@@ -60,7 +60,7 @@ describe("the other fact writers are wired to the buses (#951)", () => {
     Reflect.getMetadata(MODULE_METADATA.IMPORTS, module as object) ?? [];
 
   const WRITERS: [string, unknown, unknown[], unknown][] = [
-    ["ConceptService", ConceptService, [DeletionEventBus], CoreModule],
+    ["EntityService", EntityService, [DeletionEventBus], CoreModule],
     [
       "EntityRetrievalService",
       EntityRetrievalService,

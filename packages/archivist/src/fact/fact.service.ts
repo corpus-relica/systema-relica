@@ -5,7 +5,7 @@ import { GraphServicePg } from "../graph/graph.service.pg";
 import { QueryService } from "../query/query.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
-import { ConceptService } from "../concept/concept.service";
+import { EntityService } from "../entity/entity.service";
 
 import {
   subtypes,
@@ -166,7 +166,7 @@ export class FactService {
     private readonly graphService: GraphServicePg,
     private readonly gellishBaseService: GellishBaseService,
     private readonly cacheService: CacheService,
-    private readonly conceptService: ConceptService,
+    private readonly entityService: EntityService,
     private readonly uidService: UIDService,
     private readonly validationService: ValidationService,
     private readonly queryService: QueryService,

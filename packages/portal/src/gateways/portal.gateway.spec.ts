@@ -1705,7 +1705,7 @@ describe("PortalGateway", () => {
 
     beforeEach(() => {
       archivistClient.deleteEntity = jest.fn().mockResolvedValue({
-        event: "concept:deleted",
+        event: "entity:deleted",
         data: { success: true },
       });
       archivistClient.deleteFact = jest

@@ -9,7 +9,7 @@ import { ResolvedResult } from "../resolution/resolution.types";
 import { TypeDetectorService } from "../resolution/type-detector";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CacheService } from "../../cache/cache.service";
 import { checkTaxonomyInvariant } from "../../cache/taxonomy-invariant";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
@@ -26,7 +26,7 @@ import { withRealValidation } from "../../../test/e2e/method-services";
  * every write and delete it made, and the taxonomy caches and the deletion
  * and change announcements follow the COMMIT, never a rolled-back run.
  *
- * Real runtime, interpreter, FactService, ConceptService, CacheService and
+ * Real runtime, interpreter, FactService, EntityService, CacheService and
  * both event buses against the file's clone (`yarn test:e2e`, #1048). Rows
  * are checked from the spec's own pool, a different connection from the
  * invoke's. The test caller owns its collection, as write and delete scope
@@ -117,7 +117,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
 
     deletionEvents = new DeletionEventBus();
     thingChanges = new ThingChangeBus();
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -127,7 +127,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       graphService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       uidService,
       null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
@@ -150,7 +150,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       graphService,
       {
         resolve: async (raw: any): Promise<ResolvedResult> => ({

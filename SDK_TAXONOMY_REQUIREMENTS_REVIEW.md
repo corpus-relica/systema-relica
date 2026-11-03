@@ -12,7 +12,7 @@ The Relica SDK (Phase 1) requires two Portal API additions for taxonomy-based me
 
 1. **Archivist Implementation** (`packages/archivist/src/gellish-base/gellish-base.service.ts:31`)
    - `getSpecializationHierarchy(uid)` method is battle-tested and production-ready
-   - Returns: `{ facts: [...], concepts: [{ uid },...] }`
+   - Returns: `{ facts: [...], entities: [{ uid },...] }`
    - Concepts array is ordered from **specific to general** (e.g., `[Car, Vehicle, PhysicalObject, Anything]`)
 
 2. **WebSocket Client Support** (`packages/websocket-clients/src/clients/ArchivistSocketClient.ts:88`)
@@ -89,7 +89,7 @@ async getSpecializationHierarchy(uid: number) {
     "facts": [
       { "lh_object_uid": 123, "rel_type_uid": 1146, "rh_object_uid": 456 }
     ],
-    "concepts": [
+    "entities": [
       { "uid": 123 },  // Car (specific)
       { "uid": 456 },  // Vehicle
       { "uid": 1 }     // Anything (general)
@@ -140,8 +140,8 @@ async fetchPull(rootUid: number, spec: any) {
   // If _taxonomy not in spec and not in result, fetch it
   if (!spec._taxonomy && !result?.result?._taxonomy) {
     const hierarchy = await this.archivistClient.getSpecializationHierarchy(rootUid);
-    // Extract UIDs from hierarchy.concepts in order
-    result.result._taxonomy = hierarchy.concepts.map(c => c.uid);
+    // Extract UIDs from hierarchy.entities in order
+    result.result._taxonomy = hierarchy.entities.map(c => c.uid);
   }
 
   return result;
@@ -197,7 +197,7 @@ Check if Pull spec supports nested field specs with `_via`, `_recursive`, `_arra
 curl -H "Authorization: Bearer $TOKEN" \
   http://localhost:2204/model/specialization-hierarchy/730044
 
-# Expected: { success: true, data: { facts: [...], concepts: [{ uid: 730044 }, { uid: 1 }] }}
+# Expected: { success: true, data: { facts: [...], entities: [{ uid: 730044 }, { uid: 1 }] }}
 ```
 
 ### 2. Pull API _taxonomy Testing

@@ -13,7 +13,7 @@ import { CacheService } from "../src/cache/cache.service";
 import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
 import { LinearizationService } from "../src/linearization/linearization.service";
 import { UIDService } from "../src/uid/uid.service";
-import { ConceptService } from "../src/concept/concept.service";
+import { EntityService } from "../src/entity/entity.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
@@ -160,19 +160,19 @@ describe("Role-side readers — content check (#871)", () => {
 
     // Readers only — no fact mutation beyond fixtures; stub validation (as
     // #854/#869/#870) rather than wiring the FactService↔Validation cycle.
-    const conceptStub = { deleteEntity: jest.fn() } as any;
+    const entityStub = { deleteEntity: jest.fn() } as any;
     factService = new FactService(
       graphService,
       gellishBaseService,
       cacheService,
-      conceptStub,
+      entityStub,
       uidService,
       null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
     withRealValidation(factService);
 
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -211,7 +211,7 @@ describe("Role-side readers — content check (#871)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService as any,
+      entityService as any,
       graphService,
       passthroughResolution as any,
       typeDetector,

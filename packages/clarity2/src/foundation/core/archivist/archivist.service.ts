@@ -251,7 +251,7 @@ export class ArchivistService {
     const hierarchy = result?.data ?? result;
     return [
       ...new Set<number>(
-        (hierarchy?.concepts ?? []).map((c: { uid: unknown }) => Number(c.uid)),
+        (hierarchy?.entities ?? []).map((c: { uid: unknown }) => Number(c.uid)),
       ),
     ].filter((ancestor) => ancestor !== uid);
   }

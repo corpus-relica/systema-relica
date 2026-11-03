@@ -140,7 +140,10 @@ describe("POST /retrieveEntities/metadata", () => {
       (route.requestBody as any).content["application/json"].schema.properties
         .uids.maxItems,
     ).toBe(500);
-    expect(doc.paths["/concept/entities"].post).toBeDefined();
+    expect(doc.paths["/entities"].post).toBeDefined();
+    expect(
+      doc.paths["/entities/specialization-hierarchy/{uid}"].get,
+    ).toBeDefined();
     expect(doc.paths["/retrieveEntity/type"].get).toBeDefined();
     expect(doc.paths["/retrieveEntity/category"].get).toBeDefined();
   });
@@ -149,7 +152,7 @@ describe("POST /retrieveEntities/metadata", () => {
 // #1045: the REST entity delete forwards the session's delete scope and
 // answers Archivist's opaque denial with a 403 carrying only the generic
 // message.
-describe("POST /concept/entities/delete", () => {
+describe("POST /entities/delete", () => {
   const DENIED = "Delete denied: your privileges do not permit this deletion";
   let app: INestApplication;
   const resolveForJwt = jest.fn();
@@ -186,7 +189,7 @@ describe("POST /concept/entities/delete", () => {
   });
 
   const del = (auth: string | null, body: any = { uids: [42] }) => {
-    const req = request(app.getHttpServer()).post("/concept/entities/delete");
+    const req = request(app.getHttpServer()).post("/entities/delete");
     return (auth ? req.set("Authorization", auth) : req).send(body);
   };
 

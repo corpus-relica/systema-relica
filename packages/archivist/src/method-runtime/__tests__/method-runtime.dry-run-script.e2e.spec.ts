@@ -10,7 +10,7 @@ import { ResolvedResult } from "../resolution/resolution.types";
 import { TypeDetectorService } from "../resolution/type-detector";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CacheService } from "../../cache/cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
@@ -122,7 +122,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
       const uidService = new UIDService(graphService);
       await uidService.onModuleInit();
 
-      const conceptService = new ConceptService(
+      const entityService = new EntityService(
         graphService,
         cacheService,
         gellishBaseService,
@@ -131,7 +131,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
         graphService,
         gellishBaseService,
         cacheService,
-        conceptService,
+        entityService,
         uidService,
         null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
@@ -161,7 +161,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
         factService,
         gellishBaseService,
         cacheService,
-        conceptService,
+        entityService,
         graphService,
         passthroughResolution as any,
         new TypeDetectorService(graphService, cacheService),

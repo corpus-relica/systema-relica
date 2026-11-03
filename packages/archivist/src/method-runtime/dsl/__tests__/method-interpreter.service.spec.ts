@@ -112,7 +112,7 @@ describe("MethodInterpreterService", () => {
         findEntityByClassificationAndName:
           mockFindEntityByClassificationAndName,
       } as any,
-      conceptService: {
+      entityService: {
         deleteEntity: mockDeleteEntity,
       } as any,
       cacheService: {} as any,
@@ -1137,7 +1137,7 @@ $ref > 1727 > $kindRef
         libraryReadOnly: true, // #1340
       };
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, scope);
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         100099,
         scope,
       );
@@ -1184,7 +1184,7 @@ $ref > 1727 > $kindRef
   });
 
   describe("delete steps", () => {
-    it("should call conceptService.deleteEntity and populate deletedFacts", async () => {
+    it("should call entityService.deleteEntity and populate deletedFacts", async () => {
       const definition = `
 delete: $targetEntity
       `.trim();
@@ -1193,7 +1193,7 @@ delete: $targetEntity
 
       const result = await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         100099,
         expect.anything(),
       );
@@ -1206,7 +1206,7 @@ delete: $targetEntity
 delete: $targetEntity
       `.trim();
 
-      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce(
+      (mockCtx.entityService.deleteEntity as jest.Mock).mockResolvedValueOnce(
         null,
       );
       mockCtx.params = { targetEntity: 99999 };
@@ -1221,7 +1221,7 @@ delete: $targetEntity
 delete: $targetEntity
       `.trim();
 
-      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce({
+      (mockCtx.entityService.deleteEntity as jest.Mock).mockResolvedValueOnce({
         result: "error",
       });
       mockCtx.params = { targetEntity: 99999 };
@@ -1240,7 +1240,7 @@ delete: $myEntity
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         42,
         expect.anything(),
       );
@@ -1280,12 +1280,12 @@ delete: $entity2
 
       const result = await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledTimes(2);
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledTimes(2);
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         100,
         expect.anything(),
       );
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         200,
         expect.anything(),
       );
@@ -1354,7 +1354,7 @@ delete: $entityUid
 
       await interpreter.execute(definition, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         100001,
         expect.anything(),
       );
@@ -1365,7 +1365,7 @@ delete: $entityUid
 delete: $targetEntity
       `.trim();
 
-      (mockCtx.conceptService.deleteEntity as jest.Mock).mockResolvedValueOnce({
+      (mockCtx.entityService.deleteEntity as jest.Mock).mockResolvedValueOnce({
         result: "success",
         uid: 100099,
         deletedFacts: [],
@@ -4601,7 +4601,7 @@ $self > 1146 > $to [definedAs=$clause]
 
       const result = await interpreter.execute(def, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).not.toHaveBeenCalled();
+      expect(mockCtx.entityService.deleteEntity).not.toHaveBeenCalled();
       expect(result.deletedFacts).toEqual([88888]);
     });
 
@@ -4610,7 +4610,7 @@ $self > 1146 > $to [definedAs=$clause]
 
       await interpreter.execute(def, mockCtx);
 
-      expect(mockCtx.conceptService.deleteEntity).toHaveBeenCalledWith(
+      expect(mockCtx.entityService.deleteEntity).toHaveBeenCalledWith(
         100099,
         expect.anything(),
       );

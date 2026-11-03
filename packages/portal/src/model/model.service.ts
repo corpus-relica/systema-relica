@@ -138,8 +138,8 @@ export class ModelService {
           visibleCollections,
         );
 
-        // Extract UIDs from concepts array (already ordered specific → general)
-        const taxonomy = hierarchy?.concepts?.map((c) => c.uid) || [];
+        // Extract UIDs from entities array (already ordered specific → general)
+        const taxonomy = hierarchy?.entities?.map((c) => c.uid) || [];
 
         if (taxonomy.length > 0) {
           // Add _taxonomy to the result

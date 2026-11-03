@@ -8,7 +8,7 @@ import { GraphServicePg } from "../../graph/graph.service.pg";
 import { CacheService } from "../../cache/cache.service";
 import { UIDService } from "../../uid/uid.service";
 import { QueryService } from "../../query/query.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
 import { deleteFactQuery } from "../../graph/queries.pg";
@@ -141,7 +141,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
         },
         { provide: UIDService, useValue: {} },
         { provide: QueryService, useValue: {} },
-        { provide: ConceptService, useValue: {} },
+        { provide: EntityService, useValue: {} },
         {
           provide: GellishBaseService,
           useValue: { _getFactInternal: getFactInternal },

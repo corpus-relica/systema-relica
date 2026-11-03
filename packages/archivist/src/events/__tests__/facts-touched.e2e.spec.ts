@@ -55,8 +55,7 @@ describe("facts:touched — E2E (#951)", () => {
     );
 
     const gateway = new ArchivistGateway(
-      ...(Array(13).fill({}) as [
-        any,
+      ...(Array(12).fill({}) as [
         any,
         any,
         any,

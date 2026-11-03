@@ -6,10 +6,9 @@ import {
   FactEvents,
   EntityEvents,
   SearchActions,
-  ConceptActions,
+  EntityActions,
   DefinitionActions,
   KindActions,
-  EntityActions,
   EntitiesMetadataMessageSchema,
   EntitiesMetadataResultSchema,
   EntitiesMetadataResult,
@@ -88,12 +87,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
 
     // Listen for entity deletion events and forward to registered handlers
-    this.socket.on("concept:deleted", (eventData) => {
-      this.emitToHandlers("concept:deleted", eventData);
-    });
-
-    this.socket.on("concepts:deleted", (eventData) => {
-      this.emitToHandlers("concepts:deleted", eventData);
+    this.socket.on(EntityEvents.DELETED, (eventData) => {
+      this.emitToHandlers(EntityEvents.DELETED, eventData);
     });
 
     // Committed rewrites of existing facts (#1377), and facts announced
@@ -360,12 +355,12 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   async deleteEntity(uid: number, deleteScope: DeleteScope): Promise<any> {
     const payload = { uid, deleteScope };
-    return this.sendRequestMessage(ConceptActions.DELETE, payload);
+    return this.sendRequestMessage(EntityActions.DELETE, payload);
   }
 
   async deleteEntities(uids: number[], deleteScope: DeleteScope): Promise<any> {
     const payload = { uids, deleteScope };
-    return this.sendRequestMessage(ConceptActions.DELETE_BATCH, payload);
+    return this.sendRequestMessage(EntityActions.DELETE_BATCH, payload);
   }
 
   async resolveUIDs(

@@ -1,8 +1,7 @@
 import { ArchivistSocketClient } from "../ArchivistSocketClient";
 import {
-  ConceptActions,
-  DeleteScope,
   EntityActions,
+  DeleteScope,
   FactActions,
   MethodActions,
   METHOD_AUTHOR_UNCERTAIN_MESSAGE,
@@ -36,8 +35,8 @@ describe("Archivist delete client", () => {
 
     expect(send.mock.calls).toEqual([
       [FactActions.DELETE, { fact_uid: 1, deleteScope }],
-      [ConceptActions.DELETE, { uid: 2, deleteScope }],
-      [ConceptActions.DELETE_BATCH, { uids: [3, 4], deleteScope }],
+      [EntityActions.DELETE, { uid: 2, deleteScope }],
+      [EntityActions.DELETE_BATCH, { uids: [3, 4], deleteScope }],
       [
         FactActions.UNRELATE_BY_TRIPLE,
         { lh_object_uid: 5, rel_type_uid: 5935, rh_object_uid: 6, deleteScope },

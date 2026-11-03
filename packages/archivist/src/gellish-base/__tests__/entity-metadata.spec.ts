@@ -66,11 +66,15 @@ describe("entity metadata service and WebSocket route", () => {
     );
   });
   it("registers the new route and carries successful and failed acknowledgements", async () => {
-    const handlers = new EntityHandlers(service, {} as any, {} as any);
+    const handlers = new EntityHandlers(
+      service,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
     const gateway = new ArchivistGateway(
       handlers,
-      ...(Array(15).fill({}) as [
-        any,
+      ...(Array(14).fill({}) as [
         any,
         any,
         any,

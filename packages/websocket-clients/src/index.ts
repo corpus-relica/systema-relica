@@ -18,11 +18,10 @@ export {
 export type {
   FactActions,
   SearchActions,
-  ConceptActions,
+  EntityActions,
   SubmissionActions,
   DefinitionActions,
   KindActions,
-  EntityActions,
   QueryActions,
   UIDActions,
   ValidationActions,

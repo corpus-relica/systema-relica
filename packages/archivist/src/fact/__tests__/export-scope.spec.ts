@@ -4,7 +4,7 @@ import { GraphServicePg } from "../../graph/graph.service.pg";
 import { CacheService } from "../../cache/cache.service";
 import { UIDService } from "../../uid/uid.service";
 import { QueryService } from "../../query/query.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
 import { FactHandlers } from "../../websocket/handlers/fact.handlers";
@@ -39,7 +39,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
         { provide: CacheService, useValue: {} },
         { provide: UIDService, useValue: {} },
         { provide: QueryService, useValue: { execute: queryExecute } },
-        { provide: ConceptService, useValue: {} },
+        { provide: EntityService, useValue: {} },
         { provide: GellishBaseService, useValue: {} },
         { provide: ValidationService, useValue: {} },
       ],

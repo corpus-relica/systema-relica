@@ -28,7 +28,7 @@ Success uses HTTP **200** and exactly the `{ entities }` envelope. Invalid input
 
 The internal action is `EntityActions.METADATA_GET` (`entity:metadata-get`). `ArchivistSocketClient.getEntitiesMetadata(uids, visibleCollections, { depth })` sends one request, validates the result and rejects failed acknowledgements. Depth is opt-in there (`withDepth` in the message), since Archivist's search and Clarity2's checks don't need it. Shared Zod schemas/types and `ENTITY_METADATA_BATCH_LIMIT` are exported by `@relica/websocket-contracts`.
 
-Archivist uses one parameterized SQL query per nonempty authorized batch, with cycle-safe ancestry deduplication. It neither downloads Redis cones nor performs per-UID remote requests. Existing singular type/category and `concept/entities` endpoints remain unchanged. Semantic cache coherence is outside this endpoint's scope.
+Archivist uses one parameterized SQL query per nonempty authorized batch, with cycle-safe ancestry deduplication. It neither downloads Redis cones nor performs per-UID remote requests. Existing singular type/category and `entities` endpoints remain unchanged. Semantic cache coherence is outside this endpoint's scope.
 
 ## Validation
 

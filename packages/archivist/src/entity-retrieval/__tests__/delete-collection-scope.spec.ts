@@ -175,6 +175,7 @@ describe("EntityHandlers collection delete (#1061)", () => {
       {} as any,
       entityRetrievalService as any,
       {} as any,
+      {} as any,
     );
   });
 

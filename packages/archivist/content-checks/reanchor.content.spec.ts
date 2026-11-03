@@ -13,7 +13,7 @@ import { CacheService } from "../src/cache/cache.service";
 import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
 import { LinearizationService } from "../src/linearization/linearization.service";
 import { UIDService } from "../src/uid/uid.service";
-import { ConceptService } from "../src/concept/concept.service";
+import { EntityService } from "../src/entity/entity.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
@@ -178,19 +178,19 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     uidService = new UIDService(graphService);
     await uidService.onModuleInit();
 
-    const conceptStub = { deleteEntity: jest.fn() } as any;
+    const entityStub = { deleteEntity: jest.fn() } as any;
     factService = new FactService(
       graphService,
       gellishBaseService,
       cacheService,
-      conceptStub,
+      entityStub,
       uidService,
       null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
     );
     withRealValidation(factService);
 
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -228,7 +228,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService as any,
+      entityService as any,
       graphService,
       passthroughResolution as any,
       typeDetector,

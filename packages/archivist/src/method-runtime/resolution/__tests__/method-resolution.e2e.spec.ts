@@ -106,7 +106,7 @@ describe("Method resolution — E2E", () => {
     factService: s.factService as any,
     gellishBaseService: s.gellishBaseService as any,
     cacheService: s.cacheService as any,
-    conceptService: s.conceptService as any,
+    entityService: s.entityService as any,
     graphService: s.graphService as any,
     entityUid,
     kindUid,

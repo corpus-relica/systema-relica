@@ -11,7 +11,7 @@ import { TypeDetectorService } from "../resolution/type-detector";
 import { normalisedRows } from "../script/script-key";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CacheService } from "../../cache/cache.service";
 import { checkTaxonomyInvariant } from "../../cache/taxonomy-invariant";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
@@ -27,7 +27,7 @@ import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
  * runs, it writes what the dry run showed (same key) and Submit's check
  * accepts it. The caches and the announcements follow the COMMIT.
  *
- * Real runtime, interpreter, FactService, ConceptService, CacheService and
+ * Real runtime, interpreter, FactService, EntityService, CacheService and
  * both event buses against the file's clone (`yarn test:e2e`, #1048), with
  * fixture methods registered in memory (fx_, #1056). Submit's check runs
  * with a validator that accepts every fact except those of a thing named
@@ -141,7 +141,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
 
     deletionEvents = new DeletionEventBus();
     thingChanges = new ThingChangeBus();
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -151,7 +151,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
       graphService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       uidService,
       {
         canPlayRoleP: jest.fn().mockResolvedValue(true),
@@ -180,7 +180,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       graphService,
       {
         resolve: async (raw: any): Promise<ResolvedResult> => ({

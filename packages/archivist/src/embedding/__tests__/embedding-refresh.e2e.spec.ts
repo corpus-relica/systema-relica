@@ -7,7 +7,7 @@ import { LinearizationService } from "../../linearization/linearization.service"
 import { CacheService } from "../../cache/cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { UIDService } from "../../uid/uid.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { FactService } from "../../fact/fact.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { ValidationService } from "../../validation/validation.service";
@@ -68,7 +68,7 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
   let redis: Redis;
   let graphService: GraphServicePg;
   let gellishBaseService: GellishBaseService;
-  let conceptService: ConceptService;
+  let entityService: EntityService;
   let factService: FactService;
   let entityRetrieval: EntityRetrievalService;
   let backfill: EmbeddingBackfillService;
@@ -153,7 +153,7 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
     const uidService = new UIDService(graphService);
     await uidService.onModuleInit();
 
-    conceptService = new ConceptService(
+    entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -163,7 +163,7 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
       graphService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       uidService,
       null as any,
       { executeQuery: async () => undefined } as any,
@@ -209,7 +209,7 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       graphService,
       { resolve: async (raw: any) => ({ type: "passthrough", raw }) } as any,
       new TypeDetectorService(graphService, cacheService),
@@ -382,7 +382,7 @@ return:
       hashEmbedText("small plonkbox: is a plonkbox, physical object"),
     );
 
-    await conceptService.deleteEntity(parent.uid, null);
+    await entityService.deleteEntity(parent.uid, null);
     await settled();
 
     expect(await rowOf(parent.uid)).toBeUndefined();

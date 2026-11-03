@@ -1,7 +1,7 @@
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
-import { ConceptService } from "../concept/concept.service";
+import { EntityService } from "../entity/entity.service";
 import { UIDService } from "../uid/uid.service";
 import { ValidationService } from "../validation/validation.service";
 import { Logger } from "@nestjs/common";
@@ -31,7 +31,7 @@ export const mockCacheService = {
   del: jest.fn(),
 };
 
-export const mockConceptService = {
+export const mockEntityService = {
   getNameByUID: jest.fn(),
   getByName: jest.fn(),
 };
@@ -57,7 +57,7 @@ export const commonMockProviders = [
   { provide: GraphServicePg, useValue: mockGraphService },
   { provide: GellishBaseService, useValue: mockGellishBaseService },
   { provide: CacheService, useValue: mockCacheService },
-  { provide: ConceptService, useValue: mockConceptService },
+  { provide: EntityService, useValue: mockEntityService },
   { provide: UIDService, useValue: mockUIDService },
   { provide: ValidationService, useValue: mockValidationService },
   { provide: Logger, useValue: mockLogger },

@@ -15,7 +15,7 @@ import { UIDService } from "../../src/uid/uid.service";
 import { FactService } from "../../src/fact/fact.service";
 import { EntityRetrievalService } from "../../src/entity-retrieval/entity-retrieval.service";
 import { ValidationService } from "../../src/validation/validation.service";
-import { ConceptService } from "../../src/concept/concept.service";
+import { EntityService } from "../../src/entity/entity.service";
 import { TypeDetectorService } from "../../src/method-runtime/resolution/type-detector";
 import { GellishToSQLConverter } from "../../src/query/GellishToSQLConverter";
 import { QueryResultProcessor } from "../../src/query/query-result-processor.service";
@@ -33,7 +33,7 @@ export interface MethodServices {
   cacheService: CacheService;
   gellishBaseService: GellishBaseService;
   factService: FactService;
-  conceptService: ConceptService;
+  entityService: EntityService;
   registry: MethodRegistry;
   author: MethodAuthorService;
   /** invoke() returns `{ type: 'passthrough', raw }`: the interpreter's result. */
@@ -63,7 +63,7 @@ export async function buildMethodServices(
   const uidService = new UIDService(graphService);
   await uidService.onModuleInit();
 
-  const conceptService = new ConceptService(
+  const entityService = new EntityService(
     graphService,
     cacheService,
     gellishBaseService,
@@ -73,7 +73,7 @@ export async function buildMethodServices(
     graphService,
     gellishBaseService,
     cacheService,
-    conceptService,
+    entityService,
     uidService,
     null as any,
     { executeQuery: async () => undefined } as any,
@@ -103,7 +103,7 @@ export async function buildMethodServices(
     factService,
     gellishBaseService,
     cacheService,
-    conceptService,
+    entityService,
     graphService,
     { resolve: async (raw: any) => ({ type: "passthrough", raw }) } as any,
     typeDetector,
@@ -127,7 +127,7 @@ export async function buildMethodServices(
     cacheService,
     gellishBaseService,
     factService,
-    conceptService,
+    entityService,
     registry,
     author,
     runtime,

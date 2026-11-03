@@ -8,7 +8,7 @@ import {
 } from "@relica/websocket-contracts";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CacheService } from "../../cache/cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
@@ -112,7 +112,7 @@ describe("owned collections — E2E (#1288)", () => {
     const uidService = new UIDService(graphService);
     await uidService.onModuleInit();
 
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -121,7 +121,7 @@ describe("owned collections — E2E (#1288)", () => {
       graphService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       uidService,
       { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
       { executeQuery: jest.fn() } as any,

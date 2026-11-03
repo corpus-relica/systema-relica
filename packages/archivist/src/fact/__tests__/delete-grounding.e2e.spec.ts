@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import Redis from "ioredis";
 import { DeleteScope } from "@relica/websocket-contracts";
 import { FactService } from "../fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { LastDefinitionError } from "../grounding";
 import {
@@ -32,7 +32,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
   let redis: Redis;
   let graphService: GraphServicePg;
   let factService: FactService;
-  let conceptService: ConceptService;
+  let entityService: EntityService;
   let own: number;
   let hidden: number;
   let scope: DeleteScope;
@@ -56,7 +56,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
     const services = await buildMethodServices(redis);
     graphService = services.graphService;
     factService = services.factService;
-    conceptService = services.conceptService;
+    entityService = services.entityService;
 
     const collections = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
@@ -263,7 +263,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       ]);
 
       await expect(
-        conceptService.deleteEntity(crank.uid, scope),
+        entityService.deleteEntity(crank.uid, scope),
       ).rejects.toThrow(
         new LastDefinitionError(
           `Deleting this would leave "${name("my crank")}", "${name("shed")}" without a supertype or classification. Give them a new one first, or delete them too.`,
@@ -281,7 +281,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       });
 
       await expect(
-        conceptService.deleteEntity(lever.uid, scope),
+        entityService.deleteEntity(lever.uid, scope),
       ).resolves.toMatchObject({ result: "success" });
       expect(await exists(mine.factUid)).toBe(false);
     });
@@ -307,10 +307,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
         },
       ]);
 
-      await conceptService.deleteEntities(
-        [pulley.uid, one.uid, two.uid],
-        scope,
-      );
+      await entityService.deleteEntities([pulley.uid, one.uid, two.uid], scope);
       expect(await exists(pulley.factUid)).toBe(false);
       expect(await exists(one.factUid)).toBe(false);
     });

@@ -5,7 +5,7 @@ import { z } from "zod";
  * inside a rolled-back scope (a method dry run), for every committed deletion
  * of facts, whoever made it: a user, a method (`deprecate:` / `delete:`), an
  * admin, or a collection teardown. The gateway broadcasts them on
- * `FactEvents.DELETED` and `ConceptEvents.DELETED`.
+ * `FactEvents.DELETED` and `EntityEvents.DELETED`.
  *
  * Both carry arrays. A deleted row always has its triple; the other columns
  * come through as Postgres returned them (nullable), so they are passed
@@ -34,7 +34,7 @@ export const FactsDeletedEventSchema = z.object({
 export type FactsDeletedEvent = z.infer<typeof FactsDeletedEventSchema>;
 
 /**
- * `ConceptEvents.DELETED`: entities deleted, with every fact that touched
+ * `EntityEvents.DELETED`: entities deleted, with every fact that touched
  * them. These facts get no `FactEvents.DELETED` of their own.
  */
 export const EntitiesDeletedEventSchema = z.object({

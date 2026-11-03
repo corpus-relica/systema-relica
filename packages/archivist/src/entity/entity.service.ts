@@ -33,7 +33,7 @@ type InvolvedFact = TouchedFact &
   };
 
 @Injectable()
-export class ConceptService {
+export class EntityService {
   constructor(
     private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,

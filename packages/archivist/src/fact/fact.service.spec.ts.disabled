@@ -3,7 +3,7 @@ import { FactService } from './fact.service';
 import { GraphService } from '../graph/graph.service';
 import { GellishBaseService } from '../gellish-base/gellish-base.service';
 import { CacheService } from '../cache/cache.service';
-import { ConceptService } from '../concept/concept.service';
+import { EntityService } from '../entity/entity.service';
 import { UIDService } from '../uid/uid.service';
 import { ValidationService } from '../validation/validation.service';
 
@@ -30,7 +30,7 @@ describe('FactService', () => {
           useValue: {},
         },
         {
-          provide: ConceptService,
+          provide: EntityService,
           useValue: {},
         },
         {

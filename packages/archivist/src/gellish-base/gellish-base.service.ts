@@ -108,7 +108,7 @@ export class GellishBaseService {
     uid: number,
     visibleCollections: number[],
   ) => {
-    if (visibleCollections.length === 0) return { facts: [], concepts: [] };
+    if (visibleCollections.length === 0) return { facts: [], entities: [] };
     return this._getSpecializationHierarchyImpl(uid, visibleCollections);
   };
 
@@ -129,8 +129,8 @@ export class GellishBaseService {
       uid = classFact[0].rh_object_uid;
     }
 
-    const conceptsSet = new Set();
-    const concepts = [];
+    const entitiesSet = new Set();
+    const entities = [];
 
     const lineage = await this.cacheService.lineageOf(uid);
 
@@ -152,17 +152,17 @@ export class GellishBaseService {
     facts.forEach((fact) => {
       const lh_uid = fact.lh_object_uid;
       const rh_uid = fact.rh_object_uid;
-      if (lh_uid && !conceptsSet.has(lh_uid)) {
-        conceptsSet.add(lh_uid);
-        concepts.push({ uid: lh_uid });
+      if (lh_uid && !entitiesSet.has(lh_uid)) {
+        entitiesSet.add(lh_uid);
+        entities.push({ uid: lh_uid });
       }
-      if (rh_uid && !conceptsSet.has(rh_uid)) {
-        conceptsSet.add(rh_uid);
-        concepts.push({ uid: rh_uid });
+      if (rh_uid && !entitiesSet.has(rh_uid)) {
+        entitiesSet.add(rh_uid);
+        entities.push({ uid: rh_uid });
       }
     });
 
-    return { facts, concepts };
+    return { facts, entities };
   };
 
   getSH = async (uid: number) => {

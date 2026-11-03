@@ -379,7 +379,7 @@ describe("ApertureGateway", () => {
     });
 
     it("evicts a deleted entity and the facts deleted with it", async () => {
-      await listeners["concept:deleted"]({
+      await listeners["entity:deleted"]({
         uids: [7],
         deletedFacts: [
           {
@@ -396,7 +396,7 @@ describe("ApertureGateway", () => {
 
     it("does nothing for an event with nothing in it", async () => {
       await listeners["fact:deleted"]({ fact_uids: [], deletedFacts: [] });
-      await listeners["concept:deleted"]({});
+      await listeners["entity:deleted"]({});
 
       expect(environmentService.evictDeleted).not.toHaveBeenCalled();
       expect(serverEmit).not.toHaveBeenCalled();

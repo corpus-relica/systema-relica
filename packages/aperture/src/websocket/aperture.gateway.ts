@@ -11,7 +11,6 @@ import {
   ApertureActions,
   ApertureEvents,
   FactEvents,
-  ConceptEvents,
   EntityEvents,
   CollectionUpdatedEventSchema,
   EntityRenamedEventSchema,
@@ -54,7 +53,7 @@ export class ApertureGateway extends BaseGateway {
       this.evictDeleted(event?.fact_uids ?? [], []),
     );
     this.archivistClient.on(
-      ConceptEvents.DELETED,
+      EntityEvents.DELETED,
       (event: EntitiesDeletedEvent) =>
         this.evictDeleted(
           (event?.deletedFacts ?? []).map((fact) => fact.fact_uid),

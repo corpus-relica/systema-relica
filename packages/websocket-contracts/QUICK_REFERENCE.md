@@ -50,7 +50,7 @@ PrismEvents.CACHE_PROGRESS        // 'cache/progress'
 import { 
   FactActions, 
   SearchActions, 
-  ConceptActions 
+  EntityActions 
 } from '@relica/websocket-contracts';
 
 // Fact operations
@@ -64,9 +64,8 @@ SearchActions.GENERAL            // 'search/general'
 SearchActions.KIND               // 'search/kind'
 SearchActions.INDIVIDUAL         // 'search/individual'
 
-// Concept operations
-ConceptActions.GET               // 'concept/get'
-ConceptActions.DELETE            // 'concept/delete'
+// Entity operations
+EntityActions.DELETE             // 'entity:delete'
 ```
 
 ### Aperture (Environment) - Port 3002

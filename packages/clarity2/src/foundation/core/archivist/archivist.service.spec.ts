@@ -166,3 +166,23 @@ describe("ArchivistService.getKindValues (#1156)", () => {
     });
   });
 });
+
+describe("ArchivistService.getAncestors", () => {
+  const answering = (response: any) =>
+    new ArchivistService({
+      getSpecializationHierarchy: jest.fn(async () => response),
+    } as any);
+  const hierarchy = { entities: [{ uid: 10 }, { uid: 20 }, { uid: "30" }] };
+
+  it("reads the hierarchy's entities and leaves the kind itself out", async () => {
+    await expect(answering(hierarchy).getAncestors(10, [7])).resolves.toEqual([
+      20, 30,
+    ]);
+  });
+
+  it("reads them from an enveloped answer too", async () => {
+    await expect(
+      answering({ data: hierarchy }).getAncestors(10, [7]),
+    ).resolves.toEqual([20, 30]);
+  });
+});

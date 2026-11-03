@@ -148,7 +148,7 @@ export class EntitiesController {
 
   // Scope read per request, not from the login token (#1288)
   @UseInterceptors(CollectionScopeInterceptor)
-  @Get("concept/entities")
+  @Get("entities")
   @ApiOperation({ summary: "Resolve UIDs to entity information (GET)" })
   @ApiBearerAuth()
   @ApiQuery({
@@ -205,7 +205,7 @@ export class EntitiesController {
 
   // Scope read per request, not from the login token (#1288)
   @UseInterceptors(CollectionScopeInterceptor)
-  @Post("concept/entities")
+  @Post("entities")
   @ApiOperation({ summary: "Resolve UIDs to entity information (POST)" })
   @ApiBearerAuth()
   @ApiBody({
@@ -331,7 +331,7 @@ export class EntitiesController {
     }
   }
 
-  @Post("/concept/entities/delete")
+  @Post("/entities/delete")
   @ApiOperation({ summary: "Delete multiple entities by UIDs" })
   @ApiBearerAuth()
   @ApiBody({
@@ -394,12 +394,12 @@ export class EntitiesController {
     }
   }
 
-  @Get("concept/specialization-hierarchy/:uid")
+  @Get("entities/specialization-hierarchy/:uid")
   @ApiOperation({
     summary: "Get specialization hierarchy for an entity",
     description:
-      "Returns the specialization hierarchy (facts and concepts) for a given entity UID. " +
-      "The concepts array is ordered from specific to general (e.g., [Car, Vehicle, PhysicalObject, Anything]). " +
+      "Returns the specialization hierarchy (facts and entities) for a given entity UID. " +
+      "The entities array is ordered from specific to general (e.g., [Car, Vehicle, PhysicalObject, Anything]). " +
       "This is used by the SDK for taxonomy-based method resolution.",
   })
   @ApiBearerAuth()
@@ -418,14 +418,14 @@ export class EntitiesController {
               items: { type: "object" },
               description: "Specialization facts in the hierarchy",
             },
-            concepts: {
+            entities: {
               type: "array",
               items: {
                 type: "object",
                 properties: { uid: { type: "number" } },
               },
               description:
-                "Concepts in the hierarchy, ordered from specific to general",
+                "Entities in the hierarchy, ordered from specific to general",
             },
           },
         },

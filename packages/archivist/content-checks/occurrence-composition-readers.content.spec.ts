@@ -13,7 +13,7 @@ import { CacheService } from "../src/cache/cache.service";
 import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
 import { LinearizationService } from "../src/linearization/linearization.service";
 import { UIDService } from "../src/uid/uid.service";
-import { ConceptService } from "../src/concept/concept.service";
+import { EntityService } from "../src/entity/entity.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import {
@@ -188,7 +188,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
     );
     withRealValidation(factService);
 
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -226,7 +226,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService as any,
+      entityService as any,
       graphService,
       passthroughResolution as any,
       typeDetector,

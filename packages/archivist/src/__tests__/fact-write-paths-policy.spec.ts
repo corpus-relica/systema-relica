@@ -36,10 +36,10 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
     follows:
       "collection update (2), rename (1), collection delete (3), empty (1): reconcile + both buses",
   },
-  "archivist/src/concept/time-cascade.ts": {
+  "archivist/src/entity/time-cascade.ts": {
     count: 1,
     follows:
-      "the delete of what an entity delete takes along (#1392), run by ConceptService.deleteAll: reconcile + DeletionEventBus",
+      "the delete of what an entity delete takes along (#1392), run by EntityService.deleteAll: reconcile + DeletionEventBus",
   },
   "archivist/src/submission/submission.service.ts": {
     count: 1,
@@ -70,7 +70,7 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
 const TEMPLATE_USERS: Record<string, string[]> = {
   createFact: ["archivist/src/fact/fact.service.ts"],
   deleteFactQuery: ["archivist/src/fact/fact.service.ts"],
-  deleteEntityQuery: ["archivist/src/concept/concept.service.ts"],
+  deleteEntityQuery: ["archivist/src/entity/entity.service.ts"],
   removeSupertypeQuery: [],
 };
 

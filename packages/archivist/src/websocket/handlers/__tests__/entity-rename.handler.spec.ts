@@ -23,6 +23,7 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
       {} as any, // gellishBaseService
       entityRetrievalService,
       {} as any, // submissionService
+      {} as any, // entityService
     );
   });
 

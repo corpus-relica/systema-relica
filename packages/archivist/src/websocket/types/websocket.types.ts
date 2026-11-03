@@ -83,13 +83,6 @@ export interface DefinitionMessage {
   definition?: any;
 }
 
-// Concept message types
-export interface ConceptMessage {
-  uid: number;
-  operation?: "get" | "create" | "update" | "delete";
-  data?: any;
-}
-
 // Kind message types
 export interface KindMessage {
   uid?: number;

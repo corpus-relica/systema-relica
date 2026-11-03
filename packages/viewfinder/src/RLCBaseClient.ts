@@ -122,7 +122,7 @@ export const getClassificationFact = async (uid: number) => {
 };
 
 export const resolveUIDs = async (uids: number[]) => {
-  const response = await axiosInstance.get("/concept/entities", {
+  const response = await axiosInstance.get("/entities", {
     params: { uids: "[" + uids.join(",") + "]" },
   });
   return response.data;

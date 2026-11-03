@@ -8,7 +8,7 @@ import { CacheService } from "../cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { checkTaxonomyInvariant } from "../taxonomy-invariant";
 import {
@@ -38,7 +38,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
   let linearization: LinearizationService;
   let cache: CacheService;
   let factService: FactService;
-  let conceptService: ConceptService;
+  let entityService: EntityService;
   let gellishBaseService: GellishBaseService;
   let entityRetrieval: EntityRetrievalService;
 
@@ -105,11 +105,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       { canPlayRoleP: jest.fn().mockResolvedValue(true) } as any,
       { executeQuery: jest.fn() } as any,
     );
-    conceptService = new ConceptService(
-      graphService,
-      cache,
-      gellishBaseService,
-    );
+    entityService = new EntityService(graphService, cache, gellishBaseService);
     entityRetrieval = new EntityRetrievalService(
       cache,
       graphService,
@@ -421,7 +417,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       await expectInvariant([root, b]);
     });
 
-    it("ConceptService.deleteEntity: its facts go from Postgres and its subtypes lose it", async () => {
+    it("EntityService.deleteEntity: its facts go from Postgres and its subtypes lose it", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
       const other = await kind("Other", PHYSICAL_OBJECT);
       const a = await kind("A", root);
@@ -440,7 +436,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
         kindUid: a,
       });
 
-      const result = await conceptService.deleteEntity(a, null);
+      const result = await entityService.deleteEntity(a, null);
 
       expect(result.deletedFacts).toHaveLength(3); // parent, child, instance
       expect(await factCount(a)).toBe(0);

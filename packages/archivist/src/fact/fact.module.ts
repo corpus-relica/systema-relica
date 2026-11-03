@@ -10,7 +10,7 @@ import { CoreModule } from "../core/core.module";
 import { QueryModule } from "../query/query.module";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
-import { ConceptService } from "../concept/concept.service";
+import { EntityService } from "../entity/entity.service";
 import { UIDService } from "../uid/uid.service";
 import { QueryService } from "../query/query.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
@@ -32,7 +32,7 @@ import { ThingChangeBus } from "../events/thing-change-bus.service";
         graphServicePg: GraphServicePg,
         gellishBaseService: GellishBaseService,
         cacheService: CacheService,
-        conceptService: ConceptService,
+        entityService: EntityService,
         uidService: UIDService,
         validationService: ValidationService,
         queryService: QueryService,
@@ -44,7 +44,7 @@ import { ThingChangeBus } from "../events/thing-change-bus.service";
           graphServicePg,
           gellishBaseService,
           cacheService,
-          conceptService,
+          entityService,
           uidService,
           validationService,
           queryService,
@@ -56,7 +56,7 @@ import { ThingChangeBus } from "../events/thing-change-bus.service";
         GraphServicePg,
         GellishBaseService,
         CacheService,
-        ConceptService,
+        EntityService,
         UIDService,
         ValidationService,
         QueryService,

@@ -340,7 +340,7 @@ export class MethodInterpreterService {
           );
         }
 
-        const deleteResult = await ctx.conceptService.deleteEntity(
+        const deleteResult = await ctx.entityService.deleteEntity(
           entityUid,
           callerScopeOf(ctx),
         );

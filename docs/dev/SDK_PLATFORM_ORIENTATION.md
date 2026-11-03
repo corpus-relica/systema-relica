@@ -431,7 +431,7 @@ GET /fact/classified?uid=<id>&recursive=<bool>
 GET /fact/subtypes?uid=<id>
 GET /fact/subtypes-cone?uid=<id>
 GET /fact/related-subtypes-cone?lh_object_uid=<id>&rel_type_uid=<id>
-GET /concept/specialization-hierarchy/:uid
+GET /entities/specialization-hierarchy/:uid
 ```
 
 #### Search
@@ -637,7 +637,7 @@ const persisted = await fetch('/model/persist', {
 | Batch create | `POST /fact/submit-batch` |
 | Fetch shaped data | `POST /model/pull` |
 | Transform objects to facts | `POST /model/scaffold` → `POST /model/persist` |
-| Get hierarchy | `GET /concept/specialization-hierarchy/:uid` |
+| Get hierarchy | `GET /entities/specialization-hierarchy/:uid` |
 | Get subtypes | `GET /fact/subtypes-cone?uid=<id>` |
 | Search | `GET /generalSearch/text?searchTerm=...` |
 

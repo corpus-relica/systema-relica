@@ -2,8 +2,8 @@ import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
 } from "@relica/websocket-contracts";
-import { ConceptService } from "../concept.service";
-import { ConceptHandlers } from "../../websocket/handlers/concept.handlers";
+import { EntityService } from "../entity.service";
+import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
 import {
   allFactsInvolvingEntity,
   deleteEntityQuery,
@@ -40,8 +40,8 @@ const fact = (fact_uid: number, rel_type_uid: number, collection_uid: any) => ({
   collection_uid,
 });
 
-describe("ConceptService entity deletes — caller scope (#1045)", () => {
-  let service: ConceptService;
+describe("EntityService entity deletes — caller scope (#1045)", () => {
+  let service: EntityService;
   let graphService: {
     execQuery: jest.Mock;
     execWriteQuery: jest.Mock;
@@ -81,7 +81,7 @@ describe("ConceptService entity deletes — caller scope (#1045)", () => {
       reconcile: jest.fn(),
       allDescendantsOf: jest.fn(async () => []),
     };
-    service = new ConceptService(
+    service = new EntityService(
       graphService as any,
       cacheService as any,
       {} as any,
@@ -174,7 +174,7 @@ describe("ConceptService entity deletes — caller scope (#1045)", () => {
   });
 });
 
-describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
+describe("EntityService.deleteEntity (#1044, #1047, #1050)", () => {
   const rows = [
     { ...fact(1, 1225, OWN) },
     { ...fact(2, 1146, OWN) }, // the entity's own parent
@@ -187,7 +187,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
     runCommitted: jest.Mock;
   };
   let reconcile: jest.Mock;
-  let service: ConceptService;
+  let service: EntityService;
 
   beforeEach(() => {
     log = [];
@@ -214,7 +214,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
       ),
     );
     bus.onFactsDeleted(() => log.push("facts"));
-    service = new ConceptService(
+    service = new EntityService(
       graphService as any,
       { reconcile, allDescendantsOf: jest.fn(async () => []) } as any,
       {} as any,
@@ -261,7 +261,7 @@ describe("ConceptService.deleteEntity (#1044, #1047, #1050)", () => {
   });
 });
 
-describe("ConceptService.deleteEntity takes the thing's period along (#1392)", () => {
+describe("EntityService.deleteEntity takes the thing's period along (#1392)", () => {
   const MEETING = 42;
   const PERIOD = 90;
   const row = (fact_uid: number, lh: number, rel: number, rh: number) => ({
@@ -277,7 +277,7 @@ describe("ConceptService.deleteEntity takes the thing's period along (#1392)", (
   ];
   const periodFacts = [row(3, PERIOD, 1225, 2064)];
   let log: string[];
-  let service: ConceptService;
+  let service: EntityService;
 
   beforeEach(() => {
     log = [];
@@ -312,7 +312,7 @@ describe("ConceptService.deleteEntity takes the thing's period along (#1392)", (
         `entities ${event.uids}: facts ${event.deletedFacts.map((f) => f.fact_uid)}`,
       ),
     );
-    service = new ConceptService(
+    service = new EntityService(
       graphService as any,
       {
         reconcile: jest.fn(async (uids) => log.push(`reconcile ${uids}`)),
@@ -338,44 +338,49 @@ describe("ConceptService.deleteEntity takes the thing's period along (#1392)", (
   });
 });
 
-describe("ConceptHandlers delete — failures propagate (#1045)", () => {
-  let handlers: ConceptHandlers;
-  let conceptService: { deleteEntity: jest.Mock; deleteEntities: jest.Mock };
+describe("EntityHandlers delete — failures propagate (#1045)", () => {
+  let handlers: EntityHandlers;
+  let entityService: { deleteEntity: jest.Mock; deleteEntities: jest.Mock };
 
   beforeEach(() => {
-    conceptService = {
+    entityService = {
       deleteEntity: jest.fn(),
       deleteEntities: jest.fn(),
     };
-    handlers = new ConceptHandlers(conceptService as any);
+    handlers = new EntityHandlers(
+      {} as any,
+      {} as any,
+      {} as any,
+      entityService as any,
+    );
   });
 
   it("rejects a payload without deleteScope before touching the service", async () => {
     await expect(
-      handlers.handleConceptDelete({ uid: 42 } as any, {} as any),
+      handlers.handleEntityDelete({ uid: 42 } as any, {} as any),
     ).rejects.toThrow("deleteScope is required");
-    expect(conceptService.deleteEntity).not.toHaveBeenCalled();
+    expect(entityService.deleteEntity).not.toHaveBeenCalled();
   });
 
   it("passes the scope through and reports success", async () => {
-    conceptService.deleteEntity.mockResolvedValue({ result: "success" });
+    entityService.deleteEntity.mockResolvedValue({ result: "success" });
 
-    const response = await handlers.handleConceptDelete(
+    const response = await handlers.handleEntityDelete(
       { uid: 42, deleteScope: userScope },
       {} as any,
     );
 
-    expect(conceptService.deleteEntity).toHaveBeenCalledWith(42, userScope);
+    expect(entityService.deleteEntity).toHaveBeenCalledWith(42, userScope);
     expect(response.data).toEqual({ uid: 42, success: true });
   });
 
   it("throws a denial instead of reporting success", async () => {
-    conceptService.deleteEntity.mockRejectedValue(
+    entityService.deleteEntity.mockRejectedValue(
       new Error(DELETE_DENIED_MESSAGE),
     );
 
     await expect(
-      handlers.handleConceptDelete(
+      handlers.handleEntityDelete(
         { uid: 42, deleteScope: userScope },
         {} as any,
       ),
@@ -383,12 +388,12 @@ describe("ConceptHandlers delete — failures propagate (#1045)", () => {
   });
 
   it("batch: throws a denial", async () => {
-    conceptService.deleteEntities.mockRejectedValue(
+    entityService.deleteEntities.mockRejectedValue(
       new Error(DELETE_DENIED_MESSAGE),
     );
 
     await expect(
-      handlers.handleConceptsDelete(
+      handlers.handleEntitiesDelete(
         { uids: [41, 42], deleteScope: userScope },
         {} as any,
       ),

@@ -217,7 +217,7 @@ export const resolveUIDs = async (uids: number[]): Promise<any> => {
   try {
     console.log(`🔄 Resolving UIDs: [${uids.join(", ")}]`);
 
-    const response = await PortalAxiosInstance.get("/concept/entities", {
+    const response = await PortalAxiosInstance.get("/entities", {
       params: { uids: "[" + uids.join(",") + "]" },
       timeout: 10000, // 10 second timeout
     });

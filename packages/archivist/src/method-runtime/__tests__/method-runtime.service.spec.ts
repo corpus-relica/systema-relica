@@ -774,7 +774,7 @@ describe("MethodRuntimeService call step dispatch", () => {
 /**
  * End-to-end integration using the REAL parser + REAL interpreter wired
  * into the real MethodRuntimeService. Only the data-layer dependencies
- * (fact/gellishBase/cache/conceptService/graph/resolution/typeDetector)
+ * (fact/gellishBase/cache/entityService/graph/resolution/typeDetector)
  * are mocked. The parser, interpreter, and the runtime→interpreter→runtime
  * call cycle execute for real.
  */

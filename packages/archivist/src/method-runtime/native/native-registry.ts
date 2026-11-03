@@ -631,7 +631,7 @@ export const BINDING_FUNCTIONS = {
    * #1315 `removeAspect`: `unusedValueOf($self, $aspect)` gives the aspect's
    * number (its `aspect > 5025 > value`) when `self > 1727 > aspect` holds in
    * the caller's collections and nothing but the aspect uses the number, all
-   * of it deletable by the caller (`ConceptService.onlyUsedBy`); else nothing,
+   * of it deletable by the caller (`EntityService.onlyUsedBy`); else nothing,
    * so the body's `if: $x exists` keeps the number. Numbers are interned by
    * name, so other aspects often share one. Read before the aspect is
    * deleted, which is why the aspect's own facts don't count as uses.
@@ -654,7 +654,7 @@ export const BINDING_FUNCTIONS = {
     const scope = callerScopeOf(ctx);
     for (const row of rows ?? []) {
       const value = Number(row.value);
-      if (await ctx.conceptService.onlyUsedBy(value, aspect, scope)) {
+      if (await ctx.entityService.onlyUsedBy(value, aspect, scope)) {
         return { uid: value, name: String(row.name ?? value) };
       }
     }

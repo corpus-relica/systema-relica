@@ -250,7 +250,7 @@ async def get_model(ctx: ToolContext, uid: int) -> Any:
     required=["uid"],
 )
 async def get_specialization_hierarchy(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.get(f"/concept/specialization-hierarchy/{uid}", ctx.jwt)
+    return await ctx.rest.get(f"/entities/specialization-hierarchy/{uid}", ctx.jwt)
 
 
 @tool(

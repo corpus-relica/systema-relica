@@ -13,7 +13,7 @@ import { CacheService } from "../src/cache/cache.service";
 import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
 import { LinearizationService } from "../src/linearization/linearization.service";
 import { UIDService } from "../src/uid/uid.service";
-import { ConceptService } from "../src/concept/concept.service";
+import { EntityService } from "../src/entity/entity.service";
 import { EntityRetrievalService } from "../src/entity-retrieval/entity-retrieval.service";
 import { ValidationService } from "../src/validation/validation.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
@@ -180,12 +180,12 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
     // Wire a REAL ValidationService (reclassify's gate must actually fire).
     // Break the FactService ↔ ValidationService ↔ EntityRetrievalService cycle
     // by constructing FactService with a null validationService, then patching.
-    const conceptStub = { deleteEntity: jest.fn() } as any;
+    const entityStub = { deleteEntity: jest.fn() } as any;
     factService = new FactService(
       graphService,
       gellishBaseService,
       cacheService,
-      conceptStub,
+      entityStub,
       uidService,
       null as any, // validationService — patched below
       { executeQuery: jest.fn() } as any,
@@ -201,7 +201,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
     );
     (factService as any).validationService = validationService;
 
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -238,7 +238,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       factService,
       gellishBaseService,
       cacheService,
-      conceptService as any,
+      entityService as any,
       graphService,
       passthroughResolution as any,
       typeDetector,

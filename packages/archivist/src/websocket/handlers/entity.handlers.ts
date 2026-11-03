@@ -7,6 +7,7 @@ import { Logger, Injectable } from "@nestjs/common";
 import { Socket } from "socket.io";
 import {
   EntityActions,
+  EntityEvents,
   EntitiesMetadataMessageSchema,
   EntityBatchResolveMessage,
   EntityCategoryMessage,
@@ -16,10 +17,13 @@ import {
   EntityCollectionReferencesMessage,
   EntityCollectionEmptyMessage,
   EntityRenameMessage,
+  EntityDeleteMessage,
+  EntityBatchDeleteMessage,
 } from "@relica/websocket-contracts";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { SubmissionService } from "../../submission/submission.service";
+import { EntityService } from "../../entity/entity.service";
 import {
   requireCallerScope,
   requireDeleteScope,
@@ -33,6 +37,7 @@ export class EntityHandlers {
     private readonly gellishBaseService: GellishBaseService,
     private readonly entityRetrievalService: EntityRetrievalService,
     private readonly submissionService: SubmissionService,
+    private readonly entityService: EntityService,
   ) {
     this.logger.log("EntityHandlers initialized");
   }
@@ -375,5 +380,30 @@ export class EntityHandlers {
       data.uid,
       requireCallerScope(data),
     );
+  }
+
+  // Delete handlers let errors propagate: the gateway's handleMessage turns a
+  // throw into a failed response. Catching here would report a refused or
+  // failed delete to Portal as a success (#1045).
+  async handleEntityDelete(data: EntityDeleteMessage, client: Socket) {
+    // EntityService announces the deletion after COMMIT (#1050).
+    await this.entityService.deleteEntity(data.uid, requireDeleteScope(data));
+
+    return {
+      event: EntityEvents.DELETED,
+      data: { uid: data.uid, success: true },
+    };
+  }
+
+  async handleEntitiesDelete(data: EntityBatchDeleteMessage, client: Socket) {
+    await this.entityService.deleteEntities(
+      data.uids,
+      requireDeleteScope(data),
+    );
+
+    return {
+      event: "entities:deleted",
+      data: { uids: data.uids, success: true },
+    };
   }
 }

@@ -4,7 +4,6 @@ import { FactHandlers } from "./handlers/fact.handlers";
 import { SearchHandlers } from "./handlers/search.handlers";
 import { QueryHandlers } from "./handlers/query.handlers";
 import { ValidationHandlers } from "./handlers/validation.handlers";
-import { ConceptHandlers } from "./handlers/concept.handlers";
 import { KindHandlers } from "./handlers/kind.handlers";
 import { UIDHandlers } from "./handlers/uid.handlers";
 import { LineageHandlers } from "./handlers/lineage.handlers";
@@ -66,7 +65,6 @@ import { PlacementModule } from "../placement/placement.module";
     SearchHandlers,
     QueryHandlers,
     ValidationHandlers,
-    ConceptHandlers,
     KindHandlers,
     UIDHandlers,
     LineageHandlers,

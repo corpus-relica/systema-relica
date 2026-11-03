@@ -427,15 +427,6 @@ This document presents a comprehensive, communication-method-agnostic API refere
   - `limit` (number, optional): Maximum suggestions
 - **Returns**: Array of completion suggestions
 
-### Concept Operations
-
-#### Get Concept
-- **Method**: `GET /concept`
-- **Description**: Retrieve concept details
-- **Parameters**:
-  - `uid` (number): Concept UID
-- **Returns**: Concept object with metadata
-
 ### Definition Operations
 
 #### Get Definitions

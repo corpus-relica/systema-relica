@@ -16,7 +16,6 @@ import {
   QueryActions,
   SearchActions,
   SpecializationActions,
-  ConceptActions,
   PullActions,
   PushActions,
   UIDActions,
@@ -27,7 +26,7 @@ import {
   TouchedActions,
   EmbeddingActions,
   FactEvents,
-  ConceptEvents,
+  EntityEvents,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
 import { FactHandlers } from "./handlers/fact.handlers";
@@ -37,7 +36,6 @@ import { QueryHandlers } from "./handlers/query.handlers";
 import { SearchHandlers } from "./handlers/search.handlers";
 import { SpecializationHandlers } from "./handlers/specialization.handlers";
 import { PullHandlers } from "./handlers/pull.handlers";
-import { ConceptHandlers } from "./handlers/concept.handlers";
 import { UIDHandlers } from "./handlers/uid.handlers";
 import { MethodHandlers } from "./handlers/method.handlers";
 import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
@@ -63,7 +61,6 @@ export class ArchivistGateway extends BaseGateway {
     private readonly queryHandlers: QueryHandlers,
     private readonly searchHandlers: SearchHandlers,
     private readonly specializationHandlers: SpecializationHandlers,
-    private readonly conceptHandlers: ConceptHandlers,
     private readonly pullHandlers: PullHandlers,
     private readonly uidHandlers: UIDHandlers,
     private readonly methodHandlers: MethodHandlers,
@@ -86,7 +83,7 @@ export class ArchivistGateway extends BaseGateway {
       server.emit(FactEvents.DELETED, event),
     );
     this.deletionEvents.onEntitiesDeleted((event) =>
-      server.emit(ConceptEvents.DELETED, event),
+      server.emit(EntityEvents.DELETED, event),
     );
 
     // And committed rewrites of existing facts (edits, renames, collection
@@ -282,28 +279,28 @@ export class ArchivistGateway extends BaseGateway {
   }
 
   // =====================================================
-  // CONCEPT SERVICE
+  // ENTITY DELETE
   // =====================================================
 
-  @SubscribeMessage(ConceptActions.DELETE)
-  async handleConceptDelete(
+  @SubscribeMessage(EntityActions.DELETE)
+  async handleEntityDelete(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
     return this.handleMessage(
-      (payload) => this.conceptHandlers.handleConceptDelete(payload, client),
+      (payload) => this.entityHandlers.handleEntityDelete(payload, client),
       message,
       client,
     );
   }
 
-  @SubscribeMessage(ConceptActions.DELETE_BATCH)
-  async handleConceptDeleteBatch(
+  @SubscribeMessage(EntityActions.DELETE_BATCH)
+  async handleEntityDeleteBatch(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
     return this.handleMessage(
-      (payload) => this.conceptHandlers.handleConceptsDelete(payload, client),
+      (payload) => this.entityHandlers.handleEntitiesDelete(payload, client),
       message,
       client,
     );

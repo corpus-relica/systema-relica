@@ -40,9 +40,6 @@ export const SUBMIT_NAME_ENDPOINT = "/submission/name";
 
 export const SUBMIT_DATE_ENDPOINT = "/submission/date";
 
-export const DESCENDANTS_ENDPOINT = "/concept/descendants";
-export const DELETE_ENTITY_ENDPOINT = "/concept/entity";
-
 export const ALL = "All";
 export const KIND = "kind";
 export const INDIVIDUAL = "individual";

@@ -99,11 +99,11 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
     ]);
   });
 
-  it("counts the kind among a value’s concepts", async () => {
-    const { concepts } = await gellishBase.getSpecializationHierarchy(uid.V, [
+  it("counts the kind among a value’s entities", async () => {
+    const { entities } = await gellishBase.getSpecializationHierarchy(uid.V, [
       visible,
     ]);
-    expect(concepts.map((c: { uid: unknown }) => Number(c.uid))).toEqual(
+    expect(entities.map((c: { uid: unknown }) => Number(c.uid))).toEqual(
       expect.arrayContaining([uid.V, uid.K, PHYSICAL_OBJECT_UID]),
     );
   });

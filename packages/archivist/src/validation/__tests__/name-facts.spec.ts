@@ -67,7 +67,7 @@ function makeService() {
     })),
     _getSpecializationHierarchyInternal: jest.fn(async (uid: number) => ({
       facts: (SUPERTYPES[uid] ?? []).map((rh) => ({ rh_object_uid: rh })),
-      concepts: [],
+      entities: [],
     })),
     getRequiredRole1: jest.fn(async (uid: number) => ({
       rh_object_uid: ROLES[uid][0],

@@ -86,17 +86,6 @@ export {
   type SearchGeneralRequest,
   type SearchGeneralResponse,
 
-  // Concept operations
-  ConceptActions,
-  ConceptEvents,
-  type ConceptActionType,
-  type ConceptEventType,
-  type ConceptMessage,
-  type ConceptGetRequest,
-  type ConceptGetResponse,
-  type ConceptDeleteRequest,
-  type ConceptDeleteResponse,
-
   // Query operations
   QueryActions,
   QueryEvents,
@@ -154,7 +143,11 @@ export {
 
   // Entity operations
   EntityActions,
+  EntityEvents,
   type EntityActionType,
+  type EntityEventType,
+  type EntityDeleteRequest,
+  type EntityDeleteResponse,
   type EntityBatchResolveRequest,
   type EntityBatchResolveResponse,
   type EntityCategoryGetRequest,

@@ -218,7 +218,7 @@ class TestEndpointMapping:
     async def test_uid_bearing_paths_interpolate(self, registry, rest, ctx):
         for name, path in [
             ("get_model", "/model/730044"),
-            ("get_specialization_hierarchy", "/concept/specialization-hierarchy/730044"),
+            ("get_specialization_hierarchy", "/entities/specialization-hierarchy/730044"),
             ("list_methods", "/method/list/730044"),
         ]:
             rest.get.reset_mock()

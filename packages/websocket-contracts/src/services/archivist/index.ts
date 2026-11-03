@@ -2,7 +2,7 @@
  * @fileoverview Archivist Service WebSocket Contracts
  *
  * Complete WebSocket API contracts for the Archivist service, which handles
- * knowledge graph operations, search, facts, concepts, and data management.
+ * knowledge graph operations, search, facts, entities, and data management.
  */
 
 // Delete scope (#1045)
@@ -19,9 +19,6 @@ export * from "./resolve";
 
 // Suggest an existing supertype for a new concept (#1427)
 export * from "./suggest-supertype";
-
-// Concept operations
-export * from "./concepts";
 
 // Query operations
 export * from "./query";
@@ -94,13 +91,6 @@ import {
 } from "./search";
 
 import {
-  ConceptActions,
-  ConceptEvents,
-  type ConceptActionType,
-  type ConceptEventType,
-} from "./concepts";
-
-import {
   QueryActions,
   QueryEvents,
   type QueryActionType,
@@ -151,9 +141,9 @@ import {
 
 import {
   EntityActions,
-  // EntityEvents, // Commented out due to conflict with ConceptEvents
+  EntityEvents,
   type EntityActionType,
-  // type EntityEventType, // Commented out due to conflict with ConceptEvents
+  type EntityEventType,
 } from "./entities";
 
 import {
@@ -186,13 +176,6 @@ export {
   SearchEvents,
   type SearchActionType,
   type SearchEventType,
-};
-
-export {
-  ConceptActions,
-  ConceptEvents,
-  type ConceptActionType,
-  type ConceptEventType,
 };
 
 export { QueryActions, QueryEvents, type QueryActionType, type QueryEventType };
@@ -231,9 +214,9 @@ export {
 
 export {
   EntityActions,
-  // EntityEvents, // Commented out due to conflict with ConceptEvents
+  EntityEvents,
   type EntityActionType,
-  // type EntityEventType, // Commented out due to conflict with ConceptEvents
+  type EntityEventType,
 };
 
 export {
@@ -264,8 +247,6 @@ export const ArchivistActions = {
   ...FactActions,
   // Search
   ...SearchActions,
-  // Concepts
-  ...ConceptActions,
   // Query
   ...QueryActions,
   // Kinds

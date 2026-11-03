@@ -67,7 +67,7 @@ Prism ─────┘                              └─ Redis: taxonomy cac
 | `query/` | The GEL parser and SQL converter |
 | `pull/` | Pull specs (`pull:fetch`) and push |
 | `method-runtime/` | Registry, DSL parser and interpreter (`dsl/`), native readers and validators (`native/`), result hydration (`resolution/`), scripts (`script/`), checked authoring (`authoring/`) |
-| `concept/`, `entity-retrieval/` | Entity deletes. Collections: create, update, drop, empty. Renames |
+| `entity/`, `entity-retrieval/` | Entity deletes. Collections: create, update, drop, empty. Renames |
 | `events/` | `DeletionEventBus`, `ThingChangeBus` |
 | `uid/` | UID allocation from the sequences |
 | `submission/` | Dates and collection creation |

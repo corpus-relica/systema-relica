@@ -233,7 +233,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("takes an occurrence's period, both points and their values", async () => {
     const meeting = await timed();
 
-    await s.conceptService.deleteEntity(meeting.uid, scope);
+    await s.entityService.deleteEntity(meeting.uid, scope);
 
     await gone(
       meeting.uid,
@@ -248,7 +248,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("leaves no period of nothing behind (the issue's query)", async () => {
     const meeting = await timed();
 
-    await s.conceptService.deleteEntity(meeting.uid, scope);
+    await s.entityService.deleteEntity(meeting.uid, scope);
 
     const { rows } = await pgPool.query(
       `WITH RECURSIVE fam(uid) AS (
@@ -269,7 +269,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("takes a state's period the same way", async () => {
     const cold = await timed(stateKind);
 
-    await s.conceptService.deleteEntity(cold.uid, scope);
+    await s.entityService.deleteEntity(cold.uid, scope);
 
     await gone(cold.period, cold.begin.uid, cold.end.uid, cold.end.value);
   });
@@ -280,7 +280,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const meeting = await thing(occurrenceKind);
     await link(meeting, 4872, p);
 
-    await s.conceptService.deleteEntity(meeting, scope);
+    await s.entityService.deleteEntity(meeting, scope);
 
     await gone(p, end.uid, end.value);
   });
@@ -291,7 +291,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const lunchPeriod = await period({ begin: meeting.begin });
     await link(lunch, 4872, lunchPeriod);
 
-    await s.conceptService.deleteEntity(meeting.uid, scope);
+    await s.entityService.deleteEntity(meeting.uid, scope);
 
     await gone(meeting.period, meeting.end.uid, meeting.end.value);
     await kept(meeting.begin.uid, meeting.begin.value, lunchPeriod, lunch);
@@ -302,7 +302,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const task = await thing(occurrenceKind);
     await link(task, 4871, meeting.period);
 
-    await s.conceptService.deleteEntity(meeting.uid, scope);
+    await s.entityService.deleteEntity(meeting.uid, scope);
 
     await gone(meeting.uid);
     await kept(meeting.period, meeting.begin.uid, meeting.end.uid);
@@ -313,7 +313,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const call = await thing(occurrenceKind);
     await link(call, 4800, at.uid);
 
-    await s.conceptService.deleteEntity(call, scope);
+    await s.entityService.deleteEntity(call, scope);
 
     await gone(at.uid, at.value);
   });
@@ -325,7 +325,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     await link(meeting, 4872, p);
 
     await expect(
-      s.conceptService.deleteEntity(meeting, scope),
+      s.entityService.deleteEntity(meeting, scope),
     ).resolves.toMatchObject({ result: "success" });
 
     await gone(meeting);
@@ -337,7 +337,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const minutes = await thing(occurrenceKind);
     await link(minutes, 4872, meeting.period);
 
-    await s.conceptService.deleteEntities([meeting.uid, minutes], scope);
+    await s.entityService.deleteEntities([meeting.uid, minutes], scope);
 
     await gone(meeting.period, meeting.begin.uid, meeting.end.uid);
   });
@@ -359,7 +359,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     await link(gizmo.uid, 5754, await thing(objectKind));
 
     await expect(
-      s.conceptService.deleteEntities([meeting.uid, gizmoKind], scope),
+      s.entityService.deleteEntities([meeting.uid, gizmoKind], scope),
     ).rejects.toBeInstanceOf(LastDefinitionError);
 
     await kept(meeting.uid, meeting.period, meeting.begin.uid, meeting.end.uid);
@@ -368,7 +368,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("announces the occurrence and everything taken along in one event", async () => {
     const meeting = await timed();
 
-    await s.conceptService.deleteEntity(meeting.uid, scope);
+    await s.entityService.deleteEntity(meeting.uid, scope);
 
     expect(entityEvents).toHaveLength(1);
     expect([...entityEvents[0].uids].sort()).toEqual(

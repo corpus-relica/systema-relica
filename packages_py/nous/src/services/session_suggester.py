@@ -793,13 +793,13 @@ async def keep_within_constraints(
         if uid not in lineages:
             try:
                 hierarchy = await registry.invoke("get_specialization_hierarchy", ctx, {"uid": uid})
-                # Portal answers {success, data: {facts, concepts}}.
+                # Portal answers {success, data: {facts, entities}}.
                 body = hierarchy or {}
                 if isinstance(body, dict) and isinstance(body.get("data"), dict):
                     body = body["data"]
                 uids: Dict[int, Optional[str]] = {}
                 collect_uids(body.get("facts") or [], uids)
-                collect_uids(body.get("concepts") or [], uids)
+                collect_uids(body.get("entities") or [], uids)
                 # Nothing read is not "under nothing": unknown, so kept.
                 lineages[uid] = set(uids) or None
             except Exception as exc:

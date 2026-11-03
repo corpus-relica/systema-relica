@@ -113,7 +113,7 @@ Existing endpoints verified in the running Portal Swagger document and source:
 | --- | --- |
 | GET /retrieveEntity/type | Per-entity nature; current implementation does not pass collection scope |
 | GET /retrieveEntity/category | Per-entity category with collection scope; handles individual classification and seven categories |
-| GET / POST /concept/entities | Batch UID + descendant-cone retrieval, not batch nature/category |
+| GET / POST /entities | Batch UID + descendant-cone retrieval, not batch nature/category |
 
 The new endpoint leaves these existing routes available for other callers. Reuse the existing batch definitive-facts query where suitable; avoid a Portal loop making two remote calls per UID. Resolve needed taxonomy membership server-side without sending cones to the browser. Requests are deduplicated with a 500-UID batch limit; the graph chunks work with concurrency two and retains all displayed metadata plus up to 2000 inactive entries. Storage limits do not imply semantic freshness.
 

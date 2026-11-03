@@ -26,7 +26,7 @@ export const SpecializationFactGetResponseSchema = z.object({
 
 export const SpecializationHierarchyGetResponseSchema = z.object({
   facts: z.array(z.any()),
-  concepts: z.array(z.any()),
+  entities: z.array(z.any()),
 });
 
 // Type exports

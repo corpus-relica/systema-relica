@@ -27,8 +27,7 @@ describe("ArchivistSocketClient event relay", () => {
     expect(new Set(relays().handlers.keys())).toEqual(
       new Set([
         FactEvents.DELETED,
-        "concept:deleted",
-        "concepts:deleted",
+        EntityEvents.DELETED,
         FactEvents.UPDATED,
         FactEvents.RESYNCED,
         EntityEvents.RENAMED,

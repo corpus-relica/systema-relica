@@ -17,8 +17,7 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
     changes = new ThingChangeBus();
     server = { emit: jest.fn() };
     const gateway = new ArchivistGateway(
-      ...(Array(13).fill({}) as [
-        any,
+      ...(Array(12).fill({}) as [
         any,
         any,
         any,

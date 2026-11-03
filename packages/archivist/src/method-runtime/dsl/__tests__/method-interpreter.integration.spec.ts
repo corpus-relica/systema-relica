@@ -147,7 +147,7 @@ describe("MethodInterpreterService — live integration", () => {
           .fn()
           .mockResolvedValue(undefined),
       } as any,
-      conceptService: {
+      entityService: {
         deleteEntity: jest
           .fn()
           .mockResolvedValue({ result: "success", deletedFacts: [] }),

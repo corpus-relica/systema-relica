@@ -5,7 +5,7 @@ import {
   DeleteScope,
 } from "@relica/websocket-contracts";
 import { FactService } from "../fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { CutOffError } from "../grounding";
@@ -41,7 +41,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   let redis: Redis;
   let graphService: GraphServicePg;
   let factService: FactService;
-  let conceptService: ConceptService;
+  let entityService: EntityService;
   let entityRetrieval: EntityRetrievalService;
   let own: number;
   let hidden: number;
@@ -108,7 +108,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
     const services = await buildMethodServices(redis);
     graphService = services.graphService;
     factService = services.factService;
-    conceptService = services.conceptService;
+    entityService = services.entityService;
     entityRetrieval = services.entityRetrieval;
 
     const collections = await pgPool.query(
@@ -243,7 +243,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
       ]);
 
       await expect(
-        conceptService.deleteEntity(collected.uid, scope),
+        entityService.deleteEntity(collected.uid, scope),
       ).rejects.toThrow(cutOff(name(`Fido ${tag}`)));
       expect(await factRow(collected.factUid)).toBeDefined();
     });

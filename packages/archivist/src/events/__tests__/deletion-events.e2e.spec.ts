@@ -14,7 +14,7 @@ import { ResolvedResult } from "../../method-runtime/resolution/resolution.types
 import { TypeDetectorService } from "../../method-runtime/resolution/type-detector";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CacheService } from "../../cache/cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
@@ -128,7 +128,7 @@ describe("deletion events — E2E (#1050)", () => {
     bus.onFactsDeleted((event) => factEvents.push(event));
     bus.onEntitiesDeleted((event) => entityEvents.push(event));
 
-    const conceptService = new ConceptService(
+    const entityService = new EntityService(
       graphService,
       cacheService,
       gellishBaseService,
@@ -138,7 +138,7 @@ describe("deletion events — E2E (#1050)", () => {
       graphService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       uidService,
       null as any, // validationService: the real one, below
       { executeQuery: jest.fn() } as any,
@@ -165,7 +165,7 @@ describe("deletion events — E2E (#1050)", () => {
       factService,
       gellishBaseService,
       cacheService,
-      conceptService,
+      entityService,
       graphService,
       passthroughResolution as any,
       new TypeDetectorService(graphService, cacheService),

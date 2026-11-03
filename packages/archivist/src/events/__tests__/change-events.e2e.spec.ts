@@ -68,8 +68,7 @@ describe("change events — E2E (#1377)", () => {
     });
 
     const gateway = new ArchivistGateway(
-      ...(Array(13).fill({}) as [
-        any,
+      ...(Array(12).fill({}) as [
         any,
         any,
         any,

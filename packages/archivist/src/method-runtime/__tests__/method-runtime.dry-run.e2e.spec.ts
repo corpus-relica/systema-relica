@@ -9,7 +9,7 @@ import { ResolvedResult } from "../resolution/resolution.types";
 import { TypeDetectorService } from "../resolution/type-detector";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { ConceptService } from "../../concept/concept.service";
+import { EntityService } from "../../entity/entity.service";
 import { CacheService } from "../../cache/cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
@@ -22,7 +22,7 @@ import { withRealValidation } from "../../../test/e2e/method-services";
  * found them, whatever the method does: deprecate:, delete:, a nested
  * invoke: that deprecates, creating a kind, or throwing partway.
  *
- * Real runtime, interpreter, FactService, ConceptService and CacheService
+ * Real runtime, interpreter, FactService, EntityService and CacheService
  * against live PostgreSQL and Redis (same harness as
  * method-runtime.invoke.e2e.spec.ts). The test caller owns its collection
  * (defaultCollectionId = collectionUid), as delete scope requires (#1045).
@@ -155,7 +155,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
       const uidService = new UIDService(graphService);
       await uidService.onModuleInit();
 
-      const conceptService = new ConceptService(
+      const entityService = new EntityService(
         graphService,
         cacheService,
         gellishBaseService,
@@ -164,7 +164,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
         graphService,
         gellishBaseService,
         cacheService,
-        conceptService,
+        entityService,
         uidService,
         null as any, // validationService: the real one, below
         { executeQuery: jest.fn() } as any,
@@ -194,7 +194,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
         factService,
         gellishBaseService,
         cacheService,
-        conceptService,
+        entityService,
         graphService,
         passthroughResolution as any,
         new TypeDetectorService(graphService, cacheService),

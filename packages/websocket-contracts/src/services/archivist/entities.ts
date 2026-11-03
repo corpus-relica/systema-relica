@@ -475,6 +475,45 @@ export const EntityRenameMessageSchema = z.object({
 export type EntityRenameMessage = z.infer<typeof EntityRenameMessageSchema>;
 
 // =====================================================
+// ENTITY DELETE CONTRACT
+// =====================================================
+
+export const EntityDeleteMessageSchema = z.object({
+  uid: z.number(),
+  deleteScope: DeleteScopeSchema,
+});
+
+export type EntityDeleteMessage = z.infer<typeof EntityDeleteMessageSchema>;
+
+export const EntityBatchDeleteMessageSchema = z.object({
+  uids: z.array(z.number()),
+  deleteScope: DeleteScopeSchema,
+});
+
+export type EntityBatchDeleteMessage = z.infer<
+  typeof EntityBatchDeleteMessageSchema
+>;
+
+export const EntityDeleteRequestSchema = BaseRequestSchema.extend({
+  service: z.literal("archivist"),
+  action: z.literal("entity:delete"),
+  payload: EntityDeleteMessageSchema,
+});
+
+export type EntityDeleteRequest = z.infer<typeof EntityDeleteRequestSchema>;
+
+export const EntityDeleteResponseSchema = BaseResponseSchema.extend({
+  data: z
+    .object({
+      uid: z.number(),
+      success: z.boolean(),
+    })
+    .optional(),
+});
+
+export type EntityDeleteResponse = z.infer<typeof EntityDeleteResponseSchema>;
+
+// =====================================================
 // ACTION CONSTANTS
 // =====================================================
 
@@ -492,6 +531,8 @@ export const EntityActions = {
   COLLECTION_REFERENCES: "entity:collection-references",
   COLLECTION_EMPTY: "entity:collection-empty",
   RENAME: "entity:rename",
+  DELETE: "entity:delete",
+  DELETE_BATCH: "entity:delete-batch",
 } as const;
 
 export type EntityActionType =
@@ -501,11 +542,10 @@ export type EntityActionType =
 // EVENT CONSTANTS (for real-time updates)
 // =====================================================
 
-// NOTE: the broader entity* lifecycle events (created/updated/deleted) remain
-// served by ConceptEvents pending the concept*→entity* naming migration. Only
-// the events with no ConceptEvents counterpart are defined here. Payloads on
-// Archivist's socket: `change-events.ts` (#1377).
+// Payloads on Archivist's socket: `deletion-events.ts` (#1050) and
+// `change-events.ts` (#1377).
 export const EntityEvents = {
+  DELETED: "entity:deleted",
   RENAMED: "entity:renamed",
   COLLECTION_UPDATED: "entity:collection-updated",
 } as const;

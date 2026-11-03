@@ -45,7 +45,7 @@ function realWriters(): PayloadWriter {
     })),
     getQualifications: jest.fn(async () => []),
     getRelatedOnUIDSubtypeCone: jest.fn(async () => []),
-    getSpecializationHierarchy: jest.fn(async () => ({ concepts: [] })),
+    getSpecializationHierarchy: jest.fn(async () => ({ entities: [] })),
   };
   const archivist = new ArchivistService(client as any);
   const names = new NameReader(archivist);

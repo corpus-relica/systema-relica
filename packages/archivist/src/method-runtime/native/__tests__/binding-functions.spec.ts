@@ -267,7 +267,7 @@ describe("BINDING_FUNCTIONS", () => {
       const onlyUsedBy = jest.fn(async (value: number) => onlyUsed(value));
       const ctx = {
         graphService: { execQuery },
-        conceptService: { onlyUsedBy },
+        entityService: { onlyUsedBy },
         visibleCollections,
         defaultCollectionId: 7,
         params: {},

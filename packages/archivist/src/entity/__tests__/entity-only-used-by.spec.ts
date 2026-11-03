@@ -1,5 +1,5 @@
 import { DeleteScope } from "@relica/websocket-contracts";
-import { ConceptService } from "../concept.service";
+import { EntityService } from "../entity.service";
 import { allFactsInvolvingEntity } from "../../graph/queries.pg";
 
 /**
@@ -31,9 +31,9 @@ const fact = (lh: number, rel: number, rh: number, collection_uid: any) => ({
 const qualification = fact(NUMBER, 1726, 928234, OWN);
 const ownValue = fact(ASPECT, 5025, NUMBER, OWN);
 
-describe("ConceptService.onlyUsedBy (#1315)", () => {
+describe("EntityService.onlyUsedBy (#1315)", () => {
   let facts: any[];
-  let service: ConceptService;
+  let service: EntityService;
 
   beforeEach(() => {
     facts = [];
@@ -45,7 +45,7 @@ describe("ConceptService.onlyUsedBy (#1315)", () => {
         return facts;
       }),
     };
-    service = new ConceptService(graphService as any, {} as any, {} as any);
+    service = new EntityService(graphService as any, {} as any, {} as any);
   });
 
   it("is true when only the aspect and the number's own qualification use it", async () => {

@@ -15,10 +15,10 @@ Implemented two Portal API enhancements to enable taxonomy-based method resoluti
 
 #### Specialization Hierarchy Endpoint
 ```
-GET /concept/specialization-hierarchy/:uid
+GET /entities/specialization-hierarchy/:uid
 ```
 
-**Purpose**: Returns full specialization hierarchy (facts + concepts) for an entity
+**Purpose**: Returns full specialization hierarchy (facts + entities) for an entity
 
 **Response**:
 ```json
@@ -28,7 +28,7 @@ GET /concept/specialization-hierarchy/:uid
     "facts": [
       { "lh_object_uid": 123, "rel_type_uid": 1146, "rh_object_uid": 456 }
     ],
-    "concepts": [
+    "entities": [
       { "uid": 123 },  // Car (specific)
       { "uid": 456 },  // Vehicle
       { "uid": 1 }     // Anything (general)
@@ -41,7 +41,7 @@ GET /concept/specialization-hierarchy/:uid
 - Concepts array ordered from **specific to general**
 - Uses existing `ArchivistSocketClient.getSpecializationHierarchy()`
 - Complete hierarchy with both facts and concept metadata
-- SDK extracts UIDs from concepts array for taxonomy
+- SDK extracts UIDs from entities array for taxonomy
 
 **Files Modified**:
 - `packages/portal/src/entities/entities.service.ts` - Added `getSpecializationHierarchy()`
@@ -56,7 +56,7 @@ GET /concept/specialization-hierarchy/:uid
 **How it works**:
 1. Execute normal Pull request via Clarity
 2. Fetch specialization hierarchy from Archivist
-3. Extract UIDs from `concepts` array (already ordered specific → general)
+3. Extract UIDs from `entities` array (already ordered specific → general)
 4. Inject `_taxonomy` field into result
 5. Return enhanced response
 
@@ -68,7 +68,7 @@ async fetchPull(rootUid: number, spec: any) {
 
   // Add _taxonomy from specialization hierarchy
   const hierarchy = await this.archivistClient.getSpecializationHierarchy(rootUid);
-  const taxonomy = hierarchy?.concepts?.map(c => c.uid) || [];
+  const taxonomy = hierarchy?.entities?.map(c => c.uid) || [];
 
   if (taxonomy.length > 0) {
     // Inject taxonomy into result
@@ -104,7 +104,7 @@ async fetchPull(rootUid: number, spec: any) {
 
 ### Entities Controller (not Model Controller)
 - Model controller reserved for OSM-style operations
-- Entities controller is for general entity/concept operations
+- Entities controller is for general entity operations
 - Consistent with existing entity endpoints
 
 ### Specialization Hierarchy (unified approach)
@@ -117,7 +117,7 @@ async fetchPull(rootUid: number, spec: any) {
 ### Default Inclusion (not opt-in)
 - SDK always needs taxonomy for method resolution
 - Non-breaking - additive field
-- Efficient - lightweight array of UIDs extracted from concepts
+- Efficient - lightweight array of UIDs extracted from entities
 - Can opt-out in future if needed
 
 ## Testing Guide
@@ -127,14 +127,14 @@ async fetchPull(rootUid: number, spec: any) {
 ```bash
 # Test with known entity (Meeting = 730044)
 curl -H "Authorization: Bearer $TOKEN" \
-  http://localhost:2204/concept/specialization-hierarchy/730044
+  http://localhost:2204/entities/specialization-hierarchy/730044
 
 # Expected response
 {
   "success": true,
   "data": {
     "facts": [...],
-    "concepts": [
+    "entities": [
       { "uid": 730044 },  // Meeting
       { "uid": 730000 }   // Occurrence (or similar)
     ]
@@ -171,8 +171,8 @@ curl -X POST http://localhost:2204/model/pull \
 
 ```typescript
 // SDK can fetch hierarchy directly via HTTP
-const hierarchy = await fetch('/concept/specialization-hierarchy/12345');
-const taxonomy = hierarchy.data.concepts.map(c => c.uid);
+const hierarchy = await fetch('/entities/specialization-hierarchy/12345');
+const taxonomy = hierarchy.data.entities.map(c => c.uid);
 // Expected: [12345, 67890, 1] (specific → general)
 
 // OR use Pull API which includes _taxonomy automatically
@@ -190,7 +190,7 @@ await entity.someMethod(); // Walks taxonomy to find method
 ## Edge Cases Handled
 
 1. **Hierarchy fetch fails**: Logs warning, continues without taxonomy (graceful degradation)
-2. **Empty concepts array**: Returns empty array, doesn't add `_taxonomy` field
+2. **Empty entities array**: Returns empty array, doesn't add `_taxonomy` field
 3. **Kinds vs Individuals**: `getSpecializationHierarchy` handles the distinction automatically
 4. **Unclassified entities**: Returns appropriate hierarchy (may be minimal)
 

@@ -1,4 +1,4 @@
-import { ConceptEvents, FactEvents } from "@relica/websocket-contracts";
+import { EntityEvents, FactEvents } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
@@ -16,8 +16,7 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
     bus = new DeletionEventBus();
     server = { emit: jest.fn() };
     const gateway = new ArchivistGateway(
-      ...(Array(13).fill({}) as [
-        any,
+      ...(Array(12).fill({}) as [
         any,
         any,
         any,
@@ -58,11 +57,11 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
     });
   });
 
-  it("broadcasts deleted entities on ConceptEvents.DELETED", () => {
+  it("broadcasts deleted entities on EntityEvents.DELETED", () => {
     bus.entitiesDeleted([1], [row]);
 
     expect(server.emit).toHaveBeenCalledTimes(1);
-    expect(server.emit).toHaveBeenCalledWith(ConceptEvents.DELETED, {
+    expect(server.emit).toHaveBeenCalledWith(EntityEvents.DELETED, {
       uids: [1],
       deletedFacts: [row],
     });

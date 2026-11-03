@@ -3,7 +3,7 @@
  *
  * Main export file for all Archivist service WebSocket contracts.
  * The Archivist service handles knowledge graph operations, search,
- * facts, concepts, and data management.
+ * facts, entities, and data management.
  */
 
 // Export everything from the archivist directory
@@ -37,15 +37,6 @@ export {
   type SearchGeneralRequest,
   type SearchGeneralResponse,
   type SearchMessage,
-
-  // Concept operations
-  ConceptActions,
-  ConceptEvents,
-  ConceptGetRequestSchema,
-  ConceptGetResponseSchema,
-  type ConceptGetRequest,
-  type ConceptGetResponse,
-  type ConceptMessage,
 
   // Query operations
   QueryActions,

@@ -34,7 +34,7 @@ import { individualDispatchOf } from "./resolution/individual-dispatch";
 import { FactService } from "../fact/fact.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
-import { ConceptService } from "../concept/concept.service";
+import { EntityService } from "../entity/entity.service";
 import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
 import {
   CommitOutcomeUnknownError,
@@ -156,7 +156,7 @@ export class MethodRuntimeService {
     private readonly factService: FactService,
     private readonly gellishBaseService: GellishBaseService,
     private readonly cacheService: CacheService,
-    private readonly conceptService: ConceptService,
+    private readonly entityService: EntityService,
     private readonly graphService: GraphServicePg,
     private readonly resolutionService: MethodResolutionService,
     private readonly typeDetector: TypeDetectorService,
@@ -327,7 +327,7 @@ export class MethodRuntimeService {
         factService: this.factService,
         gellishBaseService: this.gellishBaseService,
         cacheService: this.cacheService,
-        conceptService: this.conceptService,
+        entityService: this.entityService,
         graphService: this.graphService,
         entityRetrievalService: this.entityRetrievalService,
         entityUid,
@@ -498,7 +498,7 @@ export class MethodRuntimeService {
             factService: this.factService,
             gellishBaseService: this.gellishBaseService,
             cacheService: this.cacheService,
-            conceptService: this.conceptService,
+            entityService: this.entityService,
             graphService: this.graphService,
             entityRetrievalService: this.entityRetrievalService,
             entityUid,

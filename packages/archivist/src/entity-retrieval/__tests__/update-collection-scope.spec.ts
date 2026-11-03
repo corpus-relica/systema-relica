@@ -190,6 +190,7 @@ describe("EntityHandlers collection update (#1072)", () => {
       {} as any,
       entityRetrievalService as any,
       {} as any,
+      {} as any,
     );
   });
 

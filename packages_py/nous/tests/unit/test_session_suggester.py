@@ -550,7 +550,7 @@ def hierarchy_registry(lineages, fails=()):
         if uid in fails:
             raise RuntimeError("Portal said no")
         chain = [uid] + lineages.get(uid, [])
-        # Portal's shape for GET /concept/specialization-hierarchy/:uid.
+        # Portal's shape for GET /entities/specialization-hierarchy/:uid.
         return {
             "success": True,
             "data": {

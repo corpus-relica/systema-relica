@@ -23,11 +23,11 @@ const dataProvider = {
   // get a list of records based on sort, filter, and pagination
   getList: (resource: string, params: any): Promise<any> => {
     switch (resource) {
-      case "concept/entities":
-        // Use Portal's concept/entities endpoint
+      case "entities":
+        // Use Portal's entities endpoint
         const uidsParam = params.uids ? params.uids.join(",") : "";
         return httpClient(
-          `${portalApiUrl}/concept/entities?uids=${uidsParam}`,
+          `${portalApiUrl}/entities?uids=${uidsParam}`,
         ).then(({ json }) => {
           if (json.success && json.entities) {
             return {

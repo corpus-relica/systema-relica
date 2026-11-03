@@ -5,7 +5,7 @@ import {
 import { FactService } from "../fact/fact.service";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { CacheService } from "../cache/cache.service";
-import { ConceptService } from "../concept/concept.service";
+import { EntityService } from "../entity/entity.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import type { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
 import type { ResolvedResult } from "./resolution/resolution.types";
@@ -32,7 +32,7 @@ export interface MethodContext {
   factService: FactService;
   gellishBaseService: GellishBaseService;
   cacheService: CacheService;
-  conceptService: ConceptService;
+  entityService: EntityService;
   graphService: GraphServicePg;
   /**
    * For the native `rename` (#1262), which renames through #1074's
