@@ -55,8 +55,9 @@ export const ReconcileListPayloadSchema = z.object({
 export type ReconcileListPayload = z.infer<typeof ReconcileListPayloadSchema>;
 
 /** What a client sends Portal: Portal adds the caller description. */
-export const ReconcileListClientPayloadSchema =
-  ReconcileListPayloadSchema.omit({ callerScope: true });
+export const ReconcileListClientPayloadSchema = ReconcileListPayloadSchema.omit(
+  { callerScope: true },
+);
 
 export type ReconcileListClientPayload = z.infer<
   typeof ReconcileListClientPayloadSchema

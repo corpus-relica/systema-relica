@@ -740,7 +740,9 @@ describe("ModellingRuntime", () => {
     });
 
     it("forgets a session nobody changed for a day", async () => {
-      let now = Date.parse("2026-09-30T00:00:00Z");
+      // The runtime's own store runs on the real clock, so the session must
+      // be made "now": a fixed date expires it there a day later.
+      let now = Date.now();
       const { runtime } = setup({ now: () => new Date(now) });
       const { InMemorySessionStore } = await import("../session/session-store");
       const store = new InMemorySessionStore(24 * 3600 * 1000, () => now);

@@ -340,8 +340,8 @@ describe("addQualification — content check (#873)", () => {
   it("the added values appear in the aspect kind's 1726 vocabulary", async () => {
     const v1 = uniqueName("readback-viridian");
     const v2 = uniqueName("readback-cerulean");
-    const r1 = await invoke(aspectA, "addQualification", { name: v1 });
-    const r2 = await invoke(aspectA, "addQualification", { name: v2 });
+    await invoke(aspectA, "addQualification", { name: v1 });
+    await invoke(aspectA, "addQualification", { name: v2 });
 
     const rows = await pgPool.query(
       `SELECT lh_object_name FROM facts

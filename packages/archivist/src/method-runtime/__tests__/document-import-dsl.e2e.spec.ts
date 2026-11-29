@@ -37,10 +37,25 @@ describe("document-import DSL — platform E2E (#1269)", () => {
   let hidden: number;
   let french: number;
 
-  const invoke = (target: number, method: string, params: Record<string, unknown>) =>
-    s.runtime.invoke(target, method, params, [collectionUid], collectionUid, collectionUid);
+  const invoke = (
+    target: number,
+    method: string,
+    params: Record<string, unknown>,
+  ) =>
+    s.runtime.invoke(
+      target,
+      method,
+      params,
+      [collectionUid],
+      collectionUid,
+      collectionUid,
+    );
 
-  const factsBetween = async (rel: number, a: number, b: number): Promise<number> =>
+  const factsBetween = async (
+    rel: number,
+    a: number,
+    b: number,
+  ): Promise<number> =>
     Number(
       (
         await pgPool.query(
@@ -89,9 +104,11 @@ describe("document-import DSL — platform E2E (#1269)", () => {
       collectionUid,
     });
     const mint = (name: string, collection: number) =>
-      mintIndividual(s.factService, { name, kindUid: person, collectionUid: collection }).then(
-        (m) => m.uid,
-      );
+      mintIndividual(s.factService, {
+        name,
+        kindUid: person,
+        collectionUid: collection,
+      }).then((m) => m.uid);
     trinity = await mint("fx_Trinity", collectionUid);
     neo = await mint("fx_Neo", collectionUid);
     hidden = await mint("fx_Someone", otherCollectionUid);
@@ -159,7 +176,10 @@ describe("document-import DSL — platform E2E (#1269)", () => {
 
   describe("factMayBeWritten", () => {
     it("writes a fact Submit accepts, refuses it again, and writes the other way round", async () => {
-      await invoke(trinity, "fx_relate", { relationUid: knows, targetUid: neo });
+      await invoke(trinity, "fx_relate", {
+        relationUid: knows,
+        targetUid: neo,
+      });
       expect(await factsBetween(knows, trinity, neo)).toBe(1);
 
       await expect(
@@ -169,15 +189,23 @@ describe("document-import DSL — platform E2E (#1269)", () => {
 
       // A duplicate is the same relation relating the same two things in the
       // same roles (#810), so "Neo knows Trinity" is another fact.
-      await invoke(neo, "fx_relate", { relationUid: knows, targetUid: trinity });
+      await invoke(neo, "fx_relate", {
+        relationUid: knows,
+        targetUid: trinity,
+      });
       expect(await factsBetween(knows, trinity, neo)).toBe(2);
     }, 30000);
 
     it("refuses with Submit's role reasons, writing nothing", async () => {
       await expect(
-        invoke(trinity, "fx_relate", { relationUid: COMPOSITION_OF_AN_OCCURRENCE, targetUid: neo }),
+        invoke(trinity, "fx_relate", {
+          relationUid: COMPOSITION_OF_AN_OCCURRENCE,
+          targetUid: neo,
+        }),
       ).rejects.toThrow(/fx_Trinity.*can't play role/);
-      expect(await factsBetween(COMPOSITION_OF_AN_OCCURRENCE, trinity, neo)).toBe(0);
+      expect(
+        await factsBetween(COMPOSITION_OF_AN_OCCURRENCE, trinity, neo),
+      ).toBe(0);
     }, 30000);
 
     it("refuses the taxonomy relations, pointing at their method", async () => {
@@ -189,14 +217,20 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     it("refuses opaquely when the target isn't visible", async () => {
       await expect(
         invoke(trinity, "fx_relate", { relationUid: knows, targetUid: hidden }),
-      ).rejects.toThrow(`relateTo: your privileges do not permit relating ${trinity} to ${hidden}`);
+      ).rejects.toThrow(
+        `relateTo: your privileges do not permit relating ${trinity} to ${hidden}`,
+      );
       expect(await factsBetween(knows, trinity, hidden)).toBe(0);
     }, 20000);
   });
 
   describe("nameMayBeGiven and [language=]", () => {
     it("writes a code in a language", async () => {
-      await invoke(trinity, "fx_alias", { phrase: "fx_T", relationUid: 1983, languageUid: french });
+      await invoke(trinity, "fx_alias", {
+        phrase: "fx_T",
+        relationUid: 1983,
+        languageUid: french,
+      });
       const row = (
         await pgPool.query(
           `SELECT lh_object_name, rh_object_uid, language_uid, language FROM facts
@@ -215,9 +249,15 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     it("refuses an inverse on a person and a language that isn't one", async () => {
       await expect(
         invoke(trinity, "fx_alias", { phrase: "fx_x", relationUid: 1986 }),
-      ).rejects.toThrow(/An inverse is a name for a kind of relation, and .* isn't one/);
+      ).rejects.toThrow(
+        /An inverse is a name for a kind of relation, and .* isn't one/,
+      );
       await expect(
-        invoke(trinity, "fx_alias", { phrase: "fx_y", relationUid: 1981, languageUid: neo }),
+        invoke(trinity, "fx_alias", {
+          phrase: "fx_y",
+          relationUid: 1981,
+          languageUid: neo,
+        }),
       ).rejects.toThrow(/isn't a language/);
     }, 20000);
   });
@@ -237,9 +277,9 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     }, 20000);
 
     it("refuses a date that doesn't exist, in a dry run too", async () => {
-      await expect(invoke(host, "fx_date", { year: 1996, month: 2, day: 30 })).rejects.toThrow(
-        "dateOf: February 30, 1996 isn't a date",
-      );
+      await expect(
+        invoke(host, "fx_date", { year: 1996, month: 2, day: 30 }),
+      ).rejects.toThrow("dateOf: February 30, 1996 isn't a date");
       await expect(
         s.runtime.dryRunInvoke(
           host,

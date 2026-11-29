@@ -18,11 +18,20 @@ describe("GellishBaseService.getNames order", () => {
       { execQuery: jest.fn(async () => named(rows.qual ?? [])) } as any,
       {} as any,
     );
-    svc._getSpecializationFactInternal = jest.fn(async () => named(rows.spec ?? [])) as any;
-    svc._getClassificationFactInternal = jest.fn(async () => named(rows.cls ?? [])) as any;
-    svc._getSynonymsInternal = jest.fn(async () => named(rows.syn ?? [])) as any;
+    svc._getSpecializationFactInternal = jest.fn(async () =>
+      named(rows.spec ?? []),
+    ) as any;
+    svc._getClassificationFactInternal = jest.fn(async () =>
+      named(rows.cls ?? []),
+    ) as any;
+    svc._getSynonymsInternal = jest.fn(async () =>
+      named(rows.syn ?? []),
+    ) as any;
     svc._getInversesInternal = jest.fn(async () =>
-      (rows.inv ?? []).map((n) => ({ lh_object_name: n, rh_object_name: "fwd" })),
+      (rows.inv ?? []).map((n) => ({
+        lh_object_name: n,
+        rh_object_name: "fwd",
+      })),
     ) as any;
     return svc;
   }
@@ -33,8 +42,19 @@ describe("GellishBaseService.getNames order", () => {
   });
 
   it("keeps kinds and individuals first, inverses last", async () => {
-    const svc = service({ spec: ["car"], syn: ["automobile"], inv: ["is driven by"] });
-    expect(await svc.getNames(1)).toEqual(["car", "automobile", "is driven by"]);
-    expect(await service({ cls: ["Zephyr"], syn: ["Z"] }).getNames(2)).toEqual(["Zephyr", "Z"]);
+    const svc = service({
+      spec: ["car"],
+      syn: ["automobile"],
+      inv: ["is driven by"],
+    });
+    expect(await svc.getNames(1)).toEqual([
+      "car",
+      "automobile",
+      "is driven by",
+    ]);
+    expect(await service({ cls: ["Zephyr"], syn: ["Z"] }).getNames(2)).toEqual([
+      "Zephyr",
+      "Z",
+    ]);
   });
 });

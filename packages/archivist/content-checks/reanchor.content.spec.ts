@@ -542,14 +542,12 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const occUid = await createOccurrence("Mixed");
     const t1 = Date.now();
     await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
-    const periodUid = await periodOf(occUid);
     await invoke(occUid, "setOccurrencePoint", { atMs: t1 });
 
     const periodFactBefore = await anchorOf(occUid, 4872);
     expect(periodFactBefore).not.toBeNull();
     const pointBefore = await anchorOf(occUid, 4800);
     expect(pointBefore).not.toBeNull();
-    const beginBefore = await anchorOf(periodUid, 1384);
 
     const res = await invoke(occUid, "reanchorPoint", { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);

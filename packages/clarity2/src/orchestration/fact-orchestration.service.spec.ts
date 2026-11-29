@@ -3,34 +3,24 @@ import { FactOrchestrationService } from "./fact-orchestration.service";
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import { ModelTypeDetectorService } from "../validation/model-type-detector.service";
 import { ModelValidationService } from "../validation/model-validation.service";
-import { TemporalGenerationService } from "../temporal/temporal-generation.service";
 
 describe("FactOrchestrationService", () => {
   let service: FactOrchestrationService;
   let typeDetector: jest.Mocked<ModelTypeDetectorService>;
   let validator: jest.Mocked<ModelValidationService>;
-  let temporalGenerator: jest.Mocked<TemporalGenerationService>;
 
   beforeEach(async () => {
     const mockArchivistService = {
-      // Add mock methods as needed
+      // The preview asks Archivist's dry run about its facts (#1105).
+      checkFacts: jest.fn().mockResolvedValue({ status: "unavailable" }),
     };
 
     const mockTypeDetector = {
       detectModelType: jest.fn(),
-      detectTemporalType: jest.fn(),
     };
 
     const mockValidator = {
       validateModel: jest.fn(),
-      validateTemporalEntity: jest.fn(),
-    };
-
-    const mockTemporalGenerator = {
-      canHandle: jest.fn(),
-      generateFacts: jest.fn(),
-      validateModel: jest.fn(),
-      getSupportedTypes: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -48,17 +38,12 @@ describe("FactOrchestrationService", () => {
           provide: ModelValidationService,
           useValue: mockValidator,
         },
-        {
-          provide: TemporalGenerationService,
-          useValue: mockTemporalGenerator,
-        },
       ],
     }).compile();
 
     service = module.get<FactOrchestrationService>(FactOrchestrationService);
     typeDetector = module.get(ModelTypeDetectorService);
     validator = module.get(ModelValidationService);
-    temporalGenerator = module.get(TemporalGenerationService);
   });
 
   it("should be defined", () => {
@@ -88,67 +73,9 @@ describe("FactOrchestrationService", () => {
       });
       expect(result).toBe(validationResult);
     });
-
-    it("should delegate validateIndividualTemporalEntity to temporal generator", () => {
-      const model = { temporalType: "point" };
-      const options = { allowPartial: true };
-      const validationResult = { valid: true, errors: [], warnings: [] };
-      temporalGenerator.validateModel.mockReturnValue(validationResult);
-
-      const result = service.validateIndividualTemporalEntity(model, options);
-
-      expect(temporalGenerator.validateModel).toHaveBeenCalledWith(
-        model,
-        options,
-      );
-      expect(result).toBe(validationResult);
-    });
-
-    it("should delegate generateTemporalEntityFacts to temporal generator", async () => {
-      const model = { temporalType: "point" };
-      const options = { preview: true, allowPartial: true };
-      const facts = [{ partial_definition: "test fact" }];
-      temporalGenerator.generateFacts.mockResolvedValue(facts as any);
-
-      const result = await service.generateTemporalEntityFacts(model, options);
-
-      expect(temporalGenerator.generateFacts).toHaveBeenCalledWith(
-        model,
-        options,
-      );
-      expect(result).toBe(facts);
-    });
   });
 
   describe("previewModel", () => {
-    it("should use temporal generator for temporal entities", async () => {
-      const model = { temporalType: "point", name: "Test" };
-      typeDetector.detectModelType.mockReturnValue("temporal-entity" as any);
-      temporalGenerator.canHandle.mockReturnValue(true);
-      temporalGenerator.validateModel.mockReturnValue({
-        valid: true,
-        errors: [],
-        warnings: [],
-      });
-      temporalGenerator.generateFacts.mockResolvedValue([
-        { partial_definition: "test fact" },
-      ] as any);
-
-      const result = await service.previewModel(model, [500]);
-
-      expect(temporalGenerator.validateModel).toHaveBeenCalledWith(model, {
-        allowPartial: true,
-      });
-      expect(temporalGenerator.generateFacts).toHaveBeenCalledWith(model, {
-        preview: true,
-        allowPartial: true,
-        collection: undefined,
-        visibleCollections: [500],
-      });
-      expect(result.modelType).toBe("temporal-entity");
-      expect(result.facts).toHaveLength(1);
-    });
-
     it("should fallback to stubs for unsupported types", async () => {
       const model = {
         nature: "kind",

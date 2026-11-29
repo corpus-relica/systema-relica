@@ -2,7 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigModule } from "@nestjs/config";
 import { GraphServicePg } from "../../../graph/graph.service.pg";
 import { MethodInterpreterService } from "../method-interpreter.service";
-import { MethodContext, MethodDefinition } from "../../method-runtime.types";
+import { MethodContext } from "../../method-runtime.types";
 import { QueryService } from "../../../query/query.service";
 import { GellishToSQLConverter } from "../../../query/GellishToSQLConverter";
 import { QueryResultProcessor } from "../../../query/query-result-processor.service";
@@ -280,7 +280,6 @@ describe("MethodInterpreterService — live integration", () => {
   describe("query integration", () => {
     let queryFactA: number;
     let queryFactB: number;
-    let queryFactC: number;
 
     beforeAll(async () => {
       if (!environmentReady) return;
@@ -308,7 +307,7 @@ describe("MethodInterpreterService — live integration", () => {
         rhName: "Test Entity C",
         collectionUid: TEST_COLLECTION,
       });
-      queryFactC = await seedFact({
+      await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
         relTypeUid: 1225,
@@ -432,7 +431,7 @@ describe("MethodInterpreterService — live integration", () => {
     it("should respect collection scoping — exclude facts in non-visible collections", async () => {
       if (!environmentReady) return;
 
-      // queryFactC: Entity A --1225--> Test Kind is in TEST_COLLECTION_2
+      // the third fact: Entity A --1225--> Test Kind is in TEST_COLLECTION_2
       // With only TEST_COLLECTION visible, the 1225 fact should be excluded
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
@@ -499,13 +498,11 @@ describe("MethodInterpreterService — live integration", () => {
   // =====================================================================
 
   describe("guard integration", () => {
-    let guardFact: number;
-
     beforeAll(async () => {
       if (!environmentReady) return;
 
       // Seed: Entity A --1487 (is located at)--> Entity B (in TEST_COLLECTION)
-      guardFact = await seedFact({
+      await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
         relTypeUid: 1487,
@@ -929,7 +926,7 @@ describe("MethodInterpreterService — live integration", () => {
       if (!environmentReady) return;
 
       // Seed: Entity A --8801--> Entity B
-      const seedFactUid = await seedFact({
+      await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
         relTypeUid: 8801,
@@ -1047,7 +1044,7 @@ describe("MethodInterpreterService — live integration", () => {
     it("should extract last entity from destructured query", async () => {
       if (!environmentReady) return;
 
-      const seedFact1 = await seedFact({
+      await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
         relTypeUid: 8811,
@@ -1056,7 +1053,7 @@ describe("MethodInterpreterService — live integration", () => {
         rhName: "Test Entity B",
         collectionUid: TEST_COLLECTION,
       });
-      const seedFact2 = await seedFact({
+      await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
         relTypeUid: 8811,

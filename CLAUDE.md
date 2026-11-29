@@ -282,6 +282,21 @@ For detailed troubleshooting, see service-specific AODF documentation.
 ## Escapement Settings
 
 - **context-path**: ../systema-relica-ctx
+- **base-branch**: develop-ts
+- **static**: bash scripts/factory/static.sh
+- **verify**: bash scripts/factory/verify.sh
+- **test-results**: junit:$FACTORY_RESULTS_DIR
+- **run-budget**: 4h
+- **sensitive-paths**: db/**, seed_xls/**, packages/shutter/**, packages/portal/src/auth/**, packages/archivist/src/fact/*-access.ts, packages/websocket-contracts/src/services/archivist/delete-scope.ts, config/**, ecosystem.config.js, scripts/deploy-*.sh, scripts/*-droplet.sh
+- **validation-files**: scripts/factory/**, scripts/run-workspaces.js, package.json, jest*.json, jest.config.*, .eslintrc*, .prettierrc, .prettierignore, tsconfig*.json, packages_py/nous/pytest.ini, .github/**, CLAUDE.md
+
+These make the repo an Escapement factory project (#1456): setup-work drafts a validation contract for each issue, and a run is validated against these checks before its PR.
+
+- **static** (about 1 min): `yarn type-check`, `yarn lint:check` (eslint without `--fix`: errors fail, warnings don't) and `yarn format:check`.
+- **verify** (about 1.5 min): every package's jest unit suite, then NOUS's pytest, both writing JUnit with paths from the repo root. A contract names a test as `packages/archivist/src/…/x.spec.ts::test name` or `packages_py/nous/tests/…/test_x.py::test_name`, or a bare path for every test in the file.
+- **Archivist E2E specs, content checks and SQL guards are not in verify.** A contract names each one it relies on as `command` evidence, one spec per command, e.g. `yarn workspace @relica/archivist test:e2e src/…/x.e2e.spec.ts 2>&1` with `expect.exit_code: 0` and `stdout_matches: "Tests:\\s+\\d+ passed"` (jest prints its summary on stderr, hence `2>&1`), or `docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expressions.check.sql` with `stdout_not_matches: "\\([1-9][0-9]* rows?\\)"` (any row is a mismatch). These need the databases up, and each E2E spec runs on its own clone of the dev snapshot.
+- **package.json** is a validation file because eight packages keep their jest config there, so a dependency change makes a run `sensitive`.
+- A new worktree needs `yarn install`; NOUS's tests use `packages_py/nous/venv`, else the main checkout's.
 
 ## Agent skills
 

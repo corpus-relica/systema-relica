@@ -8,14 +8,34 @@ jest.mock("../shared/useLoadInGraph", () => ({
   useLoadInGraph: () => loadInGraph,
 }));
 // Category sections that read the socket stand in as markers.
-jest.mock("../KindDetails/Relation", () => () => <div>relation section</div>);
-jest.mock("../KindDetails/Role", () => () => <div>role section</div>);
-jest.mock("../KindDetails/Occurrence", () => () => (
-  <div>occurrence section</div>
-));
-jest.mock("../IndividualDetails/PhysicalObject", () => () => (
-  <div>physical object section</div>
-));
+jest.mock(
+  "../KindDetails/Relation",
+  () =>
+    function Relation() {
+      return <div>relation section</div>;
+    },
+);
+jest.mock(
+  "../KindDetails/Role",
+  () =>
+    function Role() {
+      return <div>role section</div>;
+    },
+);
+jest.mock(
+  "../KindDetails/Occurrence",
+  () =>
+    function Occurrence() {
+      return <div>occurrence section</div>;
+    },
+);
+jest.mock(
+  "../IndividualDetails/PhysicalObject",
+  () =>
+    function PhysicalObject() {
+      return <div>physical object section</div>;
+    },
+);
 
 // Shaped like the models Clarity2 returns on dev (#1226).
 describe("a kind's sections", () => {

@@ -52,4 +52,3 @@ export const getInvFacts = async (uid: number): Promise<Fact> => {
     console.error("Error:", error);
   }
 };
-

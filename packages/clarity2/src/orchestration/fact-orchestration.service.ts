@@ -27,11 +27,7 @@ import { QualifyInformationWriter } from "../domains/information/definition/qual
 import { PieceOfInformationWriter } from "../domains/information/definition/piece-of-information.writer";
 import { TemporalEntityWriter } from "../domains/temporal-entity/temporal-entity.writer";
 
-import {
-  ModelPreview,
-  ModelType,
-  FactGenerationOptions,
-} from "../types/fact-generation.types";
+import { ModelPreview, ModelType } from "../types/fact-generation.types";
 import { factsKey, refusalOf, refused } from "./submit-gate";
 
 /**

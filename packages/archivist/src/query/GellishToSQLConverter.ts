@@ -4,8 +4,6 @@ import {
   GELAtom,
   GELIRResult,
   Position,
-  EntityRef,
-  VariableRef,
   isEntityRef,
   isVariableRef,
   isLiteral,

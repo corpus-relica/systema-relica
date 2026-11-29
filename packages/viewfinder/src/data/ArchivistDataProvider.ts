@@ -26,17 +26,17 @@ const dataProvider = {
       case "entities":
         // Use Portal's entities endpoint
         const uidsParam = params.uids ? params.uids.join(",") : "";
-        return httpClient(
-          `${portalApiUrl}/entities?uids=${uidsParam}`,
-        ).then(({ json }) => {
-          if (json.success && json.entities) {
-            return {
-              data: json.entities.map((e: any) => ({ ...e, id: e.uid })),
-              total: json.entities.length,
-            };
-          }
-          throw new Error(json.error || "Failed to fetch entities");
-        });
+        return httpClient(`${portalApiUrl}/entities?uids=${uidsParam}`).then(
+          ({ json }) => {
+            if (json.success && json.entities) {
+              return {
+                data: json.entities.map((e: any) => ({ ...e, id: e.uid })),
+                total: json.entities.length,
+              };
+            }
+            throw new Error(json.error || "Failed to fetch entities");
+          },
+        );
       case "kinds":
         // Use Portal's new kinds endpoint with proper pagination
         const { page = 1, perPage = 10 } = params.pagination || {};

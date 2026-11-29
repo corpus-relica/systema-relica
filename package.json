@@ -12,6 +12,7 @@
     "build": "yarn workspaces run build",
     "lint": "yarn workspaces run lint",
     "lint:fix": "yarn workspaces run lint --fix",
+    "lint:check": "node scripts/run-workspaces.js lint --keep-going --node-memory 2048 -- --no-fix",
     "test": "node scripts/run-workspaces.js test --node-memory 512 --keep-going -- --runInBand",
     "test:cov": "node scripts/run-workspaces.js test:cov --node-memory 512 --keep-going -- --runInBand",
     "type-check": "node scripts/run-workspaces.js type-check --node-memory 2048 --keep-going",
@@ -49,6 +50,7 @@
     "msgpackr": "^1.11.4"
   },
   "devDependencies": {
+    "jest-junit": "17.0.0",
     "prettier": "3.2.5"
   }
 }

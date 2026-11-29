@@ -49,7 +49,6 @@ describe("graph methods for document import — content check (#1269, #1274, #12
   const EXPRESSION = 193357;
   const SPEECH = 493670;
   const STATEMENT = 491285;
-  const PHYSICAL_OBJECT = 730044;
   const ARTEFACT = 730063;
   // Gellish's screen kind (file 22, migration 018); a library UID, the same everywhere
   const VISUAL_DISPLAY_UNIT = 70449;

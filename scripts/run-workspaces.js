@@ -14,6 +14,11 @@
 //   --keep-going      run every package even after one fails (default: stop)
 //   --node-memory MB  set NODE_OPTIONS=--max-old-space-size=MB for each run,
 //                     unless NODE_OPTIONS is already set
+//   --dir-env NAME    set the environment variable NAME, for each run, to that
+//                     package's folder relative to the repo root (e.g.
+//                     packages/archivist); the factory's verify uses it for
+//                     JEST_JUNIT_FILE_PATH_PREFIX, so JUnit paths are
+//                     repo-relative (#1456)
 
 const fs = require("fs");
 const path = require("path");
@@ -23,7 +28,7 @@ const root = path.resolve(__dirname, "..");
 
 function usage(message) {
   console.error(
-    `${message}\nusage: node scripts/run-workspaces.js <script> [--list] [--keep-going] [--node-memory MB] [-- args]`,
+    `${message}\nusage: node scripts/run-workspaces.js <script> [--list] [--keep-going] [--node-memory MB] [--dir-env NAME] [-- args]`,
   );
   process.exit(2);
 }
@@ -34,6 +39,7 @@ function parseArgs(argv) {
     list: false,
     keepGoing: false,
     nodeMemory: null,
+    dirEnv: null,
     passThrough: [],
   };
   for (let i = 0; i < argv.length; i++) {
@@ -48,6 +54,11 @@ function parseArgs(argv) {
       if (!/^\d+$/.test(mb || ""))
         usage(`--node-memory takes a number of MB, got "${mb}"`);
       options.nodeMemory = mb;
+    } else if (arg === "--dir-env") {
+      const name = argv[++i];
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name || ""))
+        usage(`--dir-env takes an environment variable name, got "${name}"`);
+      options.dirEnv = name;
     } else if (arg.startsWith("-")) usage(`unknown option ${arg}`);
     else if (options.script)
       usage(`one script at a time (got "${options.script}" and "${arg}")`);
@@ -78,7 +89,11 @@ function workspaces() {
       const pkg = JSON.parse(
         fs.readFileSync(path.join(dir, "package.json"), "utf8"),
       );
-      return { name: pkg.name, scripts: pkg.scripts || {} };
+      return {
+        name: pkg.name,
+        dir: path.relative(root, dir),
+        scripts: pkg.scripts || {},
+      };
     });
 }
 
@@ -107,14 +122,14 @@ if (options.list) {
 
 const ran = [];
 const failed = [];
-for (const { name } of toRun) {
+for (const { name, dir } of toRun) {
   console.log(`\n▶ ${name}: ${command}`);
   const result = spawnSync(
     "yarn",
     ["workspace", name, options.script, ...options.passThrough],
     {
       cwd: root,
-      env,
+      env: options.dirEnv ? { ...env, [options.dirEnv]: dir } : env,
       stdio: "inherit",
     },
   );
