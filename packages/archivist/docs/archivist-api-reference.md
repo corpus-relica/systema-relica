@@ -471,8 +471,8 @@ interface Fact {
   remarks?: string;
   approval_status?: string;
   successor_uid?: number;
-  effective_from?: string;
-  latest_update?: string;
+  effective_from?: string | null; // start of validity: only when stated, or now for a new 1146/1726 (#1451)
+  latest_update?: string | null;
   author?: string;
   reference?: string;
   collection_uid?: number;

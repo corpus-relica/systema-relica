@@ -4,7 +4,6 @@ export { useSelectionState, determinePanelType } from "./useSelectionState";
 export { useEntityDetails, useEntityDetailsBatch } from "./useEntityDetails";
 export {
   useFactDetails,
-  useFactDetailsBatch,
   useFactValidation,
   useRelatedFacts,
 } from "./useFactDetails";

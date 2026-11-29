@@ -26,6 +26,26 @@ describe("QueryResultProcessor", () => {
     processor = new QueryResultProcessor();
   });
 
+  describe("processSQLResults", () => {
+    it("keeps created_at on the fact", () => {
+      const { facts } = processor.processSQLResults([
+        {
+          fact_uid: 2000000001,
+          lh_object_uid: 1001,
+          rel_type_uid: 1225,
+          rh_object_uid: 730044,
+          effective_from: null,
+          created_at: "2026-11-29T22:00:00.000Z",
+        },
+      ]);
+      // The export's Created column reads it (#1451).
+      expect(facts[0]).toMatchObject({
+        created_at: "2026-11-29T22:00:00.000Z",
+        effective_from: null,
+      });
+    });
+  });
+
   describe("resolveVariables", () => {
     it("skips anonymous placeholders", () => {
       const variables = new Map<string, Set<number>>([

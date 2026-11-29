@@ -305,6 +305,10 @@ Every fact Archivist writes carries its names: `FactNames.complete` (`src/fact/f
 - **Method fact steps send no relation name** (the interpreter used to send `getNames()[0]`, the formal name); method definitions are named here too.
 - **Check**: `docs/dev/fact-names.check.sql` (no rows = clean); migration 014 fixed the rows written before.
 
+## START OF VALIDITY (#1451)
+
+`effective_from` is Gellish's start of validity (column 9, "when the fact became valid", *Formal English* §16.23), not the clock at typing time. The same three create paths decide it through one helper, `startOfValidity` (`src/fact/start-of-validity.ts`), so methods follow it too: a start the writer states is kept; otherwise a new fact whose relation is exactly 1146 or 1726 (a concept being proposed) starts now, and every other fact gets none (NULL). `latest_update` keeps the write time; when Relica recorded a fact is `created_at` (column 22), which FactPanel's "Created", Prism's export and the export's date range read.
+
 ## DRY-RUN VALIDATION VERDICT (#1265)
 
 Both dry runs (`dryRunInvoke`, `dryRunScript`) answer `validation` (`DryRunValidationSchema`): what `fact:submitBatch` would say about `wouldCreate`.

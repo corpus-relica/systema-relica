@@ -913,8 +913,8 @@ Key change: `placeholder ::= '?' [number ['.' name]]` unifies all three forms:
     remarks?: string;
     approval_status?: string;
     successor_uid?: number;
-    effective_from?: string;
-    latest_update?: string;
+    effective_from?: string | null;
+    latest_update?: string | null;
     author?: string;
     reference?: string;
     collection_uid?: number;

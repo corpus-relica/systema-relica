@@ -413,8 +413,10 @@ export const FactSchema = z.object({
   remarks: z.string().optional(),
   approval_status: z.string().optional(),
   successor_uid: z.number().optional(),
-  effective_from: z.string().optional(),
-  latest_update: z.string().optional(),
+  // Start and end of validity (Gellish columns 9 and 10): a fact may have
+  // neither, so both may be null (#1451, #860).
+  effective_from: z.string().nullable().optional(),
+  latest_update: z.string().nullable().optional(),
   author: z.string().optional(),
   reference: z.string().optional(),
   collection_uid: z.number().optional(),
@@ -422,6 +424,10 @@ export const FactSchema = z.object({
   validity_context_uid: z.number().optional(),
   validity_context_name: z.string().optional(),
   intention: z.string().optional(),
+  // When Relica recorded the row and last touched it (Gellish column 22,
+  // "date-time of creation of copy", is created_at).
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
 });
 
 // =====================================================
@@ -716,9 +722,9 @@ export const FactTripleMessageSchema = z.object({
   successor_uid: z.number().optional(),
   intention: z.string().optional(),
 
-  // Optional - temporal fields
-  effective_from: z.string().optional(),
-  latest_update: z.string().optional(),
+  // Optional - temporal fields (either may be null, #1451)
+  effective_from: z.string().nullable().optional(),
+  latest_update: z.string().nullable().optional(),
 });
 
 export type FactTripleMessage = z.infer<typeof FactTripleMessageSchema>;

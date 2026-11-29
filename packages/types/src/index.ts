@@ -24,8 +24,9 @@ export interface Fact {
   remarks?: string;
   approval_status?: string;
   successor_uid?: number;
-  effective_from?: string;
-  latest_update?: string;
+  /** Start of validity (Gellish column 9): null when nobody stated one (#1451). */
+  effective_from?: string | null;
+  latest_update?: string | null;
   author?: string;
   reference?: string;
   collection_uid?: number;
@@ -33,6 +34,9 @@ export interface Fact {
   validity_context_uid?: number;
   validity_context_name?: string;
   intention?: string;
+  /** When Relica recorded the row (plays Gellish column 22). */
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface GELParserResult {

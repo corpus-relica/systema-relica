@@ -925,17 +925,18 @@ export class GellishToSQLConverter {
       filterParams.collections = filterOptions.collections;
     }
 
+    // The export's date range is "recorded between": when Relica recorded
+    // the fact, created_at (Gellish column 22), as the export's count does.
+    // effective_from is a start of validity, and text, which Postgres can't
+    // compare with a date (#1451).
     if (filterOptions.dateRange?.start) {
-      filterClauses.push(
-        `(${alias}.effective_from >= $startDate::date OR (${alias}.effective_from IS NULL AND ${alias}.created_at >= $startDate::timestamp))`,
-      );
+      filterClauses.push(`${alias}.created_at >= $startDate::date`);
       filterParams.startDate = filterOptions.dateRange.start.split("T")[0];
     }
 
     if (filterOptions.dateRange?.end) {
-      filterClauses.push(
-        `(${alias}.effective_from <= $endDate::date OR (${alias}.effective_from IS NULL AND ${alias}.created_at <= $endDate::timestamp))`,
-      );
+      // The end day is included.
+      filterClauses.push(`${alias}.created_at < $endDate::date + 1`);
       filterParams.endDate = filterOptions.dateRange.end.split("T")[0];
     }
 

@@ -54,6 +54,7 @@ import { portalWs } from "../../../../socket";
 import { useFactSearchUIFunctions } from "../../../../hooks/useFactSearchUIFunctions";
 import { useStores } from "../../../../context/RootStoreContext";
 import { canWriteFact, moveTargets } from "./factWriteRule";
+import { factDates } from "./factDates";
 
 // Relation quintessential root — its subtype cone is "all kinds of relation".
 const RELATION_ROOT_UID = 2850;
@@ -414,16 +415,7 @@ export const FactPanel: React.FC = () => {
       value: typedFact.author || "Unknown",
       type: "text" as const,
     },
-    {
-      key: "Created",
-      value: typedFact.effective_from || "Unknown",
-      type: "text" as const,
-    },
-    {
-      key: "Last Modified",
-      value: typedFact.latest_update || "Unknown",
-      type: "text" as const,
-    },
+    ...factDates(typedFact),
     {
       key: "Approval Status",
       value: typedFact.approval_status || "Pending",

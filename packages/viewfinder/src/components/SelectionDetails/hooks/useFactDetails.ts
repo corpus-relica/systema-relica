@@ -38,49 +38,6 @@ export const useFactDetails = (factUid: number | null) => {
 };
 
 /**
- * Hook to fetch multiple fact details in batch
- * Used by multi-fact panels
- */
-export const useFactDetailsBatch = (factUids: number[]) => {
-  return useQuery({
-    queryKey: ["factDetailsBatch", factUids],
-    queryFn: async (): Promise<Fact[]> => {
-      if (factUids.length === 0) return [];
-
-      // TODO: Replace with actual batch fact retrieval endpoint
-      console.log(
-        `useFactDetailsBatch: Would fetch facts for UIDs [${factUids.join(
-          ", ",
-        )}]`,
-      );
-
-      // Mock batch facts
-      return factUids.map(
-        (factUid) =>
-          ({
-            fact_uid: factUid,
-            lh_object_uid: 12345 + factUid,
-            lh_object_name: `Entity ${12345 + factUid}`,
-            rel_type_uid: 1146,
-            rel_type_name: "is a specialization of",
-            rh_object_uid: 67890 + factUid,
-            rh_object_name: `Entity ${67890 + factUid}`,
-            partial_definition: `Fact ${factUid} represents a relationship.`,
-            full_definition: `Complete definition for fact ${factUid}.`,
-            author: "System",
-            effective_from: new Date().toISOString(),
-            latest_update: new Date().toISOString(),
-            approval_status: "approved",
-            collection_uid: 500001,
-            collection_name: "Default Collection",
-          }) as Fact,
-      );
-    },
-    enabled: factUids.length > 0,
-  });
-};
-
-/**
  * Hook to validate a fact using FactActions.VALIDATE
  * Returns validation status and message
  */

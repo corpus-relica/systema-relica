@@ -552,7 +552,7 @@ describe("GellishToSQLConverter", () => {
       expect(result.params.collections).toEqual([500001, 500002]);
     });
 
-    it("should add date range filters when provided", async () => {
+    it("should filter the date range on created_at, never effective_from", async () => {
       const filterOptions = {
         dateRange: {
           start: "2026-01-01T00:00:00Z",
@@ -569,6 +569,9 @@ describe("GellishToSQLConverter", () => {
 
       expect(result.query).toContain("$startDate");
       expect(result.query).toContain("$endDate");
+      expect(result.query).toContain("f.created_at >= $startDate::date");
+      expect(result.query).toContain("f.created_at < $endDate::date + 1");
+      expect(result.query).not.toContain("effective_from");
       expect(result.params.startDate).toBe("2026-01-01");
       expect(result.params.endDate).toBe("2026-12-31");
     });

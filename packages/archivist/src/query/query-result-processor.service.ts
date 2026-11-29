@@ -59,6 +59,8 @@ export class QueryResultProcessor {
           validity_context_uid: row.validity_context_uid,
           validity_context_name: row.validity_context_name,
           intention: row.intention,
+          // When Relica recorded the row (the export's Created column, #1451).
+          created_at: row.created_at,
         };
         const factKey = JSON.stringify(fact);
         if (!uniqueFacts.has(factKey)) {

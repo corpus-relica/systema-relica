@@ -64,6 +64,7 @@ import {
   TouchedFact,
 } from "./grounding";
 import { FactNames } from "./fact-names";
+import { startOfValidity } from "./start-of-validity";
 import { relationTreeOf } from "./relation-tree";
 import { ValidationService } from "../validation/validation.service";
 
@@ -1114,7 +1115,8 @@ export class FactService {
       finalFact.uom_name || "",
       finalFact.remarks || "",
       finalFact.successor_uid || null,
-      finalFact.effective_from || new Date().toISOString(),
+      // A start only when stated, or now for a new 1146/1726 (#1451).
+      startOfValidity(finalFact, new Date().toISOString()),
       finalFact.latest_update || new Date().toISOString(),
       finalFact.validity_context_uid || null,
       finalFact.validity_context_name || "",
@@ -1285,7 +1287,7 @@ export class FactService {
         fact.uom_name || "",
         fact.remarks || "",
         fact.successor_uid || null,
-        fact.effective_from || now,
+        startOfValidity(fact, now),
         fact.latest_update || now,
         fact.validity_context_uid || null,
         fact.validity_context_name || "",
@@ -2075,7 +2077,7 @@ export class FactService {
       uom_name: "",
       remarks: "",
       successor_uid: null,
-      effective_from: "",
+      effective_from: null,
       latest_update: "",
       validity_context_uid: null,
       validity_context_name: "",
@@ -2088,12 +2090,12 @@ export class FactService {
     );
     Object.assign(finalFact, this.languageOf(finalFact));
 
-    // Ensure timestamps default to current ISO date when not provided or empty
-    if (!finalFact.effective_from) {
-      finalFact.effective_from = new Date().toISOString();
-    }
+    // A start of validity only when stated, or now for a new 1146/1726
+    // (#1451); the date of latest change is the write time.
+    const writtenAt = new Date().toISOString();
+    finalFact.effective_from = startOfValidity(finalFact, writtenAt);
     if (!finalFact.latest_update) {
-      finalFact.latest_update = new Date().toISOString();
+      finalFact.latest_update = writtenAt;
     }
 
     await this.factNames.complete(
