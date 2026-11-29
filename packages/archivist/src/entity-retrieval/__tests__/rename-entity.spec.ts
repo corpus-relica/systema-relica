@@ -22,6 +22,10 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     "validity_context_name",
   ];
 
+  // The 1980 cone as the cache answers it (descendants only; coneOf adds 1980).
+  const FAMILY_BELOW_1980 = [1981, 1982, 1983, 1984, 1985, 1986, 5522, 5523];
+  const NAME_FAMILY = [1980, ...FAMILY_BELOW_1980];
+
   let queries: Array<{ sql: string; params: any[] }>;
   let mockClient: any;
   let mockGraphService: any;
@@ -43,8 +47,11 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
       release: jest.fn(),
     };
     mockGraphService = { getClient: jest.fn().mockResolvedValue(mockClient) };
-    // A rename touches no cache (#1044): any cache call would throw.
-    mockCacheService = {};
+    // A rename WRITES no cache (#1044); it only READS the 1980 naming
+    // family's cone (#1450). Any other cache call would throw.
+    mockCacheService = {
+      allDescendantsOf: jest.fn().mockResolvedValue(FAMILY_BELOW_1980),
+    };
     thingChanges = new ThingChangeBus();
     service = new EntityRetrievalService(
       mockCacheService,
@@ -89,38 +96,80 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     await service.renameEntity(99, "X", null);
 
     for (const q of updateQueries()) {
-      // filter param is the entity UID + the new name only — the old string
-      // never enters the WHERE clause, so same-named different-UID entities are
-      // untouched.
-      expect(q.params).toEqual([99, "X"]);
+      // filter params are the entity UID + the new name only (and, on the
+      // lh pass, the naming family, #1450) — the old string never enters the
+      // WHERE clause, so same-named different-UID entities are untouched.
+      const expected = q.sql.includes("SET lh_object_name =")
+        ? [99, "X", NAME_FAMILY]
+        : [99, "X"];
+      expect(q.params).toEqual(expected);
       expect(q.sql).toMatch(/WHERE\s+\w+ = \$1/);
-      expect(q.sql).not.toMatch(/WHERE[\s\S]*name\s*=/i);
+      const where = q.sql.slice(q.sql.search(/WHERE/));
+      // No name column is compared with a parameter (the old name can't be
+      // one); the only name comparison allowed is 5523's fixed phrase.
+      expect(where).not.toMatch(/name\s*=\s*\$/i);
+      expect(
+        where.replace(/rel_type_name = 'is symbolised by'/g, ""),
+      ).not.toMatch(/name\s*=/i);
     }
   });
 
-  it("preserves authored phrases: the lh-name pass excludes self-referential 1981/1986 rows (#892)", async () => {
-    buildClient();
+  describe("naming facts (#1450)", () => {
+    const update = (col: string) =>
+      updateQueries().find((q) => q.sql.includes(`SET ${col} =`));
 
-    await service.renameEntity(42, "new name", null);
+    it("the lh-name pass skips self-referential rows of every naming relation, not only 1981 and 1986", async () => {
+      buildClient();
 
-    // The lh_object_name UPDATE must skip synonym/inverse-phrase facts — the
-    // self-referential 1981/1986 shape (#872) stores the AUTHORED phrase in
-    // lh_object_name, which is not the entity's name and must survive rename.
-    const lhUpdate = updateQueries().find((q) =>
-      q.sql.includes("SET lh_object_name ="),
-    );
-    expect(lhUpdate).toBeDefined();
-    expect(lhUpdate!.sql).toMatch(
-      /AND NOT \(rel_type_uid IN \(1981, 1986\) AND lh_object_uid = rh_object_uid\)/,
-    );
+      await service.renameEntity(42, "new name", null);
 
-    // Every OTHER name-column UPDATE is unconditional — in particular the
-    // rh pair still refreshes rh_object_name on those same phrase rows (the
-    // canonical-name slot), keeping the phrase fact's canonical side current.
-    for (const q of updateQueries()) {
-      if (q === lhUpdate) continue;
-      expect(q.sql).not.toMatch(/1981/);
-    }
+      // A self-referential row of the 1980 family holds an ALIAS in
+      // lh_object_name (synonym, abbreviation, code, noun or active form,
+      // inverse phrase, …), not the thing's name, so it must survive.
+      const lh = update("lh_object_name");
+      expect(lh).toBeDefined();
+      expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith(1980);
+      expect(lh!.params).toEqual([42, "new name", NAME_FAMILY]);
+      expect(lh!.sql).toMatch(
+        /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = ANY\(\$3::bigint\[\]\)/,
+      );
+      expect(lh!.sql).not.toMatch(/IN \(1981, 1986\)/);
+
+      // No other pass is given the family: only the lh column holds aliases.
+      for (const q of updateQueries()) {
+        if (q === lh) continue;
+        expect(q.sql).not.toMatch(/\$3/);
+      }
+    });
+
+    it("a 5523 row is decided by its phrase: 'is symbolised by' updates the left name only, 'is a symbol for' the right name only", async () => {
+      buildClient();
+
+      await service.renameEntity(42, "new name", null);
+
+      // "megaohm is symbolised by Mohm": the thing's name is on the LEFT and
+      // the symbol on the right (the library's rows, nameTextOf's rule), so
+      // the lh pass does not skip the row and the rh pass does.
+      const symbolisedBy =
+        /NOT \(rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'\)/;
+      expect(update("lh_object_name")!.sql).toMatch(symbolisedBy);
+      expect(update("rh_object_name")!.sql).toMatch(
+        /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'\)/,
+      );
+      // "Mohm is a symbol for megaohm" (the Add Name form): the symbol is on
+      // the left, so the lh pass skips it like any other naming row (5523 is
+      // in the family) and the rh pass, which excludes only the other
+      // reading, updates the thing's name on the right.
+      expect(update("rh_object_name")!.sql).not.toMatch(/is a symbol for/);
+      expect(update("rh_object_name")!.sql).not.toMatch(/\$3/);
+
+      // Every other column is unconditional.
+      for (const q of updateQueries()) {
+        if (q === update("lh_object_name") || q === update("rh_object_name"))
+          continue;
+        expect(q.sql).not.toMatch(/AND NOT/);
+      }
+    });
   });
 
   it("announces each fact it rewrote and which name columns got the new name (#1377)", async () => {

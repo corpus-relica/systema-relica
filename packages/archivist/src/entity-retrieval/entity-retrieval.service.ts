@@ -19,6 +19,7 @@ import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 import { libraryDenial } from "../fact/library";
 import { assertNoneCutOff, CutOffError } from "../fact/grounding";
 import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
+import { coneOf, NAME_FAMILY_UID } from "../search/never-fuzzy";
 
 /** Entity rename refusals (#1074); see `renameRefusal`. */
 export const RENAME_COLLECTION_REFUSAL =
@@ -314,18 +315,32 @@ export class EntityRetrievalService {
       nameCol: string;
       uidCol: string;
       extraWhere?: string;
+      /** The pass is given the naming family as $3. */
+      withFamily?: boolean;
     }> = [
       {
         nameCol: "lh_object_name",
         uidCol: "lh_object_uid",
-        // Self-referential 1981/1986 facts carry an AUTHORED phrase (synonym /
-        // inverse phrase, #872) in lh_object_name — the phrase is not the
-        // entity's name and must survive a rename. rh_object_name on those
-        // same rows IS the canonical name and is updated by the rh pair.
+        // A self-referential row of the 1980 naming family (synonym 1981,
+        // abbreviation, code, noun and active forms, inverse phrase 1986, …,
+        // #872/#1450) holds an ALIAS in lh_object_name, not the thing's name,
+        // so it must survive a rename; its rh_object_name IS the name and is
+        // updated by the rh pass. The exception is 5523 read "is symbolised
+        // by" (the library's symbols): the name is on the left and the symbol
+        // on the right. Mirrors nameTextOf (graph/queries.pg.ts).
         extraWhere:
-          "AND NOT (rel_type_uid IN (1981, 1986) AND lh_object_uid = rh_object_uid)",
+          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = ANY($3::bigint[]) AND NOT (rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'))",
+        withFamily: true,
       },
-      { nameCol: "rh_object_name", uidCol: "rh_object_uid" },
+      {
+        nameCol: "rh_object_name",
+        uidCol: "rh_object_uid",
+        // A self 5523 row read "is symbolised by" holds the SYMBOL on the
+        // right (#1450, nameTextOf's rule); the other reading, "is a symbol
+        // for" (the Add Name form), holds the thing's name there.
+        extraWhere:
+          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = 5523 AND rel_type_name = 'is symbolised by')",
+      },
       { nameCol: "rel_type_name", uidCol: "rel_type_uid" },
       { nameCol: "lh_role_name", uidCol: "lh_role_uid" },
       { nameCol: "rh_role_name", uidCol: "rh_role_uid" },
@@ -373,16 +388,20 @@ export class EntityRetrievalService {
       const refusal = await this.renameRefusal(client, definingRows);
       if (refusal) throw new Error(refusal);
 
+      // The naming family, from the same cache cone search and embeddings
+      // read (a rename reads the cache, it writes none).
+      const nameFamily = await coneOf(this.cacheService, NAME_FAMILY_UID);
+
       let updatedRowCount = 0;
       // Which name columns of which fact now hold the new name (#1377).
       const changed = new Map<number, Record<string, string>>();
-      for (const { nameCol, uidCol, extraWhere } of renameTargets) {
+      for (const { nameCol, uidCol, extraWhere, withFamily } of renameTargets) {
         const res = await client.query(
           `UPDATE facts
              SET ${nameCol} = $2, updated_at = CURRENT_TIMESTAMP
            WHERE ${uidCol} = $1 ${extraWhere ?? ""}
            RETURNING fact_uid`,
-          [entityUid, newName],
+          withFamily ? [entityUid, newName, nameFamily] : [entityUid, newName],
         );
         updatedRowCount += res.rowCount || 0;
         for (const row of res.rows ?? []) {

@@ -87,6 +87,8 @@ export const partialDefs = `
  * way round: "megaohm is symbolised by Mohm" (5523) has the symbol on the
  * right. Every other searched row (1146, 1225, 1726) names its own subject.
  * The trigram index is built on this exact expression, so change both.
+ * `EntityRetrievalService.renameEntity` applies the same 5523 rule to decide
+ * which side of a naming row is the thing's name (#1450): change it there too.
  */
 export const nameTextOf = (alias: string) =>
   `(CASE WHEN ${alias}.rel_type_uid = 5523 AND ${alias}.rel_type_name = 'is symbolised by' THEN ${alias}.rh_object_name ELSE ${alias}.lh_object_name END)`;
