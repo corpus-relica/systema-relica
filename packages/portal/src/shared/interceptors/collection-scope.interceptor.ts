@@ -26,14 +26,17 @@ export class CollectionScopeInterceptor implements NestInterceptor {
       throw new UnauthorizedException("Authenticated JWT is required");
     }
 
-    const { visibleCollections, defaultCollectionId, ownedCollections } =
-      await this.collectionScopeService.resolveForJwt(jwt);
+    const scope = await this.collectionScopeService.resolveForJwt(jwt);
+    const { visibleCollections, defaultCollectionId, ownedCollections } = scope;
 
     request.user = {
       ...request.user,
       visibleCollections,
       defaultCollectionId,
       ownedCollections,
+      // The person (#1454): an srt_ token's validation carries none, so
+      // take the one its user's settings name, else keep the token's
+      personUid: scope.personUid ?? request.user?.personUid ?? null,
     };
 
     return next.handle();

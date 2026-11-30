@@ -32,6 +32,7 @@ import {
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
+  describeMethodCallerForRest,
   ownedBesidesDefault,
   rethrowDenial,
   toDeleteScope,
@@ -193,6 +194,8 @@ export class MethodController {
     @User() user: AuthenticatedRequest["user"],
     @Body() body: InvokeMethodDto,
   ) {
+    // Who runs it (#1454): the author of its facts; no username is a 401
+    const caller = describeMethodCallerForRest(user ?? {});
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
     try {
@@ -208,6 +211,7 @@ export class MethodController {
           body.collectionUid,
           user?.isAdmin === true,
           ownedBesidesDefault(user ?? {}),
+          caller,
         )
         .catch(rethrowDenial);
     } catch (error) {
@@ -247,6 +251,8 @@ export class MethodController {
     @User() user: AuthenticatedRequest["user"],
     @Body() body: InvokeMethodDto,
   ) {
+    // Who runs it (#1454): the author of its facts; no username is a 401
+    const caller = describeMethodCallerForRest(user ?? {});
     const visibleCollections = user?.visibleCollections || [];
     const defaultCollectionId = user?.defaultCollectionId ?? null;
     try {
@@ -261,6 +267,7 @@ export class MethodController {
           (body as any).dsl,
           user?.isAdmin === true,
           ownedBesidesDefault(user ?? {}),
+          caller,
         )
         .catch(rethrowDenial);
       return { success: true, data: result };
@@ -318,6 +325,7 @@ export class MethodController {
     @User() user: AuthenticatedRequest["user"],
     @Body() body: unknown,
   ) {
+    const caller = describeMethodCallerForRest(user ?? {});
     const parsed = MethodDryRunScriptInputSchema.safeParse(body);
     if (!parsed.success) {
       throw new HttpException(
@@ -339,6 +347,7 @@ export class MethodController {
           defaultCollectionId: user?.defaultCollectionId ?? null,
           ownedCollections: ownedBesidesDefault(user ?? {}),
           isAdmin: user?.isAdmin === true,
+          ...caller,
         })
         .catch(rethrowDenial);
       return { success: true, data: result };
@@ -395,6 +404,7 @@ export class MethodController {
     @User() user: AuthenticatedRequest["user"],
     @Body() body: unknown,
   ) {
+    const caller = describeMethodCallerForRest(user ?? {});
     const parsed = MethodCommitScriptInputSchema.safeParse(body);
     if (!parsed.success) {
       throw new HttpException(
@@ -417,6 +427,7 @@ export class MethodController {
           defaultCollectionId: user?.defaultCollectionId ?? null,
           ownedCollections: ownedBesidesDefault(user ?? {}),
           isAdmin: user?.isAdmin === true,
+          ...caller,
         })
         .catch(rethrowDenial);
       return { success: true, data: result };

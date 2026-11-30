@@ -13,6 +13,7 @@ import {
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { classifyDeleteAccess } from "../fact/delete-access";
 import { MethodRuntimeService } from "../method-runtime/method-runtime.service";
+import { MethodAuthor } from "../method-runtime/method-runtime.types";
 
 /**
  * Changing the library on purpose (#1340).
@@ -75,21 +76,31 @@ export class LibraryEditService {
     private readonly graphService: GraphServicePg,
   ) {}
 
-  /** What the edit would change and why it would be refused. Writes nothing. */
+  /**
+   * What the edit would change and why it would be refused. Writes nothing.
+   * `author` is the admin who asked (#1454): what the edit writes says so.
+   * Without one (in-process callers) it says "system".
+   */
   async preview(
     edit: LibraryEdit,
     scope: DeleteScope,
+    author?: MethodAuthor,
   ): Promise<LibraryEditPreview> {
-    return (await this.plan(edit, scope)).preview;
+    return (await this.plan(edit, scope, author)).preview;
   }
 
-  /** Make the edit, if it still matches the preview whose `key` is sent. */
+  /**
+   * Make the edit, if it still matches the preview whose `key` is sent. The
+   * key covers who writes it (#1454), so another admin committing an edit
+   * someone else previewed is refused as changed.
+   */
   async commit(
     edit: LibraryEdit,
     key: string,
     scope: DeleteScope,
+    author?: MethodAuthor,
   ): Promise<LibraryEditResult> {
-    const plan = await this.plan(edit, scope);
+    const plan = await this.plan(edit, scope, author);
     const { preview } = plan;
     if (preview.reasons.length > 0) {
       return {
@@ -115,7 +126,7 @@ export class LibraryEditService {
       plan.collectionUid,
       true,
       ownedOf(scope),
-      { libraryEdit: true },
+      { libraryEdit: true, author },
     );
     if (result.outcome === "committed") {
       return {
@@ -133,7 +144,11 @@ export class LibraryEditService {
     };
   }
 
-  private async plan(edit: LibraryEdit, scope: DeleteScope): Promise<Plan> {
+  private async plan(
+    edit: LibraryEdit,
+    scope: DeleteScope,
+    author?: MethodAuthor,
+  ): Promise<Plan> {
     if (!scope.isAdmin) throw new Error(ADMIN_REQUIRED_MESSAGE);
 
     const defining: DefiningRow[] = await this.graphService.execQuery(
@@ -201,7 +216,7 @@ export class LibraryEditService {
         collectionUid,
         true,
         ownedOf(scope),
-        { libraryEdit: true },
+        { libraryEdit: true, author },
       );
       wouldCreate = dry.wouldCreate;
       wouldDelete = dry.wouldDelete;

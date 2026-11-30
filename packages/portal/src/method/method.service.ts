@@ -1,5 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ArchivistSocketClient } from "@relica/websocket-clients";
+import {
+  ArchivistSocketClient,
+  type MethodCaller,
+} from "@relica/websocket-clients";
 import {
   DeleteScope,
   MethodAuthorPreview,
@@ -36,6 +39,8 @@ export class MethodService {
     dsl?: string,
     isAdmin = false,
     ownedCollections: number[] = [],
+    // Who runs it (#1454): Archivist refuses a call without one
+    caller?: MethodCaller,
   ) {
     try {
       this.logger.debug(
@@ -51,6 +56,7 @@ export class MethodService {
         dsl,
         isAdmin,
         ownedCollections,
+        caller,
       );
     } catch (error) {
       this.logger.error(
@@ -115,6 +121,7 @@ export class MethodService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
+    caller?: MethodCaller,
   ) {
     try {
       this.logger.debug(`Invoking method ${methodName} on entity ${entityUid}`);
@@ -127,6 +134,7 @@ export class MethodService {
         collectionUid,
         isAdmin,
         ownedCollections,
+        caller,
       );
     } catch (error) {
       this.logger.error(

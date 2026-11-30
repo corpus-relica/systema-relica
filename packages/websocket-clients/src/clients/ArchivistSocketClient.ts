@@ -72,6 +72,15 @@ import {
  */
 export const DRY_RUN_TIMEOUT_MS = 120_000;
 
+/** Who calls a method (#1454): the session's username and person UID. */
+export interface MethodCaller {
+  author: string;
+  authorUid?: number | null;
+}
+
+const callerFields = (caller?: MethodCaller) =>
+  caller ? { author: caller.author, authorUid: caller.authorUid ?? null } : {};
+
 @Injectable()
 export class ArchivistSocketClient extends BaseWebSocketClient {
   constructor(configService: ConfigService) {
@@ -1086,6 +1095,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
+    // Who called (#1454): the author of the facts the method writes
+    caller?: MethodCaller,
   ): Promise<any> {
     const payload = {
       entityUid,
@@ -1096,6 +1107,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       collectionUid,
       isAdmin,
       ownedCollections,
+      ...callerFields(caller),
     };
     return this.sendRequestMessage(MethodActions.INVOKE, payload);
   }
@@ -1119,6 +1131,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     dsl?: string,
     isAdmin = false,
     ownedCollections: number[] = [],
+    // Who called (#1454): the author of what the dry run would write
+    caller?: MethodCaller,
   ): Promise<any> {
     const payload = {
       entityUid,
@@ -1130,6 +1144,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       dsl,
       isAdmin,
       ownedCollections,
+      ...callerFields(caller),
     };
     return this.sendRequestMessage(
       MethodActions.DRY_RUN,

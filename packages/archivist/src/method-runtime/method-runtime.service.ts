@@ -23,6 +23,7 @@ import { MethodWritesRefused } from "./invoke-refusal";
 import { mintedInScope } from "../graph/transaction-scope";
 import { MethodRegistry } from "./method-registry";
 import {
+  MethodAuthor,
   MethodContext,
   MethodDefinition,
   MethodResult,
@@ -122,6 +123,8 @@ interface ScriptCaller {
   ownedCollections: number[];
   /** An admin's library edit (#1340): the library is writable. */
   libraryEdit?: boolean;
+  /** Who called (#1454): the author of every fact the script writes. */
+  author?: MethodAuthor;
 }
 
 /** What running a script's steps inside a scope gave (runScript). */
@@ -199,7 +202,10 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
-    { libraryEdit = false }: { libraryEdit?: boolean } = {},
+    {
+      libraryEdit = false,
+      author,
+    }: { libraryEdit?: boolean; author?: MethodAuthor } = {},
   ): Promise<ResolvedResult> {
     return this.graphService.runCommitted(
       () =>
@@ -214,6 +220,7 @@ export class MethodRuntimeService {
           isAdmin,
           ownedCollections,
           libraryEdit,
+          author,
         ),
       {
         timeoutMs: INVOKE_TIME_LIMIT_MS,
@@ -254,6 +261,7 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
+    { author }: { author?: MethodAuthor } = {},
   ): Promise<ResolvedResult & { createdFactRows: Record<string, unknown>[] }> {
     const resolved = await this.invoke(
       entityUid,
@@ -264,6 +272,7 @@ export class MethodRuntimeService {
       collectionUid,
       isAdmin,
       ownedCollections,
+      { author },
     );
     // Created fact UIDs live on the raw interpreter result under `raw`
     // (same shape rule as dryRunInvoke — see the comment there).
@@ -306,6 +315,7 @@ export class MethodRuntimeService {
     isAdmin: boolean,
     ownedCollections: number[] = [],
     libraryEdit = false,
+    author?: MethodAuthor,
   ): Promise<ResolvedResult> {
     if (callDepth > MAX_CALL_DEPTH) {
       throw new Error(
@@ -338,10 +348,11 @@ export class MethodRuntimeService {
         isAdmin,
         ownedCollections,
         libraryEdit,
+        ...(author ? { author } : {}),
         params,
         callDepth,
         // Nested calls act for the same user, so they inherit isAdmin, the
-        // owned collections and a library edit
+        // owned collections, a library edit and the caller (#1454)
         invokeMethod: (
           nestedEntityUid,
           nestedMethodName,
@@ -361,6 +372,7 @@ export class MethodRuntimeService {
             isAdmin,
             ownedCollections,
             libraryEdit,
+            author,
           ),
       };
 
@@ -482,6 +494,7 @@ export class MethodRuntimeService {
     dslOverride?: string,
     isAdmin = false,
     ownedCollections: number[] = [],
+    { author }: { author?: MethodAuthor } = {},
   ): Promise<{
     wouldCreate: Record<string, unknown>[];
     wouldDelete: Record<string, unknown>[];
@@ -508,6 +521,7 @@ export class MethodRuntimeService {
             collectionUid,
             isAdmin,
             ownedCollections,
+            ...(author ? { author } : {}),
             params,
             callDepth: 0,
             invokeMethod: (ne, nm, np, nv, nd, nc) =>
@@ -521,6 +535,8 @@ export class MethodRuntimeService {
                 1,
                 isAdmin,
                 ownedCollections,
+                false,
+                author,
               ),
           };
           const result = await this.interpreter.execute(dslOverride, ctx);
@@ -538,6 +554,7 @@ export class MethodRuntimeService {
             collectionUid,
             isAdmin,
             ownedCollections,
+            { author },
           );
         }
 
@@ -591,7 +608,10 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
-    { libraryEdit = false }: { libraryEdit?: boolean } = {},
+    {
+      libraryEdit = false,
+      author,
+    }: { libraryEdit?: boolean; author?: MethodAuthor } = {},
   ): Promise<MethodDryRunScriptResult> {
     const script = this.parseScript(steps);
     const run = await this.graphService.runRolledBack(() =>
@@ -602,6 +622,7 @@ export class MethodRuntimeService {
         isAdmin,
         ownedCollections,
         libraryEdit,
+        author,
       }),
     );
 
@@ -652,7 +673,10 @@ export class MethodRuntimeService {
     collectionUid?: number,
     isAdmin = false,
     ownedCollections: number[] = [],
-    { libraryEdit = false }: { libraryEdit?: boolean } = {},
+    {
+      libraryEdit = false,
+      author,
+    }: { libraryEdit?: boolean; author?: MethodAuthor } = {},
   ): Promise<MethodCommitScriptResult> {
     const script = this.parseScript(steps);
     const caller: ScriptCaller = {
@@ -662,6 +686,7 @@ export class MethodRuntimeService {
       isAdmin,
       ownedCollections,
       libraryEdit,
+      author,
     };
 
     if (this.committingScript) {
@@ -821,7 +846,7 @@ export class MethodRuntimeService {
           caller.collectionUid,
           caller.isAdmin,
           caller.ownedCollections,
-          { libraryEdit: caller.libraryEdit },
+          { libraryEdit: caller.libraryEdit, author: caller.author },
         );
         // The interpreter's own result is under `raw` (#929).
         const raw: MethodResult = (resolved as any).raw ?? resolved;

@@ -24,6 +24,12 @@ export type InvokeMethodFn = (
   collectionUid?: number,
 ) => Promise<ResolvedResult>;
 
+/** The person a method acts for (#1454): Portal's description of the session. */
+export interface MethodAuthor {
+  username: string;
+  personUid: number | null;
+}
+
 /**
  * Execution context provided to every method implementation.
  * Gives access to Archivist's core services and the invocation parameters.
@@ -61,6 +67,13 @@ export interface MethodContext {
    * library read-only (`callerScopeOf`).
    */
   libraryEdit?: boolean;
+  /**
+   * Who called the method (#1454): the session's username and person UID,
+   * written as the `author` and `author_uid` of every fact the method writes.
+   * Absent for in-process callers (fixtures, content checks), whose facts
+   * say "system".
+   */
+  author?: MethodAuthor;
   params: Record<string, unknown>;
   /** Current recursive call depth for DSL call steps. 0 on top-level invocations. */
   callDepth?: number;

@@ -185,6 +185,8 @@ describe("MethodController — POST /method/dry-run-script", () => {
     visibleCollections: [11, 22],
     defaultCollectionId: 11,
     isAdmin: true,
+    username: "hugo",
+    personUid: 1000000081,
   } as any;
   const steps = [{ let: "a", target: 730044, method: "create" }];
 
@@ -222,6 +224,8 @@ describe("MethodController — POST /method/dry-run-script", () => {
       defaultCollectionId: 11,
       ownedCollections: [],
       isAdmin: true,
+      author: "hugo",
+      authorUid: 1000000081,
     });
   });
 
@@ -280,6 +284,8 @@ describe("MethodController — POST /method/commit-script", () => {
     defaultCollectionId: 11,
     ownedCollections: [11, 44],
     isAdmin: false,
+    username: "benson",
+    personUid: null,
   } as any;
   const steps = [{ let: "a", target: 730044, method: "create" }];
 
@@ -324,6 +330,8 @@ describe("MethodController — POST /method/commit-script", () => {
       defaultCollectionId: 11,
       ownedCollections: [44],
       isAdmin: false,
+      author: "benson",
+      authorUid: null,
     });
   });
 

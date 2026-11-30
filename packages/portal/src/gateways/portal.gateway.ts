@@ -87,7 +87,9 @@ import {
   CollectionScopeService,
   describeFactCreate,
   describeFactUpdate,
+  describeMethodCaller,
   FactCreateRefusal,
+  type MethodCaller,
   markCollections,
   toDeleteScope,
   ownedBesidesDefault,
@@ -467,6 +469,23 @@ export class PortalGateway extends BaseGateway {
       }
     }
     return callerScope;
+  }
+
+  /**
+   * Who runs a method (#1454): the session's username and person UID, which
+   * Archivist writes as the author of every fact the method writes. No
+   * username refuses (unauthorized), never falling back to the email; a
+   * payload's own author is never read.
+   */
+  private methodCaller(client: Socket): MethodCaller {
+    try {
+      return describeMethodCaller(this.requireAuth(client));
+    } catch (error) {
+      if (error instanceof FactCreateRefusal) {
+        throw WebSocketErrors.unauthorized(error.message);
+      }
+      throw error;
+    }
   }
 
   @SubscribeMessage("auth")
@@ -1922,6 +1941,8 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const callerScope = this.requireLibraryEditor(client);
+        // The admin who asked (#1454): the author of what the edit writes
+        const caller = this.methodCaller(client);
         const parsed = LibraryEditPreviewClientPayloadSchema.safeParse(payload);
         if (!parsed.success) {
           throw WebSocketErrors.badRequest(
@@ -1932,6 +1953,7 @@ export class PortalGateway extends BaseGateway {
           this.archivistClient.previewLibraryEdit({
             ...parsed.data,
             callerScope,
+            ...caller,
           }),
         );
       },
@@ -1949,6 +1971,7 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const callerScope = this.requireLibraryEditor(client);
+        const caller = this.methodCaller(client);
         const parsed = LibraryEditCommitClientPayloadSchema.safeParse(payload);
         if (!parsed.success) {
           throw WebSocketErrors.badRequest(
@@ -1959,6 +1982,7 @@ export class PortalGateway extends BaseGateway {
           this.archivistClient.commitLibraryEdit({
             ...parsed.data,
             callerScope,
+            ...caller,
           }),
         );
       },
@@ -3256,6 +3280,8 @@ export class PortalGateway extends BaseGateway {
             "Guest sessions cannot invoke methods",
           );
         }
+        // Who runs it (#1454): the author of the facts it writes
+        const caller = this.methodCaller(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
         this.logger.debug(
           `Portal routing METHOD_INVOKE to Archivist: ${payload.methodName}`,
@@ -3272,6 +3298,7 @@ export class PortalGateway extends BaseGateway {
             payload.collectionUid,
             clientData.isAdmin === true,
             ownedBesidesDefault(clientData),
+            caller,
           ),
         );
       },
@@ -3299,6 +3326,7 @@ export class PortalGateway extends BaseGateway {
             "Guest sessions cannot dry-run method scripts",
           );
         }
+        const caller = this.methodCaller(client);
         const validation = MethodDryRunScriptInputSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -3317,6 +3345,7 @@ export class PortalGateway extends BaseGateway {
             defaultCollectionId: clientData.defaultCollectionId,
             ownedCollections: ownedBesidesDefault(clientData),
             isAdmin: clientData.isAdmin === true,
+            ...caller,
           }),
         );
       },
@@ -3344,6 +3373,7 @@ export class PortalGateway extends BaseGateway {
             "Guest sessions cannot commit method scripts",
           );
         }
+        const caller = this.methodCaller(client);
         const validation = MethodCommitScriptInputSchema.safeParse(payload);
         if (!validation.success) {
           throw WebSocketErrors.validation(
@@ -3363,6 +3393,7 @@ export class PortalGateway extends BaseGateway {
             defaultCollectionId: clientData.defaultCollectionId,
             ownedCollections: ownedBesidesDefault(clientData),
             isAdmin: clientData.isAdmin === true,
+            ...caller,
           }),
         );
       },

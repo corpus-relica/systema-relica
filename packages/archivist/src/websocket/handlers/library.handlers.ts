@@ -6,6 +6,7 @@ import {
   type LibraryEditResult,
 } from "@relica/websocket-contracts";
 import { LibraryEditService } from "../../library/library-edit.service";
+import { callerOf } from "../../method-runtime/method-caller";
 
 /**
  * Changing the library on purpose (#1340). Routed on ArchivistGateway, like
@@ -22,7 +23,13 @@ export class LibraryHandlers {
     if (!parsed.success) {
       throw new Error("library:preview-edit needs { edit, callerScope }");
     }
-    return this.library.preview(parsed.data.edit, parsed.data.callerScope);
+    // The admin who asked (#1454): refused before anything runs without one
+    const author = callerOf(parsed.data);
+    return this.library.preview(
+      parsed.data.edit,
+      parsed.data.callerScope,
+      author,
+    );
   }
 
   async handleCommit(payload: unknown): Promise<LibraryEditResult> {
@@ -31,6 +38,7 @@ export class LibraryHandlers {
       throw new Error("library:commit-edit needs { edit, key, callerScope }");
     }
     const { edit, key, callerScope } = parsed.data;
-    return this.library.commit(edit, key, callerScope);
+    const author = callerOf(parsed.data);
+    return this.library.commit(edit, key, callerScope, author);
   }
 }

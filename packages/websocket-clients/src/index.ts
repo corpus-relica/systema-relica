@@ -1,4 +1,5 @@
 export { ArchivistSocketClient } from "./clients/ArchivistSocketClient";
+export type { MethodCaller } from "./clients/ArchivistSocketClient";
 export { ClaritySocketClient } from "./clients/ClaritySocketClient";
 export { ApertureSocketClient } from "./clients/ApertureSocketClient";
 export { PrismSocketClient } from "./clients/PrismSocketClient";

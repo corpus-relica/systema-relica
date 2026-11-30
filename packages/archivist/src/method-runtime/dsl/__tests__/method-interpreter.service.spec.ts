@@ -943,7 +943,7 @@ $entityRef > 1727 > $aspect
       });
     });
 
-    it('should write every fact with author "system" (#1102)', async () => {
+    it('with no caller should write every fact with author "system" (#1102, #1454)', async () => {
       mockCtx.defaultCollectionId = 500001;
       mockCtx.params = baseParams;
 

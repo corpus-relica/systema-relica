@@ -37,6 +37,8 @@ describe("method:dry-run-script route", () => {
           collectionUid: 77,
           isAdmin: true,
           userId: 3,
+          author: "hugo",
+          authorUid: 1000000081,
         },
         {} as any,
       );
@@ -48,20 +50,26 @@ describe("method:dry-run-script route", () => {
         77,
         true,
         [],
+        { author: { username: "hugo", personUid: 1000000081 } },
       );
     });
 
     it("is not an admin unless Portal says so", async () => {
       await expect(
         handlers.handleMethodDryRunScript(
-          { steps, visibleCollections: [500], isAdmin: "yes" },
+          {
+            steps,
+            visibleCollections: [500],
+            isAdmin: "yes",
+            author: "hugo",
+          },
           {} as any,
         ),
       ).rejects.toThrow("isAdmin");
       expect(runtime.dryRunScript).not.toHaveBeenCalled();
 
       await handlers.handleMethodDryRunScript(
-        { steps, visibleCollections: [500] },
+        { steps, visibleCollections: [500], author: "hugo" },
         {} as any,
       );
       expect(runtime.dryRunScript).toHaveBeenCalledWith(
@@ -71,6 +79,7 @@ describe("method:dry-run-script route", () => {
         undefined,
         false,
         [],
+        { author: { username: "hugo", personUid: null } },
       );
     });
 

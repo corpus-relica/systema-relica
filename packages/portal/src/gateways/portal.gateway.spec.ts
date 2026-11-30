@@ -56,6 +56,16 @@ describe("PortalGateway", () => {
       ...overrides,
     });
   };
+  /** A session that may run methods (#1454): it has a username and person. */
+  const setConnectedCaller = (
+    client: any,
+    overrides: Record<string, any> = {},
+  ) =>
+    setConnectedClient(client, {
+      username: "hugo",
+      personUid: 1000000081,
+      ...overrides,
+    });
 
   beforeEach(() => {
     apertureClient = {
@@ -2348,7 +2358,7 @@ describe("PortalGateway", () => {
 
     it("forwards the script with the session's scope, never the payload's", async () => {
       const client = createClient("socket-script");
-      setConnectedClient(client, { isAdmin: true });
+      setConnectedCaller(client, { isAdmin: true });
 
       const response = await dryRunScript(client, {
         userId: 7,
@@ -2366,12 +2376,14 @@ describe("PortalGateway", () => {
         defaultCollectionId: 11,
         ownedCollections: [],
         isAdmin: true,
+        author: "hugo",
+        authorUid: 1000000081,
       });
     });
 
     it("lets the script write into a collection the session owns (#1288)", async () => {
       const client = createClient("socket-script-owned");
-      setConnectedClient(client, {
+      setConnectedCaller(client, {
         visibleCollections: [11, 22, 44],
         ownedCollections: [11, 44],
       });
@@ -2389,7 +2401,7 @@ describe("PortalGateway", () => {
 
     it("answers a failed step as data, not as an error", async () => {
       const client = createClient("socket-script-failed");
-      setConnectedClient(client);
+      setConnectedCaller(client);
       const answer = {
         ok: false,
         steps: [],
@@ -2415,7 +2427,7 @@ describe("PortalGateway", () => {
         steps,
       });
       const guestClient = createClient("socket-script-guest");
-      setConnectedClient(guestClient, { isGuest: true });
+      setConnectedCaller(guestClient, { isGuest: true });
       const guest = await dryRunScript(guestClient, { steps });
 
       expect(anon.success).toBe(false);
@@ -2427,7 +2439,7 @@ describe("PortalGateway", () => {
 
     it("refuses a malformed script, naming the field", async () => {
       const client = createClient("socket-script-bad");
-      setConnectedClient(client);
+      setConnectedCaller(client);
 
       const response = await dryRunScript(client, {
         steps: [{ target: "Trinity", method: "create" }],
@@ -2442,7 +2454,7 @@ describe("PortalGateway", () => {
       const DENIED =
         "Write denied: your privileges do not permit adding facts to this collection";
       const client = createClient("socket-script-denied");
-      setConnectedClient(client);
+      setConnectedCaller(client);
       archivistClient.dryRunMethodScript!.mockRejectedValue(new Error(DENIED));
 
       const response = await dryRunScript(client, { steps });
@@ -2475,7 +2487,7 @@ describe("PortalGateway", () => {
 
     it("forwards the script and key with the session's scope, never the payload's", async () => {
       const client = createClient("socket-commit");
-      setConnectedClient(client, { isAdmin: true });
+      setConnectedCaller(client, { isAdmin: true });
 
       const response = await commitScript(client, {
         steps,
@@ -2495,15 +2507,17 @@ describe("PortalGateway", () => {
         defaultCollectionId: 11,
         ownedCollections: [],
         isAdmin: true,
+        author: "hugo",
+        authorUid: 1000000081,
       });
     });
 
     it("refuses guests and a payload without a key, without calling Archivist", async () => {
       const guestClient = createClient("socket-commit-guest");
-      setConnectedClient(guestClient, { isGuest: true });
+      setConnectedCaller(guestClient, { isGuest: true });
       const guest = await commitScript(guestClient, { steps, key: "k1" });
       const client = createClient("socket-commit-nokey");
-      setConnectedClient(client);
+      setConnectedCaller(client);
       const noKey = await commitScript(client, { steps });
 
       expect(guest.success).toBe(false);
@@ -2511,6 +2525,149 @@ describe("PortalGateway", () => {
       expect(noKey.success).toBe(false);
       expect(noKey.error).toContain("key");
       expect(archivistClient.commitMethodScript).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("method callers (#1454)", () => {
+    const steps = [{ target: 730044, method: "create" }];
+    const HUGO = { author: "hugo", authorUid: 1000000081 };
+
+    beforeEach(() => {
+      archivistClient.invokeMethod = jest.fn().mockResolvedValue({});
+      archivistClient.dryRunMethodScript = jest
+        .fn()
+        .mockResolvedValue({ ok: true, steps: [] });
+      archivistClient.commitMethodScript = jest
+        .fn()
+        .mockResolvedValue({ outcome: "committed" });
+      archivistClient.previewLibraryEdit = jest
+        .fn()
+        .mockResolvedValue({ reasons: [], key: "k" });
+      archivistClient.commitLibraryEdit = jest
+        .fn()
+        .mockResolvedValue({ outcome: "written" });
+    });
+
+    /** The three method calls, each with the payload extras given. */
+    const run = (client: any, extra: Record<string, unknown> = {}) =>
+      Promise.all([
+        gateway.handleMethodInvoke(
+          client,
+          createMessage(
+            { entityUid: 1, methodName: "m", params: {}, ...extra },
+            "invoke",
+            "method:invoke",
+          ),
+        ),
+        gateway.handleMethodDryRunScript(
+          client,
+          createMessage({ steps, ...extra }, "dry", "method:dry-run-script"),
+        ),
+        gateway.handleMethodCommitScript(
+          client,
+          createMessage(
+            { steps, key: "k", ...extra },
+            "commit",
+            "method:commit-script",
+          ),
+        ),
+      ]);
+
+    it("sends the session's username and person UID with an invoke, a script dry run and a script commit", async () => {
+      const client: any = createClient("socket-caller");
+      setConnectedCaller(client);
+
+      const answers = await run(client);
+
+      expect(answers.map((a) => a.success)).toEqual([true, true, true]);
+      expect(
+        (archivistClient.invokeMethod as jest.Mock).mock.calls[0].at(-1),
+      ).toEqual(HUGO);
+      expect(archivistClient.dryRunMethodScript).toHaveBeenCalledWith(
+        expect.objectContaining(HUGO),
+      );
+      expect(archivistClient.commitMethodScript).toHaveBeenCalledWith(
+        expect.objectContaining(HUGO),
+      );
+    });
+
+    it("ignores an author the payload claims", async () => {
+      const client: any = createClient("socket-caller-claim");
+      setConnectedCaller(client, { personUid: null });
+
+      await run(client, { author: "mallory", authorUid: 1 });
+
+      const expected = { author: "hugo", authorUid: null };
+      expect(
+        (archivistClient.invokeMethod as jest.Mock).mock.calls[0].at(-1),
+      ).toEqual(expected);
+      expect(archivistClient.dryRunMethodScript).toHaveBeenCalledWith(
+        expect.objectContaining(expected),
+      );
+      expect(archivistClient.commitMethodScript).toHaveBeenCalledWith(
+        expect.objectContaining(expected),
+      );
+    });
+
+    it("refuses a session with no username on all three, calling Archivist for none", async () => {
+      const client: any = createClient("socket-caller-none");
+      setConnectedClient(client, {
+        email: "hugo@example.com",
+        personUid: 1000000081,
+      });
+
+      const answers = await run(client, { author: "hugo" });
+
+      for (const answer of answers) {
+        expect(answer.success).toBe(false);
+        expect(answer.error).toContain("no username");
+        expect(answer.error).not.toContain("@");
+      }
+      expect(archivistClient.invokeMethod).not.toHaveBeenCalled();
+      expect(archivistClient.dryRunMethodScript).not.toHaveBeenCalled();
+      expect(archivistClient.commitMethodScript).not.toHaveBeenCalled();
+    });
+
+    it("a library edit's preview and commit carry the admin's username and person UID", async () => {
+      const admin: any = createClient("socket-caller-library");
+      setConnectedCaller(admin, { isAdmin: true });
+      const edit = { kind: "rename", uid: 730044, name: "physical thing" };
+
+      await gateway.handleLibraryEditPreview(
+        admin,
+        createMessage({ edit, author: "mallory" }),
+      );
+      await gateway.handleLibraryEditCommit(
+        admin,
+        createMessage({ edit, key: "k", authorUid: 1 }),
+      );
+
+      expect(archivistClient.previewLibraryEdit).toHaveBeenCalledWith(
+        expect.objectContaining({ edit, ...HUGO }),
+      );
+      expect(archivistClient.commitLibraryEdit).toHaveBeenCalledWith(
+        expect.objectContaining({ edit, key: "k", ...HUGO }),
+      );
+    });
+
+    it("a library edit by a session with no username is refused", async () => {
+      const admin: any = createClient("socket-caller-library-none");
+      setConnectedClient(admin, { isAdmin: true });
+      const edit = { kind: "rename", uid: 730044, name: "physical thing" };
+
+      const preview = await gateway.handleLibraryEditPreview(
+        admin,
+        createMessage({ edit }),
+      );
+      const commit = await gateway.handleLibraryEditCommit(
+        admin,
+        createMessage({ edit, key: "k" }),
+      );
+
+      expect([preview.success, commit.success]).toEqual([false, false]);
+      expect(preview.error).toContain("no username");
+      expect(archivistClient.previewLibraryEdit).not.toHaveBeenCalled();
+      expect(archivistClient.commitLibraryEdit).not.toHaveBeenCalled();
     });
   });
 
@@ -2958,11 +3115,15 @@ describe("PortalGateway", () => {
       expect(archivistClient.previewLibraryEdit).toHaveBeenCalledWith({
         edit,
         callerScope,
+        author: "HugoEbris",
+        authorUid: null,
       });
       expect(archivistClient.commitLibraryEdit).toHaveBeenCalledWith({
         edit,
         key: "k",
         callerScope,
+        author: "HugoEbris",
+        authorUid: null,
       });
     });
 

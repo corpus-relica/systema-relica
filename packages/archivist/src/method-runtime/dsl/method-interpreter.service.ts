@@ -102,8 +102,11 @@ const classifiesAgain = (
  */
 
 /**
- * The author of every fact a method writes (#1102, operator decision): the
- * method wrote it, not the invoking user, whose scope still decides where.
+ * The author of a fact a method writes when nobody called it (#1454): an
+ * in-process caller (a fixture, a content check, an internal write). A
+ * method called by a person writes that person's username as the author
+ * and their person UID as author_uid (operator decision 2026-11-24, which
+ * replaced #1102's "the method wrote it").
  */
 export const METHOD_AUTHOR = "system";
 
@@ -230,7 +233,8 @@ export class MethodInterpreterService {
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
-          author: METHOD_AUTHOR,
+          author: ctx.author?.username ?? METHOD_AUTHOR,
+          author_uid: ctx.author?.personUid ?? null,
         };
 
         this.applyBracketMetadata(fact, step.metadata, refs, ctx);
@@ -389,7 +393,8 @@ export class MethodInterpreterService {
           rh_object_uid: rh.uid,
           rh_object_name: rh.name,
           collection_uid: collectionUid,
-          author: METHOD_AUTHOR,
+          author: ctx.author?.username ?? METHOD_AUTHOR,
+          author_uid: ctx.author?.personUid ?? null,
         };
 
         this.applyBracketMetadata(fact, step.metadata, refs, ctx);

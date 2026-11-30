@@ -125,3 +125,69 @@ describe("scriptKey (#1276)", () => {
     );
   });
 });
+
+/**
+ * #1454: a method's facts carry who called it (author, author_uid), and the
+ * key hashes both, so a script commits only under the caller whose rows were
+ * reviewed. Another caller writes other rows: the commit is refused as
+ * `changed` (decision P1).
+ */
+describe("scriptKey caller (#1454)", () => {
+  const steps: MethodScriptStep[] = [
+    { target: 730044, method: "create", args: { name: "Neo" } },
+  ];
+  const run = (
+    thing: number,
+    factUid: number,
+    author: string,
+    authorUid: string | null,
+  ) => ({
+    steps,
+    collectionUid: 500,
+    created: [
+      {
+        fact_uid: String(factUid),
+        lh_object_uid: String(thing),
+        lh_object_name: "Neo",
+        rel_type_uid: "1225",
+        rh_object_uid: "730044",
+        rh_object_name: "physical object",
+        collection_uid: "500",
+        author,
+        author_uid: authorUid,
+        created_at: new Date(),
+      },
+    ],
+    deletedFactUids: [],
+    mintedEntityUids: [thing],
+    createdFactUids: [factUid],
+  });
+
+  it("the same caller gives the same key and another caller another", () => {
+    const benson = scriptKey(
+      run(1000000500, 2000000600, "benson", "1000006983"),
+    );
+    // the same caller, other new UIDs: the same key
+    expect(scriptKey(run(1000000900, 2000000950, "benson", "1000006983"))).toBe(
+      benson,
+    );
+    // only the author differs
+    expect(
+      scriptKey(run(1000000500, 2000000600, "HugoEbris", "1000006983")),
+    ).not.toBe(benson);
+    // only the person UID differs (and none at all)
+    expect(
+      scriptKey(run(1000000500, 2000000600, "benson", "1000000081")),
+    ).not.toBe(benson);
+    expect(scriptKey(run(1000000500, 2000000600, "benson", null))).not.toBe(
+      benson,
+    );
+    // the normalised rows say why: both columns are kept
+    const [row] = normalisedRows(
+      run(1000000500, 2000000600, "benson", "1000006983").created,
+      [],
+      [],
+    ) as any[];
+    expect([row.author, row.author_uid]).toEqual(["benson", 1000006983]);
+  });
+});

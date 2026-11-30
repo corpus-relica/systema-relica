@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
+import { MethodCallerFields } from "./method";
 
 /**
  * Changing the library on purpose (#1340).
@@ -72,6 +73,8 @@ export type LibraryEdit = z.infer<typeof LibraryEditSchema>;
 export const LibraryEditPreviewPayloadSchema = z.object({
   edit: LibraryEditSchema,
   callerScope: DeleteScopeSchema,
+  // The admin who asked (#1454): the author of what the edit writes
+  ...MethodCallerFields,
 });
 
 export type LibraryEditPreviewPayload = z.infer<
@@ -80,7 +83,11 @@ export type LibraryEditPreviewPayload = z.infer<
 
 /** What a client sends Portal: Portal adds the caller description. */
 export const LibraryEditPreviewClientPayloadSchema =
-  LibraryEditPreviewPayloadSchema.omit({ callerScope: true });
+  LibraryEditPreviewPayloadSchema.omit({
+    callerScope: true,
+    author: true,
+    authorUid: true,
+  });
 
 export type LibraryEditPreviewClientPayload = z.infer<
   typeof LibraryEditPreviewClientPayloadSchema
@@ -94,7 +101,11 @@ export type LibraryEditCommitPayload = z.infer<
 >;
 
 export const LibraryEditCommitClientPayloadSchema =
-  LibraryEditCommitPayloadSchema.omit({ callerScope: true });
+  LibraryEditCommitPayloadSchema.omit({
+    callerScope: true,
+    author: true,
+    authorUid: true,
+  });
 
 export type LibraryEditCommitClientPayload = z.infer<
   typeof LibraryEditCommitClientPayloadSchema

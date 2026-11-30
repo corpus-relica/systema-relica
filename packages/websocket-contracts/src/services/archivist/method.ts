@@ -134,6 +134,18 @@ export const MethodScriptSchema = z
 
 export type MethodScript = z.infer<typeof MethodScriptSchema>;
 
+/**
+ * Who calls a method (#1454): the session's username, written as the
+ * `author` of every fact the method writes, and its person UID, written as
+ * `author_uid` (Gellish column 6, #1453). Portal sets both from the session
+ * on what it sends Archivist; a client's own claim is never read. Optional
+ * here, required by Archivist's wire handlers (as `callerScope` is).
+ */
+export const MethodCallerFields = {
+  author: z.string().min(1).optional(),
+  authorUid: z.number().nullable().optional(),
+};
+
 /** What a client sends to Portal. Portal adds the caller description. */
 export const MethodDryRunScriptInputSchema = z.object({
   steps: MethodScriptSchema,
@@ -153,6 +165,7 @@ export const MethodDryRunScriptPayloadSchema =
     // write into any of them through `collectionUid`.
     ownedCollections: z.array(z.number()).optional(),
     isAdmin: z.boolean().optional(),
+    ...MethodCallerFields,
   });
 
 export type MethodDryRunScriptPayload = z.infer<
@@ -340,6 +353,8 @@ export const MethodInvokeRequestSchema = BaseRequestSchema.extend({
     // Session admin flag, set by Portal (#1045). With visibleCollections and
     // defaultCollectionId it scopes the method's delete:/deprecate: steps.
     isAdmin: z.boolean().optional(),
+    // Who called (#1454): the author of the facts the method writes
+    ...MethodCallerFields,
   }),
 });
 

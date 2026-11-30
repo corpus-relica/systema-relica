@@ -37,6 +37,8 @@ describe("method:commit-script route", () => {
           collectionUid: 77,
           ownedCollections: [77],
           isAdmin: true,
+          author: "hugo",
+          authorUid: 1000000081,
         },
         {} as any,
       );
@@ -49,6 +51,7 @@ describe("method:commit-script route", () => {
         77,
         true,
         [77],
+        { author: { username: "hugo", personUid: 1000000081 } },
       );
     });
 

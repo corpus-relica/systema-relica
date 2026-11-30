@@ -15,6 +15,7 @@ import {
 import { MethodRuntimeService } from "../../method-runtime/method-runtime.service";
 import { MethodAuthoringGate } from "../../method-runtime/authoring/method-authoring-gate";
 import { MethodRegistry } from "../../method-runtime/method-registry";
+import { callerOf } from "../../method-runtime/method-caller";
 
 import {
   requireCallerScope,
@@ -101,6 +102,8 @@ export class MethodHandlers {
     if (!methodName) {
       throw new Error("methodName is required for method:invoke");
     }
+    // Who called (#1454): checked before anything runs
+    const author = callerOf(data);
 
     return this.methodRuntimeService.invokeWithFactDetails(
       entityUid,
@@ -111,6 +114,7 @@ export class MethodHandlers {
       collectionUid,
       data.isAdmin === true,
       ownedOf(data),
+      { author },
     );
   }
 
@@ -228,6 +232,7 @@ export class MethodHandlers {
     if (!methodName) {
       throw new Error("methodName is required for method:dry-run");
     }
+    const author = callerOf(data);
 
     return this.methodRuntimeService.dryRunInvoke(
       entityUid,
@@ -239,6 +244,7 @@ export class MethodHandlers {
       dsl,
       data.isAdmin === true,
       ownedOf(data),
+      { author },
     );
   }
 
@@ -260,6 +266,7 @@ export class MethodHandlers {
     }
     const { steps, visibleCollections, defaultCollectionId, collectionUid } =
       parsed.data;
+    const author = callerOf(parsed.data);
     return this.methodRuntimeService.dryRunScript(
       steps,
       visibleCollections,
@@ -267,6 +274,7 @@ export class MethodHandlers {
       collectionUid ?? undefined,
       parsed.data.isAdmin === true,
       parsed.data.ownedCollections ?? [],
+      { author },
     );
   }
 
@@ -293,6 +301,7 @@ export class MethodHandlers {
       defaultCollectionId,
       collectionUid,
     } = parsed.data;
+    const author = callerOf(parsed.data);
     return this.methodRuntimeService.commitScript(
       steps,
       key,
@@ -301,6 +310,7 @@ export class MethodHandlers {
       collectionUid ?? undefined,
       parsed.data.isAdmin === true,
       parsed.data.ownedCollections ?? [],
+      { author },
     );
   }
 

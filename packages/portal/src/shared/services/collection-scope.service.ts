@@ -232,6 +232,53 @@ export function describeFactCreateForRest(
   }
 }
 
+/** Who runs a method (#1454), as Portal tells Archivist. */
+export interface MethodCaller {
+  author: string;
+  authorUid: number | null;
+}
+
+/**
+ * The caller of a method, from the session (#1454): the username becomes
+ * the `author` of every fact the method writes and the person UID its
+ * `author_uid`. Same rule as describeFactCreate: no username (a guest, or a
+ * token minted before the claim existed) refuses the call rather than fall
+ * back to the email, and a payload's own claim is never read. A session
+ * with no person (an srt_ token whose scope has none) gives null.
+ */
+export function describeMethodCaller(session: {
+  username?: string | null;
+  personUid?: number | string | null;
+}): MethodCaller {
+  if (!session.username) {
+    throw new FactCreateRefusal(
+      "Your session has no username; sign in again to run methods",
+      "unauthorized",
+    );
+  }
+  const person = Number(session.personUid);
+  return {
+    author: session.username,
+    authorUid:
+      session.personUid != null && Number.isFinite(person) ? person : null,
+  };
+}
+
+/** REST: describeMethodCaller, with its refusal as 401. */
+export function describeMethodCallerForRest(session: {
+  username?: string | null;
+  personUid?: number | string | null;
+}): MethodCaller {
+  try {
+    return describeMethodCaller(session);
+  } catch (error) {
+    if (error instanceof FactCreateRefusal) {
+      throw new UnauthorizedException(error.message);
+    }
+    throw error;
+  }
+}
+
 @Injectable()
 export class CollectionScopeService {
   private readonly logger = new Logger(CollectionScopeService.name);
