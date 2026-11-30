@@ -719,7 +719,8 @@ export class FactsController {
         // Optional - metadata
         approval_status: {
           type: "string",
-          description: "Optional approval status (default: accepted)",
+          description:
+            "Optional approval status (default: accepted); replaced, history and deleted are refused (#1452)",
         },
         author: { type: "string", description: "Optional author" },
         reference: { type: "string", description: "Optional reference" },
@@ -785,18 +786,21 @@ export class FactsController {
         remarks: { type: "string", description: "Optional remarks" },
         successor_uid: {
           type: "number",
-          description: "Optional successor UID",
+          description:
+            "Ignored: the platform sets a fact's successor when it ends (#1452)",
         },
         intention: { type: "string", description: "Optional intention" },
 
         // Optional - temporal fields
         effective_from: {
           type: "string",
-          description: "Optional effective from date (ISO 8601)",
+          description:
+            "Optional start of validity (ISO 8601), kept on a create (#1451, #1452)",
         },
         latest_update: {
           type: "string",
-          description: "Optional latest update timestamp (ISO 8601)",
+          description:
+            "Ignored: the date of latest change is the write time (#1452)",
         },
       },
     },

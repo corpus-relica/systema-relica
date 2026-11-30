@@ -235,4 +235,43 @@ describe("FactService.upsertFact (#1051)", () => {
       ]);
     });
   });
+
+  // #1452: the wire rule (fact/wire-columns.ts) lives in the handlers, not
+  // here, so in-process writers (method steps, method authoring) still set
+  // a fact's history columns, a history status included.
+  it("still writes a successor, start, latest update and history status for an in-process caller (#1452)", async () => {
+    stored.set(555, {
+      ...row(555, String(OWN)),
+      approval_status: "accepted",
+      successor_uid: null,
+      effective_from: null,
+      latest_update: "2026-10-21T00:00:00.000Z",
+      created_at: "2026-10-21T00:00:00.000Z",
+    });
+    const history = {
+      successor_uid: 2000000777,
+      effective_from: "1999-05-04T00:00:00.000Z",
+      latest_update: "2026-11-29T12:00:00.000Z",
+      approval_status: "replaced",
+    };
+
+    for (const scope of [null, userScope]) {
+      execQuery.mockClear();
+      const result = await factService.upsertFact(555, history, scope);
+
+      const [sql, params] = updateCall();
+      for (const column of Object.keys(history)) {
+        expect(sql).toContain(`${column} = $`);
+      }
+      expect(params).toEqual(
+        expect.arrayContaining([
+          2000000777,
+          "1999-05-04T00:00:00.000Z",
+          "2026-11-29T12:00:00.000Z",
+          "replaced",
+        ]),
+      );
+      expect(result).toMatchObject(history);
+    }
+  });
 });

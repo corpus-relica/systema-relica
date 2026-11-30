@@ -309,6 +309,8 @@ Every fact Archivist writes carries its names: `FactNames.complete` (`src/fact/f
 
 `effective_from` is Gellish's start of validity (column 9, "when the fact became valid", *Formal English* §16.23), not the clock at typing time. The same three create paths decide it through one helper, `startOfValidity` (`src/fact/start-of-validity.ts`), so methods follow it too: a start the writer states is kept; otherwise a new fact whose relation is exactly 1146 or 1726 (a concept being proposed) starts now, and every other fact gets none (NULL). `latest_update` keeps the write time; when Relica recorded a fact is `created_at` (column 22), which FactPanel's "Created", Prism's export and the export's date range read.
 
+On the wire (#1452) the history columns are the platform's: every wire create and edit handler (`fact.handlers.ts`, `pull.handlers.ts` `handlePushPersist`) passes the client's fact through `forWireCreate` / `forWireEdit` (`src/fact/wire-columns.ts`), which drop `successor_uid`, `latest_update` and `created_at` (an edit `effective_from` too) and throw `HistoryStatusRefusedError` on a status of replaced, history or deleted. In-process writers (method steps, method authoring, the attach service) call `FactService` directly and still set them.
+
 ## DRY-RUN VALIDATION VERDICT (#1265)
 
 Both dry runs (`dryRunInvoke`, `dryRunScript`) answer `validation` (`DryRunValidationSchema`): what `fact:submitBatch` would say about `wouldCreate`.

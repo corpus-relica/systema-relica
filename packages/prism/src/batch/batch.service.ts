@@ -45,6 +45,19 @@ export class TokenSubstitutionError extends Error {
   }
 }
 
+// A seed row whose status says the fact has ended (replaced, history,
+// deleted) is an authoring error: a seed loads current facts, and a fact's
+// history is written by the platform when it ends. It fails the seed run
+// before anything loads (#1452).
+export const HISTORY_STATUSES = ["replaced", "history", "deleted"];
+
+export class SeedRowRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SeedRowRefusedError";
+  }
+}
+
 @Injectable()
 export class BatchService {
   private readonly uidConfig: UidConfig;
@@ -155,10 +168,71 @@ export class BatchService {
     return String(value);
   }
 
+  /**
+   * A start of validity (column 9) or date of latest change (column 10) as
+   * `YYYY-MM-DD`, or "" when the cell isn't a calendar day (#1452). Text
+   * is matched against the shapes the library files use and its day is
+   * checked against its month, never handed to `new Date`, which rolls an
+   * impossible day over (2023-02-31 becomes 2023-03-03) and reads local
+   * time. A Date object or an Excel number goes to formatDate as before.
+   */
+  private dateOrBlank(value: any): string {
+    if (value === null || value === undefined) return "";
+    if (typeof value !== "string") return this.formatDate(value);
+    const text = value.trim();
+    if (text === "") return "";
+
+    const MONTHS = [
+      "jan",
+      "feb",
+      "mar",
+      "apr",
+      "may",
+      "jun",
+      "jul",
+      "aug",
+      "sep",
+      "oct",
+      "nov",
+      "dec",
+    ];
+    const fullYear = (y: string) => {
+      const n = parseInt(y, 10);
+      // formatDate's rule for two-digit years
+      return y.length === 2 ? (n < 50 ? 2000 + n : 1900 + n) : n;
+    };
+    let year: number;
+    let month: number;
+    let day: number;
+    let m: RegExpMatchArray | null;
+    if ((m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/))) {
+      [year, month, day] = [+m[1], +m[2], +m[3]];
+    } else if ((m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/))) {
+      [year, month, day] = [fullYear(m[3]), +m[1], +m[2]];
+    } else if (
+      (m = text.match(/^(\d{1,2})[\/-]([A-Za-z]{3})[\/-](\d{2}|\d{4})$/))
+    ) {
+      const index = MONTHS.indexOf(m[2].toLowerCase());
+      if (index === -1) return "";
+      [year, month, day] = [fullYear(m[3]), index + 1, +m[1]];
+    } else {
+      return "";
+    }
+
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const daysIn = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month < 1 || month > 12 || day < 1 || day > daysIn[month - 1]) {
+      return "";
+    }
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${year}-${pad(month)}-${pad(day)}`;
+  }
+
   private normalizeValue(colIdx: number, value: any): string {
-    // Columns 9 and 10 are date columns (effective_from and latest_update)
+    // Columns 9 and 10 are date columns (effective_from and latest_update);
+    // a cell that isn't a date is blanked (#1452)
     if (colIdx === 9 || colIdx === 10) {
-      return this.formatDate(value);
+      return this.dateOrBlank(value);
     }
 
     // Don't remove commas from cardinality columns (44 and 45),
@@ -229,6 +303,11 @@ export class BatchService {
     // UoM UIDs are all >= 570000 and no seed row carries a uom literal < 1000,
     // so mapping this column is inert for every pre-existing file.
     const uomUidIdx = "66";
+    // The successor (column 67) names a FACT, so a temp there maps through
+    // the fact mappings, to the fact that has that temp in column 1 (#1452).
+    // Only 030 has a successor today, a permanent UID, so this is inert for
+    // every present file.
+    const successorUidIdx = "67";
     const uidIndices = [
       factUidIdx,
       lhObjUidIdx,
@@ -236,6 +315,7 @@ export class BatchService {
       relTypeUidIdx,
       collectionUidIdx,
       uomUidIdx,
+      successorUidIdx,
     ];
 
     const currentRow = { ...rowObject };
@@ -251,7 +331,7 @@ export class BatchService {
         const tempUid = this.tryParseLong(rawValue);
 
         if (tempUid !== null && tempUid < maxTempUid) {
-          const isFactUid = idx === factUidIdx;
+          const isFactUid = idx === factUidIdx || idx === successorUidIdx;
           const mappings = isFactUid
             ? currentMap.factMappings
             : currentMap.entityMappings;
@@ -385,6 +465,14 @@ export class BatchService {
         rowObject[colId] = normalizedRow[index] || "";
       });
 
+      // 2b. Refuse a row whose status says the fact has ended (#1452)
+      const status = (rowObject["8"] || "").trim();
+      if (HISTORY_STATUSES.includes(status.toLowerCase())) {
+        throw new SeedRowRefusedError(
+          `row ${rowIdx} has status "${status}": a seed loads current facts only (replaced, history and deleted are written by the platform when a fact ends)`,
+        );
+      }
+
       // 3. Resolve temporary UIDs on object
       const [updatedMap, resolvedObject] = this.resolveTempUids(
         uidMap,
@@ -410,7 +498,10 @@ export class BatchService {
 
       return [updatedMap, resolvedRow];
     } catch (error) {
-      if (error instanceof TokenSubstitutionError) {
+      if (
+        error instanceof TokenSubstitutionError ||
+        error instanceof SeedRowRefusedError
+      ) {
         // Seed-authoring error: fail the file load, don't drop the row
         throw error;
       }
@@ -598,6 +689,14 @@ export class BatchService {
           `Token substitution failed in ${xlsFilePath}: ${error.message}`,
         );
         throw error;
+      }
+      if (error instanceof SeedRowRefusedError) {
+        // Abort the whole seed run, naming the file
+        const refused = new SeedRowRefusedError(
+          `Seed file ${path.basename(xlsFilePath)}, ${error.message}`,
+        );
+        console.error(refused.message);
+        throw refused;
       }
       console.error(`Failed to process XLS file: ${xlsFilePath}`, error);
       return {
@@ -857,7 +956,6 @@ export class BatchService {
       const idx68 = headers.indexOf("68");
       const idx19 = headers.indexOf("19"); // *
       const idx18 = headers.indexOf("18"); // *
-      const idx62 = headers.indexOf("62"); // *
 
       if (
         idx0 === -1 ||
@@ -889,7 +987,6 @@ export class BatchService {
         idx68 === -1 //||
         // idx19 === -1 ||
         // idx18 === -1 ||
-        // idx62 === -1 ||
         // idx63 === -1 ||
         // idx64 === -1
       ) {
@@ -969,7 +1066,9 @@ export class BatchService {
               values[idx68] || null, // collection_name
               values[idx19]?.replace(/,/g, "") || null, // validity_context_uid
               values[idx18] || null, // validity_context_name
-              values[idx62] || null, // intention
+              // Source column 62 is TOPini's "facts inherited to subtypes of
+              // related concepts" flag, not an intention (#1452)
+              null, // intention
             ],
           );
           loaded++;

@@ -20,6 +20,7 @@ import {
   requireDeleteScope,
 } from "../../fact/delete-access";
 import { assertCreateAccess } from "../../fact/create-access";
+import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
 
 @Injectable()
 export class FactHandlers {
@@ -30,9 +31,13 @@ export class FactHandlers {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
+  // Every wire create and edit goes through fact/wire-columns.ts (#1452):
+  // the history columns a client sends are ignored, and a history status
+  // is refused. In-process writers (method steps …) don't pass through here.
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
     const scope = requireCallerScope(data);
-    const { callerScope, ...fact } = data as any;
+    const { callerScope, ...sent } = data as any;
+    const fact = forWireCreate(sent);
 
     // Service returns the raw fact row directly (throws on failure)
     const result = await this.factService.submitBinaryFact(fact, scope);
@@ -59,12 +64,17 @@ export class FactHandlers {
   private updateOne(data: any) {
     const scope = requireCallerScope(data);
     const { callerScope, fact_uid, ...changes } = data;
-    return this.factService.upsertFact(fact_uid, changes, scope);
+    return this.factService.upsertFact(fact_uid, forWireEdit(changes), scope);
   }
 
   async handleFactUpsertBatch(data: any, client: Socket) {
     const scope = requireCallerScope(data);
-    const updates = Array.isArray(data?.updates) ? data.updates : [];
+    const updates = (Array.isArray(data?.updates) ? data.updates : []).map(
+      ({ fact_uid, ...changes }: any) => ({
+        fact_uid,
+        ...forWireEdit(changes),
+      }),
+    );
 
     const result = await this.factService.upsertFactsBatch(updates, scope);
 
@@ -216,7 +226,8 @@ export class FactHandlers {
   // Single fact submission with validation
   async handleFactSubmitFact(data: Fact, client: Socket) {
     const scope = requireCallerScope(data);
-    const { callerScope, ...fact } = data as any;
+    const { callerScope, ...sent } = data as any;
+    const fact = forWireCreate(sent);
     assertCreateAccess([fact], scope);
 
     // Validate the fact before submission
@@ -235,10 +246,12 @@ export class FactHandlers {
   async handleFactSubmitBatch(data: any, client: Socket) {
     // `{facts, callerScope}`: a bare array carries no caller, so it is refused.
     const scope = requireCallerScope(data);
-    const facts = data?.facts;
-    if (!Array.isArray(facts)) {
+    if (!Array.isArray(data?.facts)) {
       throw new Error("Invalid batch data format");
     }
+    // A history status in any fact refuses the whole batch: a client bug,
+    // not a verdict on a fact, so it throws rather than answering as data.
+    const facts = data.facts.map((fact: any) => forWireCreate(fact));
     // Refused before validation, which would otherwise describe the facts.
     assertCreateAccess(facts, scope);
 
@@ -559,7 +572,7 @@ export class FactHandlers {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
-      additionalFields,
+      forWireCreate(additionalFields),
       scope,
     );
 

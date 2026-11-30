@@ -1,0 +1,410 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import * as XLSX from "xlsx";
+import { BatchService } from "../batch.service";
+
+/**
+ * #1452: what the seed loader puts in the history columns. Column 9 (start
+ * of validity) and column 10 (date of latest change) load only when the cell
+ * is a calendar day, column 62 never reaches `intention`.
+ *
+ * This file reads and writes real workbooks (no mock of xlsx or fs, unlike
+ * the other Prism specs). The cases on the real seed files parse 3-4 MB
+ * workbooks, so they run only with SEED_REAL_FILES=1, as the factory
+ * contract's command evidence does; the small-workbook cases always run.
+ */
+
+// Parameter positions in the loader's INSERT INTO facts (0-based)
+const P = {
+  factUid: 0,
+  approvalStatus: 23,
+  successorUid: 24,
+  effectiveFrom: 25,
+  latestUpdate: 26,
+  intention: 33,
+};
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// The columns the loader requires, plus 62 and the two the contract names
+const COLUMNS = [
+  "0",
+  "69",
+  "54",
+  "71",
+  "16",
+  "2",
+  "44",
+  "101",
+  "1",
+  "60",
+  "3",
+  "15",
+  "45",
+  "201",
+  "65",
+  "4",
+  "66",
+  "7",
+  "14",
+  "8",
+  "67",
+  "9",
+  "10",
+  "12",
+  "13",
+  "50",
+  "68",
+  "19",
+  "18",
+  "62",
+];
+
+const REPO_ROOT = path.resolve(__dirname, "../../../../..");
+const SEED_DIR = path.join(REPO_ROOT, "seed_xls");
+
+function configWith(overrides: Record<string, any> = {}) {
+  return {
+    get: jest.fn((key: string, fallback: any) =>
+      key in overrides ? overrides[key] : fallback,
+    ),
+  } as any;
+}
+
+/**
+ * A postgres stub that records every fact insert and, like a timestamptz
+ * column, refuses a start or latest update that isn't a date.
+ */
+function recordingPostgres() {
+  const inserts: any[][] = [];
+  const query = jest.fn(async (sql: string, params: any[] = []) => {
+    if (sql.includes("INSERT INTO facts")) {
+      for (const i of [P.effectiveFrom, P.latestUpdate]) {
+        const v = params[i];
+        if (v !== null && !ISO_DAY.test(String(v))) {
+          throw new Error(`invalid input syntax for type timestamp: "${v}"`);
+        }
+      }
+      inserts.push(params);
+    }
+    return { rows: [] };
+  });
+  return { query, inserts, isDatabaseEmpty: jest.fn(async () => true) };
+}
+
+/** A fact row's cells by column ID; anything not given is a valid default */
+type Row = Record<string, string | number>;
+
+let rowSeq = 0;
+function factRow(cells: Row = {}): Row {
+  rowSeq += 1;
+  return {
+    "1": 1900000 + rowSeq,
+    "2": 1200000 + rowSeq,
+    "101": `thing ${rowSeq}`,
+    "60": 1146,
+    "3": "is a specialization of",
+    "15": 730044,
+    "201": "physical object",
+    "8": "accepted",
+    "9": "25-Jan-96",
+    "10": "22-Jan-07",
+    "50": 1000000000,
+    "68": "test collection",
+    ...cells,
+  };
+}
+
+function writeWorkbook(dir: string, name: string, rows: Row[]): string {
+  const header = COLUMNS.map((c) => `column ${c}`);
+  const ids = COLUMNS.map((c) => Number(c));
+  const described = COLUMNS.map((c) => `what column ${c} holds`);
+  const data = rows.map((r) => COLUMNS.map((c) => (c in r ? r[c] : "")));
+  const sheet = XLSX.utils.aoa_to_sheet([header, ids, described, ...data]);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "facts");
+  const file = path.join(dir, name);
+  XLSX.writeFile(book, file);
+  return file;
+}
+
+/** Run one workbook through the loader: XLS -> CSV -> fact inserts */
+async function loadWorkbook(xlsPath: string, csvDir: string) {
+  const pg = recordingPostgres();
+  const service = new BatchService(configWith(), pg as any);
+  const csvPath = path.join(csvDir, `${path.basename(xlsPath)}.csv`);
+  const processed = (service as any).xlsToCsv(xlsPath, csvPath);
+  const facts = processed.success
+    ? await (service as any).loadFactsToPostgres(csvPath)
+    : { loaded: 0, skipped: 0 };
+  const byFact = (uid: number | string) =>
+    pg.inserts.find((p) => String(p[P.factUid]) === String(uid));
+  return { processed, facts, inserts: pg.inserts, byFact, pg };
+}
+
+describe("Seed loader history columns (#1452)", () => {
+  let tmp: string;
+
+  beforeEach(() => {
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "seed-history-"));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  describe("on a small workbook", () => {
+    it("keeps a real date in column 9 as effective_from and a real date in column 10 as latest_update", async () => {
+      const rows = [
+        factRow({ "9": "25-Jan-96", "10": "22-Jan-07" }),
+        factRow({ "9": "5/Dec/08", "10": "8/16/06" }),
+        factRow({ "9": "2009-05-01", "10": "2026-11-29 14:03:00" }),
+        factRow({ "9": "29-Feb-00", "10": "2/29/2024" }),
+      ];
+      const xls = writeWorkbook(tmp, "dates.xlsx", rows);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: 4, skipped: 0 });
+      const expected = [
+        ["1996-01-25", "2007-01-22"],
+        ["2008-12-05", "2006-08-16"],
+        ["2009-05-01", "2026-11-29"],
+        ["2000-02-29", "2024-02-29"],
+      ];
+      rows.forEach((row, i) => {
+        const params = byFact(row["1"]);
+        expect(params[P.effectiveFrom]).toBe(expected[i][0]);
+        expect(params[P.latestUpdate]).toBe(expected[i][1]);
+      });
+    });
+
+    it("blanks a start or a latest update that is text or not a calendar day", async () => {
+      const notDays = [
+        "hello",
+        "2023-02-31",
+        "2/31/2023",
+        "32/13/99",
+        "29-Feb-01",
+        "31-Apr-10",
+        "5-Foo-08",
+        "13/1/2020",
+        "0-Jan-10",
+      ];
+      const rows = notDays.map((text) => factRow({ "9": text, "10": text }));
+      const xls = writeWorkbook(tmp, "not-dates.xlsx", rows);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: notDays.length, skipped: 0 });
+      for (const row of rows) {
+        const params = byFact(row["1"]);
+        expect([row["9"], params[P.effectiveFrom]]).toEqual([row["9"], null]);
+        expect([row["10"], params[P.latestUpdate]]).toEqual([row["10"], null]);
+      }
+    });
+
+    it("loads a row whose date of latest change is text, with the cell texts of facts 1910946 and 1195220", async () => {
+      const sentence =
+        "with L = length of cylinder and r = radius of circular cross section.";
+      const reference = "ISO 1998:1998 definition 4.30.050";
+      const like1910946 = factRow({
+        "9": "25-Jan-96",
+        "10": sentence,
+        "4": "is a solid cylinder volume = pi * r^2 * L",
+        "14": "a remark",
+      });
+      const like1195220 = factRow({ "9": reference, "10": "22-Jan-07" });
+      const xls = writeWorkbook(tmp, "texts.xlsx", [like1910946, like1195220]);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: 2, skipped: 0 });
+      const first = byFact(like1910946["1"]);
+      expect(first[P.effectiveFrom]).toBe("1996-01-25");
+      expect(first[P.latestUpdate]).toBeNull();
+      // every other cell intact
+      expect(first).toEqual(
+        expect.arrayContaining([
+          String(like1910946["2"]),
+          like1910946["101"],
+          "is a solid cylinder volume = pi * r^2 * L",
+          "a remark",
+          "accepted",
+        ]),
+      );
+      const second = byFact(like1195220["1"]);
+      expect(second[P.effectiveFrom]).toBeNull();
+      expect(second[P.latestUpdate]).toBe("2007-01-22");
+      expect(second[P.approvalStatus]).toBe("accepted");
+    });
+
+    it("never loads source column 62 into intention", async () => {
+      const rows = [factRow({ "62": "Y" }), factRow({ "62": "N" })];
+      const xls = writeWorkbook(tmp, "column-62.xlsx", rows);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: 2, skipped: 0 });
+      for (const row of rows) {
+        expect(byFact(row["1"])[P.intention]).toBeNull();
+      }
+    });
+
+    it("maps a temp fact UID in column 67 through the fact mappings", async () => {
+      // A successor named before its fact (a forward reference) ...
+      const ended = factRow({ "67": 7 });
+      const successor = factRow({ "1": 7 });
+      // ... and one named after it
+      const earlier = factRow({ "1": 8 });
+      const endedLater = factRow({ "67": 8 });
+      const xls = writeWorkbook(tmp, "successors.xlsx", [
+        ended,
+        successor,
+        earlier,
+        endedLater,
+      ]);
+      const { inserts, byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: 4, skipped: 0 });
+      const forward = byFact(ended["1"])[P.successorUid];
+      const backward = byFact(endedLater["1"])[P.successorUid];
+      expect(Number(forward)).toBeGreaterThanOrEqual(2000000000);
+      expect(Number(backward)).toBeGreaterThanOrEqual(2000000000);
+      // each lands on the permanent UID of the fact with that temp
+      expect(inserts[1][P.factUid]).toBe(forward);
+      expect(inserts[2][P.factUid]).toBe(backward);
+      expect(forward).not.toBe(backward);
+    });
+
+    it("leaves a permanent successor UID in column 67 as it is", async () => {
+      const row = factRow({ "67": 1910686 });
+      const plain = factRow();
+      const xls = writeWorkbook(tmp, "permanent.xlsx", [row, plain]);
+      const { byFact } = await loadWorkbook(xls, tmp);
+
+      expect(byFact(row["1"])[P.successorUid]).toBe("1910686");
+      expect(byFact(plain["1"])[P.successorUid]).toBeNull();
+    });
+
+    const seedRun = async (status: string) => {
+      const seedDir = fs.mkdtempSync(path.join(tmp, "seed-"));
+      const csvDir = fs.mkdtempSync(path.join(tmp, "csv-"));
+      const file = `020_history ${status || "empty"}.xlsx`;
+      writeWorkbook(seedDir, file, [factRow(), factRow({ "8": status })]);
+      const pg = recordingPostgres();
+      const service = new BatchService(
+        configWith({
+          PRISM_SEED_XLS_DIR: seedDir,
+          PRISM_CSV_OUTPUT_DIR: csvDir,
+        }),
+        pg as any,
+      );
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      const result = await service.seedDatabase();
+      return { result, pg, file };
+    };
+
+    it("refuses a seed row whose status is replaced, history or deleted and fails the run before anything loads", async () => {
+      for (const status of ["replaced", "History", "DELETED", " Replaced "]) {
+        const { result, pg } = await seedRun(status);
+        expect(pg.isDatabaseEmpty).toHaveBeenCalled();
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/a seed loads current facts only/);
+        expect(pg.query).not.toHaveBeenCalled();
+      }
+    });
+
+    it("names the file, the row and the status in the refusal message", async () => {
+      const { result, file } = await seedRun("Replaced");
+      expect(result.success).toBe(false);
+      expect(result.error).toContain(file);
+      // the second data row: two header rows, the description row, then data
+      expect(result.error).toContain("row 4");
+      expect(result.error).toContain('status "Replaced"');
+    });
+
+    it("loads the statuses the library files use: accepted, proposed, issue, ignore and empty", async () => {
+      const statuses = ["accepted", "proposed", "issue", "ignore", ""];
+      const rows = statuses.map((status) => factRow({ "8": status }));
+      const xls = writeWorkbook(tmp, "statuses.xlsx", rows);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: statuses.length, skipped: 0 });
+      rows.forEach((row, i) => {
+        // an empty status loads as the loader's default
+        expect(byFact(row["1"])[P.approvalStatus]).toBe(
+          statuses[i] || "pending",
+        );
+      });
+
+      for (const status of statuses) {
+        const { result, pg } = await seedRun(status);
+        expect([status, result.success]).toEqual([status, true]);
+        expect(pg.inserts).toHaveLength(2);
+      }
+    });
+  });
+
+  const onRealFiles =
+    process.env.SEED_REAL_FILES === "1" ? describe : describe.skip;
+
+  onRealFiles("on the real seed files", () => {
+    const file032 = "032_mathematics & shapes - Dictionary-Taxonomy.xls";
+    const file010 =
+      "010_activities & events & processes - Dictionary-Taxonomy.xls";
+    const LONG = 120000;
+
+    // Each workbook is parsed once, and only by the cases that need it, so
+    // a `-t` run of one case parses one file.
+    const runs = new Map<string, ReturnType<typeof loadWorkbook>>();
+    let csvDir: string;
+    const run = (file: string) => {
+      if (!runs.has(file)) {
+        runs.set(file, loadWorkbook(path.join(SEED_DIR, file), csvDir));
+      }
+      return runs.get(file)!;
+    };
+
+    beforeAll(() => {
+      csvDir = fs.mkdtempSync(path.join(os.tmpdir(), "seed-history-real-"));
+    });
+
+    afterAll(() => {
+      fs.rmSync(csvDir, { recursive: true, force: true });
+    });
+
+    it(
+      "fact 1910946 loads with its dictionary date and no date of latest change",
+      async () => {
+        const params = (await run(file032)).byFact(1910946);
+        expect(params).toBeDefined();
+        expect(params[P.effectiveFrom]).toBe("1996-01-25");
+        expect(params[P.latestUpdate]).toBeNull();
+      },
+      LONG,
+    );
+
+    it(
+      "every row of file 032 loads and none is skipped",
+      async () => {
+        const { facts, inserts } = await run(file032);
+        expect(facts.skipped).toBe(0);
+        expect(facts.loaded).toBeGreaterThan(8000);
+        expect(facts.loaded).toBe(inserts.length);
+      },
+      LONG,
+    );
+
+    it(
+      "fact 1195220 loads with an empty effective_from",
+      async () => {
+        const params = (await run(file010)).byFact(1195220);
+        expect(params).toBeDefined();
+        expect(params[P.effectiveFrom]).toBeNull();
+        expect(params[P.latestUpdate]).toBe("2007-01-22");
+      },
+      LONG,
+    );
+  });
+});

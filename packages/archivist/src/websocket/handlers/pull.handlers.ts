@@ -5,6 +5,8 @@ import { PullService } from "../../pull/pull.service";
 import { PushService } from "../../pull/push.service";
 import { PullSpec } from "../../pull/pull.types";
 import { requireCallerScope } from "../../fact/delete-access";
+import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
+import { isTempUid } from "@relica/types";
 
 interface PullFetchPayload {
   rootUid: number;
@@ -80,11 +82,19 @@ export class PullHandlers {
     _client: Socket,
   ) {
     const scope = requireCallerScope(payload);
-    const { drafts } = payload ?? {};
+    const { drafts: sent } = payload ?? {};
 
-    if (!drafts || !Array.isArray(drafts)) {
+    if (!sent || !Array.isArray(sent)) {
       throw new Error("Drafts array is required");
     }
+    // A draft with a temp fact UID is a create, any other an edit (the
+    // test prepareDraftsForPersist uses for isNew); each is cleaned of the
+    // history columns the same way as the fact actions (#1452).
+    const drafts = sent.map(({ fact_uid, ...rest }: any) =>
+      isTempUid(fact_uid)
+        ? forWireCreate({ fact_uid, ...rest })
+        : { fact_uid, ...forWireEdit(rest) },
+    );
 
     if (drafts.length === 0) {
       throw new Error("Drafts array cannot be empty");
