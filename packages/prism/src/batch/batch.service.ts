@@ -45,6 +45,16 @@ export class TokenSubstitutionError extends Error {
   }
 }
 
+/**
+ * A loaded date for a timestamptz column (#1453): the day as UTC midnight
+ * text, so the stored instant doesn't depend on the database session's time
+ * zone (a bare date would be read in it). Empty is NULL.
+ */
+export function utcMidnight(day: string | null | undefined): string | null {
+  if (!day) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T00:00:00Z` : day;
+}
+
 // A seed row whose status says the fact has ended (replaced, history,
 // deleted) is an authoring error: a seed loads current facts, and a fact's
 // history is written by the platform when it ends. It fails the seed run
@@ -221,6 +231,7 @@ export class BatchService {
 
     const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
     const daysIn = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (year < 1) return ""; // no year 0 (#1453; migration 036 agrees)
     if (month < 1 || month > 12 || day < 1 || day > daysIn[month - 1]) {
       return "";
     }
@@ -1058,8 +1069,8 @@ export class BatchService {
               values[idx14] || null, // remarks
               values[idx8] || "pending", // approval_status
               values[idx67]?.replace(/,/g, "") || null, // successor_uid
-              values[idx9] || null, // effective_from
-              values[idx10] || null, // latest_update
+              utcMidnight(values[idx9]), // effective_from
+              utcMidnight(values[idx10]), // latest_update
               values[idx12] || null, // author
               values[idx13] || null, // reference
               values[idx50]?.replace(/,/g, "") || null, // collection_uid

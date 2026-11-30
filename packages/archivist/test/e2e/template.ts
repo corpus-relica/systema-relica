@@ -191,7 +191,21 @@ export async function flushRedisDb(db: number): Promise<void> {
  * with the HNSW index) would be copied into every per-file clone. Specs that
  * need embeddings write their own through the backfill with a fake NOUS.
  */
-const SKIP_TABLE_DATA = ["public.entity_embeddings"];
+export const SKIP_TABLE_DATA = ["public.entity_embeddings"];
+
+/**
+ * Migrations applied to the template after the dump (#1453). The template is
+ * a dump of dev and applies no migration itself, so a schema migration dev
+ * hasn't had yet would never reach the clones. These are idempotent: once the
+ * operator has applied them on dev they change nothing, and the list can be
+ * emptied. fact_history is dumped with its rows (it is not in SKIP_TABLE_DATA).
+ */
+export const PENDING_ON_DEV = [
+  "036_fact_dates_become_timestamps.sql",
+  "037_intention_blanked.sql",
+  "038_successor_cleared.sql",
+  "039_fact_history_table.sql",
+];
 
 /**
  * Rebuild the template from the dev database and dev Redis index. The old
@@ -214,6 +228,14 @@ export async function buildTemplate(): Promise<TemplateMarker> {
     `pg_dump ${conn} -Fc ${SKIP_TABLE_DATA.map((t) => `--exclude-table-data=${t}`).join(" ")} ${SOURCE_DB} | pg_restore ${conn} -d ${BUILD_DB} --no-owner --no-privileges --exit-on-error`,
     { PGPASSWORD: server.password },
   );
+
+  await withClient(BUILD_DB, async (client) => {
+    for (const file of PENDING_ON_DEV) {
+      await client.query(
+        readFileSync(join(SCHEMA_DIR, "migrations", file), "utf8"),
+      );
+    }
+  });
 
   const { facts, maxFactUid } = await withClient(BUILD_DB, async (client) => {
     const { rows } = await client.query(

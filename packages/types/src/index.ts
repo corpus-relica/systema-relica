@@ -37,6 +37,12 @@ export interface Fact {
   /** When Relica recorded the row (plays Gellish column 22). */
   created_at?: string;
   updated_at?: string;
+  /** Why the row's status became what it is (Gellish column 24, #1453). */
+  reason?: string | null;
+  /** UID of the person who first proposed the fact (column 13, #1453). */
+  creator_uid?: number | null;
+  /** UID half of `author`: the author of the latest change (column 6, #1453). */
+  author_uid?: number | null;
 }
 
 export interface GELParserResult {

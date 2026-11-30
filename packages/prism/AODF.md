@@ -66,7 +66,7 @@
   - `error` goes to `checking_db` on `START_SETUP` (the wizard's Try again).
 - **Setup record** (#1382): `setup_state`, one row (`started_at`, `completed_at`), in `db/init.sql` and created by `PostgresService` at every boot.
   - `markSetupStarted` when seeding starts (the first write, reached only from an empty database); `markSetupComplete` once Shutter has made the admin.
-  - `inspectSetup` (`postgres.service.ts:190`): a started record with no `completed_at` is `unfinished`, whatever the tables hold; otherwise `isDatabaseEmpty` answers `empty` or `complete`. Data with no record (set up before #1382) is `complete`.
+  - `inspectSetup` (`postgres.service.ts:190`): a started record with no `completed_at` is `unfinished`, whatever the tables hold; otherwise `isDatabaseEmpty` answers `empty` or `complete`; it counts `facts`, `entities` and `fact_history` (#1453), and a missing one of them is an error. Data with no record (set up before #1382) is `complete`.
   - A database without `facts` or `entities` is a failed check that names them (`missingTablesMessage`: "The facts table is missing: apply db/init.sql first"), never `empty` (#1383): as empty, setup would start and every seed row would fail.
   - It throws when it can't check (#1374). A new caller must never read a failure as empty or complete.
 - **Boot check** (#1367): `onApplicationBootstrap` runs `checkForExistingSetup` (121-136) on `inspectSetup`.
@@ -126,11 +126,12 @@
   - Entities go in as placeholder rows (`Entity_<uid>`).
   - Facts go in one row at a time, `ON CONFLICT (fact_uid) DO NOTHING`.
   - Role columns are always null, and `approval_status` defaults to `"pending"`.
+  - Columns 9 and 10 load only when the cell is a calendar day (`dateOrBlank`, #1452), passed as the day at UTC midnight (#1453); a seed row with status replaced, history or deleted fails the run (#1452); column 67 maps temp successors through the fact mappings.
   - A conflict counts as loaded and an insert error as skipped. Both are silent apart from the counts, so check a new seed file at the loader's read path.
 
 ## RESET
 `resetSystem` (`setup.service.ts:889-930`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (851-887) runs every step even if one fails, and reports the failures. It answers `{success, message, errors?}`, where `errors` names each step that failed (e.g. `Redis: …`); the gateway sends it as it is (#1383, `setup.reset.spec.ts`):
-1. `clearDatabase`, in one transaction: `TRUNCATE facts CASCADE; TRUNCATE entities CASCADE`, then `entity_embeddings` (no foreign key to facts) and `setup_state`, each only if its table exists (`entity_embeddings` comes from migration 008, applied by hand).
+1. `clearDatabase`, in one transaction: `TRUNCATE facts CASCADE; TRUNCATE fact_history; TRUNCATE entities CASCADE` (#1453), then `entity_embeddings` (no foreign key to facts) and `setup_state`, each only if its table exists (`entity_embeddings` comes from migration 008, applied by hand).
 2. Redis `FLUSHALL`, which clears every Redis database.
 3. Aperture `aperture.environment/clear-all`.
 4. It deletes `refresh_tokens`, `access_tokens`, `user_settings` and `users`.

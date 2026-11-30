@@ -1049,6 +1049,130 @@ The bodies use #1395's binding functions (`numberText`, `coordinateSystemOf`,
 code every call of these methods fails, because the parser refuses an unknown
 binding function. No restart.
 
+## Migration 036: Fact Dates Become Timestamps (schema + data)
+
+**File:** `036_fact_dates_become_timestamps.sql`
+**Issue:** #1453 - History of facts: the schema and the data clean-ups (M1 of the #860 plan)
+**Date:** 2026-11-30
+
+### What it does:
+`facts.effective_from` (Gellish column 9, start of validity) and
+`facts.latest_update` (column 10, date of latest change) change from varchar
+to `timestamptz`. Every value that is a date is converted, on every row
+(library and Relica alike; #1453's operator decision D1); a value that isn't
+a date, or `''`, becomes NULL.
+- "A date" is the Prism loader's `dateOrBlank` rule (#1452): `YYYY-MM-DD`
+  with an optional time, `M/D/YY(YY)`, `D-Mon-YY` and `D/Mon/YY`, a two-digit
+  year under 50 is 20xx, the day checked against its month, no year before 1.
+  `db/fixtures/fact-date-shapes.json` pins every shape, for this migration
+  and for the loader.
+- A date-only value becomes UTC midnight; a date-time keeps its instant (no
+  offset means UTC). The loader keeps only the day of a date-time, the one
+  place the two differ. The session's TimeZone doesn't matter; the report
+  prints it.
+- Report first: values by shape per column, every non-date (fact UID and
+  text), library rows whose two dates differ, Relica rows that keep a start
+  although they aren't 1146/1726 (D1's accepted consequence), library values
+  with a time of day. Then the counts after.
+- Idempotent: a column already `timestamptz` is left alone. No fact UID,
+  triple or row count changes, so no `taxonomy:reconcile`, and no
+  `facts:touched` (nothing derived reads these columns). The `ALTER` rewrites
+  `facts` under an ACCESS EXCLUSIVE lock for a few seconds.
+- `db/init.sql` has the new types.
+
+### Apply before the code of #1453 runs:
+Inert to the code of the time (Archivist writes ISO text, which the new type
+takes, and reads a `Date`, which serialises as ISO text). Apply 036 to 039 in
+order, after a snapshot, with a dry run first (see "Dry run" below). No
+restart.
+
+## Migration 037: Intention Blanked (data)
+
+**File:** `037_intention_blanked.sql`
+**Issue:** #1453 - History of facts: the schema and the data clean-ups (M2 of the #860 plan)
+**Date:** 2026-11-30
+
+### What it does:
+`facts.intention` held source column 62 of the Gellish dictionary files,
+TOPini's "Facts inherited to subtypes of related concepts" flag, not an
+intention (1,931 Y and N on dev). Y and N become NULL; `''` and anything else
+stay. The report counts `intention` by value first. Idempotent; `updated_at`
+untouched. Since #1452 the loader no longer loads column 62.
+
+### Apply any time (with 036 to 039, in order):
+No code dependency. No `facts:touched`.
+
+## Migration 038: Successors Cleared (data)
+
+**File:** `038_successor_cleared.sql`
+**Issue:** #1453 - History of facts: the schema and the data clean-ups (M3 of the #860 plan)
+**Date:** 2026-11-30
+
+### What it does:
+From #860 on a fact in `facts` is current and has no successor; a replaced
+fact moves to `fact_history` with its successor. Clears every
+`successor_uid` on `facts`. The only one on dev is library fact 1790249
+("normal state is a synonym of normal", thing 911105, `accepted`, 1998),
+naming 1910686 ("normal is a qualification of condition", the same thing,
+1996): a data slip in the Gellish file, not a replacement. `seed_xls/030`
+has the cell cleared too, and the loader still loads column 67. The report
+lists each fact with a successor first. Idempotent; `updated_at` untouched.
+
+### Apply any time (with 036 to 039, in order):
+No code dependency. No `facts:touched`.
+
+## Migration 039: fact_history, and the Reason and People Columns (schema + data)
+
+**File:** `039_fact_history_table.sql`
+**Issue:** #1453 - History of facts: the schema and the data clean-ups (M4 of the #860 plan)
+**Date:** 2026-11-30
+
+### What it does:
+- Adds three columns to `facts`, after `updated_at`, from the column table of
+  *Semantic Modeling in Formal English* (#1453 decision D3):
+  - `reason` (text, col 24): why the row's status became what it is.
+    Written by nobody yet.
+  - `creator_uid` (bigint, col 13 "UID of creator of fact"): the person who
+    first proposed the fact, who may not be who wrote the line. NULL unless
+    stated; never filled from `author`.
+  - `author_uid` (bigint, col 6 "UID of author of latest change"): the UID
+    half of the `author` pair. Filled where `author` is an account's username
+    and the account has a person (`user_settings.person_uid`): 46 rows on dev.
+- Creates `fact_history` `LIKE facts INCLUDING DEFAULTS` (the same columns),
+  indexed on both sides, the collection and the fact UID, with a unique index
+  on `successor_uid`; and the view `fact_rows` (both tables, with `ended`).
+  Both stay empty until something ends a fact.
+- Report first (authors matching an account); refuses to run before 036.
+  Idempotent. `db/init.sql` has all of it.
+
+### Apply before the code of #1453 runs:
+That code writes `creator_uid` and `author_uid`, so every fact write fails on
+a database without 039, and Prism's setup check reports a missing
+`fact_history` as an error. The code of the time keeps working on the new
+schema (its inserts name their columns). Stage deploys on merge: apply there
+first.
+
+## Two tables of facts (#1453)
+
+`facts` and `fact_history` have the same columns, and `fact_rows` shows both.
+A later column change is made on **both tables in the same migration**, and
+`fact_rows` is dropped and created again (`SELECT f.*` is expanded when the
+view is made, so it would miss the new column). A statement that moves a row
+from one table to the other names its columns.
+
+## Dry run of migrations 036 to 039
+
+Each file has its own `BEGIN;` and `COMMIT;`, and a `BEGIN; \i file; ROLLBACK;`
+would commit for real. Strip them, drop the temp helpers between files, and end
+in `ROLLBACK;` (#1453's contract runs exactly this on dev, and checks dev's
+state is unchanged after):
+
+```bash
+{ echo "BEGIN;"; for f in db/migrations/03{6,7,8,9}_*.sql; do echo "\\echo == $f";
+  grep -v -E "^(BEGIN|COMMIT);$" "$f"; echo "DISCARD TEMP;"; done; echo "ROLLBACK;"; } |
+  docker exec -i postgres psql -X -w -U postgres -d postgres -v ON_ERROR_STOP=1
+```
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

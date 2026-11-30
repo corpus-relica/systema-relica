@@ -11,7 +11,7 @@
 --   Clarity:   modelling_session
 --   NOUS:      chat_history
 --   Archivist: entity_embeddings
---   Prism:     facts, entities, setup_state
+--   Prism:     facts, fact_history (and the view fact_rows), entities, setup_state
 -- =============================================================================
 
 -- Enable pgvector extension (installed in Dockerfile)
@@ -223,8 +223,9 @@ CREATE TABLE IF NOT EXISTS public.facts (
     remarks TEXT,
     approval_status VARCHAR(50),
     successor_uid BIGINT,
-    effective_from VARCHAR(100),
-    latest_update VARCHAR(100),
+    -- Gellish columns 9 and 10, timestamptz since migration 036 (#1453)
+    effective_from TIMESTAMPTZ,
+    latest_update TIMESTAMPTZ,
     author VARCHAR(255),
     reference VARCHAR(500),
     collection_uid BIGINT,
@@ -233,7 +234,12 @@ CREATE TABLE IF NOT EXISTS public.facts (
     validity_context_name VARCHAR(500),
     intention VARCHAR(500),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    -- Migration 039 (#1453): Gellish column 24 (reason), 13 (UID of creator
+    -- of fact) and 6 (UID of author of latest change, the UID half of author)
+    reason TEXT,
+    creator_uid BIGINT,
+    author_uid BIGINT
 );
 
 CREATE INDEX IF NOT EXISTS idx_facts_lh_uid ON public.facts(lh_object_uid);
@@ -257,6 +263,25 @@ CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
     gin_trgm_ops
   );
 
+-- Facts that stopped being true (#860, migration 039): the same columns as
+-- facts. A later column change is made on both tables in the same migration,
+-- and fact_rows is dropped and created again.
+CREATE TABLE IF NOT EXISTS public.fact_history (LIKE public.facts INCLUDING DEFAULTS);
+
+CREATE INDEX IF NOT EXISTS idx_fact_history_lh_uid ON public.fact_history(lh_object_uid);
+CREATE INDEX IF NOT EXISTS idx_fact_history_rh_uid ON public.fact_history(rh_object_uid);
+CREATE INDEX IF NOT EXISTS idx_fact_history_collection ON public.fact_history(collection_uid);
+CREATE INDEX IF NOT EXISTS idx_fact_history_fact_uid ON public.fact_history(fact_uid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fact_history_successor ON public.fact_history(successor_uid)
+  WHERE successor_uid IS NOT NULL;
+
+-- Both tables, with `ended` (false for facts, true for fact_history)
+DROP VIEW IF EXISTS public.fact_rows;
+CREATE VIEW public.fact_rows AS
+  SELECT f.*, false AS ended FROM public.facts f
+  UNION ALL
+  SELECT h.*, true AS ended FROM public.fact_history h;
+
 -- How far the current setup got (#1382): one row, written when setup starts
 -- loading the library and completed when setup's admin exists. Data with no
 -- row means a setup from before the record, which counts as finished. Prism
@@ -271,6 +296,10 @@ ALTER TABLE public.entities OWNER TO postgres;
 GRANT ALL ON TABLE public.entities TO postgres;
 ALTER TABLE public.facts OWNER TO postgres;
 GRANT ALL ON TABLE public.facts TO postgres;
+ALTER TABLE public.fact_history OWNER TO postgres;
+GRANT ALL ON TABLE public.fact_history TO postgres;
+ALTER VIEW public.fact_rows OWNER TO postgres;
+GRANT ALL ON TABLE public.fact_rows TO postgres;
 ALTER TABLE public.setup_state OWNER TO postgres;
 GRANT ALL ON TABLE public.setup_state TO postgres;
 

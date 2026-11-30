@@ -2,7 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as XLSX from "xlsx";
-import { BatchService } from "../batch.service";
+import { execFileSync } from "child_process";
+import { BatchService, utcMidnight } from "../batch.service";
 
 /**
  * #1452: what the seed loader puts in the history columns. Column 9 (start
@@ -25,7 +26,9 @@ const P = {
   intention: 33,
 };
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+// What the loader passes for a date since #1453: the day at UTC midnight
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}T00:00:00Z$/;
+const utc = (day: string) => `${day}T00:00:00Z`;
 
 // The columns the loader requires, plus 62 and the two the contract names
 const COLUMNS = [
@@ -170,10 +173,10 @@ describe("Seed loader history columns (#1452)", () => {
 
       expect(facts).toEqual({ loaded: 4, skipped: 0 });
       const expected = [
-        ["1996-01-25", "2007-01-22"],
-        ["2008-12-05", "2006-08-16"],
-        ["2009-05-01", "2026-11-29"],
-        ["2000-02-29", "2024-02-29"],
+        [utc("1996-01-25"), utc("2007-01-22")],
+        [utc("2008-12-05"), utc("2006-08-16")],
+        [utc("2009-05-01"), utc("2026-11-29")],
+        [utc("2000-02-29"), utc("2024-02-29")],
       ];
       rows.forEach((row, i) => {
         const params = byFact(row["1"]);
@@ -222,7 +225,7 @@ describe("Seed loader history columns (#1452)", () => {
 
       expect(facts).toEqual({ loaded: 2, skipped: 0 });
       const first = byFact(like1910946["1"]);
-      expect(first[P.effectiveFrom]).toBe("1996-01-25");
+      expect(first[P.effectiveFrom]).toBe(utc("1996-01-25"));
       expect(first[P.latestUpdate]).toBeNull();
       // every other cell intact
       expect(first).toEqual(
@@ -236,7 +239,7 @@ describe("Seed loader history columns (#1452)", () => {
       );
       const second = byFact(like1195220["1"]);
       expect(second[P.effectiveFrom]).toBeNull();
-      expect(second[P.latestUpdate]).toBe("2007-01-22");
+      expect(second[P.latestUpdate]).toBe(utc("2007-01-22"));
       expect(second[P.approvalStatus]).toBe("accepted");
     });
 
@@ -344,6 +347,79 @@ describe("Seed loader history columns (#1452)", () => {
         expect(pg.inserts).toHaveLength(2);
       }
     });
+
+    it("loads a date as UTC midnight text, the same instant in any time zone (#1453)", async () => {
+      const zone = process.env.TZ;
+      try {
+        for (const tz of ["UTC", "Pacific/Auckland", "America/Los_Angeles"]) {
+          process.env.TZ = tz;
+          const row = factRow({
+            "9": "25-Jan-96",
+            "10": "2026-11-29 14:03:00",
+          });
+          const xls = writeWorkbook(tmp, `zone-${tz.replace("/", "-")}.xlsx`, [
+            row,
+          ]);
+          const { byFact } = await loadWorkbook(xls, tmp);
+          const params = byFact(row["1"]);
+          expect([tz, params[P.effectiveFrom]]).toEqual([
+            tz,
+            "1996-01-25T00:00:00Z",
+          ]);
+          expect([tz, params[P.latestUpdate]]).toEqual([
+            tz,
+            "2026-11-29T00:00:00Z",
+          ]);
+          expect(Date.parse(params[P.effectiveFrom])).toBe(
+            Date.UTC(1996, 0, 25),
+          );
+        }
+      } finally {
+        process.env.TZ = zone;
+      }
+    });
+
+    it("blanks a year before 1 (#1453)", async () => {
+      const row = factRow({ "9": "0000-01-01", "10": "0000-12-31" });
+      const xls = writeWorkbook(tmp, "year-0.xlsx", [row]);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+      expect(facts).toEqual({ loaded: 1, skipped: 0 });
+      expect(byFact(row["1"])[P.effectiveFrom]).toBeNull();
+      expect(byFact(row["1"])[P.latestUpdate]).toBeNull();
+    });
+
+    it("reads every date shape of the shared fixture as the instant the migration reads (#1453)", () => {
+      const { shapes } = JSON.parse(
+        fs.readFileSync(
+          path.join(REPO_ROOT, "db/fixtures/fact-date-shapes.json"),
+          "utf8",
+        ),
+      ) as {
+        shapes: Array<{
+          input: string;
+          utc: string | null;
+          loader: string | null;
+          differs?: boolean;
+        }>;
+      };
+      const service = new BatchService(configWith(), {} as any);
+      const instant = (v: string | null) => (v === null ? null : Date.parse(v));
+      expect(shapes.length).toBeGreaterThan(20);
+      for (const shape of shapes) {
+        const loaded = utcMidnight((service as any).dateOrBlank(shape.input));
+        expect([shape.input, instant(loaded)]).toEqual([
+          shape.input,
+          instant(shape.loader),
+        ]);
+        // the same instant as migration 036, except a date-time's time of day
+        if (!shape.differs) {
+          expect([shape.input, instant(loaded)]).toEqual([
+            shape.input,
+            instant(shape.utc),
+          ]);
+        }
+      }
+    });
   });
 
   const onRealFiles =
@@ -353,6 +429,8 @@ describe("Seed loader history columns (#1452)", () => {
     const file032 = "032_mathematics & shapes - Dictionary-Taxonomy.xls";
     const file010 =
       "010_activities & events & processes - Dictionary-Taxonomy.xls";
+    const file030 =
+      "030_aspects & properties & qualities & laws - Dictionary-Taxonomy.xlsx";
     const LONG = 120000;
 
     // Each workbook is parsed once, and only by the cases that need it, so
@@ -379,7 +457,7 @@ describe("Seed loader history columns (#1452)", () => {
       async () => {
         const params = (await run(file032)).byFact(1910946);
         expect(params).toBeDefined();
-        expect(params[P.effectiveFrom]).toBe("1996-01-25");
+        expect(params[P.effectiveFrom]).toBe(utc("1996-01-25"));
         expect(params[P.latestUpdate]).toBeNull();
       },
       LONG,
@@ -402,7 +480,104 @@ describe("Seed loader history columns (#1452)", () => {
         const params = (await run(file010)).byFact(1195220);
         expect(params).toBeDefined();
         expect(params[P.effectiveFrom]).toBeNull();
-        expect(params[P.latestUpdate]).toBe("2007-01-22");
+        expect(params[P.latestUpdate]).toBe(utc("2007-01-22"));
+      },
+      LONG,
+    );
+
+    it(
+      "fact 1790249 loads with no successor (#1453)",
+      async () => {
+        const params = (await run(file030)).byFact(1790249);
+        expect(params).toBeDefined();
+        expect(params[P.successorUid]).toBeNull();
+      },
+      LONG,
+    );
+
+    it(
+      "no seed file names a successor (#1453)",
+      () => {
+        const named: string[] = [];
+        for (const file of fs.readdirSync(SEED_DIR).sort()) {
+          if (!/\.xlsx?$/i.test(file)) continue;
+          // The lightest parse that still gives the values: one sheet, dense,
+          // no text, formulas or styles (the 512 MB limit holds every file)
+          let book: XLSX.WorkBook | null = XLSX.readFile(
+            path.join(SEED_DIR, file),
+            {
+              sheets: 0,
+              dense: true,
+              cellText: false,
+              cellFormula: false,
+              cellHTML: false,
+              cellStyles: false,
+              cellNF: false,
+            },
+          );
+          const rows: any[][] = XLSX.utils.sheet_to_json(
+            book.Sheets[book.SheetNames[0]],
+            { header: 1, raw: true },
+          );
+          book = null;
+          const column = (rows[1] ?? [])
+            .map((v) => String(v ?? ""))
+            .indexOf("67");
+          if (column === -1) continue;
+          rows.slice(3).forEach((row, i) => {
+            const value = String(row[column] ?? "").trim();
+            if (value !== "") named.push(`${file} row ${i + 4}: ${value}`);
+          });
+        }
+        expect(named).toEqual([]);
+      },
+      LONG,
+    );
+
+    it(
+      "seed 030 differs from its base only in fact 1790249's successor (#1453)",
+      async () => {
+        const ref = process.env.SEED_BASE_REF || "develop-ts";
+        const base = path.join(
+          os.tmpdir(),
+          `seed-030-base-${process.pid}.xlsx`,
+        );
+        fs.writeFileSync(
+          base,
+          execFileSync("git", ["show", `${ref}:seed_xls/${file030}`], {
+            cwd: REPO_ROOT,
+            maxBuffer: 64 * 1024 * 1024,
+          }),
+        );
+        try {
+          const { parse } = require("csv-parse/sync");
+          const csvOf = (xls: string, name: string) => {
+            const out = path.join(csvDir, name);
+            const service = new BatchService(configWith(), {} as any);
+            expect((service as any).xlsToCsv(xls, out).success).toBe(true);
+            return parse(fs.readFileSync(out, "utf8"), { relax_quotes: true });
+          };
+          const before: string[][] = csvOf(base, "030-base.csv");
+          const after: string[][] = csvOf(
+            path.join(SEED_DIR, file030),
+            "030-now.csv",
+          );
+          expect(after.length).toBe(before.length);
+          const header = after[0];
+          const changes: string[] = [];
+          after.forEach((row, r) => {
+            row.forEach((cell, c) => {
+              if (cell !== before[r][c]) {
+                changes.push(
+                  `${row[header.indexOf("1")]}:${header[c]}:${before[r][c]}->${cell}`,
+                );
+              }
+            });
+          });
+          expect(changes).toEqual(["1790249:67:1910686->"]);
+        } finally {
+          fs.rmSync(base, { force: true });
+        }
       },
       LONG,
     );

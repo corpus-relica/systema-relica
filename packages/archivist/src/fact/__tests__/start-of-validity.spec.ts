@@ -31,9 +31,12 @@ describe("startOfValidity (#1451)", () => {
   it("keeps a stated start", () => {
     const stated = "1994-01-01";
     for (const rel of [1146, 1726, 1225, 5025]) {
+      // Kept as the same day, written as UTC midnight ISO text since #1453
+      // (the column is a timestamptz, which would read a bare date in the
+      // session's time zone)
       expect(
         startOfValidity({ rel_type_uid: rel, effective_from: stated }, now),
-      ).toBe(stated);
+      ).toBe("1994-01-01T00:00:00.000Z");
     }
   });
 });

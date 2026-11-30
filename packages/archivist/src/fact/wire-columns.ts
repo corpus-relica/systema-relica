@@ -16,6 +16,17 @@
  * see start-of-validity.ts); an edit ignores it, since a fact's start is
  * part of what was stated when it was written.
  *
+ * The people and the reason (#1453, Gellish columns 13, 6 and 24):
+ * - `creator_uid`, the book's "UID of creator of fact": the person who first
+ *   proposed the fact, who may not be who wrote the line. Like a start of
+ *   validity, a wire create keeps a stated one and a wire edit ignores it.
+ * - `author_uid`, "UID of author of latest change": the UID half of the
+ *   `author` pair. Portal stamps it from the session where it describes a
+ *   create (replacing any client claim), as it stamps `author`, so a wire
+ *   create keeps what Portal sent; a wire edit ignores it.
+ * - `reason`, why the row's status became what it is: the platform's, so
+ *   ignored on every wire create and edit.
+ *
  * Only the wire handlers apply this: in-process writers (method steps,
  * method authoring, the attach service, Prism's loader) keep setting the
  * columns they need. `updated_at` needs nothing here: no create or edit
@@ -28,10 +39,13 @@ export const IGNORED_ON_WIRE_CREATE = [
   "successor_uid",
   "latest_update",
   "created_at",
+  "reason",
 ] as const;
 export const IGNORED_ON_WIRE_EDIT = [
   ...IGNORED_ON_WIRE_CREATE,
   "effective_from",
+  "creator_uid",
+  "author_uid",
 ] as const;
 
 export class HistoryStatusRefusedError extends Error {

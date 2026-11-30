@@ -795,12 +795,12 @@ export class FactsController {
         effective_from: {
           type: "string",
           description:
-            "Optional start of validity (ISO 8601), kept on a create (#1451, #1452)",
+            "Optional start of validity (ISO 8601 date or date-time, no offset meaning UTC), kept on a create (#1451, #1452); read back as ISO text or null (#1453)",
         },
         latest_update: {
           type: "string",
           description:
-            "Ignored: the date of latest change is the write time (#1452)",
+            "Ignored: the date of latest change is the write time (#1452); read back as ISO text or null (#1453)",
         },
       },
     },

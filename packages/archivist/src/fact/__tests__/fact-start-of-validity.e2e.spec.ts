@@ -14,6 +14,20 @@ import {
   MethodServices,
 } from "../../../test/e2e/method-services";
 
+/** The two date columns as ISO text: a timestamptz reads as a Date (#1453) */
+const isoDates = (row: any) =>
+  row && {
+    ...row,
+    effective_from:
+      row.effective_from instanceof Date
+        ? row.effective_from.toISOString()
+        : row.effective_from,
+    latest_update:
+      row.latest_update instanceof Date
+        ? row.latest_update.toISOString()
+        : row.latest_update,
+  };
+
 /**
  * #1451, against the file's clone: a new fact's start of validity
  * (`effective_from`, Gellish column 9) is the one its writer states;
@@ -40,7 +54,7 @@ describe("start of validity at write time — E2E (#1451)", () => {
         `SELECT effective_from, latest_update FROM facts WHERE fact_uid = $1`,
         [factUid],
       )
-    ).rows[0];
+    ).rows.map(isoDates)[0];
 
   const expectStartedNow = async (factUid: number, before: number) => {
     const { effective_from } = await startOf(factUid);

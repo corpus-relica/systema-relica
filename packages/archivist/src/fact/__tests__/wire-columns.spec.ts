@@ -51,6 +51,28 @@ describe("wire columns (#1452)", () => {
     });
   });
 
+  it("forWireCreate drops reason and keeps creator_uid and author_uid (#1453)", () => {
+    const cleaned = forWireCreate({
+      ...fact(),
+      reason: "replaced",
+      creator_uid: 1000000081,
+      author_uid: 1000006983,
+    });
+    expect(cleaned).not.toHaveProperty("reason");
+    expect(cleaned.creator_uid).toBe(1000000081);
+    expect(cleaned.author_uid).toBe(1000006983);
+  });
+
+  it("forWireEdit drops reason, creator_uid and author_uid (#1453)", () => {
+    const cleaned = forWireEdit({
+      partial_definition: "edited",
+      reason: "corrected",
+      creator_uid: 1000000081,
+      author_uid: 1000006983,
+    });
+    expect(cleaned).toEqual({ partial_definition: "edited" });
+  });
+
   it("forWireCreate refuses replaced, history and deleted in any case", () => {
     for (const status of statuses) {
       expect(() =>

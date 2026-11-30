@@ -15,6 +15,20 @@ import {
 import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { HistoryStatusRefusedError } from "../wire-columns";
 
+/** The two date columns as ISO text: a timestamptz reads as a Date (#1453) */
+const isoDates = (row: any) =>
+  row && {
+    ...row,
+    effective_from:
+      row.effective_from instanceof Date
+        ? row.effective_from.toISOString()
+        : row.effective_from,
+    latest_update:
+      row.latest_update instanceof Date
+        ? row.latest_update.toISOString()
+        : row.latest_update,
+  };
+
 /**
  * #1452, against the file's clone: a fact's history columns on the wire.
  * A wire create keeps a stated start of validity and ignores the client's
@@ -78,7 +92,7 @@ describe("history columns on the wire — E2E (#1452)", () => {
            FROM facts WHERE fact_uid = $1`,
         [factUid],
       )
-    ).rows[0];
+    ).rows.map(isoDates)[0];
   const factCount = async () =>
     Number((await pgPool.query(`SELECT count(*) AS n FROM facts`)).rows[0].n);
   const iso = (v: unknown) =>
@@ -276,5 +290,55 @@ describe("history columns on the wire — E2E (#1452)", () => {
       expect(row.effective_from).toBe(STATED);
       expect(row.approval_status).toBe("replaced");
     }
+  }, 20000);
+
+  it("a wire create keeps creator_uid and a wire edit ignores creator_uid, author_uid and reason (#1453)", async () => {
+    const { a, b } = await pair();
+    const written: any = await handlers.handleFactCreate(
+      {
+        lh_object_uid: a.uid,
+        rel_type_uid: LINK_REL,
+        rh_object_uid: b.uid,
+        collection_uid: own,
+        creator_uid: 1000000081,
+        author_uid: 1000006983,
+        reason: "a client's reason",
+        callerScope: userScope,
+      } as any,
+      {} as any,
+    );
+    const factUid = Number(written.fact_uid);
+    const people = async () =>
+      (
+        await pgPool.query(
+          `SELECT creator_uid, author_uid, reason FROM facts WHERE fact_uid = $1`,
+          [factUid],
+        )
+      ).rows[0];
+    expect(await people()).toEqual({
+      creator_uid: "1000000081",
+      author_uid: "1000006983",
+      reason: null,
+    });
+
+    await handlers.handleFactUpdate(
+      {
+        fact_uid: factUid,
+        partial_definition: "edited on the wire",
+        creator_uid: 1000000001,
+        author_uid: 1000000002,
+        reason: "another reason",
+        callerScope: userScope,
+      },
+      {} as any,
+    );
+    expect(await people()).toEqual({
+      creator_uid: "1000000081",
+      author_uid: "1000006983",
+      reason: null,
+    });
+    expect((await stored(factUid)).partial_definition).toBe(
+      "edited on the wire",
+    );
   }, 20000);
 });

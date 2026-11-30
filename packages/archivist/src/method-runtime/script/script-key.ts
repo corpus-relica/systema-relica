@@ -37,6 +37,9 @@ const UID_COLUMNS = new Set([
   "successor_uid",
   "collection_uid",
   "validity_context_uid",
+  // Gellish columns 13 and 6 (#1453): people's entity UIDs
+  "creator_uid",
+  "author_uid",
 ]);
 
 export interface ScriptKeyInput {

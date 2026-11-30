@@ -1,0 +1,31 @@
+{
+  "about": "Date shapes for the two fact date columns (#1453). `utc` is the instant migration 036's pg_temp.fact_date gives the text; `loader` the instant the Prism seed loader stores (dateOrBlank's day at UTC midnight). They agree for every date-only shape; for a date-time the loader keeps only the day, 036 the instant (`differs`). null: not a date, stored as NULL. Read by packages/archivist/src/fact/__tests__/fact-history-migrations.e2e.spec.ts and packages/prism/src/batch/__tests__/seed-history-columns.spec.ts.",
+  "shapes": [
+    { "input": "1996-01-25", "utc": "1996-01-25T00:00:00.000Z", "loader": "1996-01-25T00:00:00.000Z" },
+    { "input": "2024-02-29", "utc": "2024-02-29T00:00:00.000Z", "loader": "2024-02-29T00:00:00.000Z" },
+    { "input": "25-Jan-96", "utc": "1996-01-25T00:00:00.000Z", "loader": "1996-01-25T00:00:00.000Z" },
+    { "input": "22-Jan-07", "utc": "2007-01-22T00:00:00.000Z", "loader": "2007-01-22T00:00:00.000Z" },
+    { "input": "1-jan-2001", "utc": "2001-01-01T00:00:00.000Z", "loader": "2001-01-01T00:00:00.000Z" },
+    { "input": "5/Dec/08", "utc": "2008-12-05T00:00:00.000Z", "loader": "2008-12-05T00:00:00.000Z" },
+    { "input": "8/16/06", "utc": "2006-08-16T00:00:00.000Z", "loader": "2006-08-16T00:00:00.000Z" },
+    { "input": "2/29/2024", "utc": "2024-02-29T00:00:00.000Z", "loader": "2024-02-29T00:00:00.000Z" },
+    { "input": "29-Feb-00", "utc": "2000-02-29T00:00:00.000Z", "loader": "2000-02-29T00:00:00.000Z" },
+    { "input": "1-Jan-49", "utc": "2049-01-01T00:00:00.000Z", "loader": "2049-01-01T00:00:00.000Z" },
+    { "input": "1-Jan-50", "utc": "1950-01-01T00:00:00.000Z", "loader": "1950-01-01T00:00:00.000Z" },
+    { "input": "2023-12-12T21:25:00.000Z", "utc": "2023-12-12T21:25:00.000Z", "loader": "2023-12-12T00:00:00.000Z", "differs": true },
+    { "input": "2023-12-12T21:25:00+02:00", "utc": "2023-12-12T19:25:00.000Z", "loader": "2023-12-12T00:00:00.000Z", "differs": true },
+    { "input": "2023-12-12 21:25:00", "utc": "2023-12-12T21:25:00.000Z", "loader": "2023-12-12T00:00:00.000Z", "differs": true },
+    { "input": "2026-03-22 20:31:42.295816+00", "utc": "2026-03-22T20:31:42.295Z", "loader": "2026-03-22T00:00:00.000Z", "differs": true },
+    { "input": "ISO 1998:1998 definition 4.30.050", "utc": null, "loader": null },
+    { "input": "with L = length of cylinder and r = radius of circular cross section.", "utc": null, "loader": null },
+    { "input": "hello", "utc": null, "loader": null },
+    { "input": "2023-02-31", "utc": null, "loader": null },
+    { "input": "2/31/2023", "utc": null, "loader": null },
+    { "input": "31-Apr-99", "utc": null, "loader": null },
+    { "input": "29-Feb-01", "utc": null, "loader": null },
+    { "input": "1-Foo-99", "utc": null, "loader": null },
+    { "input": "32/13/99", "utc": null, "loader": null },
+    { "input": "0000-01-01", "utc": null, "loader": null },
+    { "input": "", "utc": null, "loader": null }
+  ]
+}

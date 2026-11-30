@@ -141,6 +141,9 @@ export class FactCreateRefusal extends Error {
  *   (a guest, or a token minted before the claim existed) refuses the write
  *   rather than fall back to the email, which a public collection would show
  *   to everyone.
+ * - author_uid (#1453): the session's person UID (Gellish column 6, the UID
+ *   half of author), whatever the client sent; none when the session has no
+ *   person. creator_uid is left as the client stated it.
  * - collection_uid: absent means the caller's default. One that is present
  *   but not a number is refused; it used to become global.
  * - collection_name, callerScope, deleteScope: dropped. Archivist names the
@@ -148,7 +151,11 @@ export class FactCreateRefusal extends Error {
  */
 export function describeFactCreate(
   fact: Record<string, any>,
-  session: { username?: string | null; defaultCollectionId?: number | null },
+  session: {
+    username?: string | null;
+    defaultCollectionId?: number | null;
+    personUid?: number | null;
+  },
 ): void {
   if (!session.username) {
     throw new FactCreateRefusal(
@@ -157,6 +164,15 @@ export function describeFactCreate(
     );
   }
   fact.author = session.username;
+  // Gellish column 6 (#1453): the UID half of the author pair, the session's
+  // person; a client's own claim is replaced, or removed when the session has
+  // none. creator_uid (column 13) is the client's to state.
+  const person = Number(session.personUid);
+  if (session.personUid != null && Number.isFinite(person)) {
+    fact.author_uid = person;
+  } else {
+    delete fact.author_uid;
+  }
 
   const absent =
     fact.collection_uid === undefined ||
@@ -198,7 +214,11 @@ export function describeFactUpdate(fact: Record<string, any>): void {
 /** REST: describeFactCreate, with its refusals as HTTP errors. */
 export function describeFactCreateForRest(
   fact: Record<string, any>,
-  session: { username?: string | null; defaultCollectionId?: number | null },
+  session: {
+    username?: string | null;
+    defaultCollectionId?: number | null;
+    personUid?: number | null;
+  },
 ): void {
   try {
     describeFactCreate(fact, session);

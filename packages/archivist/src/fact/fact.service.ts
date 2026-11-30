@@ -64,7 +64,7 @@ import {
   TouchedFact,
 } from "./grounding";
 import { FactNames } from "./fact-names";
-import { startOfValidity } from "./start-of-validity";
+import { startOfValidity, statedTimestamp } from "./start-of-validity";
 import { relationTreeOf } from "./relation-tree";
 import { ValidationService } from "../validation/validation.service";
 
@@ -92,6 +92,9 @@ export interface FactExportData {
   collection_uid?: number;
   collection_name?: string;
 }
+
+/** The fact date columns, `timestamptz` since migration 036 (#1453). */
+const DATE_COLUMNS = ["effective_from", "latest_update"] as const;
 
 /**
  * FactService - PostgreSQL implementation
@@ -519,6 +522,19 @@ export class FactService {
     }
 
     const set = columnsToWrite(before, changes);
+    // The two date columns are timestamptz (#1453): null or '' clears one, a
+    // date is written as ISO text, and text that isn't a date isn't written.
+    for (const column of DATE_COLUMNS) {
+      if (!(column in set)) continue;
+      const value = set[column];
+      if (value === null || value === "") {
+        set[column] = null;
+      } else {
+        const stated = statedTimestamp(value);
+        if (stated) set[column] = stated;
+        else delete set[column];
+      }
+    }
     if ("collection_uid" in set) {
       set.collection_name = await this.collectionNameOf(set.collection_uid);
     }
@@ -1117,10 +1133,13 @@ export class FactService {
       finalFact.successor_uid || null,
       // A start only when stated, or now for a new 1146/1726 (#1451).
       startOfValidity(finalFact, new Date().toISOString()),
-      finalFact.latest_update || new Date().toISOString(),
+      statedTimestamp(finalFact.latest_update) ?? new Date().toISOString(),
       finalFact.validity_context_uid || null,
       finalFact.validity_context_name || "",
       finalFact.intention || "",
+      // Gellish columns 13 and 6 (#1453): only when stated
+      finalFact.creator_uid ?? null,
+      finalFact.author_uid ?? null,
       // Note: created_at and updated_at are handled by CURRENT_TIMESTAMP in the query
     ];
 
@@ -1224,7 +1243,7 @@ export class FactService {
 
       // Batch insert facts using VALUES with multiple rows
       // Matches full column set from createFact query (queries.pg.ts)
-      const COLS_PER_FACT = 34;
+      const COLS_PER_FACT = 36;
       const insertQuery = `
         INSERT INTO facts (
           fact_uid, lh_object_uid, rh_object_uid, rel_type_uid,
@@ -1241,6 +1260,7 @@ export class FactService {
           effective_from, latest_update,
           validity_context_uid, validity_context_name,
           intention,
+          creator_uid, author_uid,
           created_at, updated_at
         ) VALUES ${factsWithCollectionNames
           .map((_, index) => {
@@ -1288,10 +1308,13 @@ export class FactService {
         fact.remarks || "",
         fact.successor_uid || null,
         startOfValidity(fact, now),
-        fact.latest_update || now,
+        statedTimestamp(fact.latest_update) ?? now,
         fact.validity_context_uid || null,
         fact.validity_context_name || "",
         fact.intention || "",
+        // Gellish columns 13 and 6 (#1453): only when stated
+        fact.creator_uid ?? null,
+        fact.author_uid ?? null,
       ]);
 
       const result = await client.query(insertQuery, params);
@@ -2082,6 +2105,9 @@ export class FactService {
       validity_context_uid: null,
       validity_context_name: "",
       intention: "",
+      // Gellish columns 13 and 6 (#1453): only when stated
+      creator_uid: null as number | null,
+      author_uid: null as number | null,
       ...additionalFields, // Client-provided values override defaults
     };
 
@@ -2094,9 +2120,8 @@ export class FactService {
     // (#1451); the date of latest change is the write time.
     const writtenAt = new Date().toISOString();
     finalFact.effective_from = startOfValidity(finalFact, writtenAt);
-    if (!finalFact.latest_update) {
-      finalFact.latest_update = writtenAt;
-    }
+    finalFact.latest_update =
+      statedTimestamp(finalFact.latest_update) ?? writtenAt;
 
     await this.factNames.complete(
       [finalFact],
@@ -2142,6 +2167,8 @@ export class FactService {
       finalFact.validity_context_uid,
       finalFact.validity_context_name,
       finalFact.intention,
+      finalFact.creator_uid ?? null,
+      finalFact.author_uid ?? null,
     ];
 
     const result = await this.graphService.execWriteQuery(createFact, params);

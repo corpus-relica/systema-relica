@@ -16,6 +16,9 @@ const NUMERIC_COLUMNS = [
   "lh_context_uid",
   "rh_role_uid",
   "lh_role_uid",
+  // Gellish columns 13 and 6 (#1453)
+  "creator_uid",
+  "author_uid",
   "total",
   "count",
 ];

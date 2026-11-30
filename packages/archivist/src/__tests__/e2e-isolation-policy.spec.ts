@@ -27,6 +27,15 @@ const RULES: { name: string; pattern: RegExp }[] = [
   },
   { name: "raw INSERT INTO facts", pattern: /INSERT\s+INTO\s+facts\b/i },
   { name: "raw DELETE FROM facts", pattern: /DELETE\s+FROM\s+facts\b/i },
+  // fact_history holds facts too (#1453)
+  {
+    name: "raw INSERT INTO fact_history",
+    pattern: /INSERT\s+INTO\s+fact_history\b/i,
+  },
+  {
+    name: "raw DELETE FROM fact_history",
+    pattern: /DELETE\s+FROM\s+fact_history\b/i,
+  },
   {
     name: "hand-written Redis key",
     pattern:
@@ -49,6 +58,25 @@ function e2eSpecs(dir: string): string[] {
 
 describe("E2E isolation policy (#1048)", () => {
   const specs = ROOTS.flatMap(e2eSpecs);
+
+  it("rejects a raw INSERT INTO or DELETE FROM fact_history like one on facts", () => {
+    const broken = (line: string) =>
+      RULES.filter((rule) => rule.pattern.test(line)).map((rule) => rule.name);
+    expect(
+      broken(
+        "await pool.query(`INSERT INTO fact_history (fact_uid) VALUES (1)`)",
+      ),
+    ).toEqual(["raw INSERT INTO fact_history"]);
+    expect(
+      broken("await pool.query(`delete from fact_history where true`)"),
+    ).toEqual(["raw DELETE FROM fact_history"]);
+    expect(
+      broken("await pool.query(`INSERT INTO facts (fact_uid) VALUES (1)`)"),
+    ).toEqual(["raw INSERT INTO facts"]);
+    // a scratch schema's table is not the clone's
+    expect(broken("INSERT INTO m1453.facts (fact_uid) VALUES (1)")).toEqual([]);
+    expect(broken("SELECT * FROM fact_history")).toEqual([]);
+  });
 
   it("finds the E2E specs", () => {
     expect(specs.length).toBeGreaterThan(40);

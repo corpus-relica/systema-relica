@@ -311,6 +311,8 @@ Every fact Archivist writes carries its names: `FactNames.complete` (`src/fact/f
 
 On the wire (#1452) the history columns are the platform's: every wire create and edit handler (`fact.handlers.ts`, `pull.handlers.ts` `handlePushPersist`) passes the client's fact through `forWireCreate` / `forWireEdit` (`src/fact/wire-columns.ts`), which drop `successor_uid`, `latest_update` and `created_at` (an edit `effective_from` too) and throw `HistoryStatusRefusedError` on a status of replaced, history or deleted. In-process writers (method steps, method authoring, the attach service) call `FactService` directly and still set them.
 
+Since #1453 (migrations 036 to 039) `effective_from` and `latest_update` are `timestamptz`: a stated value reaches Postgres only through `statedTimestamp` (`src/fact/start-of-validity.ts`: an ISO date or date-time, no offset meaning UTC, else null), and a read gives a `Date`, which serialises as ISO text. `facts` also has `reason` (Gellish col 24, written by nobody yet), `creator_uid` (col 13, who first proposed the fact: kept on a wire create, ignored on an edit) and `author_uid` (col 6, the UID half of `author`: Portal stamps it from the session; an edit ignores it); the three create paths write the two UIDs when stated. `fact_history` has the same columns and stays empty until something ends a fact; `fact_rows` shows both tables with `ended`. A column change is made on both tables in one migration (`db/migrations/README.md`).
+
 ## DRY-RUN VALIDATION VERDICT (#1265)
 
 Both dry runs (`dryRunInvoke`, `dryRunScript`) answer `validation` (`DryRunValidationSchema`): what `fact:submitBatch` would say about `wouldCreate`.

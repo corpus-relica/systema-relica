@@ -115,7 +115,10 @@ export class KindsService {
     // Validate sort order
     const order = sortOrder?.toUpperCase() === "DESC" ? "DESC" : "ASC";
 
-    return `ORDER BY ${sortField} ${order}`;
+    // latest_update is a timestamptz since migration 036 (#1453): undated
+    // rows sort last either way
+    const nulls = sortField === "latest_update" ? " NULLS LAST" : "";
+    return `ORDER BY ${sortField} ${order}${nulls}`;
   }
 
   async getOne(id: number) {

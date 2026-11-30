@@ -386,8 +386,8 @@ export class GraphServicePg {
       "language",
       "remarks",
       "approval_status",
-      "effective_from",
-      "latest_update",
+      // Not effective_from or latest_update: they are timestamptz since
+      // migration 036 (#1453), never compared with text
       "author",
       "reference",
       "intention",

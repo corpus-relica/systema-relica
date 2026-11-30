@@ -147,16 +147,19 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Whether the graph is empty (no facts and no entities). The tables come
-   * from db/init.sql, not from Prism (#1383): a database without them is a
-   * failed check that names them, never an empty one, or setup would start
-   * and fail on every row. Throws when it can't check (#1374).
+   * Whether the graph is empty (no facts, no entities and no history). The
+   * tables come from db/init.sql, not from Prism (#1383): a database without
+   * them is a failed check that names them, never an empty one, or setup would
+   * start and fail on every row. fact_history (#1453, migration 039) counts
+   * like facts: a database holding only history isn't empty, and one without
+   * the table is an error like one without facts. Throws when it can't check
+   * (#1374).
    */
   async isDatabaseEmpty(): Promise<boolean> {
     try {
       const tables = await this.query(`
         SELECT ARRAY(
-          SELECT name FROM unnest(ARRAY['facts', 'entities']) AS name
+          SELECT name FROM unnest(ARRAY['facts', 'entities', 'fact_history']) AS name
           WHERE to_regclass('public.' || name) IS NULL
         ) AS missing
       `);
@@ -170,9 +173,16 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
         "SELECT COUNT(*) FROM entities LIMIT 1",
       );
 
-      return (
-        factCount.rows[0].count === "0" && entityCount.rows[0].count === "0"
+      if (
+        factCount.rows[0].count !== "0" ||
+        entityCount.rows[0].count !== "0"
+      ) {
+        return false;
+      }
+      const historyCount = await this.query(
+        "SELECT COUNT(*) FROM fact_history LIMIT 1",
       );
+      return historyCount.rows[0].count === "0";
     } catch (error) {
       // Callers must not read a failed check as an empty database (#1374).
       this.logger.error("Error checking if database is empty", error);
@@ -212,7 +222,7 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Clear all data from facts and entities tables, and what was made from
+   * Clear all data from facts, fact_history (#1453) and entities, and what was made from
    * them (#1382): the entity embeddings (#963), which have no foreign key to
    * facts, and the setup record. Each of those tables is emptied only if it
    * exists: entity_embeddings comes from a migration applied by hand.
@@ -222,6 +232,7 @@ export class PostgresService implements OnModuleInit, OnModuleDestroy {
     try {
       await client.query("BEGIN");
       await client.query("TRUNCATE TABLE facts CASCADE");
+      await client.query("TRUNCATE TABLE fact_history");
       await client.query("TRUNCATE TABLE entities CASCADE");
       const derived = await client.query(
         `SELECT to_regclass('public.entity_embeddings') IS NOT NULL AS embeddings,

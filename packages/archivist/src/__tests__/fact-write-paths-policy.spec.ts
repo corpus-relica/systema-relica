@@ -18,7 +18,9 @@ const REPO = join(__dirname, "..", "..", "..", "..");
 const PACKAGES = join(REPO, "packages");
 
 // Upper case, as the code writes its SQL; prose like "update facts" is not a write.
-const WRITE = /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(public\.)?facts\b/g;
+// fact_history (#1453) holds facts too, and a TRUNCATE empties either.
+const WRITE =
+  /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE\s+TABLE)\s+(public\.)?(facts|fact_history)\b/g;
 
 const CHECK =
   "Check it reconciles the taxonomy caches (cacheService.reconcile) and announces on " +
@@ -59,6 +61,11 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
     follows:
       "the seed loader: setup then rebuilds the taxonomy caches and backfills embeddings",
   },
+  "prism/src/database/postgres.service.ts": {
+    count: 2,
+    follows:
+      "the setup reset's TRUNCATE of facts and fact_history (#1453): setup then reseeds, rebuilds the caches and backfills embeddings",
+  },
   "prism/src/setup/setup.service.ts": {
     count: 1,
     follows:
@@ -97,6 +104,35 @@ function name(file: string): string {
 describe("fact write paths policy (#951)", () => {
   it("scans the packages", () => {
     expect(files.length).toBeGreaterThan(500);
+  });
+
+  it("audits a write to fact_history like one to facts", () => {
+    const writes = (text: string) => text.match(new RegExp(WRITE.source, "g"));
+    for (const sql of [
+      "INSERT INTO fact_history (fact_uid) SELECT fact_uid FROM facts",
+      "UPDATE public.fact_history SET reason = 'x'",
+      "DELETE FROM fact_history WHERE fact_uid = $1",
+      "TRUNCATE TABLE fact_history",
+    ]) {
+      expect([sql, writes(sql)?.length]).toEqual([sql, 1]);
+    }
+    for (const sql of [
+      "SELECT * FROM fact_history",
+      "INSERT INTO fact_history_archive (x) VALUES (1)",
+      "update fact_history in prose",
+    ]) {
+      expect([sql, writes(sql)]).toEqual([sql, null]);
+    }
+  });
+
+  it("audits the setup reset's TRUNCATE of facts and fact_history", () => {
+    const file = "prism/src/database/postgres.service.ts";
+    const found = readFileSync(join(PACKAGES, file), "utf8").match(WRITE);
+    expect(found?.map((w) => w.replace(/\s+/g, " "))).toEqual([
+      "TRUNCATE TABLE facts",
+      "TRUNCATE TABLE fact_history",
+    ]);
+    expect(SQL_WRITERS[file].count).toBe(2);
   });
 
   it("finds SQL writing to facts only where it is audited", () => {

@@ -428,6 +428,11 @@ export const FactSchema = z.object({
   // "date-time of creation of copy", is created_at).
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
+  // Gellish columns 24, 13 and 6 (#1453, migration 039): why the status
+  // became what it is; who first proposed the fact; the UID half of author
+  reason: z.string().nullable().optional(),
+  creator_uid: z.number().nullable().optional(),
+  author_uid: z.number().nullable().optional(),
 });
 
 // =====================================================

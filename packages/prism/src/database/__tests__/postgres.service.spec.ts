@@ -176,7 +176,8 @@ describe("PostgresService", () => {
       mockPool.query
         .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "0" }] })
-        .mockResolvedValueOnce({ rows: [{ count: "0" }] });
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] }); // fact_history (#1453)
       (service as any).isConnected = true;
 
       const result = await service.isDatabaseEmpty();
@@ -194,6 +195,42 @@ describe("PostgresService", () => {
       const result = await service.isDatabaseEmpty();
 
       expect(result).toBe(false);
+    });
+
+    it("counts fact_history with facts and entities (#1453)", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] });
+      (service as any).isConnected = true;
+
+      await expect(service.isDatabaseEmpty()).resolves.toBe(true);
+      const sql = mockPool.query.mock.calls.map(([q]) => String(q));
+      expect(sql[0]).toContain("'facts', 'entities', 'fact_history'");
+      expect(sql).toContain("SELECT COUNT(*) FROM fact_history LIMIT 1");
+    });
+
+    it("answers not empty for a database that holds only history (#1453)", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "3" }] });
+      (service as any).isConnected = true;
+
+      await expect(service.isDatabaseEmpty()).resolves.toBe(false);
+    });
+
+    it("throws, naming fact_history, when only that table is missing (#1453)", async () => {
+      mockPool.query.mockResolvedValue({
+        rows: [{ missing: ["fact_history"] }],
+      });
+      (service as any).isConnected = true;
+
+      await expect(service.isDatabaseEmpty()).rejects.toThrow(
+        "The fact_history table is missing: apply db/init.sql first",
+      );
     });
 
     it("throws when a query fails, rather than answering empty (#1374)", async () => {
@@ -233,7 +270,8 @@ describe("PostgresService", () => {
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "0" }] })
-        .mockResolvedValueOnce({ rows: [{ count: "0" }] });
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] }); // fact_history (#1453)
 
       await expect(service.inspectSetup()).resolves.toBe("empty");
     });
@@ -244,6 +282,17 @@ describe("PostgresService", () => {
         .mockResolvedValueOnce({ rows: [{ missing: [] }] })
         .mockResolvedValueOnce({ rows: [{ count: "10" }] })
         .mockResolvedValueOnce({ rows: [{ count: "5" }] });
+
+      await expect(service.inspectSetup()).resolves.toBe("complete");
+    });
+
+    it("answers complete for a database that holds only history (#1453)", async () => {
+      mockPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ missing: [] }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "0" }] })
+        .mockResolvedValueOnce({ rows: [{ count: "7" }] });
 
       await expect(service.inspectSetup()).resolves.toBe("complete");
     });
@@ -325,6 +374,23 @@ describe("PostgresService", () => {
       );
       expect(mockClient.query).toHaveBeenCalledWith("COMMIT");
       expect(mockClient.release).toHaveBeenCalled();
+    });
+
+    it("empties fact_history with facts (#1453)", async () => {
+      mockPool.connect.mockResolvedValue(mockClient);
+      tablesPresent(false, false);
+      (service as any).isConnected = true;
+
+      await service.clearDatabase();
+
+      const calls = mockClient.query.mock.calls.map(([sql]) => sql);
+      expect(calls).toContain("TRUNCATE TABLE fact_history");
+      expect(calls.indexOf("TRUNCATE TABLE fact_history")).toBeGreaterThan(
+        calls.indexOf("BEGIN"),
+      );
+      expect(calls.indexOf("TRUNCATE TABLE fact_history")).toBeLessThan(
+        calls.indexOf("COMMIT"),
+      );
     });
 
     it("also empties the embeddings and the setup record (#1382)", async () => {
