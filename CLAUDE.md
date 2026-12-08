@@ -281,7 +281,7 @@ For detailed troubleshooting, see service-specific AODF documentation.
 
 ## Escapement Settings
 
-- **context-path**: ../systema-relica-ctx
+- **context-path**: ../systema-relica-public-ctx
 - **base-branch**: develop-ts
 - **static**: bash scripts/factory/static.sh
 - **verify**: bash scripts/factory/verify.sh
@@ -310,8 +310,8 @@ Default label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `read
 
 ### Domain docs
 
-Single-context layout — root `CONTEXT.md` (lazily created) + existing ADRs in `docs/dev/ADR/`; per-issue context logs in `../systema-relica-ctx/`. See `docs/agents/domain.md`.
+Single-context layout — root `CONTEXT.md` (lazily created) + existing ADRs in `docs/dev/ADR/`; per-issue context logs in `../systema-relica-public-ctx/`. See `docs/agents/domain.md`.
 
 ## Project Context
 
-@../systema-relica-ctx/PROJECT_LORE.md
+@../systema-relica-public-ctx/PROJECT_LORE.md
