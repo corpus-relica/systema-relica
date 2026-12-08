@@ -41,7 +41,7 @@
   },
   "keywords": ["websocket", "contracts", "types", "relica"],
   "author": "Relica Team",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "devDependencies": {
     "typescript": "^5.0.0",
     "@types/jest": "^29.5.2",

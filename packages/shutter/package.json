@@ -4,7 +4,7 @@
   "description": "Authentication and access control service for Systema Relica",
   "author": "",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs}\" --ignore-path ../../.prettierignore",

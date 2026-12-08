@@ -4,7 +4,7 @@
   "description": "Prism service for system initialization, monitoring, and batch operations",
   "author": "",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs}\" --ignore-path ../../.prettierignore",

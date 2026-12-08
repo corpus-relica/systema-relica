@@ -4,7 +4,7 @@
   "description": "Environment and context management service for Systema Relica",
   "author": "Relica AI",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,cjs,mjs}\" --ignore-path ../../.prettierignore",
