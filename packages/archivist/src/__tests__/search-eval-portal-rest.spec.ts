@@ -33,14 +33,14 @@ describe("search eval portal-rest adapter", () => {
     ]);
     expect(hits).toEqual([
       {
-        uid: 670189,
+        uid: "670189",
         name: "automobile",
         matchedName: "automobile",
         matchedVia: 1146,
         rank: 1,
       },
       {
-        uid: 670024,
+        uid: "670024",
         name: "car",
         matchedName: "car",
         matchedVia: 1146,
@@ -78,23 +78,23 @@ describe("search eval portal-rest adapter", () => {
     const adapter = portalRestAdapter(fetchFn, "T0KEN", "http://portal");
     await adapter.search({
       query: "heat exch",
-      filter: { type: "constraint", uid: 730044, withoutValues: true },
-      limit: 100,
+      filter: { type: "constraint", uid: "730044", withoutValues: true },
+      limit: "100",
     });
-    await adapter.search({ query: "green", valuesOf: 550003, limit: 100 });
+    await adapter.search({ query: "green", valuesOf: 550003, limit: "100" });
     const first = new URL(calls[0].url);
     expect(first.pathname).toBe("/generalSearch/text");
     expect(first.searchParams.get("searchTerm")).toBe("heat exch");
     expect(first.searchParams.get("pageSize")).toBe("100");
     expect(JSON.parse(first.searchParams.get("filter"))).toEqual({
       type: "constraint",
-      uid: 730044,
+      uid: "730044",
       withoutValues: true,
     });
     expect(calls[0].auth).toBe("Bearer T0KEN");
     expect(
       JSON.parse(new URL(calls[1].url).searchParams.get("filter")),
-    ).toEqual({ type: "constraint", uid: 550003 });
+    ).toEqual({ type: "constraint", uid: "550003" });
   });
 
   it("treats Portal's HTTP 200 success:false as an error, not an empty answer", async () => {
@@ -102,7 +102,7 @@ describe("search eval portal-rest adapter", () => {
       () => answer(200, { success: false, error: "Archivist down" }),
       "t",
     );
-    await expect(adapter.search({ query: "car", limit: 10 })).rejects.toThrow(
+    await expect(adapter.search({ query: "car", limit: "10" })).rejects.toThrow(
       new AdapterError("Portal: Archivist down"),
     );
   });
@@ -111,13 +111,13 @@ describe("search eval portal-rest adapter", () => {
     await expect(
       portalRestAdapter(() => answer(401, {}), "t").search({
         query: "car",
-        limit: 10,
+        limit: "10",
       }),
     ).rejects.toThrow(/HTTP 401/);
     await expect(
       portalRestAdapter(() => answer(200, {}), "t").search({
         query: "car",
-        limit: 10,
+        limit: "10",
       }),
     ).rejects.toThrow(/without a facts list/);
   });
@@ -128,7 +128,7 @@ describe("search eval portal-rest adapter", () => {
       "SECRET-TOKEN",
     );
     const error = await adapter
-      .search({ query: "car", limit: 10 })
+      .search({ query: "car", limit: "10" })
       .catch((e) => e);
     expect(error).toBeInstanceOf(AdapterError);
     expect(String(error.message)).not.toContain("SECRET-TOKEN");

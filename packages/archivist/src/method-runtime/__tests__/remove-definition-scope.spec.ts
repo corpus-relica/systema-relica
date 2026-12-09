@@ -9,9 +9,9 @@ import { MethodAuthorService } from "../method-author.service";
  * facts, so it follows the same delete rule: all-or-nothing, own collection
  * or admin, never an unseen collection.
  */
-const OWN = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -50,8 +50,8 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
   it("removes a method whose facts are all in the caller’s collection", async () => {
     withFacts(OWN, OWN, OWN);
 
-    await expect(service.removeDefinition(9, userScope)).resolves.toEqual({
-      methodEntityUid: 9,
+    await expect(service.removeDefinition("9", userScope)).resolves.toEqual({
+      methodEntityUid: "9",
       removed: true,
     });
     expect(deleteFacts).toHaveBeenCalledWith([100, 101, 102], userScope);
@@ -60,7 +60,7 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
   it("denies a method in a public collection to a non-admin, deleting nothing", async () => {
     withFacts(PUBLIC, PUBLIC);
 
-    await expect(service.removeDefinition(9, userScope)).rejects.toThrow(
+    await expect(service.removeDefinition("9", userScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
     expect(deleteFacts).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
   it("denies when one wiring fact is unseen, even for an admin", async () => {
     withFacts(OWN, HIDDEN);
 
-    await expect(service.removeDefinition(9, adminScope)).rejects.toThrow(
+    await expect(service.removeDefinition("9", adminScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
     expect(deleteFacts).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
     withFacts(PUBLIC, OWN);
 
     await expect(
-      service.removeDefinition(9, adminScope),
+      service.removeDefinition("9", adminScope),
     ).resolves.toBeDefined();
     expect(deleteFacts).toHaveBeenCalled();
   });
@@ -87,7 +87,7 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
   it("skips the check for internal (null) callers", async () => {
     withFacts(HIDDEN);
 
-    await expect(service.removeDefinition(9, null)).resolves.toBeDefined();
+    await expect(service.removeDefinition("9", null)).resolves.toBeDefined();
     expect(deleteFacts).toHaveBeenCalledWith([100], null);
   });
 });

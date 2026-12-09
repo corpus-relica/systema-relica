@@ -43,4 +43,4 @@ export function assertCreateAccess(
 }
 
 /** Facts written without a language are English: one default, no picker. */
-export const DEFAULT_LANGUAGE = { uid: 910036, name: "English" } as const;
+export const DEFAULT_LANGUAGE = { uid: "910036", name: "English" } as const;

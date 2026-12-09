@@ -13,6 +13,7 @@ import {
   MethodServices,
 } from "../../../test/e2e/method-services";
 import { statedTimestamp } from "../start-of-validity";
+import { Uid } from "@relica/types";
 
 /**
  * #1453, against the file's clone: `effective_from` and `latest_update` are
@@ -23,18 +24,18 @@ describe("fact date columns — E2E (#1453)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
-  const LINK_REL = 5754;
+  const PHYSICAL_OBJECT = "730044";
+  const LINK_REL = "5754";
   const NOT_DATES = ["not a date", "2023-02-31", ""];
 
   const unique = (prefix: string) =>
     `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   /** The two columns as stored text (varchar or timestamptz alike) */
-  const datesOf = async (factUid: number) =>
+  const datesOf = async (factUid: Uid) =>
     (
       await pgPool.query(
         `SELECT effective_from::text AS effective_from,
@@ -94,7 +95,7 @@ describe("fact date columns — E2E (#1453)", () => {
           latest_update: blank,
         } as any,
       ]);
-      written.push(Number(viaBatch.fact_uid));
+      written.push(viaBatch.fact_uid);
 
       const second = await pair();
       const single = await s.factService.submitBinaryFact(
@@ -122,7 +123,7 @@ describe("fact date columns — E2E (#1453)", () => {
         } as any,
         null,
       );
-      written.push(Number(related.fact_uid));
+      written.push(related.fact_uid);
     }
 
     expect(written).toHaveLength(6);
@@ -174,9 +175,9 @@ describe("fact date columns — E2E (#1453)", () => {
         null,
       );
       for (const factUid of [
-        Number(viaBatch.fact_uid),
-        Number(related.fact_uid),
-        Number(single.fact_uid),
+        viaBatch.fact_uid,
+        related.fact_uid,
+        single.fact_uid,
       ]) {
         const row = await datesOf(factUid);
         // a link fact (not 1146/1726) gets no start when none is readable
@@ -198,7 +199,7 @@ describe("fact date columns — E2E (#1453)", () => {
         effective_from: "1999-05-04",
       } as any,
     ]);
-    const factUid = Number(row.fact_uid);
+    const factUid = row.fact_uid;
     expect(instant((await datesOf(factUid)).effective_from)).toBe(
       Date.parse("1999-05-04T00:00:00Z"),
     );

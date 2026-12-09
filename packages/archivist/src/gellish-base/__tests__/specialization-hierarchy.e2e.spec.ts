@@ -9,6 +9,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #959: the specialization hierarchy draws each step of the cached lineage
@@ -19,26 +20,22 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * Fixtures: K ⊂ physical object, V a value of K (V > 1726 > K), W ⊂ V.
  */
 describe("specialization hierarchy through values — E2E (#959)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let gellishBase: GellishBaseService;
-  let visible: number;
-  const uid: Record<string, number> = {};
+  let visible: Uid;
+  const uid: Record<string, Uid> = {};
 
-  const steps = async (thing: number) =>
+  const steps = async (thing: Uid) =>
     (await gellishBase.getSpecializationHierarchy(thing, [visible])).facts.map(
       (fact: {
         lh_object_uid: unknown;
         rel_type_uid: unknown;
         rh_object_uid: unknown;
-      }) => [
-        Number(fact.lh_object_uid),
-        Number(fact.rel_type_uid),
-        Number(fact.rh_object_uid),
-      ],
+      }) => [fact.lh_object_uid, fact.rel_type_uid, fact.rh_object_uid],
     );
 
   beforeAll(async () => {
@@ -49,7 +46,7 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
     gellishBase = services.gellishBaseService;
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(1));
-    visible = Number(collections.rows[0].collection_uid);
+    visible = collections.rows[0].collection_uid;
 
     const { factService } = services;
     uid.K = (
@@ -63,7 +60,7 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
       await mintKind(factService, {
         name: "hierarchy value",
         parentUid: uid.K,
-        relTypeUid: 1726,
+        relTypeUid: "1726",
         relTypeName: "is a qualification of",
         collectionUid: visible,
       })

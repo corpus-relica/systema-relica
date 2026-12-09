@@ -8,18 +8,18 @@ describe("BINDING_FUNCTIONS", () => {
 
     it("gives the date's UID and its MM/DD/YYYY name", () => {
       expect(dateOf([1996, 2, 19])).toEqual({
-        uid: 19960219,
+        uid: "19960219",
         name: "02/19/1996",
       });
       expect(dateOf([2026, 10, 1])).toEqual({
-        uid: 20261001,
+        uid: "20261001",
         name: "10/01/2026",
       });
     });
 
     it("takes numbers given as text (params from a form or script)", () => {
       expect(dateOf(["1996", "2", "19"])).toEqual({
-        uid: 19960219,
+        uid: "19960219",
         name: "02/19/1996",
       });
     });
@@ -119,8 +119,8 @@ describe("BINDING_FUNCTIONS", () => {
       return { ctx, execQuery };
     }
 
-    const self = { uid: 31, name: "poodle" };
-    const from = { uid: 30, name: "dog" };
+    const self = { uid: "31", name: "poodle" };
+    const from = { uid: "30", name: "dog" };
 
     it("gives the given text, trimmed, without reading the graph", async () => {
       const { ctx, execQuery } = ctxWith([]);
@@ -207,9 +207,9 @@ describe("BINDING_FUNCTIONS", () => {
       return { ctx, execQuery };
     }
 
-    const fido = { uid: 50, name: "Fido" };
-    const poodle = { uid: 31, name: "poodle" };
-    const toy = { uid: 32, name: "toy dog" };
+    const fido = { uid: "50", name: "Fido" };
+    const poodle = { uid: "31", name: "poodle" };
+    const toy = { uid: "32", name: "toy dog" };
 
     it("carries a description as it is when it doesn't name the old kind", async () => {
       const { ctx, execQuery } = ctxWith([
@@ -240,7 +240,7 @@ describe("BINDING_FUNCTIONS", () => {
         { text: "Is a poodle", rh_object_name: "poodle" },
       ]);
       expect(
-        (await full([fido, poodle, { uid: 33, name: "Airedale" }], an)).name,
+        (await full([fido, poodle, { uid: "33", name: "Airedale" }], an)).name,
       ).toBe("is an Airedale");
     });
 
@@ -255,8 +255,8 @@ describe("BINDING_FUNCTIONS", () => {
 
   describe("unusedValueOf (#1315)", () => {
     const unusedValueOf = BINDING_FUNCTIONS.unusedValueOf;
-    const car = { uid: 40, name: "Zephyr's car" };
-    const aspect = { uid: 41, name: "Zephyr's car-mass" };
+    const car = { uid: "40", name: "Zephyr's car" };
+    const aspect = { uid: "41", name: "Zephyr's car-mass" };
 
     function ctxWith(
       rows: Record<string, unknown>[],
@@ -282,7 +282,7 @@ describe("BINDING_FUNCTIONS", () => {
       );
 
       await expect(unusedValueOf([car, aspect], ctx)).resolves.toEqual({
-        uid: 1000000267,
+        uid: "1000000267",
         name: "1250",
       });
       expect(execQuery).toHaveBeenCalledWith(
@@ -292,7 +292,7 @@ describe("BINDING_FUNCTIONS", () => {
       expect(onlyUsedBy).toHaveBeenCalledWith(
         1000000267,
         41,
-        expect.objectContaining({ writableCollections: [7] }),
+        expect.objectContaining({ writableCollections: ["7"] }),
       );
     });
 

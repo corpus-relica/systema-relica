@@ -5,6 +5,7 @@ import {
   SpecializationFactGetRequest,
   SpecializationHierarchyGetRequest,
 } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 @Injectable()
 export class SpecializationHandlers {
@@ -13,7 +14,7 @@ export class SpecializationHandlers {
   constructor(private readonly gellishBaseService: GellishBaseService) {}
 
   async handleSpecializationFactGet(
-    data: SpecializationFactGetRequest & { visibleCollections?: number[] },
+    data: SpecializationFactGetRequest & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];

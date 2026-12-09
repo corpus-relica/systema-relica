@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import type { MethodScriptStep } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 /**
  * The key of a method script's run (#1276): what a reviewer saw in the dry
@@ -44,15 +45,15 @@ const UID_COLUMNS = new Set([
 
 export interface ScriptKeyInput {
   steps: MethodScriptStep[];
-  collectionUid?: number | null;
+  collectionUid?: Uid | null;
   /** The net created rows. */
   created: Record<string, unknown>[];
   /** Facts that existed before the run and that it deletes. */
-  deletedFactUids: number[];
+  deletedFactUids: Uid[];
   /** Entity UIDs minted during the run. */
-  mintedEntityUids: Iterable<number>;
+  mintedEntityUids: Iterable<Uid>;
   /** Every fact UID the run made, kept or later deleted. */
-  createdFactUids: Iterable<number>;
+  createdFactUids: Iterable<Uid>;
 }
 
 /** JSON with object keys sorted, so equal values give equal text. */
@@ -74,15 +75,15 @@ export function canonicalJson(value: unknown): string {
 /** The created rows with the run's own UIDs replaced by their order. */
 export function normalisedRows(
   created: Record<string, unknown>[],
-  mintedEntityUids: Iterable<number>,
-  createdFactUids: Iterable<number>,
+  mintedEntityUids: Iterable<Uid>,
+  createdFactUids: Iterable<Uid>,
 ): Record<string, unknown>[] {
   const minted = new Set([...mintedEntityUids].map(Number));
   const made = new Set([...createdFactUids].map(Number));
-  const names = new Map<number, string>();
+  const names = new Map<Uid, string>();
   let entities = 0;
   let facts = 0;
-  const nameOf = (uid: number): string | number => {
+  const nameOf = (uid: Uid): string | number => {
     const known = names.get(uid);
     if (known) return known;
     let name: string | undefined;
@@ -102,7 +103,7 @@ export function normalisedRows(
         const value = row[column];
         out[column] =
           UID_COLUMNS.has(column) && value !== null && value !== undefined
-            ? nameOf(Number(value))
+            ? nameOf(value)
             : value;
       }
       return out;

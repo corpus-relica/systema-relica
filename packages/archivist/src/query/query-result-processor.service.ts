@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 import { GELAtom, Position, isVariableRef } from "./gel-ir";
 
 /**
@@ -103,7 +103,7 @@ export class QueryResultProcessor {
     const result: Record<
       number,
       {
-        uid: number;
+        uid: Uid;
         name: string;
         possibleValues: number[];
         isResolved: boolean;

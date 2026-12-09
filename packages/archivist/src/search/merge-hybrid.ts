@@ -1,8 +1,9 @@
 import type { HybridMatch } from "./search.service";
+import { Uid } from "@relica/types";
 
 /** A meaning match from `vectorSearchQuery`, most similar first. */
 export interface VectorMatch {
-  uid: number;
+  uid: Uid;
   /** The thing's own name. */
   name: string;
   /** Its defining relation: 1146, 1225 or 1726. */
@@ -65,7 +66,7 @@ export function mergeHybrid(
   const nameOnly = weak.filter((n) => !similarity.has(n.uid));
 
   const order: HybridMatch[] = [];
-  const placed = new Set<number>();
+  const placed = new Set<Uid>();
   const add = (list: HybridMatch[], most = Infinity) => {
     let added = 0;
     for (const match of list) {

@@ -21,6 +21,7 @@ import {
   mintIndividual,
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1072: who may rename a collection, against the file's clone.
@@ -36,16 +37,16 @@ describe("collection update authorization — E2E (#1072)", () => {
   let factService: FactService;
   let submission: SubmissionService;
   let entityRetrieval: EntityRetrievalService;
-  let home: number;
+  let home: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const CONNECTION_REL = "1487";
 
   const uniqueName = (prefix: string) =>
     `${prefix}_collupd_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   /** The name on the collection's 1225, wherever it is stored. */
-  const classifiedName = async (collectionUid: number) =>
+  const classifiedName = async (collectionUid: Uid) =>
     (
       await pgPool.query(
         "SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'",
@@ -54,7 +55,7 @@ describe("collection update authorization — E2E (#1072)", () => {
     ).rows[0]?.lh_object_name;
 
   /** The distinct collection_name values carried by the collection's facts. */
-  const factCollectionNames = async (collectionUid: number) =>
+  const factCollectionNames = async (collectionUid: Uid) =>
     (
       await pgPool.query(
         "SELECT DISTINCT collection_name FROM facts WHERE collection_uid = $1",
@@ -63,17 +64,17 @@ describe("collection update authorization — E2E (#1072)", () => {
     ).rows.map((row) => row.collection_name);
 
   /** One fact inside `collectionUid`. */
-  const addFact = (collectionUid: number) =>
+  const addFact = (collectionUid: Uid) =>
     insertFacts(factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: uniqueName("Member"),
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: collectionUid,
       },
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         rel_type_uid: CONNECTION_REL,
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: collectionUid,
@@ -86,28 +87,28 @@ describe("collection update authorization — E2E (#1072)", () => {
       uniqueName("Personal"),
     );
     expect(created.success).toBe(true);
-    const uid = Number(created.collection.uid);
+    const uid = created.collection.uid;
     await addFact(uid);
     return uid;
   };
 
   /** A collection whose classification is stored in `home`. */
-  const collectionClassifiedIn = async (homeUid: number) => {
+  const collectionClassifiedIn = async (homeUid: Uid) => {
     const { uid } = await mintIndividual(factService, {
       name: uniqueName("Collection"),
-      kindUid: 970178,
+      kindUid: "970178",
       collectionUid: homeUid,
     });
     await addFact(uid);
     return uid;
   };
 
-  const user = (defaultUid: number, ...visible: number[]): DeleteScope => ({
+  const user = (defaultUid: Uid, ...visible: Uid[]): DeleteScope => ({
     visibleCollections: [defaultUid, ...visible],
     writableCollections: [defaultUid],
     isAdmin: false,
   });
-  const admin = (defaultUid: number, ...visible: number[]): DeleteScope => ({
+  const admin = (defaultUid: Uid, ...visible: Uid[]): DeleteScope => ({
     ...user(defaultUid, ...visible),
     isAdmin: true,
   });
@@ -116,7 +117,7 @@ describe("collection update authorization — E2E (#1072)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
-    home = Number(collRows.rows[0].collection_uid);
+    home = collRows.rows[0].collection_uid;
 
     graphService = new GraphServicePg(new ConfigService());
     const linearization = new LinearizationService(graphService, null as any);

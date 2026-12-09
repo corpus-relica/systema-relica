@@ -3,6 +3,7 @@
  * prints, and the comparison with an earlier run.
  */
 import { CaseResult, Summary } from "./metrics";
+import { Uid } from "@relica/types";
 
 export interface Report {
   set: number;
@@ -14,7 +15,7 @@ export interface Report {
   date: string;
   split: string;
   /** Fact rows (or hits) asked for per query: a rank beyond it is a miss. */
-  window: number;
+  window: Uid;
   /** How many collections benson's scope held (never the token). */
   scopeSize: number;
   overall: Summary;

@@ -1,5 +1,6 @@
 import type { MethodScriptStep } from "@relica/websocket-contracts";
 import { canonicalJson, normalisedRows, scriptKey } from "../script-key";
+import { Uid } from "@relica/types";
 
 /**
  * #1276: a script's key is the same for two runs that write the same facts
@@ -7,14 +8,14 @@ import { canonicalJson, normalisedRows, scriptKey } from "../script-key";
  */
 describe("scriptKey (#1276)", () => {
   const steps: MethodScriptStep[] = [
-    { let: "neo", target: 730044, method: "create", args: { name: "Neo" } },
+    { let: "neo", target: "730044", method: "create", args: { name: "Neo" } },
     { target: "$neo", method: "addAlias", args: { name: "Mr. Anderson" } },
   ];
 
   /** One run's facts: a new thing classified, then named. */
   const run = (thing: number, f1: number, f2: number, name = "Neo") => ({
     steps,
-    collectionUid: 500,
+    collectionUid: "500",
     created: [
       {
         fact_uid: String(f2),
@@ -39,7 +40,7 @@ describe("scriptKey (#1276)", () => {
         effective_from: "2026-10-08T10:00:00Z",
       },
     ],
-    deletedFactUids: [2000000123],
+    deletedFactUids: ["2000000123"],
     mintedEntityUids: [thing],
     createdFactUids: [f1, f2],
   });
@@ -89,7 +90,7 @@ describe("scriptKey (#1276)", () => {
     expect(scriptKey({ ...base, deletedFactUids: [] })).not.toBe(
       scriptKey(base),
     );
-    expect(scriptKey({ ...base, collectionUid: 501 })).not.toBe(
+    expect(scriptKey({ ...base, collectionUid: "501" })).not.toBe(
       scriptKey(base),
     );
   });
@@ -98,24 +99,24 @@ describe("scriptKey (#1276)", () => {
     const rows = normalisedRows(
       [
         {
-          fact_uid: 12,
-          lh_object_uid: 7,
-          rel_type_uid: 4996,
-          rh_object_uid: 11,
+          fact_uid: "12",
+          lh_object_uid: "7",
+          rel_type_uid: "4996",
+          rh_object_uid: "11",
         },
         {
-          fact_uid: 11,
-          lh_object_uid: 7,
-          rel_type_uid: 1225,
-          rh_object_uid: 40,
+          fact_uid: "11",
+          lh_object_uid: "7",
+          rel_type_uid: "1225",
+          rh_object_uid: "40",
         },
       ],
       [7],
       [11, 12],
     );
     expect(rows).toEqual([
-      { lh_object_uid: "new#1", rel_type_uid: 1225, rh_object_uid: 40 },
-      { lh_object_uid: "new#1", rel_type_uid: 4996, rh_object_uid: "fact#1" },
+      { lh_object_uid: "new#1", rel_type_uid: "1225", rh_object_uid: "40" },
+      { lh_object_uid: "new#1", rel_type_uid: "4996", rh_object_uid: "fact#1" },
     ]);
   });
 
@@ -134,16 +135,16 @@ describe("scriptKey (#1276)", () => {
  */
 describe("scriptKey caller (#1454)", () => {
   const steps: MethodScriptStep[] = [
-    { target: 730044, method: "create", args: { name: "Neo" } },
+    { target: "730044", method: "create", args: { name: "Neo" } },
   ];
   const run = (
     thing: number,
-    factUid: number,
+    factUid: Uid,
     author: string,
     authorUid: string | null,
   ) => ({
     steps,
-    collectionUid: 500,
+    collectionUid: "500",
     created: [
       {
         fact_uid: String(factUid),
@@ -165,26 +166,26 @@ describe("scriptKey caller (#1454)", () => {
 
   it("the same caller gives the same key and another caller another", () => {
     const benson = scriptKey(
-      run(1000000500, 2000000600, "benson", "1000006983"),
+      run(1000000500, "2000000600", "benson", "1000006983"),
     );
     // the same caller, other new UIDs: the same key
-    expect(scriptKey(run(1000000900, 2000000950, "benson", "1000006983"))).toBe(
-      benson,
-    );
+    expect(
+      scriptKey(run(1000000900, "2000000950", "benson", "1000006983")),
+    ).toBe(benson);
     // only the author differs
     expect(
-      scriptKey(run(1000000500, 2000000600, "HugoEbris", "1000006983")),
+      scriptKey(run(1000000500, "2000000600", "HugoEbris", "1000006983")),
     ).not.toBe(benson);
     // only the person UID differs (and none at all)
     expect(
-      scriptKey(run(1000000500, 2000000600, "benson", "1000000081")),
+      scriptKey(run(1000000500, "2000000600", "benson", "1000000081")),
     ).not.toBe(benson);
-    expect(scriptKey(run(1000000500, 2000000600, "benson", null))).not.toBe(
+    expect(scriptKey(run(1000000500, "2000000600", "benson", null))).not.toBe(
       benson,
     );
     // the normalised rows say why: both columns are kept
     const [row] = normalisedRows(
-      run(1000000500, 2000000600, "benson", "1000006983").created,
+      run(1000000500, "2000000600", "benson", "1000006983").created,
       [],
       [],
     ) as any[];

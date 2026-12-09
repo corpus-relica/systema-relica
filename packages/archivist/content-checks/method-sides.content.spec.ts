@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Methods of a kind, methods of its individuals — content check (#1304)
@@ -39,12 +40,12 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
-  const STATE = 790123;
-  const OCCURRENCE = 193671;
-  const CAR = 670024; // library kind, under vehicle 670122 (getDriver's mount)
+  const PHYSICAL_OBJECT = "730044";
+  const STATE = "790123";
+  const OCCURRENCE = "193671";
+  const CAR = "670024"; // library kind, under vehicle 670122 (getDriver's mount)
 
   const KIND_SIDE = [
     "create",
@@ -74,7 +75,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
   const suffix = `sid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  const kind = async (name: string, parentUid: number) =>
+  const kind = async (name: string, parentUid: Uid) =>
     (
       await mintKind(s.factService, {
         name: named(name),
@@ -83,7 +84,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
       })
     ).uid;
 
-  const individual = async (name: string, kindUid: number) =>
+  const individual = async (name: string, kindUid: Uid) =>
     (
       await mintIndividual(s.factService, {
         name: named(name),
@@ -92,13 +93,13 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
       })
     ).uid;
 
-  const menu = async (uid: number, forIndividuals = false) =>
+  const menu = async (uid: Uid, forIndividuals = false) =>
     (await s.runtime.listMethods(uid, [collectionUid], { forIndividuals })).map(
       (m) => m.name,
     );
 
   const dryRun = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ) =>
@@ -111,11 +112,11 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
       collectionUid,
     );
 
-  let gadget: number; // a kind of physical object
-  let widget: number; // one of its individuals
-  let zephyrsCar: number; // a car
-  let storm: number; // an occurrence
-  let mood: number; // a kind of state
+  let gadget: Uid; // a kind of physical object
+  let widget: Uid; // one of its individuals
+  let zephyrsCar: Uid; // a car
+  let storm: Uid; // an occurrence
+  let mood: Uid; // a kind of state
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -186,7 +187,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
         if (/^\d+$/.test(bound)) {
           need = ["kind"]; // a literal UID: every one in use is a kind
           try {
-            await s.runtime.resolve(Number(bound), callee, [collectionUid]);
+            await s.runtime.resolve(bound, callee, [collectionUid]);
           } catch (e) {
             problems.push(
               `${name} → ${callee} on ${bound}: ${(e as Error).message}`,
@@ -291,7 +292,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
   }, 120000);
 
   it("Sightcone's set-goal runs as one script: a new state kind, a state nothing is in, its intention, its subject (#1363)", async () => {
-    const INTENTION = 790700;
+    const INTENTION = "790700";
     const value = await pgPool.query(
       `SELECT lh_object_uid, collection_uid FROM facts
         WHERE rel_type_uid = '1726' AND rh_object_uid = $1 AND lh_object_name = 'active'
@@ -308,8 +309,8 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
         "Content check: no intention value 'active' or no 'intended being in state' in the dev snapshot",
       );
     }
-    const active = Number(value.rows[0].lh_object_uid);
-    const intendedBeingInState = Number(relation.rows[0].lh_object_uid);
+    const active = value.rows[0].lh_object_uid;
+    const intendedBeingInState = relation.rows[0].lh_object_uid;
 
     const dry = await s.runtime.dryRunScript(
       [
@@ -336,7 +337,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
           args: { subjectUid: widget },
         },
       ],
-      [collectionUid, Number(value.rows[0].collection_uid)],
+      [collectionUid, value.rows[0].collection_uid],
       collectionUid,
       collectionUid,
     );

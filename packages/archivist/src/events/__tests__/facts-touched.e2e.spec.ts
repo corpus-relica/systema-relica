@@ -18,6 +18,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #951: facts changed by direct SQL, then named with `facts:touched`. The
@@ -34,12 +35,12 @@ describe("facts:touched — E2E (#951)", () => {
   let s: MethodServices;
   let touched: FactsTouchedService;
   let emitted: Array<[string, any]>;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
+  const PHYSICAL_OBJECT = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
+  const LINK_REL = "5754";
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -130,7 +131,7 @@ describe("facts:touched — E2E (#951)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    const linkUid = Number(link.fact_uid);
+    const linkUid = link.fact_uid;
 
     // e2e-policy-exception: the direct SQL facts:touched recovers from
     await pgPool.query(
@@ -166,7 +167,7 @@ describe("facts:touched — E2E (#951)", () => {
     expect(payload.facts[0]).toMatchObject({
       fact_uid: moved.factUid,
       lh_object_uid: moved.uid,
-      rel_type_uid: 1146,
+      rel_type_uid: "1146",
       rh_object_uid: to,
       rh_object_name: "fx_touched_to",
     });

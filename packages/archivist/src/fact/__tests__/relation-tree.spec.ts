@@ -1,4 +1,5 @@
 import { MAX_TREE_MEMBERS, relationTreeOf } from "../relation-tree";
+import { Uid } from "@relica/types";
 
 /**
  * #1358 (from #1186's version tree): the tree a thing belongs to along one
@@ -6,30 +7,26 @@ import { MAX_TREE_MEMBERS, relationTreeOf } from "../relation-tree";
  * the next version); the facts are answered from the table each test gives.
  */
 
-const MINE = 1000;
-const HIDDEN = 2000;
-const NEXT_VERSION_OF = 1393;
+const MINE = "1000";
+const HIDDEN = "2000";
+const NEXT_VERSION_OF = "1393";
 const NEXT = "is a next version of";
 const PREVIOUS = "is a previous version of";
 
 interface Row {
-  fact_uid: number;
-  lh_object_uid: number;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name: string;
-  collection_uid: number | null;
+  collection_uid: Uid | null;
 }
 
 let factUid = 0;
 /** `newer` is a next version of `older`, stored role 1 first. */
-const next = (
-  newer: number,
-  older: number,
-  collection: number | null = MINE,
-): Row => ({
+const next = (newer: Uid, older: Uid, collection: Uid | null = MINE): Row => ({
   fact_uid: ++factUid,
   lh_object_uid: newer,
   lh_object_name: `v${newer}`,
@@ -40,7 +37,7 @@ const next = (
   collection_uid: collection,
 });
 
-function makeTree(rows: Row[], visibleCollections: number[] = [MINE]) {
+function makeTree(rows: Row[], visibleCollections: Uid[] = [MINE]) {
   const query = jest.fn(async (_sql: string, params: unknown[]) => {
     const [relation, frontier, visible] = params as [
       number,
@@ -71,7 +68,7 @@ function makeTree(rows: Row[], visibleCollections: number[] = [MINE]) {
         ],
       ]),
   );
-  const treeOf = (uid: number) =>
+  const treeOf = (uid: Uid) =>
     relationTreeOf(query, readingsOf, uid, NEXT_VERSION_OF, visibleCollections);
   return { treeOf, query };
 }
@@ -83,7 +80,7 @@ const shape = (tree: Awaited<ReturnType<typeof relationTreeOf>>) => ({
 
 describe("relationTreeOf (#1358)", () => {
   it("a chain: every member from the first, the last an end, from any member", async () => {
-    const { treeOf } = makeTree([next(12, 11), next(13, 12)]);
+    const { treeOf } = makeTree([next("12", "11"), next("13", "12")]);
 
     for (const from of [11, 12, 13]) {
       expect(shape(await treeOf(from))).toEqual({
@@ -94,29 +91,33 @@ describe("relationTreeOf (#1358)", () => {
   });
 
   it("a branch: two links from one member, both ends", async () => {
-    const { treeOf } = makeTree([next(12, 11), next(13, 11), next(14, 12)]);
+    const { treeOf } = makeTree([
+      next("12", "11"),
+      next("13", "11"),
+      next("14", "12"),
+    ]);
 
-    expect(shape(await treeOf(13))).toEqual({
+    expect(shape(await treeOf("13"))).toEqual({
       members: [11, 12, 13, 14],
       ends: [13, 14],
     });
   });
 
   it("answers each link once, by role, with its stored names", async () => {
-    const { treeOf } = makeTree([next(12, 11), next(13, 12)]);
+    const { treeOf } = makeTree([next("12", "11"), next("13", "12")]);
 
-    const tree = await treeOf(12);
+    const tree = await treeOf("12");
 
     expect(tree.links).toEqual([
       {
         factUid: expect.any(Number),
-        role1: { uid: 12, name: "v12" },
-        role2: { uid: 11, name: "v11" },
+        role1: { uid: "12", name: "v12" },
+        role2: { uid: "11", name: "v11" },
       },
       {
         factUid: expect.any(Number),
-        role1: { uid: 13, name: "v13" },
-        role2: { uid: 12, name: "v12" },
+        role1: { uid: "13", name: "v13" },
+        role2: { uid: "12", name: "v12" },
       },
     ]);
     expect(tree.truncated).toBe(false);
@@ -125,7 +126,7 @@ describe("relationTreeOf (#1358)", () => {
   it("a thing in no fact of the relation is a tree of one, itself an end", async () => {
     const { treeOf } = makeTree([]);
 
-    expect(await treeOf(21)).toEqual({
+    expect(await treeOf("21")).toEqual({
       members: [21],
       links: [],
       ends: [21],
@@ -135,45 +136,45 @@ describe("relationTreeOf (#1358)", () => {
 
   it("reads a fact stored with the backward phrase by role", async () => {
     const { treeOf } = makeTree([
-      next(12, 11),
+      next("12", "11"),
       // "11 is a previous version of 13": 13 is the next version of 11
-      { ...next(11, 13), rel_type_name: PREVIOUS },
+      { ...next("11", "13"), rel_type_name: PREVIOUS },
     ]);
 
-    const tree = await treeOf(11);
+    const tree = await treeOf("11");
 
     expect(shape(tree)).toEqual({ members: [11, 12, 13], ends: [12, 13] });
     expect(tree.links[1]).toEqual(
       expect.objectContaining({
-        role1: { uid: 13, name: "v13" },
-        role2: { uid: 11, name: "v11" },
+        role1: { uid: "13", name: "v13" },
+        role2: { uid: "11", name: "v11" },
       }),
     );
   });
 
   it("walks a loop once: its members come last, and none is an end", async () => {
-    const { treeOf } = makeTree([next(32, 31), next(31, 32)]);
+    const { treeOf } = makeTree([next("32", "31"), next("31", "32")]);
 
-    expect(shape(await treeOf(31))).toEqual({ members: [31, 32], ends: [] });
+    expect(shape(await treeOf("31"))).toEqual({ members: [31, 32], ends: [] });
   });
 
   it("reads only the caller's collections and global facts", async () => {
     const { treeOf } = makeTree([
-      next(42, 41),
-      next(43, 42, HIDDEN),
-      next(44, 41, null),
+      next("42", "41"),
+      next("43", "42", HIDDEN),
+      next("44", "41", null),
     ]);
 
-    expect(shape(await treeOf(41))).toEqual({
+    expect(shape(await treeOf("41"))).toEqual({
       members: [41, 42, 44],
       ends: [42, 44],
     });
   });
 
   it("an empty scope sees nothing and runs no query", async () => {
-    const { treeOf, query } = makeTree([next(52, 51)], []);
+    const { treeOf, query } = makeTree([next("52", "51")], []);
 
-    expect(await treeOf(51)).toEqual({
+    expect(await treeOf("51")).toEqual({
       members: [],
       links: [],
       ends: [],

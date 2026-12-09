@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { isTempUid } from "@relica/types";
+import { isTempUid, Uid } from "@relica/types";
 import {
   MethodContext,
   MethodResult,
@@ -29,12 +29,12 @@ import { isVariableRef } from "../../query/gel-ir";
 import { splitDefinition } from "../../fact/definition-split";
 
 /** Well-known scalar kind UIDs for value formatting. */
-const SCALAR_KIND_RATIONAL_2DEC = 928234;
-const SCALAR_KIND_INTEGER = 920005;
+const SCALAR_KIND_RATIONAL_2DEC = "928234";
+const SCALAR_KIND_INTEGER = "920005";
 
 /** Resolved reference: a uid + name pair. */
 interface ResolvedRef {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -62,8 +62,8 @@ const namesNothing = (
 /** The value a findOrNew binding names: its classification and its name (#1395). */
 interface FindOrNewValue {
   key: string;
-  classifyRelUid: number;
-  classifyUid: number;
+  classifyRelUid: Uid;
+  classifyUid: Uid;
 }
 
 /**
@@ -75,8 +75,8 @@ interface FindOrNewValue {
  */
 const classifiesAgain = (
   value: FindOrNewValue | undefined,
-  relUid: number,
-  rhUid: number,
+  relUid: Uid,
+  rhUid: Uid,
   classified: Set<string>,
 ): boolean => {
   if (!value) return false;
@@ -140,12 +140,12 @@ export class MethodInterpreterService {
     // relation by the forms' reading phrase in the invoker's collections.
 
     // Phase 3: Walk steps in definition order
-    const createdFacts: number[] = [];
-    const deletedFacts: number[] = [];
+    const createdFacts: Uid[] = [];
+    const deletedFacts: Uid[] = [];
     // The deleted facts' rows, so a method can return what it deleted (#1315).
     const deletedRows: Record<string, unknown>[] = [];
     const returnMap: Record<string, number | number[]> = {};
-    let firstNewEntityUid: number | undefined;
+    let firstNewEntityUid: Uid | undefined;
     let pendingFacts: Record<string, any>[] = [];
 
     /** Flush pending fact batch via submitBinaryFacts. */
@@ -162,12 +162,12 @@ export class MethodInterpreterService {
 
       // Note: pg returns bigint columns as strings — coerce to numbers
       for (const f of returnedFacts) {
-        createdFacts.push(Number(f.fact_uid));
+        createdFacts.push(f.fact_uid);
       }
 
       // Build temp→real UID map from submitted vs returned facts
       // submitBinaryFacts replaces temp UIDs (1–99, #1263) with real UIDs
-      const tempToReal = new Map<number, number>();
+      const tempToReal = new Map<Uid, number>();
       for (
         let i = 0;
         i < submittedFacts.length && i < returnedFacts.length;
@@ -175,13 +175,13 @@ export class MethodInterpreterService {
       ) {
         const submitted = submittedFacts[i];
         const returned = returnedFacts[i];
-        const submittedLh = Number(submitted.lh_object_uid);
-        const returnedLh = Number(returned.lh_object_uid);
+        const submittedLh = submitted.lh_object_uid;
+        const returnedLh = returned.lh_object_uid;
         if (submittedLh !== returnedLh && isTempUid(submittedLh)) {
           tempToReal.set(submittedLh, returnedLh);
         }
-        const submittedRh = Number(submitted.rh_object_uid);
-        const returnedRh = Number(returned.rh_object_uid);
+        const submittedRh = submitted.rh_object_uid;
+        const returnedRh = returned.rh_object_uid;
         if (submittedRh !== returnedRh && isTempUid(submittedRh)) {
           tempToReal.set(submittedRh, returnedRh);
         }
@@ -205,7 +205,7 @@ export class MethodInterpreterService {
           firstNewBinding.type === "new" &&
           returnedFacts[0]
         ) {
-          firstNewEntityUid = Number(returnedFacts[0].lh_object_uid);
+          firstNewEntityUid = returnedFacts[0].lh_object_uid;
         }
       }
 
@@ -360,7 +360,7 @@ export class MethodInterpreterService {
           Array.isArray(deleteResult.deletedFacts)
         ) {
           for (const fact of deleteResult.deletedFacts) {
-            deletedFacts.push(Number(fact.fact_uid));
+            deletedFacts.push(fact.fact_uid);
             deletedRows.push(fact);
           }
         }
@@ -415,7 +415,7 @@ export class MethodInterpreterService {
         // A key given twice in one return: block joins its values into one
         // list (#1315: disconnect's `removed` covers both directions).
         const given = new Set<string>();
-        const put = (key: string, value: number | number[]) => {
+        const put = (key: string, value: Uid | Uid[]) => {
           const prev = returnMap[key];
           returnMap[key] =
             given.has(key) && prev !== undefined
@@ -594,7 +594,7 @@ export class MethodInterpreterService {
    * override, else their default. Whether they may write there is decided
    * when the facts are written, from the caller's scope (#1102).
    */
-  private resolveCollectionUid(ctx: MethodContext): number | null {
+  private resolveCollectionUid(ctx: MethodContext): Uid | null {
     return ctx.collectionUid ?? ctx.defaultCollectionId ?? null;
   }
 
@@ -662,7 +662,7 @@ export class MethodInterpreterService {
         refs.set(binding.name, { uid: binding.tempUid, name: "" });
       } else if (binding.type === "str") {
         // String-valued ref (#699) — uid=0 sentinel, name resolved below
-        refs.set(binding.name, { uid: 0, name: "" });
+        refs.set(binding.name, { uid: "0", name: "" });
       } else if (
         binding.type === "query" ||
         binding.type === "gelQuery" ||
@@ -735,10 +735,7 @@ export class MethodInterpreterService {
           binding.nameExpr.includes("$valueStr") &&
           params.scalarKind != null
         ) {
-          ref.name = this.formatScalarValue(
-            ref.name,
-            Number(params.scalarKind),
-          );
+          ref.name = this.formatScalarValue(ref.name, params.scalarKind);
         }
 
         // findOrNew: look up existing entity by name + classification
@@ -782,7 +779,7 @@ export class MethodInterpreterService {
             );
 
           if (existingUid != null) {
-            ref.uid = Number(existingUid);
+            ref.uid = existingUid;
             this.logger.debug(
               `findOrNew: reusing existing entity ${ref.uid} (name="${ref.name}", classified by ${classifyUid})`,
             );
@@ -824,7 +821,7 @@ export class MethodInterpreterService {
           binding.destructuredNames;
         if (destNames && collections) {
           const [factUidVar, entityVar] = destNames;
-          const factUids: number[] = items.map((item) => item.factUid);
+          const factUids: Uid[] = items.map((item) => item.factUid);
           const entities: ResolvedRef[] = items.map((item) => ({
             uid: item.uid,
             name: item.name,
@@ -922,7 +919,7 @@ export class MethodInterpreterService {
       name: string;
       pattern: {
         lh: string;
-        relUid: number | string;
+        relUid: Uid;
         rh: string;
         relExact?: boolean;
       };
@@ -938,7 +935,7 @@ export class MethodInterpreterService {
     const lhIsWild = lh === "*";
     const rhIsWild = rh === "*";
 
-    const resolveQueryUids = (refName: string): number[] => {
+    const resolveQueryUids = (refName: string): Uid[] => {
       const refEntry = refs.get(refName);
       if (refEntry) return [refEntry.uid];
 
@@ -1148,7 +1145,7 @@ export class MethodInterpreterService {
     return facts.map((f: any) => ({
       uid: Number(useRh ? f.rh_object_uid : f.lh_object_uid),
       name: String((useRh ? f.rh_object_name : f.lh_object_name) ?? ""),
-      factUid: Number(f.fact_uid),
+      factUid: f.fact_uid,
     }));
   }
 
@@ -1166,7 +1163,7 @@ export class MethodInterpreterService {
    */
   private async runAssertValidator(
     name: string,
-    argUids: number[],
+    argUids: Uid[],
     ctx: MethodContext,
   ): Promise<AssertVerdict> {
     const validator = ASSERT_VALIDATORS[name];
@@ -1322,7 +1319,7 @@ export class MethodInterpreterService {
    * Throws a descriptive error if the referenced param is missing, null, or
    * not a positive integer. See DSLv2b (#688).
    */
-  private resolveRelUid(relUid: number | string, ctx: MethodContext): number {
+  private resolveRelUid(relUid: Uid, ctx: MethodContext): Uid {
     if (typeof relUid === "number") return relUid;
     const paramName = relUid.startsWith("$") ? relUid.slice(1) : relUid;
     const value = ctx.params[paramName];
@@ -1381,7 +1378,7 @@ export class MethodInterpreterService {
       // A text binding (str(), a binding function like firstWords, #1269):
       // its value. Entity refs keep the *Name convention above.
       const textRef = refs.get(`$${varName}`);
-      if (textRef && textRef.uid === 0 && textRef.name) return textRef.name;
+      if (textRef && textRef.uid === "0" && textRef.name) return textRef.name;
 
       return varName; // fallback: use the var name as-is
     });
@@ -1393,7 +1390,7 @@ export class MethodInterpreterService {
    * - 920005 (integer): validate whole number, reject decimals
    * - Other kinds: pass through unchanged
    */
-  private formatScalarValue(value: string, scalarKindUid: number): string {
+  private formatScalarValue(value: string, scalarKindUid: Uid): string {
     const num = Number(value);
     if (isNaN(num)) {
       throw new Error(`Invalid numeric value: "${value}"`);
@@ -1440,7 +1437,7 @@ export class MethodInterpreterService {
     targetRef: string,
     refs: Map<string, ResolvedRef>,
     ctx: MethodContext,
-  ): number {
+  ): Uid {
     const refEntry = refs.get(targetRef);
     if (refEntry) return refEntry.uid;
 
@@ -1471,7 +1468,7 @@ export class MethodInterpreterService {
 
     const refEntry = refs.get(refName);
     if (refEntry) {
-      if (refEntry.uid === 0) return refEntry.name;
+      if (refEntry.uid === "0") return refEntry.name;
       return refEntry.uid;
     }
 
@@ -1491,7 +1488,7 @@ export class MethodInterpreterService {
    */
   private extractCapturedUid(
     result: import("../resolution/resolution.types").ResolvedResult,
-  ): number | undefined {
+  ): Uid | undefined {
     if (result.type === "resolved" && result.entities.length > 0) {
       return result.entities[0].uid;
     }
@@ -1559,7 +1556,7 @@ export class MethodInterpreterService {
           const numericUids = paramVal
             .filter((item) => typeof item === "number")
             .map(Number);
-          const nameMap = new Map<number, string>();
+          const nameMap = new Map<Uid, string>();
           if (numericUids.length > 0 && ctx.gellishBaseService) {
             const nameResults = await Promise.all(
               numericUids.map((uid) => ctx.gellishBaseService.getNames(uid)),
@@ -1579,7 +1576,7 @@ export class MethodInterpreterService {
             if (typeof item === "object" && item !== null && "uid" in item) {
               return item as ResolvedRef;
             }
-            const num = Number(item);
+            const num = item;
             return {
               uid: num,
               name: nameMap.get(num) ?? String(num),

@@ -9,6 +9,7 @@ import {
   SearchMessage,
   SuggestSupertypeMessageSchema,
 } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 const payloadIssues = (issues: { path: PropertyKey[]; message: string }[]) =>
   issues
@@ -57,7 +58,7 @@ export class SearchHandlers {
   }
 
   async handleGeneralSearch(
-    data: SearchMessage & { visibleCollections?: number[] },
+    data: SearchMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     return await this.searchService.searchGeneral(
@@ -91,7 +92,7 @@ export class SearchHandlers {
   }
 
   async handleIndividualSearch(
-    data: SearchMessage & { visibleCollections?: number[] },
+    data: SearchMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     return await this.searchService.searchIndividuals(
@@ -104,7 +105,7 @@ export class SearchHandlers {
   }
 
   async handleKindSearch(
-    data: SearchMessage & { visibleCollections?: number[] },
+    data: SearchMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     return await this.searchService.searchKinds(
@@ -117,7 +118,7 @@ export class SearchHandlers {
   }
 
   async handleExecuteSearch(
-    data: SearchMessage & { visibleCollections?: number[] },
+    data: SearchMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     // Generic search - defaults to general search
@@ -133,7 +134,7 @@ export class SearchHandlers {
   }
 
   async handleUidSearch(
-    data: { uid: number; visibleCollections?: number[] },
+    data: { uid: Uid; visibleCollections?: Uid[] },
     client: Socket,
   ) {
     return await this.searchService.searchGeneralByUID(

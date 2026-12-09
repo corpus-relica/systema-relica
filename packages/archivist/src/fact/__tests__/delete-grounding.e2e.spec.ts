@@ -14,6 +14,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #810: deleting a thing's last defining fact (1146/1225/1726 or a subtype)
@@ -25,8 +26,8 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * collection `hidden` is not visible to it.
  */
 describe("deleting a last defining fact — E2E (#810)", () => {
-  const PHYSICAL_OBJECT = 730044;
-  const ARTEFACT = 730063;
+  const PHYSICAL_OBJECT = "730044";
+  const ARTEFACT = "730063";
   const token = `ground${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
@@ -34,8 +35,8 @@ describe("deleting a last defining fact — E2E (#810)", () => {
   let graphService: GraphServicePg;
   let factService: FactService;
   let entityService: EntityService;
-  let own: number;
-  let hidden: number;
+  let own: Uid;
+  let hidden: Uid;
   let scope: DeleteScope;
 
   const name = (label: string) => `${token} ${label}`;
@@ -47,7 +48,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       collectionUid: own,
     });
 
-  const exists = async (factUid: number) =>
+  const exists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rowCount === 1;
 
@@ -105,7 +106,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
     await insertFacts(factService, [
       {
         lh_object_uid: one.uid,
-        rel_type_uid: 1190,
+        rel_type_uid: "1190",
         rh_object_uid: two.uid,
         collection_uid: own,
       },
@@ -123,7 +124,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       {
         lh_object_uid: gadget.uid,
         lh_object_name: name("gadget"),
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         rel_type_name: "is a specialization of",
         rh_object_uid: ARTEFACT,
         collection_uid: own,
@@ -138,7 +139,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
     await expect(
       factService.deleteFact(gadget.factUid, scope),
     ).resolves.toMatchObject({ result: "success" });
-    expect(await exists(Number(second.fact_uid))).toBe(true);
+    expect(await exists(second.fact_uid)).toBe(true);
   });
 
   it("counts a defining fact the caller can't see", async () => {
@@ -147,7 +148,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       {
         lh_object_uid: doohickey.uid,
         lh_object_name: name("doohickey"),
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         rel_type_name: "is a specialization of",
         rh_object_uid: ARTEFACT,
         collection_uid: hidden,
@@ -174,7 +175,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
           {
             lh_object_uid: thingummy.uid,
             lh_object_name: name("thingummy"),
-            rel_type_uid: 1146,
+            rel_type_uid: "1146",
             rel_type_name: "is a specialization of",
             rh_object_uid: PHYSICAL_OBJECT,
             collection_uid: hidden,
@@ -196,7 +197,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
     await expect(
       factService.deleteFact(thingummy.factUid, scope),
     ).resolves.toMatchObject({ result: "success" });
-    expect(await exists(Number(copy.fact_uid))).toBe(true);
+    expect(await exists(copy.fact_uid)).toBe(true);
   });
 
   it("lets a thing nothing else mentions go entirely", async () => {
@@ -253,7 +254,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       await insertFacts(factService, [
         {
           lh_object_uid: mine.uid,
-          rel_type_uid: 1190,
+          rel_type_uid: "1190",
           rh_object_uid: shed.uid,
           collection_uid: own,
         },
@@ -298,7 +299,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
       await insertFacts(factService, [
         {
           lh_object_uid: one.uid,
-          rel_type_uid: 1190,
+          rel_type_uid: "1190",
           rh_object_uid: two.uid,
           collection_uid: own,
         },

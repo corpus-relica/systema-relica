@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform (#1109): every fact Archivist writes carries its names, and its
@@ -21,12 +22,12 @@ describe("fact names at write time — platform E2E (#1109)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let kindUid: number;
-  let methodUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
+  let methodUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const CLASSIFICATION = 1225;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const CLASSIFICATION = "1225";
   const KIND_NAME = "fx_named_kind";
   const METHOD = "fx_makeOne";
 
@@ -38,7 +39,7 @@ describe("fact names at write time — platform E2E (#1109)", () => {
   ].join("\n");
 
   /** The relation's first forward phrase and its formal name, from the clone. */
-  const wordingOf = async (relation: number) => {
+  const wordingOf = async (relation: Uid) => {
     const [phrase] = (
       await pgPool.query(
         `SELECT lh_object_name, collection_uid FROM facts
@@ -57,12 +58,12 @@ describe("fact names at write time — platform E2E (#1109)", () => {
     ).rows;
     return {
       phrase: phrase?.lh_object_name,
-      phraseCollection: Number(phrase?.collection_uid),
+      phraseCollection: phrase?.collection_uid,
       formal: formal?.lh_object_name,
     };
   };
 
-  const factRow = async (factUid: number) =>
+  const factRow = async (factUid: Uid) =>
     (await pgPool.query(`SELECT * FROM facts WHERE fact_uid = $1`, [factUid]))
       .rows[0];
 
@@ -109,7 +110,7 @@ describe("fact names at write time — platform E2E (#1109)", () => {
       collectionUid,
     );
     const [created] = (resolved.raw ?? resolved).createdFacts;
-    expect(await factRow(Number(created))).toMatchObject({
+    expect(await factRow(created)).toMatchObject({
       lh_object_name: "fx teapot",
       rel_type_name: phrase,
       rh_object_name: KIND_NAME,
@@ -129,9 +130,9 @@ describe("fact names at write time — platform E2E (#1109)", () => {
       expect(row.rel_type_name).not.toBe("");
       expect(row.rh_object_name).not.toBe("");
     }
-    const wiring = rows.find((r) => Number(r.rh_object_uid) === methodUid);
+    const wiring = rows.find((r) => r.rh_object_uid === methodUid);
     expect(wiring.lh_object_name).toBe(KIND_NAME);
-    expect(wiring.rel_type_name).not.toBe((await wordingOf(1727)).formal);
+    expect(wiring.rel_type_name).not.toBe((await wordingOf("1727")).formal);
   });
 
   it("turns a sent formal name into the phrase, and keeps a sent phrase", async () => {

@@ -36,6 +36,7 @@ import {
   ScalarPrimitive,
   TruncationReason,
 } from "./pull.types";
+import { Uid } from "@relica/types";
 
 // Maps the bare category string returned by GellishBaseService.getCategory to
 // its quintessential root UID, so `_category` can be emitted as { uid, name }.
@@ -52,12 +53,12 @@ const CATEGORY_NAME_TO_UID: Record<string, number> = {
 };
 
 const ROOT_REL_TYPE_PRIORITIES: Array<{
-  relTypeUid: number;
+  relTypeUid: Uid;
   priority: number;
 }> = [
-  { relTypeUid: 1225, priority: 0 },
-  { relTypeUid: 1146, priority: 1 },
-  { relTypeUid: 1726, priority: 2 },
+  { relTypeUid: "1225", priority: 0 },
+  { relTypeUid: "1146", priority: 1 },
+  { relTypeUid: "1726", priority: 2 },
 ];
 
 const ROOT_REL_TYPE_UIDS = ROOT_REL_TYPE_PRIORITIES.map(
@@ -77,9 +78,9 @@ export class PullService {
   ) {}
 
   async pull(
-    rootUid: number,
+    rootUid: Uid,
     spec: PullSpec,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<PullResult> {
     console.log(`[PULL] Starting pull for entity ${rootUid}`);
     const parsed = parsePullSpec(spec);
@@ -101,8 +102,8 @@ export class PullService {
     // pull so an `_array` of N neighbors never re-resolves a repeated entity.
     // Cache the in-flight PROMISE (set synchronously before any await) so concurrent
     // `Promise.all` resolutions of the same UID dedupe to a single getCategory call.
-    const categoryCache = new Map<number, Promise<CategoryRef>>();
-    const resolveCategory = (uid: number): Promise<CategoryRef> => {
+    const categoryCache = new Map<Uid, Promise<CategoryRef>>();
+    const resolveCategory = (uid: Uid): Promise<CategoryRef> => {
       const cached = categoryCache.get(uid);
       if (cached) {
         return cached;
@@ -127,7 +128,7 @@ export class PullService {
         .filter(
           (row) =>
             row.collection_uid == null ||
-            scopedCollections.includes(Number(row.collection_uid)),
+            scopedCollections.includes(row.collection_uid),
         );
 
     // `_recurse` (#1344): the main query takes each step once; the plan then
@@ -161,9 +162,9 @@ export class PullService {
 
     // A step from the root repeats the root's shape, fields included: each
     // thing it reaches reads them from its own defining fact, as the root does.
-    const rootFacts = new Map<number, FactRow>();
+    const rootFacts = new Map<Uid, FactRow>();
     if (rootFact) {
-      rootFacts.set(Number(rootUid), rootFact);
+      rootFacts.set(rootUid, rootFact);
     }
     if (plan) {
       for (
@@ -221,7 +222,7 @@ export class PullService {
     const rootChains: Chains = new Map();
     if (parsed.root.recursion) {
       rootChains.set(parsed.root, {
-        path: new Set([Number(rootUid)]),
+        path: new Set([rootUid]),
         steps: 0,
       });
     }
@@ -275,14 +276,14 @@ export class PullService {
         edge.relTypeUid,
       );
       edge.relTypeUids = Array.from(
-        new Set<number>([edge.relTypeUid, ...descendants]),
+        new Set<Uid>([edge.relTypeUid, ...descendants]),
       );
     }
   }
 
   private async loadRootFact(
-    rootUid: number,
-    visibleCollections: number[],
+    rootUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<FactRow | undefined> {
     const rows = await this.graphService.execQuery(
       `SELECT
@@ -329,9 +330,9 @@ export class PullService {
 
   /** `loadRootFact` for many things in one query (#1344), keyed by UID. */
   private async loadRootFacts(
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<Map<number, FactRow>> {
+    uids: Uid[],
+    visibleCollections: Uid[],
+  ): Promise<Map<Uid, FactRow>> {
     const rows = await this.graphService.execQuery(
       `SELECT DISTINCT ON (f.lh_object_uid)
         f.fact_uid,
@@ -367,9 +368,9 @@ export class PullService {
       [uids, ROOT_REL_TYPE_UIDS, visibleCollections],
     );
 
-    const facts = new Map<number, FactRow>();
+    const facts = new Map<Uid, FactRow>();
     ((rows as FactRow[]) ?? []).forEach((row) => {
-      facts.set(Number(row.lh_object_uid), normalizeFactRow(row));
+      facts.set(row.lh_object_uid, normalizeFactRow(row));
     });
     return facts;
   }
@@ -430,7 +431,7 @@ function getDirectionFromPath(path: string[]): "forward" | "reverse" {
 
 // Extract the relation UID from the last path token (e.g. 'F4767' -> 4767,
 // 'R5644' -> 5644). Returns undefined for an empty/malformed path.
-function relTypeUidFromPathToken(path: string[]): number | undefined {
+function relTypeUidFromPathToken(path: string[]): Uid | undefined {
   const last = path[path.length - 1];
   if (!last || last.length < 2) {
     return undefined;
@@ -441,8 +442,8 @@ function relTypeUidFromPathToken(path: string[]): number | undefined {
 
 function composeRelationKey(
   reverse: boolean,
-  parentUid: number,
-  relTypeUid: number,
+  parentUid: Uid,
+  relTypeUid: Uid,
 ): string {
   return `${reverse ? "R" : "F"}:${parentUid}:${relTypeUid}`;
 }
@@ -454,16 +455,16 @@ function composeRelationKey(
  */
 async function hasClassification(
   indexed: IndexedFacts,
-  entityUid: number,
-  classRelUid: number,
-  typeUid: number,
+  entityUid: Uid,
+  classRelUid: Uid,
+  typeUid: Uid,
   cacheService: CacheService,
 ): Promise<boolean> {
   const key = composeRelationKey(false, entityUid, classRelUid);
   const classFacts = indexed.byRelation.get(key) ?? [];
 
   // DEBUG: Log for timestamp values (type 1000000023)
-  if (typeUid === 1000000023 && classFacts.length === 0) {
+  if (typeUid === "1000000023" && classFacts.length === 0) {
     console.warn(
       `[CLASSIFICATION] Entity ${entityUid} has NO classification facts for rel ${classRelUid}`,
     );
@@ -474,7 +475,7 @@ async function hasClassification(
     const actualType = fact.rh_object_uid;
 
     // DEBUG: Log for timestamp values
-    if (typeUid === 1000000023) {
+    if (typeUid === "1000000023") {
       console.log(
         `[CLASSIFICATION] Entity ${entityUid} classified as ${actualType} (${fact.rh_object_name}), need ${typeUid}`,
       );
@@ -489,7 +490,7 @@ async function hasClassification(
     try {
       const lineage = await cacheService.lineageOf(actualType);
 
-      if (typeUid === 1000000023) {
+      if (typeUid === "1000000023") {
         console.log(`[CLASSIFICATION] Lineage of ${actualType}:`, lineage);
       }
 
@@ -511,14 +512,14 @@ async function hasClassification(
 interface ResolveContext {
   indexed: IndexedFacts;
   cacheService: CacheService;
-  resolveCategory?: (uid: number) => Promise<CategoryRef>;
+  resolveCategory?: (uid: Uid) => Promise<CategoryRef>;
   recursion?: RenderRecursion;
 }
 
 // Rendering state of a recursive pull (#1344).
 interface RenderRecursion {
   plan: RecursionPlan;
-  rootFacts: Map<number, FactRow>; // defining facts of the root and the things its steps reached
+  rootFacts: Map<Uid, FactRow>; // defining facts of the root and the things its steps reached
   shown: number; // things shown by steps, loop marks included
   budgetCut?: boolean;
   depthCut?: boolean;
@@ -526,11 +527,11 @@ interface RenderRecursion {
 
 // Per enclosing node, the chain the current path is on: the things on it (to
 // tell a loop) and how many steps it has taken.
-type Chains = Map<ParsedNode, { path: Set<number>; steps: number }>;
+type Chains = Map<ParsedNode, { path: Set<Uid>; steps: number }>;
 
 interface ResolveNodeParams {
   node: ParsedNode;
-  parentUid: number;
+  parentUid: Uid;
   ctx: ResolveContext;
   chains?: Chains;
 }
@@ -620,7 +621,7 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
     let childChains = chains;
     if (node.recursion) {
       childChains = new Map(chains ?? []);
-      childChains.set(node, { path: new Set([Number(childUid)]), steps: 0 });
+      childChains.set(node, { path: new Set([childUid]), steps: 0 });
     }
 
     await resolveChildren(node, childUid, result, ctx, childChains);
@@ -648,7 +649,7 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
 // result (not null); arrays are always included, even if empty.
 async function resolveChildren(
   node: ParsedNode,
-  uid: number,
+  uid: Uid,
   result: PullEntity,
   ctx: ResolveContext,
   chains?: Chains,
@@ -680,7 +681,7 @@ async function resolveChildren(
  */
 async function resolveStep(
   step: ParsedNode,
-  fromUid: number,
+  fromUid: Uid,
   owner: PullEntity,
   ctx: ResolveContext,
   chains?: Chains,
@@ -688,7 +689,7 @@ async function resolveStep(
   const recursion = ctx.recursion!;
   const shape = recursion.plan.shapeOf(step.recurseOf!)!;
   const chain = chains?.get(shape.node) ?? {
-    path: new Set([Number(fromUid)]),
+    path: new Set([fromUid]),
     steps: 0,
   };
   const facts =
@@ -760,9 +761,7 @@ async function renderShape(
   const entity: PullEntity = { _uid: childUid, _factUid: fact.fact_uid };
 
   const fieldFact =
-    node.key === "__root__"
-      ? ctx.recursion!.rootFacts.get(Number(childUid))
-      : fact;
+    node.key === "__root__" ? ctx.recursion!.rootFacts.get(childUid) : fact;
   if (fieldFact) {
     node.fields.forEach((field) => {
       entity[field.key] = resolveField({ field, fact: fieldFact });
@@ -770,7 +769,7 @@ async function renderShape(
   }
 
   if (node.category && ctx.resolveCategory) {
-    entity._category = await ctx.resolveCategory(Number(childUid));
+    entity._category = await ctx.resolveCategory(childUid);
   }
 
   if (loop) {
@@ -817,7 +816,7 @@ function extractColumnValue(row: FactRow, column: string): ScalarPrimitive {
   return value as ScalarPrimitive;
 }
 
-function createScalar(factUid: number, value: ScalarPrimitive): PullScalar {
+function createScalar(factUid: Uid, value: ScalarPrimitive): PullScalar {
   return {
     _factUid: factUid,
     value: value ?? null,

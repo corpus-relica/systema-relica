@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for state write methods (#692):
@@ -38,21 +39,21 @@ describe("State write methods — content check (#692)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const IS_IN_STATE_REL = 5448;
-  const IS_CHANGED_INTO_REL = 1199;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
-  const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
-  const BEGINS_AT_REL = 1384;
-  const TERMINATES_AT_REL = 1281;
-  const OCCURRED_DURING_PERIOD_REL = 4872;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const IS_IN_STATE_REL = "5448";
+  const IS_CHANGED_INTO_REL = "1199";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
+  const IS_CAUSE_OF_BEGIN_OF_REL = "4671";
+  const BEGINS_AT_REL = "1384";
+  const TERMINATES_AT_REL = "1281";
+  const OCCURRED_DURING_PERIOD_REL = "4872";
 
-  let collectionUid: number;
-  let poKindUid: number;
-  let stateKindUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let poKindUid: Uid;
+  let stateKindUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_state_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -68,7 +69,7 @@ describe("State write methods — content check (#692)", () => {
   };
 
   /** The ms a period's end points stand for (1281 → point, 5025 → value named "<ms>"). */
-  const endMsOf = async (periodUid: number): Promise<number[]> => {
+  const endMsOf = async (periodUid: Uid): Promise<number[]> => {
     const rows = await queryFacts(
       `rel_type_uid = '5025' AND lh_object_uid IN
          (SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2)`,
@@ -79,10 +80,10 @@ describe("State write methods — content check (#692)", () => {
 
   /** Seed a synthetic individual entity classified under a given kind. */
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -93,12 +94,12 @@ describe("State write methods — content check (#692)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 730044, name: "enterState" },
-    { kindUid: 730044, name: "enterStateAt" },
-    { kindUid: 790123, name: "exitState" },
-    { kindUid: 790123, name: "transitionState" },
-    { kindUid: 790123, name: "setOccurrenceBegin" },
-    { kindUid: 790123, name: "setOccurrenceEnd" },
+    { kindUid: "730044", name: "enterState" },
+    { kindUid: "730044", name: "enterStateAt" },
+    { kindUid: "790123", name: "exitState" },
+    { kindUid: "790123", name: "transitionState" },
+    { kindUid: "790123", name: "setOccurrenceBegin" },
+    { kindUid: "790123", name: "setOccurrenceEnd" },
   ];
 
   beforeAll(async () => {
@@ -173,7 +174,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid],
       );
       expect(classRows).toHaveLength(1);
-      expect(Number(classRows[0].rh_object_uid)).toBe(stateKindUid);
+      expect(classRows[0].rh_object_uid).toBe(stateKindUid);
 
       // #975: state name carries the classifying kind (not generic "- state")
       const poName = (
@@ -234,7 +235,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(duringRows).toHaveLength(1);
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
 
       // Period has 1384 (begins at) but no 1281 (single-endpoint)
       const beginRows = await queryFacts(
@@ -279,7 +280,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(midPeriodRows).toHaveLength(1);
-      const periodUid = Number(midPeriodRows[0].rh_object_uid);
+      const periodUid = midPeriodRows[0].rh_object_uid;
 
       const midBeginRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
@@ -311,7 +312,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(finalPeriodRows).toHaveLength(1);
-      expect(Number(finalPeriodRows[0].rh_object_uid)).toBe(periodUid);
+      expect(finalPeriodRows[0].rh_object_uid).toBe(periodUid);
 
       // Period now has both 1384 and 1281
       const finalBeginRows = await queryFacts(
@@ -354,7 +355,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
-      const periodUid = Number(periodRows[0].rh_object_uid);
+      const periodUid = periodRows[0].rh_object_uid;
       expect(Number(raw.returnMap.period)).toBe(periodUid);
 
       // A period in time, named for its end: the begin isn't known
@@ -363,7 +364,7 @@ describe("State write methods — content check (#692)", () => {
         [periodUid],
       );
       expect(classRows).toHaveLength(1);
-      expect(Number(classRows[0].rh_object_uid)).toBe(2064);
+      expect(classRows[0].rh_object_uid).toBe(2064);
       expect(classRows[0].lh_object_name).toBe(`period·until ${atMs}`);
 
       const beginRows = await queryFacts(
@@ -401,7 +402,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
-      const periodUid = Number(periodRows[0].rh_object_uid);
+      const periodUid = periodRows[0].rh_object_uid;
       const before = await queryFacts("lh_object_uid = ANY($1::text[])", [
         [stateUid, periodUid],
       ]);
@@ -468,13 +469,13 @@ describe("State write methods — content check (#692)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateA, OCCURRED_DURING_PERIOD_REL],
       );
-      const periodUidA = Number(periodRowsA[0].rh_object_uid);
+      const periodUidA = periodRowsA[0].rh_object_uid;
 
       const periodRowsB = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [stateB, OCCURRED_DURING_PERIOD_REL],
       );
-      const periodUidB = Number(periodRowsB[0].rh_object_uid);
+      const periodUidB = periodRowsB[0].rh_object_uid;
 
       // Periods are different entities
       expect(periodUidA).not.toBe(periodUidB);
@@ -488,8 +489,8 @@ describe("State write methods — content check (#692)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUidB, BEGINS_AT_REL],
       );
-      const pointUidA = Number(beginA[0].rh_object_uid);
-      const pointUidB = Number(beginB[0].rh_object_uid);
+      const pointUidA = beginA[0].rh_object_uid;
+      const pointUidB = beginB[0].rh_object_uid;
 
       expect(pointUidA).toBe(pointUidB);
     }, 15000);
@@ -522,7 +523,7 @@ describe("State write methods — content check (#692)", () => {
         {
           lh_object_uid: poUid,
           lh_object_name: "po",
-          rel_type_uid: 5448,
+          rel_type_uid: "5448",
           rel_type_name: "is in state",
           rh_object_uid: fromStateUid,
           rh_object_name: "state",
@@ -615,7 +616,7 @@ describe("State write methods — content check (#692)", () => {
         [fromStateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(fromPeriodRows).toHaveLength(1);
-      const fromPeriodUid = Number(fromPeriodRows[0].rh_object_uid);
+      const fromPeriodUid = fromPeriodRows[0].rh_object_uid;
       const fromBeginRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [fromPeriodUid, BEGINS_AT_REL],
@@ -629,7 +630,7 @@ describe("State write methods — content check (#692)", () => {
         [toStateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(toPeriodRows).toHaveLength(1);
-      const toPeriodUid = Number(toPeriodRows[0].rh_object_uid);
+      const toPeriodUid = toPeriodRows[0].rh_object_uid;
       const toBeginRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [toPeriodUid, BEGINS_AT_REL],
@@ -657,7 +658,7 @@ describe("State write methods — content check (#692)", () => {
         collectionUid,
       );
       const enter1Raw = unwrap(enter1Res);
-      const s1Uid = Number(enter1Raw.returnMap.state);
+      const s1Uid = enter1Raw.returnMap.state;
 
       // Enter S-2 (also on the same PO — second state)
       const enter2Res: any = await s.runtime.invoke(
@@ -727,7 +728,7 @@ describe("State write methods — content check (#692)", () => {
       expect(s1PeriodRows).toHaveLength(1);
 
       // S-1's period now has both 1384 (begin) and 1281 (end) — single-period semantics
-      const s1PeriodUid = Number(s1PeriodRows[0].rh_object_uid);
+      const s1PeriodUid = s1PeriodRows[0].rh_object_uid;
       const s1BeginRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [s1PeriodUid, BEGINS_AT_REL],
@@ -748,14 +749,14 @@ describe("State write methods — content check (#692)", () => {
 
       // Point interning assertion (#728): S-1's end point (at t1) should be the
       // SAME interned entity as S-2's begin points (also at t1)
-      const s1EndPointUid = Number(s1EndRows[0].rh_object_uid);
-      const s2BeginPointUids: number[] = [];
+      const s1EndPointUid = s1EndRows[0].rh_object_uid;
+      const s2BeginPointUids: Uid[] = [];
       for (const row of s2PeriodRows) {
         const bRows = await queryFacts(
           "lh_object_uid = $1 AND rel_type_uid = $2",
-          [Number(row.rh_object_uid), BEGINS_AT_REL],
+          [row.rh_object_uid, BEGINS_AT_REL],
         );
-        for (const b of bRows) s2BeginPointUids.push(Number(b.rh_object_uid));
+        for (const b of bRows) s2BeginPointUids.push(b.rh_object_uid);
       }
       // All t1 points should be the same interned entity
       expect(s2BeginPointUids).toContain(s1EndPointUid);
@@ -818,7 +819,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
-      const periodUid = Number(periodRows[0].rh_object_uid);
+      const periodUid = periodRows[0].rh_object_uid;
 
       // Period has both 1384 (begin) and 1281 (end)
       const beginRows = await queryFacts(
@@ -866,7 +867,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
-      const periodUid = Number(periodRows[0].rh_object_uid);
+      const periodUid = periodRows[0].rh_object_uid;
       const beginRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [periodUid, BEGINS_AT_REL],
@@ -897,7 +898,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
-      const periodUid = Number(periodRows[0].rh_object_uid);
+      const periodUid = periodRows[0].rh_object_uid;
 
       // A second exit, with a cause: refused as a whole, so the cause isn't written either
       await expect(
@@ -1006,7 +1007,7 @@ describe("State write methods — content check (#692)", () => {
         [stateUid, OCCURRED_DURING_PERIOD_REL],
       );
       expect(periodRows).toHaveLength(1);
-      const periodUid = Number(periodRows[0].rh_object_uid);
+      const periodUid = periodRows[0].rh_object_uid;
 
       // Period has both 1384 (begin) and 1281 (end)
       const beginRows = await queryFacts(

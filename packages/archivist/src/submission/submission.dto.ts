@@ -1,14 +1,15 @@
 // import { IsString, IsInt } from 'class-validator';
 import { ApiProperty } from "@nestjs/swagger";
+import { Uid } from "@relica/types";
 
 export class UpdateCollectionDto {
   @ApiProperty({ description: "Fact UID" })
   // @IsInt()
-  fact_uid: number;
+  fact_uid: Uid;
 
   @ApiProperty({ description: "Collection UID" })
   // @IsInt()
-  collection_uid: number;
+  collection_uid: Uid;
 
   @ApiProperty({ description: "Collection Name" })
   // @IsString()
@@ -18,7 +19,7 @@ export class UpdateCollectionDto {
 export class UpdateNameDto {
   @ApiProperty({ description: "Fact UID" })
   // @IsInt()
-  fact_uid: number;
+  fact_uid: Uid;
 
   @ApiProperty({ description: "Entity Name" })
   // @IsString()
@@ -28,7 +29,7 @@ export class UpdateNameDto {
 export class BlanketRenameDto {
   @ApiProperty({ description: "Entity UID" })
   // @IsInt()
-  entity_uid: number;
+  entity_uid: Uid;
 
   @ApiProperty({ description: "Entity Name" })
   // @IsString()
@@ -38,11 +39,11 @@ export class BlanketRenameDto {
 export class CreateDateDto {
   @ApiProperty({ description: "Date UID" })
   // @IsInt()
-  date_uid: number;
+  date_uid: Uid;
 
   @ApiProperty({ description: "Collection UID" })
   // @IsInt()
-  collection_uid: number;
+  collection_uid: Uid;
 
   @ApiProperty({ description: "Collection Name" })
   // @IsString()
@@ -52,7 +53,7 @@ export class CreateDateDto {
 export class AddSynonymDto {
   @ApiProperty({ description: "Entity UID" })
   // @IsInt()
-  uid: number;
+  uid: Uid;
 
   @ApiProperty({ description: "Synonym" })
   // @IsString()

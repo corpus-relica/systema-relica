@@ -11,6 +11,7 @@ import {
   StatsCountersService,
 } from "../stats-counters.service";
 import { StatsModule } from "../stats.module";
+import { Uid } from "@relica/types";
 
 /** Just the Redis commands the counters use, in memory. */
 class FakeRedis {
@@ -62,9 +63,9 @@ class FakeRedis {
   }
 }
 
-const MARCS = 1000000000;
-const BENSONS = 1000006985;
-const PRIVATE = 1900000001;
+const MARCS = "1000000000";
+const BENSONS = "1000006985";
+const PRIVATE = "1900000001";
 
 const scope = (visible: number[]) => ({
   visibleCollections: visible,
@@ -72,15 +73,11 @@ const scope = (visible: number[]) => ({
   isAdmin: false,
 });
 
-const row = (
-  fact_uid: number,
-  collection_uid: number | null,
-  author = "benson",
-) => ({
+const row = (fact_uid: Uid, collection_uid: Uid | null, author = "benson") => ({
   fact_uid,
-  lh_object_uid: 1,
-  rel_type_uid: 1146,
-  rh_object_uid: 2,
+  lh_object_uid: "1",
+  rel_type_uid: "1146",
+  rh_object_uid: "2",
   collection_uid,
   author,
 });
@@ -119,13 +116,13 @@ describe("dashboard write counters (#1043)", () => {
   afterEach(() => counters.onModuleDestroy());
 
   it("counts each announcement into the current hour, per collection, for 25 hours", async () => {
-    changes.factsCreated([row(1, MARCS), row(2, MARCS), row(3, null)]);
-    changes.factChanged(row(1, MARCS), row(1, BENSONS));
-    deletions.factsDeleted([row(4, BENSONS)]);
-    deletions.entitiesDeleted([9], [row(5, MARCS), row(6, MARCS)]);
-    changes.entityRenamed(9, "new name", []);
-    changes.factsResynced([row(7, MARCS) as any], [8, 9]);
-    changes.thingChanged(9);
+    changes.factsCreated([row("1", MARCS), row("2", MARCS), row("3", null)]);
+    changes.factChanged(row("1", MARCS), row("1", BENSONS));
+    deletions.factsDeleted([row("4", BENSONS)]);
+    deletions.entitiesDeleted(["9"], [row("5", MARCS), row("6", MARCS)]);
+    changes.entityRenamed("9", "new name", []);
+    changes.factsResynced([row("7", MARCS) as any], ["8", "9"]);
+    changes.thingChanged("9");
     await flush();
 
     const key = hourKey(clock);
@@ -144,10 +141,10 @@ describe("dashboard write counters (#1043)", () => {
 
   it("answers the last 24 hours, the caller's collections by name, the rest as other", async () => {
     clock = new Date("2026-10-24T14:10:00.000Z");
-    changes.factsCreated([row(1, PRIVATE)]);
+    changes.factsCreated([row("1", PRIVATE)]);
     clock = new Date("2026-10-24T16:30:00.000Z");
-    changes.factsCreated([row(2, MARCS), row(3, null), row(4, PRIVATE)]);
-    deletions.factsDeleted([row(5, BENSONS)]);
+    changes.factsCreated([row("2", MARCS), row("3", null), row("4", PRIVATE)]);
+    deletions.factsDeleted([row("5", BENSONS)]);
     await flush();
 
     const read = await counters.read(scope([MARCS, BENSONS]));
@@ -184,7 +181,7 @@ describe("dashboard write counters (#1043)", () => {
   });
 
   it("names the last writer only for a write the caller can see", async () => {
-    changes.factsCreated([row(1, PRIVATE, "hugo")]);
+    changes.factsCreated([row("1", PRIVATE, "hugo")]);
     await flush();
     expect((await counters.read(scope([MARCS]))).lastWrite).toEqual({
       at: "2026-10-24T16:30:00.000Z",
@@ -197,7 +194,7 @@ describe("dashboard write counters (#1043)", () => {
       collection: { uid: PRIVATE, name: "benson's Facts" },
     });
 
-    changes.factsCreated([row(2, null, "benson")]);
+    changes.factsCreated([row("2", null, "benson")]);
     await flush();
     expect((await counters.read(scope([]))).lastWrite).toEqual({
       at: "2026-10-24T16:30:00.000Z",
@@ -209,11 +206,11 @@ describe("dashboard write counters (#1043)", () => {
 
   it("never throws when Redis fails, and counts nothing after it unsubscribes", async () => {
     redis.fail = true;
-    expect(() => changes.factsCreated([row(1, MARCS)])).not.toThrow();
+    expect(() => changes.factsCreated([row("1", MARCS)])).not.toThrow();
     await flush();
     redis.fail = false;
     counters.onModuleDestroy();
-    changes.factsCreated([row(2, MARCS)]);
+    changes.factsCreated([row("2", MARCS)]);
     await flush();
     expect(redis.hashes.size).toBe(0);
   });

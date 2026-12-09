@@ -24,7 +24,7 @@ export function callerOf(data: unknown): MethodAuthor {
   if (authorUid === undefined || authorUid === null) {
     return { username: author, personUid: null };
   }
-  const personUid = Number(authorUid);
+  const personUid = authorUid;
   if (!Number.isFinite(personUid)) {
     throw new Error(METHOD_CALLER_REQUIRED_MESSAGE);
   }

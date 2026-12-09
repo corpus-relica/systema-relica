@@ -2,10 +2,11 @@ import { Injectable, Logger } from "@nestjs/common";
 
 import { deferToCommit } from "../graph/transaction-scope";
 import type { FactRow } from "../embedding/affected-things";
+import { Uid } from "@relica/types";
 
 /** One fact a rename rewrote: which of its name columns got the new name. */
 export interface RenamedFact {
-  fact_uid: number;
+  fact_uid: Uid;
   set: Record<string, string>;
 }
 
@@ -22,7 +23,7 @@ export type ThingChange =
    */
   | {
       kind: "entity-renamed";
-      uid: number;
+      uid: Uid;
       name: string;
       changes: RenamedFact[];
     }
@@ -31,15 +32,15 @@ export type ThingChange =
    * classification facts as rewritten, and every fact in it now carries
    * `collection_name` = `name`.
    */
-  | { kind: "collection-updated"; uid: number; name: string; rows: FactRow[] }
+  | { kind: "collection-updated"; uid: Uid; name: string; rows: FactRow[] }
   /** A thing's own facts rewritten some other way (a new collection). */
-  | { kind: "thing-changed"; uid: number }
+  | { kind: "thing-changed"; uid: Uid }
   /**
    * Facts changed by direct SQL and named afterwards with `facts:touched`
    * (#951): `rows` as they now read, `missing` the fact UIDs that no longer
    * exist. What they were before is not known.
    */
-  | { kind: "facts-resynced"; rows: FactRow[]; missing: number[] };
+  | { kind: "facts-resynced"; rows: FactRow[]; missing: Uid[] };
 
 type Listener = (change: ThingChange) => void;
 
@@ -74,32 +75,32 @@ export class ThingChangeBus {
     this.announce({ kind: "fact-changed", before, after });
   }
 
-  entityRenamed(uid: number, name: string, changes: RenamedFact[]): void {
+  entityRenamed(uid: Uid, name: string, changes: RenamedFact[]): void {
     this.announce({
       kind: "entity-renamed",
-      uid: Number(uid),
+      uid: uid,
       name,
       changes: (changes ?? []).map(({ fact_uid, set }) => ({
-        fact_uid: Number(fact_uid),
+        fact_uid: fact_uid,
         set,
       })),
     });
   }
 
-  collectionUpdated(uid: number, name: string, rows: FactRow[]): void {
+  collectionUpdated(uid: Uid, name: string, rows: FactRow[]): void {
     this.announce({
       kind: "collection-updated",
-      uid: Number(uid),
+      uid: uid,
       name,
       rows: (rows ?? []).filter(Boolean),
     });
   }
 
-  thingChanged(uid: number): void {
-    this.announce({ kind: "thing-changed", uid: Number(uid) });
+  thingChanged(uid: Uid): void {
+    this.announce({ kind: "thing-changed", uid: uid });
   }
 
-  factsResynced(rows: FactRow[], missing: number[]): void {
+  factsResynced(rows: FactRow[], missing: Uid[]): void {
     const read = (rows ?? []).filter(Boolean);
     const gone = (missing ?? []).map(Number);
     if (read.length === 0 && gone.length === 0) return;

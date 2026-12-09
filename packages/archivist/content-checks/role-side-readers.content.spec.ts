@@ -24,6 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Role-side readers — content check (#871, 4th T2 child of #852)
@@ -66,12 +67,12 @@ describe("Role-side readers — content check (#871)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const REQ_ROLE1 = 4731;
-  const REQ_ROLE2 = 4733;
-  const CAN_PLAY = 4714;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const REQ_ROLE1 = "4731";
+  const REQ_ROLE2 = "4733";
+  const CAN_PLAY = "4714";
 
   // All three are static (1727): the kind itself has the method.
   const REQUIRED_METHODS = [
@@ -80,24 +81,24 @@ describe("Role-side readers — content check (#871)", () => {
     { kindUid: ROLE_ROOT_UID, name: "getRequirers" },
   ];
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture
-  let role1: number;
-  let role2: number;
-  let lonelyRole: number;
-  let kindPlayer: number;
-  let relR: number;
+  let role1: Uid;
+  let role2: Uid;
+  let lonelyRole: Uid;
+  let kindPlayer: Uid;
+  let relR: Uid;
   let relRName: string;
 
   const suffix = `rsr_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
   const createKind = async (
-    supertypeUid: number,
+    supertypeUid: Uid,
     supertypeName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     // FactService maintains the kind's lineage and its ancestors' subtypes.
     const { uid } = await mintKind(factService, {
       name,
@@ -109,11 +110,11 @@ describe("Role-side readers — content check (#871)", () => {
   };
 
   const insertFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
@@ -127,7 +128,7 @@ describe("Role-side readers — content check (#871)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   beforeAll(async () => {
@@ -142,7 +143,7 @@ describe("Role-side readers — content check (#871)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -309,7 +310,7 @@ describe("Role-side readers — content check (#871)", () => {
   }, 15000);
 
   const invoke = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -361,7 +362,7 @@ describe("Role-side readers — content check (#871)", () => {
   // ---- wiring ----
 
   it("wires all three methods via 1727 (static) on their mounts", async () => {
-    const check = async (kindUid: number, name: string) => {
+    const check = async (kindUid: Uid, name: string) => {
       const rows = await pgPool.query(
         `SELECT f_wiring.rel_type_uid FROM facts f_wiring
          JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
@@ -372,7 +373,7 @@ describe("Role-side readers — content check (#871)", () => {
         [kindUid, name],
       );
       expect(rows.rows.length).toBeGreaterThan(0);
-      expect(Number(rows.rows[0].rel_type_uid)).toBe(1727);
+      expect(rows.rows[0].rel_type_uid).toBe(1727);
     };
 
     await check(RELATION_ROOT_UID, "getRequiredRoles");

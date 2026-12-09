@@ -1,23 +1,23 @@
-export const ANYTHING = 730000;
+export const ANYTHING = "730000";
 // ---------------------------------- //
-export const APPLICATION_CONTEXT = 4819;
+export const APPLICATION_CONTEXT = "4819";
 
-export const INDV_REL_UID = 4658;
-export const MIXED_REL_UID = 4719;
-export const KIND_HEIR_UID = 5052; // hierarchical relation between kinds
+export const INDV_REL_UID = "4658";
+export const MIXED_REL_UID = "4719";
+export const KIND_HEIR_UID = "5052"; // hierarchical relation between kinds
 
-export const CONC_POSS_ASP_UID = 2069; // conceptual possession of an aspect UID (relation)
-export const REL_UID = 2850; // relation
+export const CONC_POSS_ASP_UID = "2069"; // conceptual possession of an aspect UID (relation)
+export const REL_UID = "2850"; // relation
 
 //categories
-export const OCCURRENCE_UID = 193671;
-export const PHYSICAL_OBJECT_UID = 730044; // physical object
-export const ROLE_UID = 160170;
-export const RELATION_UID = 2850;
-export const ASPECT_UID = 790229;
-export const INFORMATION_UID = 970002; // information (⊂ aspect, alongside role)
-export const STATE_UID = 790123; // state (occurrence ⊂ state ⊂ relation)
-export const QUALITY_UID = 551008;
+export const OCCURRENCE_UID = "193671";
+export const PHYSICAL_OBJECT_UID = "730044"; // physical object
+export const ROLE_UID = "160170";
+export const RELATION_UID = "2850";
+export const ASPECT_UID = "790229";
+export const INFORMATION_UID = "970002"; // information (⊂ aspect, alongside role)
+export const STATE_UID = "790123"; // state (occurrence ⊂ state ⊂ relation)
+export const QUALITY_UID = "551008";
 export const CATEGORY_UIDs = [
   OCCURRENCE_UID,
   PHYSICAL_OBJECT_UID,
@@ -30,7 +30,7 @@ export const CATEGORY_UIDs = [
 //BOOTSTRAPPING RELATION TYPES
 //
 // 1146 - is a specialization of
-export const SPECIAL_REL_UID = 1146; // subtyping relation
+export const SPECIAL_REL_UID = "1146"; // subtyping relation
 // 4731 - requires a role-1 as a
 // 4733 - requires a role-2 as a
 // 4714 - can have a role as a

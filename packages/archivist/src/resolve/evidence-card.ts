@@ -4,12 +4,13 @@ import { otherEnd, type Kinds } from "./candidate-nets";
 import { close } from "./closeness";
 import { uidOf, type FactRow, type ResolveReads } from "./reads";
 import { readingsOf } from "./relation-reading";
+import { Uid } from "@relica/types";
 
 /** At most this many facts on a card. */
 export const CARD_FACTS = 10;
 const SUBTYPES = 5;
 const NAMING = new Set([1981, 1982, 1983, 1986]);
-const SYMBOL = 5523;
+const SYMBOL = "5523";
 const DEFINING = new Set([1146, 1225, 1726]);
 /** Facts that describe a thing: aspects, place, occurrences, ownership, parts, values, time. */
 const DESCRIBING = new Set([
@@ -25,7 +26,7 @@ export function sentence(f: FactRow): string {
   return f.uom_name ? `${s} ${f.uom_name}` : s;
 }
 
-const own = (f: FactRow, uid: number) =>
+const own = (f: FactRow, uid: Uid) =>
   uidOf(f.lh_object_uid) === uid && uidOf(f.rh_object_uid) === uid;
 
 /**
@@ -126,7 +127,7 @@ export async function evidenceCard(
   const relatedUids = new Set(
     (mention.context?.related ?? []).flatMap((r) => (r.uid ? [r.uid] : [])),
   );
-  const isRelated = (o: number, name: string) =>
+  const isRelated = (o: Uid, name: string) =>
     relatedUids.has(o) || relatedNames.some((n) => close(n, name));
 
   const lateral = facts.filter(

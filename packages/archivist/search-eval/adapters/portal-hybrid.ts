@@ -11,9 +11,10 @@
  */
 import { Hit } from "../metrics";
 import { AdapterError, Fetch, SearchAdapter, SearchRequest } from "./adapter";
+import { Uid } from "@relica/types";
 
 interface HybridHit {
-  uid: number;
+  uid: Uid;
   name: string;
   matchedName: string;
   matchedVia: number;
@@ -21,7 +22,7 @@ interface HybridHit {
 
 export function hybridHits(hits: HybridHit[]): Hit[] {
   return hits.map((hit, index) => ({
-    uid: Number(hit.uid),
+    uid: hit.uid,
     name: hit.name,
     matchedName: hit.matchedName,
     matchedVia: Number(hit.matchedVia),

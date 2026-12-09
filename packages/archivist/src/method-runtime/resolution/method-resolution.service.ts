@@ -16,6 +16,7 @@ import {
   ResolvedResult,
   ResolvedReturnValue,
 } from "./resolution.types";
+import { Uid } from "@relica/types";
 
 /**
  * Resolution layer that transforms raw method return UIDs into hydrated models.
@@ -46,7 +47,7 @@ export class MethodResolutionService {
 
   async resolve(
     result: MethodResult,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ResolvedResult> {
     const rawMap = result.returnMap;
 
@@ -59,7 +60,7 @@ export class MethodResolutionService {
     // A fact the run deleted is gone from the table: it is answered from the
     // row the delete handed back (#1315), so a remove can say what it removed.
     const deleted = new Map(
-      (result.deletedRows ?? []).map((row) => [Number(row.fact_uid), row]),
+      (result.deletedRows ?? []).map((row) => [row.fact_uid, row]),
     );
     const returnMap: Record<
       string,
@@ -96,26 +97,26 @@ export class MethodResolutionService {
   }
 
   private async resolveUid(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
     entities: ResolvedEntity[],
     facts: ResolvedFact[],
-    deleted: Map<number, Record<string, unknown>> = new Map(),
+    deleted: Map<Uid, Record<string, unknown>> = new Map(),
   ): Promise<ResolvedReturnValue | undefined> {
-    const gone = deleted.get(Number(uid));
+    const gone = deleted.get(uid);
     if (gone) {
       const fact: ResolvedFact = {
-        _factUid: Number(gone.fact_uid),
+        _factUid: gone.fact_uid,
         lh: {
-          _uid: Number(gone.lh_object_uid),
+          _uid: gone.lh_object_uid,
           name: String(gone.lh_object_name ?? ""),
         },
         rel: {
-          _uid: Number(gone.rel_type_uid),
+          _uid: gone.rel_type_uid,
           name: String(gone.rel_type_name ?? ""),
         },
         rh: {
-          _uid: Number(gone.rh_object_uid),
+          _uid: gone.rh_object_uid,
           name: String(gone.rh_object_name ?? ""),
         },
       };
@@ -195,7 +196,7 @@ export class MethodResolutionService {
    * leaves the thing with its category's spec and no taxonomy.
    */
   private async dispatchOf(
-    uid: number,
+    uid: Uid,
     nature: EntityNature,
   ): Promise<IndividualDispatch | undefined> {
     if (nature === EntityNature.KIND) return undefined;
@@ -214,10 +215,10 @@ export class MethodResolutionService {
   }
 
   private async buildTaxonomy(
-    uid: number,
+    uid: Uid,
     nature: EntityNature,
     dispatch: IndividualDispatch | undefined,
-  ): Promise<number[]> {
+  ): Promise<Uid[]> {
     if (nature === EntityNature.KIND) {
       return this.cacheService.lineageOf(uid);
     }

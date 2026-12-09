@@ -14,7 +14,7 @@ describe("JudgeClient", () => {
   const ok = {
     ok: true,
     judgements: [
-      { verdict: "matched", uid: 1, probability: 0.9, probabilities: [] },
+      { verdict: "matched", uid: "1", probability: 0.9, probabilities: [] },
     ],
     model: "jev-1.13.0",
     cutoff: 0.75,

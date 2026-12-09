@@ -13,6 +13,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #810: a fact with the same relation between the same two things, either
@@ -24,32 +25,32 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * collection `own`; collection `hidden` is not visible to it.
  */
 describe("duplicate facts — E2E (#810)", () => {
-  const PHYSICAL_OBJECT = 730044;
-  const PART_OF = 1190;
-  const SYNONYM = 1981;
+  const PHYSICAL_OBJECT = "730044";
+  const PART_OF = "1190";
+  const SYNONYM = "1981";
   const token = `dup${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let factService: FactService;
-  let own: number;
-  let hidden: number;
+  let own: Uid;
+  let hidden: Uid;
   let scope: DeleteScope;
-  let kind: number;
-  let room: number;
-  let flat: number;
+  let kind: Uid;
+  let room: Uid;
+  let flat: Uid;
 
   const name = (label: string) => `${token} ${label}`;
 
-  const partOf = (lh: number, rh: number, collection = own) => ({
+  const partOf = (lh: Uid, rh: Uid, collection = own) => ({
     lh_object_uid: lh,
     rel_type_uid: PART_OF,
     rh_object_uid: rh,
     collection_uid: collection,
   });
 
-  const synonym = (uid: number, label: string) => ({
+  const synonym = (uid: Uid, label: string) => ({
     lh_object_uid: uid,
     lh_object_name: label,
     rel_type_uid: SYNONYM,
@@ -59,7 +60,7 @@ describe("duplicate facts — E2E (#810)", () => {
     collection_uid: own,
   });
 
-  const count = async (lh: number, rel: number, rh: number) =>
+  const count = async (lh: Uid, rel: Uid, rh: Uid) =>
     Number(
       (
         await pgPool.query(
@@ -155,7 +156,7 @@ describe("duplicate facts — E2E (#810)", () => {
         [
           {
             lh_object_uid: kindA.uid,
-            rel_type_uid: 1146,
+            rel_type_uid: "1146",
             rh_object_uid: kindB.uid,
             collection_uid: own,
           },
@@ -163,7 +164,7 @@ describe("duplicate facts — E2E (#810)", () => {
         scope,
       ),
     ).resolves.toBeDefined();
-    expect(await count(kindA.uid, 1146, kindB.uid)).toBe(2);
+    expect(await count(kindA.uid, "1146", kindB.uid)).toBe(2);
   });
 
   it("refuses a batch that gives one fact twice, writing none of it", async () => {
@@ -237,7 +238,7 @@ describe("duplicate facts — E2E (#810)", () => {
       { collection_uid: own },
       scope,
     );
-    expect(Number(related.lh_object_uid)).toBe(room);
+    expect(related.lh_object_uid).toBe(room);
     expect(await count(room, PART_OF, flat)).toBe(before);
   });
 });

@@ -13,6 +13,7 @@ import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
 import { classifyDeleteAccess, requireDeleteScope } from "../delete-access";
 import { deleteFactQuery } from "../../graph/queries.pg";
+import { Uid } from "@relica/types";
 
 /**
  * #1045: fact deletes enforce the caller's scope at the mutation.
@@ -20,9 +21,9 @@ import { deleteFactQuery } from "../../graph/queries.pg";
  * Own collection 500 is writable; public collection 600 is visible only;
  * collection 700 is unseen.
  */
-const OWN = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -31,11 +32,11 @@ const userScope: DeleteScope = {
 };
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 
-const factIn = (fact_uid: number, collection_uid: any) => ({
+const factIn = (fact_uid: Uid, collection_uid: any) => ({
   fact_uid,
-  lh_object_uid: 1001,
-  rel_type_uid: 5935,
-  rh_object_uid: 1002,
+  lh_object_uid: "1001",
+  rel_type_uid: "5935",
+  rh_object_uid: "1002",
   collection_uid,
 });
 
@@ -130,16 +131,16 @@ describe("FactService deletes — caller scope (#1045)", () => {
 
   describe("deleteFact", () => {
     it("deletes a fact in the caller’s own collection", async () => {
-      getFactInternal.mockResolvedValue(factIn(1, OWN));
+      getFactInternal.mockResolvedValue(factIn("1", OWN));
 
       const result = await factService.deleteFact(1, userScope);
 
-      expect(result).toMatchObject({ result: "success", uid: 1 });
+      expect(result).toMatchObject({ result: "success", uid: "1" });
       expect(deleteQueries()).toHaveLength(1);
     });
 
     it("answers an unseen fact exactly like a missing one", async () => {
-      getFactInternal.mockResolvedValue(factIn(1, HIDDEN));
+      getFactInternal.mockResolvedValue(factIn("1", HIDDEN));
       const unseen = await factService.deleteFact(1, userScope);
 
       getFactInternal.mockResolvedValue(null);
@@ -151,7 +152,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
     });
 
     it("denies a visible fact the caller can’t write, without deleting", async () => {
-      getFactInternal.mockResolvedValue(factIn(1, PUBLIC));
+      getFactInternal.mockResolvedValue(factIn("1", PUBLIC));
 
       await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
@@ -162,12 +163,12 @@ describe("FactService deletes — caller scope (#1045)", () => {
     });
 
     it("denies a global fact to a non-admin, allows it for an admin", async () => {
-      getFactInternal.mockResolvedValue(factIn(1, null));
+      getFactInternal.mockResolvedValue(factIn("1", null));
       await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
       );
 
-      getFactInternal.mockResolvedValue(factIn(1, 0));
+      getFactInternal.mockResolvedValue(factIn("1", 0));
       await expect(
         factService.deleteFact(1, adminScope),
       ).resolves.toMatchObject({ result: "success" });
@@ -175,7 +176,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
     });
 
     it("lets an admin delete in a visible public collection", async () => {
-      getFactInternal.mockResolvedValue(factIn(1, PUBLIC));
+      getFactInternal.mockResolvedValue(factIn("1", PUBLIC));
 
       await expect(
         factService.deleteFact(1, adminScope),
@@ -183,7 +184,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
     });
 
     it("does not check scope for internal (null) callers", async () => {
-      getFactInternal.mockResolvedValue(factIn(1, HIDDEN));
+      getFactInternal.mockResolvedValue(factIn("1", HIDDEN));
 
       await expect(factService.deleteFact(1, null)).resolves.toMatchObject({
         result: "success",
@@ -194,7 +195,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
   describe("deleteFacts", () => {
     it("denies the whole batch when any fact is unwritable, deleting none", async () => {
       getFactInternal.mockImplementation(async (uid) =>
-        uid === 2 ? factIn(2, PUBLIC) : factIn(uid, OWN),
+        uid === 2 ? factIn("2", PUBLIC) : factIn(uid, OWN),
       );
 
       await expect(
@@ -205,7 +206,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
 
     it("skips unseen facts like missing ones and deletes the rest", async () => {
       getFactInternal.mockImplementation(async (uid) =>
-        uid === 2 ? factIn(2, HIDDEN) : factIn(uid, OWN),
+        uid === 2 ? factIn("2", HIDDEN) : factIn(uid, OWN),
       );
 
       const results = await factService.deleteFacts([1, 2], userScope);
@@ -220,7 +221,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
     it("limits the triple lookup to visible collections", async () => {
       graphService.execQuery.mockResolvedValue([]);
 
-      await factService.unrelateByTriple(1001, 5935, 1002, userScope);
+      await factService.unrelateByTriple("1001", "5935", "1002", userScope);
 
       expect(graphService.execQuery).toHaveBeenCalledWith(expect.any(String), [
         1001,
@@ -231,13 +232,13 @@ describe("FactService deletes — caller scope (#1045)", () => {
     });
 
     it("reports failure when the found fact is not deleted", async () => {
-      graphService.execQuery.mockResolvedValue([{ fact_uid: 1 }]);
+      graphService.execQuery.mockResolvedValue([{ fact_uid: "1" }]);
       getFactInternal.mockResolvedValue(null); // vanished between lookup and delete
 
       const result = await factService.unrelateByTriple(
-        1001,
-        5935,
-        1002,
+        "1001",
+        "5935",
+        "1002",
         userScope,
       );
 
@@ -246,26 +247,26 @@ describe("FactService deletes — caller scope (#1045)", () => {
     });
 
     it("propagates a denial for a visible but unwritable fact", async () => {
-      graphService.execQuery.mockResolvedValue([{ fact_uid: 1 }]);
-      getFactInternal.mockResolvedValue(factIn(1, PUBLIC));
+      graphService.execQuery.mockResolvedValue([{ fact_uid: "1" }]);
+      getFactInternal.mockResolvedValue(factIn("1", PUBLIC));
 
       await expect(
-        factService.unrelateByTriple(1001, 5935, 1002, userScope),
+        factService.unrelateByTriple("1001", "5935", "1002", userScope),
       ).rejects.toThrow(DELETE_DENIED_MESSAGE);
     });
 
     it("deletes a writable fact and reports success", async () => {
-      graphService.execQuery.mockResolvedValue([{ fact_uid: 1 }]);
-      getFactInternal.mockResolvedValue(factIn(1, OWN));
+      graphService.execQuery.mockResolvedValue([{ fact_uid: "1" }]);
+      getFactInternal.mockResolvedValue(factIn("1", OWN));
 
       const result = await factService.unrelateByTriple(
-        1001,
-        5935,
-        1002,
+        "1001",
+        "5935",
+        "1002",
         userScope,
       );
 
-      expect(result).toMatchObject({ success: true, fact_uid: 1 });
+      expect(result).toMatchObject({ success: true, fact_uid: "1" });
     });
 
     it("refuses a triple several facts share, listing them by fact UID (#810)", async () => {
@@ -285,9 +286,9 @@ describe("FactService deletes — caller scope (#1045)", () => {
       ]);
 
       const result = await factService.unrelateByTriple(
-        1001,
-        1190,
-        1002,
+        "1001",
+        "1190",
+        "1002",
         userScope,
       );
 
@@ -298,13 +299,13 @@ describe("FactService deletes — caller scope (#1045)", () => {
           "2000000254 (living room is a part of Apt 302), 2000000277 (living room is a part of Apt 302)",
         matches: [
           {
-            fact_uid: 2000000254,
+            fact_uid: "2000000254",
             lh_object_name: "living room",
             rel_type_name: "is a part of",
             rh_object_name: "Apt 302",
           },
           {
-            fact_uid: 2000000277,
+            fact_uid: "2000000277",
             lh_object_name: "living room",
             rel_type_name: "is a part of",
             rh_object_name: "Apt 302",

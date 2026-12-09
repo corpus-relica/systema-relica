@@ -18,6 +18,7 @@ import { TypeDetectorService } from "../src/method-runtime/resolution/type-detec
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Tort / evidentiary methods — inclusion, evidence, assertion composites (#979)
@@ -82,41 +83,41 @@ import { withRealValidation } from "../test/e2e/method-services";
  * failure is a finding about dev content.
  */
 
-const INFORMATION_UID = 970002; // mount for the information-side methods
-const PHYSICAL_OBJECT_UID = 730044; // where these methods were mounted before #1271
-const SOCIAL_ENTITY_UID = 990157; // mount for assertClaim, drives, drove, … (#1271)
-const VEHICLE_UID = 670122; // mount for getDriver (#1271); motor vehicle's supertype
-const ORGANIZATION_UID = 990008;
-const RELATION_BETWEEN_INDIVIDUALS_UID = 5516; // evidentiary family parent
-const USAGE_REL_UID = 5542; // usage of a physical object by a party — drivership's parent
-const DRIVING_KIND_UID = 194168; // library: driving ⊂ 193831 control
-const PARTICIPANT_REL = 5644; // involvement as participant
-const INCLUDES_REL = 5630; // includes as information, whole first (#1186)
-const QUALIFICATION_OF_REL = 1726; // a piece of information is a value of its kind
-const PRESENTATION_REL = 4996; // words > 4996 > claim
-const WORDS_KIND_UID = 970025; // assertion (expression): what an assertion act outputs
-const ABOUTNESS_REL = 1273;
-const PERFORMER_REL = 4761; // involvement as performer
-const OUTPUT_REL = 4786; // involvement as output (act > 4786 > produced information)
-const CLASSIFICATION_REL = 1225;
-const ASSERTION_ACT_UID = 194179; // assertion (declaration, an occurrence)
-const PERSON_UID = 990010;
+const INFORMATION_UID = "970002"; // mount for the information-side methods
+const PHYSICAL_OBJECT_UID = "730044"; // where these methods were mounted before #1271
+const SOCIAL_ENTITY_UID = "990157"; // mount for assertClaim, drives, drove, … (#1271)
+const VEHICLE_UID = "670122"; // mount for getDriver (#1271); motor vehicle's supertype
+const ORGANIZATION_UID = "990008";
+const RELATION_BETWEEN_INDIVIDUALS_UID = "5516"; // evidentiary family parent
+const USAGE_REL_UID = "5542"; // usage of a physical object by a party — drivership's parent
+const DRIVING_KIND_UID = "194168"; // library: driving ⊂ 193831 control
+const PARTICIPANT_REL = "5644"; // involvement as participant
+const INCLUDES_REL = "5630"; // includes as information, whole first (#1186)
+const QUALIFICATION_OF_REL = "1726"; // a piece of information is a value of its kind
+const PRESENTATION_REL = "4996"; // words > 4996 > claim
+const WORDS_KIND_UID = "970025"; // assertion (expression): what an assertion act outputs
+const ABOUTNESS_REL = "1273";
+const PERFORMER_REL = "4761"; // involvement as performer
+const OUTPUT_REL = "4786"; // involvement as output (act > 4786 > produced information)
+const CLASSIFICATION_REL = "1225";
+const ASSERTION_ACT_UID = "194179"; // assertion (declaration, an occurrence)
+const PERSON_UID = "990010";
 
 // The #979 model facts (and the minted evidentiary family) live in this collection.
-const TORT_COLLECTION_UID = 1000000000;
+const TORT_COLLECTION_UID = "1000000000";
 
 interface EvidentiaryUids {
   bearsOn: number;
   supports: number;
   contradicts: number;
-  findingKind: number;
-  negligenceClaimKind: number;
+  findingKind: Uid;
+  negligenceClaimKind: Uid;
   breachKind: number;
   drivership: number;
 }
 
 /** Methods that must exist on dev, on the mount each is wired to. */
-const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
   { kindUid: INFORMATION_UID, name: "recordInformation" }, // static (1727)
   { kindUid: INFORMATION_UID, name: "include" },
   { kindUid: INFORMATION_UID, name: "getIncluded" },
@@ -148,19 +149,19 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
+  let collectionUid: Uid;
   let uids: EvidentiaryUids;
 
   // Fixture individuals (shared across ordered tests)
-  let reportUid: number; // a police report (a value, via recordInformation)
-  let collisionUid: number; // a motor vehicle collision individual
-  let personUid: number; // the asserter (and test driver)
-  let vehicleUid: number; // a car individual (drivership tests)
-  let finding1Uid: number; // via assertFinding (with about)
-  let finding2Uid: number; // via assertFinding (without about)
-  let finding3Uid: number; // created directly, included via include()
-  let claimUid: number; // via assertClaim
-  let elementUid: number; // via instantiateElement
+  let reportUid: Uid; // a police report (a value, via recordInformation)
+  let collisionUid: Uid; // a motor vehicle collision individual
+  let personUid: Uid; // the asserter (and test driver)
+  let vehicleUid: Uid; // a car individual (drivership tests)
+  let finding1Uid: Uid; // via assertFinding (with about)
+  let finding2Uid: Uid; // via assertFinding (without about)
+  let finding3Uid: Uid; // created directly, included via include()
+  let claimUid: Uid; // via assertClaim
+  let elementUid: Uid; // via instantiateElement
 
   const suffix = `tort979_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -177,20 +178,20 @@ describe("Tort evidentiary methods — content check (#979)", () => {
 
   const resolveKind = async (
     name: string,
-    parentUid: number,
-  ): Promise<number | null> => {
+    parentUid: Uid,
+  ): Promise<Uid | null> => {
     const rows = await queryFacts(
       "rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2",
       [name, parentUid],
     );
-    return rows.length ? Number(rows[0].lh_object_uid) : null;
+    return rows.length ? rows[0].lh_object_uid : null;
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -201,7 +202,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   };
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -216,7 +217,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   };
 
   /** Warm the lineage cache for a kind whose lineage may be cold (#784). */
-  const warmLineage = async (kindUid: number): Promise<boolean> => {
+  const warmLineage = async (kindUid: Uid): Promise<boolean> => {
     const lineage = await cacheService.lineageOf(kindUid);
     return lineage.length > 0;
   };
@@ -336,7 +337,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     }
     const supports = await resolveKind("supports", bearsOn);
     const contradicts = await resolveKind("contradicts", bearsOn);
-    const proposition = 970028;
+    const proposition = "970028";
     const findingKind = await resolveKind("finding", proposition);
     const legalClaim = await resolveKind("legal claim", proposition);
     const negligenceClaimKind = legalClaim
@@ -346,8 +347,11 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const breachKind = legalElement
       ? await resolveKind("breach of duty", legalElement)
       : null;
-    const policeReportKind = await resolveKind("police report", 490220);
-    const collisionKind = await resolveKind("motor vehicle collision", 190225);
+    const policeReportKind = await resolveKind("police report", "490220");
+    const collisionKind = await resolveKind(
+      "motor vehicle collision",
+      "190225",
+    );
     const drivership = await resolveKind("drivership", USAGE_REL_UID);
     const motorVehicleKind = await resolveKind("motor vehicle", VEHICLE_UID);
     const carKind = motorVehicleKind
@@ -478,8 +482,8 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       [finding1Uid, CLASSIFICATION_REL, QUALIFICATION_OF_REL],
     );
     expect(classRows.length).toBe(1);
-    expect(Number(classRows[0].rel_type_uid)).toBe(QUALIFICATION_OF_REL);
-    expect(Number(classRows[0].rh_object_uid)).toBe(uids.findingKind);
+    expect(classRows[0].rel_type_uid).toBe(QUALIFICATION_OF_REL);
+    expect(classRows[0].rh_object_uid).toBe(uids.findingKind);
 
     // report > 5630 > finding, fact UID returned
     const inclusionRows = await queryFacts(
@@ -487,9 +491,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       [reportUid, INCLUDES_REL, finding1Uid],
     );
     expect(inclusionRows.length).toBe(1);
-    expect(Number(raw.returnMap.inclusion)).toBe(
-      Number(inclusionRows[0].fact_uid),
-    );
+    expect(Number(raw.returnMap.inclusion)).toBe(inclusionRows[0].fact_uid);
 
     // collision > 1273 > finding (subject-first)
     const aboutRows = await queryFacts(
@@ -595,14 +597,14 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       [actUid, CLASSIFICATION_REL],
     );
     expect(actClass.length).toBe(1);
-    expect(Number(actClass[0].rh_object_uid)).toBe(ASSERTION_ACT_UID);
+    expect(actClass[0].rh_object_uid).toBe(ASSERTION_ACT_UID);
 
     const wordsClass = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [wordsUid, CLASSIFICATION_REL],
     );
     expect(wordsClass.length).toBe(1);
-    expect(Number(wordsClass[0].rh_object_uid)).toBe(WORDS_KIND_UID);
+    expect(wordsClass[0].rh_object_uid).toBe(WORDS_KIND_UID);
     expect(wordsClass[0].lh_object_name).toBe(
       `${uniqueName("ClaimA")} - words`,
     );
@@ -612,8 +614,8 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       [claimUid, CLASSIFICATION_REL, QUALIFICATION_OF_REL],
     );
     expect(claimClass.length).toBe(1);
-    expect(Number(claimClass[0].rel_type_uid)).toBe(QUALIFICATION_OF_REL);
-    expect(Number(claimClass[0].rh_object_uid)).toBe(uids.negligenceClaimKind);
+    expect(claimClass[0].rel_type_uid).toBe(QUALIFICATION_OF_REL);
+    expect(claimClass[0].rh_object_uid).toBe(uids.negligenceClaimKind);
 
     // act > 4761 > person (performer), act > 4786 > words (production),
     // words > 4996 > claim (presentation); the act outputs no claim itself
@@ -630,9 +632,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(productionRows.map((r) => Number(r.rh_object_uid))).toEqual([
       wordsUid,
     ]);
-    expect(Number(raw.returnMap.production)).toBe(
-      Number(productionRows[0].fact_uid),
-    );
+    expect(Number(raw.returnMap.production)).toBe(productionRows[0].fact_uid);
 
     const presentationRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
@@ -640,7 +640,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     );
     expect(presentationRows.length).toBe(1);
     expect(Number(raw.returnMap.presentation)).toBe(
-      Number(presentationRows[0].fact_uid),
+      presentationRows[0].fact_uid,
     );
 
     // collision > 1273 > claim (subject-first)
@@ -669,8 +669,8 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       [elementUid, CLASSIFICATION_REL, QUALIFICATION_OF_REL],
     );
     expect(classRows.length).toBe(1);
-    expect(Number(classRows[0].rel_type_uid)).toBe(QUALIFICATION_OF_REL);
-    expect(Number(classRows[0].rh_object_uid)).toBe(uids.breachKind);
+    expect(classRows[0].rel_type_uid).toBe(QUALIFICATION_OF_REL);
+    expect(classRows[0].rh_object_uid).toBe(uids.breachKind);
 
     const inclusionRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
@@ -838,7 +838,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       "getDrivenVehicles",
       "removeDrivership",
     ];
-    const offered = async (uid: number): Promise<Map<string, number>> =>
+    const offered = async (uid: Uid): Promise<Map<string, number>> =>
       new Map(
         (await runtime.listMethods(uid, [collectionUid])).map((m) => [
           m.name,

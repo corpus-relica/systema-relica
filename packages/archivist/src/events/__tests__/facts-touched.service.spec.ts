@@ -1,5 +1,6 @@
 import { FactsTouchedService, RESYNC_CHUNK } from "../facts-touched.service";
 import { ThingChange, ThingChangeBus } from "../thing-change-bus.service";
+import { Uid } from "@relica/types";
 
 /**
  * #951: after direct SQL, `facts:touched` reads the named facts again and
@@ -7,7 +8,7 @@ import { ThingChange, ThingChangeBus } from "../thing-change-bus.service";
  * embeddings and Aperture's environments all follow.
  */
 describe("FactsTouchedService (#951)", () => {
-  const stored = (fact_uid: number, lh: number, rel: number, rh: number) => ({
+  const stored = (fact_uid: Uid, lh: number, rel: number, rh: number) => ({
     fact_uid: String(fact_uid),
     lh_object_uid: String(lh),
     rel_type_uid: String(rel),
@@ -17,7 +18,7 @@ describe("FactsTouchedService (#951)", () => {
   function setup(rows: ReturnType<typeof stored>[]) {
     const graph = {
       execQuery: jest.fn(async (_query: string, [uids]: [number[]]) =>
-        rows.filter((row) => uids.includes(Number(row.fact_uid))),
+        rows.filter((row) => uids.includes(row.fact_uid)),
       ),
     };
     const summary = { entities: 1, c3Errors: [], failed: [] };
@@ -30,9 +31,9 @@ describe("FactsTouchedService (#951)", () => {
   }
 
   it("announces the facts as they now read, and the missing ones", async () => {
-    const { service, announced } = setup([stored(2001, 10, 1225, 20)]);
+    const { service, announced } = setup([stored("2001", 10, 1225, 20)]);
 
-    const result = await service.touch({ factUids: [2001, 2002] });
+    const result = await service.touch({ factUids: ["2001", "2002"] });
 
     expect(result).toEqual({
       facts: 1,
@@ -43,7 +44,7 @@ describe("FactsTouchedService (#951)", () => {
     expect(announced).toEqual([
       {
         kind: "facts-resynced",
-        rows: [stored(2001, 10, 1225, 20)],
+        rows: [stored("2001", 10, 1225, 20)],
         missing: [2002],
       },
     ]);
@@ -51,14 +52,14 @@ describe("FactsTouchedService (#951)", () => {
 
   it("reconciles the taxonomy for 1146/1726 facts and the named entities", async () => {
     const { service, cache, summary } = setup([
-      stored(2001, 10, 1146, 20),
-      stored(2002, 11, 1726, 21),
-      stored(2003, 12, 1225, 22),
+      stored("2001", 10, 1146, 20),
+      stored("2002", 11, 1726, 21),
+      stored("2003", 12, 1225, 22),
     ]);
 
     const result = await service.touch({
-      factUids: [2001, 2002, 2003],
-      entityUids: [10, 13],
+      factUids: ["2001", "2002", "2003"],
+      entityUids: ["10", "13"],
     });
 
     expect(cache.reconcile).toHaveBeenCalledWith([10, 11, 13]);
@@ -68,18 +69,18 @@ describe("FactsTouchedService (#951)", () => {
   it("re-embeds each named entity", async () => {
     const { service, announced } = setup([]);
 
-    const result = await service.touch({ entityUids: [13, 13, 14] });
+    const result = await service.touch({ entityUids: ["13", "13", "14"] });
 
     expect(result.entities).toBe(2);
     expect(announced).toEqual([
-      { kind: "thing-changed", uid: 13 },
-      { kind: "thing-changed", uid: 14 },
+      { kind: "thing-changed", uid: "13" },
+      { kind: "thing-changed", uid: "14" },
     ]);
   });
 
   it(`announces at most ${RESYNC_CHUNK} facts at a time`, async () => {
     const rows = Array.from({ length: RESYNC_CHUNK + 1 }, (_, i) =>
-      stored(3000 + i, 10, 1225, 20),
+      stored("3000" + i, 10, 1225, 20),
     );
     const { service, announced } = setup(rows);
 

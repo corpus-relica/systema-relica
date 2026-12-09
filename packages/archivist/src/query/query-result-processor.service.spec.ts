@@ -30,10 +30,10 @@ describe("QueryResultProcessor", () => {
     it("keeps created_at on the fact", () => {
       const { facts } = processor.processSQLResults([
         {
-          fact_uid: 2000000001,
-          lh_object_uid: 1001,
-          rel_type_uid: 1225,
-          rh_object_uid: 730044,
+          fact_uid: "2000000001",
+          lh_object_uid: "1001",
+          rel_type_uid: "1225",
+          rh_object_uid: "730044",
           effective_from: null,
           created_at: "2026-11-29T22:00:00.000Z",
         },
@@ -54,20 +54,20 @@ describe("QueryResultProcessor", () => {
       ]);
       const atoms: GELAtom[] = [
         atom(
-          { kind: "entity", uid: 101 },
-          { kind: "entity", uid: 1190 },
+          { kind: "entity", uid: "101" },
+          { kind: "entity", uid: "1190" },
           { kind: "variable", id: -1, anonymous: true },
         ),
         atom(
-          { kind: "entity", uid: 101 },
-          { kind: "entity", uid: 1190 },
-          { kind: "variable", id: 1, anonymous: false },
+          { kind: "entity", uid: "101" },
+          { kind: "entity", uid: "1190" },
+          { kind: "variable", id: "1", anonymous: false },
         ),
       ];
 
       expect(processor.resolveVariables(variables, atoms)).toEqual([
         {
-          uid: 1,
+          uid: "1",
           name: "?1",
           possibleValues: [201],
           isResolved: true,
@@ -81,20 +81,20 @@ describe("QueryResultProcessor", () => {
       ]);
       const atoms: GELAtom[] = [
         atom(
-          { kind: "entity", uid: 101 },
-          { kind: "entity", uid: 1190 },
-          { kind: "variable", id: 1, anonymous: false },
+          { kind: "entity", uid: "101" },
+          { kind: "entity", uid: "1190" },
+          { kind: "variable", id: "1", anonymous: false },
         ),
         atom(
-          { kind: "variable", id: 1, anonymous: false, label: "Part" },
-          { kind: "entity", uid: 5935 },
-          { kind: "entity", uid: 40043 },
+          { kind: "variable", id: "1", anonymous: false, label: "Part" },
+          { kind: "entity", uid: "5935" },
+          { kind: "entity", uid: "40043" },
         ),
       ];
 
       expect(processor.resolveVariables(variables, atoms)).toEqual([
         {
-          uid: 1,
+          uid: "1",
           name: "Part",
           possibleValues: [201, 202],
           isResolved: true,

@@ -3,6 +3,7 @@ import type {
   SupertypeCard,
 } from "@relica/websocket-contracts";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /**
  * The 1146 spine the placer walks (#1427), as ctx `place-eval/placelab/
@@ -32,7 +33,7 @@ export const spineQuery = `
  * place-eval set 4's tune split leaving them out took 71 to 81 of 93
  * acceptable. Part of the calibrated setting: a change here is a re-run.
  */
-export const EXCLUDED_FROM_PLACEMENT = [192806];
+export const EXCLUDED_FROM_PLACEMENT = ["192806"];
 
 /** Most-specific first, as `_getCategoryImpl` (the roots nest). */
 const CATEGORY_ROOTS: Array<[SupertypeCard["category"], number]> = [
@@ -49,28 +50,28 @@ const CATEGORY_ROOTS: Array<[SupertypeCard["category"], number]> = [
 const CARD_CHILDREN = 12;
 
 type Kind = {
-  uid: number;
+  uid: Uid;
   name: string;
   parents: number[];
-  defs: Array<{ parent: number; text: string }>;
+  defs: Array<{ parent: Uid; text: string }>;
 };
 
 export const toSpineRows = (rows: any[]): NOUSPlaceSpineRow[] =>
   rows.map((r) => [
-    Number(r.lh_object_uid),
+    r.lh_object_uid,
     r.lh_object_name ?? "",
-    Number(r.rh_object_uid),
+    r.rh_object_uid,
     r.rh_object_name ?? "",
     r.definition ?? "",
   ]);
 
 /** The kinds of a spine, built as the placer builds them (NOUS `kinds_from_rows`). */
 export class Spine {
-  readonly kinds = new Map<number, Kind>();
-  private readonly children = new Map<number, number[]>();
+  readonly kinds = new Map<Uid, Kind>();
+  private readonly children = new Map<Uid, Uid[]>();
 
   constructor(readonly rows: NOUSPlaceSpineRow[]) {
-    const ensure = (uid: number, name: string) => {
+    const ensure = (uid: Uid, name: string) => {
       let k = this.kinds.get(uid);
       if (!k) {
         k = { uid, name, parents: [], defs: [] };
@@ -95,17 +96,17 @@ export class Spine {
         }
   }
 
-  has(uid: number): boolean {
+  has(uid: Uid): boolean {
     return this.kinds.has(uid);
   }
 
-  childrenOf(uid: number): number[] {
+  childrenOf(uid: Uid): Uid[] {
     return this.children.get(uid) ?? [];
   }
 
   /** `uid` and every kind left with no surviving supertype once it goes (place-eval's `gone_with`). */
-  goneWith(uid: number): Set<number> {
-    const gone = new Set<number>([uid]);
+  goneWith(uid: Uid): Set<Uid> {
+    const gone = new Set<Uid>([uid]);
     const queue = [uid];
     while (queue.length) {
       for (const c of this.childrenOf(queue.pop()!)) {
@@ -122,7 +123,7 @@ export class Spine {
 
   /** The spine without the excluded kinds and what they leave without a supertype. */
   withoutExcluded(excluded = EXCLUDED_FROM_PLACEMENT): Spine {
-    const gone = new Set<number>();
+    const gone = new Set<Uid>();
     for (const uid of excluded)
       if (this.has(uid)) for (const g of this.goneWith(uid)) gone.add(g);
     if (!gone.size) return this;
@@ -132,8 +133,8 @@ export class Spine {
   }
 
   /** Distance up to each ancestor. */
-  ancestors(uid: number): Map<number, number> {
-    const dist = new Map<number, number>();
+  ancestors(uid: Uid): Map<Uid, number> {
+    const dist = new Map<Uid, number>();
     let frontier = [uid];
     let d = 1;
     while (frontier.length) {
@@ -151,10 +152,10 @@ export class Spine {
   }
 
   /** Names from the root down to `uid`, following first supertypes. */
-  lineage(uid: number): string[] {
+  lineage(uid: Uid): string[] {
     const names: string[] = [];
-    const seen = new Set<number>();
-    let cur: number | undefined = uid;
+    const seen = new Set<Uid>();
+    let cur: Uid | undefined = uid;
     while (cur !== undefined && !seen.has(cur)) {
       seen.add(cur);
       const k = this.kinds.get(cur);
@@ -165,14 +166,14 @@ export class Spine {
     return names;
   }
 
-  category(uid: number): SupertypeCard["category"] {
+  category(uid: Uid): SupertypeCard["category"] {
     const anc = this.ancestors(uid);
     for (const [name, root] of CATEGORY_ROOTS)
       if (uid === root || anc.has(root)) return name;
     return "anything";
   }
 
-  card(uid: number): SupertypeCard {
+  card(uid: Uid): SupertypeCard {
     const k = this.kinds.get(uid)!;
     const children = this.childrenOf(uid);
     return {

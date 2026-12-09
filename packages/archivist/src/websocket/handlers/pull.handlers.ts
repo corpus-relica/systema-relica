@@ -6,12 +6,12 @@ import { PushService } from "../../pull/push.service";
 import { PullSpec } from "../../pull/pull.types";
 import { requireCallerScope } from "../../fact/delete-access";
 import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
-import { isTempUid } from "@relica/types";
+import { isTempUid, Uid } from "@relica/types";
 
 interface PullFetchPayload {
-  rootUid: number;
+  rootUid: Uid;
   spec: Record<string, unknown>;
-  visibleCollections: number[];
+  visibleCollections: Uid[];
 }
 
 interface PushScaffoldPayload {

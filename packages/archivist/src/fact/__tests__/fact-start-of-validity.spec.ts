@@ -7,6 +7,7 @@ import { QueryService } from "../../query/query.service";
 import { EntityService } from "../../entity/entity.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1451: a new fact's start of validity (`effective_from`, Gellish column 9)
@@ -17,7 +18,7 @@ import { ValidationService } from "../../validation/validation.service";
  */
 const EFFECTIVE_FROM = 29;
 const LATEST_UPDATE = 30;
-const COLLECTION = 500;
+const COLLECTION = "500";
 const STATED = "1999-05-04T00:00:00.000Z";
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -30,12 +31,12 @@ describe("FactService creates — start of validity (#1451)", () => {
     execWriteQuery: jest.Mock;
   };
 
-  const draft = (rel_type_uid: number, extra: Record<string, any> = {}) => ({
-    lh_object_uid: 1001,
+  const draft = (rel_type_uid: Uid, extra: Record<string, any> = {}) => ({
+    lh_object_uid: "1001",
     lh_object_name: "thing",
     rel_type_uid,
     rel_type_name: "relation",
-    rh_object_uid: 1002,
+    rh_object_uid: "1002",
     rh_object_name: "other thing",
     collection_uid: COLLECTION,
     ...extra,
@@ -82,7 +83,7 @@ describe("FactService creates — start of validity (#1451)", () => {
           ? {
               rows: [
                 {
-                  fact_uid: 2000000001,
+                  fact_uid: "2000000001",
                   lh_object_uid: params?.[1],
                   rel_type_uid: params?.[3],
                 },
@@ -97,7 +98,7 @@ describe("FactService creates — start of validity (#1451)", () => {
       execQuery: jest.fn().mockResolvedValue([]),
       execWriteQuery: jest.fn(async (_sql: string, params?: any[]) => [
         {
-          fact_uid: 2000000001,
+          fact_uid: "2000000001",
           lh_object_uid: params?.[1],
           rel_type_uid: params?.[3],
         },
@@ -132,7 +133,7 @@ describe("FactService creates — start of validity (#1451)", () => {
           provide: GellishBaseService,
           useValue: {
             getNames: jest.fn(async () => ["a name"]),
-            _getDefinitiveFactsInternal: jest.fn(async (uid: number) => [
+            _getDefinitiveFactsInternal: jest.fn(async (uid: Uid) => [
               { lh_object_uid: uid, lh_object_name: `thing ${uid}` },
             ]),
           },
@@ -149,7 +150,7 @@ describe("FactService creates — start of validity (#1451)", () => {
   it.each(paths)(
     "%s writes no effective_from for a classification when none is stated",
     async (path) => {
-      const params = await createVia[path](draft(1225));
+      const params = await createVia[path](draft("1225"));
       expect(params[EFFECTIVE_FROM]).toBeNull();
     },
   );
@@ -181,7 +182,7 @@ describe("FactService creates — start of validity (#1451)", () => {
 
   it("still stamps latest_update with the write time on every create path", async () => {
     for (const path of paths) {
-      const params = await createVia[path](draft(1225));
+      const params = await createVia[path](draft("1225"));
       expect({ path, latest: params[LATEST_UPDATE] }).toEqual({
         path,
         latest: expect.stringMatching(ISO),

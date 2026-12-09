@@ -1,5 +1,6 @@
 import { DeleteScope } from "@relica/websocket-contracts";
 import { classifyDeleteAccess } from "../fact/delete-access";
+import { Uid } from "@relica/types";
 
 /**
  * What an entity delete takes along from the thing's place in time (#1392).
@@ -22,24 +23,24 @@ import { classifyDeleteAccess } from "../fact/delete-access";
  * of the delete before this with the same rules.
  */
 
-export const LOCATION_IN_TIME_UID = 4800;
-export const PERIOD_IN_TIME_UID = 2064;
-export const POINT_IN_TIME_UID = 550023;
+export const LOCATION_IN_TIME_UID = "4800";
+export const PERIOD_IN_TIME_UID = "2064";
+export const POINT_IN_TIME_UID = "550023";
 
-const CLASSIFICATION = 1225;
-const QUALIFICATION = 1726;
-const BEGINS_AT = 1384;
-const TERMINATES_AT = 1281;
-const HAS_VALUE = 5025;
+const CLASSIFICATION = "1225";
+const QUALIFICATION = "1726";
+const BEGINS_AT = "1384";
+const TERMINATES_AT = "1281";
+const HAS_VALUE = "5025";
 
 /** A fact as the unscoped enumeration answers it (bigints may be text). */
 export type CascadeFact = {
-  fact_uid: number | string;
-  lh_object_uid: number | string;
-  rel_type_uid: number | string;
-  rh_object_uid: number | string;
-  uom_uid?: number | string | null;
-  collection_uid: number | string | null;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
+  rel_type_uid: Uid;
+  rh_object_uid: Uid;
+  uom_uid?: Uid | null;
+  collection_uid: Uid | null;
 };
 
 /**
@@ -60,19 +61,19 @@ export const deleteFactsByUidQuery = `
 
 type Layer = {
   /** What the candidate must be classified as, if anything. */
-  kind?: number;
+  kind?: Uid;
   /** The candidate's own facts, which go with it: `lh = candidate`. */
   own: number[];
   /** Where candidates come from: `source > rel > candidate`. */
-  from: (sources: Sources) => { lh: Set<number>; rels: number[] }[];
+  from: (sources: Sources) => { lh: Set<Uid>; rels: number[] }[];
   /** The source set the taken candidates join, for the next layer. */
   feeds?: "periods" | "points";
 };
 
 type Sources = {
-  going: Set<number>;
-  periods: Set<number>;
-  points: Set<number>;
+  going: Set<Uid>;
+  periods: Set<Uid>;
+  points: Set<Uid>;
   timeRelations: number[];
 };
 
@@ -100,7 +101,7 @@ const LAYERS: Layer[] = [
 
 const n = (value: unknown) => Number(value);
 
-const classifiedAs = (uid: number, kind: number, facts: CascadeFact[]) =>
+const classifiedAs = (uid: Uid, kind: Uid, facts: CascadeFact[]) =>
   facts.some(
     (fact) =>
       n(fact.lh_object_uid) === uid &&
@@ -108,7 +109,7 @@ const classifiedAs = (uid: number, kind: number, facts: CascadeFact[]) =>
       n(fact.rh_object_uid) === kind,
   );
 
-const mentions = (fact: CascadeFact, uid: number) =>
+const mentions = (fact: CascadeFact, uid: Uid) =>
   n(fact.lh_object_uid) === uid ||
   n(fact.rh_object_uid) === uid ||
   (fact.uom_uid != null && n(fact.uom_uid) === uid);
@@ -121,15 +122,15 @@ const mentions = (fact: CascadeFact, uid: number) =>
  * authority (`null` for internal callers).
  */
 export async function timeCascade<F extends CascadeFact>(
-  going: number[],
+  going: Uid[],
   goingFacts: F[],
-  timeRelations: number[],
-  fetch: (uids: number[]) => Promise<F[]>,
+  timeRelations: Uid[],
+  fetch: (uids: Uid[]) => Promise<F[]>,
   scope: DeleteScope | null,
-): Promise<{ uids: number[]; facts: F[] }> {
+): Promise<{ uids: Uid[]; facts: F[] }> {
   const goingSet = new Set(going.map(n));
   const deleting = new Set(goingFacts.map((fact) => n(fact.fact_uid)));
-  const known = new Map<number, F>();
+  const known = new Map<Uid, F>();
   for (const fact of goingFacts) known.set(n(fact.fact_uid), fact);
 
   // A going thing that is itself a period or a point takes its own points
@@ -144,11 +145,11 @@ export async function timeCascade<F extends CascadeFact>(
     ),
     timeRelations,
   };
-  const taken: number[] = [];
+  const taken: Uid[] = [];
   const takenFacts: F[] = [];
 
   for (const layer of LAYERS) {
-    const candidates = new Set<number>();
+    const candidates = new Set<Uid>();
     for (const { lh, rels } of layer.from(sources)) {
       for (const fact of known.values()) {
         const rh = n(fact.rh_object_uid);
@@ -167,7 +168,7 @@ export async function timeCascade<F extends CascadeFact>(
     const facts = await fetch([...candidates]);
     for (const fact of facts) known.set(n(fact.fact_uid), fact);
 
-    const accepted: number[] = [];
+    const accepted: Uid[] = [];
     for (const uid of candidates) {
       if (layer.kind !== undefined && !classifiedAs(uid, layer.kind, facts)) {
         continue;

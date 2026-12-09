@@ -57,11 +57,11 @@ export class EntityRetrievalService {
    */
   async getCollections(
     includeCounts: boolean = false,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
     callerScope?: DeleteScope,
   ) {
-    const foo = await this.cacheService.allDescendantsOf(970178); // 970187 : collection of facts
-    foo.push(970178);
+    const foo = await this.cacheService.allDescendantsOf("970178"); // 970187 : collection of facts
+    foo.push("970178");
     this.logger.verbose("Getting collections");
     this.logger.verbose(foo);
 
@@ -90,7 +90,7 @@ export class EntityRetrievalService {
             name: f.lh_object_name,
             uid: f.lh_object_uid,
             description: f.partial_definition || f.full_definition,
-            isPublic: publicUids.has(Number(f.lh_object_uid)),
+            isPublic: publicUids.has(f.lh_object_uid),
           };
           if (callerScope) {
             collection.writable =
@@ -111,7 +111,7 @@ export class EntityRetrievalService {
     return result;
   }
 
-  async getCollectionFactCount(collectionUid: number): Promise<number> {
+  async getCollectionFactCount(collectionUid: Uid): Promise<number> {
     const query = `
       SELECT COUNT(*) as "factCount"
       FROM facts
@@ -149,14 +149,14 @@ export class EntityRetrievalService {
    * Every denial is the one opaque UPDATE_DENIED_MESSAGE.
    */
   async updateCollection(
-    collectionUid: number,
+    collectionUid: Uid,
     newName: string,
     newDescription: string | undefined,
     scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
     collection?: {
-      uid: number;
+      uid: Uid;
       name: string;
       description?: string;
       updatedFactCount: number;
@@ -299,12 +299,12 @@ export class EntityRetrievalService {
    *   kinds the platform finds by name are refused for everyone.
    */
   async renameEntity(
-    entityUid: number,
+    entityUid: Uid,
     newName: string,
     scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
-    entity_uid?: number;
+    entity_uid?: Uid;
     new_name?: string;
     updatedRowCount?: number;
     error?: string;
@@ -396,7 +396,7 @@ export class EntityRetrievalService {
 
       let updatedRowCount = 0;
       // Which name columns of which fact now hold the new name (#1377).
-      const changed = new Map<number, Record<string, string>>();
+      const changed = new Map<Uid, Record<string, string>>();
       for (const { nameCol, uidCol, extraWhere, withFamily } of renameTargets) {
         const res = await client.query(
           `UPDATE facts
@@ -407,7 +407,7 @@ export class EntityRetrievalService {
         );
         updatedRowCount += res.rowCount || 0;
         for (const row of res.rows ?? []) {
-          const factUid = Number(row.fact_uid);
+          const factUid = row.fact_uid;
           changed.set(factUid, { ...changed.get(factUid), [nameCol]: newName });
         }
       }
@@ -461,16 +461,16 @@ export class EntityRetrievalService {
     client: { query: (sql: string, params?: any[]) => Promise<any> },
     definingRows: any[],
   ): Promise<string | null> {
-    const isRow = (row: any, rel: number, rh: number, name: string) =>
-      Number(row.rel_type_uid) === rel &&
-      Number(row.rh_object_uid) === rh &&
+    const isRow = (row: any, rel: number, rh: Uid, name: string) =>
+      row.rel_type_uid === rel &&
+      row.rh_object_uid === rh &&
       row.lh_object_name === name;
     if (
       definingRows.some(
         (row) =>
           isRow(row, 1146, METHOD_KIND_UID, "Relica method definition") ||
-          isRow(row, 1146, 970178, "personal collection of facts") ||
-          isRow(row, 1225, 1330, "public fact collections"),
+          isRow(row, 1146, "970178", "personal collection of facts") ||
+          isRow(row, 1225, "1330", "public fact collections"),
       )
     ) {
       return RENAME_SYSTEM_KIND_REFUSAL;
@@ -482,7 +482,7 @@ export class EntityRetrievalService {
     if (classifiers.length === 0) return null;
 
     const collectionKinds = new Set(
-      [970178, ...(await this.cacheService.allDescendantsOf(970178))].map(
+      [970178, ...(await this.cacheService.allDescendantsOf("970178"))].map(
         Number,
       ),
     );
@@ -533,12 +533,12 @@ export class EntityRetrievalService {
    * by every user, and moving them into 1049 made them public.
    */
   async deleteCollection(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
     deletedCollection?: {
-      uid: number;
+      uid: Uid;
       name: string;
     };
     affectedFacts?: {
@@ -680,7 +680,7 @@ export class EntityRetrievalService {
    * since others may rely on a public collection. `null` = internal caller.
    */
   private async mayDropOrEmpty(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope | null,
   ): Promise<boolean> {
     if (scope === null) return true;
@@ -704,7 +704,7 @@ export class EntityRetrievalService {
    * things off from the root.
    */
   async getCollectionReferences(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope,
   ): Promise<CollectionReferences> {
     const visible = scope.visibleCollections.includes(collectionUid);
@@ -728,7 +728,7 @@ export class EntityRetrievalService {
    * cut-off check covers it), then anything it would cut off from the root.
    */
   private async dropRefusal(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope | null,
     what: "drop" | "empty",
   ): Promise<Error | null> {
@@ -750,7 +750,7 @@ export class EntityRetrievalService {
    * are the ones the drop or empty deletes (see their statements).
    */
   private async cutOffRefusal(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope | null,
     what: "drop" | "empty",
   ): Promise<Error | null> {
@@ -786,7 +786,7 @@ export class EntityRetrievalService {
   }
 
   private async collectionReferencesOf(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope,
   ): Promise<CollectionReferences> {
     const rows = await this.graphService.execQuery(
@@ -802,7 +802,7 @@ export class EntityRetrievalService {
                AND o.collection_uid IS DISTINCT FROM $1)
        )
        SELECT f.fact_uid, f.collection_uid, f.lh_object_name, f.rel_type_name,
-              f.rh_object_name, COUNT(*) OVER () AS total
+              f.rh_object_name, COUNT(*) OVER ()::int AS total
          FROM facts f
         WHERE f.collection_uid IS DISTINCT FROM $1
           AND (f.collection_uid IS NULL
@@ -824,9 +824,8 @@ export class EntityRetrievalService {
       uid: collectionUid,
       count: rows.length ? Number(rows[0].total) : 0,
       examples: rows.map((row: any) => ({
-        fact_uid: Number(row.fact_uid),
-        collection_uid:
-          row.collection_uid == null ? null : Number(row.collection_uid),
+        fact_uid: row.fact_uid,
+        collection_uid: row.collection_uid == null ? null : row.collection_uid,
         lh_object_name: row.lh_object_name ?? null,
         rel_type_name: row.rel_type_name ?? null,
         rh_object_name: row.rh_object_name ?? null,
@@ -844,7 +843,7 @@ export class EntityRetrievalService {
    * deletion events and embeddings follow as for any delete.
    */
   async emptyCollection(
-    collectionUid: number,
+    collectionUid: Uid,
     scope: DeleteScope | null,
   ): Promise<CollectionEmptied> {
     if (SYSTEM_COLLECTIONS.includes(collectionUid)) {
@@ -903,7 +902,7 @@ export class EntityRetrievalService {
    * Finds "public fact collections" by its classification (1225 → 1330)
    * then retrieves all element-of (1227) relationships pointing to it.
    */
-  async getPublicCollectionUids(): Promise<number[]> {
+  async getPublicCollectionUids(): Promise<Uid[]> {
     // Found by NAME: entity rename refuses this entity until #1077
     // (renameRefusal mirrors this predicate).
     const query = `
@@ -931,7 +930,7 @@ export class EntityRetrievalService {
       }
       return result.map((row: any) => {
         const uid = row.lh_object_uid;
-        return typeof uid === "string" ? parseInt(uid, 10) : uid;
+        return typeof uid === "string" ? uid : uid;
       });
     } catch (error) {
       this.logger.error("Error fetching public collection UIDs:", error);
@@ -941,7 +940,7 @@ export class EntityRetrievalService {
 
   async getEntityType(uid: Uid | number) {
     if (uid === undefined) return undefined;
-    if (uid === 730000) return "anything";
+    if (uid === "730000") return "anything";
     // A `#` UID is a number, and a number is a value, whether or not a fact
     // about it is stored yet (#28, MDR-003): nothing to look up.
     if (typeof uid === "string" && isNumberUid(uid)) return "qualification";
@@ -972,7 +971,7 @@ export class EntityRetrievalService {
 
     // Convert to number if it's a string
     const relTypeId =
-      typeof rel_type_uid === "string" ? parseInt(rel_type_uid) : rel_type_uid;
+      typeof rel_type_uid === "string" ? rel_type_uid : rel_type_uid;
 
     if (relTypeId === 1146) return "kind";
     if (relTypeId === 1726) return "qualification"; // which is a subtype of kind

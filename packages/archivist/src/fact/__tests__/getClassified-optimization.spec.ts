@@ -60,13 +60,25 @@ describe("FactService.getClassified optimization", () => {
 
   describe("recursive mode optimization", () => {
     it("should make single query for multiple subtypes instead of N queries", async () => {
-      const parentTypeUid = 730044; // Physical object
+      const parentTypeUid = "730044"; // Physical object
       const subtypeUids = [730045, 730046, 730047]; // Mock subtypes
 
       const mockFacts = [
-        { lh_object_uid: 1001, rel_type_uid: 1225, rh_object_uid: 730045 },
-        { lh_object_uid: 1002, rel_type_uid: 1225, rh_object_uid: 730046 },
-        { lh_object_uid: 1003, rel_type_uid: 1225, rh_object_uid: 730047 },
+        {
+          lh_object_uid: "1001",
+          rel_type_uid: "1225",
+          rh_object_uid: "730045",
+        },
+        {
+          lh_object_uid: "1002",
+          rel_type_uid: "1225",
+          rh_object_uid: "730046",
+        },
+        {
+          lh_object_uid: "1003",
+          rel_type_uid: "1225",
+          rh_object_uid: "730047",
+        },
       ];
 
       // Mock cache service to return subtypes
@@ -78,7 +90,7 @@ describe("FactService.getClassified optimization", () => {
       (graphService.execQuery as jest.Mock).mockResolvedValue(mockFacts);
 
       // Call getClassified in recursive mode
-      await factService.getClassified(parentTypeUid, true, [500001]);
+      await factService.getClassified(parentTypeUid, true, ["500001"]);
 
       // Verify only ONE query was made (not N queries)
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
@@ -91,7 +103,7 @@ describe("FactService.getClassified optimization", () => {
     });
 
     it("should return empty array when no classified entities found", async () => {
-      const parentTypeUid = 730044;
+      const parentTypeUid = "730044";
       const subtypeUids = [730045, 730046];
 
       (cacheService.allDescendantsOf as jest.Mock).mockResolvedValue(
@@ -100,7 +112,7 @@ describe("FactService.getClassified optimization", () => {
       (graphService.execQuery as jest.Mock).mockResolvedValue([]);
 
       const result = await factService.getClassified(parentTypeUid, true, [
-        500001,
+        "500001",
       ]);
 
       expect(result).toEqual([]);
@@ -108,14 +120,14 @@ describe("FactService.getClassified optimization", () => {
     });
 
     it("should work correctly in non-recursive mode", async () => {
-      const typeUid = 730044;
+      const typeUid = "730044";
       const mockFacts = [
-        { lh_object_uid: 1001, rel_type_uid: 1225, rh_object_uid: typeUid },
+        { lh_object_uid: "1001", rel_type_uid: "1225", rh_object_uid: typeUid },
       ];
 
       (graphService.execQuery as jest.Mock).mockResolvedValue(mockFacts);
 
-      await factService.getClassified(typeUid, false, [500001]);
+      await factService.getClassified(typeUid, false, ["500001"]);
 
       // Should use the single UID query, not the array query
       expect(graphService.execQuery).toHaveBeenCalledWith(

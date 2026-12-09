@@ -24,6 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Ownership method set — owns / removeOwnership / getOwned / getOwner (#870)
@@ -49,11 +50,11 @@ import { withRealValidation } from "../test/e2e/method-services";
  * and fails if a method is missing. A failure is a finding about dev content.
  */
 
-const ANYTHING_UID = 730000; // getOwner's mount (universal root)
-const SOCIAL_ENTITY_UID = 990157; // the owner-side methods' mount (#1302)
-const PERSON_UID = 990010; // person ⊂ social entity: the owner fixture's kind parent
-const PHYSICAL_OBJECT_UID = 730044; // the owned fixtures' kind parent
-const OWNERSHIP_REL = 4907; // "ownership" — owner-first (owner → 4907 → owned)
+const ANYTHING_UID = "730000"; // getOwner's mount (universal root)
+const SOCIAL_ENTITY_UID = "990157"; // the owner-side methods' mount (#1302)
+const PERSON_UID = "990010"; // person ⊂ social entity: the owner fixture's kind parent
+const PHYSICAL_OBJECT_UID = "730044"; // the owned fixtures' kind parent
+const OWNERSHIP_REL = "4907"; // "ownership" — owner-first (owner → 4907 → owned)
 
 const REQUIRED_METHODS = [
   { kindUid: SOCIAL_ENTITY_UID, name: "owns" },
@@ -73,14 +74,14 @@ describe("Ownership methods — content check (#870)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture ontology / individuals (shared across ordered lifecycle tests)
-  let poKindUid: number; // ⊂ 730044 physical object (the owned things)
-  let personKindUid: number; // ⊂ 990010 person (the owners)
-  let ownerUid: number; // the owner individual
-  const ownedUids: number[] = []; // three owned individuals
-  let lonelyUid: number; // an individual with no ownership facts either way
+  let poKindUid: Uid; // ⊂ 730044 physical object (the owned things)
+  let personKindUid: Uid; // ⊂ 990010 person (the owners)
+  let ownerUid: Uid; // the owner individual
+  const ownedUids: Uid[] = []; // three owned individuals
+  let lonelyUid: Uid; // an individual with no ownership facts either way
 
   const suffix = `env870_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -88,10 +89,10 @@ describe("Ownership methods — content check (#870)", () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const createKind = async (
-    parentKindUid: number,
+    parentKindUid: Uid,
     parentKindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid: parentKindUid,
@@ -102,10 +103,10 @@ describe("Ownership methods — content check (#870)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -123,14 +124,14 @@ describe("Ownership methods — content check (#870)", () => {
     return res.rows;
   };
 
-  const ownershipFacts = (lh: number, rh: number) =>
+  const ownershipFacts = (lh: Uid, rh: Uid) =>
     queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [lh, OWNERSHIP_REL, rh],
     );
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -157,7 +158,7 @@ describe("Ownership methods — content check (#870)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);

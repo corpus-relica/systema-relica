@@ -1,5 +1,6 @@
 import { TypeDetectorService } from "../type-detector";
 import { QuintessentialType, EntityNature } from "../resolution.types";
+import { Uid } from "@relica/types";
 
 describe("TypeDetectorService", () => {
   let detector: TypeDetectorService;
@@ -20,17 +21,17 @@ describe("TypeDetectorService", () => {
     it("should detect a fact UID and return the row", async () => {
       mockGraphService.execQuery.mockResolvedValueOnce([
         {
-          fact_uid: 928371,
-          lh_object_uid: 50012,
+          fact_uid: "928371",
+          lh_object_uid: "50012",
           lh_object_name: "Pump A",
-          rel_type_uid: 1487,
+          rel_type_uid: "1487",
           rel_type_name: "is connected to",
-          rh_object_uid: 50045,
+          rh_object_uid: "50045",
           rh_object_name: "Valve B",
         },
       ]);
 
-      const result = await detector.detect(928371);
+      const result = await detector.detect("928371");
       expect(result.kind).toBe("fact");
       if (result.kind !== "fact") return;
       expect(result.row.fact_uid).toBe(928371);
@@ -46,10 +47,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([]) // no supertype (1146)
-        .mockResolvedValueOnce([{ rh_object_uid: 999 }]); // classification (1225) → kind 999
+        .mockResolvedValueOnce([{ rh_object_uid: "999" }]); // classification (1225) → kind 999
       mockCacheService.lineageOf.mockResolvedValue([999, 730044, 1]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result).toEqual({
         kind: "entity",
         nature: EntityNature.INDIVIDUAL,
@@ -61,10 +62,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([]) // no supertype
-        .mockResolvedValueOnce([{ rh_object_uid: 888 }]);
+        .mockResolvedValueOnce([{ rh_object_uid: "888" }]);
       mockCacheService.lineageOf.mockResolvedValue([888, 790229]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.quintType).toBe(QuintessentialType.ASPECT);
@@ -75,10 +76,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ rh_object_uid: 777 }]);
+        .mockResolvedValueOnce([{ rh_object_uid: "777" }]);
       mockCacheService.lineageOf.mockResolvedValue([777, 193671]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.quintType).toBe(QuintessentialType.OCCURRENCE);
@@ -88,10 +89,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ rh_object_uid: 666 }]);
+        .mockResolvedValueOnce([{ rh_object_uid: "666" }]);
       mockCacheService.lineageOf.mockResolvedValue([666, 160170]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.quintType).toBe(QuintessentialType.ROLE);
@@ -101,10 +102,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ rh_object_uid: 555 }]);
+        .mockResolvedValueOnce([{ rh_object_uid: "555" }]);
       mockCacheService.lineageOf.mockResolvedValue([555, 2850]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.quintType).toBe(QuintessentialType.RELATION);
@@ -114,10 +115,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ rh_object_uid: 444 }]);
+        .mockResolvedValueOnce([{ rh_object_uid: "444" }]);
       mockCacheService.lineageOf.mockResolvedValue([444, 790123]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.quintType).toBe(QuintessentialType.STATE);
@@ -127,10 +128,10 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ rh_object_uid: 730044 }]);
+        .mockResolvedValueOnce([{ rh_object_uid: "730044" }]);
       mockCacheService.lineageOf.mockResolvedValue([]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
@@ -144,7 +145,7 @@ describe("TypeDetectorService", () => {
         .mockResolvedValueOnce([{ "?column?": 1 }]); // has a supertype
       mockCacheService.lineageOf.mockResolvedValue([42, 111, 730044, 1]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result).toEqual({
         kind: "entity",
         nature: EntityNature.KIND,
@@ -158,7 +159,7 @@ describe("TypeDetectorService", () => {
         .mockResolvedValueOnce([{ "?column?": 1 }]);
       mockCacheService.lineageOf.mockResolvedValue([42, 222, 193671]);
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result.kind).toBe("entity");
       if (result.kind !== "entity") return;
       expect(result.nature).toBe(EntityNature.KIND);
@@ -171,13 +172,13 @@ describe("TypeDetectorService", () => {
       mockGraphService.execQuery
         .mockResolvedValueOnce([]) // not a fact
         .mockResolvedValueOnce([{ "?column?": 1 }]);
-      mockCacheService.lineageOf.mockImplementation(async (uid: number) =>
-        uid === 42
+      mockCacheService.lineageOf.mockImplementation(async (uid: Uid) =>
+        uid === "42"
           ? [42, 333, 790229, 111, 193671, 790123, 2850]
           : [uid, 193671, 790123, 2850],
       );
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(mockCacheService.lineageOf).toHaveBeenCalledWith(42);
       if (result.kind !== "entity") throw new Error("expected an entity");
       expect(result.quintType).toBe(QuintessentialType.ASPECT);
@@ -190,7 +191,7 @@ describe("TypeDetectorService", () => {
         .mockResolvedValueOnce([{ "?column?": 1 }]);
       mockCacheService.lineageOf.mockResolvedValue([160170, 790229, 730000]);
 
-      const result = await detector.detect(160170);
+      const result = await detector.detect("160170");
       if (result.kind !== "entity") throw new Error("expected an entity");
       expect(result.quintType).toBe(QuintessentialType.ROLE);
     });
@@ -204,7 +205,7 @@ describe("TypeDetectorService", () => {
         .mockResolvedValueOnce([]) // no classification
         .mockResolvedValueOnce([{ "1": 1 }]); // has qualification (1726)
 
-      const result = await detector.detect(42);
+      const result = await detector.detect("42");
       expect(result).toEqual({
         kind: "entity",
         nature: EntityNature.INDIVIDUAL,
@@ -244,7 +245,7 @@ describe("TypeDetectorService", () => {
     it("should throw when no fact, supertype, classification, or qualification found", async () => {
       mockGraphService.execQuery.mockResolvedValue([]);
 
-      await expect(detector.detect(42)).rejects.toThrow(
+      await expect(detector.detect("42")).rejects.toThrow(
         "Cannot determine quintessential type for UID 42",
       );
     });

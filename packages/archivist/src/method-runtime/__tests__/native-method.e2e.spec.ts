@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: native (TS-backed) method dispatch (#871), exercised through a
@@ -33,29 +34,29 @@ describe("native method dispatch — platform E2E (#1056)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const REQ_ROLE1 = 4731;
-  const REQ_ROLE2 = 4733;
-  const RELATOR = 4729; // 2850's own required role-1
-  const RELATED = 4824; // 2850's own required role-2
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const REQ_ROLE1 = "4731";
+  const REQ_ROLE2 = "4733";
+  const RELATOR = "4729"; // 2850's own required role-1
+  const RELATED = "4824"; // 2850's own required role-2
 
   const METHOD = "fx_requiredRoles";
 
-  let relR: number;
-  let relRsub: number;
-  let relEmpty: number;
-  let role1: number;
-  let role2: number;
-  let role1FactUid: number;
-  let role2FactUid: number;
+  let relR: Uid;
+  let relRsub: Uid;
+  let relEmpty: Uid;
+  let role1: Uid;
+  let role2: Uid;
+  let role1FactUid: Uid;
+  let role2FactUid: Uid;
 
-  const kind = (name: string, parentUid: number) =>
+  const kind = (name: string, parentUid: Uid) =>
     mintFixtureKind(s.factService, { name, parentUid, collectionUid });
 
-  const invoke = async (kindUid: number): Promise<any> => {
+  const invoke = async (kindUid: Uid): Promise<any> => {
     const resolved: any = await s.runtime.invoke(
       kindUid,
       METHOD,
@@ -96,8 +97,8 @@ describe("native method dispatch — platform E2E (#1056)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    role1FactUid = Number(r1.fact_uid);
-    role2FactUid = Number(r2.fact_uid);
+    role1FactUid = r1.fact_uid;
+    role2FactUid = r2.fact_uid;
 
     // Static (1727): the relation kind itself has the method.
     await defineFixtureMethod(s.author, {

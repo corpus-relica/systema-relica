@@ -34,13 +34,13 @@ describe("embeddings backfill routes", () => {
 
     it("starts with the parsed scope, dropping anything else", () => {
       handlers.handleBackfillStart({
-        collectionUid: 1000000000,
+        collectionUid: "1000000000",
         force: true,
         userId: 7,
       });
       expect(backfill.start).toHaveBeenCalledWith({
         uids: undefined,
-        collectionUid: 1000000000,
+        collectionUid: "1000000000",
         force: true,
       });
     });
@@ -56,7 +56,7 @@ describe("embeddings backfill routes", () => {
 
     it("refuses both uids and a collection", () => {
       expect(() =>
-        handlers.handleBackfillStart({ uids: [1], collectionUid: 2 }),
+        handlers.handleBackfillStart({ uids: ["1"], collectionUid: "2" }),
       ).toThrow("not both");
       expect(backfill.start).not.toHaveBeenCalled();
     });

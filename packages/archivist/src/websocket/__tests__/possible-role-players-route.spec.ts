@@ -29,7 +29,7 @@ describe("fact:getPossibleRolePlayers route", () => {
 
     it("reads with the caller's collections", async () => {
       await handlers.handleGetPossibleRolePlayers(
-        { uid: 640118, visibleCollections: [1045] },
+        { uid: "640118", visibleCollections: ["1045"] },
         {} as any,
       );
       expect(gellishBaseService.getPossibleRolePlayers).toHaveBeenCalledWith(
@@ -43,7 +43,7 @@ describe("fact:getPossibleRolePlayers route", () => {
 
     it("refuses a payload with no collections", async () => {
       await expect(
-        handlers.handleGetPossibleRolePlayers({ uid: 640118 }, {} as any),
+        handlers.handleGetPossibleRolePlayers({ uid: "640118" }, {} as any),
       ).rejects.toThrow("visibleCollections");
       expect(gellishBaseService.getPossibleRolePlayers).not.toHaveBeenCalled();
     });

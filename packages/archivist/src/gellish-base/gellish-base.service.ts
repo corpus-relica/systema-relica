@@ -21,6 +21,7 @@ import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { CacheService, TAXONOMY_REL_TYPES } from "../cache/cache.service";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -45,8 +46,8 @@ export class GellishBaseService {
    * only the graph asks, so other callers keep the cheaper query.
    */
   async getEntitiesMetadata(
-    uids: number[],
-    visibleCollections: number[],
+    uids: Uid[],
+    visibleCollections: Uid[],
     { depth = false }: { depth?: boolean } = {},
   ): Promise<EntitiesMetadataResult> {
     const input = EntitiesMetadataMessageSchema.parse({
@@ -80,9 +81,9 @@ export class GellishBaseService {
       input.withDepth ? ENTITY_METADATA_DEPTH_QUERY : ENTITY_METADATA_QUERY,
       [uniqueUids, input.visibleCollections, roots],
     );
-    const byUid = new Map<number, EntityMetadata>(
+    const byUid = new Map<Uid, EntityMetadata>(
       rows.map((row) => {
-        const uid = Number(row.uid);
+        const uid = row.uid;
         return [
           uid,
           {
@@ -105,21 +106,18 @@ export class GellishBaseService {
     };
   }
 
-  getSpecializationHierarchy = async (
-    uid: number,
-    visibleCollections: number[],
-  ) => {
+  getSpecializationHierarchy = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return { facts: [], entities: [] };
     return this._getSpecializationHierarchyImpl(uid, visibleCollections);
   };
 
-  _getSpecializationHierarchyInternal = async (uid: number) => {
+  _getSpecializationHierarchyInternal = async (uid: Uid) => {
     return this._getSpecializationHierarchyImpl(uid, null);
   };
 
   private _getSpecializationHierarchyImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const classFact = await this._getClassificationFactImpl(
       uid,
@@ -166,7 +164,7 @@ export class GellishBaseService {
     return { facts, entities };
   };
 
-  getSH = async (uid: number) => {
+  getSH = async (uid: Uid) => {
     const result = await this._getSpecializationHierarchyInternal(uid);
 
     if (result.facts.length === 0) {
@@ -179,8 +177,8 @@ export class GellishBaseService {
   };
 
   getEntities = async (
-    uids: number[],
-    visibleCollections: number[] | null = null,
+    uids: Uid[],
+    visibleCollections: Uid[] | null = null,
   ) => {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return [];
@@ -218,7 +216,7 @@ export class GellishBaseService {
     const entityMap = new Map();
     await Promise.all(
       result.map(async (record) => {
-        const entityUid = Number(record.uid);
+        const entityUid = record.uid;
         const descendants = await this.cacheService.allDescendantsOf(entityUid);
         entityMap.set(entityUid, { uid: entityUid, descendants });
       }),
@@ -230,12 +228,12 @@ export class GellishBaseService {
       .filter((entity) => entity !== undefined);
   };
 
-  getSpecializationFact = async (uid: number, visibleCollections: number[]) => {
+  getSpecializationFact = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getSpecializationFactImpl(uid, visibleCollections);
   };
 
-  _getSpecializationFactInternal = async (uid: number) => {
+  _getSpecializationFactInternal = async (uid: Uid) => {
     return this._getSpecializationFactImpl(uid, null);
   };
 
@@ -244,8 +242,8 @@ export class GellishBaseService {
    * relations the cached lineage reads (TAXONOMY_REL_TYPES), in scope.
    */
   private _getTaxonomyFactsImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     return this.graphService.execQuery(
       `
@@ -259,8 +257,8 @@ export class GellishBaseService {
   };
 
   private _getSpecializationFactImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const query = `
       SELECT * FROM facts
@@ -283,7 +281,7 @@ export class GellishBaseService {
 
   getSpecializationFacts = async (
     uids: number | number[],
-    visibleCollections: number[] | null = null,
+    visibleCollections: Uid[] | null = null,
   ) => {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return [];
@@ -300,7 +298,7 @@ export class GellishBaseService {
       await Promise.all(
         uids.map(async (uid) => {
           const result = await this._getSpecializationFactImpl(
-            parseInt(uid as any),
+            uid as any,
             visibleCollections,
           );
           return result;
@@ -313,18 +311,18 @@ export class GellishBaseService {
     }, []);
   };
 
-  getQualificationFact = async (uid: number, visibleCollections: number[]) => {
+  getQualificationFact = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getQualificationFactImpl(uid, visibleCollections);
   };
 
-  _getQualificationFactInternal = async (uid: number) => {
+  _getQualificationFactInternal = async (uid: Uid) => {
     return this._getQualificationFactImpl(uid, null);
   };
 
   private _getQualificationFactImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const query = `
       SELECT * FROM facts
@@ -345,7 +343,7 @@ export class GellishBaseService {
     return result;
   };
 
-  getQualifications = async (uid: number, visibleCollections: number[]) => {
+  getQualifications = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     const query = `
       SELECT * FROM facts
@@ -366,18 +364,18 @@ export class GellishBaseService {
     return result;
   };
 
-  getClassificationFact = async (uid: number, visibleCollections: number[]) => {
+  getClassificationFact = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getClassificationFactImpl(uid, visibleCollections);
   };
 
-  _getClassificationFactInternal = async (uid: number) => {
+  _getClassificationFactInternal = async (uid: Uid) => {
     return this._getClassificationFactImpl(uid, null);
   };
 
   private _getClassificationFactImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const query = `
       SELECT * FROM facts
@@ -398,7 +396,7 @@ export class GellishBaseService {
     return result;
   };
 
-  getClassificationFacts = async (uids: number[]) => {
+  getClassificationFacts = async (uids: Uid[]) => {
     const preres = await Promise.all(
       uids.map(async (uid) => {
         const result = await this._getClassificationFactInternal(uid);
@@ -416,7 +414,7 @@ export class GellishBaseService {
    * for a set of UIDs in a single query. Used by the query engine to resolve
    * variable display names efficiently.
    */
-  getGroundingFacts = async (uids: number[]) => {
+  getGroundingFacts = async (uids: Uid[]) => {
     if (uids.length === 0) return [];
 
     const query = `
@@ -439,8 +437,8 @@ export class GellishBaseService {
    * @returns The entity UID if found, undefined otherwise
    */
   findEntityByClassificationAndName = async (
-    relationUid: number,
-    typeUid: number,
+    relationUid: Uid,
+    typeUid: Uid,
     name: string,
   ): Promise<number | undefined> => {
     const query = `
@@ -464,18 +462,18 @@ export class GellishBaseService {
     return result[0].lh_object_uid;
   };
 
-  getCategory = async (uid: number, visibleCollections: number[]) => {
+  getCategory = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return "anything";
     return this._getCategoryImpl(uid, visibleCollections);
   };
 
-  _getCategoryInternal = async (uid: number) => {
+  _getCategoryInternal = async (uid: Uid) => {
     return this._getCategoryImpl(uid, null);
   };
 
   private _getCategoryImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     // Is this an individual or a kind?
     const classificationFact = await this._getClassificationFactImpl(
@@ -503,7 +501,7 @@ export class GellishBaseService {
     // quintessential roots resolve to their own category (#828) instead of
     // leaking up the hierarchy (occurrence→state, state→relation, role→aspect)
     // or falling through to 'anything' (physical object, relation, aspect).
-    const isUnderRoot = (rootUid: number, cone: number[]) =>
+    const isUnderRoot = (rootUid: Uid, cone: Uid[]) =>
       uid === rootUid || cone.includes(uid);
 
     // This precedence is mirrored by CATEGORY_PRECEDENCE
@@ -538,18 +536,18 @@ export class GellishBaseService {
     }
   };
 
-  getSynonyms = async (uid: number, visibleCollections: number[]) => {
+  getSynonyms = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getSynonymsImpl(uid, visibleCollections);
   };
 
-  _getSynonymsInternal = async (uid: number) => {
+  _getSynonymsInternal = async (uid: Uid) => {
     return this._getSynonymsImpl(uid, null);
   };
 
   private _getSynonymsImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const query = `
       SELECT
@@ -595,18 +593,18 @@ export class GellishBaseService {
     return result;
   };
 
-  getInverses = async (uid: number, visibleCollections: number[]) => {
+  getInverses = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getInversesImpl(uid, visibleCollections);
   };
 
-  _getInversesInternal = async (uid: number) => {
+  _getInversesInternal = async (uid: Uid) => {
     return this._getInversesImpl(uid, null);
   };
 
   private _getInversesImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const query = `
       SELECT * FROM facts
@@ -622,7 +620,7 @@ export class GellishBaseService {
     return result;
   };
 
-  getPossibleRoles = async (uid: number) => {
+  getPossibleRoles = async (uid: Uid) => {
     const specH = await this._getSpecializationHierarchyInternal(uid);
     const facts = specH.facts;
 
@@ -666,7 +664,7 @@ export class GellishBaseService {
     return transformedResult;
   };
 
-  getPartialDefs = async (uid: number) => {
+  getPartialDefs = async (uid: Uid) => {
     // Use recursive CTE to traverse up the specialization hierarchy
     const query = `
       WITH RECURSIVE hierarchy AS (
@@ -710,7 +708,7 @@ export class GellishBaseService {
     return result;
   };
 
-  getNames = async (uid: number): Promise<string[]> => {
+  getNames = async (uid: Uid): Promise<string[]> => {
     const result = await this.getNamesWithInverses(uid);
     return result.allNames;
   };
@@ -720,7 +718,7 @@ export class GellishBaseService {
    * Returns both the flat list and a set of inverse names for direction detection.
    */
   getNamesWithInverses = async (
-    uid: number,
+    uid: Uid,
   ): Promise<{
     allNames: string[];
     inverseNames: Set<string>;
@@ -766,7 +764,7 @@ export class GellishBaseService {
     return { allNames, inverseNames };
   };
 
-  getRequiredRole = async (relationUID: number, roleIndex: number) => {
+  getRequiredRole = async (relationUID: Uid, roleIndex: number) => {
     const specH = await this._getSpecializationHierarchyInternal(relationUID);
 
     // Query for required role1 (4731) or role2 (4733)
@@ -801,11 +799,11 @@ export class GellishBaseService {
     return result[0];
   };
 
-  getRequiredRole1 = async (relationUID: number) => {
+  getRequiredRole1 = async (relationUID: Uid) => {
     return await this.getRequiredRole(relationUID, 1);
   };
 
-  getRequiredRole2 = async (relationUID: number) => {
+  getRequiredRole2 = async (relationUID: Uid) => {
     return await this.getRequiredRole(relationUID, 2);
   };
 
@@ -824,10 +822,10 @@ export class GellishBaseService {
    * kinds, not user-collection data.
    */
   getRequiredRoles = async (
-    relationUID: number,
+    relationUID: Uid,
   ): Promise<{
-    role1: { uid: number; name: string; definedOn: number } | null;
-    role2: { uid: number; name: string; definedOn: number } | null;
+    role1: { uid: Uid; name: string; definedOn: number } | null;
+    role2: { uid: Uid; name: string; definedOn: number } | null;
   }> => {
     const { role1Fact, role2Fact } =
       await this.getEffectiveRequiredRoleFacts(relationUID);
@@ -866,7 +864,7 @@ export class GellishBaseService {
    * filters on it), so definedOn == role*Fact.lh_object_uid.
    */
   getEffectiveRequiredRoleFacts = async (
-    relationUID: number,
+    relationUID: Uid,
   ): Promise<{ role1Fact: any | null; role2Fact: any | null }> => {
     const specH = await this._getSpecializationHierarchyInternal(relationUID);
 
@@ -913,25 +911,22 @@ export class GellishBaseService {
    * chain itself is the full lineage either way, so validation and the
    * details panel walk the same levels. An empty scope reads nothing.
    */
-  getPossibleRolePlayers = async (
-    roleUID: number,
-    visibleCollections: number[],
-  ) => {
+  getPossibleRolePlayers = async (roleUID: Uid, visibleCollections: Uid[]) => {
     if (!visibleCollections || visibleCollections.length === 0) return [];
     return this._getPossibleRolePlayersImpl(roleUID, visibleCollections);
   };
 
   /** Unscoped: internal callers only (validation's `canPlayRoleP`). */
-  _getPossibleRolePlayersInternal = async (roleUID: number) => {
+  _getPossibleRolePlayersInternal = async (roleUID: Uid) => {
     return this._getPossibleRolePlayersImpl(roleUID, null);
   };
 
   private _getPossibleRolePlayersImpl = async (
-    roleUID: number,
-    visibleCollections: number[] | null,
+    roleUID: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const lineage = await this.cacheService.lineageOf(roleUID);
-    const levels = lineage.length > 0 ? lineage : [Number(roleUID)];
+    const levels = lineage.length > 0 ? lineage : [roleUID];
     const grants = await this.graphService.execQuery(
       `
       SELECT * FROM facts
@@ -952,7 +947,7 @@ export class GellishBaseService {
     return [];
   };
 
-  getRequiringRelations = async (roleUID: number) => {
+  getRequiringRelations = async (roleUID: Uid) => {
     const specH = await this._getSpecializationHierarchyInternal(roleUID);
     const facts = specH.facts;
 
@@ -982,18 +977,18 @@ export class GellishBaseService {
     return result;
   };
 
-  getFact = async (factUID: number, visibleCollections: number[]) => {
+  getFact = async (factUID: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return null;
     return this._getFactImpl(factUID, visibleCollections);
   };
 
-  _getFactInternal = async (factUID: number) => {
+  _getFactInternal = async (factUID: Uid) => {
     return this._getFactImpl(factUID, null);
   };
 
   private _getFactImpl = async (
-    factUID: number,
-    visibleCollections: number[] | null,
+    factUID: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const query = `
       SELECT * FROM facts
@@ -1012,7 +1007,7 @@ export class GellishBaseService {
     return result[0];
   };
 
-  getFacts = async (factUIDs: number[], visibleCollections: number[]) => {
+  getFacts = async (factUIDs: Uid[], visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return null;
     const query = `
       SELECT * FROM facts
@@ -1031,18 +1026,18 @@ export class GellishBaseService {
     return result;
   };
 
-  getDefinitiveFacts = async (uid: number, visibleCollections: number[]) => {
+  getDefinitiveFacts = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this._getDefinitiveFactsImpl(uid, visibleCollections);
   };
 
-  _getDefinitiveFactsInternal = async (uid: number) => {
+  _getDefinitiveFactsInternal = async (uid: Uid) => {
     return this._getDefinitiveFactsImpl(uid, null);
   };
 
   private _getDefinitiveFactsImpl = async (
-    uid: number,
-    visibleCollections: number[] | null,
+    uid: Uid,
+    visibleCollections: Uid[] | null,
   ) => {
     const specializationFact = await this._getSpecializationFactImpl(
       uid,
@@ -1081,9 +1076,9 @@ export class GellishBaseService {
   };
 
   getDefinitiveFactsBatch = async (
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<{ uid: number; facts: any[] }[]> => {
+    uids: Uid[],
+    visibleCollections: Uid[],
+  ): Promise<{ uid: Uid; facts: any[] }[]> => {
     this.logger.debug(`Getting definitive facts batch for ${uids.length} UIDs`);
 
     if (uids.length === 0 || visibleCollections.length === 0) {
@@ -1122,10 +1117,10 @@ export class GellishBaseService {
       ]);
 
       // Group facts by UID and apply priority logic
-      const factsByUid = new Map<number, any[]>();
+      const factsByUid = new Map<Uid, any[]>();
 
       result.forEach((row) => {
-        const uid = Number(row.lh_object_uid);
+        const uid = row.lh_object_uid;
 
         if (!factsByUid.has(uid)) {
           factsByUid.set(uid, []);
@@ -1167,20 +1162,22 @@ export class GellishBaseService {
 
         // Find facts by priority
         const specializationFacts = facts.filter(
-          (f) => f.rel_type_uid === 1146,
+          (f) => f.rel_type_uid === "1146",
         );
         if (specializationFacts.length > 0) {
           return { uid, facts: specializationFacts };
         }
 
         const classificationFacts = facts.filter(
-          (f) => f.rel_type_uid === 1225,
+          (f) => f.rel_type_uid === "1225",
         );
         if (classificationFacts.length > 0) {
           return { uid, facts: classificationFacts };
         }
 
-        const qualificationFacts = facts.filter((f) => f.rel_type_uid === 1726);
+        const qualificationFacts = facts.filter(
+          (f) => f.rel_type_uid === "1726",
+        );
         if (qualificationFacts.length > 0) {
           return { uid, facts: qualificationFacts };
         }

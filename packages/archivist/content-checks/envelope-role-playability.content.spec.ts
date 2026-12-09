@@ -23,6 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Envelope role kind-authoring — content check (#850)
@@ -56,10 +57,10 @@ describe("Envelope role playability methods — content check (#850)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  const ANYTHING_UID = 730000; // mount point (matches getSubtypes/getSupertypes)
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const CAN_PLAY = 4714; // conceptual playing of a role by an individual thing
+  const ANYTHING_UID = "730000"; // mount point (matches getSubtypes/getSupertypes)
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const CAN_PLAY = "4714"; // conceptual playing of a role by an individual thing
 
   // Static (1727) methods on 730000 (anything), invoked ON kind entities.
   const REQUIRED_METHODS = [
@@ -68,15 +69,15 @@ describe("Envelope role playability methods — content check (#850)", () => {
     { kindUid: ANYTHING_UID, name: "getPlayableRoles" },
   ];
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture kinds
-  let playerKindUid: number; // fresh person-like PO kind — the invocation target
-  let roleParentUid: number; // fresh role kind directly under 160170
-  let testRoleUid: number; // fresh role kind under roleParent (exercises cone expansion)
+  let playerKindUid: Uid; // fresh person-like PO kind — the invocation target
+  let roleParentUid: Uid; // fresh role kind directly under 160170
+  let testRoleUid: Uid; // fresh role kind under roleParent (exercises cone expansion)
 
   // Cross-test state
-  let playabilityFactUid: number;
+  let playabilityFactUid: Uid;
 
   const suffix = `rp_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -86,10 +87,10 @@ describe("Envelope role playability methods — content check (#850)", () => {
   // ---------------------------------------------------------------
 
   const createKind = async (
-    supertypeUid: number,
+    supertypeUid: Uid,
     supertypeName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid: supertypeUid,
@@ -112,7 +113,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -236,7 +237,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
   }, 15000);
 
   const invoke = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -275,8 +276,8 @@ describe("Envelope role playability methods — content check (#850)", () => {
       "removeRolePlayability",
     ]);
     for (const row of rows.rows) {
-      expect(Number(row.rel_type_uid)).toBe(1727);
-      expect(Number(row.lh_object_uid)).toBe(ANYTHING_UID);
+      expect(row.rel_type_uid).toBe(1727);
+      expect(row.lh_object_uid).toBe(ANYTHING_UID);
     }
   });
 
@@ -313,9 +314,9 @@ describe("Envelope role playability methods — content check (#850)", () => {
     ]);
     expect(rows.rows).toHaveLength(1);
     const fact = rows.rows[0];
-    expect(Number(fact.lh_object_uid)).toBe(playerKindUid);
-    expect(Number(fact.rel_type_uid)).toBe(CAN_PLAY);
-    expect(Number(fact.rh_object_uid)).toBe(testRoleUid);
+    expect(fact.lh_object_uid).toBe(playerKindUid);
+    expect(fact.rel_type_uid).toBe(CAN_PLAY);
+    expect(fact.rh_object_uid).toBe(testRoleUid);
   });
 
   it("canPlayRole is a no-op on duplicate invocation (not_exists guard)", async () => {

@@ -25,6 +25,7 @@ import {
   LOCATION_IN_TIME_UID,
   timeCascade,
 } from "./time-cascade";
+import { Uid } from "@relica/types";
 
 /** A fact an entity delete would take, as the unscoped enumeration answers it. */
 type InvolvedFact = TouchedFact &
@@ -50,7 +51,7 @@ export class EntityService {
    * never leaves this service; any unseen or unwritable fact gets the one
    * generic denial (#898).
    */
-  private async assertEntityDeletable(uid: number, scope: DeleteScope) {
+  private async assertEntityDeletable(uid: Uid, scope: DeleteScope) {
     const facts = await this.graphService.execQuery(allFactsInvolvingEntity, [
       uid,
       null,
@@ -76,16 +77,16 @@ export class EntityService {
    * unscoped enumeration as `assertEntityDeletable` and answers a boolean
    * only, so a fact the caller can't see means "no" and is never revealed.
    */
-  async onlyUsedBy(uid: number, byUid: number, scope: DeleteScope) {
+  async onlyUsedBy(uid: Uid, byUid: Uid, scope: DeleteScope) {
     const facts = await this.graphService.execQuery(allFactsInvolvingEntity, [
       uid,
       null,
     ]);
     return facts.every((fact) => {
-      const lh = Number(fact.lh_object_uid);
+      const lh = fact.lh_object_uid;
       const ownQualification =
-        lh === uid && Number(fact.rel_type_uid) === QUALIFICATION_UID;
-      const byOther = lh === byUid || Number(fact.rh_object_uid) === byUid;
+        lh === uid && fact.rel_type_uid === QUALIFICATION_UID;
+      const byOther = lh === byUid || fact.rh_object_uid === byUid;
       return (
         (ownQualification || byOther) &&
         classifyDeleteAccess(fact.collection_uid, scope) === "allowed"
@@ -103,16 +104,13 @@ export class EntityService {
    * the refusal names things the caller saw on facts they may delete
    * (assertEntityDeletable runs first), never what else mentions them.
    */
-  private async assertLeavesOthersDefined(
-    uids: number[],
-    facts: InvolvedFact[],
-  ) {
+  private async assertLeavesOthersDefined(uids: Uid[], facts: InvolvedFact[]) {
     const going = new Set(uids.map(Number));
     const defining = await definingRelations(this.cacheService);
-    const others = new Map<number, string>();
+    const others = new Map<Uid, string>();
     for (const fact of facts) {
-      const lh = Number(fact.lh_object_uid);
-      if (going.has(lh) || !defining.includes(Number(fact.rel_type_uid))) {
+      const lh = fact.lh_object_uid;
+      if (going.has(lh) || !defining.includes(fact.rel_type_uid)) {
         continue;
       }
       others.set(lh, fact.lh_object_name);
@@ -143,7 +141,7 @@ export class EntityService {
   }
 
   /** Every fact the entities take part in, unscoped and internal only. */
-  private async factsInvolving(uids: number[]): Promise<InvolvedFact[]> {
+  private async factsInvolving(uids: Uid[]): Promise<InvolvedFact[]> {
     return (
       await Promise.all(
         [...new Set(uids.map(Number))].map((uid) =>
@@ -162,14 +160,14 @@ export class EntityService {
    * denial (#898).
    */
   private async assertCutsNothingOff(
-    uids: number[],
+    uids: Uid[],
     facts: InvolvedFact[],
     scope: DeleteScope | null,
   ) {
     const going = new Set(uids.map(Number));
     await assertNoneCutOff(
       (sql, params) => this.graphService.execQuery(sql, params),
-      facts.filter((fact) => !going.has(Number(fact.lh_object_uid))),
+      facts.filter((fact) => !going.has(fact.lh_object_uid)),
       {
         removing: [...new Set(facts.map((fact) => Number(fact.fact_uid)))],
         adding: [],
@@ -180,7 +178,7 @@ export class EntityService {
   }
 
   /** 4800 "location in time" and its subtypes (4871, 4872, 1785 …). */
-  private async timeRelations(): Promise<number[]> {
+  private async timeRelations(): Promise<Uid[]> {
     return [
       LOCATION_IN_TIME_UID,
       ...(await this.cacheService.allDescendantsOf(LOCATION_IN_TIME_UID)).map(
@@ -212,15 +210,13 @@ export class EntityService {
    * is deleted in one transaction. A period two of them share goes when both
    * go (#1392).
    */
-  async deleteEntities(uids: number[], scope: DeleteScope | null) {
+  async deleteEntities(uids: Uid[], scope: DeleteScope | null) {
     const deletedFacts = await this.deleteAll(uids, scope);
     return uids.map((uid) => ({
       result: "success",
       uid,
       deletedFacts: deletedFacts.filter(
-        (fact) =>
-          Number(fact.lh_object_uid) === Number(uid) ||
-          Number(fact.rh_object_uid) === Number(uid),
+        (fact) => fact.lh_object_uid === uid || fact.rh_object_uid === uid,
       ),
     }));
   }
@@ -231,7 +227,7 @@ export class EntityService {
    * run's). The caches and the announcement follow the commit (#1044): after
    * it when the delete has its own transaction, deferred to it otherwise.
    */
-  private async deleteAll(uids: number[], scope: DeleteScope | null) {
+  private async deleteAll(uids: Uid[], scope: DeleteScope | null) {
     const { going, deletedFacts } = await this.graphService.runCommitted(
       async () => {
         if (scope !== null) {

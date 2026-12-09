@@ -1,8 +1,8 @@
 import { ReconcileHandlers } from "../../websocket/handlers/reconcile.handlers";
 
 const callerScope = {
-  visibleCollections: [1000000000],
-  writableCollections: [1000000000],
+  visibleCollections: ["1000000000"],
+  writableCollections: ["1000000000"],
   isAdmin: false,
 };
 
@@ -13,7 +13,7 @@ describe("cut-off things handlers (#1397)", () => {
     attach: jest.fn().mockResolvedValue({ outcome: "attached" }),
   };
   const handlers = new ReconcileHandlers(cutOff as any, attachService as any);
-  const request = { breakUid: 9001, targetUid: 730044, author: "benson" };
+  const request = { breakUid: "9001", targetUid: "730044", author: "benson" };
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -33,7 +33,11 @@ describe("cut-off things handlers (#1397)", () => {
     await expect(handlers.handleList({})).rejects.toThrow("callerScope");
     await expect(handlers.handleAttach(request)).rejects.toThrow("callerScope");
     await expect(
-      handlers.handleAttach({ breakUid: 9001, targetUid: 730044, callerScope }),
+      handlers.handleAttach({
+        breakUid: "9001",
+        targetUid: "730044",
+        callerScope,
+      }),
     ).rejects.toThrow("author");
     expect(attachService.attach).not.toHaveBeenCalled();
   });

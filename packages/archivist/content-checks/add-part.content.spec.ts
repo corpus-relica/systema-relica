@@ -11,19 +11,20 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 describe("addPart compound method — content check (#735)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
 
-  const OCCURRENCE_UID = 193671;
-  const CLASSIFICATION_REL = 1225;
-  const IS_PART_OF_REL = 1254;
+  const OCCURRENCE_UID = "193671";
+  const CLASSIFICATION_REL = "1225";
+  const IS_PART_OF_REL = "1254";
 
-  let collectionUid: number;
-  let wholeKindUid: number;
-  let partKindUid: number;
+  let collectionUid: Uid;
+  let wholeKindUid: Uid;
+  let partKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_addPart_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -39,10 +40,10 @@ describe("addPart compound method — content check (#735)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -52,7 +53,7 @@ describe("addPart compound method — content check (#735)", () => {
     return uid;
   };
 
-  const REQUIRED_METHODS = [{ kindUid: 193671, name: "addPart" }];
+  const REQUIRED_METHODS = [{ kindUid: "193671", name: "addPart" }];
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -158,6 +159,6 @@ describe("addPart compound method — content check (#735)", () => {
       CLASSIFICATION_REL,
     ]);
     expect(rows).toHaveLength(1);
-    expect(Number(rows[0].rh_object_uid)).toBe(partKindUid);
+    expect(rows[0].rh_object_uid).toBe(partKindUid);
   });
 });

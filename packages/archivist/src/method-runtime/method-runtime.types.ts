@@ -9,6 +9,7 @@ import { EntityService } from "../entity/entity.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import type { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
 import type { ResolvedResult } from "./resolution/resolution.types";
+import { Uid } from "@relica/types";
 
 /**
  * Callback for nested method invocation from inside a DSL body.
@@ -16,18 +17,18 @@ import type { ResolvedResult } from "./resolution/resolution.types";
  * dispatch call steps without depending on the runtime service directly.
  */
 export type InvokeMethodFn = (
-  entityUid: number,
+  entityUid: Uid,
   methodName: string,
   params: Record<string, unknown>,
-  visibleCollections: number[],
-  defaultCollectionId?: number | null,
-  collectionUid?: number,
+  visibleCollections: Uid[],
+  defaultCollectionId?: Uid | null,
+  collectionUid?: Uid,
 ) => Promise<ResolvedResult>;
 
 /** The person a method acts for (#1454): Portal's description of the session. */
 export interface MethodAuthor {
   username: string;
-  personUid: number | null;
+  personUid: Uid | null;
 }
 
 /**
@@ -45,11 +46,11 @@ export interface MethodContext {
    * `renameEntity`. Absent where a spec builds the runtime without it.
    */
   entityRetrievalService?: EntityRetrievalService;
-  entityUid: number;
-  kindUid: number;
-  visibleCollections: number[];
-  defaultCollectionId?: number | null;
-  collectionUid?: number | null;
+  entityUid: Uid;
+  kindUid: Uid;
+  visibleCollections: Uid[];
+  defaultCollectionId?: Uid | null;
+  collectionUid?: Uid | null;
   /**
    * Whether the invoking user is an admin (#1045). With visibleCollections and
    * defaultCollectionId it forms the caller's delete scope, which `delete:`
@@ -60,7 +61,7 @@ export interface MethodContext {
    * Collections the invoking user owns besides their default (#1288): with
    * the default they are where the method may write and delete.
    */
-  ownedCollections?: number[];
+  ownedCollections?: Uid[];
   /**
    * An admin's deliberate library edit (#1340, `LibraryEditService`): the
    * library is writable for this call. Every other method call has the
@@ -87,7 +88,7 @@ export interface MethodContext {
  */
 export interface MethodResult {
   createdFacts?: number[];
-  deletedFacts?: number[];
+  deletedFacts?: Uid[];
   /**
    * The rows of the facts the run deleted (#1315), in memory for this call
    * only, so a method can return what it deleted: the resolution layer
@@ -95,7 +96,7 @@ export interface MethodResult {
    * run deleted nothing.
    */
   deletedRows?: Record<string, unknown>[];
-  entityUid?: number;
+  entityUid?: Uid;
   /** Keyed return values declared by DSL `return` / `return:` statement. Single-ref returns produce a scalar number; query-result refs produce number[]. Resolution layer hydrates these via Pull. */
   returnMap?: Record<string, number | number[]>;
   [key: string]: unknown;
@@ -114,7 +115,7 @@ export type MethodSide = "kind" | "individual";
  */
 export interface MethodDefinition {
   name: string;
-  kindUid: number;
+  kindUid: Uid;
   params: ParamDef[];
   description?: string;
   /** DSL body for DSL-authored methods. Empty string for native methods. */
@@ -127,7 +128,7 @@ export interface MethodDefinition {
    */
   native?: string;
   returns?: MethodReturnEntry[];
-  entityUid?: number;
+  entityUid?: Uid;
 }
 
 // --- DSL Intermediate Representation ---
@@ -141,14 +142,14 @@ export type DSLBinding =
       nameVar: string;
       optional?: boolean;
     }
-  | { type: "new"; name: string; nameExpr: string; tempUid: number }
+  | { type: "new"; name: string; nameExpr: string; tempUid: Uid }
   | {
       type: "findOrNew";
       name: string;
       nameExpr: string;
-      classifyRelUid: number;
+      classifyRelUid: Uid;
       classifyVar: string;
-      tempUid: number;
+      tempUid: Uid;
     }
   | { type: "str"; name: string; nameExpr: string }
   /** `let $x = fn($a, 6, "text")`: a BINDING_FUNCTIONS entry; args are `$refs`,
@@ -174,7 +175,7 @@ export type DSLBinding =
 export interface DSLFactStep {
   type: "fact";
   lhRef: string;
-  relUid: number | string;
+  relUid: Uid;
   rhRef: string;
   metadata: Record<string, string>; // e.g., { uom: '$uomRef' }
 }
@@ -254,7 +255,7 @@ export interface DSLQueryBinding {
   name: string;
   pattern: {
     lh: string; // '$varName' or '*' (wildcard)
-    relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
+    relUid: Uid; // numeric literal or '$paramName' — see DSLv2b (#688)
     rh: string; // '$varName' or '*' (wildcard)
     /**
      * Exact-match relation modifier `=UID` (#891/#899): when true, the emitted
@@ -294,9 +295,9 @@ export interface DSLGelQueryBinding {
 
 /** A single result item from a query binding. */
 export interface QueryResultItem {
-  uid: number;
+  uid: Uid;
   name: string;
-  factUid: number;
+  factUid: Uid;
 }
 
 /**
@@ -335,7 +336,7 @@ export interface DSLFactCaptureStep {
   type: "factCapture";
   varName: string; // e.g., '$f'
   lhRef: string; // e.g., '$entityRef'
-  relUid: number | string; // numeric literal or '$paramName' — see DSLv2b (#688)
+  relUid: Uid; // numeric literal or '$paramName' — see DSLv2b (#688)
   rhRef: string; // e.g., '$targetRef'
   metadata: Record<string, string>;
 }

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { byFactUid, byUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /**
  * PostgreSQL implementation of KindsService
@@ -17,7 +18,7 @@ export class KindsService {
     sortOrder: string,
     skip: number,
     pageSize: number,
-    visibleCollections: number[] | null = null,
+    visibleCollections: Uid[] | null = null,
   ) {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return { data: [], total: 0 };
@@ -57,7 +58,7 @@ export class KindsService {
 
     // Count total kinds
     const countQuery = `
-      SELECT COUNT(*) as total FROM facts
+      SELECT COUNT(*)::int as total FROM facts
       WHERE rel_type_uid IN ('1146', '1726')
       AND ($1::text[] IS NULL OR collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
     `;

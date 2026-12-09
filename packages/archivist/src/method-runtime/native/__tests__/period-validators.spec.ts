@@ -1,5 +1,6 @@
 import { ASSERT_VALIDATORS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1349: `closePeriod` refuses a period that already ends
@@ -7,31 +8,31 @@ import type { MethodContext } from "../../method-runtime.types";
  * small tables below.
  */
 
-const OPEN_PERIOD = 60;
-const ENDED_PERIOD = 61;
-const ENDED_ALONE = 62; // ends, and is the period of nothing
-const ODD_END = 63; // its end point has no time value
+const OPEN_PERIOD = "60";
+const ENDED_PERIOD = "61";
+const ENDED_ALONE = "62"; // ends, and is the period of nothing
+const ODD_END = "63"; // its end point has no time value
 const STATE = 70;
 const END_MS = "1760522400000"; // 2025-10-15T10:00:00.000Z
 
-const ENDS: Record<number, { point: number; ms: string | null }> = {
+const ENDS: Record<Uid, { point: number; ms: string | null }> = {
   [ENDED_PERIOD]: { point: 80, ms: END_MS },
   [ENDED_ALONE]: { point: 81, ms: END_MS },
   [ODD_END]: { point: 82, ms: null },
 };
 
-const OWNERS: Record<number, number> = {
+const OWNERS: Record<Uid, number> = {
   [OPEN_PERIOD]: STATE,
   [ENDED_PERIOD]: STATE,
   [ODD_END]: STATE,
 };
 
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   [STATE]: "kitchen light - on",
   [ENDED_ALONE]: `period·${END_MS}`,
 };
 
-function makeCtx(visibleCollections: number[] = [1000]) {
+function makeCtx(visibleCollections: Uid[] = ["1000"]) {
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
     const uid = params[0] as number;
     if (sql.includes("rel_type_uid = 1281")) {
@@ -86,7 +87,7 @@ describe("periodMayEnd (#1349)", () => {
   });
 
   it("reads only the caller's collections", async () => {
-    const { ctx, execQuery } = makeCtx([1000, 1001]);
+    const { ctx, execQuery } = makeCtx(["1000", "1001"]);
     await mayEnd(ctx, [ENDED_PERIOD]);
     for (const [, params] of execQuery.mock.calls) {
       expect(params).toContainEqual([1000, 1001]);

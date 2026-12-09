@@ -1,6 +1,7 @@
 import { DeleteScope } from "@relica/websocket-contracts";
 import { EntityService } from "../entity.service";
 import { allFactsInvolvingEntity } from "../../graph/queries.pg";
+import { Uid } from "@relica/types";
 
 /**
  * #1315: removeAspect deletes an aspect's number only when nothing but the
@@ -8,12 +9,12 @@ import { allFactsInvolvingEntity } from "../../graph/queries.pg";
  * boolean over the same unscoped enumeration as the delete pre-check, so a
  * hidden use means "keep the number", never a denial.
  */
-const OWN = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
-const NUMBER = 1000000267;
-const ASPECT = 1000000500;
-const OTHER_ASPECT = 1000000501;
+const OWN = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
+const NUMBER = "1000000267";
+const ASPECT = "1000000500";
+const OTHER_ASPECT = "1000000501";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -21,14 +22,14 @@ const userScope: DeleteScope = {
   isAdmin: false,
 };
 
-const fact = (lh: number, rel: number, rh: number, collection_uid: any) => ({
+const fact = (lh: Uid, rel: number, rh: Uid, collection_uid: any) => ({
   lh_object_uid: String(lh), // pg answers bigints as text
   rel_type_uid: rel,
   rh_object_uid: String(rh),
   collection_uid,
 });
 
-const qualification = fact(NUMBER, 1726, 928234, OWN);
+const qualification = fact(NUMBER, 1726, "928234", OWN);
 const ownValue = fact(ASPECT, 5025, NUMBER, OWN);
 
 describe("EntityService.onlyUsedBy (#1315)", () => {
@@ -70,7 +71,7 @@ describe("EntityService.onlyUsedBy (#1315)", () => {
   });
 
   it("is false when the caller may not delete the number (its qualification is public)", async () => {
-    facts = [fact(NUMBER, 1726, 928234, PUBLIC), ownValue];
+    facts = [fact(NUMBER, 1726, "928234", PUBLIC), ownValue];
     await expect(service.onlyUsedBy(NUMBER, ASPECT, userScope)).resolves.toBe(
       false,
     );

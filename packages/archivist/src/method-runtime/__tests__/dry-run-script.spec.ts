@@ -7,6 +7,7 @@ import {
   MethodRuntimeService,
   SCRIPT_TIME_BUDGET_MS,
 } from "../method-runtime.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1264: dryRunScript runs every step through invoke inside ONE rolled-back
@@ -23,10 +24,10 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
 
   // Facts that existed before the run, and facts the run makes.
   const before = new Set([10, 11]);
-  let made: Set<number>;
-  let gone: Set<number>;
+  let made: Set<Uid>;
+  let gone: Set<Uid>;
 
-  const rowFor = (uid: number) => ({ fact_uid: uid, rel_type_uid: 1225 });
+  const rowFor = (uid: Uid) => ({ fact_uid: uid, rel_type_uid: "1225" });
 
   beforeEach(() => {
     events = [];
@@ -82,7 +83,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     createdFacts?: number[];
     deletedFacts?: number[];
     returnMap?: Record<string, number | number[]>;
-    entityUid?: number;
+    entityUid?: Uid;
   }) => {
     (raw.createdFacts ?? []).forEach((uid) => made.add(uid));
     (raw.deletedFacts ?? []).forEach((uid) => gone.add(uid));
@@ -96,13 +97,13 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
   const script: MethodScriptStep[] = [
     {
       let: "trinity",
-      target: 990013,
+      target: "990013",
       method: "create",
-      args: { name: "Trinity", kindUid: 990013 },
+      args: { name: "Trinity", kindUid: "990013" },
     },
     {
       let: "call",
-      target: 193696,
+      target: "193696",
       method: "addPart",
       args: { name: "the call" },
     },
@@ -134,13 +135,19 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         return resolvedWith({ createdFacts: [33], deletedFacts: [10] });
       });
 
-    const result = await service.dryRunScript(script, [500], 500, 77, true);
+    const result = await service.dryRunScript(
+      script,
+      ["500"],
+      "500",
+      "77",
+      true,
+    );
 
     expect(invoke.mock.calls).toEqual([
       [
         990013,
         "create",
-        { name: "Trinity", kindUid: 990013 },
+        { name: "Trinity", kindUid: "990013" },
         [500],
         500,
         77,
@@ -162,7 +169,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       [
         1002,
         "addParticipant",
-        { participantUid: 1001, note: "$5" },
+        { participantUid: "1001", note: "$5" },
         [500],
         500,
         77,
@@ -192,7 +199,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         let: "trinity",
         target: 990013,
         method: "create",
-        wouldCreate: [rowFor(30)],
+        wouldCreate: [rowFor("30")],
         wouldDelete: [],
         values: { newEntity: 1001 },
         returnMap: { hydrated: true },
@@ -202,7 +209,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         let: "call",
         target: 193696,
         method: "addPart",
-        wouldCreate: [rowFor(31), rowFor(32)],
+        wouldCreate: [rowFor("31"), rowFor("32")],
         wouldDelete: [],
         values: { part: 1002, compositionFact: 32 },
         returnMap: { hydrated: true },
@@ -211,12 +218,12 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         index: 2,
         target: 1002,
         method: "addParticipant",
-        wouldCreate: [rowFor(33)],
-        wouldDelete: [rowFor(10)],
+        wouldCreate: [rowFor("33")],
+        wouldDelete: [rowFor("10")],
       },
     ]);
     expect(result.wouldCreate).toEqual([30, 31, 32, 33].map(rowFor));
-    expect(result.wouldDelete).toEqual([rowFor(10)]);
+    expect(result.wouldDelete).toEqual([rowFor("10")]);
     expect(result.validation).toEqual({
       valid: true,
       validationErrors: [],
@@ -233,15 +240,15 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
 
     const result = await service.dryRunScript(
       [
-        { let: "a", target: 1, method: "create" },
+        { let: "a", target: "1", method: "create" },
         { target: "$a", method: "removeIt" },
       ],
-      [500],
-      500,
+      ["500"],
+      "500",
     );
 
-    expect(result.steps[0].wouldCreate).toEqual([rowFor(30)]);
-    expect(result.steps[1].wouldDelete).toEqual([rowFor(30)]);
+    expect(result.steps[0].wouldCreate).toEqual([rowFor("30")]);
+    expect(result.steps[1].wouldDelete).toEqual([rowFor("30")]);
     expect(result.wouldCreate).toEqual([]);
     expect(result.wouldDelete).toEqual([]);
     // Only what the run would leave behind is checked (#1265).
@@ -256,7 +263,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       )
       .mockRejectedValueOnce(new Error('No method "addPart" found'));
 
-    const result = await service.dryRunScript(script, [500], 500);
+    const result = await service.dryRunScript(script, ["500"], "500");
 
     expect(invoke).toHaveBeenCalledTimes(2);
     expect(result.ok).toBe(false);
@@ -268,7 +275,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       message: 'No method "addPart" found',
     });
     expect(result.steps.map((s) => s.method)).toEqual(["create"]);
-    expect(result.wouldCreate).toEqual([rowFor(30)]);
+    expect(result.wouldCreate).toEqual([rowFor("30")]);
     expect(events[events.length - 1]).toBe("rollback");
     // The steps that ran still get Submit's verdict (#1265).
     expect(result.validation).toMatchObject({ valid: true, checked: 1 });
@@ -285,9 +292,9 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
     });
 
     const result = await service.dryRunScript(
-      [{ target: 1, method: "create" }],
-      [500],
-      500,
+      [{ target: "1", method: "create" }],
+      ["500"],
+      "500",
     );
 
     expect(result.ok).toBe(true);
@@ -295,7 +302,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       valid: false,
       message: "Batch validation failed: 1 of 2 facts failed validation",
       validationErrors: [
-        { index: 1, fact_uid: 31, field: "role1", message: "no" },
+        { index: 1, fact_uid: "31", field: "role1", message: "no" },
       ],
       checked: 2,
     });
@@ -310,7 +317,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
         resolvedWith({ createdFacts: [31], returnMap: { newEntity: 1002 } }),
       );
 
-    const result = await service.dryRunScript(script, [500], 500);
+    const result = await service.dryRunScript(script, ["500"], "500");
 
     expect(invoke).toHaveBeenCalledTimes(2);
     expect(result.failedStep).toEqual({
@@ -325,7 +332,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
   it("fails a named step that returned nothing to use", async () => {
     invoke.mockResolvedValueOnce(resolvedWith({ createdFacts: [30] }));
 
-    const result = await service.dryRunScript(script, [500], 500);
+    const result = await service.dryRunScript(script, ["500"], "500");
 
     expect(result.failedStep).toMatchObject({
       index: 0,
@@ -339,7 +346,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
   it("passes a denial of the caller's access on as an error", async () => {
     invoke.mockRejectedValueOnce(new Error(CREATE_DENIED_MESSAGE));
 
-    await expect(service.dryRunScript(script, [500], 500)).rejects.toThrow(
+    await expect(service.dryRunScript(script, ["500"], "500")).rejects.toThrow(
       CREATE_DENIED_MESSAGE,
     );
     expect(events).toEqual(["begin", "rollback"]);
@@ -350,10 +357,10 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       service.dryRunScript(
         [
           { target: "$b", method: "m" },
-          { let: "b", target: 1, method: "m" },
+          { let: "b", target: "1", method: "m" },
         ],
-        [500],
-        500,
+        ["500"],
+        "500",
       ),
     ).rejects.toThrow('refers to $b, but no earlier step is named "b"');
     expect(graphService.runRolledBack).not.toHaveBeenCalled();
@@ -361,7 +368,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
 
   it("refuses a script that isn't one", async () => {
     await expect(
-      service.dryRunScript([] as MethodScriptStep[], [500], 500),
+      service.dryRunScript([] as MethodScriptStep[], ["500"], "500"),
     ).rejects.toThrow("Invalid method script");
     await expect(
       service.dryRunScript(
@@ -383,7 +390,7 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
       return resolvedWith({ createdFacts: [30], returnMap: { newEntity: 1 } });
     });
 
-    const result = await service.dryRunScript(script, [500], 500);
+    const result = await service.dryRunScript(script, ["500"], "500");
 
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(result.failedStep).toMatchObject({
@@ -395,17 +402,17 @@ describe("MethodRuntimeService.dryRunScript (#1264)", () => {
 
   it("answers the run's key only when every step ran (#1276)", async () => {
     const steps: MethodScriptStep[] = [
-      { target: 990013, method: "create", args: { name: "Trinity" } },
+      { target: "990013", method: "create", args: { name: "Trinity" } },
     ];
     invoke.mockImplementation(async () => resolvedWith({ createdFacts: [40] }));
-    const ran = await service.dryRunScript(steps, [500], 500);
-    const again = await service.dryRunScript(steps, [500], 500);
+    const ran = await service.dryRunScript(steps, ["500"], "500");
+    const again = await service.dryRunScript(steps, ["500"], "500");
 
     expect(ran.key).toMatch(/^[0-9a-f]{64}$/);
     expect(again.key).toBe(ran.key);
 
     invoke.mockRejectedValueOnce(new Error("No such method"));
-    const failed = await service.dryRunScript(steps, [500], 500);
+    const failed = await service.dryRunScript(steps, ["500"], "500");
     expect(failed.ok).toBe(false);
     expect(failed.key).toBeUndefined();
   });

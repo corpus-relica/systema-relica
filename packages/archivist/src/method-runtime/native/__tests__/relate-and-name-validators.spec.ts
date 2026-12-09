@@ -1,5 +1,6 @@
 import { ASSERT_VALIDATORS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1269: the checks behind `relateTo` (`assert: factMayBeWritten`) and
@@ -8,11 +9,11 @@ import type { MethodContext } from "../../method-runtime.types";
  * FactService.
  */
 
-const CALLER = 1000;
-const HIDDEN = 2000;
+const CALLER = "1000";
+const HIDDEN = "2000";
 
 // Who is defined where (a defining fact on the left, in that collection).
-const DEFINED_IN: Record<number, number> = {
+const DEFINED_IN: Record<Uid, number> = {
   10: CALLER, // Trinity
   11: CALLER, // Neo
   12: HIDDEN, // someone the caller can't see
@@ -21,7 +22,7 @@ const DEFINED_IN: Record<number, number> = {
   22: CALLER, // a kind of physical object
 };
 
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   10: "Trinity",
   11: "Neo",
   20: "being in love with",
@@ -36,18 +37,18 @@ const NAMES: Record<number, string> = {
   42: "blue",
 };
 
-const LINEAGES: Record<number, number[]> = {
-  5644: [4767, 2850, 730000],
-  1190: [4662, 2850, 730000],
-  1146: [2850, 730000],
-  5151: [1146, 2850, 730000], // a subtype of specialization
-  1225: [2850, 730000],
-  1981: [1980, 2850, 730000],
-  1726: [1146, 2850, 730000],
+const LINEAGES: Record<Uid, Uid[]> = {
+  5644: ["4767", "2850", "730000"],
+  1190: ["4662", "2850", "730000"],
+  1146: ["2850", "730000"],
+  5151: ["1146", "2850", "730000"], // a subtype of specialization
+  1225: ["2850", "730000"],
+  1981: ["1980", "2850", "730000"],
+  1726: ["1146", "2850", "730000"],
 };
 
 const KINDS = new Set([20, 21, 22]);
-const CATEGORIES: Record<number, string> = {
+const CATEGORIES: Record<Uid, string> = {
   20: "relation",
   21: "occurrence",
   22: "physical object",
@@ -64,7 +65,7 @@ function makeCtx(
       validationErrors: { message: string }[];
     };
     params?: Record<string, unknown>;
-    visibleCollections?: number[];
+    visibleCollections?: Uid[];
   } = {},
 ) {
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
@@ -101,11 +102,11 @@ function makeCtx(
       ),
     },
     cacheService: {
-      lineageOf: jest.fn(async (uid: number) => LINEAGES[uid] ?? []),
+      lineageOf: jest.fn(async (uid: Uid) => LINEAGES[uid] ?? []),
     },
     gellishBaseService: {
       _getCategoryInternal: jest.fn(
-        async (uid: number) => CATEGORIES[uid] ?? "anything",
+        async (uid: Uid) => CATEGORIES[uid] ?? "anything",
       ),
     },
     visibleCollections: opts.visibleCollections ?? [CALLER],
@@ -120,11 +121,11 @@ const mayBeGiven = ASSERT_VALIDATORS.nameMayBeGiven;
 describe("factMayBeWritten (#1269)", () => {
   it("lets a fact Submit accepts through, checking exactly that fact", async () => {
     const { ctx, checkBatch } = makeCtx();
-    await expect(mayBeWritten(ctx, [10, 5644, 11])).resolves.toEqual({
+    await expect(mayBeWritten(ctx, ["10", "5644", "11"])).resolves.toEqual({
       valid: true,
     });
     expect(checkBatch).toHaveBeenCalledWith([
-      { lh_object_uid: 10, rel_type_uid: 5644, rh_object_uid: 11 },
+      { lh_object_uid: "10", rel_type_uid: "5644", rh_object_uid: "11" },
     ]);
   });
 
@@ -141,7 +142,7 @@ describe("factMayBeWritten (#1269)", () => {
     "refuses relation %s and its subtypes, pointing at their method",
     async (rel, msg) => {
       const { ctx, checkBatch } = makeCtx();
-      const verdict = await mayBeWritten(ctx, [10, rel, 11]);
+      const verdict = await mayBeWritten(ctx, ["10", rel, "11"]);
       expect(verdict.valid).toBe(false);
       expect(verdict.message).toContain(msg);
       expect(checkBatch).not.toHaveBeenCalled();
@@ -150,7 +151,7 @@ describe("factMayBeWritten (#1269)", () => {
 
   it("refuses opaquely when an end isn't visible, naming neither", async () => {
     const { ctx } = makeCtx();
-    const verdict = await mayBeWritten(ctx, [10, 5644, 12]);
+    const verdict = await mayBeWritten(ctx, ["10", "5644", "12"]);
     expect(verdict).toEqual({
       valid: false,
       message: "relateTo: your privileges do not permit relating 10 to 12",
@@ -159,21 +160,21 @@ describe("factMayBeWritten (#1269)", () => {
 
   it("sees nothing with an empty scope", async () => {
     const { ctx } = makeCtx({ visibleCollections: [] });
-    expect((await mayBeWritten(ctx, [10, 5644, 11])).valid).toBe(false);
+    expect((await mayBeWritten(ctx, ["10", "5644", "11"])).valid).toBe(false);
   });
 
   it("refuses a fact that exists either way round, naming it", async () => {
     const { ctx, checkBatch } = makeCtx({
       existing: [
         {
-          fact_uid: 2000001,
+          fact_uid: "2000001",
           lh_object_name: "Neo",
           rel_type_name: "has as participant",
           rh_object_name: "Trinity",
         },
       ],
     });
-    await expect(mayBeWritten(ctx, [10, 5644, 11])).resolves.toEqual({
+    await expect(mayBeWritten(ctx, ["10", "5644", "11"])).resolves.toEqual({
       valid: false,
       message: "Neo has as participant Trinity already exists (fact 2000001)",
     });
@@ -193,7 +194,7 @@ describe("factMayBeWritten (#1269)", () => {
         ],
       },
     });
-    await expect(mayBeWritten(ctx, [10, 1190, 11])).resolves.toEqual({
+    await expect(mayBeWritten(ctx, ["10", "1190", "11"])).resolves.toEqual({
       valid: false,
       message: "(Trinity) can't play role1 (part) of relation (is a part of)",
     });
@@ -205,7 +206,7 @@ describe("nameMayBeGiven (#1269)", () => {
     "lets relation %s name anything",
     async (rel) => {
       const { ctx } = makeCtx();
-      await expect(mayBeGiven(ctx, [10, rel])).resolves.toEqual({
+      await expect(mayBeGiven(ctx, ["10", rel])).resolves.toEqual({
         valid: true,
       });
     },
@@ -213,7 +214,7 @@ describe("nameMayBeGiven (#1269)", () => {
 
   it("refuses a relation that isn't a name relation", async () => {
     const { ctx } = makeCtx();
-    const verdict = await mayBeGiven(ctx, [10, 4691]);
+    const verdict = await mayBeGiven(ctx, ["10", "4691"]);
     expect(verdict.valid).toBe(false);
     expect(verdict.message).toContain(
       `"translation of a term" (4691) isn't a name relation`,
@@ -222,8 +223,10 @@ describe("nameMayBeGiven (#1269)", () => {
 
   it("gives an inverse only to a kind of relation", async () => {
     const { ctx } = makeCtx();
-    await expect(mayBeGiven(ctx, [20, 1986])).resolves.toEqual({ valid: true });
-    await expect(mayBeGiven(ctx, [10, 1986])).resolves.toEqual({
+    await expect(mayBeGiven(ctx, ["20", "1986"])).resolves.toEqual({
+      valid: true,
+    });
+    await expect(mayBeGiven(ctx, ["10", "1986"])).resolves.toEqual({
       valid: false,
       message: `An inverse is a name for a kind of relation, and "Trinity" (10) isn't one`,
     });
@@ -231,31 +234,35 @@ describe("nameMayBeGiven (#1269)", () => {
 
   it("gives a noun or active form only to a kind of occurrence", async () => {
     const { ctx } = makeCtx();
-    await expect(mayBeGiven(ctx, [21, 1984])).resolves.toEqual({ valid: true });
-    await expect(mayBeGiven(ctx, [21, 1985])).resolves.toEqual({ valid: true });
-    expect((await mayBeGiven(ctx, [22, 1985])).message).toBe(
+    await expect(mayBeGiven(ctx, ["21", "1984"])).resolves.toEqual({
+      valid: true,
+    });
+    await expect(mayBeGiven(ctx, ["21", "1985"])).resolves.toEqual({
+      valid: true,
+    });
+    expect((await mayBeGiven(ctx, ["22", "1985"])).message).toBe(
       `An active form is a name for a kind of occurrence, and "car" (22) isn't one`,
     );
   });
 
   it("checks a given language is one", async () => {
     expect(
-      await mayBeGiven(
-        makeCtx({ params: { languageUid: 910040 } }).ctx,
-        [10, 1981],
-      ),
+      await mayBeGiven(makeCtx({ params: { languageUid: "910040" } }).ctx, [
+        "10",
+        "1981",
+      ]),
     ).toEqual({ valid: true });
     expect(
-      await mayBeGiven(
-        makeCtx({ params: { languageUid: 589211 } }).ctx,
-        [10, 1983],
-      ),
+      await mayBeGiven(makeCtx({ params: { languageUid: "589211" } }).ctx, [
+        "10",
+        "1983",
+      ]),
     ).toEqual({ valid: true });
     expect(
-      await mayBeGiven(
-        makeCtx({ params: { languageUid: 42 } }).ctx,
-        [10, 1981],
-      ),
+      await mayBeGiven(makeCtx({ params: { languageUid: "42" } }).ctx, [
+        "10",
+        "1981",
+      ]),
     ).toEqual({ valid: false, message: `"blue" (42) isn't a language` });
   });
 });

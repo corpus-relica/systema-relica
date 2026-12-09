@@ -20,10 +20,10 @@ describe("entity metadata service and WebSocket route", () => {
       { uid: "2", nature: "kind", category_index: 1 },
       { uid: "1", nature: "individual", category_index: null },
     ]);
-    expect(await service.getEntitiesMetadata([1, 2, 1], [10])).toEqual({
+    expect(await service.getEntitiesMetadata(["1", "2", "1"], ["10"])).toEqual({
       entities: [
-        { uid: 1, nature: "individual", category: "anything" },
-        { uid: 2, nature: "kind", category: "physical-object" },
+        { uid: "1", nature: "individual", category: "anything" },
+        { uid: "2", nature: "kind", category: "physical-object" },
       ],
     });
     expect(query).toHaveBeenCalledTimes(1);
@@ -36,32 +36,32 @@ describe("entity metadata service and WebSocket route", () => {
       { uid: "1", nature: "kind", category_index: 1, depth: null },
     ]);
     expect(
-      await service.getEntitiesMetadata([1, 2], [10], { depth: true }),
+      await service.getEntitiesMetadata(["1", "2"], ["10"], { depth: true }),
     ).toEqual({
       entities: [
-        { uid: 1, nature: "kind", category: "physical-object" },
-        { uid: 2, nature: "kind", category: "physical-object", depth: 3 },
+        { uid: "1", nature: "kind", category: "physical-object" },
+        { uid: "2", nature: "kind", category: "physical-object", depth: 3 },
       ],
     });
     expect(query.mock.calls[0][0]).toBe(ENTITY_METADATA_DEPTH_QUERY);
-    await service.getEntitiesMetadata([1, 2], [10]);
+    await service.getEntitiesMetadata(["1", "2"], ["10"]);
     expect(query.mock.calls[1][0]).toBe(ENTITY_METADATA_QUERY);
   });
   it("returns nothing without input or access, rejecting malformed scope", async () => {
-    expect(await service.getEntitiesMetadata([], [10])).toEqual({
+    expect(await service.getEntitiesMetadata([], ["10"])).toEqual({
       entities: [],
     });
-    expect(await service.getEntitiesMetadata([730000, 1], [])).toEqual({
+    expect(await service.getEntitiesMetadata(["730000", "1"], [])).toEqual({
       entities: [],
     });
     await expect(
-      service.getEntitiesMetadata([1], null as any),
+      service.getEntitiesMetadata(["1"], null as any),
     ).rejects.toThrow();
     expect(query).not.toHaveBeenCalled();
   });
   it("does not convert DB errors into anything", async () => {
     query.mockRejectedValue(new Error("database failed"));
-    await expect(service.getEntitiesMetadata([1], [10])).rejects.toThrow(
+    await expect(service.getEntitiesMetadata(["1"], ["10"])).rejects.toThrow(
       "database failed",
     );
   });
@@ -97,32 +97,32 @@ describe("entity metadata service and WebSocket route", () => {
     expect(Reflect.getMetadata("message", gateway.handleEntitiesMetadata)).toBe(
       EntityActions.METADATA_GET,
     );
-    query.mockResolvedValue([{ uid: 1, nature: "kind", category_index: 1 }]);
+    query.mockResolvedValue([{ uid: "1", nature: "kind", category_index: 1 }]);
     const response = await gateway.handleEntitiesMetadata({} as any, {
       id: "test",
-      payload: { uids: [1], visibleCollections: [10] },
+      payload: { uids: ["1"], visibleCollections: ["10"] },
     });
     expect(response).toMatchObject({
       success: true,
-      data: { entities: [{ uid: 1, category: "physical-object" }] },
+      data: { entities: [{ uid: "1", category: "physical-object" }] },
     });
     const failure = await gateway.handleEntitiesMetadata({} as any, {
       id: "bad",
-      payload: { uids: [1] },
+      payload: { uids: ["1"] },
     });
     expect(failure.success).toBe(false);
     expect(query).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0][0]).toBe(ENTITY_METADATA_QUERY);
     query.mockResolvedValue([
-      { uid: 1, nature: "kind", category_index: 1, depth: 2 },
+      { uid: "1", nature: "kind", category_index: 1, depth: 2 },
     ]);
     const deep = await gateway.handleEntitiesMetadata({} as any, {
       id: "deep",
-      payload: { uids: [1], visibleCollections: [10], withDepth: true },
+      payload: { uids: ["1"], visibleCollections: ["10"], withDepth: true },
     });
     expect(deep).toMatchObject({
       success: true,
-      data: { entities: [{ uid: 1, depth: 2 }] },
+      data: { entities: [{ uid: "1", depth: 2 }] },
     });
     expect(query.mock.calls[1][0]).toBe(ENTITY_METADATA_DEPTH_QUERY);
   });

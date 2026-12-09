@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { UIDService } from "../uid.service";
 import { e2ePool } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * UID allocation — cross-instance safety (#926).
@@ -62,11 +63,7 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
 
   // A raw write at a chosen fact_uid, deliberately bypassing FactService: it
   // plays the out-of-band writer / surgical SQL patch that these tests are about.
-  const insertMinimalFact = async (
-    factUid: number,
-    lhUid: number,
-    rhUid: number,
-  ) => {
+  const insertMinimalFact = async (factUid: Uid, lhUid: Uid, rhUid: Uid) => {
     await pgPool.query(
       // e2e-policy-exception: the out-of-band raw INSERT at a chosen fact_uid is the scenario under test (#926)
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
@@ -78,8 +75,8 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
   it("two independent instances never allocate overlapping UIDs (interleaved batches)", async () => {
     if (!servicesReady) return;
 
-    const factUids: number[] = [];
-    const entityUids: number[] = [];
+    const factUids: Uid[] = [];
+    const entityUids: Uid[] = [];
 
     for (let round = 0; round < 3; round++) {
       factUids.push(...(await liveInstance.reserveFactUID(5)));

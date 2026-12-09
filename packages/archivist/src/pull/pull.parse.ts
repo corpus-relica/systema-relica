@@ -10,6 +10,7 @@ import {
   PullSpecEntry,
 } from "./pull.types";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 const ALLOWED_FIELD_COLUMNS = new Set<string>([
   "rh_object_name",
@@ -103,7 +104,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
 
   const addEdge = (
     pathPrefix: PathStep[],
-    relTypeUid: number,
+    relTypeUid: Uid,
     reverse: boolean,
     cone = false,
   ) => {

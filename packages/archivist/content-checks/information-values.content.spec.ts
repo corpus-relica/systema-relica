@@ -10,6 +10,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Information stored as values (#1186): a piece of information is a value of
@@ -34,12 +35,12 @@ describe("information stored as values — content check (#1186)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const INFORMATION = 970002;
-  const NOTE = 490217;
-  const PERSON = 990010;
-  const ELECTRONIC_DATA_FILE = 490533;
+  const INFORMATION = "970002";
+  const NOTE = "490217";
+  const PERSON = "990010";
+  const ELECTRONIC_DATA_FILE = "490533";
 
   const REQUIRED_METHODS = [
     { kindUid: INFORMATION, name: "recordInformation" },
@@ -54,10 +55,10 @@ describe("information stored as values — content check (#1186)", () => {
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown> = {},
-    visible: number[] = [collectionUid],
+    visible: Uid[] = [collectionUid],
   ): Promise<any> =>
     s.runtime
       .invoke(target, method, params, visible, collectionUid, collectionUid)
@@ -80,9 +81,9 @@ describe("information stored as values — content check (#1186)", () => {
       );
     }
     return {
-      uid: Number(rows[0].lh_object_uid),
-      kind: Number(rows[0].rh_object_uid),
-      collection: Number(rows[0].collection_uid),
+      uid: rows[0].lh_object_uid,
+      kind: rows[0].rh_object_uid,
+      collection: rows[0].collection_uid,
     };
   };
 
@@ -110,14 +111,12 @@ describe("information stored as values — content check (#1186)", () => {
   }, 15000);
 
   it("a note made by recordInformation takes describes and presentOn", async () => {
-    const note = Number(
-      (
-        await invoke(NOTE, "recordInformation", {
-          name: named("standup notes"),
-          text: "that the demo moved to Tuesday",
-        })
-      ).returnMap?.information,
-    );
+    const note = (
+      await invoke(NOTE, "recordInformation", {
+        name: named("standup notes"),
+        text: "that the demo moved to Tuesday",
+      })
+    ).returnMap?.information;
     const subject = (
       await mintIndividual(s.factService, {
         name: named("Sam"),
@@ -142,7 +141,7 @@ describe("information stored as values — content check (#1186)", () => {
           WHERE rh_object_uid = $1 AND rel_type_uid IN ('5046', '4996') ORDER BY rel_type_uid`,
         [note],
       )
-    ).rows.map((r) => [Number(r.lh_object_uid), Number(r.rel_type_uid)]);
+    ).rows.map((r) => [r.lh_object_uid, r.rel_type_uid]);
     expect(rows).toEqual([
       [file, 4996],
       [subject, 5046],

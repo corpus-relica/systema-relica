@@ -4,25 +4,26 @@ import {
   publicCollectionsQuery,
   relationWordingQuery,
 } from "../fact-names";
+import { Uid } from "@relica/types";
 
 /**
  * #1109: every written fact carries its names, and its relation is named by
  * the forms' reading phrase, not the formal name.
  */
 
-const OWN = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 type Row = Record<string, any>;
 const fact = (
-  lh: number,
+  lh: Uid,
   lhName: string,
   rel: number,
-  rh: number,
+  rh: Uid,
   rhName: string,
-  fact_uid: number,
-  collection_uid: number | null = null,
+  fact_uid: Uid,
+  collection_uid: Uid | null = null,
 ): Row => ({
   fact_uid,
   lh_object_uid: lh,
@@ -32,48 +33,44 @@ const fact = (
   rh_object_name: rhName,
   collection_uid,
 });
-const kind = (uid: number, name: string, fu: number) =>
-  fact(uid, name, 1146, 2850, "relation", fu);
-const phrase = (
-  rel: number,
-  text: string,
-  fu: number,
-  coll: number | null = null,
-) => fact(rel, text, 1981, rel, "", fu, coll);
-const inverse = (rel: number, text: string, fu: number) =>
+const kind = (uid: Uid, name: string, fu: Uid) =>
+  fact(uid, name, 1146, "2850", "relation", fu);
+const phrase = (rel: Uid, text: string, fu: Uid, coll: Uid | null = null) =>
+  fact(rel, text, 1981, rel, "", fu, coll);
+const inverse = (rel: Uid, text: string, fu: Uid) =>
   fact(rel, text, 1986, rel, "", fu);
 
 const GRAPH: Row[] = [
-  kind(1225, "classification of an individual thing", 10),
-  phrase(1225, "is classified as a", 11),
-  kind(1254, "composition of an occurrence", 20), // no phrase
-  kind(5530, "by definition being involved as concerned", 30),
-  phrase(5530, "is by definition intended as indergoer of a", 31),
-  inverse(5530, "is by definition concerning a", 32),
-  kind(5138, "being located in a physical object", 40),
-  phrase(5138, "is located in", 41),
-  inverse(5138, "is a location with in it", 42),
-  kind(5139, "residing in", 45), // a subtype of 5138
-  kind(1985, "active name for a term for a kind of occurrence", 46),
-  phrase(1985, "is a passive form of", 47),
-  inverse(1985, "is an active form of", 48),
-  kind(5644, "involvement as participant", 50),
-  phrase(5644, "is involved as participant in", 2000000051, HIDDEN),
-  phrase(5644, "has as participant", 2000000052, PUBLIC),
-  inverse(5644, "is participant in", 53),
-  fact(1000000001, "teapot", 1225, 730044, "physical object", 60),
-  fact(730000, "anything", 1146, 730000, "", 70), // no defining name
-  fact(42, "", 1, 730000, "anything", 71),
+  kind("1225", "classification of an individual thing", "10"),
+  phrase("1225", "is classified as a", "11"),
+  kind("1254", "composition of an occurrence", "20"), // no phrase
+  kind("5530", "by definition being involved as concerned", "30"),
+  phrase("5530", "is by definition intended as indergoer of a", "31"),
+  inverse("5530", "is by definition concerning a", "32"),
+  kind("5138", "being located in a physical object", "40"),
+  phrase("5138", "is located in", "41"),
+  inverse("5138", "is a location with in it", "42"),
+  kind("5139", "residing in", "45"), // a subtype of 5138
+  kind("1985", "active name for a term for a kind of occurrence", "46"),
+  phrase("1985", "is a passive form of", "47"),
+  inverse("1985", "is an active form of", "48"),
+  kind("5644", "involvement as participant", "50"),
+  phrase("5644", "is involved as participant in", "2000000051", HIDDEN),
+  phrase("5644", "has as participant", "2000000052", PUBLIC),
+  inverse("5644", "is participant in", "53"),
+  fact("1000000001", "teapot", 1225, "730044", "physical object", "60"),
+  fact("730000", "anything", 1146, "730000", "", "70"), // no defining name
+  fact("42", "", 1, "730000", "anything", "71"),
 ];
 
 function harness() {
   const execQuery = jest.fn(async (query: string, params: any[]) => {
-    const uids: number[] = (params[0] ?? []).map(Number);
+    const uids: Uid[] = (params[0] ?? []).map(Number);
     if (query === relationWordingQuery) {
       return GRAPH.filter(
         (f) =>
           uids.includes(f.lh_object_uid) &&
-          (f.rel_type_uid === 1146 ||
+          (f.rel_type_uid === "1146" ||
             ([1981, 1986].includes(f.rel_type_uid) &&
               f.rh_object_uid === f.lh_object_uid)),
       )
@@ -98,7 +95,7 @@ function harness() {
     }
     throw new Error("unexpected query");
   });
-  const getNames = jest.fn(async (uid: number) => {
+  const getNames = jest.fn(async (uid: Uid) => {
     const named = GRAPH.find(
       (f) =>
         f.lh_object_uid === uid &&
@@ -107,8 +104,8 @@ function harness() {
     );
     return named ? [named.lh_object_name] : [];
   });
-  const allDescendantsOf = jest.fn(async (uid: number) =>
-    uid === 5138 ? [5139] : [],
+  const allDescendantsOf = jest.fn(async (uid: Uid) =>
+    uid === "5138" ? [5139] : [],
   );
   return {
     names: new FactNames(
@@ -122,11 +119,11 @@ function harness() {
 }
 
 const write = (rel: number, relName = "", extra: Row = {}) => ({
-  lh_object_uid: 1000000001,
+  lh_object_uid: "1000000001",
   lh_object_name: "teapot",
   rel_type_uid: rel,
   rel_type_name: relName,
-  rh_object_uid: 730044,
+  rh_object_uid: "730044",
   rh_object_name: "physical object",
   collection_uid: OWN,
   ...extra,
@@ -200,8 +197,8 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 
   it("names an active form by its role-1-first phrase, tagged inverse", async () => {
     const facts = [
-      fact(1000000001, "brewing", 1985, 1000000001, "teapot", 0),
-      fact(1000000001, "brews", 1985, 1000000001, "teapot", 0),
+      fact("1000000001", "brewing", 1985, "1000000001", "teapot", "0"),
+      fact("1000000001", "brews", 1985, "1000000001", "teapot", "0"),
     ];
     facts[1].rel_type_name = "active name for a term for a kind of occurrence";
     await harness().names.complete(facts, null);
@@ -213,8 +210,8 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 
   it("names a relation made in the same batch from the batch", async () => {
     const facts = [
-      fact(1000000077, "is a teacup of", 1146, 2850, "relation", 0),
-      phrase(1000000077, "holds tea for", 0),
+      fact("1000000077", "is a teacup of", 1146, "2850", "relation", "0"),
+      phrase("1000000077", "holds tea for", "0"),
       write(1000000077, "is a teacup of"),
     ];
     await harness().names.complete(facts, [OWN]);
@@ -236,9 +233,9 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 describe("FactNames.complete: the things' names (#1109)", () => {
   it("fills an empty name from the batch, then from the thing's defining names", async () => {
     const facts = [
-      write(1225, "", { lh_object_uid: 1000000009, lh_object_name: "cup" }),
+      write(1225, "", { lh_object_uid: "1000000009", lh_object_name: "cup" }),
       write(1225, "", {
-        lh_object_uid: 1000000009,
+        lh_object_uid: "1000000009",
         lh_object_name: "",
         rh_object_name: "",
       }),
@@ -253,9 +250,9 @@ describe("FactNames.complete: the things' names (#1109)", () => {
   it("falls back to a stored name for a thing with no defining fact", async () => {
     const facts = [
       write(1225, "", {
-        lh_object_uid: 1000000001,
+        lh_object_uid: "1000000001",
         lh_object_name: "",
-        rh_object_uid: 730000,
+        rh_object_uid: "730000",
         rh_object_name: "",
       }),
     ];
@@ -267,8 +264,8 @@ describe("FactNames.complete: the things' names (#1109)", () => {
   });
 
   it("never fills a name row's left side or a symbol's right side", async () => {
-    const synonym = fact(1000000001, "", 1981, 1000000001, "", 0);
-    const symbol = fact(1000000001, "", 5523, 1000000001, "", 0);
+    const synonym = fact("1000000001", "", 1981, "1000000001", "", "0");
+    const symbol = fact("1000000001", "", 5523, "1000000001", "", "0");
     await harness().names.complete([synonym, symbol], null);
     expect(synonym).toMatchObject({
       lh_object_name: "",
@@ -279,7 +276,7 @@ describe("FactNames.complete: the things' names (#1109)", () => {
 
   it("leaves temporary things and sent names alone", async () => {
     const facts = [
-      write(1225, "", { lh_object_uid: 3, lh_object_name: "" }),
+      write(1225, "", { lh_object_uid: "3", lh_object_name: "" }),
       write(1225, "", { rh_object_name: "kettle" }),
     ];
     const { names, getNames } = harness();

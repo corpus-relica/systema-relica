@@ -13,6 +13,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the native `renameEntity` reader (#1262), exercised through a
@@ -27,18 +28,18 @@ describe("native rename — platform E2E (#1262)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let otherCollectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let otherCollectionUid: Uid;
+  let kindUid: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
+  const PHYSICAL_OBJECT = "730044";
   const METHOD = "fx_rename";
 
   const individual = async (name: string) =>
     (await mintIndividual(s.factService, { name, kindUid, collectionUid })).uid;
 
   /** The names every fact about `uid` carries for it, on either side. */
-  const namesOf = async (uid: number): Promise<string[]> =>
+  const namesOf = async (uid: Uid): Promise<string[]> =>
     (
       await pgPool.query(
         `SELECT DISTINCT name FROM (
@@ -50,7 +51,7 @@ describe("native rename — platform E2E (#1262)", () => {
     ).rows.map((r) => r.name);
 
   /** As the owner of the test's collection (it is their default). */
-  const rename = (uid: number, name: unknown, owner = collectionUid) =>
+  const rename = (uid: Uid, name: unknown, owner = collectionUid) =>
     s.runtime.invoke(uid, METHOD, { name }, [collectionUid], owner, owner);
 
   beforeAll(async () => {

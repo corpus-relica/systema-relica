@@ -12,29 +12,30 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 describe("transitionTo compound method — content check (#734, #761)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const CLASSIFICATION_REL = 1225;
-  const IS_IN_STATE_REL = 5448;
-  const IS_CHANGED_INTO_REL = 1199;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
-  const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
-  const OCCURRED_DURING_REL = 4872;
-  const TERMINATES_AT_REL = 1281;
-  const BEGINS_AT_REL = 1384;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const CLASSIFICATION_REL = "1225";
+  const IS_IN_STATE_REL = "5448";
+  const IS_CHANGED_INTO_REL = "1199";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
+  const IS_CAUSE_OF_BEGIN_OF_REL = "4671";
+  const OCCURRED_DURING_REL = "4872";
+  const TERMINATES_AT_REL = "1281";
+  const BEGINS_AT_REL = "1384";
 
-  let collectionUid: number;
-  let poKindUid: number;
-  let stateKindUid: number;
-  let toStateKindUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let poKindUid: Uid;
+  let stateKindUid: Uid;
+  let toStateKindUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_transitionTo_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -50,10 +51,10 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -64,8 +65,8 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
   };
 
   const createPOWithState = async (): Promise<{
-    poUid: number;
-    stateUid: number;
+    poUid: Uid;
+    stateUid: Uid;
   }> => {
     const poUid = await createIndividual(
       poKindUid,
@@ -82,7 +83,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       {
         lh_object_uid: poUid,
         lh_object_name: "PO",
-        rel_type_uid: 5448,
+        rel_type_uid: "5448",
         rel_type_name: "is in state",
         rh_object_uid: stateUid,
         rh_object_name: "FromState",
@@ -93,8 +94,8 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 730044, name: "transitionTo" },
-    { kindUid: 790123, name: "setOccurrenceBegin" },
+    { kindUid: "730044", name: "transitionTo" },
+    { kindUid: "790123", name: "setOccurrenceBegin" },
   ];
 
   beforeAll(async () => {
@@ -199,7 +200,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
     expect(causeEndRows).toHaveLength(1);
-    const viaOccUid = Number(causeEndRows[0].lh_object_uid);
+    const viaOccUid = causeEndRows[0].lh_object_uid;
 
     // 4671: viaOcc -> cause of begin of -> newState
     const causeBeginRows = await queryFacts(
@@ -260,7 +261,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       [fromStateUid, OCCURRED_DURING_REL],
     );
     expect(fromPeriodRows.length).toBeGreaterThanOrEqual(1);
-    const fromPeriodUid = Number(fromPeriodRows[0].rh_object_uid);
+    const fromPeriodUid = fromPeriodRows[0].rh_object_uid;
 
     const endRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
@@ -274,7 +275,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       [newStateUid, OCCURRED_DURING_REL],
     );
     expect(newPeriodRows.length).toBeGreaterThanOrEqual(1);
-    const newPeriodUid = Number(newPeriodRows[0].rh_object_uid);
+    const newPeriodUid = newPeriodRows[0].rh_object_uid;
 
     const beginRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
@@ -325,7 +326,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, fromStateUid],
     );
-    const viaOccUid = Number(causeEndRows[0].lh_object_uid);
+    const viaOccUid = causeEndRows[0].lh_object_uid;
     expect(returnedUid).not.toBe(viaOccUid);
 
     // Returned UID should be classified under toStateKindUid
@@ -351,7 +352,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       {
         lh_object_uid: poUid,
         lh_object_name: "PO",
-        rel_type_uid: 5448,
+        rel_type_uid: "5448",
         rel_type_name: "is in state",
         rh_object_uid: state2Uid,
         rh_object_name: "State2",
@@ -360,7 +361,7 @@ describe("transitionTo compound method — content check (#734, #761)", () => {
       {
         lh_object_uid: state1Uid,
         lh_object_name: "State1",
-        rel_type_uid: 1199,
+        rel_type_uid: "1199",
         rel_type_name: "is changed into",
         rh_object_uid: state2Uid,
         rh_object_name: "State2",

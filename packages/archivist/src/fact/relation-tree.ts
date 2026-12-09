@@ -4,6 +4,7 @@ import type {
 } from "@relica/websocket-contracts";
 import { Readings, roleOneOnLeft } from "./duplicates";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /** At most this many things in one tree. */
 export const MAX_TREE_MEMBERS = 100;
@@ -13,7 +14,7 @@ export const MAX_TREE_MEMBERS = 100;
 export type { RelationTree };
 
 type Query = (sql: string, params: unknown[]) => Promise<any[]>;
-type ReadingsOf = (facts: any[], visible: number[]) => Promise<Readings>;
+type ReadingsOf = (facts: any[], visible: Uid[]) => Promise<Readings>;
 
 /**
  * The tree `uid` belongs to along `relationUid` (#1358): every thing reached
@@ -28,16 +29,16 @@ type ReadingsOf = (facts: any[], visible: number[]) => Promise<Readings>;
 export async function relationTreeOf(
   query: Query,
   readingsOf: ReadingsOf,
-  uid: number,
-  relationUid: number,
-  visibleCollections: number[],
+  uid: Uid,
+  relationUid: Uid,
+  visibleCollections: Uid[],
 ): Promise<RelationTree> {
   if (visibleCollections.length === 0) {
     return { members: [], links: [], ends: [], truncated: false };
   }
 
-  const seen = new Set<number>([uid]);
-  const read = new Map<number, RelationTreeLink>();
+  const seen = new Set<Uid>([uid]);
+  const read = new Map<Uid, RelationTreeLink>();
   let truncated = false;
 
   let frontier = [uid];
@@ -57,17 +58,17 @@ export async function relationTreeOf(
     const next: number[] = [];
     for (const row of rows) {
       const lh = {
-        uid: Number(row.lh_object_uid),
+        uid: row.lh_object_uid,
         name: row.lh_object_name ?? "",
       };
       const rh = {
-        uid: Number(row.rh_object_uid),
+        uid: row.rh_object_uid,
         name: row.rh_object_name ?? "",
       };
       if (lh.uid === rh.uid) continue;
       const [role1, role2] = roleOneOnLeft(row, readings) ? [lh, rh] : [rh, lh];
-      read.set(Number(row.fact_uid), {
-        factUid: Number(row.fact_uid),
+      read.set(row.fact_uid, {
+        factUid: row.fact_uid,
         role1,
         role2,
       });
@@ -90,7 +91,7 @@ export async function relationTreeOf(
     .sort((a, b) => a.factUid - b.factUid);
 
   // Steps from the members that are role 1 of no link, role 2 → role 1.
-  const steps = new Map<number, number>();
+  const steps = new Map<Uid, number>();
   let level = [...seen]
     .filter((m) => !links.some((l) => l.role1.uid === m))
     .sort((a, b) => a - b);

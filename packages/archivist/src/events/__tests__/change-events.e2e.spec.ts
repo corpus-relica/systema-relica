@@ -17,6 +17,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1377: every committed rewrite of existing facts (an edit, a rename, a
@@ -31,19 +32,19 @@ describe("change events — E2E (#1377)", () => {
   let redis: Redis;
   let s: MethodServices;
   let emitted: Array<[string, any]>;
-  let collectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
+  const PHYSICAL_OBJECT = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
+  const LINK_REL = "5754";
   const RENAME = "fx_rename_announced";
 
   const individual = (name: string) =>
     mintIndividual(s.factService, { name, kindUid, collectionUid });
 
-  const link = async (lh: number, rh: number) =>
+  const link = async (lh: Uid, rh: Uid) =>
     Number(
       (
         await insertFacts(s.factService, [
@@ -130,7 +131,7 @@ describe("change events — E2E (#1377)", () => {
       {
         lh_object_uid: dick.uid,
         lh_object_name: "fx Dicky",
-        rel_type_uid: 1981,
+        rel_type_uid: "1981",
         rh_object_uid: dick.uid,
         collection_uid: collectionUid,
       },
@@ -265,7 +266,7 @@ describe("change events — E2E (#1377)", () => {
   }, 30000);
 
   describe("the rename method (#1262)", () => {
-    const invoke = (uid: number, name: string) =>
+    const invoke = (uid: Uid, name: string) =>
       s.runtime.invoke(
         uid,
         RENAME,

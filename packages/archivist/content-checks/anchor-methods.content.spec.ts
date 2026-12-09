@@ -10,6 +10,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for the Vantage-API anchor wrapper methods (#737):
@@ -30,12 +31,12 @@ describe("Anchor wrapper methods — content check (#737)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const OCCURRENCE_UID = 193671;
-  const POINT_IN_TIME_UID = 550023;
-  const PERIOD_IN_TIME_UID = 2064;
+  const OCCURRENCE_UID = "193671";
+  const POINT_IN_TIME_UID = "550023";
+  const PERIOD_IN_TIME_UID = "2064";
 
-  let collectionUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let occurrenceKindUid: Uid;
   let occurrenceKindName: string;
 
   const uniqueName = (prefix: string) =>
@@ -52,7 +53,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
   };
 
   const findClassificationFactByEntity = async (
-    entityUid: number,
+    entityUid: Uid,
   ): Promise<any | null> => {
     const rows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225'",
@@ -61,7 +62,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
     return rows[0] ?? null;
   };
 
-  const createOccurrence = async (prefix: string): Promise<number> => {
+  const createOccurrence = async (prefix: string): Promise<Uid> => {
     const name = uniqueName(prefix);
     const res: any = await s.runtime.invoke(
       occurrenceKindUid,
@@ -75,11 +76,11 @@ describe("Anchor wrapper methods — content check (#737)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 193671, name: "createOccurrence" },
-    { kindUid: 790123, name: "anchorAtPoint" },
-    { kindUid: 790123, name: "anchorWithPeriod" },
-    { kindUid: 790123, name: "anchorBegin" },
-    { kindUid: 790123, name: "anchorEnd" },
+    { kindUid: "193671", name: "createOccurrence" },
+    { kindUid: "790123", name: "anchorAtPoint" },
+    { kindUid: "790123", name: "anchorWithPeriod" },
+    { kindUid: "790123", name: "anchorBegin" },
+    { kindUid: "790123", name: "anchorEnd" },
   ];
 
   beforeAll(async () => {
@@ -136,12 +137,12 @@ describe("Anchor wrapper methods — content check (#737)", () => {
         [occUid],
       );
       expect(locRows).toHaveLength(1);
-      const pointUid = Number(locRows[0].rh_object_uid);
+      const pointUid = locRows[0].rh_object_uid;
 
       // Point classified as point-in-time (550023)
       const pointClass = await findClassificationFactByEntity(pointUid);
       expect(pointClass).toBeDefined();
-      expect(Number(pointClass.rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      expect(pointClass.rh_object_uid).toBe(POINT_IN_TIME_UID);
       // the interned point (#1139): <ms>·<time-in-ms UID>
       expect(pointClass.lh_object_name).toMatch(new RegExp(`^${atMs}·\\d+$`));
 
@@ -177,11 +178,11 @@ describe("Anchor wrapper methods — content check (#737)", () => {
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
 
       // Period classified as period-in-time (2064)
       const periodClass = await findClassificationFactByEntity(periodUid);
-      expect(Number(periodClass.rh_object_uid)).toBe(PERIOD_IN_TIME_UID);
+      expect(periodClass.rh_object_uid).toBe(PERIOD_IN_TIME_UID);
 
       // Period has begin (1384) and end (1281)
       const beginRows = await queryFacts(
@@ -189,14 +190,14 @@ describe("Anchor wrapper methods — content check (#737)", () => {
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
-      const beginPointUid = Number(beginRows[0].rh_object_uid);
+      const beginPointUid = beginRows[0].rh_object_uid;
 
       const endRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
-      const endPointUid = Number(endRows[0].rh_object_uid);
+      const endPointUid = endRows[0].rh_object_uid;
       expect(endPointUid).not.toBe(beginPointUid);
     }, 30000);
   });
@@ -223,7 +224,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
 
       // Period has begin (1384) but no end (1281)
       const beginRows = await queryFacts(
@@ -258,7 +259,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
         "lh_object_uid = $1 AND rel_type_uid = '4872'",
         [occUid],
       );
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
 
       // Now close via anchorEnd
       const endMs = beginMs + 3600_000;
@@ -300,7 +301,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
       const beginRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '1384'",
         [periodUid],

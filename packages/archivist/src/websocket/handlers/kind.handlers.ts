@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Socket } from "socket.io";
 import { KindsService } from "../../kinds/kinds.service";
 import { KindMessage } from "../types/websocket.types";
+import { Uid } from "@relica/types";
 
 @Injectable()
 export class KindHandlers {
@@ -13,7 +14,7 @@ export class KindHandlers {
   }
 
   async handleKindsList(
-    data: KindMessage & { visibleCollections?: number[] },
+    data: KindMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     // Parse parameters from WebSocket message (following Clojure pattern)

@@ -18,6 +18,7 @@ import {
   mintIndividual,
   mintKind,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1047: every write path that creates, deletes or changes a 1146/1726 fact
@@ -25,11 +26,11 @@ import {
  * Each test builds a small taxonomy under its own fresh kind and checks the
  * invariant over that kind's cone after exercising one path.
  */
-const PHYSICAL_OBJECT = 730044;
-const ASPECT = 790229;
-const SPECIALIZATION = 1146;
-const QUALIFICATION = 1726;
-const COLLECTION_OF_FACTS = 970178;
+const PHYSICAL_OBJECT = "730044";
+const ASPECT = "790229";
+const SPECIALIZATION = "1146";
+const QUALIFICATION = "1726";
+const COLLECTION_OF_FACTS = "970178";
 
 describe("taxonomy caches follow every write path — E2E (#1047)", () => {
   let pgPool: Pool;
@@ -46,7 +47,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
     `${prefix}_tax_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   /** A kind under `parentUid`, created through FactService.submitBinaryFacts. */
-  const kind = async (prefix: string, parentUid: number) =>
+  const kind = async (prefix: string, parentUid: Uid) =>
     (
       await mintKind(factService, {
         name: uniqueName(prefix),
@@ -56,21 +57,21 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
     ).uid;
 
   /** A second supertype for an existing kind. */
-  const alsoSubtype = (lh: number, rh: number) =>
+  const alsoSubtype = (lh: Uid, rh: Uid) =>
     insertFacts(factService, [
       { lh_object_uid: lh, rel_type_uid: SPECIALIZATION, rh_object_uid: rh },
     ]);
 
   /** The fact that makes `lh` a subtype of `rh`. */
-  const taxonomyFact = async (lh: number, rh: number): Promise<number> => {
+  const taxonomyFact = async (lh: Uid, rh: Uid): Promise<Uid> => {
     const { rows } = await pgPool.query(
       "SELECT fact_uid FROM facts WHERE lh_object_uid = $1 AND rh_object_uid = $2 AND rel_type_uid IN ('1146', '1726')",
       [lh, rh],
     );
-    return Number(rows[0].fact_uid);
+    return rows[0].fact_uid;
   };
 
-  const factCount = async (uid: number): Promise<number> => {
+  const factCount = async (uid: Uid): Promise<number> => {
     const { rows } = await pgPool.query(
       "SELECT count(*)::int AS n FROM facts WHERE lh_object_uid = $1 OR rh_object_uid = $1",
       [uid],
@@ -78,7 +79,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
     return rows[0].n;
   };
 
-  const expectInvariant = async (uids: number[]) =>
+  const expectInvariant = async (uids: Uid[]) =>
     expect(await checkTaxonomyInvariant(uids, cache, linearization)).toEqual(
       [],
     );
@@ -139,14 +140,14 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
       const created = await factService.submitBinaryFact(
         {
-          lh_object_uid: 1,
+          lh_object_uid: "1",
           lh_object_name: uniqueName("Single"),
           rel_type_uid: SPECIALIZATION,
           rh_object_uid: root,
         },
         null,
       );
-      const uid = Number(created.lh_object_uid);
+      const uid = created.lh_object_uid;
 
       expect(await cache.lineageOf(uid)).toEqual([
         uid,
@@ -280,7 +281,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
 
   describe("delete paths", () => {
     /** A seeded kind with subtypes and no instances (#1042). */
-    const seededKind = async (): Promise<number> => {
+    const seededKind = async (): Promise<Uid> => {
       const { rows } = await pgPool.query(`
         SELECT k.lh_object_uid AS uid
         FROM facts k
@@ -289,7 +290,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
           AND NOT EXISTS (SELECT 1 FROM facts i WHERE i.rel_type_uid = '1225' AND i.rh_object_uid = k.lh_object_uid)
         ORDER BY k.fact_uid
         LIMIT 1`);
-      return Number(rows[0].uid);
+      return rows[0].uid;
     };
 
     it("deleting the only runtime fact on a seeded kind leaves its caches intact (#1042)", async () => {
@@ -519,7 +520,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       const leaf = await kind("Leaf", a);
       const factUid = await taxonomyFact(a, root);
 
-      await factService.upsertFact(factUid, { rel_type_uid: 1225 }, null);
+      await factService.upsertFact(factUid, { rel_type_uid: "1225" }, null);
 
       expect(await cache.lineageOf(a)).not.toContain(root);
       expect(await cache.lineageOf(leaf)).not.toContain(root);

@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the DSL pieces #1269's import methods stand on, through fixture
@@ -24,22 +25,22 @@ describe("document-import DSL — platform E2E (#1269)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let otherCollectionUid: number;
+  let collectionUid: Uid;
+  let otherCollectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const RELATION_ROOT_UID = 2850;
-  const COMPOSITION_OF_AN_OCCURRENCE = 1254;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const RELATION_ROOT_UID = "2850";
+  const COMPOSITION_OF_AN_OCCURRENCE = "1254";
 
-  let host: number;
-  let knows: number;
-  let trinity: number;
-  let neo: number;
-  let hidden: number;
+  let host: Uid;
+  let knows: Uid;
+  let trinity: Uid;
+  let neo: Uid;
+  let hidden: Uid;
   let french: number;
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ) =>
@@ -52,11 +53,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
       collectionUid,
     );
 
-  const factsBetween = async (
-    rel: number,
-    a: number,
-    b: number,
-  ): Promise<number> =>
+  const factsBetween = async (rel: Uid, a: Uid, b: Uid): Promise<number> =>
     Number(
       (
         await pgPool.query(
@@ -100,7 +97,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
       parentUid: RELATION_ROOT_UID,
       collectionUid,
     });
-    const mint = (name: string, collection: number) =>
+    const mint = (name: string, collection: Uid) =>
       mintIndividual(s.factService, {
         name,
         kindUid: person,
@@ -207,7 +204,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
 
     it("refuses the taxonomy relations, pointing at their method", async () => {
       await expect(
-        invoke(trinity, "fx_relate", { relationUid: 1146, targetUid: neo }),
+        invoke(trinity, "fx_relate", { relationUid: "1146", targetUid: neo }),
       ).rejects.toThrow("makes a kind: use createKind");
     }, 20000);
 
@@ -225,7 +222,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     it("writes a code in a language", async () => {
       await invoke(trinity, "fx_alias", {
         phrase: "fx_T",
-        relationUid: 1983,
+        relationUid: "1983",
         languageUid: french,
       });
       const row = (
@@ -245,14 +242,14 @@ describe("document-import DSL — platform E2E (#1269)", () => {
 
     it("refuses an inverse on a person and a language that isn't one", async () => {
       await expect(
-        invoke(trinity, "fx_alias", { phrase: "fx_x", relationUid: 1986 }),
+        invoke(trinity, "fx_alias", { phrase: "fx_x", relationUid: "1986" }),
       ).rejects.toThrow(
         /An inverse is a name for a kind of relation, and .* isn't one/,
       );
       await expect(
         invoke(trinity, "fx_alias", {
           phrase: "fx_y",
-          relationUid: 1981,
+          relationUid: "1981",
           languageUid: neo,
         }),
       ).rejects.toThrow(/isn't a language/);

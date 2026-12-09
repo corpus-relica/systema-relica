@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: a nested `invoke:` whose callee guard-skips is swallowed (#727),
@@ -24,11 +25,11 @@ describe("nested invoke with a guard-skipping callee — platform E2E (#1056)", 
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const CALLEE_REL = 1981;
-  const CALLER_REL = 1986;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const CALLEE_REL = "1981";
+  const CALLER_REL = "1986";
 
   // Writes one fact, but only when given a marker.
   const CALLEE_DSL = [
@@ -44,8 +45,8 @@ describe("nested invoke with a guard-skipping callee — platform E2E (#1056)", 
     `$self > ${CALLER_REL} > $self`,
   ].join("\n");
 
-  let kindUid: number;
-  let individual: number;
+  let kindUid: Uid;
+  let individual: Uid;
 
   const invoke = async (
     method: string,

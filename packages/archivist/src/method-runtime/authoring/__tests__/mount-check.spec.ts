@@ -9,33 +9,33 @@ import {
 // #1327: a method that writes `self` into a relation is mounted on a kind
 // whose things can play that relation's role.
 describe("mount check", () => {
-  const DRIVES = 9001; // role 1 driver (only persons), role 2 driven
-  const LOCATED_IN = 9002; // under 5138: stored located (role 2) first
-  const VAGUE = 9003; // declares nothing below 2850
-  const PERSON = 990010;
-  const CHAIR = 40018;
+  const DRIVES = "9001"; // role 1 driver (only persons), role 2 driven
+  const LOCATED_IN = "9002"; // under 5138: stored located (role 2) first
+  const VAGUE = "9003"; // declares nothing below 2850
+  const PERSON = "990010";
+  const CHAIR = "40018";
 
   const lookups: MountCheckLookups = {
     requiredRoles: async (rel) =>
       rel === VAGUE
         ? {
-            role1: { uid: 4729, name: "relator", definedOn: RELATION_ROOT },
-            role2: { uid: 4824, name: "related", definedOn: RELATION_ROOT },
+            role1: { uid: "4729", name: "relator", definedOn: RELATION_ROOT },
+            role2: { uid: "4824", name: "related", definedOn: RELATION_ROOT },
           }
         : {
             role1: {
-              uid: 1,
+              uid: "1",
               name: rel === DRIVES ? "driver" : "location",
               definedOn: rel,
             },
             role2: {
-              uid: 2,
+              uid: "2",
               name: rel === DRIVES ? "driven" : "located",
               definedOn: rel,
             },
           },
     canPlay: async (kind, role) =>
-      role === 1 ? kind === PERSON : kind === CHAIR || kind === PERSON,
+      role === "1" ? kind === PERSON : kind === CHAIR || kind === PERSON,
     lineageOf: async (uid) =>
       uid === LOCATED_IN ? [LOCATED_IN, 5138, 4668, 2850] : [uid, 2850],
   };
@@ -58,7 +58,7 @@ $me > 1225 > $o`),
       ),
     ).toEqual([
       { relUid: DRIVES, side: "rh" },
-      { relUid: 1225, side: "lh" },
+      { relUid: "1225", side: "lh" },
     ]);
   });
 
@@ -123,7 +123,7 @@ $me > 1225 > $o`),
       const r = await checkMount(
         {
           ...spy,
-          lineageOf: async (uid) => (uid === 1981 ? [1981, 1980] : [uid]),
+          lineageOf: async (uid) => (uid === "1981" ? ["1981", "1980"] : [uid]),
         },
         { kindUid: CHAIR, side },
         body(lines),

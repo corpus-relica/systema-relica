@@ -5,6 +5,7 @@
 import { SearchFilter } from "@relica/websocket-contracts";
 import { Hit } from "../metrics";
 import { Stage } from "../types";
+import { Uid } from "@relica/types";
 
 export interface SearchRequest {
   query: string;
@@ -12,7 +13,7 @@ export interface SearchRequest {
   /** Search only this kind's values (resolved UID). */
   valuesOf?: number;
   /** How many fact rows (or hits) to ask for; a rank beyond it is a miss. */
-  limit: number;
+  limit: Uid;
 }
 
 export interface SearchAdapter {

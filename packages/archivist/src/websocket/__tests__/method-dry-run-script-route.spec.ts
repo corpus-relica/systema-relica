@@ -32,13 +32,13 @@ describe("method:dry-run-script route", () => {
       await handlers.handleMethodDryRunScript(
         {
           steps,
-          visibleCollections: [500],
+          visibleCollections: ["500"],
           defaultCollectionId: 500,
-          collectionUid: 77,
+          collectionUid: "77",
           isAdmin: true,
           userId: 3,
           author: "hugo",
-          authorUid: 1000000081,
+          authorUid: "1000000081",
         },
         {} as any,
       );
@@ -50,7 +50,7 @@ describe("method:dry-run-script route", () => {
         77,
         true,
         [],
-        { author: { username: "hugo", personUid: 1000000081 } },
+        { author: { username: "hugo", personUid: "1000000081" } },
       );
     });
 
@@ -59,7 +59,7 @@ describe("method:dry-run-script route", () => {
         handlers.handleMethodDryRunScript(
           {
             steps,
-            visibleCollections: [500],
+            visibleCollections: ["500"],
             isAdmin: "yes",
             author: "hugo",
           },
@@ -69,7 +69,7 @@ describe("method:dry-run-script route", () => {
       expect(runtime.dryRunScript).not.toHaveBeenCalled();
 
       await handlers.handleMethodDryRunScript(
-        { steps, visibleCollections: [500], author: "hugo" },
+        { steps, visibleCollections: ["500"], author: "hugo" },
         {} as any,
       );
       expect(runtime.dryRunScript).toHaveBeenCalledWith(
@@ -85,12 +85,12 @@ describe("method:dry-run-script route", () => {
 
     it.each([
       ["no collections", { steps }, "visibleCollections"],
-      ["no steps", { visibleCollections: [500] }, "steps"],
+      ["no steps", { visibleCollections: ["500"] }, "steps"],
       [
         "a step with an unknown field",
         {
           steps: [{ target: 1, method: "m", params: {} }],
-          visibleCollections: [500],
+          visibleCollections: ["500"],
         },
         "steps.0",
       ],

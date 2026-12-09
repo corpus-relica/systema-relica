@@ -14,6 +14,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /** The two date columns as ISO text: a timestamptz reads as a Date (#1453) */
 const isoDates = (row: any) =>
@@ -39,17 +40,17 @@ describe("start of validity at write time — E2E (#1451)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   const KIND_NAME = "fx_start_kind";
   const STATED = "1999-05-04T00:00:00.000Z";
 
   const unique = (prefix: string) =>
     `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const startOf = async (factUid: number) =>
+  const startOf = async (factUid: Uid) =>
     (
       await pgPool.query(
         `SELECT effective_from, latest_update FROM facts WHERE fact_uid = $1`,
@@ -57,7 +58,7 @@ describe("start of validity at write time — E2E (#1451)", () => {
       )
     ).rows.map(isoDates)[0];
 
-  const expectStartedNow = async (factUid: number, before: number) => {
+  const expectStartedNow = async (factUid: Uid, before: number) => {
     const { effective_from } = await startOf(factUid);
     expect(effective_from).toBeTruthy();
     expect(Date.parse(effective_from)).toBeGreaterThanOrEqual(before - 1000);
@@ -101,12 +102,12 @@ describe("start of validity at write time — E2E (#1451)", () => {
     });
     const related = await s.factService.relateByTriple(
       individual.uid,
-      1225,
+      "1225",
       otherKind,
       { collection_uid: collectionUid } as any,
       null,
     );
-    const stored = await startOf(Number(related.fact_uid));
+    const stored = await startOf(related.fact_uid);
     expect(stored.effective_from).toBeNull();
     // The date of latest change is still the write time.
     expect(stored.latest_update).toBeTruthy();
@@ -124,16 +125,16 @@ describe("start of validity at write time — E2E (#1451)", () => {
 
     const [value] = await insertFacts(s.factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: unique("fx_value"),
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: kindUid,
         rh_object_name: KIND_NAME,
         collection_uid: collectionUid,
       },
     ]);
-    await expectStartedNow(Number(value.fact_uid), before);
+    await expectStartedNow(value.fact_uid, before);
 
     const otherKind = await mintFixtureKind(s.factService, {
       name: unique("fx_second_parent"),
@@ -143,12 +144,12 @@ describe("start of validity at write time — E2E (#1451)", () => {
     });
     const related = await s.factService.relateByTriple(
       kind.uid,
-      1146,
+      "1146",
       otherKind,
       { collection_uid: collectionUid } as any,
       null,
     );
-    await expectStartedNow(Number(related.fact_uid), before);
+    await expectStartedNow(related.fact_uid, before);
   }, 20000);
 
   it("stated start is kept, for a classification and for a specialization", async () => {

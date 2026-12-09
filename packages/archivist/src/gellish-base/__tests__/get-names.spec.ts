@@ -38,7 +38,7 @@ describe("GellishBaseService.getNames order", () => {
 
   it("names a value by its qualification, not its synonym", async () => {
     const svc = service({ qual: ["French"], syn: ["francais"] });
-    expect(await svc.getNames(910039)).toEqual(["French", "francais"]);
+    expect(await svc.getNames("910039")).toEqual(["French", "francais"]);
   });
 
   it("keeps kinds and individuals first, inverses last", async () => {
@@ -47,14 +47,13 @@ describe("GellishBaseService.getNames order", () => {
       syn: ["automobile"],
       inv: ["is driven by"],
     });
-    expect(await svc.getNames(1)).toEqual([
+    expect(await svc.getNames("1")).toEqual([
       "car",
       "automobile",
       "is driven by",
     ]);
-    expect(await service({ cls: ["Zephyr"], syn: ["Z"] }).getNames(2)).toEqual([
-      "Zephyr",
-      "Z",
-    ]);
+    expect(
+      await service({ cls: ["Zephyr"], syn: ["Z"] }).getNames("2"),
+    ).toEqual(["Zephyr", "Z"]);
   });
 });

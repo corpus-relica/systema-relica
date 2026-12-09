@@ -3,6 +3,7 @@ import type {
   ResolveNet,
 } from "@relica/websocket-contracts";
 import type { HybridHit } from "../search/search.service";
+import { Uid } from "@relica/types";
 
 export interface Found {
   net: ResolveNet;
@@ -11,7 +12,7 @@ export interface Found {
 }
 
 export interface Candidate {
-  uid: number;
+  uid: Uid;
   hit: HybridHit;
   found: Found[];
 }
@@ -26,7 +27,7 @@ export interface Candidate {
  * thing's neighbours also found (the Oracle's kitchen) mustn't be cut.
  */
 export class CandidatePool {
-  private readonly byUid = new Map<number, Candidate & { best: number }>();
+  private readonly byUid = new Map<Uid, Candidate & { best: number }>();
   readonly vectors = new Set<HybridSearchRetrieval["vectors"]>();
 
   add(
@@ -52,7 +53,7 @@ export class CandidatePool {
     });
   }
 
-  nets(uid: number): ResolveNet[] {
+  nets(uid: Uid): ResolveNet[] {
     return [...new Set(this.byUid.get(uid)?.found.map((f) => f.net) ?? [])];
   }
 

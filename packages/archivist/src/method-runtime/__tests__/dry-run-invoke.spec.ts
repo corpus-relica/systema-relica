@@ -1,4 +1,5 @@
 import { MethodRuntimeService } from "../method-runtime.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1046: dryRunInvoke runs the method inside GraphServicePg.runRolledBack.
@@ -19,11 +20,11 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
   const committed = new Set([10, 11]);
   const created = new Set([30]);
 
-  const rowFor = (uid: number) => ({
+  const rowFor = (uid: Uid) => ({
     fact_uid: uid,
-    lh_object_uid: 1,
-    rel_type_uid: 5025,
-    rh_object_uid: 2,
+    lh_object_uid: "1",
+    rel_type_uid: "5025",
+    rh_object_uid: "2",
   });
 
   beforeEach(() => {
@@ -87,7 +88,13 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       }) as any;
     });
 
-    const result = await service.dryRunInvoke(5, "setValue", {}, [500], 500);
+    const result = await service.dryRunInvoke(
+      "5",
+      "setValue",
+      {},
+      ["500"],
+      "500",
+    );
 
     expect(events).toEqual([
       "begin",
@@ -98,8 +105,8 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       "read 10 rolled-back",
       "read 11 rolled-back",
     ]);
-    expect(result.wouldCreate).toEqual([rowFor(30)]);
-    expect(result.wouldDelete).toEqual([rowFor(10), rowFor(11)]);
+    expect(result.wouldCreate).toEqual([rowFor("30")]);
+    expect(result.wouldDelete).toEqual([rowFor("10"), rowFor("11")]);
     expect(result.returnMap).toEqual({ value: 30 });
     expect(result.validation).toEqual({
       valid: true,
@@ -115,7 +122,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
         resolvedWith({ createdFacts: [], deletedFacts: [30] }) as any,
       );
 
-    const result = await service.dryRunInvoke(5, "m", {}, [500], 500);
+    const result = await service.dryRunInvoke("5", "m", {}, ["500"], "500");
 
     expect(result.wouldDelete).toEqual([]);
   });
@@ -125,9 +132,9 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       .spyOn(service, "invoke")
       .mockRejectedValue(new Error("assert reclassificationValid failed"));
 
-    await expect(service.dryRunInvoke(5, "m", {}, [500], 500)).rejects.toThrow(
-      "assert reclassificationValid failed",
-    );
+    await expect(
+      service.dryRunInvoke("5", "m", {}, ["500"], "500"),
+    ).rejects.toThrow("assert reclassificationValid failed");
     expect(events).toEqual(["begin", "rollback"]);
     expect(graphService.execQuery).not.toHaveBeenCalled();
   });
@@ -135,12 +142,12 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
   it("runs a DSL override through the interpreter inside the scope", async () => {
     jest
       .spyOn(service as any, "resolveDispatchChain")
-      .mockResolvedValue({ kindUid: 40 });
+      .mockResolvedValue({ kindUid: "40" });
     interpreter.execute.mockImplementation(async (_dsl, ctx) => {
       events.push(`execute ${phase}`);
       expect(ctx).toMatchObject({
-        entityUid: 5,
-        kindUid: 40,
+        entityUid: "5",
+        kindUid: "40",
         defaultCollectionId: 500,
         isAdmin: true,
       });
@@ -152,11 +159,11 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
     });
 
     const result = await service.dryRunInvoke(
-      5,
+      "5",
       "draft",
       {},
-      [500],
-      500,
+      ["500"],
+      "500",
       undefined,
       "let $x = $entityUid.$entityName",
       true,
@@ -167,7 +174,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       "execute in-scope",
       "resolve in-scope",
     ]);
-    expect(result.wouldCreate).toEqual([rowFor(30)]);
+    expect(result.wouldCreate).toEqual([rowFor("30")]);
   });
 
   describe("Submit's verdict on wouldCreate (#1265)", () => {
@@ -191,7 +198,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
         };
       });
 
-      const result = await service.dryRunInvoke(5, "m", {}, [500], 500);
+      const result = await service.dryRunInvoke("5", "m", {}, ["500"], "500");
 
       expect(result.validation).toEqual({
         valid: false,
@@ -199,7 +206,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
         validationErrors: [
           {
             index: 0,
-            fact_uid: 30,
+            fact_uid: "30",
             field: "role2",
             message: "can't play role2",
           },
@@ -207,7 +214,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
         checked: 1,
       });
       // Report only, and the answer's rows are not the checked copies.
-      expect(result.wouldCreate).toEqual([rowFor(30)]);
+      expect(result.wouldCreate).toEqual([rowFor("30")]);
     });
 
     it("answers valid without checking when nothing would be created", async () => {
@@ -217,7 +224,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
           resolvedWith({ createdFacts: [], deletedFacts: [10] }) as any,
         );
 
-      const result = await service.dryRunInvoke(5, "m", {}, [500], 500);
+      const result = await service.dryRunInvoke("5", "m", {}, ["500"], "500");
 
       expect(result.validation).toEqual({
         valid: true,
@@ -230,9 +237,9 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
     it("reports a check that fails outright, and still answers", async () => {
       factService.checkBatch.mockRejectedValue(new Error("lookup failed"));
 
-      const result = await service.dryRunInvoke(5, "m", {}, [500], 500);
+      const result = await service.dryRunInvoke("5", "m", {}, ["500"], "500");
 
-      expect(result.wouldCreate).toEqual([rowFor(30)]);
+      expect(result.wouldCreate).toEqual([rowFor("30")]);
       expect(result.validation).toEqual({
         valid: false,
         message: "Validation error: lookup failed",

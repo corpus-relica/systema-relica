@@ -22,6 +22,7 @@ import type { MethodSide, ParsedMethodDSL } from "../method-runtime.types";
 import { canonicalJson } from "../script/script-key";
 import { checkMount, MountCheckLookups } from "./mount-check";
 import { byFactUid } from "../../graph/uid-order";
+import { Uid } from "@relica/types";
 
 type Op = MethodAuthorPreview["op"];
 
@@ -31,7 +32,7 @@ interface Checked {
   key: string;
 }
 
-const ANYTHING = 730000;
+const ANYTHING = "730000";
 
 /**
  * Checked method authoring (#1327): every define, update and remove that
@@ -73,13 +74,13 @@ export class MethodAuthoringGate {
   }
 
   async previewUpdate(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     updates: MethodUpdateInput,
   ): Promise<MethodAuthorPreview> {
     return (await this.checkUpdate(methodEntityUid, updates)).preview;
   }
 
-  async previewRemove(methodEntityUid: number): Promise<MethodAuthorPreview> {
+  async previewRemove(methodEntityUid: Uid): Promise<MethodAuthorPreview> {
     return (await this.checkRemove(methodEntityUid)).preview;
   }
 
@@ -107,7 +108,7 @@ export class MethodAuthoringGate {
   }
 
   async update(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     updates: MethodUpdateInput,
     key: string,
   ): Promise<MethodAuthorResult> {
@@ -126,7 +127,7 @@ export class MethodAuthoringGate {
   }
 
   async remove(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     scope: DeleteScope,
     key: string,
   ): Promise<MethodAuthorResult> {
@@ -201,7 +202,7 @@ export class MethodAuthoringGate {
   }
 
   private async checkUpdate(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     updates: MethodUpdateInput,
   ): Promise<Checked> {
     const stored = await this.stored(methodEntityUid);
@@ -247,7 +248,7 @@ export class MethodAuthoringGate {
     );
   }
 
-  private async checkRemove(methodEntityUid: number): Promise<Checked> {
+  private async checkRemove(methodEntityUid: Uid): Promise<Checked> {
     const stored = await this.stored(methodEntityUid);
     const reasons: string[] = [];
     const mounts = await this.mounts(methodEntityUid);
@@ -261,7 +262,7 @@ export class MethodAuthoringGate {
       (m) => m.name === stored.name && m.entityUid !== methodEntityUid,
     );
     if (othersOfName.length === 0) {
-      const callers = new Map<number, string>();
+      const callers = new Map<Uid, string>();
       for (const m of all) {
         if (m.entityUid === methodEntityUid || callers.has(m.entityUid))
           continue;
@@ -289,7 +290,7 @@ export class MethodAuthoringGate {
   /** The checks on a body, for each of its mounts. */
   private async checkBody(
     name: string,
-    methodEntityUid: number | null,
+    methodEntityUid: Uid | null,
     dsl: string,
     mounts: MethodMount[],
     reasons: string[],
@@ -337,7 +338,7 @@ export class MethodAuthoringGate {
   // --- helpers ---
 
   /** Whether a listed method's body calls `name`; an unreadable body doesn't. */
-  private invokes(method: { entityUid: number; dsl: string }, name: string) {
+  private invokes(method: { entityUid: Uid; dsl: string }, name: string) {
     if (!method.dsl) return false;
     try {
       return extractInvokeTargets(parseMethodDSL(method.dsl)).includes(name);
@@ -349,7 +350,7 @@ export class MethodAuthoringGate {
     }
   }
 
-  private async stored(methodEntityUid: number) {
+  private async stored(methodEntityUid: Uid) {
     const existing = await this.registry.lookupByEntityUid(methodEntityUid);
     if (!existing) {
       throw new Error(`Method entity ${methodEntityUid} not found`);
@@ -374,7 +375,7 @@ export class MethodAuthoringGate {
     };
   }
 
-  private async mounts(methodEntityUid: number): Promise<MethodMount[]> {
+  private async mounts(methodEntityUid: Uid): Promise<MethodMount[]> {
     return (await this.registry.mountsOf(methodEntityUid)).map((m) => ({
       kindUid: m.kindUid,
       kindName: m.kindName,
@@ -383,7 +384,7 @@ export class MethodAuthoringGate {
   }
 
   /** The kind's name, or undefined when `uid` isn't in the taxonomy. */
-  private async kindName(uid: number): Promise<string | undefined> {
+  private async kindName(uid: Uid): Promise<string | undefined> {
     const rows = await this.graphService.execQuery(
       `(SELECT lh_object_name AS name FROM facts
          WHERE rel_type_uid = '1146' AND lh_object_uid = $1
@@ -411,7 +412,7 @@ export class MethodAuthoringGate {
    */
   private async answer(
     op: Op,
-    methodEntityUid: number | undefined,
+    methodEntityUid: Uid | undefined,
     name: string,
     definition: MethodBody | undefined,
     mounts: MethodMount[],
@@ -480,7 +481,7 @@ export class MethodAuthoringGate {
 
   private written(
     op: Op,
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     checked: Checked,
   ): MethodAuthorResult {
     this.logger.log(

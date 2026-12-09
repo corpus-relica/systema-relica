@@ -14,7 +14,7 @@ import {
   FactGetPossibleRolePlayersMessageSchema,
   FactGetRelationTreeMessageSchema,
 } from "@relica/websocket-contracts";
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 import {
   requireCallerScope,
   requireDeleteScope,
@@ -104,7 +104,7 @@ export class FactHandlers {
   }
 
   async handleFactGet(
-    data: FactQueryMessage & { visibleCollections?: number[] },
+    data: FactQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -113,7 +113,7 @@ export class FactHandlers {
   }
 
   async handleFactGetDefinitive(
-    data: FactQueryMessage & { visibleCollections?: number[] },
+    data: FactQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     this.logger.log("🔍 Getting entity definitive facts");
@@ -127,7 +127,7 @@ export class FactHandlers {
   }
 
   async handleFactGetDefinitiveBatch(
-    data: { uids: number[]; visibleCollections?: number[] },
+    data: { uids: Uid[]; visibleCollections?: Uid[] },
     client: Socket,
   ) {
     this.logger.log(
@@ -159,7 +159,7 @@ export class FactHandlers {
   }
 
   async handleGetAllRelated(
-    data: FactQueryMessage & { visibleCollections?: number[] },
+    data: FactQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -167,7 +167,7 @@ export class FactHandlers {
   }
 
   async handleFactGetSubtypes(
-    data: FactQueryMessage & { visibleCollections?: number[] },
+    data: FactQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -175,7 +175,7 @@ export class FactHandlers {
   }
 
   async handleFactGetSubtypesCone(
-    data: FactQueryMessage & { visibleCollections?: number[] },
+    data: FactQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -183,7 +183,7 @@ export class FactHandlers {
   }
 
   async handleFactGetSupertypes(
-    data: FactQueryMessage & { visibleCollections?: number[] },
+    data: FactQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -191,7 +191,7 @@ export class FactHandlers {
   }
 
   async handleFactGetClassified(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -340,7 +340,7 @@ export class FactHandlers {
   // =====================================================
 
   async handleGetClassificationFact(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -356,7 +356,7 @@ export class FactHandlers {
   }
 
   async handleGetSpecializationHierarchy(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -372,7 +372,7 @@ export class FactHandlers {
   }
 
   async handleGetSpecializationFact(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -380,7 +380,7 @@ export class FactHandlers {
   }
 
   async handleGetSpecializationFacts(
-    data: FactMultiUidQueryMessage & { visibleCollections?: number[] },
+    data: FactMultiUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -388,7 +388,7 @@ export class FactHandlers {
   }
 
   async handleGetQualificationFact(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -396,7 +396,7 @@ export class FactHandlers {
   }
 
   async handleGetQualifications(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -404,7 +404,7 @@ export class FactHandlers {
   }
 
   async handleGetSynonyms(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -412,7 +412,7 @@ export class FactHandlers {
   }
 
   async handleGetInverses(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -431,10 +431,10 @@ export class FactHandlers {
    * (possibly re-expressed) rel_type_name.
    */
   async handleGetRelationNames(
-    data: { uid: number; visibleCollections?: number[] },
+    data: { uid: Uid; visibleCollections?: Uid[] },
     _client: Socket,
   ) {
-    const uid = Number(data.uid);
+    const uid = data.uid;
     const { allNames, inverseNames } =
       await this.gellishBaseService.getNamesWithInverses(uid);
 
@@ -451,7 +451,7 @@ export class FactHandlers {
   }
 
   async handleGetFactsAboutKind(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -459,7 +459,7 @@ export class FactHandlers {
   }
 
   async handleGetFactsAboutIndividual(
-    data: FactUidQueryMessage & { visibleCollections?: number[] },
+    data: FactUidQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -509,7 +509,7 @@ export class FactHandlers {
       includeCone?: boolean;
       page?: number;
       pageSize?: number;
-      visibleCollections?: number[];
+      visibleCollections?: Uid[];
     },
     client: Socket,
   ) {
@@ -522,7 +522,7 @@ export class FactHandlers {
   }
 
   async handleGetFactsRelatingEntities(
-    data: FactEntityRelationQueryMessage & { visibleCollections?: number[] },
+    data: FactEntityRelationQueryMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];
@@ -546,7 +546,7 @@ export class FactHandlers {
 
   async handleGetRelatedSubtypesCone(
     data: FactRelatedSubtypesConeQueryMessage & {
-      visibleCollections?: number[];
+      visibleCollections?: Uid[];
     },
     client: Socket,
   ) {

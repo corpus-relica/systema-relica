@@ -19,6 +19,7 @@
  */
 import { io, Socket } from "socket.io-client";
 import { randomUUID } from "crypto";
+import { Uid } from "@relica/types";
 
 const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
 
@@ -58,8 +59,7 @@ const usage =
   "usage: embeddings.ts backfill [--collection <uid> | --uids <uid,uid…>] [--force] | status";
 
 function backfillPayload(args: string[]) {
-  const payload: { uids?: number[]; collectionUid?: number; force?: boolean } =
-    {};
+  const payload: { uids?: Uid[]; collectionUid?: Uid; force?: boolean } = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--force") payload.force = true;

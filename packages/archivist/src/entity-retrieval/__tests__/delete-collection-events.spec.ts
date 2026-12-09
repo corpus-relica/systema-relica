@@ -1,5 +1,6 @@
 import { EntityRetrievalService } from "../entity-retrieval.service";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1050: a collection teardown announces every fact it deleted, once, after
@@ -10,15 +11,15 @@ import { DeletionEventBus } from "../../events/deletion-event-bus.service";
  */
 describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () => {
   const COLLECTION = 1_000_000_500;
-  const row = (fact_uid: number, rel_type_uid: number) => ({
+  const row = (fact_uid: Uid, rel_type_uid: Uid) => ({
     fact_uid: String(fact_uid),
     lh_object_uid: String(COLLECTION),
     rel_type_uid: String(rel_type_uid),
     rh_object_uid: "4",
   });
-  const classification = row(1, 1225);
-  const collectionFacts = [row(2, 5138), row(3, 1146)];
-  const membership = [row(4, 1227)];
+  const classification = row("1", "1225");
+  const collectionFacts = [row("2", "5138"), row("3", "1146")];
+  const membership = [row("4", "1227")];
 
   let log: string[];
   let events: any[];
@@ -74,10 +75,10 @@ describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () =>
     expect(events).toHaveLength(1);
     expect(events[0].fact_uids).toEqual([2, 3, 4, 1]);
     expect(events[0].deletedFacts[0]).toEqual({
-      fact_uid: 2,
+      fact_uid: "2",
       lh_object_uid: COLLECTION,
-      rel_type_uid: 5138,
-      rh_object_uid: 4,
+      rel_type_uid: "5138",
+      rh_object_uid: "4",
     });
   });
 

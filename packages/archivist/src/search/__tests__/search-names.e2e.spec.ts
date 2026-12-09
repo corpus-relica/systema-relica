@@ -10,6 +10,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #959: the general search reads every name a thing has, the naming family
@@ -21,7 +22,7 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * code and a library-style symbol, all named with one unique token.
  */
 describe("general search over every name — E2E (#959)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   const token = `nm${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const names = {
     own: `${token} kind`,
@@ -35,18 +36,18 @@ describe("general search over every name — E2E (#959)", () => {
   let redis: Redis;
   let graphService: GraphServicePg;
   let search: SearchService;
-  let visible: number;
-  let kindUid: number;
+  let visible: Uid;
+  let kindUid: Uid;
 
   const find = (term: string, exact = false) =>
-    search.searchGeneral(term, 0, 1, 50, null, exact, [visible]);
+    search.searchGeneral(term, "0", 1, 50, null, exact, [visible]);
 
   const rows = (result: {
-    facts: { lh_object_uid: number | string; rel_type_uid: number | string }[];
+    facts: { lh_object_uid: Uid; rel_type_uid: Uid }[];
   }) =>
     result.facts.map((fact) => ({
-      uid: Number(fact.lh_object_uid),
-      rel: Number(fact.rel_type_uid),
+      uid: fact.lh_object_uid,
+      rel: fact.rel_type_uid,
     }));
 
   beforeAll(async () => {
@@ -61,7 +62,7 @@ describe("general search over every name — E2E (#959)", () => {
     );
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(1));
-    visible = Number(collections.rows[0].collection_uid);
+    visible = collections.rows[0].collection_uid;
 
     const { factService } = services;
     kindUid = (
@@ -72,7 +73,7 @@ describe("general search over every name — E2E (#959)", () => {
       })
     ).uid;
     const nameFact = (
-      relTypeUid: number,
+      relTypeUid: Uid,
       relTypeName: string,
       lhName: string,
       rhName = names.own,
@@ -86,11 +87,11 @@ describe("general search over every name — E2E (#959)", () => {
       collection_uid: visible,
     });
     await insertFacts(factService, [
-      nameFact(1981, "is a synonym of", names.synonym),
-      nameFact(1982, "is an abbreviation of", names.abbreviation),
-      nameFact(1983, "is a code for", names.code),
+      nameFact("1981", "is a synonym of", names.synonym),
+      nameFact("1982", "is an abbreviation of", names.abbreviation),
+      nameFact("1983", "is a code for", names.code),
       // The library's reading: own name on the left, the symbol on the right.
-      nameFact(5523, "is symbolised by", names.own, names.symbol),
+      nameFact("5523", "is symbolised by", names.own, names.symbol),
     ]);
   }, 60000);
 

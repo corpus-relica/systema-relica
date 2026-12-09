@@ -1,5 +1,6 @@
 import { ASSERT_VALIDATORS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1262: the checks behind `changeSupertype` (`supertypeChangeValid`),
@@ -8,11 +9,11 @@ import type { MethodContext } from "../../method-runtime.types";
  * are answered from the small fact table below.
  */
 
-const CALLER = 1000;
-const HIDDEN = 2000;
-const ANYTHING = 730000;
+const CALLER = "1000";
+const HIDDEN = "2000";
+const ANYTHING = "730000";
 
-type Row = { lh: number; rel: number; rh: number; coll: number; name: string };
+type Row = { lh: number; rel: number; rh: Uid; coll: Uid; name: string };
 
 // lh > rel > rh in a collection; `name` is the lh's name on that fact.
 const FACTS: Row[] = [
@@ -23,40 +24,40 @@ const FACTS: Row[] = [
     coll: CALLER,
     name: "physical object",
   },
-  { lh: 30, rel: 1146, rh: 730044, coll: CALLER, name: "dog" },
-  { lh: 31, rel: 1146, rh: 30, coll: CALLER, name: "poodle" },
-  { lh: 32, rel: 1146, rh: 30, coll: CALLER, name: "toy dog" },
-  { lh: 33, rel: 1146, rh: 31, coll: CALLER, name: "miniature poodle" },
-  { lh: 34, rel: 1146, rh: 99, coll: CALLER, name: "orphan kind" },
-  { lh: 35, rel: 1146, rh: 160170, coll: CALLER, name: "barker" },
-  { lh: 36, rel: 1146, rh: 730044, coll: HIDDEN, name: "hidden kind" },
+  { lh: 30, rel: 1146, rh: "730044", coll: CALLER, name: "dog" },
+  { lh: 31, rel: 1146, rh: "30", coll: CALLER, name: "poodle" },
+  { lh: 32, rel: 1146, rh: "30", coll: CALLER, name: "toy dog" },
+  { lh: 33, rel: 1146, rh: "31", coll: CALLER, name: "miniature poodle" },
+  { lh: 34, rel: 1146, rh: "99", coll: CALLER, name: "orphan kind" },
+  { lh: 35, rel: 1146, rh: "160170", coll: CALLER, name: "barker" },
+  { lh: 36, rel: 1146, rh: "730044", coll: HIDDEN, name: "hidden kind" },
   { lh: 37, rel: 1146, rh: ANYTHING, coll: CALLER, name: "gadget" },
-  { lh: 38, rel: 1146, rh: 37, coll: CALLER, name: "widget" },
-  { lh: 39, rel: 1146, rh: 790229, coll: CALLER, name: "priority" },
-  { lh: 40, rel: 1726, rh: 41, coll: CALLER, name: "blue" },
-  { lh: 50, rel: 1225, rh: 31, coll: CALLER, name: "Fido" },
-  { lh: 51, rel: 1225, rh: 31, coll: CALLER, name: "Rex" },
-  { lh: 51, rel: 1225, rh: 32, coll: CALLER, name: "Rex" },
-  { lh: 52, rel: 1225, rh: 31, coll: HIDDEN, name: "Hidden dog" },
-  { lh: 53, rel: 1225, rh: 34, coll: CALLER, name: "Stray" },
+  { lh: 38, rel: 1146, rh: "37", coll: CALLER, name: "widget" },
+  { lh: 39, rel: 1146, rh: "790229", coll: CALLER, name: "priority" },
+  { lh: 40, rel: 1726, rh: "41", coll: CALLER, name: "blue" },
+  { lh: 50, rel: 1225, rh: "31", coll: CALLER, name: "Fido" },
+  { lh: 51, rel: 1225, rh: "31", coll: CALLER, name: "Rex" },
+  { lh: 51, rel: 1225, rh: "32", coll: CALLER, name: "Rex" },
+  { lh: 52, rel: 1225, rh: "31", coll: HIDDEN, name: "Hidden dog" },
+  { lh: 53, rel: 1225, rh: "34", coll: CALLER, name: "Stray" },
 ];
 
-const LINEAGES: Record<number, number[]> = {
-  30: [30, 730044, ANYTHING],
-  31: [31, 30, 730044, ANYTHING],
-  32: [32, 30, 730044, ANYTHING],
-  33: [33, 31, 30, 730044, ANYTHING],
-  34: [34, 99],
-  35: [35, 160170, 790229, ANYTHING],
-  36: [36, 730044, ANYTHING],
-  37: [37, ANYTHING],
-  38: [38, 37, ANYTHING],
-  39: [39, 790229, ANYTHING],
-  730044: [730044, ANYTHING],
+const LINEAGES: Record<Uid, Uid[]> = {
+  30: ["30", "730044", ANYTHING],
+  31: ["31", "30", "730044", ANYTHING],
+  32: ["32", "30", "730044", ANYTHING],
+  33: ["33", "31", "30", "730044", ANYTHING],
+  34: ["34", "99"],
+  35: ["35", "160170", "790229", ANYTHING],
+  36: ["36", "730044", ANYTHING],
+  37: ["37", ANYTHING],
+  38: ["38", "37", ANYTHING],
+  39: ["39", "790229", ANYTHING],
+  730044: ["730044", ANYTHING],
   [ANYTHING]: [ANYTHING],
 };
 
-const CATEGORIES: Record<number, string> = {
+const CATEGORIES: Record<Uid, string> = {
   30: "physical object",
   31: "physical object",
   32: "physical object",
@@ -69,13 +70,13 @@ const CATEGORIES: Record<number, string> = {
 
 function makeCtx(
   opts: {
-    visibleCollections?: number[];
-    lineages?: Record<number, number[]>;
+    visibleCollections?: Uid[];
+    lineages?: Record<Uid, Uid[]>;
   } = {},
 ) {
   const scope = opts.visibleCollections ?? [CALLER];
   const lineages = opts.lineages ?? LINEAGES;
-  const reaches = (u: number) => (lineages[u] ?? []).includes(ANYTHING);
+  const reaches = (u: Uid) => (lineages[u] ?? []).includes(ANYTHING);
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
     const uid = params[0] as number;
     if (sql.includes("AS grounded")) {
@@ -156,7 +157,7 @@ describe("supertypeChangeValid (#1262)", () => {
   it("lets a kind move to another kind of its category", async () => {
     const { ctx } = makeCtx();
     // poodle: dog → toy dog
-    await expect(supertype(ctx, [31, 30, 32])).resolves.toEqual({
+    await expect(supertype(ctx, ["31", "30", "32"])).resolves.toEqual({
       valid: true,
     });
   });
@@ -164,7 +165,7 @@ describe("supertypeChangeValid (#1262)", () => {
   it("lets a kind move up to an ancestor", async () => {
     const { ctx } = makeCtx();
     // miniature poodle: poodle → dog
-    await expect(supertype(ctx, [33, 31, 30])).resolves.toEqual({
+    await expect(supertype(ctx, ["33", "31", "30"])).resolves.toEqual({
       valid: true,
     });
   });
@@ -172,17 +173,17 @@ describe("supertypeChangeValid (#1262)", () => {
   it("lets a kind leave a supertype in no category for a real one", async () => {
     const { ctx } = makeCtx();
     // gadget: anything → physical object; widget: gadget → dog
-    await expect(supertype(ctx, [37, ANYTHING, 730044])).resolves.toEqual({
+    await expect(supertype(ctx, ["37", ANYTHING, "730044"])).resolves.toEqual({
       valid: true,
     });
-    await expect(supertype(ctx, [38, 37, 30])).resolves.toEqual({
+    await expect(supertype(ctx, ["38", "37", "30"])).resolves.toEqual({
       valid: true,
     });
   });
 
   it("refuses a from that isn't a current supertype", async () => {
     const { ctx } = makeCtx();
-    expect(await supertype(ctx, [31, 32, 730044])).toEqual({
+    expect(await supertype(ctx, ["31", "32", "730044"])).toEqual({
       valid: false,
       message: '"toy dog" (32) isn\'t a supertype of "poodle" (31)',
     });
@@ -190,7 +191,7 @@ describe("supertypeChangeValid (#1262)", () => {
 
   it("refuses an individual, pointing at reclassify", async () => {
     const { ctx } = makeCtx();
-    const verdict = await supertype(ctx, [50, 31, 32]);
+    const verdict = await supertype(ctx, ["50", "31", "32"]);
     expect(verdict.valid).toBe(false);
     expect(verdict.message).toBe(
       '"Fido" (50) isn\'t a kind: an individual is moved with reclassify',
@@ -199,10 +200,10 @@ describe("supertypeChangeValid (#1262)", () => {
 
   it("refuses moving to the same supertype, or to itself", async () => {
     const { ctx } = makeCtx();
-    expect((await supertype(ctx, [31, 30, 30])).message).toBe(
+    expect((await supertype(ctx, ["31", "30", "30"])).message).toBe(
       '"poodle" (31) is already a subtype of "dog" (30)',
     );
-    expect((await supertype(ctx, [31, 30, 31])).message).toBe(
+    expect((await supertype(ctx, ["31", "30", "31"])).message).toBe(
       '"poodle" (31) can\'t be its own supertype',
     );
   });
@@ -210,17 +211,17 @@ describe("supertypeChangeValid (#1262)", () => {
   it("refuses a cycle: a kind under the kind", async () => {
     const { ctx } = makeCtx();
     // poodle: dog → miniature poodle (which is under poodle)
-    expect((await supertype(ctx, [31, 30, 33])).message).toBe(
+    expect((await supertype(ctx, ["31", "30", "33"])).message).toBe(
       '"miniature poodle" (33) is under "poodle" (31), so it can\'t become its supertype (that would be a cycle)',
     );
   });
 
   it("refuses a to that isn't a kind, or doesn't reach anything", async () => {
     const { ctx } = makeCtx();
-    expect((await supertype(ctx, [31, 30, 40])).message).toBe(
+    expect((await supertype(ctx, ["31", "30", "40"])).message).toBe(
       '"blue" (40) isn\'t a kind',
     );
-    expect((await supertype(ctx, [31, 30, 34])).message).toBe(
+    expect((await supertype(ctx, ["31", "30", "34"])).message).toBe(
       '"orphan kind" (34) doesn\'t reach "anything" (730000), so nothing under it would either',
     );
   });
@@ -228,11 +229,11 @@ describe("supertypeChangeValid (#1262)", () => {
   it("refuses a change of category", async () => {
     const { ctx } = makeCtx();
     // poodle: dog (physical object) → barker (role)
-    expect((await supertype(ctx, [31, 30, 35])).message).toBe(
+    expect((await supertype(ctx, ["31", "30", "35"])).message).toBe(
       '"poodle" (31) is under "dog" (30), a physical object, and "barker" (35) is a role: a kind keeps its category',
     );
     // and into no category
-    expect((await supertype(ctx, [31, 30, 37])).message).toMatch(
+    expect((await supertype(ctx, ["31", "30", "37"])).message).toMatch(
       /is in no category: a kind keeps/,
     );
   });
@@ -244,14 +245,14 @@ describe("supertypeChangeValid (#1262)", () => {
       message:
         "changeSupertype: your privileges do not permit changing the supertype of 31",
     };
-    expect(await supertype(ctx, [31, 30, 36])).toEqual(opaque);
+    expect(await supertype(ctx, ["31", "30", "36"])).toEqual(opaque);
     const { ctx: empty } = makeCtx({ visibleCollections: [] });
-    expect(await supertype(empty, [31, 30, 32])).toEqual(opaque);
+    expect(await supertype(empty, ["31", "30", "32"])).toEqual(opaque);
   });
 
   it("needs exactly three arguments", async () => {
     const { ctx } = makeCtx();
-    await expect(supertype(ctx, [31, 30])).rejects.toThrow(
+    await expect(supertype(ctx, ["31", "30"])).rejects.toThrow(
       /expects 3 argument/,
     );
   });
@@ -261,41 +262,41 @@ describe("classificationChangeValid (#1262)", () => {
   it("lets an individual move from one kind to another", async () => {
     const { ctx } = makeCtx();
     // Fido: poodle → toy dog
-    await expect(classification(ctx, [50, 31, 32])).resolves.toEqual({
+    await expect(classification(ctx, ["50", "31", "32"])).resolves.toEqual({
       valid: true,
     });
   });
 
   it("refuses a from it isn't classified as", async () => {
     const { ctx } = makeCtx();
-    expect((await classification(ctx, [50, 32, 30])).message).toBe(
+    expect((await classification(ctx, ["50", "32", "30"])).message).toBe(
       '"Fido" (50) isn\'t classified as "toy dog" (32)',
     );
   });
 
   it("refuses a kind, pointing at changeSupertype", async () => {
     const { ctx } = makeCtx();
-    expect((await classification(ctx, [31, 30, 32])).message).toBe(
+    expect((await classification(ctx, ["31", "30", "32"])).message).toBe(
       '"poodle" (31) is a kind: a kind is moved with changeSupertype',
     );
   });
 
   it("refuses a kind it already has, the same kind included", async () => {
     const { ctx } = makeCtx();
-    expect((await classification(ctx, [51, 31, 32])).message).toBe(
+    expect((await classification(ctx, ["51", "31", "32"])).message).toBe(
       '"Rex" (51) is already classified as "toy dog" (32)',
     );
-    expect((await classification(ctx, [50, 31, 31])).message).toBe(
+    expect((await classification(ctx, ["50", "31", "31"])).message).toBe(
       '"Fido" (50) is already classified as "poodle" (31)',
     );
   });
 
   it("refuses a new kind that isn't a kind, or doesn't reach anything", async () => {
     const { ctx } = makeCtx();
-    expect((await classification(ctx, [50, 31, 40])).message).toBe(
+    expect((await classification(ctx, ["50", "31", "40"])).message).toBe(
       '"blue" (40) isn\'t a kind',
     );
-    expect((await classification(ctx, [50, 31, 34])).message).toMatch(
+    expect((await classification(ctx, ["50", "31", "34"])).message).toMatch(
       /"orphan kind" \(34\) doesn't reach "anything"/,
     );
   });
@@ -303,14 +304,14 @@ describe("classificationChangeValid (#1262)", () => {
   it("refuses a change of category (#1338)", async () => {
     const { ctx } = makeCtx();
     // a dog can't become a role, nor an aspect that would belong to nothing
-    expect((await classification(ctx, [50, 31, 35])).message).toBe(
+    expect((await classification(ctx, ["50", "31", "35"])).message).toBe(
       '"Fido" (50) is classified as "poodle" (31), a physical object, and "barker" (35) is a role: an individual keeps its category',
     );
-    expect((await classification(ctx, [50, 31, 39])).message).toBe(
+    expect((await classification(ctx, ["50", "31", "39"])).message).toBe(
       '"Fido" (50) is classified as "poodle" (31), a physical object, and "priority" (39) is an aspect: an individual keeps its category',
     );
     // nor move into no category
-    expect((await classification(ctx, [50, 31, 37])).message).toMatch(
+    expect((await classification(ctx, ["50", "31", "37"])).message).toMatch(
       /"gadget" \(37\) is in no category: an individual keeps its category/,
     );
   });
@@ -318,7 +319,7 @@ describe("classificationChangeValid (#1262)", () => {
   it("lets an individual of a kind in no category move to a real one", async () => {
     const { ctx } = makeCtx();
     // Stray: orphan kind (no category) → poodle
-    await expect(classification(ctx, [53, 34, 31])).resolves.toEqual({
+    await expect(classification(ctx, ["53", "34", "31"])).resolves.toEqual({
       valid: true,
     });
   });
@@ -329,8 +330,8 @@ describe("classificationChangeValid (#1262)", () => {
       valid: false,
       message: "reclassify: your privileges do not permit reclassifying 52",
     };
-    expect(await classification(ctx, [52, 31, 32])).toEqual(opaque);
-    expect((await classification(ctx, [50, 31, 36])).message).toBe(
+    expect(await classification(ctx, ["52", "31", "32"])).toEqual(opaque);
+    expect((await classification(ctx, ["50", "31", "36"])).message).toBe(
       "reclassify: your privileges do not permit reclassifying 50",
     );
   });
@@ -339,17 +340,17 @@ describe("classificationChangeValid (#1262)", () => {
 describe("endsGrounded (#1262)", () => {
   it("passes a kind whose lineage reaches anything", async () => {
     const { ctx } = makeCtx();
-    await expect(grounded(ctx, [31])).resolves.toEqual({ valid: true });
+    await expect(grounded(ctx, ["31"])).resolves.toEqual({ valid: true });
   });
 
   it("passes an individual with a classification under a grounded kind", async () => {
     const { ctx } = makeCtx();
-    await expect(grounded(ctx, [50])).resolves.toEqual({ valid: true });
+    await expect(grounded(ctx, ["50"])).resolves.toEqual({ valid: true });
   });
 
   it("refuses a kind whose lineage no longer reaches anything", async () => {
     const { ctx } = makeCtx({ lineages: { ...LINEAGES, 31: [] } });
-    expect(await grounded(ctx, [31])).toEqual({
+    expect(await grounded(ctx, ["31"])).toEqual({
       valid: false,
       message:
         '"poodle" (31) would be left with no supertype or classification that reaches "anything" (730000)',
@@ -358,11 +359,11 @@ describe("endsGrounded (#1262)", () => {
 
   it("refuses an individual whose only kind doesn't reach anything", async () => {
     const { ctx } = makeCtx();
-    expect((await grounded(ctx, [53])).valid).toBe(false);
+    expect((await grounded(ctx, ["53"])).valid).toBe(false);
   });
 
   it("reads classifications in every collection: grounding is taxonomy", async () => {
     const { ctx } = makeCtx({ visibleCollections: [] });
-    await expect(grounded(ctx, [52])).resolves.toEqual({ valid: true });
+    await expect(grounded(ctx, ["52"])).resolves.toEqual({ valid: true });
   });
 });

@@ -1,5 +1,6 @@
 import { ASSERT_VALIDATORS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1268: the kind-category checks behind `assert: kindMayBeInstantiated(...)`
@@ -7,7 +8,7 @@ import type { MethodContext } from "../../method-runtime.types";
  * category function itself is `_getCategoryImpl`'s (tested elsewhere).
  */
 
-const CATEGORIES: Record<number, string> = {
+const CATEGORIES: Record<Uid, string> = {
   730044: "physical object",
   160170: "role",
   970002: "information",
@@ -27,7 +28,7 @@ const CATEGORIES: Record<number, string> = {
   47: "anything", // an orphan kind
 };
 
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   40: "car",
   41: "automobile manufacturer",
   42: "positioning in a 3D space",
@@ -37,8 +38,8 @@ const NAMES: Record<number, string> = {
   46: "finding",
 };
 
-function makeCtx(visibleCollections: number[] = [1000]) {
-  const getCategory = jest.fn(async (uid: number) => CATEGORIES[uid]);
+function makeCtx(visibleCollections: Uid[] = ["1000"]) {
+  const getCategory = jest.fn(async (uid: Uid) => CATEGORIES[uid]);
   const execQuery = jest.fn(async (_sql: string, params: unknown[]) => {
     const name = NAMES[params[0] as number];
     return name ? [{ lh_object_name: name }] : [];
@@ -70,7 +71,7 @@ describe("kindMayBeInstantiated (#1268)", () => {
 
   it("refuses a role, naming it", async () => {
     const { ctx } = makeCtx();
-    const verdict = await mayBe(ctx, [41]);
+    const verdict = await mayBe(ctx, ["41"]);
     expect(verdict.valid).toBe(false);
     expect(verdict.message).toBe(
       '"automobile manufacturer" (41) is a role, and nothing can be classified as a role',
@@ -79,35 +80,37 @@ describe("kindMayBeInstantiated (#1268)", () => {
 
   it("refuses a relation", async () => {
     const { ctx } = makeCtx();
-    const verdict = await mayBe(ctx, [42]);
+    const verdict = await mayBe(ctx, ["42"]);
     expect(verdict.valid).toBe(false);
     expect(verdict.message).toMatch(/is a relation, and nothing can be/);
   });
 
   it("reads the category unscoped, so an empty scope can't let a role through", async () => {
     const { ctx, getCategory } = makeCtx([]);
-    const verdict = await mayBe(ctx, [41]);
+    const verdict = await mayBe(ctx, ["41"]);
     expect(getCategory).toHaveBeenCalledWith(41);
     expect(verdict.valid).toBe(false);
   });
 
   it("names a kind the caller can't see only by its UID", async () => {
     const { ctx, execQuery } = makeCtx([]);
-    const verdict = await mayBe(ctx, [41]);
+    const verdict = await mayBe(ctx, ["41"]);
     expect(execQuery).not.toHaveBeenCalled();
     expect(verdict.message).toMatch(/^kind 41 is a role/);
   });
 
   it("looks the name up in the caller's collections", async () => {
-    const { ctx, execQuery } = makeCtx([7, 8]);
-    await mayBe(ctx, [41]);
+    const { ctx, execQuery } = makeCtx(["7", "8"]);
+    await mayBe(ctx, ["41"]);
     expect(execQuery).toHaveBeenCalledWith(expect.any(String), [41, [7, 8]]);
   });
 
   it("needs exactly one argument", async () => {
     const { ctx } = makeCtx();
     await expect(mayBe(ctx, [])).rejects.toThrow(/expects 1 argument/);
-    await expect(mayBe(ctx, [40, 41])).rejects.toThrow(/expects 1 argument/);
+    await expect(mayBe(ctx, ["40", "41"])).rejects.toThrow(
+      /expects 1 argument/,
+    );
   });
 });
 
@@ -129,7 +132,7 @@ describe("kindInCategoryOf (#1268)", () => {
 
   it("refuses a physical object where an occurrence is needed", async () => {
     const { ctx } = makeCtx();
-    const verdict = await inCategory(ctx, [40, 193671]);
+    const verdict = await inCategory(ctx, ["40", "193671"]);
     expect(verdict).toEqual({
       valid: false,
       message: '"car" (40) is a physical object, not a kind of occurrence',
@@ -138,7 +141,7 @@ describe("kindInCategoryOf (#1268)", () => {
 
   it("is exact: an occurrence kind is not a state kind", async () => {
     const { ctx } = makeCtx();
-    const verdict = await inCategory(ctx, [43, 790123]);
+    const verdict = await inCategory(ctx, ["43", "790123"]);
     expect(verdict.valid).toBe(false);
     expect(verdict.message).toBe(
       '"driving" (43) is an occurrence, not a kind of state',
@@ -147,8 +150,8 @@ describe("kindInCategoryOf (#1268)", () => {
 
   it("is exact: a role and information are not aspects", async () => {
     const { ctx } = makeCtx();
-    expect((await inCategory(ctx, [41, 790229])).valid).toBe(false);
-    expect(await inCategory(ctx, [46, 790229])).toEqual({
+    expect((await inCategory(ctx, ["41", "790229"])).valid).toBe(false);
+    expect(await inCategory(ctx, ["46", "790229"])).toEqual({
       valid: false,
       message: '"finding" (46) is information, not a kind of aspect',
     });
@@ -156,7 +159,7 @@ describe("kindInCategoryOf (#1268)", () => {
 
   it("refuses a kind with no category", async () => {
     const { ctx } = makeCtx();
-    const verdict = await inCategory(ctx, [47, 193671]);
+    const verdict = await inCategory(ctx, ["47", "193671"]);
     expect(verdict.message).toBe(
       "kind 47 is in no category, not a kind of occurrence",
     );
@@ -164,6 +167,6 @@ describe("kindInCategoryOf (#1268)", () => {
 
   it("needs exactly two arguments", async () => {
     const { ctx } = makeCtx();
-    await expect(inCategory(ctx, [40])).rejects.toThrow(/expects 2 argument/);
+    await expect(inCategory(ctx, ["40"])).rejects.toThrow(/expects 2 argument/);
   });
 });

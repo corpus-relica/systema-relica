@@ -16,6 +16,7 @@ import {
 } from "../embedding-backfill.service";
 import type { EmbedResult } from "../embedding-client.service";
 import { hashEmbedText } from "../embed-text";
+import { Uid } from "@relica/types";
 
 const MODEL = "test/fake-embedder@1536";
 
@@ -59,30 +60,30 @@ class FakeEmbedder {
  *   88.5, a value of a number kind, and vorpal period, a period: never embedded
  */
 describe("embeddings backfill — E2E (#963)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
-  const NUMBER_UID = 910132;
-  const PERIOD_UID = 2064;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const NUMBER_UID = "910132";
+  const PERIOD_UID = "2064";
   /** A collection only these fixtures use, and no one's public. */
-  const PRIVATE = 1999096301;
+  const PRIVATE = "1999096301";
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let backfill: EmbeddingBackfillService;
   let embedder: FakeEmbedder;
-  let publicCollection: number;
+  let publicCollection: Uid;
   let factService: any;
-  const uid: Record<string, number> = {};
+  const uid: Record<string, Uid> = {};
 
   const nameFact = (
-    thing: number,
+    thing: Uid,
     alias: string,
     name: string,
-    collectionUid: number,
+    collectionUid: Uid,
   ) => ({
     lh_object_uid: thing,
     lh_object_name: alias,
-    rel_type_uid: 1981,
+    rel_type_uid: "1981",
     rel_type_name: "is a synonym of",
     rh_object_uid: thing,
     rh_object_name: name,
@@ -97,7 +98,7 @@ describe("embeddings backfill — E2E (#963)", () => {
     return backfill.finished();
   };
 
-  const rowOf = async (thing: number) =>
+  const rowOf = async (thing: Uid) =>
     (
       await pgPool.query(
         `SELECT source_text_hash, model_id, vector_dims(embedding) AS dims
@@ -165,7 +166,7 @@ describe("embeddings backfill — E2E (#963)", () => {
         name: "88.5",
         parentUid: uid.counts,
         parentName: "zibble count",
-        relTypeUid: 1726,
+        relTypeUid: "1726",
         relTypeName: "is a qualification of",
         collectionUid: publicCollection,
       })
@@ -286,7 +287,7 @@ describe("embeddings backfill — E2E (#963)", () => {
         "SELECT uid FROM entity_embeddings ORDER BY embedding <=> $1::vector LIMIT 1",
         [own.rows[0].v],
       );
-      expect(Number(nearest.rows[0].uid)).toBe(uid.stone);
+      expect(nearest.rows[0].uid).toBe(uid.stone);
     } finally {
       client.release();
     }

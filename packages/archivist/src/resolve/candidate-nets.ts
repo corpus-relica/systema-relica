@@ -9,6 +9,7 @@ import { close, similarity } from "./closeness";
 import { mentionVariants } from "./mention-normalise";
 import { uidOf, type FactRow, type Metadata, type ResolveReads } from "./reads";
 import { dropsValues, isPlainValue, searchFilterOf } from "./want-filter";
+import { Uid } from "@relica/types";
 
 /** How many hits each name search asks for. */
 const NAME_LIMIT = 10;
@@ -19,14 +20,14 @@ const ANCHORS_PER_MENTION = 2;
 
 /** A thing's own names and definitions: never walked as neighbours. */
 export const DEFINING = [1146, 1225, 1726];
-export const NAME_FAMILY = 1980;
+export const NAME_FAMILY = "1980";
 /** Walked a second step: an occurrence's participants, a place's occupants. */
-export const INVOLVEMENT = 4767;
-export const LOCATION = 5138;
+export const INVOLVEMENT = "4767";
+export const LOCATION = "5138";
 
 export interface Kinds {
-  skip: Set<number>;
-  through: Set<number>;
+  skip: Set<Uid>;
+  through: Set<Uid>;
 }
 
 /** The relation families the neighbour walk needs, from the taxonomy cache. */
@@ -42,7 +43,7 @@ export async function kindsOf(reads: ResolveReads): Promise<Kinds> {
   };
 }
 
-export const otherEnd = (f: FactRow, uid: number): [number, string] =>
+export const otherEnd = (f: FactRow, uid: Uid): [number, string] =>
   uidOf(f.lh_object_uid) === uid
     ? [uidOf(f.rh_object_uid), f.rh_object_name]
     : [uidOf(f.lh_object_uid), f.lh_object_name];
@@ -55,9 +56,9 @@ export const otherEnd = (f: FactRow, uid: number): [number, string] =>
 export async function neighbours(
   reads: ResolveReads,
   kinds: Kinds,
-  uid: number,
-): Promise<Map<number, string>> {
-  const out = new Map<number, string>();
+  uid: Uid,
+): Promise<Map<Uid, string>> {
+  const out = new Map<Uid, string>();
   const second: number[] = [];
   for (const f of await reads.factsOf(uid)) {
     if (kinds.skip.has(uidOf(f.rel_type_uid))) continue;
@@ -155,7 +156,7 @@ export async function descriptionNet(
 /** A related thing's likeliest UIDs: its own, or its name's best hits. */
 async function anchorsOf(
   reads: ResolveReads,
-  related: { name: string; uid?: number },
+  related: { name: string; uid?: Uid },
 ) {
   if (related.uid) return [related.uid];
   const pool = new CandidatePool();
@@ -174,9 +175,9 @@ async function neighbourCandidates(
   pool: CandidatePool,
   net: ResolveNet,
   m: ResolveMention,
-  anchors: number[],
+  anchors: Uid[],
 ) {
-  const named = new Map<number, string>();
+  const named = new Map<Uid, string>();
   for (const anchor of anchors) {
     for (const [u, name] of await neighbours(reads, kinds, anchor)) {
       if (close(m.mention, name) && !named.has(u)) named.set(u, name);

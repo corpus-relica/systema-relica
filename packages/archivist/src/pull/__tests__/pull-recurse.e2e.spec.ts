@@ -12,6 +12,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1344: `_recurse` follows a chain of unknown length with one node. On a real
@@ -28,20 +29,20 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  *   kit part of both wheels, the spoke part of the kit
  */
 describe("pull _recurse on a real graph — E2E (#1344)", () => {
-  const OCCURRENCE_UID = 193671;
-  const PHYSICAL_OBJECT_UID = 730044;
-  const OCCURS_BEFORE = 1388;
-  const PART_OF = 1190;
-  const PERFORMER = 4761;
+  const OCCURRENCE_UID = "193671";
+  const PHYSICAL_OBJECT_UID = "730044";
+  const OCCURS_BEFORE = "1388";
+  const PART_OF = "1190";
+  const PERFORMER = "4761";
   const token = `rec${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let pull: PullService;
-  let visible: number;
-  let hidden: number;
-  const uid: Record<string, number> = {};
+  let visible: Uid;
+  let hidden: Uid;
+  const uid: Record<string, Uid> = {};
 
   const beatShape = {
     kind: { _via: 1225, name: { _field: "rh_object_name" } },
@@ -66,12 +67,12 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
 
   const withoutSummary = ({ _pull, ...rest }: PullEntity) => rest;
 
-  const chainOf = (start: PullEntity): number[] => {
-    const uids = [Number(start._uid)];
+  const chainOf = (start: PullEntity): Uid[] => {
+    const uids = [start._uid];
     let beat = start;
     while (beat.next && !(beat.next as PullEntity)._loop) {
       beat = beat.next as PullEntity;
-      uids.push(Number(beat._uid));
+      uids.push(beat._uid);
     }
     return uids;
   };
@@ -88,12 +89,10 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
     );
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [visible, hidden] = collections.rows.map((row) =>
-      Number(row.collection_uid),
-    );
+    [visible, hidden] = collections.rows.map((row) => row.collection_uid);
 
     const { factService } = services;
-    const kind = async (name: string, parentUid: number) =>
+    const kind = async (name: string, parentUid: Uid) =>
       (uid[name] = (
         await mintKind(factService, {
           name: `${token} ${name}`,
@@ -111,7 +110,7 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
       ).uid);
     const link = (
       lh: string,
-      rel: number,
+      rel: Uid,
       rh: string,
       collectionUid = visible,
     ) => ({
@@ -232,7 +231,7 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
     expect(chainOf(result)).toEqual([uid.L1, uid.L2, uid.L3]);
     const third = (result.next as PullEntity).next as PullEntity;
     const back = third.next as PullEntity;
-    expect(Number(back._uid)).toBe(uid.L1);
+    expect(back._uid).toBe(uid.L1);
     expect(back._loop).toBe(true);
     expect(back).not.toHaveProperty("kind");
     expect(result._pull).toEqual({ truncated: false, nodes: 3 });
@@ -278,7 +277,7 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
     );
     for (const wheel of wheels) {
       const [kit] = wheel.sub as PullEntity[];
-      expect(Number(kit._uid)).toBe(uid.kit);
+      expect(kit._uid).toBe(uid.kit);
       expect(kit.name).toMatchObject({ value: `${token} kit` });
       expect((kit.sub as PullEntity[]).map((p) => Number(p._uid))).toEqual([
         uid.spoke,

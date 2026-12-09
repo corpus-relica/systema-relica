@@ -1,4 +1,5 @@
 import { DATE_UIDS } from "../search/never-fuzzy";
+import { Uid } from "@relica/types";
 
 /**
  * Which things a fact change can re-word (#964): the write-path refresh
@@ -15,28 +16,28 @@ import { DATE_UIDS } from "../search/never-fuzzy";
 export const DEFINING_RELS = [1146, 1225, 1726];
 
 /** The library's symbols: "megaohm is symbolised by Mohm", the thing on the left. */
-export const SYMBOL_REL = 5523;
+export const SYMBOL_REL = "5523";
 
 /** Membership of a collection in a group, e.g. in "public fact collections". */
-export const MEMBERSHIP_REL = 1227;
+export const MEMBERSHIP_REL = "1227";
 
 /** A fact as the write paths hold it (bigints may come back as strings). */
 export interface FactRow {
-  lh_object_uid: number | string;
-  rel_type_uid: number | string;
-  rh_object_uid: number | string;
+  lh_object_uid: Uid;
+  rel_type_uid: Uid;
+  rh_object_uid: Uid;
   lh_object_name?: string | null;
   rh_object_name?: string | null;
   full_definition?: string | null;
-  collection_uid?: number | string | null;
+  collection_uid?: Uid | null;
 }
 
 /** The thing whose text this fact can change, if any. */
-export function thingOf(row: FactRow | null | undefined): number | null {
+export function thingOf(row: FactRow | null | undefined): Uid | null {
   if (!row) return null;
-  const lh = Number(row.lh_object_uid);
-  const rel = Number(row.rel_type_uid);
-  const rh = Number(row.rh_object_uid);
+  const lh = row.lh_object_uid;
+  const rel = row.rel_type_uid;
+  const rh = row.rh_object_uid;
   const shapesText =
     DEFINING_RELS.includes(rel) ||
     rel === SYMBOL_REL ||
@@ -47,7 +48,7 @@ export function thingOf(row: FactRow | null | undefined): number | null {
 }
 
 /** The things these facts (created or deleted) can re-word. */
-export function thingsOf(rows: FactRow[]): number[] {
+export function thingsOf(rows: FactRow[]): Uid[] {
   return distinct(rows.map(thingOf));
 }
 
@@ -67,16 +68,13 @@ const TEXT_COLUMNS: (keyof FactRow)[] = [
  * a column the text depends on changed. A collection move counts, since a
  * text reads public and global facts only.
  */
-export function thingsOfEdit(before: FactRow, after: FactRow): number[] {
+export function thingsOfEdit(before: FactRow, after: FactRow): Uid[] {
   if (!textColumnsChanged(before, after)) return [];
   return distinct([thingOf(before), thingOf(after)]);
 }
 
 /** The things a deleted entity leaves to re-word: itself, and every thing its facts named. */
-export function thingsOfEntityDeletion(
-  uids: number[],
-  rows: FactRow[],
-): number[] {
+export function thingsOfEntityDeletion(uids: Uid[], rows: FactRow[]): Uid[] {
   return distinct([...uids.map(Number).filter(embeddable), ...thingsOf(rows)]);
 }
 
@@ -84,12 +82,11 @@ export function thingsOfEntityDeletion(
  * The collections these facts (created or deleted) move in or out of a
  * group, e.g. "public fact collections": `collection > 1227 > group`.
  */
-export function membershipsOf(rows: FactRow[], groupUid: number): number[] {
+export function membershipsOf(rows: FactRow[], groupUid: Uid): Uid[] {
   return distinct(
     rows.map((row) =>
-      Number(row.rel_type_uid) === MEMBERSHIP_REL &&
-      Number(row.rh_object_uid) === groupUid
-        ? Number(row.lh_object_uid)
+      row.rel_type_uid === MEMBERSHIP_REL && row.rh_object_uid === groupUid
+        ? row.lh_object_uid
         : null,
     ),
   );
@@ -99,8 +96,8 @@ export function membershipsOf(rows: FactRow[], groupUid: number): number[] {
 export function membershipsOfEdit(
   before: FactRow,
   after: FactRow,
-  groupUid: number,
-): number[] {
+  groupUid: Uid,
+): Uid[] {
   const was = membershipsOf([before], groupUid);
   const is = membershipsOf([after], groupUid);
   if (was.join() === is.join()) return [];
@@ -114,7 +111,7 @@ function textColumnsChanged(before: FactRow, after: FactRow): boolean {
 }
 
 /** Date UIDs are never embedded (search/never-fuzzy). */
-function embeddable(uid: number): boolean {
+function embeddable(uid: Uid): boolean {
   return (
     Number.isFinite(uid) &&
     uid > 0 &&
@@ -126,6 +123,6 @@ function normalize(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
-function distinct(uids: (number | null)[]): number[] {
+function distinct(uids: (number | null)[]): Uid[] {
   return [...new Set(uids.filter((uid): uid is number => uid != null))];
 }

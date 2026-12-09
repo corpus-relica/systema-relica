@@ -3,6 +3,7 @@ import { CacheService } from "../cache/cache.service";
 import { UIDService } from "../uid/uid.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
+import { Uid } from "@relica/types";
 
 /**
  * PostgreSQL implementation of SubmissionService (default)
@@ -77,7 +78,7 @@ export class SubmissionService {
     name: string,
     definition: string,
     author?: string,
-  ): Promise<{ uid: number; name: string }> {
+  ): Promise<{ uid: Uid; name: string }> {
     // Found by NAME: entity rename refuses this kind until #1077
     // (EntityRetrievalService.renameRefusal mirrors this predicate).
     const typeResult = await this.graphService.execQuery(
@@ -93,7 +94,7 @@ export class SubmissionService {
         '"personal collection of facts" type not found — run Prism setup first',
       );
     }
-    const kindUid = Number(typeResult[0].lh_object_uid);
+    const kindUid = typeResult[0].lh_object_uid;
 
     const [uid] = await this.uidService.reserveEntityUID(1);
     const [factUid] = await this.uidService.reserveFactUID(1);

@@ -9,27 +9,28 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../../test/e2e/harness";
 import { buildMethodServices } from "../../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1105: fact:validateBatch answers what fact:submitBatch would say about the
  * same facts, and writes nothing: no rows, no UIDs reserved.
  */
 describe("fact:validateBatch, a dry run of fact:submitBatch — E2E (#1105)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   const token = `vb${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let handlers: FactHandlers;
-  let collection: number;
+  let collection: Uid;
   let scope: DeleteScope;
 
   // A new kind (temporary UID); relation and supertype names left blank.
   const newKind = (temp: number, name: string) => ({
     lh_object_uid: temp,
     lh_object_name: `${token} ${name}`,
-    rel_type_uid: 1146,
+    rel_type_uid: "1146",
     rh_object_uid: PHYSICAL_OBJECT_UID,
     collection_uid: collection,
   });
@@ -69,7 +70,7 @@ describe("fact:validateBatch, a dry run of fact:submitBatch — E2E (#1105)", ()
     );
 
     const { rows } = await pgPool.query(nonLibraryCollectionsSql(1));
-    collection = Number(rows[0].collection_uid);
+    collection = rows[0].collection_uid;
     scope = {
       visibleCollections: [collection],
       writableCollections: [collection],

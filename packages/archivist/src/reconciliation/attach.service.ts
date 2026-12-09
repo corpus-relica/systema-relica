@@ -27,18 +27,19 @@ import { checkKey } from "../stats/stats-checks.service";
 import { sweepKey } from "../stats/stats-sweeps.service";
 import { ADMIN_WHY, GLOBAL_WHY } from "./cut-off.service";
 import { attachEndQuery, thingClassesQuery } from "./cut-off.sql";
+import { Uid } from "@relica/types";
 
-const SPECIALIZATION = 1146;
+const SPECIALIZATION = "1146";
 /** 4679 "correlation": the relation kinds that do have individuals (#1395's
  *  solid blocks, geometric models and positionings, all under it). */
-const CORRELATION = 4679;
+const CORRELATION = "4679";
 
 type Attach = Omit<ReconcileAttachPayload, "callerScope">;
 
 interface End {
   pointed: {
     name: string | null;
-    collection_uid: number | null;
+    collection_uid: Uid | null;
     collection_name: string | null;
   } | null;
   own_name: string | null;
@@ -107,7 +108,7 @@ export class AttachService {
     );
     return {
       outcome: "attached",
-      factUid: Number(facts[0].fact_uid),
+      factUid: facts[0].fact_uid,
       fact: preview.fact,
       fixes: preview.fixes,
       hiddenFixes: preview.hiddenFixes,
@@ -126,7 +127,7 @@ export class AttachService {
     }
   }
 
-  private async end(uid: number, visible: number[]): Promise<End> {
+  private async end(uid: Uid, visible: number[]): Promise<End> {
     const [row] = await this.run(attachEndQuery, [uid, visible]);
     return row as unknown as End;
   }
@@ -210,7 +211,7 @@ export class AttachService {
     }
 
     const collection = brk.pointed.collection_uid
-      ? Number(brk.pointed.collection_uid)
+      ? brk.pointed.collection_uid
       : null;
     if (classifyDeleteAccess(collection, scope) !== "allowed") {
       reasons.push(collection ? ADMIN_WHY : GLOBAL_WHY);
@@ -245,17 +246,17 @@ export class AttachService {
     };
   }
 
-  private async classesOf(uids: number[], visible: number[]) {
+  private async classesOf(uids: Uid[], visible: number[]) {
     if (!uids.length) return [];
     const rows = await this.run(thingClassesQuery, [uids, visible]);
     return rows.map((row) => ({
-      uid: Number(row.uid),
+      uid: row.uid,
       class: String(row.class),
       visible: Boolean(row.visible),
     }));
   }
 
-  private async underCorrelation(uid: number) {
+  private async underCorrelation(uid: Uid) {
     if (uid === CORRELATION) return true;
     const lineage = await this.cacheService.lineageOf(uid);
     return (lineage ?? []).map(Number).includes(CORRELATION);

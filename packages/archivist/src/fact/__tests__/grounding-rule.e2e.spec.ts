@@ -17,6 +17,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1073: the grounding SQL against the file's clone. A thing is grounded when
@@ -27,7 +28,7 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * Tag is a value of Leaf.
  */
 describe("the grounding rule — E2E (#1073)", () => {
-  const PHYSICAL_OBJECT = 730044;
+  const PHYSICAL_OBJECT = "730044";
   const token = `grounded${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
@@ -35,11 +36,11 @@ describe("the grounding rule — E2E (#1073)", () => {
   let graphService: GraphServicePg;
   let factService: FactService;
   let run: RunQuery;
-  let root: { uid: number; factUid: number };
-  let collected: { uid: number; factUid: number };
-  let leaf: { uid: number; factUid: number };
-  let fido: { uid: number; factUid: number };
-  let tag: { uid: number; factUid: number };
+  let root: { uid: Uid; factUid: Uid };
+  let collected: { uid: Uid; factUid: Uid };
+  let leaf: { uid: Uid; factUid: Uid };
+  let fido: { uid: Uid; factUid: Uid };
+  let tag: { uid: Uid; factUid: Uid };
 
   const name = (label: string) => `${token} ${label}`;
 
@@ -56,7 +57,7 @@ describe("the grounding rule — E2E (#1073)", () => {
     const [{ collection_uid: own }] = (
       await pgPool.query(nonLibraryCollectionsSql(1))
     ).rows;
-    const collectionUid = Number(own);
+    const collectionUid = own;
     root = await mintKind(factService, {
       name: name("root"),
       parentUid: PHYSICAL_OBJECT,
@@ -80,7 +81,7 @@ describe("the grounding rule — E2E (#1073)", () => {
     tag = await mintKind(factService, {
       name: name("tag"),
       parentUid: leaf.uid,
-      relTypeUid: 1726,
+      relTypeUid: "1726",
       relTypeName: "is a qualification of",
       collectionUid,
     });
@@ -110,7 +111,7 @@ describe("the grounding rule — E2E (#1073)", () => {
       lineage: false,
       grounded: true,
     });
-    expect(await isGrounded(run, 730000)).toBe(true);
+    expect(await isGrounded(run, "730000")).toBe(true);
   });
 
   it("judges a change without making it", async () => {
@@ -135,7 +136,7 @@ describe("the grounding rule — E2E (#1073)", () => {
       adding: [
         {
           lh_object_uid: collected.uid,
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rh_object_uid: PHYSICAL_OBJECT,
         },
       ],
@@ -154,13 +155,13 @@ describe("the grounding rule — E2E (#1073)", () => {
 
   it("names the thing a removed supertype link would cut off", async () => {
     await expect(
-      cutOffBy(run, [{ lh_object_uid: collected.uid, rel_type_uid: 1146 }], {
+      cutOffBy(run, [{ lh_object_uid: collected.uid, rel_type_uid: "1146" }], {
         removing: [collected.factUid],
         adding: [],
       }),
     ).resolves.toEqual([collected.uid]);
     await expect(
-      cutOffBy(run, [{ lh_object_uid: root.uid, rel_type_uid: 1146 }], {
+      cutOffBy(run, [{ lh_object_uid: root.uid, rel_type_uid: "1146" }], {
         removing: [],
         adding: [],
       }),

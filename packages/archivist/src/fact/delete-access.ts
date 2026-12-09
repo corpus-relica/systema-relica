@@ -44,7 +44,7 @@ export function classifyDeleteAccess(
   if (scope === null) return "allowed";
 
   // pg returns bigint columns as strings
-  const collection = Number(collectionUid ?? 0);
+  const collection = collectionUid ?? 0;
   if (scope.libraryReadOnly && isLibraryCollection(collection)) {
     return collection && !scope.visibleCollections.includes(collection)
       ? "unseen"

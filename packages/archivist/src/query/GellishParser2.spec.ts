@@ -18,9 +18,9 @@ describe("GEL Parser", () => {
         const atoms = result.content as GELAtom[];
         expect(atoms).toHaveLength(1);
 
-        expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
-        expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
-        expect(atoms[0].rh).toEqual({ kind: "entity", uid: 201 });
+        expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
+        expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
+        expect(atoms[0].rh).toEqual({ kind: "entity", uid: "201" });
         expect(atoms[0].intention).toBe("assertion");
       });
     });
@@ -33,17 +33,17 @@ describe("GEL Parser", () => {
 
         expect(atoms[0].lh).toEqual({
           kind: "entity",
-          uid: 101,
+          uid: "101",
           name: "Pump A",
         });
         expect(atoms[0].rel).toEqual({
           kind: "entity",
-          uid: 1190,
+          uid: "1190",
           name: "has as part",
         });
         expect(atoms[0].rh).toEqual({
           kind: "entity",
-          uid: 201,
+          uid: "201",
           name: "Impeller",
         });
         expect(atoms[0].intention).toBe("assertion");
@@ -58,11 +58,11 @@ describe("GEL Parser", () => {
 
         expect(atoms[0].lh).toEqual({
           kind: "entity",
-          uid: 101,
+          uid: "101",
           name: "Pump A",
         });
-        expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
-        expect(atoms[0].rh).toEqual({ kind: "entity", uid: 201 });
+        expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
+        expect(atoms[0].rh).toEqual({ kind: "entity", uid: "201" });
         expect(atoms[0].intention).toBe("assertion");
       });
     });
@@ -79,8 +79,8 @@ describe("GEL Parser", () => {
         id: -1,
         anonymous: true,
       });
-      expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
-      expect(atoms[0].rh).toEqual({ kind: "entity", uid: 201 });
+      expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
+      expect(atoms[0].rh).toEqual({ kind: "entity", uid: "201" });
       expect(atoms[0].intention).toBe("question");
     });
 
@@ -89,8 +89,8 @@ describe("GEL Parser", () => {
       const result = parser.parse(input);
       const atoms = result.content as GELAtom[];
 
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
-      expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
+      expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
       expect(atoms[0].rh).toEqual({
         kind: "variable",
         id: -1,
@@ -104,13 +104,13 @@ describe("GEL Parser", () => {
       const result = parser.parse(input);
       const atoms = result.content as GELAtom[];
 
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
       expect(atoms[0].rel).toEqual({
         kind: "variable",
         id: -1,
         anonymous: true,
       });
-      expect(atoms[0].rh).toEqual({ kind: "entity", uid: 201 });
+      expect(atoms[0].rh).toEqual({ kind: "entity", uid: "201" });
       expect(atoms[0].intention).toBe("question");
     });
 
@@ -156,9 +156,9 @@ describe("GEL Parser", () => {
       const result = parser.parse(input);
       const atoms = result.content as GELAtom[];
 
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
-      expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
-      expect(atoms[0].rh).toEqual({ kind: "entity", uid: 201 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
+      expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
+      expect(atoms[0].rh).toEqual({ kind: "entity", uid: "201" });
       expect(atoms[0].intention).toBe("statement");
     });
 
@@ -190,8 +190,8 @@ describe("GEL Parser", () => {
       const result = parser.parse(input);
       const atoms = result.content as GELAtom[];
 
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
-      expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
+      expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
       expect(atoms[0].rh).toEqual({
         kind: "variable",
         id: 1,
@@ -265,12 +265,12 @@ describe("GEL Parser", () => {
       });
       expect(atoms[0].rel).toEqual({
         kind: "entity",
-        uid: 1146,
+        uid: "1146",
         name: "is a specialization of",
       });
       expect(atoms[0].rh).toEqual({
         kind: "entity",
-        uid: 730044,
+        uid: "730044",
         name: "Physical Object",
       });
       expect(atoms[0].intention).toBe("question");
@@ -283,7 +283,7 @@ describe("GEL Parser", () => {
 
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         name: "Pump A",
       });
       expect(atoms[0].rh).toEqual({
@@ -326,7 +326,7 @@ describe("GEL Parser", () => {
       });
       expect(atoms[0].rh).toEqual({
         kind: "entity",
-        uid: 730044,
+        uid: "730044",
         name: "Physical Object",
       });
 
@@ -378,12 +378,12 @@ describe("GEL Parser", () => {
 
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         role: { uid: null, name: "whole" },
       });
       expect(atoms[0].rh).toEqual({
         kind: "entity",
-        uid: 201,
+        uid: "201",
         role: { uid: null, name: "part" },
       });
       expect(atoms[0].intention).toBe("assertion");
@@ -396,7 +396,7 @@ describe("GEL Parser", () => {
 
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         role: { uid: null, name: "container" },
       });
       expect(atoms[0].intention).toBe("assertion");
@@ -409,18 +409,18 @@ describe("GEL Parser", () => {
 
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         name: "Pump",
         role: { uid: null, name: "whole" },
       });
       expect(atoms[0].rel).toEqual({
         kind: "entity",
-        uid: 1190,
+        uid: "1190",
         name: "has as part",
       });
       expect(atoms[0].rh).toEqual({
         kind: "entity",
-        uid: 201,
+        uid: "201",
         name: "Impeller",
         role: { uid: null, name: "part" },
       });
@@ -434,15 +434,15 @@ describe("GEL Parser", () => {
 
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         name: "Pump",
-        role: { uid: 1234, name: "whole" },
+        role: { uid: "1234", name: "whole" },
       });
       expect(atoms[0].rh).toEqual({
         kind: "entity",
-        uid: 201,
+        uid: "201",
         name: "Impeller",
-        role: { uid: 5678, name: "part" },
+        role: { uid: "5678", name: "part" },
       });
       expect(atoms[0].intention).toBe("assertion");
     });
@@ -459,12 +459,12 @@ describe("GEL Parser", () => {
         expect(groups).toHaveLength(2);
 
         const atoms1 = groups[0].content as GELAtom[];
-        expect(atoms1[0].lh).toEqual({ kind: "entity", uid: 101 });
-        expect(atoms1[0].rh).toEqual({ kind: "entity", uid: 201 });
+        expect(atoms1[0].lh).toEqual({ kind: "entity", uid: "101" });
+        expect(atoms1[0].rh).toEqual({ kind: "entity", uid: "201" });
 
         const atoms2 = groups[1].content as GELAtom[];
-        expect(atoms2[0].lh).toEqual({ kind: "entity", uid: 102 });
-        expect(atoms2[0].rh).toEqual({ kind: "entity", uid: 202 });
+        expect(atoms2[0].lh).toEqual({ kind: "entity", uid: "102" });
+        expect(atoms2[0].rh).toEqual({ kind: "entity", uid: "202" });
       });
 
       it("should parse multiple statement OR with names", () => {
@@ -476,7 +476,7 @@ describe("GEL Parser", () => {
         const groups = result.content as GELIRResult[];
         expect(groups).toHaveLength(3);
 
-        // String literals are now Literal kind, not entity uid:1
+        // String literals are now Literal kind, not entity uid:"1"
         const atoms1 = groups[0].content as GELAtom[];
         expect(atoms1[0].rh).toEqual({
           kind: "literal",
@@ -538,12 +538,12 @@ describe("GEL Parser", () => {
         expect(blocks).toHaveLength(2);
 
         const atoms1 = blocks[0].content as GELAtom[];
-        expect(atoms1[0].lh).toEqual({ kind: "entity", uid: 101 });
-        expect(atoms1[0].rh).toEqual({ kind: "entity", uid: 201 });
+        expect(atoms1[0].lh).toEqual({ kind: "entity", uid: "101" });
+        expect(atoms1[0].rh).toEqual({ kind: "entity", uid: "201" });
 
         const atoms2 = blocks[1].content as GELAtom[];
-        expect(atoms2[0].lh).toEqual({ kind: "entity", uid: 102 });
-        expect(atoms2[0].rh).toEqual({ kind: "entity", uid: 202 });
+        expect(atoms2[0].lh).toEqual({ kind: "entity", uid: "102" });
+        expect(atoms2[0].rh).toEqual({ kind: "entity", uid: "202" });
       });
 
       it("should parse block OR with numbered placeholders", () => {
@@ -578,7 +578,7 @@ describe("GEL Parser", () => {
         expect(b2atoms).toHaveLength(2);
         expect(b2atoms[0].rel).toEqual({
           kind: "entity",
-          uid: 1191,
+          uid: "1191",
           name: "uses",
         });
         expect(b2atoms[0].rh).toEqual({
@@ -635,8 +635,8 @@ describe("GEL Parser", () => {
         expect(atoms1[0].intention).toBe("question");
 
         const atoms2 = blocks[1].content as GELAtom[];
-        expect(atoms2[0].lh).toEqual({ kind: "entity", uid: 102 });
-        expect(atoms2[0].rh).toEqual({ kind: "entity", uid: 202 });
+        expect(atoms2[0].lh).toEqual({ kind: "entity", uid: "102" });
+        expect(atoms2[0].rh).toEqual({ kind: "entity", uid: "202" });
         expect(atoms2[0].intention).toBe("assertion");
       });
     });
@@ -662,7 +662,7 @@ describe("GEL Parser", () => {
 
         expect(b1g1Atoms[0].lh).toEqual({
           kind: "entity",
-          uid: 101,
+          uid: "101",
           name: "Pump A",
         });
         expect(b1g1Atoms[0].rel).toEqual({
@@ -674,7 +674,7 @@ describe("GEL Parser", () => {
 
         expect(b1g2Atoms[0].lh).toEqual({
           kind: "entity",
-          uid: 201,
+          uid: "201",
           name: "Impeller",
         });
         expect(b1g2Atoms[0].rel).toEqual({
@@ -692,7 +692,7 @@ describe("GEL Parser", () => {
 
         expect(b2g1Atoms[0].lh).toEqual({
           kind: "entity",
-          uid: 102,
+          uid: "102",
           name: "Pump B",
         });
         expect(b2g1Atoms[0].rel).toEqual({
@@ -703,7 +703,7 @@ describe("GEL Parser", () => {
 
         expect(b2g2Atoms[0].lh).toEqual({
           kind: "entity",
-          uid: 201,
+          uid: "201",
           name: "Impeller",
         });
         expect(b2g2Atoms[0].rel).toEqual({
@@ -722,9 +722,9 @@ describe("GEL Parser", () => {
       const atoms = result.content as GELAtom[];
 
       expect(atoms).toHaveLength(1);
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
-      expect(atoms[0].rel).toEqual({ kind: "entity", uid: 1190 });
-      expect(atoms[0].rh).toEqual({ kind: "entity", uid: 201 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
+      expect(atoms[0].rel).toEqual({ kind: "entity", uid: "1190" });
+      expect(atoms[0].rh).toEqual({ kind: "entity", uid: "201" });
       expect(atoms[0].negate).toBe(true);
       expect(atoms[0].intention).toBe("assertion");
     });
@@ -736,7 +736,7 @@ describe("GEL Parser", () => {
 
       expect(atoms).toHaveLength(1);
       expect(atoms[0].negate).toBe(true);
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
     });
 
     it("should parse negated question with placeholder", () => {
@@ -774,7 +774,7 @@ describe("GEL Parser", () => {
 
       expect(atoms).toHaveLength(2);
       expect(atoms[0].negate).toBeUndefined();
-      expect(atoms[0].lh).toEqual({ kind: "entity", uid: 101 });
+      expect(atoms[0].lh).toEqual({ kind: "entity", uid: "101" });
 
       expect(atoms[1].negate).toBe(true);
       expect(atoms[1].lh).toEqual({
@@ -782,7 +782,7 @@ describe("GEL Parser", () => {
         id: 1,
         anonymous: false,
       });
-      expect(atoms[1].rel).toEqual({ kind: "entity", uid: 1199 });
+      expect(atoms[1].rel).toEqual({ kind: "entity", uid: "1199" });
     });
 
     it("should parse negated statement with entity names", () => {
@@ -793,7 +793,7 @@ describe("GEL Parser", () => {
       expect(atoms[0].negate).toBe(true);
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         name: "Pump",
       });
     });
@@ -815,7 +815,7 @@ describe("GEL Parser", () => {
     });
 
     it("should not collide with ?1 placeholder", () => {
-      // This is the core collision regression: "foo" used to get uid:1,
+      // This is the core collision regression: "foo" used to get uid:"1",
       // same as ?1. Now they are distinct Position kinds.
       const input1 = '101 > 1731 > "foo"';
       const input2 = "101 > 1731 > ?1";
@@ -840,7 +840,7 @@ describe("GEL Parser", () => {
       const atoms = result.content as GELAtom[];
       expect(atoms[0].rel).toEqual({
         kind: "entity",
-        uid: 4800,
+        uid: "4800",
         matchMode: "exact",
       });
     });
@@ -850,7 +850,7 @@ describe("GEL Parser", () => {
       const atoms = result.content as GELAtom[];
       expect(atoms[0].rel).toEqual({
         kind: "entity",
-        uid: 4800,
+        uid: "4800",
         name: "location in time",
         matchMode: "exact",
       });
@@ -861,12 +861,12 @@ describe("GEL Parser", () => {
       const atoms = result.content as GELAtom[];
       expect(atoms[0].lh).toEqual({
         kind: "entity",
-        uid: 101,
+        uid: "101",
         matchMode: "exact",
       });
       expect(atoms[0].rh).toEqual({
         kind: "entity",
-        uid: 550023,
+        uid: "550023",
         matchMode: "exact",
       });
     });
@@ -875,7 +875,7 @@ describe("GEL Parser", () => {
       const result = parser.parse("101 > 4800 > ?");
       const atoms = result.content as GELAtom[];
       // exact equality: no matchMode key at all
-      expect(atoms[0].rel).toEqual({ kind: "entity", uid: 4800 });
+      expect(atoms[0].rel).toEqual({ kind: "entity", uid: "4800" });
     });
 
     it("parses =UID in a multi-statement query", () => {
@@ -886,10 +886,10 @@ describe("GEL Parser", () => {
       expect(atoms).toHaveLength(2);
       expect(atoms[1].rel).toEqual({
         kind: "entity",
-        uid: 4800,
+        uid: "4800",
         matchMode: "exact",
       });
-      expect(atoms[0].rh).toEqual({ kind: "entity", uid: 550023 });
+      expect(atoms[0].rh).toEqual({ kind: "entity", uid: "550023" });
     });
   });
 });

@@ -24,24 +24,24 @@ describe("ThingChangeBus (#964)", () => {
       { fact_uid: "11" as any, set: { lh_object_name: "Richard Jones" } },
     ]);
     bus.collectionUpdated("9" as any, "Field notes", [row(9, 1225, 970178)]);
-    bus.thingChanged(8);
+    bus.thingChanged("8");
 
     expect(listener.mock.calls.map(([change]) => change)).toEqual([
       { kind: "facts-created", rows: [row(1), row(2)] },
       { kind: "fact-changed", before: row(1), after: row(3) },
       {
         kind: "entity-renamed",
-        uid: 7,
+        uid: "7",
         name: "Richard Jones",
-        changes: [{ fact_uid: 11, set: { lh_object_name: "Richard Jones" } }],
+        changes: [{ fact_uid: "11", set: { lh_object_name: "Richard Jones" } }],
       },
       {
         kind: "collection-updated",
-        uid: 9,
+        uid: "9",
         name: "Field notes",
         rows: [row(9, 1225, 970178)],
       },
-      { kind: "thing-changed", uid: 8 },
+      { kind: "thing-changed", uid: "8" },
     ]);
   });
 
@@ -64,9 +64,9 @@ describe("ThingChangeBus (#964)", () => {
     await runInScope({ query: jest.fn() } as any, async () => {
       bus.factsCreated([row()]);
       bus.factChanged(row(1), row(2));
-      bus.entityRenamed(7, "Richard Jones", []);
-      bus.collectionUpdated(9, "Field notes", []);
-      bus.thingChanged(8);
+      bus.entityRenamed("7", "Richard Jones", []);
+      bus.collectionUpdated("9", "Field notes", []);
+      bus.thingChanged("8");
     }).result;
 
     expect(listener).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe("ThingChangeBus (#964)", () => {
       { query: jest.fn() } as any,
       async () => {
         bus.factsCreated([row()]);
-        bus.entityRenamed(7, "Richard Jones", []);
+        bus.entityRenamed("7", "Richard Jones", []);
       },
       "commit",
     );
@@ -110,7 +110,7 @@ describe("ThingChangeBus (#964)", () => {
     const off = bus.onChange(listener);
     off();
 
-    bus.thingChanged(1);
+    bus.thingChanged("1");
 
     expect(listener).not.toHaveBeenCalled();
   });

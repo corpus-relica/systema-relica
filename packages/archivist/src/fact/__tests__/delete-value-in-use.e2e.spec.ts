@@ -16,6 +16,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1122: a value's link to the kind it qualifies (`teal > 1726 > colour`)
@@ -28,19 +29,19 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * `own`; collection `hidden` is not visible to it.
  */
 describe("deleting a value in use — E2E (#1122)", () => {
-  const ASPECT_UID = 790229;
+  const ASPECT_UID = "790229";
   const token = `inuse${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let factService: FactService;
-  let own: number;
-  let hidden: number;
+  let own: Uid;
+  let hidden: Uid;
   let scope: DeleteScope;
-  let kind: number;
-  let otherKind: number;
-  let thing: number;
+  let kind: Uid;
+  let otherKind: Uid;
+  let thing: Uid;
 
   const name = (label: string) => `${token} ${label}`;
 
@@ -49,14 +50,14 @@ describe("deleting a value in use — E2E (#1122)", () => {
     mintKind(factService, {
       name: name(label),
       parentUid: kindUid,
-      relTypeUid: 1726,
+      relTypeUid: "1726",
       relTypeName: "is a qualification of",
       collectionUid: own,
     });
 
   /** `thing > rel > value`, in `collection`. */
   const useOf = async (
-    valueUid: number,
+    valueUid: Uid,
     collection = own,
     columns: Record<string, unknown> = {},
   ) =>
@@ -66,7 +67,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
           {
             lh_object_uid: thing,
             lh_object_name: name("thing"),
-            rel_type_uid: 5020,
+            rel_type_uid: "5020",
             rel_type_name: "is qualified as",
             rh_object_uid: valueUid,
             rh_object_name: "",
@@ -77,7 +78,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
       )[0].fact_uid,
     );
 
-  const exists = async (factUid: number) =>
+  const exists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rowCount === 1;
 
@@ -147,7 +148,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
   it("counts a fact using the value as its unit", async () => {
     const unit = await value("unit");
     await useOf(thing, own, {
-      rel_type_uid: 5025,
+      rel_type_uid: "5025",
       rel_type_name: "has on scale as value",
       rh_object_uid: kind,
       uom_uid: unit.uid,
@@ -187,7 +188,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
       {
         lh_object_uid: amber.uid,
         lh_object_name: name("amber"),
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: otherKind,
         rh_object_name: name("tint"),
@@ -198,7 +199,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
     await factService.deleteFact(amber.factUid, scope);
 
     expect(await exists(amber.factUid)).toBe(false);
-    expect(await exists(Number(alsoTint.fact_uid))).toBe(true);
+    expect(await exists(alsoTint.fact_uid)).toBe(true);
   });
 
   it("denies opaquely when a use is in a collection the caller can’t see", async () => {

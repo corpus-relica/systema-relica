@@ -15,7 +15,7 @@ import {
   DSLReturnStep,
   ParsedMethodDSL,
 } from "../method-runtime.types";
-import { MAX_TEMP_UID } from "@relica/types";
+import { MAX_TEMP_UID, Uid } from "@relica/types";
 import { BINDING_FUNCTIONS } from "../native/native-registry";
 
 /** Built-in let forms; a malformed one is an invalid let, not an unknown function. */
@@ -80,7 +80,7 @@ const RESERVED_BINDING_FORMS = new Set([
 export function parseMethodDSL(definition: string): ParsedMethodDSL {
   const bindings: DSLBinding[] = [];
   const steps: DSLExecutableStep[] = [];
-  let nextTempUid = 1;
+  let nextTempUid = "1";
 
   // Keep raw lines for indentation detection (for_each bodies)
   const rawLines = definition.split("\n");
@@ -182,7 +182,7 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
  *   let $ref = $uid.$name       → { type: 'ref', name: '$ref', uidVar: '$uid', nameVar: '$name' }
  *   let $ref = new($nameExpr)   → { type: 'new', name: '$ref', nameExpr: '...', tempUid: N }
  */
-function parseLetBinding(line: string, tempUid: number): DSLBinding {
+function parseLetBinding(line: string, tempUid: Uid): DSLBinding {
   // Strip "let " prefix
   const body = line.slice(4).trim();
 
@@ -221,7 +221,7 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
       type: "findOrNew",
       name,
       nameExpr: findOrNewMatch[1],
-      classifyRelUid: parseInt(findOrNewMatch[2], 10),
+      classifyRelUid: findOrNewMatch[2],
       classifyVar: findOrNewMatch[3],
       tempUid,
     };
@@ -334,7 +334,7 @@ function parseLetBinding(line: string, tempUid: number): DSLBinding {
  * the AST is self-explanatory at debug time; the interpreter strips it on
  * resolution). See DSLv2b (#688).
  */
-function parseRelSlot(relStr: string, line: string): number | string {
+function parseRelSlot(relStr: string, line: string): Uid | string {
   if (relStr.startsWith("$")) {
     if (!/^\$\w+$/.test(relStr)) {
       throw new Error(
@@ -980,7 +980,7 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
 
   // Accept numeric literal OR $paramName reference. Return null on anything
   // else so the line falls through to binding parsing.
-  let relUid: number | string;
+  let relUid: Uid;
   if (relStr.startsWith("$")) {
     if (!/^\$\w+$/.test(relStr)) return null;
     relUid = relStr;

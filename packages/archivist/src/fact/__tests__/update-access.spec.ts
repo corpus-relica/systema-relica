@@ -12,10 +12,10 @@ import {
  * Own collection 500 is writable; public collection 600 is visible only;
  * collection 700 is unseen.
  */
-const OWN = 500;
-const OTHER_OWN = 510;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN = "500";
+const OTHER_OWN = "510";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, OTHER_OWN, PUBLIC],
@@ -167,7 +167,7 @@ describe("columnsToWrite (#1051)", () => {
   it("never sets the key, the timestamp or the collection name", () => {
     expect(
       columnsToWrite(stored(OWN), {
-        fact_uid: 1,
+        fact_uid: "1",
         updated_at: "now",
         collection_name: "Somebody's Facts",
       }),

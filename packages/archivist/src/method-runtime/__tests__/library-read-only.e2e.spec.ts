@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: inside a method call the library is read-only, admins included
@@ -28,17 +29,17 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let mine: number;
-  let library: number[];
-  let definingFact: { fact_uid: number; collection_uid: number };
+  let mine: Uid;
+  let library: Uid[];
+  let definingFact: { fact_uid: Uid; collection_uid: Uid };
 
-  const ANYTHING = 730000;
-  const PHYSICAL_OBJECT = 730044;
+  const ANYTHING = "730000";
+  const PHYSICAL_OBJECT = "730044";
   const LIBRARY_MESSAGE =
     /is in the library collection .*methods can't change the library/;
 
   /** Every name any fact gives `uid`, with how often. */
-  const namesOf = async (uid: number) =>
+  const namesOf = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT name, count(*)::int AS n FROM (
@@ -50,7 +51,7 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
       )
     ).rows;
 
-  const factsIn = async (collectionUid: number) =>
+  const factsIn = async (collectionUid: Uid) =>
     Number(
       (
         await pgPool.query(
@@ -62,7 +63,7 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
 
   /** As a caller whose default is `mine`, who sees `mine` and the library. */
   const invoke = (
-    uid: number,
+    uid: Uid,
     method: string,
     params: Record<string, unknown>,
     isAdmin: boolean,
@@ -93,8 +94,8 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
       )
     ).rows;
     definingFact = {
-      fact_uid: Number(row.fact_uid),
-      collection_uid: Number(row.collection_uid),
+      fact_uid: row.fact_uid,
+      collection_uid: row.collection_uid,
     };
 
     await defineFixtureMethod(s.author, {

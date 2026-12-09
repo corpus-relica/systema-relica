@@ -38,8 +38,8 @@ describe("individualDispatchOf: # numbers (#28)", () => {
       await individualDispatchOf(
         graphService as any,
         cacheService as any,
-        1000000600,
+        "1000000600",
       ),
-    ).toEqual({ kindUid: 1000000500, chain: [1000000500, 730044] });
+    ).toEqual({ kindUid: "1000000500", chain: [1000000500, 730044] });
   });
 });

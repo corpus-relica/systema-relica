@@ -4,6 +4,7 @@
  */
 import { createHash } from "crypto";
 import { SearchFilter, SearchFilterSchema } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 export const BUCKETS = [
   "exact",
@@ -43,7 +44,7 @@ export const RELICA_UID_FLOOR = 1_000_000_000;
 
 /** A library entity, by its stable UID; `name` catches drift. */
 export interface LibraryRef {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -56,7 +57,7 @@ export interface LibraryRef {
 export interface RelicaRef {
   name: string;
   kind: string;
-  pin: number;
+  pin: Uid;
 }
 
 export type Ref = LibraryRef | RelicaRef;

@@ -24,6 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Intended-subject methods — content check (#1016)
@@ -59,15 +60,15 @@ import { withRealValidation } from "../test/e2e/method-services";
  * failure is a finding about dev content.
  */
 
-const STATE_KIND_UID = 790123; // mount kind (state) — occurrence ⊂ state
-const ACTIVITY_KIND_UID = 193437; // occurrence-lineage fixture kind
-const PHYSICAL_OBJECT_UID = 730044; // subject fixture kind
+const STATE_KIND_UID = "790123"; // mount kind (state) — occurrence ⊂ state
+const ACTIVITY_KIND_UID = "193437"; // occurrence-lineage fixture kind
+const PHYSICAL_OBJECT_UID = "730044"; // subject fixture kind
 
-const BINARY_INDIVIDUAL_REL = 4658; // binary relation between individual things
-const BEING_IN_STATE_REL = 5448; // actual occupancy — the sibling to stay clear of
-const ADOPTER_OF_STATE_ROLE = 5450;
-const OBJECTIVE_ROLE = 5114;
-const ADOPTED_STATE_ROLE = 5451; // 5448's role-2 — must NOT be on the new kind
+const BINARY_INDIVIDUAL_REL = "4658"; // binary relation between individual things
+const BEING_IN_STATE_REL = "5448"; // actual occupancy — the sibling to stay clear of
+const ADOPTER_OF_STATE_ROLE = "5450";
+const OBJECTIVE_ROLE = "5114";
+const ADOPTED_STATE_ROLE = "5451"; // 5448's role-2 — must NOT be on the new kind
 
 const INTENDED_REL_NAME = "intended being in state";
 // The library split (#1110), applied to this kind by migration 033 (#1144)
@@ -79,7 +80,7 @@ const INTENDED_REL_FULL_DEFINITION = `is a binary relation between individual th
  * Methods that must exist on dev: the writer/reader pair on 790123, plus the
  * state-side reader used for the non-interference check.
  */
-const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
   { kindUid: STATE_KIND_UID, name: "setIntendedSubject" },
   { kindUid: STATE_KIND_UID, name: "getIntendedSubject" },
   { kindUid: PHYSICAL_OBJECT_UID, name: "getCurrentStates" },
@@ -96,16 +97,16 @@ describe("Intended-subject methods — content check (#1016)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
-  let mintCollectionUid: number; // where the relation kind lands (vocabulary home)
-  let intendedRel: number; // resolved by name + parent
+  let collectionUid: Uid;
+  let mintCollectionUid: Uid; // where the relation kind lands (vocabulary home)
+  let intendedRel: Uid; // resolved by name + parent
 
   // Fixture individuals
-  let goalUid: number; // state-classified goal (direct 790123), NO 5448 occupancy
-  let occGoalUid: number; // activity-classified goal (occurrence lineage)
-  let subjectUid: number; // physical object — the intended adopter
-  let subject2Uid: number; // second subject (accumulate semantics)
-  let actualStateUid: number; // a state subject2 ACTUALLY occupies (5448)
+  let goalUid: Uid; // state-classified goal (direct 790123), NO 5448 occupancy
+  let occGoalUid: Uid; // activity-classified goal (occurrence lineage)
+  let subjectUid: Uid; // physical object — the intended adopter
+  let subject2Uid: Uid; // second subject (accumulate semantics)
+  let actualStateUid: Uid; // a state subject2 ACTUALLY occupies (5448)
 
   const suffix = `is1016_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -121,10 +122,10 @@ describe("Intended-subject methods — content check (#1016)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -136,11 +137,11 @@ describe("Intended-subject methods — content check (#1016)", () => {
 
   /** Fixture fact insert through FactService (bypasses the method runtime). */
   const insertFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
@@ -154,7 +155,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   /**
@@ -169,7 +170,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
        WHERE collection_name IN ('Marc''s Facts', 'Marc’s Facts') AND collection_uid > 0
        GROUP BY collection_uid ORDER BY COUNT(*) DESC LIMIT 1`,
     );
-    return res.rows.length ? Number(res.rows[0].collection_uid) : collectionUid;
+    return res.rows.length ? res.rows[0].collection_uid : collectionUid;
   };
 
   /** The relation kind, looked up by name + parent (1146 → 4658). */
@@ -183,11 +184,11 @@ describe("Intended-subject methods — content check (#1016)", () => {
         `Content check: relation kind '${INTENDED_REL_NAME}' ⊂ ${BINARY_INDIVIDUAL_REL} is not defined in the dev snapshot`,
       );
     }
-    return Number(res.rows[0].lh_object_uid);
+    return res.rows[0].lh_object_uid;
   };
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -202,10 +203,10 @@ describe("Intended-subject methods — content check (#1016)", () => {
   };
 
   /** Rows `* > =intendedRel > goal` at the SQL level. */
-  const intendedFactsOf = async (goal: number): Promise<any[]> =>
+  const intendedFactsOf = async (goal: Uid): Promise<any[]> =>
     queryFacts("rh_object_uid = $1 AND rel_type_uid = $2", [goal, intendedRel]);
 
-  const subjectsOf = async (goal: number): Promise<number[]> => {
+  const subjectsOf = async (goal: Uid): Promise<number[]> => {
     const r = await invokeOn(goal, "getIntendedSubject");
     return (r.returnMap?.subjects ?? []).map(Number).sort();
   };
@@ -222,7 +223,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -367,7 +368,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
         [intendedRel],
       );
       expect(spec.length).toBe(1);
-      expect(Number(spec[0].rh_object_uid)).toBe(BINARY_INDIVIDUAL_REL);
+      expect(spec[0].rh_object_uid).toBe(BINARY_INDIVIDUAL_REL);
       expect(String(spec[0].lh_object_name)).toBe(INTENDED_REL_NAME);
       expect(String(spec[0].partial_definition)).toBe(
         INTENDED_REL_PARTIAL_DEFINITION,
@@ -376,7 +377,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
         INTENDED_REL_FULL_DEFINITION,
       );
       // vocabulary home, not the harness's arbitrary fixture collection
-      expect(Number(spec[0].collection_uid)).toBe(mintCollectionUid);
+      expect(spec[0].collection_uid).toBe(mintCollectionUid);
 
       // role-1 4731 → 5450 adopter of state (reused verbatim from 5448)
       const r1 = await queryFacts(
@@ -384,7 +385,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
         [intendedRel],
       );
       expect(r1.length).toBe(1);
-      expect(Number(r1[0].rh_object_uid)).toBe(ADOPTER_OF_STATE_ROLE);
+      expect(r1[0].rh_object_uid).toBe(ADOPTER_OF_STATE_ROLE);
 
       // role-2 4733 → 5114 objective (NOT 5451 adopted state)
       const r2 = await queryFacts(
@@ -392,14 +393,14 @@ describe("Intended-subject methods — content check (#1016)", () => {
         [intendedRel],
       );
       expect(r2.length).toBe(1);
-      expect(Number(r2[0].rh_object_uid)).toBe(OBJECTIVE_ROLE);
-      expect(Number(r2[0].rh_object_uid)).not.toBe(ADOPTED_STATE_ROLE);
+      expect(r2[0].rh_object_uid).toBe(OBJECTIVE_ROLE);
+      expect(r2[0].rh_object_uid).not.toBe(ADOPTED_STATE_ROLE);
 
       // the #841 closest-first walk resolves both roles ON the new kind
       const roles = await gellishBaseService.getRequiredRoles(intendedRel);
-      expect(Number(roles.role1?.uid)).toBe(ADOPTER_OF_STATE_ROLE);
+      expect(roles.role1?.uid).toBe(ADOPTER_OF_STATE_ROLE);
       expect(Number(roles.role1?.definedOn)).toBe(intendedRel);
-      expect(Number(roles.role2?.uid)).toBe(OBJECTIVE_ROLE);
+      expect(roles.role2?.uid).toBe(OBJECTIVE_ROLE);
       expect(Number(roles.role2?.definedOn)).toBe(intendedRel);
     },
   );
@@ -465,9 +466,9 @@ describe("Intended-subject methods — content check (#1016)", () => {
 
       const rows = await intendedFactsOf(goalUid);
       expect(rows.length).toBe(1);
-      expect(Number(rows[0].lh_object_uid)).toBe(subjectUid);
-      expect(Number(rows[0].rel_type_uid)).toBe(intendedRel);
-      expect(Number(rows[0].rh_object_uid)).toBe(goalUid);
+      expect(rows[0].lh_object_uid).toBe(subjectUid);
+      expect(rows[0].rel_type_uid).toBe(intendedRel);
+      expect(rows[0].rh_object_uid).toBe(goalUid);
 
       // goal-first orientation never written
       const reversed = await queryFacts(
@@ -574,7 +575,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
         [subjectUid, BEING_IN_STATE_REL],
       );
       expect(s1Occ.length).toBe(1);
-      expect(Number(s1Occ[0].rh_object_uid)).toBe(goalUid);
+      expect(s1Occ[0].rh_object_uid).toBe(goalUid);
     },
     60000,
   );

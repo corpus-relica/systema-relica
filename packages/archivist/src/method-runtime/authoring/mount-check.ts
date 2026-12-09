@@ -1,4 +1,4 @@
-import { ORIENTATION_EXCEPTIONS } from "@relica/types";
+import { ORIENTATION_EXCEPTIONS, Uid } from "@relica/types";
 import type {
   DSLExecutableStep,
   DSLForEachStep,
@@ -22,27 +22,27 @@ import type {
 
 /** A relation `self` is written into, and on which side of the fact step. */
 export interface SelfRelation {
-  relUid: number;
+  relUid: Uid;
   side: "lh" | "rh";
 }
 
 /** A role as the relation's closest declaration gives it. */
 export interface DeclaredRole {
-  uid: number;
+  uid: Uid;
   name: string;
   /** The relation (it or a supertype) that declares it. */
-  definedOn: number;
+  definedOn: Uid;
 }
 
 export interface MountCheckLookups {
   /** The relation's role 1 and role 2, closest declaration first (#841). */
   requiredRoles(
-    relUid: number,
+    relUid: Uid,
   ): Promise<{ role1: DeclaredRole | null; role2: DeclaredRole | null }>;
   /** Whether things of `kindUid` can play `roleUid` (Submit's own test). */
-  canPlay(kindUid: number, roleUid: number): Promise<boolean>;
+  canPlay(kindUid: Uid, roleUid: Uid): Promise<boolean>;
   /** The relation and its supertypes. */
-  lineageOf(uid: number): Promise<number[]>;
+  lineageOf(uid: Uid): Promise<Uid[]>;
 }
 
 export interface MountCheckResult {
@@ -51,11 +51,11 @@ export interface MountCheckResult {
 }
 
 /** The top relation: a role declared only there can be played by anything. */
-export const RELATION_ROOT = 2850;
+export const RELATION_ROOT = "2850";
 
 /** The spine and the naming relations aren't about what a thing can do. */
 const NOT_CHECKED = [1146, 1225, 1726];
-const NAME_RELATIONS = 1980;
+const NAME_RELATIONS = "1980";
 
 function* allSteps(steps: DSLExecutableStep[]): Generator<DSLExecutableStep> {
   for (const step of steps) {
@@ -95,7 +95,7 @@ export function selfRelations(parsed: ParsedMethodDSL): SelfRelation[] {
  * role 1 on the left (#1124), except for 5138 and its subtypes, stored with
  * role 2 on the left (`ORIENTATION_EXCEPTIONS`, retired by #969).
  */
-function roleOfSide(side: "lh" | "rh", lineage: number[]): 1 | 2 {
+function roleOfSide(side: "lh" | "rh", lineage: Uid[]): 1 | 2 {
   const roleTwoFirst = ORIENTATION_EXCEPTIONS.some(
     (e) =>
       e.kind === "stored-role-2-first" &&
@@ -114,7 +114,7 @@ function roleOfSide(side: "lh" | "rh", lineage: number[]): 1 | 2 {
  */
 export async function checkMount(
   lookups: MountCheckLookups,
-  mount: { kindUid: number; kindName?: string; side: MethodSide },
+  mount: { kindUid: Uid; kindName?: string; side: MethodSide },
   parsed: ParsedMethodDSL,
 ): Promise<MountCheckResult> {
   const result: MountCheckResult = { reasons: [], warnings: [] };
@@ -139,13 +139,13 @@ export async function checkMount(
       );
       continue;
     }
-    if (Number(role.definedOn) === RELATION_ROOT) {
+    if (role.definedOn === RELATION_ROOT) {
       result.warnings.push(
         `Relation ${relUid} declares no role ${roleNumber} of its own, only '${role.name}' of relation ${RELATION_ROOT}, which anything may play: any kind passes the mount check for it`,
       );
       continue;
     }
-    if (!(await lookups.canPlay(mount.kindUid, Number(role.uid)))) {
+    if (!(await lookups.canPlay(mount.kindUid, role.uid))) {
       result.reasons.push(
         `Things of ${kind} can't play '${role.name}' (${role.uid}), role ${roleNumber} of relation ${relUid}, which this method writes them into: mount it on a kind that can`,
       );

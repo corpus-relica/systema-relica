@@ -16,6 +16,7 @@ import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { PullHandlers } from "../../websocket/handlers/pull.handlers";
 import { PushService } from "../../pull/push.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1102: fact creates enforce the caller's scope at the mutation, with the
@@ -25,9 +26,9 @@ import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.
  * Own collection 500 is writable; public collection 600 is visible only;
  * collection 700 is unseen.
  */
-const OWN = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -37,9 +38,9 @@ const userScope: DeleteScope = {
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 
 const draft = (collection_uid: any, extra: Record<string, any> = {}) => ({
-  lh_object_uid: 1001,
-  rel_type_uid: 5935,
-  rh_object_uid: 1002,
+  lh_object_uid: "1001",
+  rel_type_uid: "5935",
+  rh_object_uid: "1002",
   collection_uid,
   ...extra,
 });
@@ -90,7 +91,7 @@ describe("FactService creates — caller scope (#1102)", () => {
     client = {
       query: jest.fn(async (sql: string) =>
         String(sql).includes("INSERT")
-          ? { rows: [{ fact_uid: 2000000001, rel_type_uid: 5935 }] }
+          ? { rows: [{ fact_uid: "2000000001", rel_type_uid: "5935" }] }
           : {},
       ),
       release: jest.fn(),
@@ -98,7 +99,7 @@ describe("FactService creates — caller scope (#1102)", () => {
     graphService = {
       getClient: jest.fn().mockResolvedValue(client),
       execQuery: jest.fn().mockResolvedValue([]),
-      execWriteQuery: jest.fn().mockResolvedValue([{ fact_uid: 2000000001 }]),
+      execWriteQuery: jest.fn().mockResolvedValue([{ fact_uid: "2000000001" }]),
     };
     uidService = {
       reserveEntityUID: jest.fn(async (n: number) =>
@@ -126,7 +127,7 @@ describe("FactService creates — caller scope (#1102)", () => {
         {
           provide: GellishBaseService,
           useValue: {
-            getNames: jest.fn(async (uid: number) =>
+            getNames: jest.fn(async (uid: Uid) =>
               uid === OWN ? ["Hugo's Facts"] : [],
             ),
           },
@@ -159,9 +160,9 @@ describe("FactService creates — caller scope (#1102)", () => {
   it("refuses relateByTriple before looking anything up", async () => {
     await expect(
       factService.relateByTriple(
-        1001,
-        5935,
-        1002,
+        "1001",
+        "5935",
+        "1002",
         { collection_uid: PUBLIC } as any,
         userScope,
       ),
@@ -173,9 +174,9 @@ describe("FactService creates — caller scope (#1102)", () => {
   it("relateByTriple finds an existing triple only where the caller can see it", async () => {
     await factService
       .relateByTriple(
-        1001,
-        5935,
-        1002,
+        "1001",
+        "5935",
+        "1002",
         { collection_uid: OWN } as any,
         userScope,
       )
@@ -203,7 +204,7 @@ describe("FactService creates — caller scope (#1102)", () => {
 
   it("keeps a language the fact names", async () => {
     await factService.submitBinaryFacts(
-      [draft(OWN, { language_uid: 910037, language: "Dutch" })],
+      [draft(OWN, { language_uid: "910037", language: "Dutch" })],
       userScope,
     );
 
@@ -212,7 +213,7 @@ describe("FactService creates — caller scope (#1102)", () => {
 
   it("gives temporary UIDs 1–99 new UIDs and keeps 100 as it is (#1263)", async () => {
     await factService.submitBinaryFacts(
-      [draft(OWN, { lh_object_uid: 99, rh_object_uid: 100 })],
+      [draft(OWN, { lh_object_uid: "99", rh_object_uid: "100" })],
       userScope,
     );
 
@@ -221,7 +222,7 @@ describe("FactService creates — caller scope (#1102)", () => {
 
   it("keeps a single fact's 0 and 100: only 1–99 are new things (#1263)", async () => {
     await factService.submitBinaryFact(
-      draft(OWN, { lh_object_uid: 0, rh_object_uid: 100 }),
+      draft(OWN, { lh_object_uid: 0, rh_object_uid: "100" }),
       userScope,
     );
 
@@ -254,9 +255,9 @@ describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
       checkBatch: jest
         .fn()
         .mockResolvedValue({ valid: true, validationErrors: [] }),
-      submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
+      submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: "1" }),
       submitBinaryFacts: jest.fn().mockResolvedValue({ facts: [] }),
-      relateByTriple: jest.fn().mockResolvedValue({ fact_uid: 1 }),
+      relateByTriple: jest.fn().mockResolvedValue({ fact_uid: "1" }),
     };
     handlers = new FactHandlers(
       factService as any,
@@ -321,8 +322,8 @@ describe("push:persist creates — caller scope (#1102)", () => {
     await expect(
       push.persist(
         [
-          { ...draft(OWN), fact_uid: 2000000001, isNew: true },
-          { ...draft(PUBLIC), fact_uid: 2000000002, isNew: true },
+          { ...draft(OWN), fact_uid: "2000000001", isNew: true },
+          { ...draft(PUBLIC), fact_uid: "2000000002", isNew: true },
         ],
         userScope,
       ),

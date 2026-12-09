@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Graph methods for document import — content check (#1269)
@@ -39,23 +40,23 @@ describe("graph methods for document import — content check (#1269, #1274, #12
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const ANYTHING = 730000;
-  const OCCURRENCE = 193671;
-  const COMMUNICATION = 193469;
-  const DATE = 550571;
-  const PERSON = 990010;
-  const CONVERSATION = 193696;
-  const EXPRESSION = 193357;
-  const SPEECH = 493670;
-  const STATEMENT = 491285;
-  const ARTEFACT = 730063;
+  const ANYTHING = "730000";
+  const OCCURRENCE = "193671";
+  const COMMUNICATION = "193469";
+  const DATE = "550571";
+  const PERSON = "990010";
+  const CONVERSATION = "193696";
+  const EXPRESSION = "193357";
+  const SPEECH = "493670";
+  const STATEMENT = "491285";
+  const ARTEFACT = "730063";
   // Gellish's screen kind (file 22, migration 018); a library UID, the same everywhere
-  const VISUAL_DISPLAY_UNIT = 70449;
-  const DISPLAY = 194490;
-  const TEXT = 610425;
-  const MESSAGE = 910107;
+  const VISUAL_DISPLAY_UNIT = "70449";
+  const DISPLAY = "194490";
+  const TEXT = "610425";
+  const MESSAGE = "910107";
 
   const REQUIRED_METHODS = [
     { kindUid: OCCURRENCE, name: "setPlace" },
@@ -72,17 +73,17 @@ describe("graph methods for document import — content check (#1269, #1274, #12
   const suffix = `di_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  let trinity: number;
-  let cypher: number;
-  let program: number; // a kind (addSynonym is the kind's, #1304)
-  let call: number;
-  let place: number;
+  let trinity: Uid;
+  let cypher: Uid;
+  let program: Uid; // a kind (addSynonym is the kind's, #1304)
+  let call: Uid;
+  let place: Uid;
   let french: number;
-  let screen: number;
-  let sign: number;
+  let screen: Uid;
+  let sign: Uid;
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ): Promise<any> =>
@@ -102,7 +103,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
   /** The call is refused with `message` and writes nothing. */
   const refused = async (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
     message: string | RegExp,
@@ -114,7 +115,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
   /** Writes nothing (a repeat of a guarded call). */
   const noOp = async (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ) => {
@@ -167,9 +168,9 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         "Content check: no language 'French' in the dev snapshot",
       );
     }
-    french = Number(lang.rows[0].lh_object_uid);
+    french = lang.rows[0].lh_object_uid;
 
-    const individual = async (prefix: string, kindUid: number) =>
+    const individual = async (prefix: string, kindUid: Uid) =>
       (
         await mintIndividual(s.factService, {
           name: named(prefix),
@@ -186,7 +187,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         collectionUid,
       })
     ).uid;
-    place = await individual("Heart O' the City Hotel", 730044);
+    place = await individual("Heart O' the City Hotel", "730044");
     call = await individual("Cypher–Trinity call", CONVERSATION);
     screen = await individual("computer screen", VISUAL_DISPLAY_UNIT);
     sign = await individual("neon sign", ARTEFACT);
@@ -242,9 +243,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         `lh_object_uid = $1 AND rel_type_uid <> '1225'`,
         [line],
       );
-      expect(
-        lineFacts.map((f) => [Number(f.rel_type_uid), Number(f.rh_object_uid)]),
-      ).toEqual([
+      expect(lineFacts.map((f) => [f.rel_type_uid, f.rh_object_uid])).toEqual([
         [1254, call],
         [4761, cypher],
         [5644, trinity],
@@ -325,10 +324,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         [showing],
       );
       expect(
-        showingFacts.map((f) => [
-          Number(f.rel_type_uid),
-          Number(f.rh_object_uid),
-        ]),
+        showingFacts.map((f) => [f.rel_type_uid, f.rh_object_uid]),
       ).toEqual([
         [5644, screen],
         [4786, Number(shown)],
@@ -423,9 +419,9 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       const rows = await facts(`lh_object_uid = $1 AND rel_type_uid = '5198'`, [
         call,
       ]);
-      expect(
-        rows.map((f) => [Number(f.rh_object_uid), f.rh_object_name]),
-      ).toEqual([[19990331, "03/31/1999"]]);
+      expect(rows.map((f) => [f.rh_object_uid, f.rh_object_name])).toEqual([
+        [19990331, "03/31/1999"],
+      ]);
       await noOp(call, "setDate", { year: 1999, month: 3, day: 31 });
     }, 20000);
 
@@ -441,7 +437,10 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
   describe("relateTo", () => {
     it("writes one fact, and refuses it again either way round", async () => {
-      await invoke(call, "relateTo", { relationUid: 5644, targetUid: cypher });
+      await invoke(call, "relateTo", {
+        relationUid: "5644",
+        targetUid: cypher,
+      });
       const rows = await facts(
         `lh_object_uid = $1 AND rel_type_uid = '5644' AND rh_object_uid = $2`,
         [call, cypher],
@@ -450,7 +449,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       await refused(
         call,
         "relateTo",
-        { relationUid: 5644, targetUid: cypher },
+        { relationUid: "5644", targetUid: cypher },
         /already exists \(fact \d+\)/,
       );
     }, 20000);
@@ -459,13 +458,13 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       await refused(
         trinity,
         "relateTo",
-        { relationUid: 1254, targetUid: call },
+        { relationUid: "1254", targetUid: call },
         /can't play role1 \(partial occurrence\)/,
       );
       await refused(
         trinity,
         "relateTo",
-        { relationUid: 1225, targetUid: PERSON },
+        { relationUid: "1225", targetUid: PERSON },
         "use create",
       );
     }, 20000);
@@ -473,11 +472,14 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
   describe("addAlias and addSynonym", () => {
     it("gives an abbreviation once, and a synonym in French", async () => {
-      await invoke(trinity, "addAlias", { phrase: "Trin", relationUid: 1982 });
-      await noOp(trinity, "addAlias", { phrase: "Trin", relationUid: 1982 });
+      await invoke(trinity, "addAlias", {
+        phrase: "Trin",
+        relationUid: "1982",
+      });
+      await noOp(trinity, "addAlias", { phrase: "Trin", relationUid: "1982" });
       await invoke(trinity, "addAlias", {
         phrase: "Trinité",
-        relationUid: 1981,
+        relationUid: "1981",
         languageUid: french,
       });
       const rows = await facts(
@@ -485,7 +487,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         [trinity],
       );
       expect(
-        rows.map((f) => [Number(f.rel_type_uid), f.lh_object_name, f.language]),
+        rows.map((f) => [f.rel_type_uid, f.lh_object_name, f.language]),
       ).toEqual([
         [1982, "Trin", "English"],
         [1981, "Trinité", "French"],
@@ -496,7 +498,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       await refused(
         trinity,
         "addAlias",
-        { phrase: "x", relationUid: 1986 },
+        { phrase: "x", relationUid: "1986" },
         /An inverse is a name for a kind of relation/,
       );
     }, 20000);

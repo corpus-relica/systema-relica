@@ -10,15 +10,16 @@
  */
 import { EvalCase, Ref, isRelicaRef } from "./types";
 import { ResolvedCase } from "./metrics";
+import { Uid } from "@relica/types";
 
 /** What resolving and verifying need from the graph. */
 export interface GraphLookup {
   /** Entities named `name` classified (1225), specialised (1146) or qualified (1726) under something named `kind`. */
-  findRelica(name: string, kind: string): Promise<number[]>;
+  findRelica(name: string, kind: string): Promise<Uid[]>;
   /** Every name the entity carries on the left of a fact. */
-  namesOf(uid: number): Promise<string[]>;
+  namesOf(uid: Uid): Promise<string[]>;
   /** Whether a fact of the entity (on the left) is in `scope` or global. */
-  visibleIn(uid: number, scope: number[]): Promise<boolean>;
+  visibleIn(uid: Uid, scope: number[]): Promise<boolean>;
   /** The members of 'public fact collections'. */
   publicCollections(): Promise<number[]>;
 }
@@ -31,7 +32,7 @@ export interface RefProblem {
 }
 
 export interface Resolution {
-  uid: number | null;
+  uid: Uid | null;
   /** Set when a Relica ref resolved to a UID other than its pin. */
   drift?: string;
   problem?: string;
@@ -72,7 +73,7 @@ export async function resolveCase(
   const problems: RefProblem[] = [];
   const drift: string[] = [];
   const resolveAll = async (field: string, refs: Ref[] = []) => {
-    const uids: number[] = [];
+    const uids: Uid[] = [];
     for (const ref of refs) {
       const r = await resolveRef(lookup, ref);
       if (r.problem)

@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * changeSupertype and rename — content check (#1262)
@@ -34,11 +35,11 @@ describe("changeSupertype and rename — content check (#1262)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const ANYTHING = 730000;
-  const PHYSICAL_OBJECT = 730044;
-  const ROLE = 160170;
+  const ANYTHING = "730000";
+  const PHYSICAL_OBJECT = "730044";
+  const ROLE = "160170";
 
   const REQUIRED_METHODS = [
     { kindUid: ANYTHING, name: "changeSupertype" },
@@ -48,12 +49,12 @@ describe("changeSupertype and rename — content check (#1262)", () => {
   const suffix = `de_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  let animal: number;
-  let dog: number;
-  let toy: number;
-  let barker: number;
+  let animal: Uid;
+  let dog: Uid;
+  let toy: Uid;
+  let barker: Uid;
 
-  const kind = async (name: string, parentUid: number, partial = "") =>
+  const kind = async (name: string, parentUid: Uid, partial = "") =>
     (
       await mintKind(s.factService, {
         name: named(name),
@@ -64,7 +65,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
     ).uid;
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ): Promise<any> =>
@@ -84,7 +85,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
 
   /** The call is refused with `message` and writes nothing. */
   const refused = async (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
     message: string | RegExp,
@@ -94,7 +95,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
     expect(await factCount()).toBe(before);
   };
 
-  const supertypes = async (uid: number) =>
+  const supertypes = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition FROM facts
@@ -102,7 +103,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
         [uid],
       )
     ).rows.map((r) => ({
-      to: Number(r.rh_object_uid),
+      to: r.rh_object_uid,
       partial: r.partial_definition,
       full: r.full_definition,
     }));
@@ -234,7 +235,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
   });
 
   describe("rename", () => {
-    const namesOf = async (uid: number): Promise<string[]> =>
+    const namesOf = async (uid: Uid): Promise<string[]> =>
       (
         await pgPool.query(
           `SELECT DISTINCT n FROM (

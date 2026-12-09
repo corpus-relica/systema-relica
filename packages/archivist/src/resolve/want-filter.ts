@@ -2,11 +2,12 @@ import type {
   HybridSearchInput,
   ResolveWant,
 } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
-export const ANYTHING_UID = 730000;
-export const RELATION_UID = 2850;
+export const ANYTHING_UID = "730000";
+export const RELATION_UID = "2850";
 /** State is under relation (via 5517), and occurrence under state. */
-export const STATE_UID = 790123;
+export const STATE_UID = "790123";
 
 /**
  * What `want`/`under` ask of search:hybrid (#1309, resolve lab L2).
@@ -20,7 +21,7 @@ export const STATE_UID = 790123;
  */
 export function searchFilterOf(
   want: ResolveWant,
-  under?: number,
+  under?: Uid,
 ): Pick<HybridSearchInput, "filter" | "valuesOf"> {
   switch (want) {
     case "kind":

@@ -23,6 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Kind phrase-authoring — content check (#872, 5th T2 child of #852)
@@ -68,33 +69,33 @@ describe("Kind phrase-authoring — content check (#872)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const RELATION_ROOT_UID = 2850;
-  const ANYTHING_UID = 730000;
-  const INVERSE_PHRASE_REL = 1986;
-  const SYNONYM_REL = 1981;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const RELATION_ROOT_UID = "2850";
+  const ANYTHING_UID = "730000";
+  const INVERSE_PHRASE_REL = "1986";
+  const SYNONYM_REL = "1981";
 
   const REQUIRED_METHODS = [
     { kindUid: RELATION_ROOT_UID, name: "addInversePhrase" },
     { kindUid: ANYTHING_UID, name: "addSynonym" },
   ];
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture
-  let relR: number;
+  let relR: Uid;
   let relRName: string;
-  let poP: number;
+  let poP: Uid;
   let poPName: string;
 
   const suffix = `kpa_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
   const createKind = async (
-    supertypeUid: number,
+    supertypeUid: Uid,
     supertypeName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid: supertypeUid,
@@ -116,7 +117,7 @@ describe("Kind phrase-authoring — content check (#872)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -230,7 +231,7 @@ describe("Kind phrase-authoring — content check (#872)", () => {
   }, 15000);
 
   const invoke = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -245,7 +246,7 @@ describe("Kind phrase-authoring — content check (#872)", () => {
     return resolved.raw ?? resolved;
   };
 
-  const fetchFact = async (factUid: number) => {
+  const fetchFact = async (factUid: Uid) => {
     const rows = await pgPool.query(
       `SELECT lh_object_uid, lh_object_name, rel_type_uid, rh_object_uid, rh_object_name
        FROM facts WHERE fact_uid = $1`,
@@ -261,10 +262,10 @@ describe("Kind phrase-authoring — content check (#872)", () => {
     const result = await invoke(relR, "addInversePhrase", { phrase });
 
     expect(result.createdFacts).toHaveLength(1);
-    const fact = await fetchFact(Number(result.createdFacts[0]));
-    expect(Number(fact.rel_type_uid)).toBe(INVERSE_PHRASE_REL);
-    expect(Number(fact.lh_object_uid)).toBe(relR);
-    expect(Number(fact.rh_object_uid)).toBe(relR); // self-referential
+    const fact = await fetchFact(result.createdFacts[0]);
+    expect(fact.rel_type_uid).toBe(INVERSE_PHRASE_REL);
+    expect(fact.lh_object_uid).toBe(relR);
+    expect(fact.rh_object_uid).toBe(relR); // self-referential
     expect(fact.lh_object_name).toBe(phrase); // the NEW inverse phrase
     expect(fact.rh_object_name).toBe(relRName); // forward/canonical phrase
   }, 20000);
@@ -276,10 +277,10 @@ describe("Kind phrase-authoring — content check (#872)", () => {
     const result = await invoke(relR, "addSynonym", { phrase });
 
     expect(result.createdFacts).toHaveLength(1);
-    const fact = await fetchFact(Number(result.createdFacts[0]));
-    expect(Number(fact.rel_type_uid)).toBe(SYNONYM_REL);
-    expect(Number(fact.lh_object_uid)).toBe(relR);
-    expect(Number(fact.rh_object_uid)).toBe(relR);
+    const fact = await fetchFact(result.createdFacts[0]);
+    expect(fact.rel_type_uid).toBe(SYNONYM_REL);
+    expect(fact.lh_object_uid).toBe(relR);
+    expect(fact.rh_object_uid).toBe(relR);
     expect(fact.lh_object_name).toBe(phrase);
     expect(fact.rh_object_name).toBe(relRName);
   }, 20000);
@@ -291,10 +292,10 @@ describe("Kind phrase-authoring — content check (#872)", () => {
     const result = await invoke(poP, "addSynonym", { phrase });
 
     expect(result.createdFacts).toHaveLength(1);
-    const fact = await fetchFact(Number(result.createdFacts[0]));
-    expect(Number(fact.rel_type_uid)).toBe(SYNONYM_REL);
-    expect(Number(fact.lh_object_uid)).toBe(poP);
-    expect(Number(fact.rh_object_uid)).toBe(poP);
+    const fact = await fetchFact(result.createdFacts[0]);
+    expect(fact.rel_type_uid).toBe(SYNONYM_REL);
+    expect(fact.lh_object_uid).toBe(poP);
+    expect(fact.rh_object_uid).toBe(poP);
     expect(fact.lh_object_name).toBe(phrase);
     expect(fact.rh_object_name).toBe(poPName);
   }, 20000);

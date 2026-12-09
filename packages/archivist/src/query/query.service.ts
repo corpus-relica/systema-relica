@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 import { GELIRResult } from "./gel-ir";
 import { GellishToSQLConverter } from "./GellishToSQLConverter";
 import { QueryResultProcessor } from "./query-result-processor.service";
@@ -10,7 +10,7 @@ import { GellishParser } from "./GellishParser2";
 
 // Filter options for export queries
 export interface ExportFilterOptions {
-  collections?: number[];
+  collections?: Uid[];
   dateRange?: {
     start?: string;
     end?: string;
@@ -168,7 +168,7 @@ export class QueryService {
         variables,
         flattenedAtoms,
       );
-      const resolvedUIDs: number[] = resolvedVars.reduce((acc, curr) => {
+      const resolvedUIDs: Uid[] = resolvedVars.reduce((acc, curr) => {
         acc.push(...curr.possibleValues);
         return acc;
       }, []);
@@ -176,9 +176,9 @@ export class QueryService {
         return !facts.some((fact) => {
           return (
             fact.lh_object_uid === uid &&
-            (fact.rel_type_uid === 1146 ||
-              fact.rel_type_uid === 1225 ||
-              fact.rel_type_uid === 1726)
+            (fact.rel_type_uid === "1146" ||
+              fact.rel_type_uid === "1225" ||
+              fact.rel_type_uid === "1726")
           );
         });
       });
@@ -218,7 +218,7 @@ export class QueryService {
       .trim();
 
     // Extract the FROM clause and wrap in count
-    const countQuery = `SELECT COUNT(*) as total FROM (${baseQuery}) as subquery`;
+    const countQuery = `SELECT COUNT(*)::int as total FROM (${baseQuery}) as subquery`;
 
     // Remove pagination params from the params object
     const countParams = { ...params };
@@ -277,7 +277,7 @@ export class QueryService {
         .replace(/ORDER BY\s+[^\s]+\s+(ASC|DESC)?/gi, "")
         .trim();
 
-      const countQuery = `SELECT COUNT(*) as total FROM (${baseQuery}) as subquery`;
+      const countQuery = `SELECT COUNT(*)::int as total FROM (${baseQuery}) as subquery`;
       const { query: pgCountQuery, values: countValues } =
         this.convertNamedToPositionalParams(countQuery, countParams);
 

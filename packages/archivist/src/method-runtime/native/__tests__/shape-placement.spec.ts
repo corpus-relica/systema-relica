@@ -1,5 +1,6 @@
 import { ASSERT_VALIDATORS, BINDING_FUNCTIONS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1395: the Part 8 shape chain (`thing > 1727 > shape`, `model > 5714 >
@@ -8,59 +9,59 @@ import type { MethodContext } from "../../method-runtime.types";
  * placeIn and unplace. The queries are answered from the small tables below.
  */
 
-const SOLID_BLOCK = 911239;
-const GEOMETRIC_MODEL = 911478;
-const BLOCK_SHAPE = 550810;
-const INCH = 570411;
-const MM = 570001;
-const CYLINDER_SHAPE = 777;
+const SOLID_BLOCK = "911239";
+const GEOMETRIC_MODEL = "911478";
+const BLOCK_SHAPE = "550810";
+const INCH = "570411";
+const MM = "570001";
+const CYLINDER_SHAPE = "777";
 
-const ROOM = 100; // a block: shape 101, solid block 102, space 103 in inches
-const APT = 200; // an assembly: shape 201, geometric model 202, space 203
-const BARE = 300; // no shape
-const TWO = 400; // two shapes
-const LONE = 500; // a block shape, not modelled yet
-const ROUND = 600; // a cylinder shape, not modelled
-const SHARED = 700; // its model's space is the room's
-const UNITLESS = 800; // space 803 with no unit on its axes
+const ROOM = "100"; // a block: shape 101, solid block 102, space 103 in inches
+const APT = "200"; // an assembly: shape 201, geometric model 202, space 203
+const BARE = "300"; // no shape
+const TWO = "400"; // two shapes
+const LONE = "500"; // a block shape, not modelled yet
+const ROUND = "600"; // a cylinder shape, not modelled
+const SHARED = "700"; // its model's space is the room's
+const UNITLESS = "800"; // space 803 with no unit on its axes
 
-const SHAPES: Record<number, number[]> = {
-  [ROOM]: [101],
-  [APT]: [201],
-  [TWO]: [401, 402],
-  [LONE]: [501],
-  [ROUND]: [601],
-  [SHARED]: [701],
-  [UNITLESS]: [801],
+const SHAPES: Record<Uid, Uid[]> = {
+  [ROOM]: ["101"],
+  [APT]: ["201"],
+  [TWO]: ["401", "402"],
+  [LONE]: ["501"],
+  [ROUND]: ["601"],
+  [SHARED]: ["701"],
+  [UNITLESS]: ["801"],
 };
-const MODELS: Record<number, number[]> = {
-  101: [102],
-  201: [202],
-  701: [702],
-  801: [802],
+const MODELS: Record<Uid, Uid[]> = {
+  101: ["102"],
+  201: ["202"],
+  701: ["702"],
+  801: ["802"],
 };
-const MODEL_KINDS: Record<number, number[]> = {
+const MODEL_KINDS: Record<Uid, Uid[]> = {
   102: [SOLID_BLOCK],
   202: [GEOMETRIC_MODEL],
   702: [SOLID_BLOCK],
   802: [SOLID_BLOCK],
 };
-const SPACES: Record<number, { uid: number; name: string }[]> = {
-  102: [{ uid: 103, name: "living room - coordinate system" }],
-  202: [{ uid: 203, name: "Apt 302 - coordinate system" }],
-  702: [{ uid: 103, name: "living room - coordinate system" }],
-  802: [{ uid: 803, name: "hall - coordinate system" }],
+const SPACES: Record<Uid, { uid: Uid; name: string }[]> = {
+  102: [{ uid: "103", name: "living room - coordinate system" }],
+  202: [{ uid: "203", name: "Apt 302 - coordinate system" }],
+  702: [{ uid: "103", name: "living room - coordinate system" }],
+  802: [{ uid: "803", name: "hall - coordinate system" }],
 };
-const UNITS: Record<number, { uid: number; name: string }[]> = {
+const UNITS: Record<Uid, { uid: Uid; name: string }[]> = {
   103: [{ uid: INCH, name: "in" }],
   203: [{ uid: INCH, name: "in" }],
 };
-const QUALITIES: Record<number, number[]> = {
+const QUALITIES: Record<Uid, Uid[]> = {
   101: [BLOCK_SHAPE],
   501: [BLOCK_SHAPE],
   601: [CYLINDER_SHAPE],
 };
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   [ROOM]: "living room",
   [APT]: "Apt 302",
   [BARE]: "closet",
@@ -72,10 +73,10 @@ const NAMES: Record<number, string> = {
   [CYLINDER_SHAPE]: "cylinder shape",
 };
 
-function makeCtx(visibleCollections: number[] = [1000]) {
+function makeCtx(visibleCollections: Uid[] = ["1000"]) {
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
     const uid = params[0] as number;
-    const uids = (list: number[] | undefined) =>
+    const uids = (list: Uid[] | undefined) =>
       (list ?? []).map((u) => ({ uid: u }));
     if (sql.includes("rel_type_uid = 1727")) return uids(SHAPES[uid]);
     if (sql.includes("rel_type_uid = 5714")) return uids(MODELS[uid]);
@@ -101,12 +102,12 @@ describe("coordinateSystemOf (#1395)", () => {
   it("follows the shape to its model's coordinate system", async () => {
     const { ctx } = makeCtx();
     expect(await coordinateSystemOf([ROOM], ctx)).toEqual({
-      uid: 103,
+      uid: "103",
       name: "living room - coordinate system",
     });
     expect(
       await coordinateSystemOf([{ uid: APT, name: "Apt 302" }], ctx),
-    ).toEqual({ uid: 203, name: "Apt 302 - coordinate system" });
+    ).toEqual({ uid: "203", name: "Apt 302 - coordinate system" });
   });
 
   it("refuses a thing with no coordinate system, saying how to give it one", async () => {
@@ -154,7 +155,7 @@ describe("findCoordinateSystem (#1395)", () => {
   it("answers the coordinate system, or nothing", async () => {
     const { ctx } = makeCtx();
     expect(await findCoordinateSystem([ROOM], ctx)).toEqual({
-      uid: 103,
+      uid: "103",
       name: "living room - coordinate system",
     });
     expect(await findCoordinateSystem([BARE], ctx)).toBeNull();
@@ -179,7 +180,7 @@ describe("unitOfSpace (#1395)", () => {
 
   it("refuses a coordinate system with no unit", async () => {
     const { ctx } = makeCtx();
-    await expect(unitOfSpace([{ uid: 803, name: "x" }], ctx)).rejects.toThrow(
+    await expect(unitOfSpace([{ uid: "803", name: "x" }], ctx)).rejects.toThrow(
       `"hall - coordinate system" (803) has no unit on its axes, so a displacement in it has none`,
     );
   });

@@ -64,7 +64,10 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
     it("reads a single field from the caller's collections and global facts", async () => {
       answer(["author"], [{ value: "benson" }]);
 
-      const values = await factService.getUniqueFactValues("author", [11, 22]);
+      const values = await factService.getUniqueFactValues("author", [
+        "11",
+        "22",
+      ]);
 
       expect(values).toEqual(["benson"]);
       const [[sql, params]] = lastDataQuery();
@@ -80,9 +83,9 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
         [{ uid: "1146", name: "is a specialization of" }],
       );
 
-      const values = await factService.getUniqueFactValues("rel_type", [11]);
+      const values = await factService.getUniqueFactValues("rel_type", ["11"]);
 
-      expect(values).toEqual([{ uid: 1146, name: "is a specialization of" }]);
+      expect(values).toEqual([{ uid: "1146", name: "is a specialization of" }]);
       const [[sql, params]] = lastDataQuery();
       expect(sql).toContain(
         "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
@@ -119,7 +122,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       execQuery.mockResolvedValue([{ total: "7" }]);
 
       await expect(
-        factService.getFilteredFactsCount({ collections: [11, 22] }),
+        factService.getFilteredFactsCount({ collections: ["11", "22"] }),
       ).resolves.toBe(7);
       const [[sql, params]] = execQuery.mock.calls;
       // Global facts count too, as the export itself reads them.

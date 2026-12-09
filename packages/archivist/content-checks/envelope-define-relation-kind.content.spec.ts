@@ -23,6 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Content check for the defineRelationKind envelope method (#851).
@@ -53,14 +54,14 @@ import { withRealValidation } from "../test/e2e/method-services";
 
 const METHOD_NAME = "defineRelationKind";
 
-const RELATION_ROOT_UID = 2850;
-const ROLE_ROOT_UID = 160170;
-const INVOLVEMENT_REL_UID = 4767; // involvement in an occurrence
-const INVOLVER_ROLE_UID = 4773; // role-1 declared on 4767
-const SPECIALIZATION_REL = 1146;
-const REQUIRED_ROLE1_REL = 4731;
-const REQUIRED_ROLE2_REL = 4733;
-const STATIC_METHOD_WIRING_REL = 1727;
+const RELATION_ROOT_UID = "2850";
+const ROLE_ROOT_UID = "160170";
+const INVOLVEMENT_REL_UID = "4767"; // involvement in an occurrence
+const INVOLVER_ROLE_UID = "4773"; // role-1 declared on 4767
+const SPECIALIZATION_REL = "1146";
+const REQUIRED_ROLE1_REL = "4731";
+const REQUIRED_ROLE2_REL = "4733";
+const STATIC_METHOD_WIRING_REL = "1727";
 
 const REQUIRED_METHODS = [{ kindUid: RELATION_ROOT_UID, name: METHOD_NAME }];
 
@@ -78,14 +79,14 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
   let runtime: MethodRuntimeService;
   let uidService: UIDService;
 
-  let collectionUid: number;
-  let roleKind1Uid: number;
-  let roleKind2Uid: number;
+  let collectionUid: Uid;
+  let roleKind1Uid: Uid;
+  let roleKind2Uid: Uid;
   let relationRootLineage: number[] = [];
 
   // Kind created by the both-roles test, reused by the no-roles test to
   // prove inherited kind-targeted dispatch from a dynamic relation kind.
-  let bothRolesKindUid: number | undefined;
+  let bothRolesKindUid: Uid | undefined;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_defRelKind_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -102,10 +103,10 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
 
   /** Provision a fresh kind under a seed parent (1146); FactService maintains its lineage cache. */
   const createKindFixture = async (
-    parentUid: number,
+    parentUid: Uid,
     parentName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid,
@@ -128,7 +129,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -311,7 +312,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
       [newKindUid, REQUIRED_ROLE1_REL, roleKind1Uid],
     );
     expect(role1Rows).toHaveLength(1);
-    expect(raw.returnMap.role1Fact).toBe(Number(role1Rows[0].fact_uid));
+    expect(raw.returnMap.role1Fact).toBe(role1Rows[0].fact_uid);
 
     // 4733 role-2 wiring, fact UID surfaced in returnMap
     const role2Rows = await queryFacts(
@@ -319,7 +320,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
       [newKindUid, REQUIRED_ROLE2_REL, roleKind2Uid],
     );
     expect(role2Rows).toHaveLength(1);
-    expect(raw.returnMap.role2Fact).toBe(Number(role2Rows[0].fact_uid));
+    expect(raw.returnMap.role2Fact).toBe(role2Rows[0].fact_uid);
 
     // #841 resolution sees roles declared via this method
     const roles = await gellishBaseService.getRequiredRoles(newKindUid);
@@ -367,7 +368,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
       [newKindUid, REQUIRED_ROLE2_REL, roleKind2Uid],
     );
     expect(role2Rows).toHaveLength(1);
-    expect(raw.returnMap.role2Fact).toBe(Number(role2Rows[0].fact_uid));
+    expect(raw.returnMap.role2Fact).toBe(role2Rows[0].fact_uid);
 
     // Closest-first independent resolution (#841/#821): role-2 from this kind,
     // role-1 inherited from the parent involvement relation (4767 → 4773 'involver')

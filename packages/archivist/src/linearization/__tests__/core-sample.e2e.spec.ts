@@ -11,6 +11,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1173: the core sample (`lineage:get-core-sample`) answers the facts of
@@ -29,21 +30,21 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  *   D > 4714 > C: both ends in D's hierarchy         (visible)
  */
 describe("core sample, in the caller collections — E2E (#1173)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_UID = 160170;
-  const ANYTHING_UID = 730000;
-  const CAN_PLAY_ROLE = 4714;
-  const ASPECT_UID = 790229;
-  const INTRINSIC_ASPECT = 5738;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_UID = "160170";
+  const ANYTHING_UID = "730000";
+  const CAN_PLAY_ROLE = "4714";
+  const ASPECT_UID = "790229";
+  const INTRINSIC_ASPECT = "5738";
   const token = `core${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let linearization: LinearizationService;
-  let visible: number;
-  let hidden: number;
-  const uid: Record<string, number> = {};
+  let visible: Uid;
+  let hidden: Uid;
+  const uid: Record<string, Uid> = {};
   let grantOnA: number;
   let grantOnB: number;
   let grantOnC: number;
@@ -67,12 +68,10 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
     );
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [visible, hidden] = collections.rows.map((row) =>
-      Number(row.collection_uid),
-    );
+    [visible, hidden] = collections.rows.map((row) => row.collection_uid);
 
     const { factService } = services;
-    const kind = async (name: string, parentUid: number) =>
+    const kind = async (name: string, parentUid: Uid) =>
       (uid[name] = (
         await mintKind(factService, {
           name: `${token} ${name}`,
@@ -91,7 +90,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       {
         lh_object_uid: uid.C,
         lh_object_name: `${token} C`,
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         rel_type_name: "is a specialization of",
         rh_object_uid: uid.Q,
         rh_object_name: `${token} Q`,
@@ -108,7 +107,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       })
     ).uid;
 
-    const grant = (player: string, role: string, collectionUid: number) => ({
+    const grant = (player: string, role: string, collectionUid: Uid) => ({
       lh_object_uid: uid[player],
       lh_object_name: `${token} ${player}`,
       rel_type_uid: CAN_PLAY_ROLE,
@@ -122,9 +121,9 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       grant("B", "R2", hidden),
       grant("C", "R3", visible),
     ]);
-    grantOnA = Number(onA.fact_uid);
-    grantOnB = Number(onB.fact_uid);
-    grantOnC = Number(onC.fact_uid);
+    grantOnA = onA.fact_uid;
+    grantOnB = onB.fact_uid;
+    grantOnC = onC.fact_uid;
 
     await kind("S", ASPECT_UID);
     const [backward, between] = await insertFacts(factService, [
@@ -140,8 +139,8 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       },
       grant("D", "C", visible),
     ]);
-    aspectFirst = Number(backward.fact_uid);
-    betweenDAndC = Number(between.fact_uid);
+    aspectFirst = backward.fact_uid;
+    betweenDAndC = between.fact_uid;
   }, 60000);
 
   afterAll(async () => {
@@ -157,10 +156,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
 
     expect(grants(facts)).toEqual([grantOnA]);
     const fact = facts.find((f) => Number(f.fact_uid) === grantOnA);
-    expect([Number(fact.lh_object_uid), Number(fact.rh_object_uid)]).toEqual([
-      uid.A,
-      uid.R,
-    ]);
+    expect([fact.lh_object_uid, fact.rh_object_uid]).toEqual([uid.A, uid.R]);
   });
 
   it("puts the kind's own facts after its supertypes'", async () => {
@@ -216,9 +212,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
        WHERE lh_object_uid = $1 AND rel_type_uid = $2`,
       [ANYTHING_UID, CAN_PLAY_ROLE],
     );
-    const rootCollections = rootGrants.rows.map((row) =>
-      Number(row.collection_uid),
-    );
+    const rootCollections = rootGrants.rows.map((row) => row.collection_uid);
     expect(rootCollections.length).toBeGreaterThan(0);
 
     const facts = await linearization.getCoreSample(uid.B, CAN_PLAY_ROLE, [
@@ -227,7 +221,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       ...rootCollections,
     ]);
 
-    expect(Number(facts[0].lh_object_uid)).toBe(ANYTHING_UID);
+    expect(facts[0].lh_object_uid).toBe(ANYTHING_UID);
     expect(grants(facts)).toEqual([grantOnA, grantOnB]);
   });
 
@@ -238,10 +232,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
 
     const fact = facts.find((f) => Number(f.fact_uid) === aspectFirst);
     expect(fact).toBeDefined();
-    expect([Number(fact.lh_object_uid), Number(fact.rh_object_uid)]).toEqual([
-      uid.S,
-      uid.A,
-    ]);
+    expect([fact.lh_object_uid, fact.rh_object_uid]).toEqual([uid.S, uid.A]);
   });
 
   it("returns a fact between two kinds of the hierarchy once (#1251)", async () => {

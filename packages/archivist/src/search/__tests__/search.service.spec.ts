@@ -6,6 +6,7 @@ import {
   nameTextOf,
   textSearchQuery,
 } from "../../graph/queries.pg";
+import { Uid } from "@relica/types";
 
 // #1104: a picker restricted to a kind lists either the kind and its
 // subtypes, or the individuals classified under them.
@@ -15,13 +16,13 @@ describe("SearchService pickers restricted to a kind", () => {
   const gellish = { getEntitiesMetadata: jest.fn() };
   let service: SearchService;
 
-  const VISIBLE = [1049, 1000006985];
+  const VISIBLE = ["1049", "1000006985"];
   // The naming families' subtypes, a few of dev's (#959).
-  const FAMILIES: Record<number, number[]> = {
-    1146: [1726, 5277],
-    1726: [5604],
-    1225: [5020],
-    1980: [1981, 1982, 5523],
+  const FAMILIES: Record<Uid, Uid[]> = {
+    1146: ["1726", "5277"],
+    1726: ["5604"],
+    1225: ["5020"],
+    1980: ["1981", "1982", "5523"],
   };
   const ALL_NAMES = [1146, 1726, 5277, 1225, 5020, 1980, 1981, 1982, 5523];
 
@@ -43,15 +44,15 @@ describe("SearchService pickers restricted to a kind", () => {
       graph.execQuery.mockImplementation(async (sql) =>
         sql === countIndividualsOfKindsQuery
           ? [{ total: 1 }]
-          : [{ fact_uid: 9, lh_object_uid: 7, rh_object_uid: 200 }],
+          : [{ fact_uid: "9", lh_object_uid: "7", rh_object_uid: "200" }],
       );
 
       const result = await service.searchGeneral(
         "bob",
-        0,
+        "0",
         2,
         10,
-        { type: "individuals-of", uid: 100 },
+        { type: "individuals-of", uid: "100" },
         false,
         VISIBLE,
       );
@@ -72,7 +73,7 @@ describe("SearchService pickers restricted to a kind", () => {
         VISIBLE,
       ]);
       expect(result).toEqual({
-        facts: [{ fact_uid: 9, lh_object_uid: 7, rh_object_uid: 200 }],
+        facts: [{ fact_uid: "9", lh_object_uid: "7", rh_object_uid: "200" }],
         totalCount: 1,
       });
       expect(queryCalls(textSearchQuery)).toHaveLength(0);
@@ -81,10 +82,10 @@ describe("SearchService pickers restricted to a kind", () => {
     it("includes the kind itself when it has no subtypes", async () => {
       await service.searchGeneral(
         "",
-        0,
+        "0",
         1,
         10,
-        { type: "individuals-of", uid: 100 },
+        { type: "individuals-of", uid: "100" },
         false,
         VISIBLE,
       );
@@ -95,10 +96,10 @@ describe("SearchService pickers restricted to a kind", () => {
     it('lists every individual for 730000 "anything", without a cone', async () => {
       await service.searchGeneral(
         "",
-        0,
+        "0",
         1,
         10,
-        { type: "individuals-of", uid: 730000 },
+        { type: "individuals-of", uid: "730000" },
         false,
         VISIBLE,
       );
@@ -108,16 +109,16 @@ describe("SearchService pickers restricted to a kind", () => {
     });
 
     it("leaves out the individuals of excluded kinds (#1122)", async () => {
-      cache.allDescendantsOf.mockImplementation(async (uid: number) =>
-        uid === 100 ? [200, 300] : [],
+      cache.allDescendantsOf.mockImplementation(async (uid: Uid) =>
+        uid === "100" ? [200, 300] : [],
       );
 
       await service.searchGeneral(
         "",
-        0,
+        "0",
         1,
         10,
-        { type: "individuals-of", uid: 100, exclude: [300] },
+        { type: "individuals-of", uid: "100", exclude: [300] },
         false,
         VISIBLE,
       );
@@ -126,16 +127,16 @@ describe("SearchService pickers restricted to a kind", () => {
     });
 
     it('builds a cone for "anything" once kinds are excluded', async () => {
-      cache.allDescendantsOf.mockImplementation(async (uid: number) =>
-        uid === 730000 ? [100, 200] : [],
+      cache.allDescendantsOf.mockImplementation(async (uid: Uid) =>
+        uid === "730000" ? [100, 200] : [],
       );
 
       await service.searchGeneral(
         "",
-        0,
+        "0",
         1,
         10,
-        { type: "individuals-of", uid: 730000, exclude: [200] },
+        { type: "individuals-of", uid: "730000", exclude: [200] },
         false,
         VISIBLE,
       );
@@ -148,10 +149,10 @@ describe("SearchService pickers restricted to a kind", () => {
     it("lists nothing when exclude leaves no kind", async () => {
       const result = await service.searchGeneral(
         "",
-        0,
+        "0",
         1,
         10,
-        { type: "individuals-of", uid: 100, exclude: [100] },
+        { type: "individuals-of", uid: "100", exclude: [100] },
         false,
         VISIBLE,
       );
@@ -163,10 +164,10 @@ describe("SearchService pickers restricted to a kind", () => {
     it("passes an empty term through, so the picker can browse", async () => {
       await service.searchGeneral(
         "",
-        0,
+        "0",
         1,
         10,
-        { type: "individuals-of", uid: 100 },
+        { type: "individuals-of", uid: "100" },
         false,
         VISIBLE,
       );
@@ -182,10 +183,10 @@ describe("SearchService pickers restricted to a kind", () => {
       async (_label, scope) => {
         const result = await service.searchGeneral(
           "bob",
-          0,
+          "0",
           1,
           10,
-          { type: "individuals-of", uid: 100 },
+          { type: "individuals-of", uid: "100" },
           false,
           scope,
         );
@@ -202,10 +203,10 @@ describe("SearchService pickers restricted to a kind", () => {
 
       await service.searchGeneral(
         "car",
-        0,
+        "0",
         1,
         10,
-        { type: "constraint", uid: 100 },
+        { type: "constraint", uid: "100" },
         false,
         VISIBLE,
       );
@@ -219,10 +220,10 @@ describe("SearchService pickers restricted to a kind", () => {
     it("restricts a kind without subtypes to itself, not to nothing", async () => {
       await service.searchGeneral(
         "car",
-        0,
+        "0",
         1,
         10,
-        { type: "constraint", uid: 100 },
+        { type: "constraint", uid: "100" },
         false,
         VISIBLE,
       );
@@ -231,21 +232,21 @@ describe("SearchService pickers restricted to a kind", () => {
     });
 
     it("leaves out each excluded kind and its subtypes (#1122)", async () => {
-      const cones: Record<number, number[]> = {
-        100: [200, 300, 400, 500],
-        300: [400],
+      const cones: Record<Uid, Uid[]> = {
+        100: ["200", "300", "400", "500"],
+        300: ["400"],
         500: [],
       };
       cache.allDescendantsOf.mockImplementation(
-        async (uid: number) => cones[uid] ?? [],
+        async (uid: Uid) => cones[uid] ?? [],
       );
 
       await service.searchGeneral(
         "car",
-        0,
+        "0",
         1,
         10,
-        { type: "constraint", uid: 100, exclude: [300, 500] },
+        { type: "constraint", uid: "100", exclude: [300, 500] },
         false,
         VISIBLE,
       );
@@ -255,15 +256,15 @@ describe("SearchService pickers restricted to a kind", () => {
 
     it("leaves out values on request, every qualification relation (#1123)", async () => {
       cache.allDescendantsOf.mockImplementation(
-        async (uid: number) => ({ ...FAMILIES, 100: [200] })[uid] ?? [],
+        async (uid: Uid) => ({ ...FAMILIES, 100: [200] })[uid] ?? [],
       );
 
       await service.searchGeneral(
         "iso",
-        0,
+        "0",
         1,
         10,
-        { type: "constraint", uid: 100, withoutValues: true },
+        { type: "constraint", uid: "100", withoutValues: true },
         false,
         VISIBLE,
       );
@@ -277,15 +278,15 @@ describe("SearchService pickers restricted to a kind", () => {
 
     it("lists values without the request", async () => {
       cache.allDescendantsOf.mockImplementation(
-        async (uid: number) => FAMILIES[uid] ?? [],
+        async (uid: Uid) => FAMILIES[uid] ?? [],
       );
 
       await service.searchGeneral(
         "iso",
-        0,
+        "0",
         1,
         10,
-        { type: "constraint", uid: 100 },
+        { type: "constraint", uid: "100" },
         false,
         VISIBLE,
       );
@@ -296,10 +297,10 @@ describe("SearchService pickers restricted to a kind", () => {
     it("lists nothing when exclude leaves no kind, never everything", async () => {
       const result = await service.searchGeneral(
         "car",
-        0,
+        "0",
         1,
         10,
-        { type: "constraint", uid: 100, exclude: [100] },
+        { type: "constraint", uid: "100", exclude: [100] },
         false,
         VISIBLE,
       );
@@ -309,7 +310,7 @@ describe("SearchService pickers restricted to a kind", () => {
     });
 
     it("stays unrestricted without a filter", async () => {
-      await service.searchGeneral("car", 0, 1, 10, null, false, VISIBLE);
+      await service.searchGeneral("car", "0", 1, 10, null, false, VISIBLE);
 
       expect(cache.allDescendantsOf.mock.calls.map(([uid]) => uid)).toEqual([
         1146, 1225, 1980,
@@ -322,23 +323,23 @@ describe("SearchService pickers restricted to a kind", () => {
   describe("names searched", () => {
     beforeEach(() => {
       cache.allDescendantsOf.mockImplementation(
-        async (uid: number) => FAMILIES[uid] ?? [],
+        async (uid: Uid) => FAMILIES[uid] ?? [],
       );
     });
 
     it("reads kinds, individuals and every kind of name, with subtypes", async () => {
-      await service.searchGeneral("car", 0, 1, 10, null, false, VISIBLE);
+      await service.searchGeneral("car", "0", 1, 10, null, false, VISIBLE);
 
       expect(graph.execQuery.mock.calls[0][0]).toBe(textSearchQuery);
       expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toEqual(ALL_NAMES);
     });
 
     it("picks up a new kind of name from the taxonomy, no code change", async () => {
-      cache.allDescendantsOf.mockImplementation(async (uid: number) =>
-        uid === 1980 ? [...FAMILIES[1980], 5350] : FAMILIES[uid] ?? [],
+      cache.allDescendantsOf.mockImplementation(async (uid: Uid) =>
+        uid === "1980" ? [...FAMILIES[1980], 5350] : FAMILIES[uid] ?? [],
       );
 
-      await service.searchGeneral("car", 0, 1, 10, null, false, VISIBLE);
+      await service.searchGeneral("car", "0", 1, 10, null, false, VISIBLE);
 
       expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toContain(5350);
     });
@@ -354,18 +355,21 @@ describe("SearchService pickers restricted to a kind", () => {
   });
 
   it.each([
-    ["an unknown type", { type: "subtypes", uid: 100 }],
+    ["an unknown type", { type: "subtypes", uid: "100" }],
     ["a string uid", { type: "constraint", uid: "100" }],
     ["a missing uid", { type: "individuals-of" }],
     ["a bare string", "constraint"],
-    ["a string in exclude", { type: "constraint", uid: 100, exclude: ["200"] }],
+    [
+      "a string in exclude",
+      { type: "constraint", uid: "100", exclude: ["200"] },
+    ],
     [
       "a string withoutValues",
-      { type: "constraint", uid: 100, withoutValues: "yes" },
+      { type: "constraint", uid: "100", withoutValues: "yes" },
     ],
   ])("refuses %s before any lookup", async (_label, filter) => {
     await expect(
-      service.searchGeneral("car", 0, 1, 10, filter, false, VISIBLE),
+      service.searchGeneral("car", "0", 1, 10, filter, false, VISIBLE),
     ).rejects.toThrow("Invalid search filter");
     expect(cache.allDescendantsOf).not.toHaveBeenCalled();
     expect(graph.execQuery).not.toHaveBeenCalled();

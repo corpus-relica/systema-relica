@@ -1,6 +1,7 @@
 import { DeleteScope } from "@relica/websocket-contracts";
 import { DeleteDeniedError } from "./delete-access";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /**
  * A value's link to the kind it qualifies (`value > 1726 > kind`, "teal is a
@@ -14,7 +15,7 @@ import { byFactUid } from "../graph/uid-order";
  * opaquely).
  */
 
-export const QUALIFICATION_UID = 1726;
+export const QUALIFICATION_UID = "1726";
 
 export class ValueInUseError extends Error {
   constructor(message: string) {
@@ -24,8 +25,8 @@ export class ValueInUseError extends Error {
 }
 
 export interface ValueUse {
-  fact_uid: number | string;
-  collection_uid: number | string | null;
+  fact_uid: Uid;
+  collection_uid: Uid | null;
   lh_object_name: string | null;
   rel_type_name: string | null;
   rh_object_name: string | null;
@@ -46,7 +47,7 @@ export const valueUsesQuery = `
 `;
 
 export const isQualification = (fact: { rel_type_uid: unknown }) =>
-  Number(fact.rel_type_uid) === QUALIFICATION_UID;
+  fact.rel_type_uid === QUALIFICATION_UID;
 
 const isVisible = (
   collectionUid: unknown,
@@ -54,7 +55,7 @@ const isVisible = (
 ): boolean => {
   if (scope === null) return true;
   // pg returns bigint columns as strings; 0/NULL is global, readable by all.
-  const collection = Number(collectionUid ?? 0);
+  const collection = collectionUid ?? 0;
   return !collection || scope.visibleCollections.includes(collection);
 };
 

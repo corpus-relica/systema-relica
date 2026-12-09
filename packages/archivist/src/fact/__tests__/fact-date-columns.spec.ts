@@ -83,15 +83,15 @@ describe("fact date columns (#1453)", () => {
   it("startOfValidity ignores a stated start that is not a date and falls back to the rule", () => {
     for (const stated of ["not a date", "2023-02-31", "", 12]) {
       expect(
-        startOfValidity({ rel_type_uid: 1146, effective_from: stated }, NOW),
+        startOfValidity({ rel_type_uid: "1146", effective_from: stated }, NOW),
       ).toBe(NOW);
       expect(
-        startOfValidity({ rel_type_uid: 1225, effective_from: stated }, NOW),
+        startOfValidity({ rel_type_uid: "1225", effective_from: stated }, NOW),
       ).toBeNull();
     }
     expect(
       startOfValidity(
-        { rel_type_uid: 1225, effective_from: "1999-05-04" },
+        { rel_type_uid: "1225", effective_from: "1999-05-04" },
         NOW,
       ),
     ).toBe("1999-05-04T00:00:00.000Z");
@@ -149,7 +149,7 @@ describe("fact date columns (#1453)", () => {
   it("an in-process edit writes null or an empty string in a date column as NULL, a date as ISO text and leaves unreadable text alone", async () => {
     const { factService, execQuery, updateCall } = await editingService();
     await factService.upsertFact(
-      555,
+      "555",
       { effective_from: "", latest_update: null },
       null,
     );
@@ -159,7 +159,7 @@ describe("fact date columns (#1453)", () => {
 
     execQuery.mockClear();
     await factService.upsertFact(
-      555,
+      "555",
       { effective_from: "1999-05-04", latest_update: "2026-11-29 10:00:00+01" },
       null,
     );
@@ -172,7 +172,7 @@ describe("fact date columns (#1453)", () => {
 
     execQuery.mockClear();
     await factService.upsertFact(
-      555,
+      "555",
       { effective_from: "not a date", partial_definition: "New" },
       null,
     );
@@ -182,7 +182,7 @@ describe("fact date columns (#1453)", () => {
 
     // Only unreadable text: nothing to write, the stored row answers
     execQuery.mockClear();
-    await factService.upsertFact(555, { latest_update: "2023-02-31" }, null);
+    await factService.upsertFact("555", { latest_update: "2023-02-31" }, null);
     expect(updateCall()).toBeUndefined();
   });
 
@@ -190,7 +190,7 @@ describe("fact date columns (#1453)", () => {
     const graph = Object.create(GraphServicePg.prototype) as GraphServicePg;
     for (const column of ["effective_from", "latest_update"]) {
       await expect(
-        graph.findFactByTripletAndField(1, 2, column, "1999-05-04"),
+        graph.findFactByTripletAndField("1", "2", column, "1999-05-04"),
       ).rejects.toThrow(`Invalid field name for fact lookup: ${column}`);
     }
   });

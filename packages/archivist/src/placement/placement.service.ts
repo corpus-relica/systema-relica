@@ -35,8 +35,9 @@ import {
   spineQuery,
   toSpineRows,
 } from "./spine";
+import { Uid } from "@relica/types";
 
-const ANYTHING = 730000;
+const ANYTHING = "730000";
 
 /** How long the concepts' embedding may take before the search goes on by names only. */
 export const PLACEMENT_EMBED_DEADLINE_MS = 3_000;
@@ -67,7 +68,7 @@ export class PlacementService {
 
   async suggest(
     input: SuggestSupertypeInput,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<SuggestSupertypeResult> {
     const concepts = input.concepts;
     if (!visibleCollections?.length) {
@@ -136,10 +137,10 @@ export class PlacementService {
   private async nearestKinds(
     spine: Spine,
     concepts: SuggestSupertypeConcept[],
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<Found[]> {
     const kinds = [...spine.kinds.keys()];
-    const keep = (uids: number[]) =>
+    const keep = (uids: Uid[]) =>
       uids.filter((u) => spine.has(u)).slice(0, RETRIEVE_K);
 
     const [byName, vectors] = await Promise.all([
@@ -261,7 +262,7 @@ function answerOf(
 ): SuggestSupertypeAnswer {
   if (placement.failed)
     return searchOnly(spine, concept, found, placement.failed);
-  const nameOf = (uid: number) => spine.kinds.get(uid)!.name;
+  const nameOf = (uid: Uid) => spine.kinds.get(uid)!.name;
   // The placer may only propose kinds of the spine it was sent.
   const candidates = placement.candidates.filter((c) => spine.has(c.uid));
   let status = placement.status;

@@ -12,6 +12,7 @@ import {
   isOrBlocksIRResult,
 } from "./gel-ir";
 import { ExportFilterOptions } from "./query.service";
+import { Uid } from "@relica/types";
 
 interface PlaceholderCTE {
   varName: string;
@@ -378,7 +379,7 @@ export class GellishToSQLConverter {
     referencesPlaceholders: Map<number, "lh" | "rel" | "rh">;
     concretePositions: Array<{
       position: "lh" | "rel" | "rh";
-      uid: number;
+      uid: Uid;
       exact?: boolean;
     }>;
   }[] {
@@ -403,7 +404,7 @@ export class GellishToSQLConverter {
       const referencesPlaceholders = new Map<number, "lh" | "rel" | "rh">();
       const concretePositions: Array<{
         position: "lh" | "rel" | "rh";
-        uid: number;
+        uid: Uid;
         exact?: boolean;
       }> = [];
 
@@ -1024,7 +1025,7 @@ export class GellishToSQLConverter {
    * Generate recursive CTE for finding all descendants of a type
    */
   private generateDescendantsCTE(
-    uid: number,
+    uid: Uid,
     paramName: string,
     exact = false,
   ): string {
@@ -1050,7 +1051,7 @@ export class GellishToSQLConverter {
   /**
    * Generate recursive CTE for finding all ancestors (lineage)
    */
-  private generateLineageCTE(uid: number, varName: string): string {
+  private generateLineageCTE(uid: Uid, varName: string): string {
     return `
       ${varName}_lineage AS (
         SELECT
@@ -1082,7 +1083,7 @@ export class GellishToSQLConverter {
    * Generate recursive CTE for finding all descendants (subtype cone)
    */
   private generateConeCTE(
-    uid: number,
+    uid: Uid,
     varName: string,
     levels?: { min?: number; max?: number },
   ): string {

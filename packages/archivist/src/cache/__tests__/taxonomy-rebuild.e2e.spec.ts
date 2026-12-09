@@ -11,6 +11,7 @@ import { TaxonomyRebuildService } from "../taxonomy-rebuild.service";
 import { TaxonomyHandlers } from "../../websocket/handlers/taxonomy.handlers";
 import { checkTaxonomyInvariant } from "../taxonomy-invariant";
 import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1047: the admin paths that bypass write-path maintenance.
@@ -20,8 +21,8 @@ import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
  *
  * The rebuild covers the whole clone (the dev taxonomy, ~33k entities).
  */
-const PHYSICAL_OBJECT = 730044;
-const SPECIALIZATION = 1146;
+const PHYSICAL_OBJECT = "730044";
+const SPECIALIZATION = "1146";
 
 describe("taxonomy cache administration — E2E (#1047)", () => {
   let pgPool: Pool;
@@ -36,7 +37,7 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
   const uniqueName = (prefix: string) =>
     `${prefix}_taxadmin_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const kind = async (prefix: string, parentUid: number) =>
+  const kind = async (prefix: string, parentUid: Uid) =>
     (
       await mintKind(factService, {
         name: uniqueName(prefix),
@@ -46,7 +47,7 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
     ).uid;
 
   /** The caches for `uids` as Redis holds them. */
-  const snapshot = async (uids: number[]) =>
+  const snapshot = async (uids: Uid[]) =>
     Promise.all(
       uids.map(async (uid) => ({
         uid,
@@ -95,7 +96,7 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       const a = await kind("A", root);
       const [{ uid: patched }] = (
         await pgPool.query("SELECT nextval('entity_uid_seq') AS uid")
-      ).rows.map((row) => ({ uid: Number(row.uid) }));
+      ).rows.map((row) => ({ uid: row.uid }));
       await pgPool.query(
         // e2e-policy-exception: a surgical psql patch is the scenario under test
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)

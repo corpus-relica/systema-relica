@@ -22,6 +22,7 @@ import {
   pickCollection,
 } from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1264: a script of method calls runs in ONE rolled-back scope. Later
@@ -41,11 +42,11 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
   let registry: TestMethodRegistry;
   let servicesReady = false;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
-  let collectionUid: number;
+  const LINK_REL = "5754";
+  let collectionUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_script_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -60,7 +61,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
 
   const dryRunScript = (
     steps: any[],
-    defaultCollectionId: number | null = collectionUid,
+    defaultCollectionId: Uid | null = collectionUid,
   ) =>
     runtime.dryRunScript(
       steps,
@@ -69,7 +70,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
       collectionUid,
     );
 
-  const factExists = async (factUid: number) =>
+  const factExists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
@@ -105,7 +106,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
       console.warn("Skipping E2E: no collection found.");
       return;
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     try {
       graphService = new GraphServicePg(new ConfigService());
@@ -380,9 +381,9 @@ return $link`,
       [other],
     );
     expect(owned.ok).toBe(true);
-    expect(
-      owned.wouldCreate.every((row) => Number(row.collection_uid) === other),
-    ).toBe(true);
+    expect(owned.wouldCreate.every((row) => row.collection_uid === other)).toBe(
+      true,
+    );
 
     // The same collection, seen but not owned
     await expect(

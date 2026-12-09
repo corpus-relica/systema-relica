@@ -2,7 +2,7 @@ import { Client } from "pg";
 import { ensureTemplate, pgServer, sweepClones, withAdmin } from "./template";
 
 /** Advisory lock key: one E2E run at a time shares the run Redis index. */
-export const RUN_LOCK_KEY = 1048;
+export const RUN_LOCK_KEY = "1048";
 
 /**
  * Runs once before the E2E set (#1048): makes sure the template is fresh,

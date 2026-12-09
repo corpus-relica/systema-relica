@@ -25,14 +25,14 @@ describe("QueryHandlers", () => {
         query: "",
         page: 2,
         pageSize: 25,
-        visibleCollections: [101, 202],
+        visibleCollections: ["101", "202"],
         filterOptions: { maxRecords: 1000 },
       } as any,
       {} as any,
     );
 
     expect(mockQueryService.executeWithFiltersOnly).toHaveBeenCalledWith(
-      { maxRecords: 1000, collections: [101, 202] },
+      { maxRecords: 1000, collections: ["101", "202"] },
       2,
       25,
     );

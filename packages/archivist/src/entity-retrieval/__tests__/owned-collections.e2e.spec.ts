@@ -16,6 +16,7 @@ import { UIDService } from "../../uid/uid.service";
 import { SubmissionService } from "../../submission/submission.service";
 import { EntityRetrievalService } from "../entity-retrieval.service";
 import { e2ePool, e2eRedis, insertFacts } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1288: collections a user owns, against the file's clone. Created the way
@@ -31,13 +32,13 @@ describe("owned collections — E2E (#1288)", () => {
   let entityRetrieval: EntityRetrievalService;
   const factsDeleted = jest.fn();
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const CONNECTION_REL = "1487";
 
   const uniqueName = (prefix: string) =>
     `${prefix}_owned_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const rowsIn = async (collectionUid: number) =>
+  const rowsIn = async (collectionUid: Uid) =>
     (
       await pgPool.query(
         "SELECT * FROM facts WHERE collection_uid = $1 ORDER BY fact_uid",
@@ -45,7 +46,7 @@ describe("owned collections — E2E (#1288)", () => {
       )
     ).rows;
 
-  const classification = async (collectionUid: number) =>
+  const classification = async (collectionUid: Uid) =>
     (
       await pgPool.query(
         "SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'",
@@ -54,23 +55,23 @@ describe("owned collections — E2E (#1288)", () => {
     ).rows;
 
   /** A new thing defined in `collectionUid`, plus a fact about it there. */
-  const thingIn = async (collectionUid: number) => {
+  const thingIn = async (collectionUid: Uid) => {
     const [defining] = await insertFacts(factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: uniqueName("Thing"),
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: collectionUid,
       },
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         rel_type_uid: CONNECTION_REL,
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: collectionUid,
       },
     ]);
-    return Number(defining.lh_object_uid);
+    return defining.lh_object_uid;
   };
 
   const create = async (author?: string) => {
@@ -80,17 +81,17 @@ describe("owned collections — E2E (#1288)", () => {
       author,
     );
     expect(created.success).toBe(true);
-    return Number(created.collection.uid);
+    return created.collection.uid;
   };
 
   /** An owner as Portal describes them: default + owned, default named. */
-  const owner = (defaultUid: number, ...owned: number[]): DeleteScope => ({
+  const owner = (defaultUid: Uid, ...owned: Uid[]): DeleteScope => ({
     visibleCollections: [defaultUid, ...owned],
     writableCollections: [defaultUid, ...owned],
     defaultCollectionId: defaultUid,
     isAdmin: false,
   });
-  const stranger = (defaultUid: number, ...visible: number[]): DeleteScope => ({
+  const stranger = (defaultUid: Uid, ...visible: Uid[]): DeleteScope => ({
     visibleCollections: [defaultUid, ...visible],
     writableCollections: [defaultUid],
     defaultCollectionId: defaultUid,
@@ -148,7 +149,7 @@ describe("owned collections — E2E (#1288)", () => {
 
     const [row, ...more] = await classification(uid);
     expect(more).toHaveLength(0);
-    expect(Number(row.collection_uid)).toBe(uid);
+    expect(row.collection_uid).toBe(uid);
     expect(row.rh_object_name).toBe("personal collection of facts");
     expect(row.author).toBe("benson");
     expect(
@@ -213,8 +214,8 @@ describe("owned collections — E2E (#1288)", () => {
     await insertFacts(factService, [
       {
         lh_object_uid: uid,
-        rel_type_uid: 1227,
-        rh_object_uid: Number(publicEntity.rows[0].lh_object_uid),
+        rel_type_uid: "1227",
+        rh_object_uid: publicEntity.rows[0].lh_object_uid,
         collection_uid: uid,
       },
     ]);
@@ -236,16 +237,16 @@ describe("owned collections — E2E (#1288)", () => {
     // In the owner's default: a fact pointing at a thing made in the import
     const [pointer] = await insertFacts(factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: uniqueName("Zephyr's car"),
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: home,
       },
     ]);
     const [reference] = await insertFacts(factService, [
       {
-        lh_object_uid: Number(pointer.lh_object_uid),
+        lh_object_uid: pointer.lh_object_uid,
         rel_type_uid: CONNECTION_REL,
         rh_object_uid: ford,
         collection_uid: home,
@@ -258,7 +259,7 @@ describe("owned collections — E2E (#1288)", () => {
     );
     expect(report.count).toBe(1);
     expect(report.examples.map((e) => e.fact_uid)).toEqual([
-      Number(reference.fact_uid),
+      reference.fact_uid,
     ]);
     expect(report.refusal).toBe(COLLECTION_REFERENCED_MESSAGE);
     // A caller who can't see the default doesn't learn about the fact, but
@@ -289,8 +290,8 @@ describe("owned collections — E2E (#1288)", () => {
     expect(result.deletedFactCount).toBe(4);
     const left = await rowsIn(uid);
     expect(left).toHaveLength(1);
-    expect(Number(left[0].lh_object_uid)).toBe(uid);
-    expect(Number(left[0].rel_type_uid)).toBe(1225);
+    expect(left[0].lh_object_uid).toBe(uid);
+    expect(left[0].rel_type_uid).toBe(1225);
     expect(factsDeleted).toHaveBeenCalledTimes(1);
   }, 20000);
 
@@ -300,16 +301,16 @@ describe("owned collections — E2E (#1288)", () => {
     const ford = await thingIn(uid);
     const [pointer] = await insertFacts(factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: uniqueName("Zephyr's car"),
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: PHYSICAL_OBJECT_UID,
         collection_uid: home,
       },
     ]);
     const [reference] = await insertFacts(factService, [
       {
-        lh_object_uid: Number(pointer.lh_object_uid),
+        lh_object_uid: pointer.lh_object_uid,
         rel_type_uid: CONNECTION_REL,
         rh_object_uid: ford,
         collection_uid: home,

@@ -11,6 +11,7 @@ import {
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { classifyDeleteAccess } from "../fact/delete-access";
 import { cutOffBreaksQuery } from "./cut-off.sql";
+import { Uid } from "@relica/types";
 
 /** Like the dashboard sweeps: a slow list must not hold a connection long. */
 export const CUT_OFF_SETTINGS = { statement_timeout: "30s" };
@@ -26,10 +27,10 @@ export const GLOBAL_WHY =
   "Only an admin can attach it: the links to it are global.";
 
 interface BreakRow {
-  uid: string | number;
+  uid: Uid;
   shape: "dead-end" | "loop";
   name: string | null;
-  collection_uid: string | number | null;
+  collection_uid: Uid | null;
   collection_name: string | null;
   visible: boolean;
   kinds: number;
@@ -83,13 +84,13 @@ export class CutOffService {
     const collection =
       row.collection_uid == null
         ? null
-        : { uid: Number(row.collection_uid), name: row.collection_name };
+        : { uid: row.collection_uid, name: row.collection_name };
     const writable =
       classifyDeleteAccess(collection?.uid ?? null, scope) === "allowed";
     const canAttach = row.shape === "dead-end" && writable;
     return {
       shape: row.shape,
-      uid: Number(row.uid),
+      uid: row.uid,
       name: row.name,
       members: row.members,
       below: {

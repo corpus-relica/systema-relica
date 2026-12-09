@@ -105,10 +105,10 @@ describe("seed 099: the methods that write a number (#28)", () => {
     it("writes the number's own 1726 only when the caller sees none", () => {
       expect(binding("$known")).toMatchObject({
         type: "query",
-        pattern: { lh: "$number", relUid: 1726, rh: "*", relExact: true },
+        pattern: { lh: "$number", relUid: "1726", rh: "*", relExact: true },
       });
       const qualifications = allSteps(parsed.steps).filter(
-        (s) => s.type === "fact" && s.relUid === 1726,
+        (s) => s.type === "fact" && s.relUid === "1726",
       );
       expect(qualifications).toEqual([
         expect.objectContaining({ lhRef: "$number", rhRef: "$numberKind" }),
@@ -125,7 +125,7 @@ describe("seed 099: the methods that write a number (#28)", () => {
 
     it("writes the quantity's value as the number, with its unit", () => {
       const values = allSteps(parsed.steps).filter(
-        (s) => s.type === "fact" && s.relUid === 5025,
+        (s) => s.type === "fact" && s.relUid === "5025",
       );
       expect(values).toEqual([
         expect.objectContaining({
@@ -193,7 +193,7 @@ describe("seed 099: the methods that write a number (#28)", () => {
         b.destructuredNames?.includes("$oldValFacts"),
       ),
     ).toMatchObject({
-      pattern: { lh: "$entityRef", relUid: 5025, rh: "*", relExact: true },
+      pattern: { lh: "$entityRef", relUid: "5025", rh: "*", relExact: true },
     });
     const kinds = parsed.steps.map((s: any) => s.type);
     expect(kinds).toEqual(["for_each", "if", "fact", "return"]);

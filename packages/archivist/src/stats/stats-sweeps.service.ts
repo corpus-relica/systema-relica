@@ -16,6 +16,7 @@ import {
   sweepItemsContextQuery,
   undefinedThingsSweepQuery,
 } from "./checks.sql";
+import { Uid } from "@relica/types";
 
 const SWEEP_PREFIX = "rlc:stats:sweep:";
 /** A sweep is a few seconds at most; a slower one is cut off. */
@@ -25,11 +26,11 @@ export const sweepKey = (name: StatsSweepName) => SWEEP_PREFIX + name;
 
 /** A sweep item as stored: with the collections of the facts naming it. */
 interface StoredItem {
-  uid: number;
+  uid: Uid;
   name: string | null;
   detail: string | null;
   /** 0 for global facts. */
-  collections: number[];
+  collections: Uid[];
 }
 
 interface StoredSweep extends Omit<StatsSweepResult, "items" | "hidden"> {
@@ -96,7 +97,7 @@ export class StatsSweepsService {
   ): Promise<Partial<Record<StatsSweepName, StatsSweepResult | null>>> {
     const visible = new Set(scope.visibleCollections.map(Number));
     const sees = (item: StoredItem) =>
-      item.collections.some((uid) => uid === 0 || visible.has(uid));
+      item.collections.some((uid) => uid === "0" || visible.has(uid));
     const answers = await Promise.all(
       names.map(async (name) => {
         const raw = await this.redis.get(sweepKey(name));
@@ -138,9 +139,9 @@ export class StatsSweepsService {
           SWEEP_SETTINGS,
         )
       : [];
-    const byUid = new Map(context.map((row) => [Number(row.uid), row]));
+    const byUid = new Map(context.map((row) => [row.uid, row]));
     const items: StoredItem[] = found.map((row) => {
-      const uid = Number(row.uid);
+      const uid = row.uid;
       const about = byUid.get(uid);
       return {
         uid,

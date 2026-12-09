@@ -1,4 +1,5 @@
 import { ValidationService } from "../validation.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1194: a name fact on a thing that already exists. The name is the lh text
@@ -7,12 +8,12 @@ import { ValidationService } from "../validation.service";
  * role 1 belongs to the name (1983's is "code", which only information plays).
  */
 
-const THING = 190142; // research and development (a kind)
-const COUNTRY = 571772; // an individual
-const OTHER = 190595;
-const INFORMATION = 970002;
+const THING = "190142"; // research and development (a kind)
+const COUNTRY = "571772"; // an individual
+const OTHER = "190595";
+const INFORMATION = "970002";
 
-const NAMES: Record<number, string[]> = {
+const NAMES: Record<Uid, string[]> = {
   [THING]: ["research and development"],
   [COUNTRY]: ["AFN"],
   [OTHER]: ["chlorine corrosion"],
@@ -22,33 +23,33 @@ const NAMES: Record<number, string[]> = {
 };
 
 // lineage of each relation, as its 1146 facts up to 2850
-const SUPERTYPES: Record<number, number[]> = {
-  1982: [1980, 2850],
-  1983: [1980, 2850],
-  1190: [2850],
+const SUPERTYPES: Record<Uid, Uid[]> = {
+  1982: ["1980", "2850"],
+  1983: ["1980", "2850"],
+  1190: ["2850"],
 };
 
-const ROLES: Record<number, [number, number]> = {
+const ROLES: Record<Uid, [number, number]> = {
   1982: [5606, 4552],
   1983: [910124, 4552], // role 1 "code"
   1190: [4743, 4744],
 };
 
 // who may play each role (the nearest 4714 grant)
-const PLAYERS: Record<number, number[]> = {
-  5606: [730000],
-  4552: [730000],
+const PLAYERS: Record<Uid, Uid[]> = {
+  5606: ["730000"],
+  4552: ["730000"],
   910124: [INFORMATION],
-  4743: [730000],
-  4744: [730000],
+  4743: ["730000"],
+  4744: ["730000"],
 };
 
 const fact = (
-  lh: number,
+  lh: Uid,
   lhName: string,
   rel: number,
   relName: string,
-  rh: number,
+  rh: Uid,
   rhName: string,
 ) => ({
   lh_object_uid: lh,
@@ -61,19 +62,19 @@ const fact = (
 
 function makeService() {
   const gellishBaseService = {
-    getNamesWithInverses: jest.fn(async (uid: number) => ({
+    getNamesWithInverses: jest.fn(async (uid: Uid) => ({
       allNames: NAMES[uid] ?? [],
       inverseNames: new Set<string>(),
     })),
-    _getSpecializationHierarchyInternal: jest.fn(async (uid: number) => ({
+    _getSpecializationHierarchyInternal: jest.fn(async (uid: Uid) => ({
       facts: (SUPERTYPES[uid] ?? []).map((rh) => ({ rh_object_uid: rh })),
       entities: [],
     })),
-    getRequiredRole1: jest.fn(async (uid: number) => ({
+    getRequiredRole1: jest.fn(async (uid: Uid) => ({
       rh_object_uid: ROLES[uid][0],
       rh_object_name: `role ${ROLES[uid][0]}`,
     })),
-    getRequiredRole2: jest.fn(async (uid: number) => ({
+    getRequiredRole2: jest.fn(async (uid: Uid) => ({
       rh_object_uid: ROLES[uid][1],
       rh_object_name: `role ${ROLES[uid][1]}`,
     })),
@@ -84,11 +85,11 @@ function makeService() {
       })),
     ),
     _getClassificationFactInternal: jest.fn(async () => [
-      { rh_object_uid: 1000 }, // the country's kind, not information
+      { rh_object_uid: "1000" }, // the country's kind, not information
     ]),
   };
   const entityRetrievalService = {
-    getEntityType: jest.fn(async (uid: number) =>
+    getEntityType: jest.fn(async (uid: Uid) =>
       uid === COUNTRY ? "individual" : "kind",
     ),
   };

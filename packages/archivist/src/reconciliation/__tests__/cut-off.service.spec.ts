@@ -7,8 +7,8 @@ import {
 } from "../cut-off.service";
 import { cutOffBreaksQuery } from "../cut-off.sql";
 
-const MINE = 1900000001;
-const LIBRARY = 1049;
+const MINE = "1900000001";
+const LIBRARY = "1049";
 
 const scope = (isAdmin = false) => ({
   visibleCollections: [MINE, LIBRARY],
@@ -88,20 +88,20 @@ describe("things cut off from anything, listed (#1397)", () => {
     const asUser = new Map(
       (await service.list(scope())).breaks.map((b) => [b.uid, b]),
     );
-    expect(asUser.get(1)).toEqual(
+    expect(asUser.get("1")).toEqual(
       expect.objectContaining({ canAttach: true, why: null }),
     );
-    expect(asUser.get(2)).toEqual(
+    expect(asUser.get("2")).toEqual(
       expect.objectContaining({ canAttach: false, why: ADMIN_WHY }),
     );
-    expect(asUser.get(3)).toEqual(
+    expect(asUser.get("3")).toEqual(
       expect.objectContaining({
         canAttach: false,
         why: GLOBAL_WHY,
         collection: null,
       }),
     );
-    expect(asUser.get(4)).toEqual(
+    expect(asUser.get("4")).toEqual(
       expect.objectContaining({ canAttach: false, why: LOOP_WHY }),
     );
 
@@ -113,6 +113,6 @@ describe("things cut off from anything, listed (#1397)", () => {
       true,
       true,
     ]);
-    expect(asAdmin.get(4)?.canAttach).toBe(false);
+    expect(asAdmin.get("4")?.canAttach).toBe(false);
   });
 });

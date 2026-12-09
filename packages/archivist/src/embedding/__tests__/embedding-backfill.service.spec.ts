@@ -10,6 +10,7 @@ import {
   embeddableThingsQuery,
   embedTextPartsQuery,
 } from "../../graph/queries.pg";
+import { Uid } from "@relica/types";
 
 const MODEL = "openai/text-embedding-3-large@1536";
 
@@ -40,16 +41,16 @@ type Row = { hash: string; model: string; vector: string; updated: number };
  * them. Its clock ticks once per write; `now()` reads it.
  */
 class FakeGraph {
-  rows = new Map<number, Row>();
+  rows = new Map<Uid, Row>();
   upserts = 0;
   pruneArgs: number[][] = [];
   clock = 0;
   /** Runs just before each guarded store: another writer's chance to interleave. */
   beforeStore?: () => void;
 
-  constructor(public things: Map<number, Parts>) {}
+  constructor(public things: Map<Uid, Parts>) {}
 
-  write(uid: number, row: Omit<Row, "updated">) {
+  write(uid: Uid, row: Omit<Row, "updated">) {
     this.rows.set(uid, { ...row, updated: ++this.clock });
   }
 
@@ -69,13 +70,13 @@ class FakeGraph {
     }
     if (sql === embedTextPartsQuery) {
       return params[0]
-        .filter((uid: number) => this.things.has(uid))
-        .map((uid: number) => ({ uid: String(uid), ...this.things.get(uid) }));
+        .filter((uid: Uid) => this.things.has(uid))
+        .map((uid: Uid) => ({ uid: String(uid), ...this.things.get(uid) }));
     }
     if (sql.includes("SELECT uid, source_text_hash")) {
       return params[0]
-        .filter((uid: number) => this.rows.has(uid))
-        .map((uid: number) => ({
+        .filter((uid: Uid) => this.rows.has(uid))
+        .map((uid: Uid) => ({
           uid: String(uid),
           source_text_hash: this.rows.get(uid)!.hash,
           model_id: this.rows.get(uid)!.model,
@@ -86,7 +87,7 @@ class FakeGraph {
       const guarded = sql.includes("expected");
       if (guarded) this.beforeStore?.();
       const written: number[] = [];
-      uids.forEach((uid: number, i: number) => {
+      uids.forEach((uid: Uid, i: number) => {
         const stored = this.rows.get(uid)?.hash ?? null;
         if (guarded && stored !== expected[i]) return;
         this.write(uid, { hash: hashes[i], model, vector: vectors[i] });
@@ -108,7 +109,7 @@ class FakeGraph {
     throw new Error(`unexpected query: ${sql.slice(0, 60)}`);
   }
 
-  private filtered(uids: number[] | null): number[] {
+  private filtered(uids: Uid[] | null): Uid[] {
     const all = [...this.things.keys()].sort((a, b) => a - b);
     return uids ? all.filter((uid) => uids.includes(uid)) : all;
   }
@@ -141,7 +142,7 @@ const unavailable: EmbedResult = {
   message: "NOUS is not connected",
 };
 
-function setup(things: Map<number, Parts>) {
+function setup(things: Map<Uid, Parts>) {
   const graph = new FakeGraph(things);
   const client = new FakeClient();
   const cache = { allDescendantsOf: async () => [] };
@@ -187,7 +188,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     });
     expect(client.calls[0]).toEqual(["preflight"]);
     expect(client.calls[1]).toEqual(["car: is a vehicle", "teal: is a colour"]);
-    expect(graph.rows.get(1)).toMatchObject({
+    expect(graph.rows.get("1")).toMatchObject({
       hash: hashEmbedText("car: is a vehicle"),
       model: MODEL,
       vector: JSON.stringify(unit()),
@@ -355,7 +356,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     const things = corpus(2);
     const { graph, service } = setup(things);
     graph.beforeStore = () => {
-      graph.write(1001, { hash: "newer", model: MODEL, vector: "[]" });
+      graph.write("1001", { hash: "newer", model: MODEL, vector: "[]" });
       graph.beforeStore = undefined;
     };
 
@@ -363,7 +364,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     const status = await service.finished();
 
     expect(status).toMatchObject({ embedded: 1, skipped: 1 });
-    expect(graph.rows.get(1001)?.hash).toBe("newer");
+    expect(graph.rows.get("1001")?.hash).toBe("newer");
   });
 
   it("keeps a row stored after the job started, though the walk didn't list it", async () => {
@@ -371,7 +372,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     const { graph, service } = setup(things);
     graph.beforeStore = () => {
       // a thing made while the job runs, after the walk passed its UID
-      graph.write(500, { hash: "fresh", model: MODEL, vector: "[]" });
+      graph.write("500", { hash: "fresh", model: MODEL, vector: "[]" });
       graph.beforeStore = undefined;
     };
 
@@ -379,7 +380,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     const status = await service.finished();
 
     expect(status.pruned).toBe(0);
-    expect(graph.rows.has(500)).toBe(true);
+    expect(graph.rows.has("500")).toBe(true);
   });
 
   it("leaves a thing with no name out, and prunes its old row", async () => {
@@ -393,12 +394,12 @@ describe("EmbeddingBackfillService (#963)", () => {
     const status = await service.finished();
 
     expect(status).toMatchObject({ excluded: 1, pruned: 1 });
-    expect(graph.rows.has(1001)).toBe(false);
+    expect(graph.rows.has("1001")).toBe(false);
   });
 
   it("embeds only the given things, counts the rest as excluded, and prunes nothing", async () => {
     const { graph, service } = setup(corpus(5));
-    service.start({ uids: [1001, 1003, 1003, 99] });
+    service.start({ uids: ["1001", "1003", "1003", "99"] });
     const status = await service.finished();
 
     expect(status).toMatchObject({
@@ -426,9 +427,9 @@ describe("EmbeddingBackfillService (#963)", () => {
   it("runs a queued backfill after the running one, and a scope only once", async () => {
     const { client, service } = setup(corpus(3));
     service.start();
-    service.queue({ uids: [1001] });
-    service.queue({ uids: [1001] });
-    service.queue({ uids: [1002] });
+    service.queue({ uids: ["1001"] });
+    service.queue({ uids: ["1001"] });
+    service.queue({ uids: ["1002"] });
 
     const status = await service.finished();
 
@@ -439,7 +440,7 @@ describe("EmbeddingBackfillService (#963)", () => {
   it("starts a queued backfill at once when none runs", async () => {
     const { service } = setup(corpus(2));
 
-    service.queue({ uids: [1000] });
+    service.queue({ uids: ["1000"] });
 
     expect(service.status().status).toBe("running");
     expect((await service.finished()).embedded).toBe(1);

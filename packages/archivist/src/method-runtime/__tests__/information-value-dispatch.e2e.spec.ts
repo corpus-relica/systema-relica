@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: a piece of information stored as a value (`x > 1726 > kind`,
@@ -25,12 +26,12 @@ describe("methods on information values — platform E2E (#1186)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let memoKind: number;
-  let hueKind: number;
+  let collectionUid: Uid;
+  let memoKind: Uid;
+  let hueKind: Uid;
 
-  const INFORMATION = 970002;
-  const ASPECT = 790229;
+  const INFORMATION = "970002";
+  const ASPECT = "790229";
   const METHOD = "fx_alias";
 
   const ALIAS_DSL = [
@@ -40,23 +41,23 @@ describe("methods on information values — platform E2E (#1186)", () => {
   ].join("\n");
 
   /** A new value of each kind, in that order (lowest fact UID first). */
-  const valueOf = async (name: string, ...kinds: number[]) => {
+  const valueOf = async (name: string, ...kinds: Uid[]) => {
     const rows = await insertFacts(
       s.factService,
       kinds.map((kind) => ({
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: name,
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: kind,
         rh_object_name: "",
         collection_uid: collectionUid,
       })),
     );
-    return Number(rows[0].lh_object_uid);
+    return rows[0].lh_object_uid;
   };
 
-  const invoke = (uid: number, alias: string) =>
+  const invoke = (uid: Uid, alias: string) =>
     s.runtime.invoke(
       uid,
       METHOD,
@@ -66,7 +67,7 @@ describe("methods on information values — platform E2E (#1186)", () => {
       collectionUid,
     );
 
-  const synonymsOf = async (uid: number): Promise<string[]> =>
+  const synonymsOf = async (uid: Uid): Promise<string[]> =>
     (
       await pgPool.query(
         `SELECT lh_object_name FROM facts
@@ -135,7 +136,7 @@ describe("methods on information values — platform E2E (#1186)", () => {
     expect(dry.wouldCreate).toEqual([
       expect.objectContaining({
         lh_object_uid: memo,
-        rel_type_uid: 1981,
+        rel_type_uid: "1981",
         lh_object_name: "fx second memo",
       }),
     ]);

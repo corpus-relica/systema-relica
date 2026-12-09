@@ -22,6 +22,7 @@ import {
   mintKind,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1397 on the file's clone: a dead end attached under a kind that reaches
@@ -30,13 +31,13 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * `hidden`; `shared` is visible but not theirs.
  */
 describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
-  const PHYSICAL_OBJECT = 730044;
-  const ROLE = 160170;
-  const RELATION = 2850;
-  const CORRELATION = 4679;
-  const SPECIALIZATION = 1146;
-  const QUALIFICATION = 1726;
-  const CLASSIFICATION = 1225;
+  const PHYSICAL_OBJECT = "730044";
+  const ROLE = "160170";
+  const RELATION = "2850";
+  const CORRELATION = "4679";
+  const SPECIALIZATION = "1146";
+  const QUALIFICATION = "1726";
+  const CLASSIFICATION = "1225";
   const token = `cutattach${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
@@ -46,16 +47,16 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
   let cacheService: CacheService;
   let thingChanges: ThingChangeBus;
   let service: AttachService;
-  let own: number;
-  let shared: number;
-  let hidden: number;
+  let own: Uid;
+  let shared: Uid;
+  let hidden: Uid;
   let scope: DeleteScope;
   let n = 0;
 
   const name = (label: string) => `${token} ${label}`;
   const run = (sql: string, params: unknown[]) =>
     graphService.execQuery(sql, params as any);
-  const factsAbout = async (uid: number) =>
+  const factsAbout = async (uid: Uid) =>
     (
       await pgPool.query(
         "SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146'",
@@ -69,7 +70,7 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
     const link = (
       lh: number,
       lhName: string,
-      rel: number,
+      rel: Uid,
       rh: number,
       rhName: string,
     ) => ({
@@ -88,15 +89,15 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
     ]);
     return {
       tag,
-      nowhere: Number(facts[0].rh_object_uid),
-      collected: Number(facts[0].lh_object_uid),
-      leaf: Number(facts[1].lh_object_uid),
-      leafy: Number(facts[2].lh_object_uid),
-      fido: Number(facts[3].lh_object_uid),
+      nowhere: facts[0].rh_object_uid,
+      collected: facts[0].lh_object_uid,
+      leaf: facts[1].lh_object_uid,
+      leafy: facts[2].lh_object_uid,
+      fido: facts[3].lh_object_uid,
     };
   }
 
-  const attach = (breakUid: number, targetUid: number, as = scope) =>
+  const attach = (breakUid: Uid, targetUid: Uid, as = scope) =>
     service.attach({ breakUid, targetUid, author: "benson" }, as);
 
   beforeAll(async () => {
@@ -287,12 +288,12 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
       {
         lh_object_uid: root.uid,
         rel_type_uid: SPECIALIZATION,
-        rh_object_uid: 1,
+        rh_object_uid: "1",
         rh_object_name: name("lonely"),
         collection_uid: own,
       },
     ]);
-    expect(await attach(Number(link.rh_object_uid), PHYSICAL_OBJECT)).toEqual({
+    expect(await attach(link.rh_object_uid, PHYSICAL_OBJECT)).toEqual({
       outcome: "refused",
       reasons: [expect.stringContaining("Nothing below")],
     });

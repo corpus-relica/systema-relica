@@ -14,11 +14,11 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
   let bus: DeletionEventBus;
 
   const fact = {
-    fact_uid: 9,
+    fact_uid: "9",
     lh_object_uid: "101",
-    rel_type_uid: 5138,
-    rh_object_uid: 202,
-    collection_uid: 500,
+    rel_type_uid: "5138",
+    rh_object_uid: "202",
+    collection_uid: "500",
   };
   const scope = (writable: number[], visible = [500]) => ({
     visibleCollections: visible,
@@ -63,11 +63,11 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
     expect(log).toEqual(["BEGIN", "DELETE", "COMMIT", "reconcile", "event 9"]);
     expect(events).toEqual([
       {
-        fact_uids: [9],
+        fact_uids: ["9"],
         deletedFacts: [
           {
             ...fact,
-            lh_object_uid: 101,
+            lh_object_uid: "101",
           },
         ],
       },

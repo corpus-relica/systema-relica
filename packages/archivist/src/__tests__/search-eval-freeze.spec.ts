@@ -15,7 +15,7 @@ const aCase = (id: string, query = "car") => ({
   bucket: "exact",
   split: "tune",
   query,
-  expect: [{ uid: 670024, name: "car" }],
+  expect: [{ uid: "670024", name: "car" }],
   source: { kind: "synthetic" },
 });
 

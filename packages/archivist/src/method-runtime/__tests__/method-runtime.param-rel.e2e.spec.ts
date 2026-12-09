@@ -19,6 +19,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for DSL v2b parameterized relation UIDs (#688) against a
@@ -45,8 +46,8 @@ describe("MethodRuntimeService parameterized $relUid — E2E", () => {
   let runtime: MethodRuntimeService;
   let servicesReady = false;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  let collectionUid: number;
+  const PHYSICAL_OBJECT_UID = "730044";
+  let collectionUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_param_rel_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -80,7 +81,7 @@ describe("MethodRuntimeService parameterized $relUid — E2E", () => {
       console.warn("Skipping E2E: no collection found.");
       return;
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     try {
       const configService = new ConfigService();
@@ -198,7 +199,7 @@ $newEntity > $relUid > $kindRef`,
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
       "e2e_param_rel_create",
-      { newName, relUid: 1225 },
+      { newName, relUid: "1225" },
       [collectionUid],
       collectionUid,
     );
@@ -216,9 +217,9 @@ $newEntity > $relUid > $kindRef`,
 
     expect(rows.rows).toHaveLength(1);
     const row = rows.rows[0];
-    expect(Number(row.rel_type_uid)).toBe(1225);
-    expect(Number(row.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
-    expect(Number(row.collection_uid)).toBe(collectionUid);
+    expect(row.rel_type_uid).toBe(1225);
+    expect(row.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
+    expect(row.collection_uid).toBe(collectionUid);
   }, 15000);
 
   it("different invocations of the same method with different $relUid values write facts with different rel_type_uids", async () => {
@@ -242,7 +243,7 @@ $newEntity > $relUid > $kindRef`,
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
       "e2e_param_rel_twice",
-      { newName: nameA, relUid: 1225 },
+      { newName: nameA, relUid: "1225" },
       [collectionUid],
       collectionUid,
     );
@@ -255,7 +256,7 @@ $newEntity > $relUid > $kindRef`,
     await runtime.invoke(
       PHYSICAL_OBJECT_UID,
       "e2e_param_rel_twice",
-      { newName: nameB, relUid: 1146 },
+      { newName: nameB, relUid: "1146" },
       [collectionUid],
       collectionUid,
     );
@@ -267,7 +268,7 @@ $newEntity > $relUid > $kindRef`,
       [nameA, PHYSICAL_OBJECT_UID],
     );
     expect(firstRows.rows).toHaveLength(1);
-    expect(Number(firstRows.rows[0].rel_type_uid)).toBe(1225);
+    expect(firstRows.rows[0].rel_type_uid).toBe(1225);
 
     const secondRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
@@ -276,11 +277,11 @@ $newEntity > $relUid > $kindRef`,
       [nameB, PHYSICAL_OBJECT_UID],
     );
     expect(secondRows.rows).toHaveLength(1);
-    expect(Number(secondRows.rows[0].rel_type_uid)).toBe(1146);
+    expect(secondRows.rows[0].rel_type_uid).toBe(1146);
 
     // Explicitly assert they're different rel UIDs on real DB rows
-    expect(Number(firstRows.rows[0].rel_type_uid)).not.toBe(
-      Number(secondRows.rows[0].rel_type_uid),
+    expect(firstRows.rows[0].rel_type_uid).not.toBe(
+      secondRows.rows[0].rel_type_uid,
     );
   }, 15000);
 

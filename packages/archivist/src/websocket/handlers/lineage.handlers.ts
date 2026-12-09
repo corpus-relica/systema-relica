@@ -1,6 +1,7 @@
 import { Injectable, Inject } from "@nestjs/common";
 import { Socket } from "socket.io";
 import { LinearizationService } from "../../linearization/linearization.service";
+import { Uid } from "@relica/types";
 
 @Injectable()
 export class LineageHandlers {
@@ -37,7 +38,7 @@ export class LineageHandlers {
 
     // The caller's collections; none sees nothing (#1173). Never null:
     // that turns the collection filter off.
-    const visibleCollections: number[] = data.visibleCollections || [];
+    const visibleCollections: Uid[] = data.visibleCollections || [];
     const result = await this.linearizationService.getCoreSample(
       uid,
       relTypeUid,

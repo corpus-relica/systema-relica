@@ -7,9 +7,10 @@ import {
   STATIC_METHOD_WIRING_REL_UID,
 } from "./method-definition.constants";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /** The wiring relations that count for a side; both when none is given. */
-export function wiringRelsFor(side?: MethodSide): number[] {
+export function wiringRelsFor(side?: MethodSide): Uid[] {
   if (side === "kind") return [STATIC_METHOD_WIRING_REL_UID];
   if (side === "individual") return [INSTANCE_METHOD_WIRING_REL_UID];
   return [INSTANCE_METHOD_WIRING_REL_UID, STATIC_METHOD_WIRING_REL_UID];
@@ -18,11 +19,11 @@ export function wiringRelsFor(side?: MethodSide): number[] {
 @Injectable()
 export class MethodRegistry {
   private readonly logger = new Logger(MethodRegistry.name);
-  private methodDefKindUid: number | null = null;
+  private methodDefKindUid: Uid | null = null;
 
   constructor(private readonly graphService: GraphServicePg) {}
 
-  async resolveMethodDefKindUid(): Promise<number> {
+  async resolveMethodDefKindUid(): Promise<Uid> {
     if (this.methodDefKindUid !== null) return this.methodDefKindUid;
 
     // Found by NAME: entity rename refuses this kind until #1077
@@ -42,7 +43,7 @@ export class MethodRegistry {
       );
     }
 
-    this.methodDefKindUid = Number(rows[0].lh_object_uid);
+    this.methodDefKindUid = rows[0].lh_object_uid;
     this.logger.log(
       `Resolved Relica method definition kind UID: ${this.methodDefKindUid}`,
     );
@@ -58,7 +59,7 @@ export class MethodRegistry {
    * for checking a method is mounted, never for dispatch.
    */
   async lookup(
-    kindUid: number,
+    kindUid: Uid,
     methodName: string,
     side?: MethodSide,
   ): Promise<MethodDefinition | undefined> {
@@ -91,7 +92,7 @@ export class MethodRegistry {
 
   /** The methods mounted on `kindUid`, for one side or (no `side`) both. */
   async listForKind(
-    kindUid: number,
+    kindUid: Uid,
     side?: MethodSide,
   ): Promise<MethodDefinition[]> {
     const defKindUid = await this.resolveMethodDefKindUid();
@@ -121,9 +122,9 @@ export class MethodRegistry {
   }
 
   async lookupByEntityUid(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
   ): Promise<
-    { factUid: number; name: string; fullDefinition: string } | undefined
+    { factUid: Uid; name: string; fullDefinition: string } | undefined
   > {
     const defKindUid = await this.resolveMethodDefKindUid();
 
@@ -140,7 +141,7 @@ export class MethodRegistry {
     if (rows.length === 0) return undefined;
 
     return {
-      factUid: Number(rows[0].fact_uid),
+      factUid: rows[0].fact_uid,
       name: rows[0].lh_object_name,
       fullDefinition: rows[0].full_definition,
     };
@@ -150,12 +151,12 @@ export class MethodRegistry {
    * Where a method is mounted (#1327): each 2069/1727 wiring of the method
    * entity, lowest fact UID first.
    */
-  async mountsOf(methodEntityUid: number): Promise<
+  async mountsOf(methodEntityUid: Uid): Promise<
     Array<{
-      kindUid: number;
+      kindUid: Uid;
       kindName: string;
       side: MethodSide;
-      factUid: number;
+      factUid: Uid;
     }>
   > {
     const rows = await this.graphService.execQuery(
@@ -170,21 +171,21 @@ export class MethodRegistry {
       ] as any,
     );
     return rows.map((r: any) => ({
-      kindUid: Number(r.lh_object_uid),
+      kindUid: r.lh_object_uid,
       kindName: r.lh_object_name,
       side:
-        Number(r.rel_type_uid) === STATIC_METHOD_WIRING_REL_UID
+        r.rel_type_uid === STATIC_METHOD_WIRING_REL_UID
           ? ("kind" as const)
           : ("individual" as const),
-      factUid: Number(r.fact_uid),
+      factUid: r.fact_uid,
     }));
   }
 
   async listAll(): Promise<
     Array<{
-      entityUid: number;
+      entityUid: Uid;
       name: string;
-      kindUid: number;
+      kindUid: Uid;
       kindName: string;
       wiringType: "instance" | "static";
       params: any[];
@@ -218,9 +219,9 @@ export class MethodRegistry {
     ] as any);
 
     const results: Array<{
-      entityUid: number;
+      entityUid: Uid;
       name: string;
-      kindUid: number;
+      kindUid: Uid;
       kindName: string;
       wiringType: "instance" | "static";
       params: any[];
@@ -238,12 +239,12 @@ export class MethodRegistry {
             : row.full_definition;
 
         results.push({
-          entityUid: Number(row.entity_uid),
+          entityUid: row.entity_uid,
           name: row.method_name,
-          kindUid: Number(row.kind_uid),
+          kindUid: row.kind_uid,
           kindName: row.kind_name,
           wiringType:
-            Number(row.wiring_rel) === INSTANCE_METHOD_WIRING_REL_UID
+            row.wiring_rel === INSTANCE_METHOD_WIRING_REL_UID
               ? "instance"
               : "static",
           params: raw.params ?? [],
@@ -262,7 +263,7 @@ export class MethodRegistry {
     return results;
   }
 
-  async isSystemMethod(entityUid: number): Promise<boolean> {
+  async isSystemMethod(entityUid: Uid): Promise<boolean> {
     const existing = await this.lookupByEntityUid(entityUid);
     if (!existing) return false;
 
@@ -279,7 +280,7 @@ export class MethodRegistry {
 
   private rowToDefinition(
     row: any,
-    kindUid: number,
+    kindUid: Uid,
   ): MethodDefinition | undefined {
     try {
       const raw =
@@ -295,7 +296,7 @@ export class MethodRegistry {
         definition: raw.dsl ?? "",
         native: raw.native,
         returns: raw.returns,
-        entityUid: Number(row.lh_object_uid),
+        entityUid: row.lh_object_uid,
       };
     } catch (err) {
       this.logger.warn(

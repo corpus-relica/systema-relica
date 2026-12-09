@@ -5,6 +5,7 @@ import {
   isTempUid,
   numberKindOf,
   writtenTextOf,
+  Uid,
 } from "@relica/types";
 
 import { ANYTHING, APPLICATION_CONTEXT } from "../bootstrapping";
@@ -12,7 +13,7 @@ import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.ser
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 /** 1980 "alias for a term for an object": every naming relation is under it. */
-const ALIAS_FOR_A_TERM = 1980;
+const ALIAS_FOR_A_TERM = "1980";
 
 /** 1726 "is a qualification of": a value's kind, a number's included. */
 const QUALIFICATION = "1726";
@@ -33,7 +34,7 @@ const isMalformedNumberUid = (uid: unknown): uid is string =>
  * A UID as this file passes it on: a `#` number as it is (`parseInt` of one
  * is NaN), any other as the number the rest of the file expects until #30.
  */
-const uidArg = (uid: any) => (isNumberUid(uid) ? uid : parseInt(uid));
+const uidArg = (uid: any) => (isNumberUid(uid) ? uid : uid);
 
 @Injectable()
 export class ValidationService {
@@ -43,7 +44,7 @@ export class ValidationService {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
-  async canPlayRoleP(entity_uid, role_uid, kindOverride?: Map<number, number>) {
+  async canPlayRoleP(entity_uid, role_uid, kindOverride?: Map<Uid, number>) {
     const isTempUID = this.isTempUID(entity_uid);
     if (isTempUID) {
       // if the entity_uid is a temporary UID, we assume it can play any role
@@ -54,7 +55,7 @@ export class ValidationService {
     // kindOverride lets a caller validate an entity against a HYPOTHETICAL kind
     // instead of its stored classification (e.g. reclassify's pre-commit check:
     // "would the individual still be able to play this role if it were newKind?").
-    const overridden = kindOverride?.get(Number(entity_uid));
+    const overridden = kindOverride?.get(entity_uid);
 
     let kind_uid;
     if (overridden !== undefined) {
@@ -108,7 +109,7 @@ export class ValidationService {
   }
 
   async validateUIDNamePair(
-    uid: number | string,
+    uid: Uid,
     name: string,
   ): Promise<{
     valid: boolean;
@@ -117,7 +118,7 @@ export class ValidationService {
     allNames?: string[];
   }> {
     const { allNames, inverseNames } =
-      await this.gellishBaseService.getNamesWithInverses(parseInt(String(uid)));
+      await this.gellishBaseService.getNamesWithInverses(String(uid));
     if (allNames.includes(name)) {
       return { valid: true, isInverse: inverseNames.has(name) };
     }
@@ -219,9 +220,9 @@ export class ValidationService {
     const sameThing =
       isNumberUid(lh_object_uid) || isNumberUid(rh_object_uid)
         ? lh_object_uid === rh_object_uid
-        : parseInt(lh_object_uid) === parseInt(rh_object_uid);
+        : lh_object_uid === rh_object_uid;
     if (!sameThing) return false;
-    const relUid = parseInt(rel_type_uid);
+    const relUid = rel_type_uid;
     if (relUid === ALIAS_FOR_A_TERM) return true;
     const { facts } =
       await this.gellishBaseService._getSpecializationHierarchyInternal(relUid);
@@ -233,7 +234,7 @@ export class ValidationService {
     return isTempUid(uid);
   }
 
-  async simpleValidateBinaryFact(fact, kindOverride?: Map<number, number>) {
+  async simpleValidateBinaryFact(fact, kindOverride?: Map<Uid, number>) {
     const {
       lh_object_uid,
       lh_object_name,
@@ -299,7 +300,7 @@ export class ValidationService {
     }
 
     // Check if LH UID is in the date range (15,000,000 - 30,000,000)
-    const lhUidInt = parseInt(lh_object_uid);
+    const lhUidInt = lh_object_uid;
     const isDateUID = lhUidInt >= 15000000 && lhUidInt <= 30000000;
 
     // Special handling for date entities
@@ -316,14 +317,14 @@ export class ValidationService {
           const day = dateParts[1].padStart(2, "0");
           const year = dateParts[2];
           const expectedUID = parseInt(year + month + day);
-          isReadableFormat = expectedUID === parseInt(lh_object_uid);
+          isReadableFormat = expectedUID === lh_object_uid;
         }
       }
 
       lhResult = { valid: isLegacyFormat || isReadableFormat };
 
-      if (parseInt(rel_type_uid) === 1225) {
-        if (parseInt(rh_object_uid) !== 550571) {
+      if (rel_type_uid === "1225") {
+        if (rh_object_uid !== "550571") {
           console.log("Warning: Date UID being classified as non-date type");
         }
       }
@@ -349,7 +350,7 @@ export class ValidationService {
       rel_type_uid,
     );
 
-    if (!lhResult.valid && !(rel_type_uid === 1981) && !isNameFact) {
+    if (!lhResult.valid && !(rel_type_uid === "1981") && !isNameFact) {
       return {
         isValid: false,
         message: `lh_object_uid ${lh_object_uid}: got "${lh_object_name}", accepted names: [${(lhResult.allNames ?? []).map((n) => `"${n}"`).join(", ")}]`,
@@ -393,12 +394,12 @@ export class ValidationService {
     // if (LHUnknownUID) {
     //   // but only if the relation is 'is classified as a', 'is a specialization of', or 'is a qualification of'
     //   if (
-    //     rel_type_uid !== 1146 && // 'is a specialization of'
-    //     rel_type_uid !== 1225 && // 'is classified as a '
-    //     rel_type_uid !== 1726 && // 'is a qualification of'
-    //     rel_type_uid !== 1981 && // 'is a synonym of'
-    //     rel_type_uid !== 1982 && // 'is an abbreviation of'
-    //     rel_type_uid !== 1983 && // 'is a code for'
+    //     rel_type_uid !== "1146" && // 'is a specialization of'
+    //     rel_type_uid !== "1225" && // 'is classified as a '
+    //     rel_type_uid !== "1726" && // 'is a qualification of'
+    //     rel_type_uid !== "1981" && // 'is a synonym of'
+    //     rel_type_uid !== "1982" && // 'is an abbreviation of'
+    //     rel_type_uid !== "1983" && // 'is a code for'
     //     rel_type_uid !== 4691 // 'is a translation of'
     //   ) {
     //     return {
@@ -419,12 +420,8 @@ export class ValidationService {
     // }
 
     // use rel_type_uid to find required roles 1 & 2
-    const role1 = await this.gellishBaseService.getRequiredRole1(
-      parseInt(rel_type_uid),
-    );
-    const role2 = await this.gellishBaseService.getRequiredRole2(
-      parseInt(rel_type_uid),
-    );
+    const role1 = await this.gellishBaseService.getRequiredRole1(rel_type_uid);
+    const role2 = await this.gellishBaseService.getRequiredRole2(rel_type_uid);
 
     // When the relation is expressed using its inverse name, the lh/rh positions
     // are semantically swapped: lh plays role2 and rh plays role1.
@@ -433,9 +430,9 @@ export class ValidationService {
 
     // Special handling for date entities and unknown UIDs in role validation
     let lhCanPlayRole: boolean;
-    if (isDateUID && parseInt(rel_type_uid) === 1225) {
+    if (isDateUID && rel_type_uid === "1225") {
       lhCanPlayRole = true;
-    } else if (LHUnknownUID && parseInt(rel_type_uid) === 1225) {
+    } else if (LHUnknownUID && rel_type_uid === "1225") {
       lhCanPlayRole = true;
     } else if (isNameFact) {
       lhCanPlayRole = true;

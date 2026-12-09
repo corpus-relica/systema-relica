@@ -20,6 +20,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1051: a fact update is decided on the fact's STORED collection, with the
@@ -34,19 +35,19 @@ describe("fact updates — caller scope, E2E (#1051)", () => {
   let redis: Redis;
   let s: MethodServices;
   let changes: ThingChange[] = [];
-  let own: number;
-  let shared: number;
-  let kindUid: number;
+  let own: Uid;
+  let shared: Uid;
+  let kindUid: Uid;
   let userScope: DeleteScope;
   let adminScope: DeleteScope;
 
-  const PHYSICAL_OBJECT = 730044;
+  const PHYSICAL_OBJECT = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
+  const LINK_REL = "5754";
 
   /** A new fact between two new things, in `collection` (absent = global). */
-  const fact = async (name: string, collection?: number) => {
+  const fact = async (name: string, collection?: Uid) => {
     const a = await mintIndividual(s.factService, {
       name: `fx ${name} a`,
       kindUid,
@@ -65,10 +66,10 @@ describe("fact updates — caller scope, E2E (#1051)", () => {
         ...(collection === undefined ? {} : { collection_uid: collection }),
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
-  const stored = async (factUid: number) =>
+  const stored = async (factUid: Uid) =>
     (
       await pgPool.query(
         `SELECT collection_uid, collection_name, partial_definition

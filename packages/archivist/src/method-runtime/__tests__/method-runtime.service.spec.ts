@@ -9,14 +9,15 @@ import {
   QuintessentialType,
 } from "../resolution/resolution.types";
 import { MethodInterpreterService } from "../dsl";
+import { Uid } from "@relica/types";
 
-const ANYTHING_UID = 730000;
-const PHYSICAL_OBJECT_UID = 730044;
-const KIND_UID = 910001;
-const INDIVIDUAL_UID = 920001;
-const PERIOD_KIND_UID = 2064;
-const EVENT_KIND_UID = 193671;
-const EVENT_INSTANCE_UID = 930001;
+const ANYTHING_UID = "730000";
+const PHYSICAL_OBJECT_UID = "730044";
+const KIND_UID = "910001";
+const INDIVIDUAL_UID = "920001";
+const PERIOD_KIND_UID = "2064";
+const EVENT_KIND_UID = "193671";
+const EVENT_INSTANCE_UID = "930001";
 
 /** GraphServicePg's transaction scopes, reduced to running the work (#1054). */
 /** And its queries: an individual's classification (1225), a value's 1726. */
@@ -57,14 +58,14 @@ function createMockRegistry() {
       });
     },
     lookup: jest.fn(
-      async (kindUid: number, methodName: string, side?: MethodSide) => {
+      async (kindUid: Uid, methodName: string, side?: MethodSide) => {
         const entry = store.get(kindUid)?.get(methodName);
         return entry && (!side || entry.sides.includes(side))
           ? entry.method
           : undefined;
       },
     ),
-    listForKind: jest.fn(async (kindUid: number, side?: MethodSide) => {
+    listForKind: jest.fn(async (kindUid: Uid, side?: MethodSide) => {
       const kindMethods = store.get(kindUid);
       if (!kindMethods) return [];
       return Array.from(kindMethods.values())
@@ -217,14 +218,14 @@ describe("MethodRuntimeService root inheritance", () => {
       ANYTHING_UID,
     ]);
 
-    await service.invoke(INDIVIDUAL_UID, "getEntity", {}, [111]);
+    await service.invoke(INDIVIDUAL_UID, "getEntity", {}, ["111"]);
 
     expect(interpreter.execute).toHaveBeenCalledWith(
       "return $entityUid",
       expect.objectContaining({
         entityUid: INDIVIDUAL_UID,
         kindUid: PHYSICAL_OBJECT_UID,
-        visibleCollections: [111],
+        visibleCollections: ["111"],
       }),
     );
     expect(resolutionService.resolve).toHaveBeenCalled();
@@ -246,7 +247,7 @@ describe("MethodRuntimeService root inheritance", () => {
       ANYTHING_UID,
     ]);
 
-    await service.invoke(INDIVIDUAL_UID, "getEntity", {}, [111]);
+    await service.invoke(INDIVIDUAL_UID, "getEntity", {}, ["111"]);
 
     const calledCtx = interpreter.execute.mock.calls[0][1];
     expect(calledCtx.callDepth).toBe(0);
@@ -313,7 +314,7 @@ describe("MethodRuntimeService kind dispatch", () => {
     });
     cacheService.lineageOf.mockResolvedValue([PERIOD_KIND_UID, ANYTHING_UID]);
 
-    await service.invoke(PERIOD_KIND_UID, "create", {}, [111]);
+    await service.invoke(PERIOD_KIND_UID, "create", {}, ["111"]);
 
     expect(cacheService.lineageOf).toHaveBeenCalledWith(PERIOD_KIND_UID);
     expect(graphService.execQuery).not.toHaveBeenCalled();
@@ -325,9 +326,9 @@ describe("MethodRuntimeService kind dispatch", () => {
 });
 
 describe("MethodRuntimeService sides (#1304)", () => {
-  const VEHICLE_UID = 670122;
-  const CAR_KIND_UID = 910002;
-  const ZEPHYRS_CAR_UID = 920002;
+  const VEHICLE_UID = "670122";
+  const CAR_KIND_UID = "910002";
+  const ZEPHYRS_CAR_UID = "920002";
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let typeDetector: { detect: jest.Mock };
@@ -335,7 +336,7 @@ describe("MethodRuntimeService sides (#1304)", () => {
   let gellishBaseService: Record<string, jest.Mock>;
   let service: MethodRuntimeService;
 
-  const method = (name: string, kindUid: number): MethodDefinition => ({
+  const method = (name: string, kindUid: Uid): MethodDefinition => ({
     name,
     kindUid,
     params: [],
@@ -394,7 +395,7 @@ describe("MethodRuntimeService sides (#1304)", () => {
   it("a kind is not sent a method of its individuals, and is told so", async () => {
     asKind();
     await expect(
-      service.invoke(CAR_KIND_UID, "getDriver", {}, [111]),
+      service.invoke(CAR_KIND_UID, "getDriver", {}, ["111"]),
     ).rejects.toThrow(
       `No method "getDriver" for a kind: it is a method of a kind's individuals, not of the kind itself. Entity ${CAR_KIND_UID} is a kind; send it to one of its individuals.`,
     );
@@ -404,7 +405,7 @@ describe("MethodRuntimeService sides (#1304)", () => {
   it("an individual is not sent a method of its kind, and is told which kind", async () => {
     asIndividual();
     await expect(
-      service.invoke(ZEPHYRS_CAR_UID, "addSynonym", {}, [111]),
+      service.invoke(ZEPHYRS_CAR_UID, "addSynonym", {}, ["111"]),
     ).rejects.toThrow(
       `No method "addSynonym" for an individual: it is a method of a kind itself, not of its individuals. Entity ${ZEPHYRS_CAR_UID} is an individual; send it to its kind (${CAR_KIND_UID}).`,
     );
@@ -421,15 +422,15 @@ describe("MethodRuntimeService sides (#1304)", () => {
   it("a method on neither side of the chain is simply not found", async () => {
     asKind();
     await expect(
-      service.invoke(CAR_KIND_UID, "fly", {}, [111]),
+      service.invoke(CAR_KIND_UID, "fly", {}, ["111"]),
     ).rejects.toThrow(/No method "fly" found in supertype chain/);
   });
 
   it("a method wired for both runs on the kind and on an individual", async () => {
     asKind();
-    await service.invoke(CAR_KIND_UID, "rename", {}, [111]);
+    await service.invoke(CAR_KIND_UID, "rename", {}, ["111"]);
     asIndividual();
-    await service.invoke(ZEPHYRS_CAR_UID, "rename", {}, [111]);
+    await service.invoke(ZEPHYRS_CAR_UID, "rename", {}, ["111"]);
     expect(interpreter.execute).toHaveBeenCalledTimes(2);
   });
 
@@ -458,19 +459,19 @@ describe("MethodRuntimeService sides (#1304)", () => {
 });
 
 describe("MethodRuntimeService values (#1186)", () => {
-  const INFORMATION_UID = 970002;
-  const ASPECT_UID = 790229;
-  const NOTE_KIND_UID = 490217;
-  const COLOUR_KIND_UID = 910003;
-  const A_NOTE_UID = 940001;
-  const TEAL_UID = 940002;
+  const INFORMATION_UID = "970002";
+  const ASPECT_UID = "790229";
+  const NOTE_KIND_UID = "490217";
+  const COLOUR_KIND_UID = "910003";
+  const A_NOTE_UID = "940001";
+  const TEAL_UID = "940002";
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: { execute: jest.Mock };
   let typeDetector: { detect: jest.Mock };
   let cacheService: { lineageOf: jest.Mock };
   let service: MethodRuntimeService;
 
-  const method = (name: string, kindUid: number): MethodDefinition => ({
+  const method = (name: string, kindUid: Uid): MethodDefinition => ({
     name,
     kindUid,
     params: [],
@@ -500,7 +501,7 @@ describe("MethodRuntimeService values (#1186)", () => {
         quintType: QuintessentialType.ASPECT,
       }),
     };
-    const lineages: Record<number, number[]> = {
+    const lineages: Record<Uid, Uid[]> = {
       [A_NOTE_UID]: [
         A_NOTE_UID,
         NOTE_KIND_UID,
@@ -518,7 +519,7 @@ describe("MethodRuntimeService values (#1186)", () => {
       [COLOUR_KIND_UID]: [COLOUR_KIND_UID, ASPECT_UID, ANYTHING_UID],
     };
     cacheService = {
-      lineageOf: jest.fn(async (uid: number) => lineages[uid] ?? []),
+      lineageOf: jest.fn(async (uid: Uid) => lineages[uid] ?? []),
     };
     service = new MethodRuntimeService(
       registry as any,
@@ -538,7 +539,7 @@ describe("MethodRuntimeService values (#1186)", () => {
   it("a piece of information stored as a value runs its kind's individual methods", async () => {
     asValue([NOTE_KIND_UID, "note"]);
 
-    await service.invoke(A_NOTE_UID, "describes", {}, [111]);
+    await service.invoke(A_NOTE_UID, "describes", {}, ["111"]);
 
     const ctx = interpreter.execute.mock.calls[0][1];
     expect(ctx.entityUid).toBe(A_NOTE_UID);
@@ -550,7 +551,7 @@ describe("MethodRuntimeService values (#1186)", () => {
 
   it("dispatches along the value's own lineage, by the kind under information", async () => {
     asValue([COLOUR_KIND_UID, "colour"], [NOTE_KIND_UID, "note"]);
-    cacheService.lineageOf.mockImplementation(async (uid: number) =>
+    cacheService.lineageOf.mockImplementation(async (uid: Uid) =>
       uid === A_NOTE_UID
         ? [
             A_NOTE_UID,
@@ -574,7 +575,7 @@ describe("MethodRuntimeService values (#1186)", () => {
       ASPECT_UID,
       ANYTHING_UID,
     ]);
-    await service.invoke(A_NOTE_UID, "describes", {}, [111]);
+    await service.invoke(A_NOTE_UID, "describes", {}, ["111"]);
     expect(interpreter.execute.mock.calls[0][1].kindUid).toBe(NOTE_KIND_UID);
   });
 
@@ -582,7 +583,7 @@ describe("MethodRuntimeService values (#1186)", () => {
     asValue([COLOUR_KIND_UID, "colour"]);
 
     await expect(
-      service.invoke(TEAL_UID, "describes", {}, [111]),
+      service.invoke(TEAL_UID, "describes", {}, ["111"]),
     ).rejects.toThrow(
       `Entity "the value" (${TEAL_UID}) is a value of "colour" (${COLOUR_KIND_UID}), so it takes no methods: of the values, only pieces of information do`,
     );
@@ -596,7 +597,7 @@ describe("MethodRuntimeService values (#1186)", () => {
     asValue([NOTE_KIND_UID, "note"]);
 
     await expect(
-      service.invoke(A_NOTE_UID, "recordInformation", {}, [111]),
+      service.invoke(A_NOTE_UID, "recordInformation", {}, ["111"]),
     ).rejects.toThrow(
       `it is a method of a kind itself, not of its individuals. Entity ${A_NOTE_UID} is an individual; send it to its kind (${NOTE_KIND_UID}).`,
     );
@@ -660,7 +661,7 @@ describe("MethodRuntimeService call step dispatch", () => {
       quintType: QuintessentialType.OCCURRENCE,
     }));
 
-    cacheService.lineageOf.mockImplementation(async (uid: number) => {
+    cacheService.lineageOf.mockImplementation(async (uid: Uid) => {
       if (uid === EVENT_INSTANCE_UID || uid === EVENT_KIND_UID) {
         return [EVENT_KIND_UID, ANYTHING_UID];
       }
@@ -697,7 +698,7 @@ describe("MethodRuntimeService call step dispatch", () => {
       return { createdFacts: [], deletedFacts: [] };
     });
 
-    await service.invoke(EVENT_KIND_UID, "outer", {}, [111]);
+    await service.invoke(EVENT_KIND_UID, "outer", {}, ["111"]);
 
     expect(interpreter.execute).toHaveBeenCalledTimes(2);
     expect(resolutionService.resolve).toHaveBeenCalledTimes(2);
@@ -733,7 +734,7 @@ describe("MethodRuntimeService call step dispatch", () => {
     );
 
     await expect(
-      service.invoke(EVENT_KIND_UID, "outer", {}, [111]),
+      service.invoke(EVENT_KIND_UID, "outer", {}, ["111"]),
     ).rejects.toThrow("not found for deprecation");
     expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
   });
@@ -761,7 +762,7 @@ describe("MethodRuntimeService call step dispatch", () => {
     });
 
     await expect(
-      service.invoke(EVENT_KIND_UID, "outer", {}, [111]),
+      service.invoke(EVENT_KIND_UID, "outer", {}, ["111"]),
     ).rejects.toThrow(
       new RegExp(
         `Method call depth exceeded \\(limit=${MAX_CALL_DEPTH}\\)\\. ` +
@@ -789,8 +790,8 @@ describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () 
   let executeSpy: jest.SpyInstance;
   let service: MethodRuntimeService;
 
-  const OUTER_KIND_UID = 930001;
-  const INNER_KIND_UID = 930002;
+  const OUTER_KIND_UID = "930001";
+  const INNER_KIND_UID = "930002";
 
   beforeEach(() => {
     registry = createMockRegistry();
@@ -821,13 +822,13 @@ describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () 
     cacheService = {
       lineageOf: jest
         .fn()
-        .mockImplementation(async (uid: number) => [uid, ANYTHING_UID]),
+        .mockImplementation(async (uid: Uid) => [uid, ANYTHING_UID]),
     };
 
     gellishBaseService = {
       getNames: jest
         .fn()
-        .mockImplementation(async (uid: number) => [`entity-${uid}`]),
+        .mockImplementation(async (uid: Uid) => [`entity-${uid}`]),
     };
 
     factService = {
@@ -874,7 +875,7 @@ invoke: create($inner)`,
       OUTER_KIND_UID,
       "outer",
       { innerKindUid: INNER_KIND_UID, innerKindName: "Inner Kind" },
-      [111],
+      ["111"],
     );
 
     expect(executeSpy).toHaveBeenCalledTimes(2);
@@ -926,7 +927,7 @@ return $captured`,
       OUTER_KIND_UID,
       "outer",
       { innerKindUid: INNER_KIND_UID, innerKindName: "Inner Kind" },
-      [111],
+      ["111"],
     );
 
     expect(gellishBaseService.getNames).toHaveBeenCalledWith(INNER_KIND_UID);
@@ -947,7 +948,7 @@ invoke: recurse($self)`,
     registry.register(recursiveMethod);
 
     await expect(
-      service.invoke(OUTER_KIND_UID, "recurse", {}, [111]),
+      service.invoke(OUTER_KIND_UID, "recurse", {}, ["111"]),
     ).rejects.toThrow(
       new RegExp(
         `Method call depth exceeded \\(limit=${MAX_CALL_DEPTH}\\)\\. ` +
@@ -977,11 +978,11 @@ $occ > $involvementRelUid > $obj`,
       "addInvolvement",
       {
         entityName: "Meeting",
-        objectUid: 200,
+        objectUid: "200",
         objectName: "Person A",
-        involvementRelUid: 5644,
+        involvementRelUid: "5644",
       },
-      [111],
+      ["111"],
     );
 
     expect(factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
@@ -998,11 +999,11 @@ $occ > $involvementRelUid > $obj`,
       "addInvolvement",
       {
         entityName: "Meeting",
-        objectUid: 300,
+        objectUid: "300",
         objectName: "Person B",
-        involvementRelUid: 5478,
+        involvementRelUid: "5478",
       },
-      [111],
+      ["111"],
     );
 
     expect(factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
@@ -1029,10 +1030,10 @@ $occ > $involvementRelUid > $obj`,
         "addInvolvement",
         {
           entityName: "Meeting",
-          objectUid: 200,
+          objectUid: "200",
           objectName: "Person",
         },
-        [111],
+        ["111"],
       ),
     ).rejects.toThrow(
       /Method parameter 'involvementRelUid' required for relation UID but not provided/,

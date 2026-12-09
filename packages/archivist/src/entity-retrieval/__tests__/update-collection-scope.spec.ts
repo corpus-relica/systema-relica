@@ -5,6 +5,7 @@ import {
 import { EntityRetrievalService } from "../entity-retrieval.service";
 import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1072: collection update (rename / redescribe) applies its rules here, at
@@ -15,9 +16,9 @@ import { ThingChangeBus } from "../../events/thing-change-bus.service";
  *   must be allowed on its own stored collection too;
  * - system collections are refused for everyone.
  */
-const OWN_DEFAULT = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN_DEFAULT = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN_DEFAULT, PUBLIC],
@@ -37,7 +38,7 @@ describe("EntityRetrievalService.updateCollection — caller scope (#1072)", () 
   const updates = () =>
     statements().filter((sql: string) => /^\s*UPDATE/.test(sql));
 
-  const rename = (uid: number, scope: DeleteScope | null) =>
+  const rename = (uid: Uid, scope: DeleteScope | null) =>
     service.updateCollection(uid, "New name", "New description", scope);
 
   beforeEach(() => {

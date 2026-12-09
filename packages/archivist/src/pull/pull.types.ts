@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 export type ScalarPrimitive = string | number | boolean | null;
 
 export interface PullFieldSpec {
@@ -5,7 +6,7 @@ export interface PullFieldSpec {
 }
 
 export interface PullNodeSpec {
-  _via?: number;
+  _via?: Uid;
   _reverse?: boolean;
   _array?: boolean;
   _field?: string;
@@ -33,14 +34,14 @@ export interface PullSpec {
 }
 
 export interface PathStep {
-  relTypeUid: number;
+  relTypeUid: Uid;
   reverse: boolean;
 }
 
 export interface AllowedEdge {
   pathPrefix: PathStep[];
-  relTypeUid: number; // declared _via — used for the path token and path_prefix join
-  relTypeUids: number[]; // match set: [relTypeUid] for exact, [via, ...descendants] for cone
+  relTypeUid: Uid; // declared _via — used for the path token and path_prefix join
+  relTypeUids: Uid[]; // match set: [relTypeUid] for exact, [via, ...descendants] for cone
   reverse: boolean;
   cone: boolean; // when true, relTypeUids is expanded from the subtype cone in a pre-pass
 }
@@ -52,7 +53,7 @@ export interface ParsedField {
 
 export interface ParsedNode {
   key: string;
-  via?: number;
+  via?: Uid;
   reverse?: boolean;
   array?: boolean;
   fieldColumn?: string;
@@ -79,13 +80,13 @@ export interface ParsedSpec {
 }
 
 export interface PullScalar {
-  _factUid: number;
+  _factUid: Uid;
   value: ScalarPrimitive;
 }
 
 /** Quintessential category of an entity (one of the 6 roots, or 'anything'). */
 export interface CategoryRef {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -99,8 +100,8 @@ export interface PullSummary {
 }
 
 export interface PullEntity {
-  _uid?: number;
-  _factUid?: number;
+  _uid?: Uid;
+  _factUid?: Uid;
   _category?: CategoryRef; // present when the spec node sets `_category: true`
   _loop?: boolean; // a `_recurse` step came back to a thing on its own path (#1344)
   _truncated?: boolean; // a `_recurse` step stopped here at a server cap (#1344)
@@ -125,22 +126,22 @@ export type PullNode =
 export type PullResult = PullEntity;
 
 export interface FactRow {
-  fact_uid: number;
-  lh_object_uid: number;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name?: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name?: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name?: string;
-  rh_role_uid?: number;
+  rh_role_uid?: Uid;
   rh_role_name?: string;
   uom_name?: string;
-  uom_uid?: number;
+  uom_uid?: Uid;
   partial_definition?: string;
   full_definition?: string;
-  language_uid?: number;
+  language_uid?: Uid;
   language?: string;
-  collection_uid?: number;
+  collection_uid?: Uid;
   collection_name?: string;
   created_at?: string;
   updated_at?: string;

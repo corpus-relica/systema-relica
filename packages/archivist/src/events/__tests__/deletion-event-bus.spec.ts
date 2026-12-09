@@ -1,10 +1,11 @@
 import { DeletionEventBus } from "../deletion-event-bus.service";
 import { runInScope } from "../../graph/transaction-scope";
+import { Uid } from "@relica/types";
 
 /** #1050: the bus services announce committed deletions on. */
 describe("DeletionEventBus (#1050)", () => {
   let bus: DeletionEventBus;
-  const row = (fact_uid: number | string, lh = 1, rel = 1146, rh = 2) => ({
+  const row = (fact_uid: Uid, lh = 1, rel = 1146, rh = 2) => ({
     fact_uid,
     lh_object_uid: String(lh),
     rel_type_uid: rel,
@@ -21,21 +22,21 @@ describe("DeletionEventBus (#1050)", () => {
     const listener = jest.fn();
     bus.onFactsDeleted(listener);
 
-    bus.factsDeleted([row("10", 5, 1146, 6), row(11)]);
+    bus.factsDeleted([row("10", 5, 1146, 6), row("11")]);
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({
-      fact_uids: [10, 11],
+      fact_uids: ["10", "11"],
       deletedFacts: [
         expect.objectContaining({
-          fact_uid: 10,
-          lh_object_uid: 5,
-          rel_type_uid: 1146,
-          rh_object_uid: 6,
+          fact_uid: "10",
+          lh_object_uid: "5",
+          rel_type_uid: "1146",
+          rh_object_uid: "6",
           lh_object_name: "a",
           collection_uid: null,
         }),
-        expect.objectContaining({ fact_uid: 11 }),
+        expect.objectContaining({ fact_uid: "11" }),
       ],
     });
   });
@@ -44,13 +45,13 @@ describe("DeletionEventBus (#1050)", () => {
     const listener = jest.fn();
     bus.onEntitiesDeleted(listener);
 
-    bus.entitiesDeleted([7], [row(20, 7), row(21, 3, 1225, 7)]);
+    bus.entitiesDeleted(["7"], [row("20", 7), row("21", 3, 1225, 7)]);
 
     expect(listener).toHaveBeenCalledWith({
-      uids: [7],
+      uids: ["7"],
       deletedFacts: [
-        expect.objectContaining({ fact_uid: 20, lh_object_uid: 7 }),
-        expect.objectContaining({ fact_uid: 21, rh_object_uid: 7 }),
+        expect.objectContaining({ fact_uid: "20", lh_object_uid: "7" }),
+        expect.objectContaining({ fact_uid: "21", rh_object_uid: "7" }),
       ],
     });
   });
@@ -63,7 +64,7 @@ describe("DeletionEventBus (#1050)", () => {
 
     bus.factsDeleted([]);
     bus.factsDeleted(undefined as any);
-    bus.entitiesDeleted([7], []);
+    bus.entitiesDeleted(["7"], []);
 
     expect(facts).not.toHaveBeenCalled();
     expect(entities).not.toHaveBeenCalled();
@@ -76,8 +77,8 @@ describe("DeletionEventBus (#1050)", () => {
     bus.onEntitiesDeleted(entities);
 
     await runInScope({ query: jest.fn() } as any, async () => {
-      bus.factsDeleted([row(10)]);
-      bus.entitiesDeleted([7], [row(20, 7)]);
+      bus.factsDeleted([row("10")]);
+      bus.entitiesDeleted(["7"], [row("20", 7)]);
     }).result;
 
     expect(facts).not.toHaveBeenCalled();
@@ -93,8 +94,8 @@ describe("DeletionEventBus (#1050)", () => {
     const { scope, result } = runInScope(
       { query: jest.fn() } as any,
       async () => {
-        bus.factsDeleted([row(10)]);
-        bus.entitiesDeleted([7], [row(20, 7)]);
+        bus.factsDeleted([row("10")]);
+        bus.entitiesDeleted(["7"], [row("20", 7)]);
       },
       "commit",
     );
@@ -116,7 +117,7 @@ describe("DeletionEventBus (#1050)", () => {
     bus.onFactsDeleted(second);
     jest.spyOn((bus as any).logger, "error").mockImplementation(() => {});
 
-    expect(() => bus.factsDeleted([row(10)])).not.toThrow();
+    expect(() => bus.factsDeleted([row("10")])).not.toThrow();
     expect(second).toHaveBeenCalledTimes(1);
   });
 
@@ -125,7 +126,7 @@ describe("DeletionEventBus (#1050)", () => {
     const unsubscribe = bus.onFactsDeleted(listener);
 
     unsubscribe();
-    bus.factsDeleted([row(10)]);
+    bus.factsDeleted([row("10")]);
 
     expect(listener).not.toHaveBeenCalled();
   });

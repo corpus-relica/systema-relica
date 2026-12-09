@@ -1,6 +1,7 @@
 import { MethodInterpreterService } from "../method-interpreter.service";
 import { MethodContext } from "../../method-runtime.types";
 import { BINDING_FUNCTIONS } from "../../native/native-registry";
+import { Uid } from "@relica/types";
 
 const gelResult = (facts: any[]) => ({
   facts,
@@ -33,7 +34,7 @@ describe("MethodInterpreterService", () => {
       .fn()
       .mockImplementation(async (facts) => {
         // Build temp UID → real UID map (same as actual implementation)
-        const tempUidMap: Record<number, number> = {};
+        const tempUidMap: Record<Uid, number> = {};
         for (const fact of facts) {
           if (fact.lh_object_uid >= 1 && fact.lh_object_uid <= 99) {
             if (!(fact.lh_object_uid in tempUidMap)) {
@@ -64,8 +65,8 @@ describe("MethodInterpreterService", () => {
         return { facts: returnFacts };
       });
 
-    const mockGetNames = jest.fn().mockImplementation(async (uid: number) => {
-      const nameMap: Record<number, string[]> = {
+    const mockGetNames = jest.fn().mockImplementation(async (uid: Uid) => {
+      const nameMap: Record<Uid, string[]> = {
         100001: ["My Telescope"],
         100002: ["width"],
         100003: ["green"],
@@ -85,22 +86,20 @@ describe("MethodInterpreterService", () => {
       .fn()
       .mockResolvedValue(undefined);
 
-    const mockDeleteFact = jest.fn().mockImplementation(async (uid: number) => {
+    const mockDeleteFact = jest.fn().mockImplementation(async (uid: Uid) => {
       return { result: "success", uid, deletedFact: { fact_uid: uid } };
     });
 
-    const mockDeleteEntity = jest
-      .fn()
-      .mockImplementation(async (uid: number) => {
-        return {
-          result: "success",
-          uid,
-          deletedFacts: [
-            { fact_uid: 5001, lh_object_uid: uid, rh_object_uid: 200 },
-            { fact_uid: 5002, lh_object_uid: 300, rh_object_uid: uid },
-          ],
-        };
-      });
+    const mockDeleteEntity = jest.fn().mockImplementation(async (uid: Uid) => {
+      return {
+        result: "success",
+        uid,
+        deletedFacts: [
+          { fact_uid: "5001", lh_object_uid: uid, rh_object_uid: "200" },
+          { fact_uid: "5002", lh_object_uid: "300", rh_object_uid: uid },
+        ],
+      };
+    });
 
     mockCtx = {
       factService: {
@@ -119,9 +118,9 @@ describe("MethodInterpreterService", () => {
       graphService: {
         execQuery: jest.fn().mockResolvedValue([]),
       } as any,
-      entityUid: 100001,
-      kindUid: 730044,
-      visibleCollections: [999],
+      entityUid: "100001",
+      kindUid: "730044",
+      visibleCollections: ["999"],
       defaultCollectionId: undefined,
       collectionUid: undefined,
       params: {},
@@ -141,8 +140,8 @@ $entityRef > 1727 > $aspect
 
     it("should submit 3 facts as a single batch", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -154,8 +153,8 @@ $entityRef > 1727 > $aspect
 
     it("should use correct relation UIDs in order", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -167,8 +166,8 @@ $entityRef > 1727 > $aspect
 
     it("should use consistent temp UIDs across the batch", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -181,8 +180,8 @@ $entityRef > 1727 > $aspect
 
     it("should resolve names via getNames for missing name params", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -200,8 +199,8 @@ $entityRef > 1727 > $aspect
     it("should set collection_uid from the caller’s default collection", async () => {
       mockCtx.defaultCollectionId = 999;
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -213,8 +212,8 @@ $entityRef > 1727 > $aspect
 
     it("should return first new entity UID as entityUid", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -227,8 +226,8 @@ $entityRef > 1727 > $aspect
 
     it("leaves relation names to FactService (#1109)", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
-        qualificationUid: 100003,
+        aspectKindUid: "100002",
+        qualificationUid: "100003",
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -254,7 +253,7 @@ $entityRef > 1727 > $aspect
 
     it("should submit 4 facts as a single batch", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -269,7 +268,7 @@ $entityRef > 1727 > $aspect
 
     it("should use correct relation UIDs in order", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -286,7 +285,7 @@ $entityRef > 1727 > $aspect
 
     it("should set UOM fields on the 5025 fact via bracket metadata", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -302,7 +301,7 @@ $entityRef > 1727 > $aspect
 
     it("should use consistent temp UIDs for $aspect and $value", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -321,7 +320,7 @@ $entityRef > 1727 > $aspect
 
     it("should use value name expression for new value entity", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -356,7 +355,7 @@ $entityRef > 1727 > $aspect
       ).mockResolvedValueOnce(777777);
 
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -378,7 +377,7 @@ $entityRef > 1727 > $aspect
       ).mockResolvedValueOnce(undefined);
 
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -399,7 +398,7 @@ $entityRef > 1727 > $aspect
       ).mockResolvedValueOnce(undefined);
 
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -446,9 +445,9 @@ $width > 5025 > $widthValue
         await interpreter.execute(twoValues, mockCtx);
 
         const facts = allSubmitted();
-        const classifications = facts.filter((f) => f.rel_type_uid === 1726);
+        const classifications = facts.filter((f) => f.rel_type_uid === "1726");
         expect(classifications).toHaveLength(1);
-        const scales = facts.filter((f) => f.rel_type_uid === 5025);
+        const scales = facts.filter((f) => f.rel_type_uid === "5025");
         expect(scales).toHaveLength(2);
         expect(scales[0].rh_object_uid).toBe(scales[1].rh_object_uid);
         expect(lookup()).toHaveBeenCalledTimes(1);
@@ -460,7 +459,7 @@ $width > 5025 > $widthValue
 
         await interpreter.execute(twoValues, mockCtx);
 
-        const scales = allSubmitted().filter((f) => f.rel_type_uid === 5025);
+        const scales = allSubmitted().filter((f) => f.rel_type_uid === "5025");
         expect(scales.map((f) => f.rh_object_uid)).toEqual([777777, 777777]);
         expect(lookup()).toHaveBeenCalledTimes(1);
       });
@@ -471,7 +470,7 @@ $width > 5025 > $widthValue
         await interpreter.execute(twoValues, mockCtx);
 
         const facts = allSubmitted();
-        expect(facts.filter((f) => f.rel_type_uid === 1726)).toHaveLength(1);
+        expect(facts.filter((f) => f.rel_type_uid === "1726")).toHaveLength(1);
         expect(lookup()).toHaveBeenCalledTimes(1);
       });
 
@@ -481,8 +480,8 @@ $width > 5025 > $widthValue
         await interpreter.execute(twoValues, mockCtx);
 
         const facts = allSubmitted();
-        expect(facts.filter((f) => f.rel_type_uid === 1726)).toHaveLength(2);
-        const scales = facts.filter((f) => f.rel_type_uid === 5025);
+        expect(facts.filter((f) => f.rel_type_uid === "1726")).toHaveLength(2);
+        const scales = facts.filter((f) => f.rel_type_uid === "5025");
         expect(scales[0].rh_object_uid).not.toBe(scales[1].rh_object_uid);
       });
     });
@@ -503,12 +502,20 @@ $entityRef > 1727 > $aspect
         mockCtx.factService.submitBinaryFacts as jest.Mock
       ).mockResolvedValueOnce({
         facts: [
-          { fact_uid: "9001", lh_object_uid: "500001", rh_object_uid: 100002 },
-          { fact_uid: "9002", lh_object_uid: 100001, rh_object_uid: "500001" },
+          {
+            fact_uid: "9001",
+            lh_object_uid: "500001",
+            rh_object_uid: "100002",
+          },
+          {
+            fact_uid: "9002",
+            lh_object_uid: "100001",
+            rh_object_uid: "500001",
+          },
         ],
       });
 
-      mockCtx.params = { aspectKindUid: 100002 };
+      mockCtx.params = { aspectKindUid: "100002" };
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(result.createdFacts).toEqual([9001, 9002]);
@@ -521,12 +528,20 @@ $entityRef > 1727 > $aspect
         mockCtx.factService.submitBinaryFacts as jest.Mock
       ).mockResolvedValueOnce({
         facts: [
-          { fact_uid: "9001", lh_object_uid: "500001", rh_object_uid: 100002 },
-          { fact_uid: "9002", lh_object_uid: 100001, rh_object_uid: "500001" },
+          {
+            fact_uid: "9001",
+            lh_object_uid: "500001",
+            rh_object_uid: "100002",
+          },
+          {
+            fact_uid: "9002",
+            lh_object_uid: "100001",
+            rh_object_uid: "500001",
+          },
         ],
       });
 
-      mockCtx.params = { aspectKindUid: 100002 };
+      mockCtx.params = { aspectKindUid: "100002" };
       const result = await interpreter.execute(definition, mockCtx);
 
       expect(result.entityUid).toBe(500001);
@@ -550,7 +565,7 @@ $entityRef > 1727 > $aspect
 
     it("should format value to 2 decimal places for rational scalar kind (928234)", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 928234,
         unit: 100005,
@@ -564,7 +579,7 @@ $entityRef > 1727 > $aspect
 
     it("should round to 2 decimal places for rational scalar kind", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "3.145",
         scalarKind: 928234,
         unit: 100005,
@@ -578,7 +593,7 @@ $entityRef > 1727 > $aspect
 
     it("should accept whole numbers for integer scalar kind (920005)", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "42",
         scalarKind: 920005,
         unit: 100005,
@@ -592,7 +607,7 @@ $entityRef > 1727 > $aspect
 
     it("should reject decimal values for integer scalar kind (920005)", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "42.5",
         scalarKind: 920005,
         unit: 100005,
@@ -606,7 +621,7 @@ $entityRef > 1727 > $aspect
 
     it("should pass through value unchanged for unknown scalar kinds", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004, // not a known scalar kind
         unit: 100005,
@@ -620,7 +635,7 @@ $entityRef > 1727 > $aspect
 
     it("should reject non-numeric value strings", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "abc",
         scalarKind: 928234,
         unit: 100005,
@@ -649,7 +664,7 @@ $entityRef > 1727 > $aspect
 
     it("should work when optional params are provided", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         unit: 100005,
@@ -665,7 +680,7 @@ $entityRef > 1727 > $aspect
 
     it("should omit metadata when optional params are absent", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
         // unit and unitName omitted
@@ -683,7 +698,7 @@ $entityRef > 1727 > $aspect
 
     it("should not throw when optional binding param is missing", async () => {
       mockCtx.params = {
-        aspectKindUid: 100002,
+        aspectKindUid: "100002",
         valueStr: "120",
         scalarKind: 100004,
       };
@@ -704,7 +719,7 @@ $newKind > 1146 > $supertypeRef [definition=$description]
     it("should set partial_definition and full_definition from [definition=$description]", async () => {
       mockCtx.params = {
         name: "My New Kind",
-        supertypeUid: 100002,
+        supertypeUid: "100002",
         description: "A test kind for validation purposes",
       };
 
@@ -722,7 +737,7 @@ $newKind > 1146 > $supertypeRef [definition=$description]
     it("should omit definition fields when $description is undefined", async () => {
       mockCtx.params = {
         name: "My New Kind",
-        supertypeUid: 100002,
+        supertypeUid: "100002",
         // description omitted
       };
 
@@ -736,7 +751,7 @@ $newKind > 1146 > $supertypeRef [definition=$description]
     it("should omit definition fields when $description is empty string", async () => {
       mockCtx.params = {
         name: "My New Kind",
-        supertypeUid: 100002,
+        supertypeUid: "100002",
         description: "",
       };
 
@@ -757,7 +772,7 @@ $entity > 5025 > $kindRef [uom=$uomRef, definition=$description]
 
       mockCtx.params = {
         name: "Test Value",
-        kindUid: 100002,
+        kindUid: "100002",
         unit: 100005,
         unitName: "cm",
         description: "A measured value",
@@ -784,7 +799,7 @@ $newKind > 1146 > $supertypeRef [${meta}]
     it("[definedAs=] writes the library split, with the RH's name", async () => {
       mockCtx.params = {
         name: "rim width",
-        supertypeUid: 100002,
+        supertypeUid: "100002",
         clause: "that is measured across a rim",
       };
 
@@ -820,7 +835,7 @@ $q > 1726 > $self [definedAs=$text]
 
     it("[definedAs=] writes nothing for an absent or blank text", async () => {
       for (const clause of [undefined, "", "   "]) {
-        mockCtx.params = { name: "k", supertypeUid: 100002, clause };
+        mockCtx.params = { name: "k", supertypeUid: "100002", clause };
         await interpreter.execute(kindOf("definedAs=$clause"), mockCtx);
         expect(submittedFacts[0].partial_definition).toBeUndefined();
         expect(submittedFacts[0].full_definition).toBeUndefined();
@@ -836,7 +851,7 @@ $newKind > 1146 > $supertypeRef [partialDefinition=$clause, fullDefinition=$full
       `.trim();
       mockCtx.params = {
         name: "rim width",
-        supertypeUid: 100002,
+        supertypeUid: "100002",
         clause: "that is measured across a rim",
       };
 
@@ -859,7 +874,7 @@ return $f
       `.trim();
       mockCtx.params = {
         name: "rim width",
-        supertypeUid: 100002,
+        supertypeUid: "100002",
         clause: "that is narrow",
       };
 
@@ -880,10 +895,10 @@ $aspect > 1225 > $aspectKindRef
 $entityRef > 1727 > $aspect
     `.trim();
 
-    const baseParams = { aspectKindUid: 100002 };
+    const baseParams = { aspectKindUid: "100002" };
 
     it("should use explicit collectionUid over defaultCollectionId and visibleCollections", async () => {
-      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.visibleCollections = ["500001", "500002"];
       mockCtx.defaultCollectionId = 500001;
       mockCtx.collectionUid = 500002;
       mockCtx.params = baseParams;
@@ -896,7 +911,7 @@ $entityRef > 1727 > $aspect
     });
 
     it("should fall back to defaultCollectionId when no explicit collectionUid", async () => {
-      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.visibleCollections = ["500001", "500002"];
       mockCtx.defaultCollectionId = 500002;
       mockCtx.collectionUid = undefined;
       mockCtx.params = baseParams;
@@ -909,7 +924,7 @@ $entityRef > 1727 > $aspect
     });
 
     it("should write no collection (global) when neither explicit nor default", async () => {
-      mockCtx.visibleCollections = [999];
+      mockCtx.visibleCollections = ["999"];
       mockCtx.defaultCollectionId = undefined;
       mockCtx.collectionUid = undefined;
       mockCtx.params = baseParams;
@@ -924,7 +939,7 @@ $entityRef > 1727 > $aspect
     // #1102: whether the caller may write there is decided when the facts
     // are written, from their scope, like a direct fact submission.
     it("should write with the invoking user’s scope", async () => {
-      mockCtx.visibleCollections = [500001, 500002];
+      mockCtx.visibleCollections = ["500001", "500002"];
       mockCtx.defaultCollectionId = 500001;
       mockCtx.collectionUid = 500002;
       mockCtx.isAdmin = false;
@@ -935,8 +950,8 @@ $entityRef > 1727 > $aspect
       const [, scope] = (mockCtx.factService.submitBinaryFacts as jest.Mock)
         .mock.calls[0];
       expect(scope).toEqual({
-        visibleCollections: [500001, 500002],
-        writableCollections: [500001],
+        visibleCollections: ["500001", "500002"],
+        writableCollections: ["500001"],
         defaultCollectionId: 500001,
         isAdmin: false,
         libraryReadOnly: true, // #1340
@@ -956,7 +971,7 @@ $entityRef > 1727 > $aspect
     });
 
     it("should allow collection_uid 0 (globally visible) without validation", async () => {
-      mockCtx.visibleCollections = [500001];
+      mockCtx.visibleCollections = ["500001"];
       mockCtx.defaultCollectionId = 0;
       mockCtx.collectionUid = undefined;
       mockCtx.params = baseParams;
@@ -975,7 +990,7 @@ $entityRef > 1727 > $aspect
 deprecate: $factUid
       `.trim();
 
-      mockCtx.params = { factUid: 9001 };
+      mockCtx.params = { factUid: "9001" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -995,7 +1010,7 @@ deprecate: $factUid
       (mockCtx.factService.deleteFact as jest.Mock).mockResolvedValueOnce(
         false,
       );
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
         "Fact 99999 not found for deprecation",
@@ -1072,7 +1087,7 @@ deprecate: $oldFact
       `.trim();
 
       mockCtx.params = {
-        kindUid: 100002,
+        kindUid: "100002",
         oldFact: 8888,
       };
 
@@ -1092,7 +1107,7 @@ $ref > 1727 > $kindRef
       `.trim();
 
       mockCtx.params = {
-        kindUid: 100002,
+        kindUid: "100002",
         oldFact: 8888,
       };
 
@@ -1120,9 +1135,9 @@ $ref > 1727 > $kindRef
   // delete directly. The scope comes from the invocation context.
   describe("delete scope for deprecate:/delete: steps", () => {
     it("passes the invoking user’s scope: own default collection writable", async () => {
-      mockCtx.visibleCollections = [11, 22];
+      mockCtx.visibleCollections = ["11", "22"];
       mockCtx.defaultCollectionId = 11;
-      mockCtx.params = { factUid: 9001, targetEntity: 100099 };
+      mockCtx.params = { factUid: "9001", targetEntity: 100099 };
 
       await interpreter.execute(
         "deprecate: $factUid\ndelete: $targetEntity",
@@ -1130,8 +1145,8 @@ $ref > 1727 > $kindRef
       );
 
       const scope = {
-        visibleCollections: [11, 22],
-        writableCollections: [11],
+        visibleCollections: ["11", "22"],
+        writableCollections: ["11"],
         defaultCollectionId: 11,
         isAdmin: false,
         libraryReadOnly: true, // #1340
@@ -1144,10 +1159,10 @@ $ref > 1727 > $kindRef
     });
 
     it("carries the admin flag", async () => {
-      mockCtx.visibleCollections = [11];
+      mockCtx.visibleCollections = ["11"];
       mockCtx.defaultCollectionId = 11;
       mockCtx.isAdmin = true;
-      mockCtx.params = { factUid: 9001 };
+      mockCtx.params = { factUid: "9001" };
 
       await interpreter.execute("deprecate: $factUid", mockCtx);
 
@@ -1158,12 +1173,12 @@ $ref > 1727 > $kindRef
     });
 
     it("never runs unscoped: no default collection means nothing writable", async () => {
-      mockCtx.params = { factUid: 9001 };
+      mockCtx.params = { factUid: "9001" };
 
       await interpreter.execute("deprecate: $factUid", mockCtx);
 
       expect(mockCtx.factService.deleteFact).toHaveBeenCalledWith(9001, {
-        visibleCollections: [999],
+        visibleCollections: ["999"],
         writableCollections: [],
         defaultCollectionId: null,
         isAdmin: false,
@@ -1175,7 +1190,7 @@ $ref > 1727 > $kindRef
       (mockCtx.factService.deleteFact as jest.Mock).mockRejectedValueOnce(
         new Error("Delete denied: your privileges do not permit this deletion"),
       );
-      mockCtx.params = { factUid: 9001 };
+      mockCtx.params = { factUid: "9001" };
 
       await expect(
         interpreter.execute("deprecate: $factUid", mockCtx),
@@ -1302,7 +1317,7 @@ delete: $obsoleteEntity
       `.trim();
 
       mockCtx.params = {
-        kindUid: 100002,
+        kindUid: "100002",
         obsoleteEntity: 8888,
       };
 
@@ -1322,7 +1337,7 @@ $ref > 1727 > $kindRef
       `.trim();
 
       mockCtx.params = {
-        kindUid: 100002,
+        kindUid: "100002",
         obsoleteEntity: 8888,
       };
 
@@ -1367,7 +1382,7 @@ delete: $targetEntity
 
       (mockCtx.entityService.deleteEntity as jest.Mock).mockResolvedValueOnce({
         result: "success",
-        uid: 100099,
+        uid: "100099",
         deletedFacts: [],
       });
       mockCtx.params = { targetEntity: 100099 };
@@ -1385,7 +1400,7 @@ let $ref = $uid.$name
 $ref > 1225 > $missing
       `.trim();
 
-      mockCtx.params = { uid: 123 };
+      mockCtx.params = { uid: "123" };
 
       await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
         "Unresolved reference",
@@ -1397,17 +1412,17 @@ $ref > 1225 > $missing
     it("should execute a query with rh wildcard and bind results", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity A",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Part 1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "Entity A",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "Part 2",
         },
       ];
@@ -1422,8 +1437,8 @@ $ref > 1225 > $missing
       expect(result.queryResults).toBeDefined();
       const qr = (result.queryResults as any)["$parts"];
       expect(qr).toHaveLength(2);
-      expect(qr[0]).toEqual({ uid: 200001, name: "Part 1", factUid: 7001 });
-      expect(qr[1]).toEqual({ uid: 200002, name: "Part 2", factUid: 7002 });
+      expect(qr[0]).toEqual({ uid: "200001", name: "Part 1", factUid: "7001" });
+      expect(qr[1]).toEqual({ uid: "200002", name: "Part 2", factUid: "7002" });
 
       // Verify the SQL was called with correct params
       // SQL assertions removed — queries now routed through GEL pipeline
@@ -1432,10 +1447,10 @@ $ref > 1225 > $missing
     it("should execute a query with lh wildcard and bind results", async () => {
       const mockRows = [
         {
-          fact_uid: 8001,
-          lh_object_uid: 300001,
+          fact_uid: "8001",
+          lh_object_uid: "300001",
           lh_object_name: "Child A",
-          rh_object_uid: 100002,
+          rh_object_uid: "100002",
           rh_object_name: "Kind X",
         },
       ];
@@ -1448,7 +1463,11 @@ $ref > 1225 > $missing
 
       const qr = (result.queryResults as any)["$classified"];
       expect(qr).toHaveLength(1);
-      expect(qr[0]).toEqual({ uid: 300001, name: "Child A", factUid: 8001 });
+      expect(qr[0]).toEqual({
+        uid: "300001",
+        name: "Child A",
+        factUid: "8001",
+      });
 
       // Verify the SQL uses rh_object_uid for lh-wildcard queries
       // SQL assertions removed — queries now routed through GEL pipeline
@@ -1457,10 +1476,10 @@ $ref > 1225 > $missing
     it("should execute a query with both sides fixed and bind results", async () => {
       const mockRows = [
         {
-          fact_uid: 8101,
-          lh_object_uid: 100001,
+          fact_uid: "8101",
+          lh_object_uid: "100001",
           lh_object_name: "Entity A",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Location A",
         },
       ];
@@ -1468,13 +1487,17 @@ $ref > 1225 > $missing
       mockCtx.visibleCollections = [];
 
       const definition = `let $matches = query: $entityUid > 5138 > $locationUid\ndeprecate: $dummyFact`;
-      mockCtx.params = { locationUid: 200001, dummyFact: 99999 };
+      mockCtx.params = { locationUid: "200001", dummyFact: 99999 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
       const qr = (result.queryResults as any)["$matches"];
       expect(qr).toHaveLength(1);
-      expect(qr[0]).toEqual({ uid: 200001, name: "Location A", factUid: 8101 });
+      expect(qr[0]).toEqual({
+        uid: "200001",
+        name: "Location A",
+        factUid: "8101",
+      });
 
       // SQL assertions removed — queries now routed through GEL pipeline
     });
@@ -1494,10 +1517,10 @@ $ref > 1225 > $missing
     it("should resolve query ref from earlier let binding", async () => {
       const mockRows = [
         {
-          fact_uid: 9001,
-          lh_object_uid: 400001,
+          fact_uid: "9001",
+          lh_object_uid: "400001",
           lh_object_name: "Located Thing",
-          rh_object_uid: 100001,
+          rh_object_uid: "100001",
           rh_object_name: "My Telescope",
         },
       ];
@@ -1509,7 +1532,7 @@ $ref > 1225 > $missing
         "deprecate: $dummyFact",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "My Telescope",
         dummyFact: 99999,
       };
@@ -1525,7 +1548,7 @@ $ref > 1225 > $missing
 
     it("should apply collection scoping in query SQL", async () => {
       mockQueryExecute.mockResolvedValueOnce(gelResult([]));
-      mockCtx.visibleCollections = [999, 888];
+      mockCtx.visibleCollections = ["999", "888"];
 
       const definition = `let $parts = query: $entityUid > 1260 > *\ndeprecate: $dummyFact`;
       mockCtx.params = { dummyFact: 99999 };
@@ -1537,10 +1560,10 @@ $ref > 1225 > $missing
 
     it("should apply collection scoping in fully bound query SQL", async () => {
       mockQueryExecute.mockResolvedValueOnce(gelResult([]));
-      mockCtx.visibleCollections = [999, 888];
+      mockCtx.visibleCollections = ["999", "888"];
 
       const definition = `let $matches = query: $entityUid > 5138 > $locationUid\ndeprecate: $dummyFact`;
-      mockCtx.params = { locationUid: 200001, dummyFact: 99999 };
+      mockCtx.params = { locationUid: "200001", dummyFact: 99999 };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -1570,7 +1593,7 @@ $ref > 1225 > $missing
 
     it("should not include queryResults in result when no query bindings", async () => {
       const definition = "deprecate: $factUid";
-      mockCtx.params = { factUid: 12345 };
+      mockCtx.params = { factUid: "12345" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1580,26 +1603,26 @@ $ref > 1225 > $missing
     it("should support multiple query bindings", async () => {
       const mockRowsA = [
         {
-          fact_uid: 6001,
-          lh_object_uid: 100001,
+          fact_uid: "6001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 201,
+          rh_object_uid: "201",
           rh_object_name: "Aspect 1",
         },
       ];
       const mockRowsB = [
         {
-          fact_uid: 6002,
-          lh_object_uid: 100001,
+          fact_uid: "6002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 301,
+          rh_object_uid: "301",
           rh_object_name: "Location 1",
         },
         {
-          fact_uid: 6003,
-          lh_object_uid: 100001,
+          fact_uid: "6003",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 302,
+          rh_object_uid: "302",
           rh_object_name: "Location 2",
         },
       ];
@@ -1627,33 +1650,33 @@ $ref > 1225 > $missing
     it("fans out over prior query result uids as lh (multi-hop traversal)", async () => {
       const firstHopRows = [
         {
-          fact_uid: 8101,
-          lh_object_uid: 100001,
+          fact_uid: "8101",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 777,
+          rh_object_uid: "777",
           rh_object_name: "Period 1",
         },
         {
-          fact_uid: 8102,
-          lh_object_uid: 100001,
+          fact_uid: "8102",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 888,
+          rh_object_uid: "888",
           rh_object_name: "Period 2",
         },
       ];
       const secondHopRows = [
         {
-          fact_uid: 8201,
-          lh_object_uid: 777,
+          fact_uid: "8201",
+          lh_object_uid: "777",
           lh_object_name: "Period 1",
-          rh_object_uid: 101,
+          rh_object_uid: "101",
           rh_object_name: "Point A",
         },
         {
-          fact_uid: 8202,
-          lh_object_uid: 888,
+          fact_uid: "8202",
+          lh_object_uid: "888",
           lh_object_name: "Period 2",
-          rh_object_uid: 102,
+          rh_object_uid: "102",
           rh_object_name: "Point B",
         },
       ];
@@ -1708,19 +1731,19 @@ $ref > 1225 > $missing
     it("degrades to scalar behavior when prior query result has exactly one uid", async () => {
       const firstHopRows = [
         {
-          fact_uid: 8301,
-          lh_object_uid: 100001,
+          fact_uid: "8301",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 555,
+          rh_object_uid: "555",
           rh_object_name: "Solo Period",
         },
       ];
       const secondHopRows = [
         {
-          fact_uid: 8401,
-          lh_object_uid: 555,
+          fact_uid: "8401",
+          lh_object_uid: "555",
           lh_object_name: "Solo Period",
-          rh_object_uid: 99,
+          rh_object_uid: "99",
           rh_object_name: "Point",
         },
       ];
@@ -1754,7 +1777,7 @@ $ref > 1225 > $missing
         "guard: $entityRef exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1769,7 +1792,7 @@ $ref > 1225 > $missing
         "guard: $maybeRef exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1782,10 +1805,10 @@ $ref > 1225 > $missing
     it("should pass guard when query result array has items", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Part",
         },
       ];
@@ -1796,7 +1819,7 @@ $ref > 1225 > $missing
         "guard: $parts exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1812,7 +1835,7 @@ $ref > 1225 > $missing
         "guard: $parts exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1827,7 +1850,7 @@ $ref > 1225 > $missing
         "deprecate: $factUid",
         "$entityRef > 1260 > $partRef",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1843,7 +1866,7 @@ $ref > 1225 > $missing
         "guard: $maybeRef exists",
         "deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1862,7 +1885,7 @@ $ref > 1225 > $missing
         "guard: $maybeRef exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1876,7 +1899,7 @@ $ref > 1225 > $missing
         "guard: $entityRef exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1889,7 +1912,7 @@ $ref > 1225 > $missing
         "guard: $valueStr numeric",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { valueStr: "42.5", factUid: 99999 };
+      mockCtx.params = { valueStr: "42.5", factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1902,7 +1925,7 @@ $ref > 1225 > $missing
         "guard: $valueStr numeric",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { valueStr: 7, factUid: 99999 };
+      mockCtx.params = { valueStr: 7, factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1915,7 +1938,7 @@ $ref > 1225 > $missing
         "guard: $valueStr numeric",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { valueStr: "garbage", factUid: 99999 };
+      mockCtx.params = { valueStr: "garbage", factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1930,11 +1953,11 @@ $ref > 1225 > $missing
         "deprecate: $factUid",
       ].join("\n");
 
-      mockCtx.params = { valueStr: "", factUid: 99999 };
+      mockCtx.params = { valueStr: "", factUid: "99999" };
       let result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
 
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
       result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
       expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
@@ -1946,12 +1969,12 @@ $ref > 1225 > $missing
         "deprecate: $factUid",
       ].join("\n");
 
-      mockCtx.params = { valueStr: "garbage", factUid: 99999 };
+      mockCtx.params = { valueStr: "garbage", factUid: "99999" };
       let result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBeUndefined();
       expect(result.deletedFacts).toEqual([99999]);
 
-      mockCtx.params = { valueStr: "42", factUid: 99999 };
+      mockCtx.params = { valueStr: "42", factUid: "99999" };
       result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
       expect(result.deletedFacts).toEqual([]);
@@ -1963,12 +1986,12 @@ $ref > 1225 > $missing
         "deprecate: $factUid",
       ].join("\n");
 
-      mockCtx.params = { fromMs: 1000, dueMs: 2000, factUid: 99999 };
+      mockCtx.params = { fromMs: 1000, dueMs: 2000, factUid: "99999" };
       let result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBeUndefined();
       expect(result.deletedFacts).toEqual([99999]);
 
-      mockCtx.params = { fromMs: 1000, dueMs: 1000, factUid: 99999 };
+      mockCtx.params = { fromMs: 1000, dueMs: 1000, factUid: "99999" };
       result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBeUndefined();
     });
@@ -1978,7 +2001,7 @@ $ref > 1225 > $missing
         "guard: $dueMs gte $fromMs",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { fromMs: "1000", dueMs: "2000", factUid: 99999 };
+      mockCtx.params = { fromMs: "1000", dueMs: "2000", factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -1991,7 +2014,7 @@ $ref > 1225 > $missing
         "guard: $dueMs gte $fromMs",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { fromMs: 2000, dueMs: 1000, factUid: 99999 };
+      mockCtx.params = { fromMs: 2000, dueMs: 1000, factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2006,15 +2029,15 @@ $ref > 1225 > $missing
         "deprecate: $factUid",
       ].join("\n");
 
-      mockCtx.params = { fromMs: "garbage", dueMs: 1000, factUid: 99999 };
+      mockCtx.params = { fromMs: "garbage", dueMs: 1000, factUid: "99999" };
       let result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
 
-      mockCtx.params = { fromMs: 1000, factUid: 99999 };
+      mockCtx.params = { fromMs: 1000, factUid: "99999" };
       result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
 
-      mockCtx.params = { fromMs: 1000, dueMs: "", factUid: 99999 };
+      mockCtx.params = { fromMs: 1000, dueMs: "", factUid: "99999" };
       result = await interpreter.execute(definition, mockCtx);
       expect(result.guardSkipped).toBe(true);
       expect(mockCtx.factService.deleteFact).not.toHaveBeenCalled();
@@ -2029,7 +2052,7 @@ $ref > 1225 > $missing
         "  deprecate: $factUid",
         "deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2045,7 +2068,7 @@ $ref > 1225 > $missing
         "  deprecate: $factUid",
         "deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2067,7 +2090,7 @@ $ref > 1225 > $missing
         "if: $entityRef exists",
         "  deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2083,7 +2106,7 @@ $ref > 1225 > $missing
         "if: $entityRef exists",
         "  deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2100,7 +2123,7 @@ $ref > 1225 > $missing
         "if: $maybeB exists",
         "  deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2117,7 +2140,7 @@ $ref > 1225 > $missing
         "if: $maybeB exists",
         "  deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2135,7 +2158,7 @@ $ref > 1225 > $missing
         "  deprecate: $factUid",
         "deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2150,7 +2173,7 @@ $ref > 1225 > $missing
         "if: $maybeRef exists",
         "  deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 88888 };
+      mockCtx.params = { factUid: "88888" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2167,7 +2190,7 @@ $ref > 1225 > $missing
         "guard: $maybeRef not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2181,7 +2204,7 @@ $ref > 1225 > $missing
         "guard: $entityRef not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2197,7 +2220,7 @@ $ref > 1225 > $missing
         "guard: $parts not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2208,10 +2231,10 @@ $ref > 1225 > $missing
     it("should fail guard when query result array has items", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Part",
         },
       ];
@@ -2222,7 +2245,7 @@ $ref > 1225 > $missing
         "guard: $parts not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2267,7 +2290,7 @@ $ref > 1225 > $missing
         "  deprecate: $factUid",
         "deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2282,7 +2305,7 @@ $ref > 1225 > $missing
         "  deprecate: $factUid",
         "deprecate: $factUid2",
       ].join("\n");
-      mockCtx.params = { factUid: 88888, factUid2: 77777 };
+      mockCtx.params = { factUid: "88888", factUid2: 77777 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -2295,24 +2318,24 @@ $ref > 1225 > $missing
     it("should produce parallel scalar and ref arrays in collections", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity A",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Part 1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "Entity A",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "Part 2",
         },
         {
-          fact_uid: 7003,
-          lh_object_uid: 100001,
+          fact_uid: "7003",
+          lh_object_uid: "100001",
           lh_object_name: "Entity A",
-          rh_object_uid: 200003,
+          rh_object_uid: "200003",
           rh_object_name: "Part 3",
         },
       ];
@@ -2395,17 +2418,17 @@ $ref > 1225 > $missing
     it("should iterate over query results and deprecate per item", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "P2",
         },
       ];
@@ -2435,24 +2458,24 @@ $ref > 1225 > $missing
     it("should iterate over query results and create fact per item", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Participant 1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "Participant 2",
         },
         {
-          fact_uid: 7003,
-          lh_object_uid: 100001,
+          fact_uid: "7003",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200003,
+          rh_object_uid: "200003",
           rh_object_name: "Participant 3",
         },
       ];
@@ -2501,10 +2524,10 @@ $ref > 1225 > $missing
     it("should handle for_each mixed with top-level steps", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
       ];
@@ -2536,17 +2559,17 @@ $ref > 1225 > $missing
       // 2 items: first has a matching optional ref, second does not
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "P2",
         },
       ];
@@ -2573,17 +2596,17 @@ $ref > 1225 > $missing
     it("should skip body steps after failed guard but continue to next item", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "P2",
         },
       ];
@@ -2627,10 +2650,10 @@ $ref > 1225 > $missing
     it("should clean up loop var bindings after for_each", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
       ];
@@ -2655,17 +2678,17 @@ $ref > 1225 > $missing
     it("should use single collection for_each (only factUids)", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "P2",
         },
       ];
@@ -2688,40 +2711,40 @@ $ref > 1225 > $missing
       // Two separate queries returning different numbers of results
       const mockRowsA = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "P1",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "P2",
         },
         {
-          fact_uid: 7003,
-          lh_object_uid: 100001,
+          fact_uid: "7003",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 200003,
+          rh_object_uid: "200003",
           rh_object_name: "P3",
         },
       ];
       const mockRowsB = [
         {
-          fact_uid: 8001,
-          lh_object_uid: 100001,
+          fact_uid: "8001",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 300001,
+          rh_object_uid: "300001",
           rh_object_name: "L1",
         },
         {
-          fact_uid: 8002,
-          lh_object_uid: 100001,
+          fact_uid: "8002",
+          lh_object_uid: "100001",
           lh_object_name: "E",
-          rh_object_uid: 300002,
+          rh_object_uid: "300002",
           rh_object_name: "L2",
         },
       ];
@@ -2763,7 +2786,7 @@ $ref > 1225 > $missing
 
       // Mock name resolution (getNames receives a single uid, returns array of names)
       (mockCtx.gellishBaseService.getNames as jest.Mock).mockImplementation(
-        async (uid: number) => [`Entity-${uid}`],
+        async (uid: Uid) => [`Entity-${uid}`],
       );
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -2773,9 +2796,9 @@ $ref > 1225 > $missing
 
       const calls = (mockCtx.factService.submitBinaryFacts as jest.Mock).mock
         .calls;
-      expect(Number(calls[0][0][0].rh_object_uid)).toBe(200001);
-      expect(Number(calls[1][0][0].rh_object_uid)).toBe(200002);
-      expect(Number(calls[2][0][0].rh_object_uid)).toBe(200003);
+      expect(calls[0][0][0].rh_object_uid).toBe(200001);
+      expect(calls[1][0][0].rh_object_uid).toBe(200002);
+      expect(calls[2][0][0].rh_object_uid).toBe(200003);
     });
 
     it("should handle empty param array — zero iterations", async () => {
@@ -2829,14 +2852,16 @@ return $f
 `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "Entity A",
-        bUid: 200,
+        bUid: "200",
         bName: "Entity B",
       };
 
       (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
-        facts: [{ fact_uid: 777001, lh_object_uid: 100, rh_object_uid: 200 }],
+        facts: [
+          { fact_uid: "777001", lh_object_uid: "100", rh_object_uid: "200" },
+        ],
       });
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -2860,9 +2885,9 @@ return $entity, $f
 `.trim();
 
       mockCtx.params = {
-        kindUid: 730044,
+        kindUid: "730044",
         kindName: "physical object",
-        targetUid: 500,
+        targetUid: "500",
         targetName: "Target",
       };
 
@@ -2870,13 +2895,17 @@ return $entity, $f
       (mockCtx.factService.submitBinaryFacts as jest.Mock)
         .mockResolvedValueOnce({
           facts: [
-            { fact_uid: 888001, lh_object_uid: 9001, rh_object_uid: 730044 },
+            {
+              fact_uid: "888001",
+              lh_object_uid: "9001",
+              rh_object_uid: "730044",
+            },
           ],
         })
         // Second batch (fact-capture): uses real UID 9001 for entity
         .mockResolvedValueOnce({
           facts: [
-            { fact_uid: 888002, lh_object_uid: 9001, rh_object_uid: 500 },
+            { fact_uid: "888002", lh_object_uid: "9001", rh_object_uid: "500" },
           ],
         });
 
@@ -2890,17 +2919,17 @@ return $entity, $f
 
   describe("return statement", () => {
     it("joins a key given twice in a return: block into one list (#1315)", async () => {
-      const row = (fact_uid: number, rh: number) => ({
+      const row = (fact_uid: Uid, rh: number) => ({
         fact_uid,
-        lh_object_uid: 100001,
+        lh_object_uid: "100001",
         lh_object_name: "door",
         rh_object_uid: rh,
         rh_object_name: "room",
       });
       mockQueryExecute
-        .mockResolvedValueOnce(gelResult([row(7001, 200001)]))
+        .mockResolvedValueOnce(gelResult([row("7001", 200001)]))
         .mockResolvedValueOnce(gelResult([]))
-        .mockResolvedValueOnce(gelResult([row(7003, 200003)]));
+        .mockResolvedValueOnce(gelResult([row("7003", 200003)]));
       const definition = [
         "let [$a, $ae] = query: $entityUid > 1487 > *",
         "let [$b, $be] = query: $entityUid > 1190 > *",
@@ -2929,12 +2958,16 @@ $entity > 1225 > $kind
 return $entity
 `.trim();
 
-      mockCtx.params = { kindUid: 730044, kindName: "physical object" };
+      mockCtx.params = { kindUid: "730044", kindName: "physical object" };
 
       // submitBinaryFacts returns real UID
       (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
         facts: [
-          { fact_uid: 9001, lh_object_uid: 5000001, rh_object_uid: 730044 },
+          {
+            fact_uid: "9001",
+            lh_object_uid: "5000001",
+            rh_object_uid: "730044",
+          },
         ],
       });
 
@@ -2951,14 +2984,16 @@ $entity > 1487 > $target
 `.trim();
 
       mockCtx.params = {
-        entityUid: 100,
+        entityUid: "100",
         entityName: "A",
-        targetUid: 200,
+        targetUid: "200",
         targetName: "B",
       };
 
       (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
-        facts: [{ fact_uid: 9002, lh_object_uid: 100, rh_object_uid: 200 }],
+        facts: [
+          { fact_uid: "9002", lh_object_uid: "100", rh_object_uid: "200" },
+        ],
       });
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -2972,23 +3007,23 @@ let $results = query: $entity > 1487 > *
 return $results
 `.trim();
 
-      mockCtx.params = { entityUid: 100, entityName: "Entity A" };
+      mockCtx.params = { entityUid: "100", entityName: "Entity A" };
 
       // Mock the graph query for the query binding
       mockQueryExecute.mockResolvedValueOnce(
         gelResult([
           {
-            fact_uid: 8001,
-            lh_object_uid: 100,
+            fact_uid: "8001",
+            lh_object_uid: "100",
             lh_object_name: "Entity A",
-            rh_object_uid: 200,
+            rh_object_uid: "200",
             rh_object_name: "Entity B",
           },
           {
-            fact_uid: 8002,
-            lh_object_uid: 100,
+            fact_uid: "8002",
+            lh_object_uid: "100",
             lh_object_name: "Entity A",
-            rh_object_uid: 300,
+            rh_object_uid: "300",
             rh_object_name: "Entity C",
           },
         ]),
@@ -3011,21 +3046,21 @@ let [$factUids, $targets] = query: $entity > 1487 > *
 return $factUids, $targets
 `.trim();
 
-      mockCtx.params = { entityUid: 100, entityName: "Entity A" };
+      mockCtx.params = { entityUid: "100", entityName: "Entity A" };
       mockQueryExecute.mockResolvedValueOnce(
         gelResult([
           {
-            fact_uid: 8101,
-            lh_object_uid: 100,
+            fact_uid: "8101",
+            lh_object_uid: "100",
             lh_object_name: "Entity A",
-            rh_object_uid: 200,
+            rh_object_uid: "200",
             rh_object_name: "Entity B",
           },
           {
-            fact_uid: 8102,
-            lh_object_uid: 100,
+            fact_uid: "8102",
+            lh_object_uid: "100",
             lh_object_name: "Entity A",
-            rh_object_uid: 300,
+            rh_object_uid: "300",
             rh_object_name: "Entity C",
           },
         ]),
@@ -3033,7 +3068,7 @@ return $factUids, $targets
 
       const result = await interpreter.execute(definition, mockCtx);
       expect(result.returnMap).toEqual({
-        factUids: [8101, 8102],
+        factUids: ["8101", "8102"],
         targets: [200, 300],
       });
     });
@@ -3051,14 +3086,14 @@ let $ends = query: $period > 1281 > *
 return $ends
 `.trim();
 
-      mockCtx.params = { entityUid: 100, entityName: "Entity A" };
+      mockCtx.params = { entityUid: "100", entityName: "Entity A" };
       mockQueryExecute.mockResolvedValueOnce(
         gelResult([
           {
-            fact_uid: 8201,
-            lh_object_uid: 100,
+            fact_uid: "8201",
+            lh_object_uid: "100",
             lh_object_name: "Entity A",
-            rh_object_uid: 400,
+            rh_object_uid: "400",
             rh_object_name: "Period",
           },
         ]),
@@ -3076,7 +3111,7 @@ let $results = query: $entity > 1487 > *
 return $results
 `.trim();
 
-      mockCtx.params = { entityUid: 100, entityName: "Entity A" };
+      mockCtx.params = { entityUid: "100", entityName: "Entity A" };
       mockQueryExecute.mockResolvedValueOnce(gelResult([]));
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -3095,7 +3130,11 @@ return $a, $b
       // submitBinaryFacts returns both entities with real UIDs
       (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
         facts: [
-          { fact_uid: 9003, lh_object_uid: 6000001, rh_object_uid: 6000002 },
+          {
+            fact_uid: "9003",
+            lh_object_uid: "6000001",
+            rh_object_uid: "6000002",
+          },
         ],
       });
 
@@ -3118,7 +3157,7 @@ return $a, $b
 let $kind = $kindUid.$kindName
 invoke: create($kind)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -3146,9 +3185,9 @@ let $name = $nameUid.$nameString
 invoke: create($kind, name=$name)
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
-        nameUid: 42,
+        nameUid: "42",
         nameString: "lifespan",
       };
 
@@ -3169,7 +3208,7 @@ invoke: create($kind, name=$name)
         type: "resolved",
         entities: [
           {
-            uid: 800001,
+            uid: "800001",
             quintType: "occurrence",
             nature: "individual",
             model: {},
@@ -3188,15 +3227,15 @@ let $period = invoke: create($kind)
 $root > 1225 > $period
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
-        rootUid: 500000,
+        rootUid: "500000",
         rootName: "Event",
       };
       // Teach the mock to name 800001
       (mockCtx.gellishBaseService.getNames as jest.Mock).mockImplementation(
-        async (uid: number) => {
-          if (uid === 800001) return ["Captured Period"];
+        async (uid: Uid) => {
+          if (uid === "800001") return ["Captured Period"];
           return [String(uid)];
         },
       );
@@ -3228,9 +3267,9 @@ let $val = invoke: create($kind)
 $root > 1225 > $val
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
-        rootUid: 500000,
+        rootUid: "500000",
         rootName: "Event",
       };
 
@@ -3256,7 +3295,7 @@ $root > 1225 > $val
 let $kind = $kindUid.$kindName
 let $x = invoke: create($kind)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await expect(
         interpreter.execute(definition, mockCtx),
@@ -3274,7 +3313,7 @@ let $x = invoke: create($kind)
 let $kind = $kindUid.$kindName
 invoke: create($kind)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
         /Call step requires ctx\.invokeMethod to be bound/,
@@ -3301,7 +3340,7 @@ invoke: create($missing)
 let $kind = $kindUid.$kindName
 invoke: create($kind, name=$missingArg)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await expect(interpreter.execute(definition, mockCtx)).rejects.toThrow(
         /Unresolved call arg ref \$missingArg for param "name"/,
@@ -3335,9 +3374,9 @@ $root > 1225 > $kind
 invoke: create($kind)
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
-        rootUid: 500000,
+        rootUid: "500000",
         rootName: "Event",
       };
 
@@ -3357,7 +3396,7 @@ invoke: create($kind)
 let $kind = $kindUid.$kindName
 invoke: create($kind, optParam=$missingRef?)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -3383,7 +3422,7 @@ let $kind = $kindUid.$kindName
 invoke: create($kind, optParam=$presentRef?)
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
         presentRef: 42,
       };
@@ -3420,11 +3459,11 @@ return:
   toState: $new
   viaOccurrence: $via
       `.trim();
-      mockCtx.params = { targetUid: 100, targetName: "Target" };
+      mockCtx.params = { targetUid: "100", targetName: "Target" };
       (mockCtx.gellishBaseService.getNames as jest.Mock).mockImplementation(
-        async (uid: number) => {
-          if (uid === 111) return ["NewState"];
-          if (uid === 222) return ["ViaOcc"];
+        async (uid: Uid) => {
+          if (uid === "111") return ["NewState"];
+          if (uid === "222") return ["ViaOcc"];
           return [String(uid)];
         },
       );
@@ -3450,7 +3489,7 @@ let $target = $targetUid.$targetName
 let { toState: $new, missing: $x } = invoke: method($target)
 return $new
       `.trim();
-      mockCtx.params = { targetUid: 100, targetName: "Target" };
+      mockCtx.params = { targetUid: "100", targetName: "Target" };
       (mockCtx.gellishBaseService.getNames as jest.Mock).mockResolvedValue([
         "Name",
       ]);
@@ -3470,11 +3509,11 @@ $occ > $relUid > $obj
       `.trim();
 
       mockCtx.params = {
-        occUid: 100,
+        occUid: "100",
         occName: "MyOccurrence",
-        objUid: 200,
+        objUid: "200",
         objName: "MyObject",
-        relUid: 5644, // 'is performer of'
+        relUid: "5644", // 'is performer of'
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -3494,15 +3533,17 @@ return $f
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
-        relUid: 1487,
+        relUid: "1487",
       };
 
       (mockCtx.factService.submitBinaryFacts as jest.Mock).mockResolvedValue({
-        facts: [{ fact_uid: 777001, lh_object_uid: 100, rh_object_uid: 200 }],
+        facts: [
+          { fact_uid: "777001", lh_object_uid: "100", rh_object_uid: "200" },
+        ],
       });
 
       const result = await interpreter.execute(definition, mockCtx);
@@ -3528,10 +3569,10 @@ deprecate: $dummy
       mockQueryExecute.mockResolvedValueOnce(
         gelResult([
           {
-            fact_uid: 42,
-            lh_object_uid: 100,
+            fact_uid: "42",
+            lh_object_uid: "100",
             lh_object_name: "Occ",
-            rh_object_uid: 999,
+            rh_object_uid: "999",
             rh_object_name: "Match",
           },
         ]),
@@ -3541,9 +3582,9 @@ deprecate: $dummy
         .fn()
         .mockResolvedValue({ result: "success" });
       mockCtx.params = {
-        occUid: 100,
+        occUid: "100",
         occName: "Occ",
-        relUid: 5644,
+        relUid: "5644",
         dummy: 42,
       };
 
@@ -3563,9 +3604,9 @@ $a > $relUid > $b
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
         // relUid intentionally missing
       };
@@ -3583,9 +3624,9 @@ $a > $relUid > $b
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
         relUid: null,
       };
@@ -3603,9 +3644,9 @@ $a > $relUid > $b
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
         relUid: "not-a-number",
       };
@@ -3623,9 +3664,9 @@ $a > $relUid > $b
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
         relUid: 0,
       };
@@ -3643,9 +3684,9 @@ $a > 1225 > $b
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
       };
 
@@ -3663,11 +3704,11 @@ $a > $relUid > $b
       `.trim();
 
       mockCtx.params = {
-        aUid: 100,
+        aUid: "100",
         aName: "A",
-        bUid: 200,
+        bUid: "200",
         bName: "B",
-        relUid: 1225,
+        relUid: "1225",
       };
 
       await interpreter.execute(definition, mockCtx);
@@ -3691,7 +3732,7 @@ let $entityRef = $entityUid.$entityName
 let $kind = $kindUid.$kindName
 invoke: create($kind, name="Trinity, the one", owner=$entityRef, value="3.40", note="", look="$entityRef")
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -3719,7 +3760,7 @@ let $kind = $kindUid.$kindName
 if: $kind exists
   invoke: create($kind, name="from the if")
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -3741,7 +3782,7 @@ let $kind = $kindUid.$kindName
 let $opening = firstWords("The Matrix, has you", 2)
 invoke: create($kind, name=$opening)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -3772,7 +3813,7 @@ let $kind = $kindUid.$kindName
 let $periodName = str($entityName - period in time)
 invoke: create($kind, name=$periodName)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
       // entityUid is 100001 → 'My Telescope' per the global mockGetNames
 
       await interpreter.execute(definition, mockCtx);
@@ -3800,7 +3841,7 @@ let $tag = str($label)
 invoke: create($kind, name=$tag)
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
         label: "foo",
       };
@@ -3829,7 +3870,7 @@ let $kind = $kindUid.$kindName
 let $literal = str(constant value)
 invoke: create($kind, name=$literal)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "Period in time" };
+      mockCtx.params = { kindUid: "2064", kindName: "Period in time" };
 
       await interpreter.execute(definition, mockCtx);
 
@@ -3858,9 +3899,9 @@ let $name = str($a-$b)
 invoke: create($kind, name=$name, parent=$other)
       `.trim();
       mockCtx.params = {
-        kindUid: 2064,
+        kindUid: "2064",
         kindName: "Period in time",
-        otherUid: 500,
+        otherUid: "500",
         otherName: "Other",
         a: "left",
         b: "right",
@@ -3883,17 +3924,17 @@ invoke: create($kind, name=$name, parent=$other)
     it("should extract first element from non-empty query result", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Occupant",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "Occupant2",
         },
       ];
@@ -3924,7 +3965,7 @@ invoke: create($kind, name=$name, parent=$other)
         "guard: $head exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -3935,10 +3976,10 @@ invoke: create($kind, name=$name, parent=$other)
     it("should extract first element from destructured entity array", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 300001,
+          rh_object_uid: "300001",
           rh_object_name: "State-A",
         },
       ];
@@ -3962,10 +4003,10 @@ invoke: create($kind, name=$name, parent=$other)
     it("should extract first element from destructured factUid array (number path)", async () => {
       const mockRows = [
         {
-          fact_uid: 8001,
-          lh_object_uid: 100001,
+          fact_uid: "8001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 300001,
+          rh_object_uid: "300001",
           rh_object_name: "State-A",
         },
       ];
@@ -3993,7 +4034,7 @@ invoke: create($kind, name=$name, parent=$other)
         "guard: $end not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 88888 };
+      mockCtx.params = { factUid: "88888" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -4004,10 +4045,10 @@ invoke: create($kind, name=$name, parent=$other)
     it("should work with guard: $head not_exists — fails when source has items", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 400001,
+          rh_object_uid: "400001",
           rh_object_name: "EndPoint",
         },
       ];
@@ -4020,7 +4061,7 @@ invoke: create($kind, name=$name, parent=$other)
         "guard: $end not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 88888 };
+      mockCtx.params = { factUid: "88888" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -4033,17 +4074,17 @@ invoke: create($kind, name=$name, parent=$other)
     it("should extract last element from non-empty query result", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 200001,
+          rh_object_uid: "200001",
           rh_object_name: "Occupant",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 200002,
+          rh_object_uid: "200002",
           rh_object_name: "Occupant2",
         },
       ];
@@ -4074,7 +4115,7 @@ invoke: create($kind, name=$name, parent=$other)
         "guard: $tail exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 99999 };
+      mockCtx.params = { factUid: "99999" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -4085,17 +4126,17 @@ invoke: create($kind, name=$name, parent=$other)
     it("should extract last element from destructured entity array", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 300001,
+          rh_object_uid: "300001",
           rh_object_name: "State-A",
         },
         {
-          fact_uid: 7002,
-          lh_object_uid: 100001,
+          fact_uid: "7002",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 300002,
+          rh_object_uid: "300002",
           rh_object_name: "State-B",
         },
       ];
@@ -4119,17 +4160,17 @@ invoke: create($kind, name=$name, parent=$other)
     it("should extract last element from destructured factUid array (number path)", async () => {
       const mockRows = [
         {
-          fact_uid: 8001,
-          lh_object_uid: 100001,
+          fact_uid: "8001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 300001,
+          rh_object_uid: "300001",
           rh_object_name: "State-A",
         },
         {
-          fact_uid: 8002,
-          lh_object_uid: 100001,
+          fact_uid: "8002",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 300002,
+          rh_object_uid: "300002",
           rh_object_name: "State-B",
         },
       ];
@@ -4157,7 +4198,7 @@ invoke: create($kind, name=$name, parent=$other)
         "guard: $end not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 88888 };
+      mockCtx.params = { factUid: "88888" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -4168,10 +4209,10 @@ invoke: create($kind, name=$name, parent=$other)
     it("should work with guard: $tail not_exists — fails when source has items", async () => {
       const mockRows = [
         {
-          fact_uid: 7001,
-          lh_object_uid: 100001,
+          fact_uid: "7001",
+          lh_object_uid: "100001",
           lh_object_name: "Entity",
-          rh_object_uid: 400001,
+          rh_object_uid: "400001",
           rh_object_name: "EndPoint",
         },
       ];
@@ -4184,7 +4225,7 @@ invoke: create($kind, name=$name, parent=$other)
         "guard: $end not_exists",
         "deprecate: $factUid",
       ].join("\n");
-      mockCtx.params = { factUid: 88888 };
+      mockCtx.params = { factUid: "88888" };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -4198,12 +4239,12 @@ invoke: create($kind, name=$name, parent=$other)
       mockQueryExecute.mockResolvedValueOnce({
         facts: [
           {
-            fact_uid: 7001,
-            lh_object_uid: 100001,
+            fact_uid: "7001",
+            lh_object_uid: "100001",
             lh_object_name: "My Telescope",
-            rh_object_uid: 200001,
+            rh_object_uid: "200001",
             rh_object_name: "State A",
-            rel_type_uid: 5448,
+            rel_type_uid: "5448",
           },
         ],
         groundingFacts: [],
@@ -4220,7 +4261,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "My Telescope",
       };
 
@@ -4229,7 +4270,7 @@ invoke: create($kind, name=$name, parent=$other)
       expect(mockQueryExecute).toHaveBeenCalledTimes(1);
       const [gelString, filterOptions] = mockQueryExecute.mock.calls[0];
       expect(gelString).toBe("100001 > 5448 > ?1\n!?1 > 1199 > ?");
-      expect(filterOptions).toEqual({ collections: [999] });
+      expect(filterOptions).toEqual({ collections: ["999"] });
       expect(result.createdFacts).toHaveLength(1);
     });
 
@@ -4237,20 +4278,20 @@ invoke: create($kind, name=$name, parent=$other)
       mockQueryExecute.mockResolvedValueOnce({
         facts: [
           {
-            fact_uid: 7001,
-            lh_object_uid: 100001,
+            fact_uid: "7001",
+            lh_object_uid: "100001",
             lh_object_name: "Entity",
-            rh_object_uid: 200001,
+            rh_object_uid: "200001",
             rh_object_name: "Result A",
-            rel_type_uid: 1260,
+            rel_type_uid: "1260",
           },
           {
-            fact_uid: 7002,
-            lh_object_uid: 100001,
+            fact_uid: "7002",
+            lh_object_uid: "100001",
             lh_object_name: "Entity",
-            rh_object_uid: 200002,
+            rh_object_uid: "200002",
             rh_object_name: "Result B",
-            rel_type_uid: 1260,
+            rel_type_uid: "1260",
           },
         ],
         groundingFacts: [],
@@ -4266,7 +4307,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
 
@@ -4292,7 +4333,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
       mockCtx.visibleCollections = [];
@@ -4319,7 +4360,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
 
@@ -4345,7 +4386,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
 
@@ -4372,7 +4413,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
 
@@ -4391,7 +4432,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
 
@@ -4417,7 +4458,7 @@ invoke: create($kind, name=$name, parent=$other)
         "$entityRef > 1225 > $entityRef",
       ].join("\n");
       mockCtx.params = {
-        entityUid: 100001,
+        entityUid: "100001",
         entityName: "Entity",
       };
 
@@ -4469,7 +4510,7 @@ let $statement = 491285
 $content > 1726 > $statement [definedAs=$text]
       `.trim();
       mockCtx.params = {
-        speakerUid: 100001,
+        speakerUid: "100001",
         text: "Let's see. Target left work at 5:01 PM.",
       };
 
@@ -4494,7 +4535,11 @@ let $kind = $kindUid.$kindName
 let $opening = firstWords($text, 2)
 invoke: create($kind, name=$opening)
       `.trim();
-      mockCtx.params = { kindUid: 2064, kindName: "x", text: "one two three" };
+      mockCtx.params = {
+        kindUid: "2064",
+        kindName: "x",
+        text: "one two three",
+      };
 
       await interpreter.execute(def, mockCtx);
 
@@ -4515,7 +4560,7 @@ $self > 1146 > $to [definedAs=$clause]
         execQuery.mockResolvedValueOnce([
           { partial_definition: "that has curly fur", rh_object_name: "dog" },
         ]);
-        mockCtx.params = { fromUid: 100002, toUid: 100003 };
+        mockCtx.params = { fromUid: "100002", toUid: "100003" };
 
         await interpreter.execute(def, mockCtx);
 
@@ -4532,8 +4577,8 @@ $self > 1146 > $to [definedAs=$clause]
       it("uses the given definition, reading nothing", async () => {
         const execQuery = mockCtx.graphService.execQuery as jest.Mock;
         mockCtx.params = {
-          fromUid: 100002,
-          toUid: 100003,
+          fromUid: "100002",
+          toUid: "100003",
           definition: "that is small",
         };
 
@@ -4553,7 +4598,7 @@ $self > 1146 > $to [definedAs=$clause]
       const definition = ["deprecate: $factUid", "delete: $targetEntity"].join(
         "\n",
       );
-      mockCtx.params = { factUid: 88888, targetEntity: 100099 };
+      mockCtx.params = { factUid: "88888", targetEntity: 100099 };
 
       const result = await interpreter.execute(definition, mockCtx);
 
@@ -4564,7 +4609,7 @@ $self > 1146 > $to [definedAs=$clause]
     });
 
     it("leaves deletedRows out when the run deleted nothing", async () => {
-      mockCtx.params = { factUid: 88888 };
+      mockCtx.params = { factUid: "88888" };
       const result = await interpreter.execute(
         [
           "let $entityRef = $entityUid.$entityName",
@@ -4583,7 +4628,7 @@ $self > 1146 > $to [definedAs=$clause]
     const registry = BINDING_FUNCTIONS as Record<string, unknown>;
     beforeAll(() => {
       registry.fxMaybe = (args: unknown[]) =>
-        args[0] === "yes" ? { uid: 100099, name: "the number" } : null;
+        args[0] === "yes" ? { uid: "100099", name: "the number" } : null;
     });
     afterAll(() => {
       delete registry.fxMaybe;
@@ -4597,7 +4642,7 @@ $self > 1146 > $to [definedAs=$clause]
     ].join("\n");
 
     it("leaves the let unset, so its if: block is skipped", async () => {
-      mockCtx.params = { answer: "no", factUid: 88888 };
+      mockCtx.params = { answer: "no", factUid: "88888" };
 
       const result = await interpreter.execute(def, mockCtx);
 
@@ -4606,7 +4651,7 @@ $self > 1146 > $to [definedAs=$clause]
     });
 
     it("runs the block when it answers a thing", async () => {
-      mockCtx.params = { answer: "yes", factUid: 88888 };
+      mockCtx.params = { answer: "yes", factUid: "88888" };
 
       await interpreter.execute(def, mockCtx);
 
@@ -4679,7 +4724,7 @@ $self > 1981 > $self [lhName=$phrase, language=$lang]
     `.trim();
 
     it("sets the fact's language from a ref, its name looked up", async () => {
-      mockCtx.params = { phrase: "Le télescope", languageUid: 100003 };
+      mockCtx.params = { phrase: "Le télescope", languageUid: "100003" };
 
       await interpreter.execute(def, mockCtx);
 

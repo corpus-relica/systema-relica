@@ -14,12 +14,13 @@
  */
 import { io } from "socket.io-client";
 import { randomUUID } from "crypto";
+import { Uid } from "@relica/types";
 
 const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
 const USAGE =
   "usage: facts:touched --facts <uid…> [--entities <uid…>] (at least one UID)";
 
-function parse(args: string[]): { factUids: number[]; entityUids: number[] } {
+function parse(args: string[]): { factUids: Uid[]; entityUids: Uid[] } {
   const lists = { factUids: [] as number[], entityUids: [] as number[] };
   let into: number[] | null = null;
   for (const arg of args) {

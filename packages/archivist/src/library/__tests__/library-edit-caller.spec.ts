@@ -11,8 +11,8 @@ import { METHOD_CALLER_REQUIRED_MESSAGE } from "../../method-runtime/method-call
  * "system".
  */
 describe("LibraryEditService caller (#1454)", () => {
-  const LIBRARY = 1049;
-  const MINE = 1000006985;
+  const LIBRARY = "1049";
+  const MINE = "1000006985";
   const admin: DeleteScope = {
     visibleCollections: [LIBRARY, MINE],
     writableCollections: [MINE],
@@ -21,10 +21,10 @@ describe("LibraryEditService caller (#1454)", () => {
   };
   const rename = {
     kind: "rename" as const,
-    uid: 730044,
+    uid: "730044",
     name: "physical thing",
   };
-  const HUGO = { username: "HugoEbris", personUid: 1000000081 };
+  const HUGO = { username: "HugoEbris", personUid: "1000000081" };
 
   let dryRunScript: jest.Mock;
   let commitScript: jest.Mock;
@@ -33,8 +33,8 @@ describe("LibraryEditService caller (#1454)", () => {
   beforeEach(() => {
     const defining = [
       {
-        rel_type_uid: 1146,
-        rh_object_uid: 730067,
+        rel_type_uid: "1146",
+        rh_object_uid: "730067",
         lh_object_name: "physical object",
         collection_uid: LIBRARY,
         collection_name: "facts about concepts",
@@ -43,7 +43,7 @@ describe("LibraryEditService caller (#1454)", () => {
     dryRunScript = jest.fn(async () => ({
       ok: true,
       steps: [],
-      wouldCreate: [{ fact_uid: 2 }],
+      wouldCreate: [{ fact_uid: "2" }],
       wouldDelete: [],
       validation: { valid: true, validationErrors: [], checked: 1 },
       key: "script-key",
@@ -51,7 +51,7 @@ describe("LibraryEditService caller (#1454)", () => {
     commitScript = jest.fn(async () => ({
       outcome: "committed",
       steps: [],
-      created: [{ fact_uid: 3 }],
+      created: [{ fact_uid: "3" }],
       deleted: [],
       validation: { valid: true, validationErrors: [], checked: 1 },
     }));
@@ -94,7 +94,7 @@ describe("LibraryEditService caller (#1454)", () => {
       edit: rename,
       callerScope: admin,
       author: "HugoEbris",
-      authorUid: 1000000081,
+      authorUid: "1000000081",
     });
     await handlers.handleCommit({
       edit: rename,

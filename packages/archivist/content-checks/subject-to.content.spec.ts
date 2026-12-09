@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for subjectTo compound method (#732).
@@ -30,14 +31,14 @@ describe("subjectTo compound method — content check (#732)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const OCCURRENCE_UID = 193671;
-  const PHYSICAL_OBJECT_UID = 730044;
-  const DEFAULT_INVOLVEMENT_REL_UID = 5644;
-  const CLASSIFICATION_REL = 1225;
+  const OCCURRENCE_UID = "193671";
+  const PHYSICAL_OBJECT_UID = "730044";
+  const DEFAULT_INVOLVEMENT_REL_UID = "5644";
+  const CLASSIFICATION_REL = "1225";
 
-  let collectionUid: number;
-  let occurrenceKindUid: number;
-  let poKindUid: number;
+  let collectionUid: Uid;
+  let occurrenceKindUid: Uid;
+  let poKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_subjectTo_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -53,10 +54,10 @@ describe("subjectTo compound method — content check (#732)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -66,7 +67,7 @@ describe("subjectTo compound method — content check (#732)", () => {
     return uid;
   };
 
-  const REQUIRED_METHODS = [{ kindUid: 730044, name: "subjectTo" }];
+  const REQUIRED_METHODS = [{ kindUid: "730044", name: "subjectTo" }];
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -210,6 +211,6 @@ describe("subjectTo compound method — content check (#732)", () => {
       CLASSIFICATION_REL,
     ]);
     expect(rows).toHaveLength(1);
-    expect(Number(rows[0].rh_object_uid)).toBe(occurrenceKindUid);
+    expect(rows[0].rh_object_uid).toBe(occurrenceKindUid);
   });
 });

@@ -68,7 +68,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
   it("updates every UID-paired name column in one committed transaction", async () => {
     buildClient();
 
-    const res = await service.renameEntity(42, "new name", null);
+    const res = await service.renameEntity("42", "new name", null);
 
     expect(res.success).toBe(true);
     expect(res.entity_uid).toBe(42);
@@ -93,7 +93,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
   it("filters strictly by UID (homonym-safe) — never by the old name string", async () => {
     buildClient();
 
-    await service.renameEntity(99, "X", null);
+    await service.renameEntity("99", "X", null);
 
     for (const q of updateQueries()) {
       // filter params are the entity UID + the new name only (and, on the
@@ -121,7 +121,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     it("the lh-name pass skips self-referential rows of every naming relation, not only 1981 and 1986", async () => {
       buildClient();
 
-      await service.renameEntity(42, "new name", null);
+      await service.renameEntity("42", "new name", null);
 
       // A self-referential row of the 1980 family holds an ALIAS in
       // lh_object_name (synonym, abbreviation, code, noun or active form,
@@ -145,7 +145,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     it("a 5523 row is decided by its phrase: 'is symbolised by' updates the left name only, 'is a symbol for' the right name only", async () => {
       buildClient();
 
-      await service.renameEntity(42, "new name", null);
+      await service.renameEntity("42", "new name", null);
 
       // "megaohm is symbolised by Mohm": the thing's name is on the LEFT and
       // the symbol on the right (the library's rows, nameTextOf's rule), so
@@ -189,25 +189,25 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     const listener = jest.fn();
     thingChanges.onChange(listener);
 
-    await service.renameEntity(42, "Richard Jones", null);
+    await service.renameEntity("42", "Richard Jones", null);
 
     for (const q of updateQueries())
       expect(q.sql).toMatch(/RETURNING fact_uid/);
     expect(listener.mock.calls.map(([change]) => change)).toEqual([
       {
         kind: "entity-renamed",
-        uid: 42,
+        uid: "42",
         name: "Richard Jones",
         changes: [
-          { fact_uid: 11, set: { lh_object_name: "Richard Jones" } },
+          { fact_uid: "11", set: { lh_object_name: "Richard Jones" } },
           {
-            fact_uid: 12,
+            fact_uid: "12",
             set: {
               lh_object_name: "Richard Jones",
               rh_object_name: "Richard Jones",
             },
           },
-          { fact_uid: 13, set: { uom_name: "Richard Jones" } },
+          { fact_uid: "13", set: { uom_name: "Richard Jones" } },
         ],
       },
     ]);
@@ -224,7 +224,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     const listener = jest.fn();
     thingChanges.onChange(listener);
 
-    const res = await service.renameEntity(42, "X", null);
+    const res = await service.renameEntity("42", "X", null);
 
     expect(res.success).toBe(false);
     expect(res.error).toContain("boom");

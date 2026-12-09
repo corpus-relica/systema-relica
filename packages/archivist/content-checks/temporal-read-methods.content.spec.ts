@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for temporal/causal read methods (#694).
@@ -34,15 +35,15 @@ describe("Temporal/causal read methods — content check (#694)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const POINT_IN_TIME_UID = 550023;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const POINT_IN_TIME_UID = "550023";
 
-  let collectionUid: number;
-  let poKindUid: number;
-  let stateKindUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let poKindUid: Uid;
+  let stateKindUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_temporal_read_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -58,10 +59,10 @@ describe("Temporal/causal read methods — content check (#694)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -72,22 +73,22 @@ describe("Temporal/causal read methods — content check (#694)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 193671, name: "getPeriod" },
-    { kindUid: 193671, name: "getPoint" },
-    { kindUid: 193671, name: "getInvolvements" },
-    { kindUid: 193671, name: "getEffects" },
-    { kindUid: 193671, name: "addInvolvement" },
-    { kindUid: 730044, name: "getOccurrencesFor" },
-    { kindUid: 730044, name: "getStates" },
-    { kindUid: 730044, name: "enterState" },
-    { kindUid: 790123, name: "getCauses" },
-    { kindUid: 790123, name: "getStateOccupant" },
-    { kindUid: 790123, name: "getTransitionPredecessors" },
-    { kindUid: 790123, name: "getTransitionSuccessors" },
-    { kindUid: 790123, name: "relateCause" },
-    { kindUid: 790123, name: "setOccurrencePeriod" },
-    { kindUid: 790123, name: "setOccurrencePoint" },
-    { kindUid: 790123, name: "transitionState" },
+    { kindUid: "193671", name: "getPeriod" },
+    { kindUid: "193671", name: "getPoint" },
+    { kindUid: "193671", name: "getInvolvements" },
+    { kindUid: "193671", name: "getEffects" },
+    { kindUid: "193671", name: "addInvolvement" },
+    { kindUid: "730044", name: "getOccurrencesFor" },
+    { kindUid: "730044", name: "getStates" },
+    { kindUid: "730044", name: "enterState" },
+    { kindUid: "790123", name: "getCauses" },
+    { kindUid: "790123", name: "getStateOccupant" },
+    { kindUid: "790123", name: "getTransitionPredecessors" },
+    { kindUid: "790123", name: "getTransitionSuccessors" },
+    { kindUid: "790123", name: "relateCause" },
+    { kindUid: "790123", name: "setOccurrencePeriod" },
+    { kindUid: "790123", name: "setOccurrencePoint" },
+    { kindUid: "790123", name: "transitionState" },
   ];
 
   beforeAll(async () => {
@@ -149,7 +150,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
         "occurrence",
         uniqueName("Cycle"),
       );
-      const PERFORMER_REL = 5644;
+      const PERFORMER_REL = "5644";
 
       await s.runtime.invoke(
         occUid,
@@ -203,7 +204,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
         collectionUid,
       );
       const enterRaw = unwrap(enterRes);
-      const stateUid = Number(enterRaw.returnMap?.state);
+      const stateUid = enterRaw.returnMap?.state;
 
       // Read from PO side
       const statesRes: any = await s.runtime.invoke(
@@ -254,7 +255,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
         [collectionUid],
         collectionUid,
       );
-      const fromStateUid = Number(unwrap(fromRes).returnMap?.state);
+      const fromStateUid = unwrap(fromRes).returnMap?.state;
 
       // Create successor state and transition
       const toStateUid = await createIndividual(
@@ -430,7 +431,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
         "lh_object_uid = $1 AND rel_type_uid = '1225'",
         [pointUid],
       );
-      expect(Number(pointClass[0].rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      expect(pointClass[0].rh_object_uid).toBe(POINT_IN_TIME_UID);
 
       const readRes: any = await s.runtime.invoke(
         occUid,

@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import { Fact, isTempUid } from "@relica/types";
+import { Fact, isTempUid, Uid } from "@relica/types";
 import { UIDService } from "../uid/uid.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { QueryService } from "../query/query.service";
@@ -70,7 +70,7 @@ import { ValidationService } from "../validation/validation.service";
 import { byFactUid } from "../graph/uid-order";
 
 export interface ExportFilterCriteria {
-  collections?: number[];
+  collections?: Uid[];
   dateRange?: {
     start?: string;
     end?: string;
@@ -81,16 +81,16 @@ export interface ExportFilterCriteria {
 }
 
 export interface FactExportData {
-  fact_uid: number;
-  lh_object_uid: number;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name: string;
   created_at: string;
   author?: string;
-  collection_uid?: number;
+  collection_uid?: Uid;
   collection_name?: string;
 }
 
@@ -196,7 +196,7 @@ export class FactService {
     return this.factNamesInstance;
   }
 
-  getSupertypes = async (uid: number, visibleCollections: number[]) => {
+  getSupertypes = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     const result = await this.graphService.execQuery(supertypes, [
       uid,
@@ -210,7 +210,7 @@ export class FactService {
     return facts;
   };
 
-  getSubtypes = async (uid: number, visibleCollections: number[]) => {
+  getSubtypes = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     const result = await this.graphService.execQuery(subtypes, [
       uid,
@@ -224,7 +224,7 @@ export class FactService {
     return facts;
   };
 
-  getSubtypesCone = async (uid: number, visibleCollections: number[]) => {
+  getSubtypesCone = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     const subtypes = await this.cacheService.allDescendantsOf(uid);
     const facts = await Promise.all(
@@ -246,9 +246,9 @@ export class FactService {
   };
 
   getClassified = async (
-    uid: number,
+    uid: Uid,
     recursive: boolean = false,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ) => {
     if (visibleCollections.length === 0) return [];
 
@@ -279,7 +279,7 @@ export class FactService {
     }
   };
 
-  getFactsAboutRole = async (uid: number, visibleCollections: number[]) => {
+  getFactsAboutRole = async (uid: Uid, visibleCollections: Uid[]) => {
     const possRolePlayers =
       await this.gellishBaseService.getPossibleRolePlayers(
         uid,
@@ -317,8 +317,8 @@ export class FactService {
     return { reqRoles: [role1, role2] };
   };
 
-  getFactsAboutKind = async (uid: number, visibleCollections: number[]) => {
-    if (uid === 730000) return {};
+  getFactsAboutKind = async (uid: Uid, visibleCollections: Uid[]) => {
+    if (uid === "730000") return {};
 
     const category = await this.gellishBaseService.getCategory(
       uid,
@@ -384,7 +384,7 @@ export class FactService {
     }
   };
 
-  getAllRelatedFacts = async (uid: number, visibleCollections: number[]) => {
+  getAllRelatedFacts = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
     return this.getAllRelatedFactsImpl(uid, visibleCollections);
   };
@@ -396,15 +396,12 @@ export class FactService {
    * keep this private and never expose an unscoped path on a caller-facing
    * surface (WS/REST); collection scoping elsewhere is intentional (#721).
    */
-  private getAllRelatedFactsImpl = async (
-    uid: number,
-    scope: number[] | null,
-  ) => {
-    const subtypes1146 = await this.cacheService.allDescendantsOf(1146);
-    const subtypes2850 = await this.cacheService.allDescendantsOf(2850);
+  private getAllRelatedFactsImpl = async (uid: Uid, scope: Uid[] | null) => {
+    const subtypes1146 = await this.cacheService.allDescendantsOf("1146");
+    const subtypes2850 = await this.cacheService.allDescendantsOf("2850");
 
     const rel_type_uids = subtypes2850.filter(
-      (item) => !subtypes1146.includes(item) && item !== 1146,
+      (item) => !subtypes1146.includes(item) && item !== "1146",
     );
 
     const results2850 = await this.graphService.execQuery(
@@ -425,15 +422,15 @@ export class FactService {
   };
 
   getAllRelatedFactsRecursive = async (
-    uid: number,
+    uid: Uid,
     depth = 1,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ) => {
     const maxDepth = 3;
     const actualDepth = Math.min(depth, maxDepth);
 
     const recurse = async (
-      currentUid: number,
+      currentUid: Uid,
       currDepth: number,
     ): Promise<Fact[]> => {
       if (currDepth < actualDepth) {
@@ -465,10 +462,7 @@ export class FactService {
     return uniqueResults;
   };
 
-  getFactsAboutIndividual = async (
-    uid: number,
-    visibleCollections: number[],
-  ) => {
+  getFactsAboutIndividual = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return { factsAboutIndividual: [] };
     const result = await this.graphService.execQuery(factsAboutIndividual, [
       uid,
@@ -490,7 +484,7 @@ export class FactService {
    * @throws {Error} If the fact doesn't exist, or no field is given
    */
   async upsertFact(
-    factUid: number,
+    factUid: Uid,
     updates: Partial<Fact> | Record<string, unknown>,
     scope: DeleteScope | null,
     batch?: GraphChange,
@@ -551,7 +545,7 @@ export class FactService {
       await assertNoneCutOff(
         this.run,
         [before],
-        batch ?? { removing: [Number(factUid)], adding: [moved] },
+        batch ?? { removing: [factUid], adding: [moved] },
         scope,
         () => new UpdateDeniedError(),
       );
@@ -587,7 +581,7 @@ export class FactService {
    * left to the write, which answers it as not found.
    */
   async assertUpdatesAllowed(
-    updates: Array<{ fact_uid: number } & Record<string, unknown>>,
+    updates: Array<{ fact_uid: Uid } & Record<string, unknown>>,
     scope: DeleteScope | null,
   ): Promise<void> {
     if (scope === null) return;
@@ -613,7 +607,7 @@ export class FactService {
    * by, so the batch is judged as a whole rather than in its order.
    */
   async assertUpdatesKeepGrounded(
-    updates: Array<{ fact_uid: number } & Record<string, unknown>>,
+    updates: Array<{ fact_uid: Uid } & Record<string, unknown>>,
     scope: DeleteScope | null,
     creating: AddedTriple[] = [],
   ): Promise<GraphChange> {
@@ -625,7 +619,7 @@ export class FactService {
         before && movedTriple(before, columnsToWrite(before, changes));
       if (!moved) continue;
       touched.push(before);
-      change.removing.push(Number(fact_uid));
+      change.removing.push(fact_uid);
       change.adding.push(moved);
     }
     if (touched.length) {
@@ -647,17 +641,17 @@ export class FactService {
    * @returns Object with successful updates and failures
    */
   async upsertFactsBatch(
-    updates: Array<{ fact_uid: number } & Partial<Fact>>,
+    updates: Array<{ fact_uid: Uid } & Partial<Fact>>,
     scope: DeleteScope | null,
   ): Promise<{
     successful: Fact[];
-    failed: Array<{ fact_uid: number; error: string }>;
+    failed: Array<{ fact_uid: Uid; error: string }>;
   }> {
     await this.assertUpdatesAllowed(updates, scope);
     const change = await this.assertUpdatesKeepGrounded(updates, scope);
 
     const successful: Fact[] = [];
-    const failed: Array<{ fact_uid: number; error: string }> = [];
+    const failed: Array<{ fact_uid: Uid; error: string }> = [];
 
     // Process each update sequentially to maintain transaction integrity
     for (const update of updates) {
@@ -682,9 +676,9 @@ export class FactService {
   }
 
   getRelatedOnUIDSubtypeCone = async (
-    lh_object_uid: number,
-    rel_type_uid: number,
-    visibleCollections: number[],
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    visibleCollections: Uid[],
   ) => {
     if (visibleCollections.length === 0) return [];
 
@@ -733,8 +727,8 @@ export class FactService {
    * given kind (or its subtype cone), collection-scoped and paginated.
    */
   getFactInstancesOfRelation = async (
-    relTypeUid: number,
-    visibleCollections: number[],
+    relTypeUid: Uid,
+    visibleCollections: Uid[],
     options: { includeCone?: boolean; page?: number; pageSize?: number } = {},
   ): Promise<{ facts: Fact[]; totalCount: number }> => {
     if (visibleCollections.length === 0) return { facts: [], totalCount: 0 };
@@ -766,9 +760,9 @@ export class FactService {
   };
 
   getFactsRelatingEntities = async (
-    uid1: number,
-    uid2: number,
-    visibleCollections: number[],
+    uid1: Uid,
+    uid2: Uid,
+    visibleCollections: Uid[],
   ) => {
     if (visibleCollections.length === 0) return [];
 
@@ -821,9 +815,9 @@ export class FactService {
   };
 
   async confirmFactInRelationCone(
-    lh_object_uids: number[] | null,
-    rel_type_uids: number[] | null,
-    rh_object_uids: number[] | null,
+    lh_object_uids: Uid[] | null,
+    rel_type_uids: Uid[] | null,
+    rh_object_uids: Uid[] | null,
   ): Promise<Fact[] | null> {
     if (
       lh_object_uids === null &&
@@ -937,7 +931,7 @@ export class FactService {
         assertValueUnused(fact.lh_object_name, uses, scope);
       }
       const defining = await definingRelations(this.cacheService);
-      if (defining.includes(Number(fact.rel_type_uid))) {
+      if (defining.includes(fact.rel_type_uid)) {
         const { rows } = await client.query(staysDefinedQuery, [
           fact.lh_object_uid,
           defining,
@@ -945,11 +939,11 @@ export class FactService {
         ]);
         assertStaysDefined(fact.lh_object_name, rows[0]);
       }
-      if (GROUNDING_RELATIONS.includes(Number(fact.rel_type_uid))) {
+      if (GROUNDING_RELATIONS.includes(fact.rel_type_uid)) {
         await assertNoneCutOff(
           async (sql, params) => (await client.query(sql, params)).rows,
           [fact],
-          { removing: [Number(fact.fact_uid), ...alsoDeleting], adding: [] },
+          { removing: [fact.fact_uid, ...alsoDeleting], adding: [] },
           scope,
           () => new DeleteDeniedError(),
         );
@@ -1021,7 +1015,7 @@ export class FactService {
     // refuses the whole batch (#810).
     const defining = await definingRelations(this.cacheService);
     for (const fact of facts) {
-      if (!fact || !defining.includes(Number(fact.rel_type_uid))) continue;
+      if (!fact || !defining.includes(fact.rel_type_uid)) continue;
       if (classifyDeleteAccess(fact.collection_uid, scope) === "unseen") {
         continue;
       }
@@ -1084,7 +1078,7 @@ export class FactService {
     }
 
     // Handle date UIDs (15,000,000 - 30,000,000)
-    const lhUidInt = parseInt(fact.lh_object_uid);
+    const lhUidInt = fact.lh_object_uid;
     if (lhUidInt >= 15000000 && lhUidInt <= 30000000) {
       // For date UIDs, use the provided UID as-is
     }
@@ -1225,7 +1219,7 @@ export class FactService {
     console.log("$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...");
     console.log(resolvedFacts);
 
-    const collectionNames = new Map<number, string>();
+    const collectionNames = new Map<Uid, string>();
     for (const uid of new Set(
       resolvedFacts.map((fact) => Number(fact.collection_uid ?? 0)),
     )) {
@@ -1233,7 +1227,7 @@ export class FactService {
     }
     const factsWithCollectionNames = resolvedFacts.map((fact) =>
       Object.assign({}, fact, this.languageOf(fact), {
-        collection_name: collectionNames.get(Number(fact.collection_uid ?? 0)),
+        collection_name: collectionNames.get(fact.collection_uid ?? 0),
       }),
     );
 
@@ -1346,7 +1340,7 @@ export class FactService {
    * caller sent is ignored (#1102).
    */
   private async collectionNameOf(collectionUid: unknown): Promise<string> {
-    const uid = Number(collectionUid ?? 0);
+    const uid = collectionUid ?? 0;
     if (!uid) return "";
     try {
       const names = await this.gellishBaseService.getNames(uid);
@@ -1360,7 +1354,7 @@ export class FactService {
   }
 
   /** A fact written without a language is English (#1102). */
-  private languageOf(fact: any): { language_uid: number; language: string } {
+  private languageOf(fact: any): { language_uid: Uid; language: string } {
     return fact.language_uid
       ? { language_uid: fact.language_uid, language: fact.language || "" }
       : { language_uid: DEFAULT_LANGUAGE.uid, language: DEFAULT_LANGUAGE.name };
@@ -1387,11 +1381,11 @@ export class FactService {
     message?: string;
     errors?: Array<{
       index: number;
-      lh_object_uid?: number;
+      lh_object_uid?: Uid;
       lh_object_name?: string;
-      rel_type_uid?: number;
+      rel_type_uid?: Uid;
       rel_type_name?: string;
-      rh_object_uid?: number;
+      rh_object_uid?: Uid;
       rh_object_name?: string;
       field?: string;
       expected?: string;
@@ -1461,8 +1455,8 @@ export class FactService {
    */
   checkBatch = async (
     facts: any[],
-    visible: number[] | null = null,
-    duplicatesIn?: number[],
+    visible: Uid[] | null = null,
+    duplicatesIn?: Uid[],
   ): Promise<FactValidateBatchResult> => {
     await this.factNames.complete(facts, visible);
     const validation = await this.validateFacts(facts);
@@ -1512,7 +1506,7 @@ export class FactService {
    * compared by role (each relation's readings, as FactNames reads them).
    * Expects the names filled in. Runs on the scope's client when in one.
    */
-  duplicatesOf = async (facts: any[], visible: number[] | null) =>
+  duplicatesOf = async (facts: any[], visible: Uid[] | null) =>
     findDuplicates(
       facts,
       visible,
@@ -1521,7 +1515,7 @@ export class FactService {
     );
 
   /** Refuse writing `facts` if any is a duplicate, naming each (#810). */
-  private refuseDuplicates = async (facts: any[], visible: number[] | null) =>
+  private refuseDuplicates = async (facts: any[], visible: Uid[] | null) =>
     assertNoDuplicates(
       facts,
       visible,
@@ -1536,7 +1530,7 @@ export class FactService {
    */
   readingsOf = async (
     facts: any[],
-    visible: number[] | null,
+    visible: Uid[] | null,
   ): Promise<Readings> => {
     const wordings = await this.factNames.relationWordings(facts, visible);
     return new Map(
@@ -1552,7 +1546,7 @@ export class FactService {
    * caller's collections (#1358, `relationTreeOf`). The version readers and
    * Clarity2's value model read 1393 with it (`fact:getRelationTree`).
    */
-  relationTree = (uid: number, relationUid: number, visible: number[]) =>
+  relationTree = (uid: Uid, relationUid: Uid, visible: Uid[]) =>
     relationTreeOf(this.lookUp, this.readingsOf, uid, relationUid, visible);
 
   /**
@@ -1582,18 +1576,18 @@ export class FactService {
    * for the existence of unseen facts (see reclassificationValid).
    */
   validateReclassification = async (
-    individualUid: number,
-    newKindUid: number,
-    visibleCollections: number[],
+    individualUid: Uid,
+    newKindUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<{
     valid: boolean;
     restricted: boolean;
     violations: Array<{
-      factUid: number;
-      relTypeUid: number;
+      factUid: Uid;
+      relTypeUid: Uid;
       relTypeName?: string;
-      lhObjectUid: number;
-      rhObjectUid: number;
+      lhObjectUid: Uid;
+      rhObjectUid: Uid;
       field?: string;
       message?: string;
     }>;
@@ -1604,7 +1598,7 @@ export class FactService {
     // whose rel_type_uid is in allDescendantsOf(2850), so an empty cone would
     // silently hide every participation fact and wave the reclassification
     // through unchecked — the opposite of this method's guarantee (#892).
-    const relationCone = await this.cacheService.allDescendantsOf(2850);
+    const relationCone = await this.cacheService.allDescendantsOf("2850");
     if (!relationCone || relationCone.length === 0) {
       throw new Error(
         "reclassification validation unavailable: the relation cone cache " +
@@ -1617,12 +1611,10 @@ export class FactService {
     // reported detail below is scoped to the caller's visibleCollections.
     const facts = await this.getAllRelatedFactsImpl(individualUid, null);
     const lateral = facts.filter(
-      (f: any) => !EXCLUDED_REL_TYPES.has(Number(f.rel_type_uid)),
+      (f: any) => !EXCLUDED_REL_TYPES.has(f.rel_type_uid),
     );
 
-    const kindOverride = new Map<number, number>([
-      [Number(individualUid), Number(newKindUid)],
-    ]);
+    const kindOverride = new Map<Uid, number>([[individualUid, newKindUid]]);
 
     const violations = [];
     let restricted = false;
@@ -1643,18 +1635,18 @@ export class FactService {
       // visibility only sets the flag — its detail never enters `violations`.
       const isVisible =
         fact.collection_uid == null ||
-        visibleCollections.includes(Number(fact.collection_uid));
+        visibleCollections.includes(fact.collection_uid);
       if (!isVisible) {
         restricted = true;
         continue;
       }
 
       violations.push({
-        factUid: Number(fact.fact_uid),
-        relTypeUid: Number(fact.rel_type_uid),
+        factUid: fact.fact_uid,
+        relTypeUid: fact.rel_type_uid,
         relTypeName: fact.rel_type_name,
-        lhObjectUid: Number(fact.lh_object_uid),
-        rhObjectUid: Number(fact.rh_object_uid),
+        lhObjectUid: fact.lh_object_uid,
+        rhObjectUid: fact.rh_object_uid,
         field: asNewKind.field,
         message: asNewKind.message,
       });
@@ -1671,7 +1663,7 @@ export class FactService {
   async getBatchFacts(
     skip: number,
     range: number,
-    relTypeUids?: number[],
+    relTypeUids?: Uid[],
   ): Promise<{ facts: any[] }> {
     try {
       let query = getFactsBatch;
@@ -1761,7 +1753,7 @@ export class FactService {
     // Modify query to return count instead of full results
     // Remove SELECT, ORDER BY, and LIMIT clauses for count query
     const countQuery = query
-      .replace(/SELECT[\s\S]*?FROM/, "SELECT COUNT(*) as total FROM")
+      .replace(/SELECT[\s\S]*?FROM/, "SELECT COUNT(*)::int as total FROM")
       .replace(/ORDER BY[\s\S]*$/, "")
       .replace(/LIMIT\s+\$\d+/, "");
 
@@ -1797,8 +1789,8 @@ export class FactService {
    */
   async getUniqueFactValues(
     fieldKey: string,
-    visibleCollections: number[],
-  ): Promise<string[] | { uid: number; name: string }[]> {
+    visibleCollections: Uid[],
+  ): Promise<string[] | { uid: Uid; name: string }[]> {
     if (!Array.isArray(visibleCollections) || visibleCollections.length === 0) {
       return [];
     }
@@ -1852,7 +1844,7 @@ export class FactService {
 
         return result.map((record) => {
           return {
-            uid: parseInt(record.uid),
+            uid: record.uid,
             name: record.name,
           };
         });
@@ -1997,9 +1989,9 @@ export class FactService {
    * Assumes entities are already grounded (have definitive facts)
    */
   async relateByTriple(
-    lh_object_uid: number,
-    rel_type_uid: number,
-    rh_object_uid: number,
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    rh_object_uid: Uid,
     additionalFields: Partial<Fact> | undefined,
     scope: DeleteScope | null,
   ): Promise<Fact> {
@@ -2190,16 +2182,16 @@ export class FactService {
    * Looks up the fact_uid internally
    */
   async unrelateByTriple(
-    lh_object_uid: number,
-    rel_type_uid: number,
-    rh_object_uid: number,
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    rh_object_uid: Uid,
     scope: DeleteScope | null,
   ): Promise<{
     success: boolean;
-    fact_uid?: number;
+    fact_uid?: Uid;
     message: string;
     matches?: Array<{
-      fact_uid: number;
+      fact_uid: Uid;
       lh_object_name: string;
       rel_type_name: string;
       rh_object_name: string;
@@ -2241,7 +2233,7 @@ export class FactService {
     // thing, so its name tells them apart.
     if (result.length > 1) {
       const matches = result.map((row: any) => ({
-        fact_uid: Number(row.fact_uid),
+        fact_uid: row.fact_uid,
         lh_object_name: row.lh_object_name ?? "",
         rel_type_name: row.rel_type_name ?? "",
         rh_object_name: row.rh_object_name ?? "",
@@ -2261,7 +2253,7 @@ export class FactService {
       };
     }
 
-    const fact_uid = Number(result[0].fact_uid);
+    const fact_uid = result[0].fact_uid;
 
     // Delete the fact; `false` means it vanished or is unseen
     const deleted = await this.deleteFact(fact_uid, scope);

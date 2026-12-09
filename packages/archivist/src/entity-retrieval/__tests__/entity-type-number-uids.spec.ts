@@ -38,7 +38,7 @@ describe("EntityRetrievalService.getEntityType: # numbers (#28)", () => {
   it("every other UID is read from its defining fact, as before", async () => {
     execQuery.mockResolvedValueOnce([{ rel_type_uid: "1726" }]);
     expect(await service.getEntityType(920245)).toBe("qualification");
-    execQuery.mockResolvedValueOnce([{ rel_type_uid: 1225 }]);
+    execQuery.mockResolvedValueOnce([{ rel_type_uid: "1225" }]);
     expect(await service.getEntityType(1000000081)).toBe("individual");
     expect(execQuery).toHaveBeenCalledTimes(2);
   });

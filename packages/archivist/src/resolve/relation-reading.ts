@@ -1,4 +1,4 @@
-import { relationReadings, type RelationReadings } from "@relica/types";
+import { relationReadings, type RelationReadings, Uid } from "@relica/types";
 import type {
   ResolveContext,
   ResolveReading,
@@ -10,7 +10,7 @@ import { uidOf, type ResolveReads } from "./reads";
 /** A relation's wordings by the role each reads first, from `@relica/types` (#1248). */
 export async function readingsOf(
   reads: ResolveReads,
-  uid: number,
+  uid: Uid,
   name: string,
 ): Promise<RelationReadings & { synonyms: string[]; inverses: string[] }> {
   const facts = await reads.factsOf(uid);
@@ -59,7 +59,7 @@ export const READING_MARGIN = 0.2;
  */
 export async function readingOf(
   reads: ResolveReads,
-  uid: number,
+  uid: Uid,
   name: string,
   mention: string,
 ): Promise<ResolveReading | undefined> {
@@ -96,14 +96,14 @@ export async function readingOf(
  */
 export async function fitsEnds(
   reads: ResolveReads,
-  uid: number,
+  uid: Uid,
   ends: ResolveContext["ends"],
 ): Promise<boolean> {
   const [a, b] = [ends?.[0]?.uid, ends?.[1]?.uid];
   if (!a || !b) return true;
   const { role1, role2 } = await reads.requiredRoles(uid);
   if (!role1 || !role2) return true;
-  const can = (thing: number, role: number) => reads.canPlay(thing, role);
+  const can = (thing: Uid, role: Uid) => reads.canPlay(thing, role);
   const [a1, b2, a2, b1] = await Promise.all([
     can(a, role1.uid),
     can(b, role2.uid),

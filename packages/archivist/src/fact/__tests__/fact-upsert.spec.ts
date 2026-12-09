@@ -12,6 +12,7 @@ import { EntityService } from "../../entity/entity.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { ValidationService } from "../../validation/validation.service";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
+import { Uid } from "@relica/types";
 
 /**
  * FactService.upsertFact is the one fact update (#1051): it decides on the
@@ -21,10 +22,10 @@ import { ThingChangeBus } from "../../events/thing-change-bus.service";
  * Own collection 500 is writable; public collection 600 is visible only;
  * collection 700 is unseen.
  */
-const OWN = 500;
-const OTHER_OWN = 510;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN = "500";
+const OTHER_OWN = "510";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, OTHER_OWN, PUBLIC],
@@ -34,7 +35,7 @@ const userScope: DeleteScope = {
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 
 /** Stored rows by fact UID, as `SELECT *` returns them. */
-const row = (fact_uid: number, collection_uid: unknown) => ({
+const row = (fact_uid: Uid, collection_uid: unknown) => ({
   fact_uid: String(fact_uid),
   lh_object_uid: "1000000001",
   lh_object_name: "Original Name",
@@ -50,7 +51,7 @@ const row = (fact_uid: number, collection_uid: unknown) => ({
 
 describe("FactService.upsertFact (#1051)", () => {
   let factService: FactService;
-  let stored: Map<number, any>;
+  let stored: Map<Uid, any>;
   let execQuery: jest.Mock;
   let changes: { factChanged: jest.Mock };
   let reconcile: jest.Mock;
@@ -60,10 +61,10 @@ describe("FactService.upsertFact (#1051)", () => {
 
   beforeEach(async () => {
     stored = new Map([
-      [111, row(111, String(OWN))],
-      [222, row(222, String(PUBLIC))],
-      [333, row(333, String(HIDDEN))],
-      [444, row(444, null)],
+      [111, row("111", String(OWN))],
+      [222, row("222", String(PUBLIC))],
+      [333, row("333", String(HIDDEN))],
+      [444, row("444", null)],
     ]);
     // The UPDATE answers the stored row with the new values.
     execQuery = jest.fn(async (sql: string, params: any[]) => {
@@ -91,8 +92,8 @@ describe("FactService.upsertFact (#1051)", () => {
         {
           provide: GellishBaseService,
           useValue: {
-            _getFactInternal: jest.fn(async (uid: number) => stored.get(uid)),
-            getNames: jest.fn(async (uid: number) =>
+            _getFactInternal: jest.fn(async (uid: Uid) => stored.get(uid)),
+            getNames: jest.fn(async (uid: Uid) =>
               uid === OTHER_OWN ? ["Hugo's Notes"] : [],
             ),
           },
@@ -107,7 +108,7 @@ describe("FactService.upsertFact (#1051)", () => {
 
   it("updates a fact in a collection the caller may write", async () => {
     const result = await factService.upsertFact(
-      111,
+      "111",
       { lh_object_name: "Updated Name", partial_definition: "New definition" },
       userScope,
     );
@@ -131,7 +132,11 @@ describe("FactService.upsertFact (#1051)", () => {
   });
 
   it("lets an admin update a global fact", async () => {
-    await factService.upsertFact(444, { partial_definition: "x" }, adminScope);
+    await factService.upsertFact(
+      "444",
+      { partial_definition: "x" },
+      adminScope,
+    );
     expect(updateCall()).toBeDefined();
   });
 
@@ -146,14 +151,14 @@ describe("FactService.upsertFact (#1051)", () => {
 
   it("refuses a user's move into global before writing", async () => {
     await expect(
-      factService.upsertFact(111, { collection_uid: 0 }, userScope),
+      factService.upsertFact("111", { collection_uid: 0 }, userScope),
     ).rejects.toThrow(UPDATE_DENIED_MESSAGE);
     expect(updateCall()).toBeUndefined();
   });
 
   it("moves a fact with the target's name, never the caller's", async () => {
     await factService.upsertFact(
-      111,
+      "111",
       { collection_uid: OTHER_OWN, collection_name: "Everyone's Facts" },
       userScope,
     );
@@ -165,7 +170,7 @@ describe("FactService.upsertFact (#1051)", () => {
 
   it("writes only real columns, so a crafted key can't move a fact", async () => {
     await factService.upsertFact(
-      111,
+      "111",
       {
         partial_definition: "x",
         userId: 36,
@@ -181,7 +186,7 @@ describe("FactService.upsertFact (#1051)", () => {
 
   it("writes nothing when nothing writable changes", async () => {
     const result = await factService.upsertFact(
-      111,
+      "111",
       { collection_uid: OWN, userId: 36 },
       userScope,
     );
@@ -192,13 +197,13 @@ describe("FactService.upsertFact (#1051)", () => {
   });
 
   it("refuses an update with no fields at all", async () => {
-    await expect(factService.upsertFact(111, {}, null)).rejects.toThrow(
+    await expect(factService.upsertFact("111", {}, null)).rejects.toThrow(
       "No fields to update",
     );
   });
 
   it("lets an internal (null) caller update anything", async () => {
-    await factService.upsertFact(333, { partial_definition: "x" }, null);
+    await factService.upsertFact("333", { partial_definition: "x" }, null);
     expect(updateCall()).toBeDefined();
   });
 
@@ -207,8 +212,8 @@ describe("FactService.upsertFact (#1051)", () => {
       await expect(
         factService.upsertFactsBatch(
           [
-            { fact_uid: 111, partial_definition: "a" },
-            { fact_uid: 222, partial_definition: "b" },
+            { fact_uid: "111", partial_definition: "a" },
+            { fact_uid: "222", partial_definition: "b" },
           ],
           userScope,
         ),
@@ -219,9 +224,9 @@ describe("FactService.upsertFact (#1051)", () => {
     it("lists a missing or unseen fact as failed, next to the successes", async () => {
       const result = await factService.upsertFactsBatch(
         [
-          { fact_uid: 111, partial_definition: "a" },
-          { fact_uid: 99999, partial_definition: "b" },
-          { fact_uid: 333, partial_definition: "c" },
+          { fact_uid: "111", partial_definition: "a" },
+          { fact_uid: "99999", partial_definition: "b" },
+          { fact_uid: "333", partial_definition: "c" },
         ],
         userScope,
       );
@@ -230,8 +235,8 @@ describe("FactService.upsertFact (#1051)", () => {
         111,
       ]);
       expect(result.failed).toEqual([
-        { fact_uid: 99999, error: "Fact 99999 not found" },
-        { fact_uid: 333, error: "Fact 333 not found" },
+        { fact_uid: "99999", error: "Fact 99999 not found" },
+        { fact_uid: "333", error: "Fact 333 not found" },
       ]);
     });
   });
@@ -240,8 +245,8 @@ describe("FactService.upsertFact (#1051)", () => {
   // here, so in-process writers (method steps, method authoring) still set
   // a fact's history columns, a history status included.
   it("still writes a successor, start, latest update and history status for an in-process caller (#1452)", async () => {
-    stored.set(555, {
-      ...row(555, String(OWN)),
+    stored.set("555", {
+      ...row("555", String(OWN)),
       approval_status: "accepted",
       successor_uid: null,
       effective_from: null,
@@ -249,7 +254,7 @@ describe("FactService.upsertFact (#1051)", () => {
       created_at: "2026-10-21T00:00:00.000Z",
     });
     const history = {
-      successor_uid: 2000000777,
+      successor_uid: "2000000777",
       effective_from: "1999-05-04T00:00:00.000Z",
       latest_update: "2026-11-29T12:00:00.000Z",
       approval_status: "replaced",
@@ -257,7 +262,7 @@ describe("FactService.upsertFact (#1051)", () => {
 
     for (const scope of [null, userScope]) {
       execQuery.mockClear();
-      const result = await factService.upsertFact(555, history, scope);
+      const result = await factService.upsertFact("555", history, scope);
 
       const [sql, params] = updateCall();
       for (const column of Object.keys(history)) {

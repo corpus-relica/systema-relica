@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Dual-branch same-varname composite write — #925 capability probe.
@@ -37,14 +38,14 @@ describe("dual-branch same-varname composite write — content check probe (#925
   let redis: Redis;
   let s: MethodServices;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const ASPECT_UID = 790229;
-  const HAS_STATE_REL = 5448;
-  const SUCCESSOR_STATE_REL = 1199;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
-  const HAS_ASPECT_REL = 1727;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const ASPECT_UID = "790229";
+  const HAS_STATE_REL = "5448";
+  const SUCCESSOR_STATE_REL = "1199";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
+  const HAS_ASPECT_REL = "1727";
 
   const METHOD_NAME = "fx_probeMintOrTransition";
 
@@ -127,13 +128,13 @@ describe("dual-branch same-varname composite write — content check probe (#925
     },
   ];
 
-  let collectionUid: number;
-  let poKindUid: number;
-  let stateKindUid: number;
-  let occurrenceKindUid: number;
-  let aspectKindUid: number;
-  let qualificationUid: number;
-  let poUid: number;
+  let collectionUid: Uid;
+  let poKindUid: Uid;
+  let stateKindUid: Uid;
+  let occurrenceKindUid: Uid;
+  let aspectKindUid: Uid;
+  let qualificationUid: Uid;
+  let poUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_dualBranch_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -142,9 +143,9 @@ describe("dual-branch same-varname composite write — content check probe (#925
 
   const createKind = async (
     name: string,
-    supertypeUid: number,
+    supertypeUid: Uid,
     supertypeName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(s.factService, {
       name,
       parentUid: supertypeUid,
@@ -155,10 +156,10 @@ describe("dual-branch same-varname composite write — content check probe (#925
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -170,7 +171,7 @@ describe("dual-branch same-varname composite write — content check probe (#925
 
   /** Invoke a method via the s.runtime and return the raw MethodResult. */
   const invokeRaw = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
   ): Promise<any> => {
@@ -184,7 +185,7 @@ describe("dual-branch same-varname composite write — content check probe (#925
     return unwrap(result);
   };
 
-  const factRows = async (relUid: number, lhUid?: number, rhUid?: number) => {
+  const factRows = async (relUid: Uid, lhUid?: Uid, rhUid?: Uid) => {
     const conditions = ["rel_type_uid = $1"];
     const params: number[] = [relUid];
     if (lhUid !== undefined) {
@@ -291,7 +292,7 @@ describe("dual-branch same-varname composite write — content check probe (#925
     expect(def!.name).toBe(METHOD_NAME);
   });
 
-  let firstStateUid: number;
+  let firstStateUid: Uid;
 
   it("first write takes the MINT branch — enterState binding is visible to the post-branch aspect invoke", async () => {
     const raw = await invokeRaw(poUid, METHOD_NAME, {
@@ -373,6 +374,6 @@ describe("dual-branch same-varname composite write — content check probe (#925
       [poUid, HAS_STATE_REL, IS_CAUSE_OF_END_OF_REL],
     );
     expect(res.rows).toHaveLength(1);
-    expect(Number(res.rows[0].rh_object_uid)).not.toBe(firstStateUid);
+    expect(res.rows[0].rh_object_uid).not.toBe(firstStateUid);
   }, 30000);
 });

@@ -28,7 +28,7 @@ describe("fact:getRelationTree route", () => {
     it("reads the relation with the caller's collections", async () => {
       expect(
         await handlers.handleGetRelationTree(
-          { uid: 11, relationUid: 1393, visibleCollections: [1045] },
+          { uid: "11", relationUid: "1393", visibleCollections: ["1045"] },
           {} as any,
         ),
       ).toEqual(tree);
@@ -38,13 +38,13 @@ describe("fact:getRelationTree route", () => {
     it("refuses a payload with no collections or no relation", async () => {
       await expect(
         handlers.handleGetRelationTree(
-          { uid: 11, relationUid: 1393 },
+          { uid: "11", relationUid: "1393" },
           {} as any,
         ),
       ).rejects.toThrow("visibleCollections");
       await expect(
         handlers.handleGetRelationTree(
-          { uid: 11, visibleCollections: [1045] },
+          { uid: "11", visibleCollections: ["1045"] },
           {} as any,
         ),
       ).rejects.toThrow("relationUid");

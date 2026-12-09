@@ -5,6 +5,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * E2E tests for canonical period-in-time write methods (#726):
@@ -26,10 +27,10 @@ describe("Canonical period write methods — content check (#726)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const PERIOD_IN_TIME_UID = 2064;
-  const POINT_IN_TIME_UID = 550023;
+  const PERIOD_IN_TIME_UID = "2064";
+  const POINT_IN_TIME_UID = "550023";
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   const unwrap = (result: any) => result?.raw ?? result;
 
@@ -42,9 +43,9 @@ describe("Canonical period write methods — content check (#726)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 2064, name: "openPeriod" },
-    { kindUid: 2064, name: "periodUntil" },
-    { kindUid: 2064, name: "closePeriod" },
+    { kindUid: "2064", name: "openPeriod" },
+    { kindUid: "2064", name: "periodUntil" },
+    { kindUid: "2064", name: "closePeriod" },
   ];
 
   beforeAll(async () => {
@@ -102,7 +103,7 @@ describe("Canonical period write methods — content check (#726)", () => {
         [periodUid],
       );
       expect(beginFacts).toHaveLength(1);
-      const beginPointUid = Number(beginFacts[0].rh_object_uid);
+      const beginPointUid = beginFacts[0].rh_object_uid;
 
       // Begin point classification: → 1225 → 550023 (point-in-time)
       const pointClass = await queryFacts(
@@ -159,7 +160,7 @@ describe("Canonical period write methods — content check (#726)", () => {
         [periodUid],
       );
       expect(endFacts).toHaveLength(1);
-      const endPointUid = Number(endFacts[0].rh_object_uid);
+      const endPointUid = endFacts[0].rh_object_uid;
       const pointClass = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
         [endPointUid, POINT_IN_TIME_UID],
@@ -181,7 +182,7 @@ describe("Canonical period write methods — content check (#726)", () => {
   });
 
   describe("closePeriod", () => {
-    let openPeriodUid: number;
+    let openPeriodUid: Uid;
     let beginMs: number;
 
     beforeAll(async () => {
@@ -223,7 +224,7 @@ describe("Canonical period write methods — content check (#726)", () => {
         [openPeriodUid],
       );
       expect(endFacts).toHaveLength(1);
-      const endPointUid = Number(endFacts[0].rh_object_uid);
+      const endPointUid = endFacts[0].rh_object_uid;
 
       // End point classification: → 1225 → 550023 (point-in-time)
       const pointClass = await queryFacts(

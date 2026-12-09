@@ -14,9 +14,10 @@ import { Pool } from "pg";
 import { Fetch } from "../adapters/adapter";
 import { BENSON, bensonToken } from "../adapters/auth";
 import { pgLookup } from "../resolve";
+import { Uid } from "@relica/types";
 
-const VEHICLE = 670122;
-const CAR = 670024;
+const VEHICLE = "670122";
+const CAR = "670024";
 
 /** name, the kind's name, and the facts that make it (temp UIDs 1–4). */
 export const ENTITIES = [
@@ -27,15 +28,15 @@ export const ENTITIES = [
 ];
 
 const kindFact = (
-  uid: number,
+  uid: Uid,
   name: string,
-  parentUid: number,
+  parentUid: Uid,
   parentName: string,
   clause: string,
 ) => ({
   lh_object_uid: uid,
   lh_object_name: name,
-  rel_type_uid: 1146,
+  rel_type_uid: "1146",
   rel_type_name: "is a specialization of",
   rh_object_uid: parentUid,
   rh_object_name: parentName,
@@ -44,15 +45,15 @@ const kindFact = (
 });
 
 const individualFact = (
-  uid: number,
+  uid: Uid,
   name: string,
-  kindUid: number,
+  kindUid: Uid,
   kindName: string,
   description: string,
 ) => ({
   lh_object_uid: uid,
   lh_object_name: name,
-  rel_type_uid: 1225,
+  rel_type_uid: "1225",
   rel_type_name: "is classified as a",
   rh_object_uid: kindUid,
   rh_object_name: kindName,
@@ -61,30 +62,36 @@ const individualFact = (
 });
 
 export const FACTS = [
-  kindFact(1, "bicycle", VEHICLE, "vehicle", "that has two wheels and pedals"),
+  kindFact(
+    "1",
+    "bicycle",
+    VEHICLE,
+    "vehicle",
+    "that has two wheels and pedals",
+  ),
   {
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "push bike",
-    rel_type_uid: 1981,
+    rel_type_uid: "1981",
     rel_type_name: "is a synonym of",
-    rh_object_uid: 1,
+    rh_object_uid: "1",
     rh_object_name: "bicycle",
   },
   kindFact(
-    2,
+    "2",
     "cargo bike",
-    1,
+    "1",
     "bicycle",
     "that has a platform or box for loads",
   ),
   individualFact(
-    3,
+    "3",
     "Benson's cargo bike",
-    2,
+    "2",
     "cargo bike",
     "the test account's cargo bike",
   ),
-  individualFact(4, "Benson's car", CAR, "car", "the test account's car"),
+  individualFact("4", "Benson's car", CAR, "car", "the test account's car"),
 ];
 
 async function main(): Promise<number> {
@@ -136,10 +143,10 @@ async function main(): Promise<number> {
       error?: string;
       validationErrors?: unknown[];
       facts?: {
-        fact_uid: number;
-        lh_object_uid: number;
+        fact_uid: Uid;
+        lh_object_uid: Uid;
         lh_object_name: string;
-        collection_uid: number;
+        collection_uid: Uid;
       }[];
     };
     // A rejected batch is data, not an error (PROJECT_LORE).

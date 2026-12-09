@@ -30,6 +30,7 @@ import { EmbeddingRefreshService } from "../embedding-refresh.service";
 import { EMBEDDING_DIMENSIONS, storeEmbeddings } from "../embed-sync";
 import type { EmbedResult } from "../embedding-client.service";
 import { hashEmbedText } from "../embed-text";
+import { Uid } from "@relica/types";
 
 const MODEL = "test/fake-embedder@1536";
 
@@ -58,11 +59,11 @@ class FakeEmbedder {
  * with real services and buses and NOUS faked. Fixtures use invented words.
  */
 describe("embeddings refresh on writes — E2E (#964)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
-  const NUMBER_UID = 910132;
-  const PERIOD_UID = 2064;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const NUMBER_UID = "910132";
+  const PERIOD_UID = "2064";
   /** A collection only these fixtures use, and no one's public. */
-  const PRIVATE = 1999096401;
+  const PRIVATE = "1999096401";
 
   let pgPool: Pool;
   let redis: Redis;
@@ -76,10 +77,10 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
   let runtime: MethodRuntimeService;
   let registry: TestMethodRegistry;
   let embedder: FakeEmbedder;
-  let publicCollection: number;
-  let publicGroup: number;
+  let publicCollection: Uid;
+  let publicGroup: Uid;
 
-  const rowOf = async (thing: number) =>
+  const rowOf = async (thing: Uid) =>
     (
       await pgPool.query(
         "SELECT source_text_hash, model_id FROM entity_embeddings WHERE uid = $1",
@@ -87,7 +88,7 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
       )
     ).rows[0];
 
-  const hashOf = async (thing: number) =>
+  const hashOf = async (thing: Uid) =>
     (await rowOf(thing))?.source_text_hash ?? null;
 
   /** Waits for the refresh to finish what the writes so far asked for. */
@@ -106,14 +107,14 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
     });
 
   const nameFact = (
-    thing: number,
+    thing: Uid,
     alias: string,
     name: string,
-    collectionUid: number,
+    collectionUid: Uid,
   ) => ({
     lh_object_uid: thing,
     lh_object_name: alias,
-    rel_type_uid: 1981,
+    rel_type_uid: "1981",
     rel_type_name: "is a synonym of",
     rh_object_uid: thing,
     rh_object_name: name,
@@ -370,7 +371,7 @@ return:
       {
         lh_object_uid: child.uid,
         lh_object_name: "small plonkbox",
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         rel_type_name: "is a specialization of",
         rh_object_uid: PHYSICAL_OBJECT_UID,
         rh_object_name: "physical object",
@@ -395,7 +396,7 @@ return:
     const minted: any = await invoke("fx_refresh_mint", {
       name: "Wibble's gizmo",
     });
-    const thing = Number(minted.raw.returnMap.thing);
+    const thing = minted.raw.returnMap.thing;
     await settled();
     expect(await hashOf(thing)).toBe(
       hashEmbedText("Wibble's gizmo: is a physical object"),
@@ -431,7 +432,7 @@ return:
       name: "42.5",
       parentUid: counts.uid,
       parentName: "zorble count",
-      relTypeUid: 1726,
+      relTypeUid: "1726",
       relTypeName: "is a qualification of",
       collectionUid: publicCollection,
     });
@@ -456,7 +457,7 @@ return:
       Array.from({ length: 99 }, (_, i) => ({
         lh_object_uid: i + 1,
         lh_object_name: `burstling ${i}`,
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         rel_type_name: "is a specialization of",
         rh_object_uid: PHYSICAL_OBJECT_UID,
         rh_object_name: "physical object",
@@ -466,7 +467,7 @@ return:
     for (const row of kinds) {
       await insertFacts(factService, [
         nameFact(
-          Number(row.lh_object_uid),
+          row.lh_object_uid,
           `${row.lh_object_name}er`,
           row.lh_object_name,
           publicCollection,
@@ -511,7 +512,7 @@ return:
   it("re-reads a collection when it joins the public ones", async () => {
     const collection = await mintIndividual(factService, {
       name: "murkle collection",
-      kindUid: 970178,
+      kindUid: "970178",
       kindName: "collection of facts",
       collectionUid: publicCollection,
     });
@@ -528,7 +529,7 @@ return:
       {
         lh_object_uid: collection.uid,
         lh_object_name: "murkle collection",
-        rel_type_uid: 1227,
+        rel_type_uid: "1227",
         rel_type_name: "is classified as a member of",
         rh_object_uid: publicGroup,
         rh_object_name: "public fact collections",

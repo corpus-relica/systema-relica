@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: text values as invoke and binding-function arguments (#1270),
@@ -27,10 +28,10 @@ describe("Text values as invoke arguments — platform E2E (#1270)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const SYNONYM = 1981;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const SYNONYM = "1981";
   const INNER = "fx_addPhrase";
   const OUTER = "fx_callsWithText";
   // Commas, parentheses, an escaped quote, a $ and a non-ASCII escape.
@@ -45,7 +46,7 @@ describe("Text values as invoke arguments — platform E2E (#1270)", () => {
     "\n",
   );
 
-  let kindUid: number;
+  let kindUid: Uid;
 
   const phraseRows = async (phrase: string) =>
     (

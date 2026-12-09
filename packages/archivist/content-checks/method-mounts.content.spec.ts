@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Where the reviewed methods are mounted — content check (#1302)
@@ -41,16 +42,16 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const ANYTHING = 730000;
-  const PHYSICAL_OBJECT = 730044;
-  const STATE = 790123;
-  const OCCURRENCE = 193671;
-  const CREATION_OR_TERMINATION = 1341;
-  const CONNECTION_ASSEMBLY = 340022;
-  const SOCIAL_ENTITY = 990157;
-  const PERSON = 990010;
+  const ANYTHING = "730000";
+  const PHYSICAL_OBJECT = "730044";
+  const STATE = "790123";
+  const OCCURRENCE = "193671";
+  const CREATION_OR_TERMINATION = "1341";
+  const CONNECTION_ASSEMBLY = "340022";
+  const SOCIAL_ENTITY = "990157";
+  const PERSON = "990010";
 
   const EVENT_METHODS = [
     "occursBefore",
@@ -65,7 +66,7 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
   const CONNECT_METHODS = ["connect", "getConnected"];
   const OWNER_METHODS = ["owns", "getOwned", "removeOwnership"];
 
-  const MOUNTS: { name: string; on: number; notOn: number }[] = [
+  const MOUNTS: { name: string; on: Uid; notOn: Uid }[] = [
     ...EVENT_METHODS.map((name) => ({ name, on: OCCURRENCE, notOn: STATE })),
     ...TRIGGER_METHODS.map((name) => ({
       name,
@@ -89,7 +90,7 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
   const suffix = `mnt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  const kind = async (name: string, parentUid: number) =>
+  const kind = async (name: string, parentUid: Uid) =>
     (
       await mintKind(s.factService, {
         name: named(name),
@@ -98,7 +99,7 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
       })
     ).uid;
 
-  const individual = async (name: string, kindUid: number) =>
+  const individual = async (name: string, kindUid: Uid) =>
     (
       await mintIndividual(s.factService, {
         name: named(name),
@@ -107,11 +108,11 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
       })
     ).uid;
 
-  const menu = async (uid: number): Promise<string[]> =>
+  const menu = async (uid: Uid): Promise<string[]> =>
     (await s.runtime.listMethods(uid, [collectionUid])).map((m) => m.name);
 
   const dryRun = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ) =>
@@ -125,15 +126,15 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
     );
 
   // Fixture individuals, one per kind whose menu changed.
-  let weather: number; // a plain state
-  let storm: number; // an occurrence
-  let thaw: number; // a second occurrence
-  let opening: number; // a creation or termination
-  let closing: number; // a second one
-  let doorway: number; // a connection assembly
-  let hall: number; // a plain physical object (a room)
-  let chair: number; // a plain physical object
-  let owner: number; // a person
+  let weather: Uid; // a plain state
+  let storm: Uid; // an occurrence
+  let thaw: Uid; // a second occurrence
+  let opening: Uid; // a creation or termination
+  let closing: Uid; // a second one
+  let doorway: Uid; // a connection assembly
+  let hall: Uid; // a plain physical object (a room)
+  let chair: Uid; // a plain physical object
+  let owner: Uid; // a person
 
   beforeAll(async () => {
     pgPool = e2ePool();

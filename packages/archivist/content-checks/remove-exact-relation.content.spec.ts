@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Remove methods delete their exact relation only — content check (#1271)
@@ -52,26 +53,26 @@ describe("Remove methods delete their exact relation only — content check (#12
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const SOCIAL_ENTITY = 990157; // removeOwnership's mount (#1302)
-  const PERSON = 990010; // ⊂ social entity: the owner
-  const PHYSICAL_OBJECT = 730044;
-  const OCCURRENCE = 193671;
-  const LOCATED_IN = 5138;
-  const CONTAINED_IN = 4692; // containment of an individual physical object ⊂ 5138
-  const PARTICIPANT = 5644;
-  const STAKEHOLDER = 5602; // involvement as stakeholder ⊂ 5644
-  const OWNERSHIP = 4907;
-  const STATE = 790123;
-  const CONNECTION = 1487;
-  const LOGICAL_CONNECTION = 1445; // ⊂ 1487
-  const PART_OF = 1190;
-  const PART_OF_COLLECTION = 5623; // ⊂ 1190
-  const FURNISHING = 5765; // ⊂ 4692
-  const CAUSE = 1922;
-  const CAUSE_OF_BEGIN = 4671; // ⊂ 1922
-  const CAUSE_OF_END = 4672; // ⊂ 1922
+  const SOCIAL_ENTITY = "990157"; // removeOwnership's mount (#1302)
+  const PERSON = "990010"; // ⊂ social entity: the owner
+  const PHYSICAL_OBJECT = "730044";
+  const OCCURRENCE = "193671";
+  const LOCATED_IN = "5138";
+  const CONTAINED_IN = "4692"; // containment of an individual physical object ⊂ 5138
+  const PARTICIPANT = "5644";
+  const STAKEHOLDER = "5602"; // involvement as stakeholder ⊂ 5644
+  const OWNERSHIP = "4907";
+  const STATE = "790123";
+  const CONNECTION = "1487";
+  const LOGICAL_CONNECTION = "1445"; // ⊂ 1487
+  const PART_OF = "1190";
+  const PART_OF_COLLECTION = "5623"; // ⊂ 1190
+  const FURNISHING = "5765"; // ⊂ 4692
+  const CAUSE = "1922";
+  const CAUSE_OF_BEGIN = "4671"; // ⊂ 1922
+  const CAUSE_OF_END = "4672"; // ⊂ 1922
 
   const REQUIRED_METHODS = [
     { kindUid: PHYSICAL_OBJECT, name: "removeFromLocation" },
@@ -91,11 +92,11 @@ describe("Remove methods delete their exact relation only — content check (#12
   const suffix = `rx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  let gadget: number; // a physical object kind
-  let doing: number; // an occurrence kind
-  let mood: number; // a state kind
+  let gadget: Uid; // a physical object kind
+  let doing: Uid; // an occurrence kind
+  let mood: Uid; // a state kind
 
-  const individual = async (name: string, kindUid: number) =>
+  const individual = async (name: string, kindUid: Uid) =>
     (
       await mintIndividual(s.factService, {
         name: named(name),
@@ -105,7 +106,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     ).uid;
 
   /** Writes lh > rel > rh for each rel, returns the fact UIDs in order. */
-  const relate = async (lh: number, rels: number[], rh: number) =>
+  const relate = async (lh: Uid, rels: number[], rh: number) =>
     (
       await insertFacts(
         s.factService,
@@ -119,7 +120,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     ).map((row) => Number(row.fact_uid));
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ): Promise<any> =>
@@ -146,7 +147,7 @@ describe("Remove methods delete their exact relation only — content check (#12
   const removedOf = async (result: any): Promise<number[]> =>
     ((await answered(result)) ?? []).map((f: any) => Number(f._factUid));
 
-  const remaining = async (factUids: number[]): Promise<number[]> =>
+  const remaining = async (factUids: Uid[]): Promise<number[]> =>
     (
       await pgPool.query(
         `SELECT fact_uid FROM facts WHERE fact_uid = ANY($1::text[]) ORDER BY fact_uid`,
@@ -193,7 +194,7 @@ describe("Remove methods delete their exact relation only — content check (#12
   }, 60000);
 
   /** A relation kind under `parentUid`, for a relation dev has no subtype of. */
-  const subRelation = async (name: string, parentUid: number) =>
+  const subRelation = async (name: string, parentUid: Uid) =>
     (
       await mintKind(s.factService, {
         name: named(name),
@@ -487,9 +488,9 @@ describe("Remove methods delete their exact relation only — content check (#12
   });
 
   describe("#1315: removeAspect takes the aspect, and keeps a number something else uses", () => {
-    const ASPECT = 790229;
-    let heft: number; // an aspect kind
-    let otherCollection: number;
+    const ASPECT = "790229";
+    let heft: Uid; // an aspect kind
+    let otherCollection: Uid;
 
     beforeAll(async () => {
       heft = (
@@ -504,7 +505,7 @@ describe("Remove methods delete their exact relation only — content check (#12
 
     /** owner gets a heft aspect valued `valueStr`; the aspect and its number. */
     const weigh = async (
-      owner: number,
+      owner: Uid,
       valueStr: string,
       visible = [collectionUid],
       defaultCollection = collectionUid,
@@ -517,7 +518,7 @@ describe("Remove methods delete their exact relation only — content check (#12
         defaultCollection,
         defaultCollection,
       );
-      const aspect = Number(result.raw.returnMap.aspect);
+      const aspect = result.raw.returnMap.aspect;
       // A number's UID is "#" and its text (#28, MDR-003): never Number()
       // it. That gives NaN, and NaN "is" NaN to toBe.
       const number = String(
@@ -531,7 +532,7 @@ describe("Remove methods delete their exact relation only — content check (#12
       return { aspect, number };
     };
 
-    const factsOf = async (uid: number | string) =>
+    const factsOf = async (uid: Uid) =>
       Number(
         (
           await pgPool.query(
@@ -559,7 +560,7 @@ describe("Remove methods delete their exact relation only — content check (#12
       expect(await answered(result)).toEqual([
         expect.objectContaining({
           lh: expect.objectContaining({ _uid: anvil }),
-          rel: expect.objectContaining({ _uid: 1727 }),
+          rel: expect.objectContaining({ _uid: "1727" }),
           rh: expect.objectContaining({ _uid: first.aspect }),
         }),
       ]);

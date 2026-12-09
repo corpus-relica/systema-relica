@@ -35,42 +35,46 @@ describe("search:hybrid route", () => {
       await handlers.handleHybridSearch(
         {
           query: "car",
-          filter: { type: "constraint", uid: 670122 },
+          filter: { type: "constraint", uid: "670122" },
           limit: 5,
-          visibleCollections: [1049],
+          visibleCollections: ["1049"],
         },
         {} as any,
       );
 
       expect(searchService.searchHybrid).toHaveBeenCalledWith(
-        { query: "car", filter: { type: "constraint", uid: 670122 }, limit: 5 },
+        {
+          query: "car",
+          filter: { type: "constraint", uid: "670122" },
+          limit: 5,
+        },
         [1049],
       );
     });
 
     it("passes collectionUID on with the input (#1217)", async () => {
       await handlers.handleHybridSearch(
-        { query: "car", collectionUID: 1049, visibleCollections: [1049] },
+        { query: "car", collectionUID: "1049", visibleCollections: ["1049"] },
         {} as any,
       );
 
       expect(searchService.searchHybrid).toHaveBeenCalledWith(
-        { query: "car", collectionUID: 1049 },
+        { query: "car", collectionUID: "1049" },
         [1049],
       );
     });
 
     it.each([
       ["no collections", { query: "car" }, "visibleCollections"],
-      ["no term", { visibleCollections: [1049] }, "query"],
+      ["no term", { visibleCollections: ["1049"] }, "query"],
       [
         "a limit above 100",
-        { query: "car", limit: 500, visibleCollections: [1049] },
+        { query: "car", limit: 500, visibleCollections: ["1049"] },
         "limit",
       ],
       [
         "a collectionUID that is not a positive integer",
-        { query: "car", collectionUID: -3, visibleCollections: [1049] },
+        { query: "car", collectionUID: -3, visibleCollections: ["1049"] },
         "collectionUID",
       ],
     ])(

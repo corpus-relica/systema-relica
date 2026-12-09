@@ -17,6 +17,7 @@ import {
   mintKind,
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1450: a rename keeps a thing's own naming facts, against the file's clone.
@@ -32,10 +33,10 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
   let cacheService: CacheService;
   let factService: FactService;
   let entityRetrieval: EntityRetrievalService;
-  let home: number;
+  let home: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const SYMBOL_UID = 5523;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const SYMBOL_UID = "5523";
 
   const uniqueName = (prefix: string) =>
     `${prefix}_naming_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -54,8 +55,8 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
 
   /** One self-referential naming fact on `uid`, as stored. */
   const nameFact = async (
-    uid: number,
-    relTypeUid: number,
+    uid: Uid,
+    relTypeUid: Uid,
     phrase: string,
     lhName: string,
     rhName: string,
@@ -71,10 +72,10 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
         collection_uid: home,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
-  const row = async (factUid: number) =>
+  const row = async (factUid: Uid) =>
     (
       await pgPool.query(
         `SELECT lh_object_name, rel_type_name, rh_object_name
@@ -88,7 +89,7 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
-    home = Number(collRows.rows[0].collection_uid);
+    home = collRows.rows[0].collection_uid;
 
     graphService = new GraphServicePg(new ConfigService());
     const linearization = new LinearizationService(graphService, null as any);
@@ -136,17 +137,21 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
    */
   const CASES: Array<{
     label: string;
-    rel: number;
+    rel: Uid;
     phrase: string;
     nameOnLeft?: boolean;
   }> = [
-    { label: "1981 synonym", rel: 1981, phrase: "is a synonym of" },
-    { label: "1982 abbreviation", rel: 1982, phrase: "is an abbreviation of" },
-    { label: "1983 code", rel: 1983, phrase: "is a code for" },
-    { label: "1984 noun form", rel: 1984, phrase: "is a noun form of" },
-    { label: "1985 active form", rel: 1985, phrase: "is an active form of" },
-    { label: "1986 inverse phrase", rel: 1986, phrase: "is an inverse of" },
-    { label: "5522 sameness of a term", rel: 5522, phrase: "is the same as" },
+    { label: "1981 synonym", rel: "1981", phrase: "is a synonym of" },
+    {
+      label: "1982 abbreviation",
+      rel: "1982",
+      phrase: "is an abbreviation of",
+    },
+    { label: "1983 code", rel: "1983", phrase: "is a code for" },
+    { label: "1984 noun form", rel: "1984", phrase: "is a noun form of" },
+    { label: "1985 active form", rel: "1985", phrase: "is an active form of" },
+    { label: "1986 inverse phrase", rel: "1986", phrase: "is an inverse of" },
+    { label: "5522 sameness of a term", rel: "5522", phrase: "is the same as" },
     {
       label: "5523 is symbolised by",
       rel: SYMBOL_UID,

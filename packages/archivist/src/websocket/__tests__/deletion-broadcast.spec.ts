@@ -41,10 +41,10 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
   });
 
   const row = {
-    fact_uid: 10,
-    lh_object_uid: 1,
-    rel_type_uid: 1146,
-    rh_object_uid: 2,
+    fact_uid: "10",
+    lh_object_uid: "1",
+    rel_type_uid: "1146",
+    rh_object_uid: "2",
   };
 
   it("broadcasts deleted facts on FactEvents.DELETED", () => {
@@ -52,17 +52,17 @@ describe("ArchivistGateway deletion broadcast (#1050)", () => {
 
     expect(server.emit).toHaveBeenCalledTimes(1);
     expect(server.emit).toHaveBeenCalledWith(FactEvents.DELETED, {
-      fact_uids: [10],
+      fact_uids: ["10"],
       deletedFacts: [row],
     });
   });
 
   it("broadcasts deleted entities on EntityEvents.DELETED", () => {
-    bus.entitiesDeleted([1], [row]);
+    bus.entitiesDeleted(["1"], [row]);
 
     expect(server.emit).toHaveBeenCalledTimes(1);
     expect(server.emit).toHaveBeenCalledWith(EntityEvents.DELETED, {
-      uids: [1],
+      uids: ["1"],
       deletedFacts: [row],
     });
   });

@@ -4,12 +4,13 @@ import {
   portalHybridAdapter,
   portalHybridVectorsAdapter,
 } from "../../search-eval/adapters/portal-hybrid";
+import { Uid } from "@relica/types";
 
 /** #959: the portal-hybrid adapter (search-eval/adapters). */
 const answer = (status: number, body: unknown) =>
   Promise.resolve({ ok: status < 300, status, json: async () => body });
 
-const hit = (uid: number, name: string, matchedName = name, via = 1146) => ({
+const hit = (uid: Uid, name: string, matchedName = name, via = 1146) => ({
   uid,
   name,
   matchedName,
@@ -25,19 +26,19 @@ describe("search eval portal-hybrid adapter", () => {
   it("scores the hits in the order given", () => {
     expect(
       hybridHits([
-        hit(670024, "car"),
-        hit(790262, "location", "locality", 1981),
+        hit("670024", "car"),
+        hit("790262", "location", "locality", 1981),
       ]),
     ).toEqual([
       {
-        uid: 670024,
+        uid: "670024",
         name: "car",
         matchedName: "car",
         matchedVia: 1146,
         rank: 1,
       },
       {
-        uid: 790262,
+        uid: "790262",
         name: "location",
         matchedName: "locality",
         matchedVia: 1981,
@@ -60,10 +61,10 @@ describe("search eval portal-hybrid adapter", () => {
     const adapter = portalHybridAdapter(fetchFn, "T0KEN", "http://portal");
     await adapter.search({
       query: "heat exch",
-      filter: { type: "constraint", uid: 730044 },
-      limit: 100,
+      filter: { type: "constraint", uid: "730044" },
+      limit: "100",
     });
-    await adapter.search({ query: "green", valuesOf: 550003, limit: 100 });
+    await adapter.search({ query: "green", valuesOf: 550003, limit: "100" });
 
     const first = new URL(calls[0].url);
     expect(first.pathname).toBe("/generalSearch/hybrid");
@@ -71,7 +72,7 @@ describe("search eval portal-hybrid adapter", () => {
     expect(first.searchParams.get("limit")).toBe("100");
     expect(JSON.parse(first.searchParams.get("filter"))).toEqual({
       type: "constraint",
-      uid: 730044,
+      uid: "730044",
     });
     expect(first.searchParams.has("valuesOf")).toBe(false);
     expect(calls[0].auth).toBe("Bearer T0KEN");
@@ -92,7 +93,7 @@ describe("search eval portal-hybrid adapter", () => {
     ["an answer with no hits list", answer(200, { facts: [] })],
   ])("treats %s as an error, never an empty answer", async (_label, reply) => {
     const adapter = portalHybridAdapter(() => reply, "T");
-    await expect(adapter.search({ query: "car", limit: 10 })).rejects.toThrow(
+    await expect(adapter.search({ query: "car", limit: "10" })).rejects.toThrow(
       AdapterError,
     );
   });
@@ -102,7 +103,7 @@ describe("search eval portal-hybrid adapter", () => {
       () => Promise.reject(new Error("ECONNREFUSED")),
       "T",
     );
-    await expect(adapter.search({ query: "car", limit: 10 })).rejects.toThrow(
+    await expect(adapter.search({ query: "car", limit: "10" })).rejects.toThrow(
       "Portal unreachable",
     );
   });
@@ -119,7 +120,7 @@ describe("search eval portal-hybrid adapter", () => {
         name: "portal-hybrid-vectors",
         stage: "embeddings",
       });
-      await adapter.search({ query: "passenger", limit: 100 });
+      await adapter.search({ query: "passenger", limit: "100" });
       expect(new URL(calls[0]).searchParams.has("vectors")).toBe(false);
     });
 
@@ -128,11 +129,14 @@ describe("search eval portal-hybrid adapter", () => {
       async (vectors) => {
         const adapter = portalHybridVectorsAdapter(
           () =>
-            answer(200, { hits: [hit(670024, "car")], retrieval: { vectors } }),
+            answer(200, {
+              hits: [hit("670024", "car")],
+              retrieval: { vectors },
+            }),
           "T",
         );
         await expect(
-          adapter.search({ query: "passenger", limit: 10 }),
+          adapter.search({ query: "passenger", limit: "10" }),
         ).resolves.toHaveLength(1);
       },
     );
@@ -151,7 +155,7 @@ describe("search eval portal-hybrid adapter", () => {
           "T",
         );
         await expect(
-          adapter.search({ query: "passenger", limit: 10 }),
+          adapter.search({ query: "passenger", limit: "10" }),
         ).rejects.toThrow(AdapterError);
       },
     );

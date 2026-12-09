@@ -27,8 +27,9 @@ import {
   type ResolveReads,
 } from "./reads";
 import { fitsEnds, readingOf } from "./relation-reading";
+import { Uid } from "@relica/types";
 
-const ANYTHING = 730000;
+const ANYTHING = "730000";
 
 /**
  * search:resolve (#1309): which existing thing each mention means.
@@ -51,7 +52,7 @@ export class ResolveService {
 
   async resolve(
     input: ResolveInput,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ResolveResult> {
     const mentions = input.mentions;
     if (!visibleCollections?.length) {
@@ -179,7 +180,7 @@ export class ResolveService {
 
   /** `under` and the context's UIDs must be things the caller can see (#1217): refused, never answered empty. */
   private async refuseHidden(reads: ResolveReads, mentions: ResolveMention[]) {
-    const uids = new Set<number>();
+    const uids = new Set<Uid>();
     for (const m of mentions) {
       if (m.under && m.under !== ANYTHING) uids.add(m.under);
       const refs: ResolveRelated[] = [
@@ -206,8 +207,8 @@ export class ResolveService {
     return candidates.filter((_, i) => fits[i]);
   }
 
-  private readsFor(visibleCollections: number[]): ResolveReads {
-    const facts = (uid: number) =>
+  private readsFor(visibleCollections: Uid[]): ResolveReads {
+    const facts = (uid: Uid) =>
       this.factService.getAllRelatedFacts(uid, visibleCollections);
     return {
       search: (input) =>
@@ -220,7 +221,7 @@ export class ResolveService {
         );
         return new Map(
           entities.map((e) => [
-            Number(e.uid),
+            e.uid,
             { nature: e.nature, category: e.category } as Metadata,
           ]),
         );
@@ -236,7 +237,7 @@ export class ResolveService {
             uid,
             visibleCollections,
           );
-        const up = new Map<number, Array<[number, string]>>();
+        const up = new Map<Uid, Array<[number, string]>>();
         for (const f of rows ?? []) {
           const list = up.get(uidOf(f.lh_object_uid)) ?? [];
           list.push([uidOf(f.rh_object_uid), f.rh_object_name]);
@@ -268,8 +269,8 @@ export class ResolveService {
       requiredRoles: async (uid) => {
         const { role1, role2 } =
           await this.gellishBaseService.getRequiredRoles(uid);
-        const role = (r: { uid: number; name: string } | null) =>
-          r ? { uid: Number(r.uid), name: r.name } : null;
+        const role = (r: { uid: Uid; name: string } | null) =>
+          r ? { uid: r.uid, name: r.name } : null;
         return { role1: role(role1), role2: role(role2) };
       },
       canPlay: async (thing, roleUid) => {

@@ -14,6 +14,7 @@ import {
   MethodServices,
 } from "../../../test/e2e/method-services";
 import { METHOD_WRITES_REFUSED, MethodWritesRefused } from "../invoke-refusal";
+import { Uid } from "@relica/types";
 
 /**
  * #1266: a real invoke writes only what Submit would accept. Its created
@@ -30,21 +31,21 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const REQ_ROLE1 = 4731;
-  const REQ_ROLE2 = 4733;
-  const CAN_PLAY = 4714;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const REQ_ROLE1 = "4731";
+  const REQ_ROLE2 = "4733";
+  const CAN_PLAY = "4714";
 
-  let thing: number;
-  let kindA: number;
-  let kindB: number;
-  let relR: number;
+  let thing: Uid;
+  let kindA: Uid;
+  let kindB: Uid;
+  let relR: Uid;
 
-  const names = new Map<number, string>([
+  const names = new Map<Uid, string>([
     [REQ_ROLE1, "requires role-1 as a"],
     [REQ_ROLE2, "requires role-2 as a"],
     [CAN_PLAY, "can play role"],
@@ -52,11 +53,11 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
     [ROLE_ROOT_UID, "role"],
     [RELATION_ROOT_UID, "relation"],
   ]);
-  const nameOf = (uid: number) => names.get(uid) ?? "";
+  const nameOf = (uid: Uid) => names.get(uid) ?? "";
   const token = `iv${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const named = (label: string) => `fx_${token}_${label}`;
 
-  const kind = async (name: string, parentUid: number) => {
+  const kind = async (name: string, parentUid: Uid) => {
     const uid = await mintFixtureKind(s.factService, {
       name,
       parentUid,
@@ -67,7 +68,7 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
     return uid;
   };
 
-  const fact = (lh: number, rel: number, rh: number) =>
+  const fact = (lh: Uid, rel: Uid, rh: Uid) =>
     insertFacts(s.factService, [
       {
         lh_object_uid: lh,
@@ -87,7 +88,7 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
   ];
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     label: string,
     params: Record<string, unknown> = {},

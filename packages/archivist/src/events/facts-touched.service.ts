@@ -8,12 +8,13 @@ import { CacheService, taxonomyLhUids } from "../cache/cache.service";
 import type { FactRow } from "../embedding/affected-things";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { ThingChangeBus } from "./thing-change-bus.service";
+import { Uid } from "@relica/types";
 
 const factsByUidQuery = `
   SELECT * FROM facts WHERE fact_uid = ANY($1::text[])
 `;
 
-type StoredFact = FactRow & { fact_uid: number | string };
+type StoredFact = FactRow & { fact_uid: Uid };
 
 /** Fact UIDs read per query. */
 const READ_CHUNK = 1_000;
@@ -84,6 +85,6 @@ export class FactsTouchedService {
   }
 }
 
-function distinct(uids: number[]): number[] {
+function distinct(uids: Uid[]): Uid[] {
   return [...new Set(uids.map(Number))];
 }

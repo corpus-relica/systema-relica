@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Document versions — recordInformation, newVersion and the version readers
@@ -38,17 +39,17 @@ import {
  * failure is a finding about dev content.
  */
 
-const INFORMATION_UID = 970002;
-const INDIVIDUAL_OBJECT_UID = 730067; // the aspect methods' mount information reaches
-const ASPECT_ROOT_UID = 790229;
-const DOCUMENT_UID = 490211;
+const INFORMATION_UID = "970002";
+const INDIVIDUAL_OBJECT_UID = "730067"; // the aspect methods' mount information reaches
+const ASPECT_ROOT_UID = "790229";
+const DOCUMENT_UID = "490211";
 
-const SUCCESSION_REL = 1393; // newer > 1393 > older
-const CLASSIFICATION_REL = 1225;
-const QUALIFICATION_REL = 5020; // is qualified as
-const QUALIFICATION_OF_REL = 1726; // is a qualification of
+const SUCCESSION_REL = "1393"; // newer > 1393 > older
+const CLASSIFICATION_REL = "1225";
+const QUALIFICATION_REL = "5020"; // is qualified as
+const QUALIFICATION_OF_REL = "1726"; // is a qualification of
 
-const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
   { kindUid: INFORMATION_UID, name: "recordInformation" },
   { kindUid: INFORMATION_UID, name: "newVersion" },
   { kindUid: INFORMATION_UID, name: "getVersions" },
@@ -61,21 +62,21 @@ describe("Document versions — content check (#863, #1186)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture: a review-status aspect kind and two of its values.
-  let reviewStatusKindUid: number;
-  let inProgressUid: number;
-  let underReviewUid: number;
+  let reviewStatusKindUid: Uid;
+  let inProgressUid: Uid;
+  let underReviewUid: Uid;
 
   // The versions (shared across the ordered tests): v2 and v3 are both next
   // versions of v1; v4 is a next version of v2.
-  let v1: number;
-  let v2: number;
-  let v3: number;
+  let v1: Uid;
+  let v2: Uid;
+  let v3: Uid;
   let v4: number;
-  let v1Status: number;
-  let v2Status: number;
+  let v1Status: Uid;
+  let v2Status: Uid;
 
   const suffix = `env1186_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const named = (prefix: string) => `${prefix}_${suffix}`;
@@ -84,7 +85,7 @@ describe("Document versions — content check (#863, #1186)", () => {
     (await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params)).rows;
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -117,7 +118,7 @@ describe("Document versions — content check (#863, #1186)", () => {
 
     collectionUid = await pickCollection(pgPool);
 
-    const kind = async (name: string, parentUid: number) =>
+    const kind = async (name: string, parentUid: Uid) =>
       (
         await mintKind(s.factService, {
           name: named(name),
@@ -129,7 +130,7 @@ describe("Document versions — content check (#863, #1186)", () => {
     const valueOfReviewStatus = async (name: string) => {
       const [row] = await insertFacts(s.factService, [
         {
-          lh_object_uid: 1,
+          lh_object_uid: "1",
           lh_object_name: named(name),
           rel_type_uid: QUALIFICATION_OF_REL,
           rel_type_name: "is a qualification of",
@@ -138,7 +139,7 @@ describe("Document versions — content check (#863, #1186)", () => {
           collection_uid: collectionUid,
         },
       ]);
-      return Number(row.lh_object_uid);
+      return row.lh_object_uid;
     };
     inProgressUid = await valueOfReviewStatus("in progress");
     underReviewUid = await valueOfReviewStatus("under review");
@@ -217,7 +218,7 @@ describe("Document versions — content check (#863, #1186)", () => {
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [v2, QUALIFICATION_OF_REL],
     );
-    expect(Number(qualification.rh_object_uid)).toBe(DOCUMENT_UID);
+    expect(qualification.rh_object_uid).toBe(DOCUMENT_UID);
     expect(qualification.full_definition).toBe(
       "is a document that proposes a better plan",
     );
@@ -227,9 +228,7 @@ describe("Document versions — content check (#863, #1186)", () => {
       [v2, SUCCESSION_REL, v1],
     );
     expect(succession).toHaveLength(1);
-    expect(Number(raw.returnMap.succession)).toBe(
-      Number(succession[0].fact_uid),
-    );
+    expect(Number(raw.returnMap.succession)).toBe(succession[0].fact_uid);
   }, 30000);
 
   it("newVersion on a version that already has one starts a branch", async () => {

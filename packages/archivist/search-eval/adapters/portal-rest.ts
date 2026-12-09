@@ -12,28 +12,29 @@
  */
 import { Hit } from "../metrics";
 import { AdapterError, Fetch, SearchAdapter, SearchRequest } from "./adapter";
+import { Uid } from "@relica/types";
 
 interface Row {
-  lh_object_uid: number | string;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number | string;
+  rel_type_uid: Uid;
   rel_type_name?: string;
-  rh_object_uid: number | string;
+  rh_object_uid: Uid;
   rh_object_name: string;
 }
 
 export function rowsToHits(rows: Row[]): Hit[] {
   const hits: Hit[] = [];
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   for (const row of rows) {
-    const uid = Number(row.lh_object_uid);
+    const uid = row.lh_object_uid;
     if (seen.has(uid)) continue;
     seen.add(uid);
-    const via = Number(row.rel_type_uid);
-    const nameRow = via !== 1146 && via !== 1225 && via !== 1726;
+    const via = row.rel_type_uid;
+    const nameRow = via !== "1146" && via !== "1225" && via !== "1726";
     const symbolOnRight =
-      via === 5523 && row.rel_type_name === "is symbolised by";
-    const selfRow = nameRow && Number(row.rh_object_uid) === uid;
+      via === "5523" && row.rel_type_name === "is symbolised by";
+    const selfRow = nameRow && row.rh_object_uid === uid;
     hits.push({
       uid,
       name: selfRow && !symbolOnRight ? row.rh_object_name : row.lh_object_name,

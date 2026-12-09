@@ -3,6 +3,7 @@ import { kindsOf } from "../candidate-nets";
 import { evidenceCard, sentence } from "../evidence-card";
 import type { ResolveMention } from "@relica/websocket-contracts";
 import { fakeReads, hitOf, twoTrinitys, type FakeGraph } from "./fake-reads";
+import { Uid } from "@relica/types";
 
 // #1309: what the judge sees about a candidate (resolve lab L4).
 describe("evidenceCard", () => {
@@ -13,13 +14,13 @@ describe("evidenceCard", () => {
   };
   const graph: FakeGraph = {
     ...twoTrinitys,
-    cones: { 4767: [5644] },
+    cones: { 4767: ["5644"] },
     chains: { 990013: [["person"], ["organism", "social entity"]] },
   };
 
   async function cardOf(
     g: FakeGraph,
-    uid: number,
+    uid: Uid,
     m = mention,
     nets: Array<"name" | "description" | "neighbour"> = ["name"],
   ) {
@@ -34,7 +35,7 @@ describe("evidenceCard", () => {
   }
 
   it("puts the facts that touch a related thing first, through a shared place", async () => {
-    const card = await cardOf(graph, 1, mention, [
+    const card = await cardOf(graph, "1", mention, [
       "name",
       "description",
       "neighbour",
@@ -60,7 +61,7 @@ describe("evidenceCard", () => {
   });
 
   it("links the other Trinity to nothing the document names", async () => {
-    const card = await cardOf(graph, 2);
+    const card = await cardOf(graph, "2");
     expect(card.facts).toEqual(["Trinity is located in ‹St. Mary's hospital›"]);
     expect(card.signals.linkedToRelated).toBe(0);
     expect(card.signals.foundBy).toEqual(["name"]);
@@ -69,19 +70,19 @@ describe("evidenceCard", () => {
   it("keeps names and definitions off the facts list, and quotes long names", () => {
     expect(
       sentence({
-        fact_uid: 1,
-        lh_object_uid: 6,
+        fact_uid: "1",
+        lh_object_uid: "6",
         lh_object_name: "the crew talks on the ship",
-        rel_type_uid: 5644,
+        rel_type_uid: "5644",
         rel_type_name: "has as participant",
-        rh_object_uid: 1,
+        rh_object_uid: "1",
         rh_object_name: "Trinity",
       }),
     ).toBe("‹the crew talks on the ship› has as participant Trinity");
   });
 
   describe("a relation", () => {
-    const relation = (uid: number, name: string): FakeGraph => ({
+    const relation = (uid: Uid, name: string): FakeGraph => ({
       things: {
         [uid]: { name, meta: { nature: "kind", category: "relation" } },
       },
@@ -89,11 +90,11 @@ describe("evidenceCard", () => {
         [uid, 1981, "is located in", uid],
         [uid, 1986, "is the location of", uid],
       ],
-      cones: { 5138: [5139] },
+      cones: { 5138: ["5139"] },
     });
 
     it("lists its readings by which end they put first", async () => {
-      const card = await cardOf(relation(1190, "assembly relation"), 1190, {
+      const card = await cardOf(relation("1190", "assembly relation"), "1190", {
         mention: "x",
         want: "relation" as const,
         context: {},
@@ -111,7 +112,7 @@ describe("evidenceCard", () => {
     });
 
     it("reads 5138 and its subtypes role 2 first", async () => {
-      const card = await cardOf(relation(5139, "residing in"), 5139, {
+      const card = await cardOf(relation("5139", "residing in"), "5139", {
         mention: "x",
         want: "relation" as const,
         context: {},

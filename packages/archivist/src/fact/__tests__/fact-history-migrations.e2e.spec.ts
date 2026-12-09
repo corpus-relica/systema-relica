@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { Pool, PoolClient } from "pg";
 import { e2ePool } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1453, inside the file's clone: migrations 036 to 039 run on a scratch
@@ -32,13 +33,13 @@ const { shapes } = JSON.parse(
 };
 
 // Crafted rows. Fixture shapes are library rows 1000..; both dates equal.
-const SHAPE_BASE = 1000;
-const LIB_DIFFERS = 900001; // library row whose two dates differ
-const RELICA_LINK = 2000000001; // Relica row, a link with a write-time start
-const RELICA_KIND = 2000000002; // Relica row, a 1146
-const NON_DATE = 900002; // its start is text
-const SUCCESSOR_OF = 900003; // names a successor
-const SUCCESSOR = 900004;
+const SHAPE_BASE = "1000";
+const LIB_DIFFERS = "900001"; // library row whose two dates differ
+const RELICA_LINK = "2000000001"; // Relica row, a link with a write-time start
+const RELICA_KIND = "2000000002"; // Relica row, a 1146
+const NON_DATE = "900002"; // its start is text
+const SUCCESSOR_OF = "900003"; // names a successor
+const SUCCESSOR = "900004";
 
 describe("history migrations on the old schema — E2E (#1453)", () => {
   let pool: Pool;
@@ -135,14 +136,14 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
       },
       {
         fact_uid: RELICA_LINK,
-        rel_type_uid: 5754,
+        rel_type_uid: "5754",
         effective_from: "2023-12-12T21:25:00.000Z",
         latest_update: "2023-12-12T21:25:00.000Z",
         author: "benson",
       },
       {
         fact_uid: RELICA_KIND,
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         effective_from: "2026-03-22 20:31:42.295816+00",
         latest_update: "",
         author: "nopeople",
@@ -151,8 +152,8 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
     for (const row of rows) {
       const fact = {
         lh_object_uid: 1000000000 + Number(row.fact_uid),
-        rel_type_uid: 1225,
-        rh_object_uid: 730044,
+        rel_type_uid: "1225",
+        rh_object_uid: "730044",
         lh_object_name: `thing ${row.fact_uid}`,
         rel_type_name: "is classified as a",
         rh_object_name: "physical object",
@@ -215,7 +216,7 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
   it("036 blanks a text that is not a date, and an empty string, and keeps Relica's write times", async () => {
     await freshSchema();
     await run("036");
-    const row = async (uid: number) =>
+    const row = async (uid: Uid) =>
       (await q(`SELECT * FROM facts WHERE fact_uid = $1`, [uid])).rows[0];
     expect((await row(NON_DATE)).effective_from).toBeNull();
     expect((await row(NON_DATE)).latest_update.toISOString()).toBe(
@@ -317,8 +318,7 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
     const before = await snapshot();
     await run("037");
     const after = await snapshot();
-    const of = (rows: any[], uid: number) =>
-      rows.find((r) => Number(r.fact_uid) === uid);
+    const of = (rows: any[], uid: Uid) => rows.find((r) => r.fact_uid === uid);
     expect(of(after, LIB_DIFFERS).intention).toBeNull();
     expect(of(after, NON_DATE).intention).toBeNull();
     expect(of(after, SUCCESSOR_OF).intention).toBe("");

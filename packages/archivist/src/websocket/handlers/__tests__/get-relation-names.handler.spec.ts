@@ -25,7 +25,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
       inverseNames: new Set(["classifies"]),
     });
 
-    const res = await handlers.handleGetRelationNames({ uid: 1225 }, client);
+    const res = await handlers.handleGetRelationNames({ uid: "1225" }, client);
 
     expect(res.forms).toEqual([
       { label: "is classified as a", isInverse: false },
@@ -40,7 +40,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
       inverseNames: new Set(["contains"]),
     });
 
-    const res = await handlers.handleGetRelationNames({ uid: 42 }, client);
+    const res = await handlers.handleGetRelationNames({ uid: "42" }, client);
 
     expect(res.forms.map((f) => f.label)).toEqual([
       "is a",
@@ -56,7 +56,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
       inverseNames: new Set(),
     });
 
-    await handlers.handleGetRelationNames({ uid: 1225 } as any, client);
+    await handlers.handleGetRelationNames({ uid: "1225" } as any, client);
 
     expect(getNamesWithInverses).toHaveBeenCalledWith(1225);
   });
@@ -67,7 +67,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
       inverseNames: new Set(),
     });
 
-    const res = await handlers.handleGetRelationNames({ uid: 7 }, client);
+    const res = await handlers.handleGetRelationNames({ uid: "7" }, client);
 
     expect(res.forms).toEqual([{ label: "real", isInverse: false }]);
   });
@@ -78,7 +78,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
       inverseNames: new Set(),
     });
 
-    const res = await handlers.handleGetRelationNames({ uid: 7 }, client);
+    const res = await handlers.handleGetRelationNames({ uid: "7" }, client);
 
     expect(res).toEqual({ forms: [] });
   });

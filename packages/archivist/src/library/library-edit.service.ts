@@ -15,6 +15,7 @@ import { classifyDeleteAccess } from "../fact/delete-access";
 import { MethodRuntimeService } from "../method-runtime/method-runtime.service";
 import { MethodAuthor } from "../method-runtime/method-runtime.types";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /**
  * Changing the library on purpose (#1340).
@@ -46,7 +47,7 @@ interface Plan {
   preview: LibraryEditPreview;
   step: MethodScriptStep;
   /** Where the script writes, and the caller it runs as. */
-  collectionUid: number | undefined;
+  collectionUid: Uid | undefined;
   scriptKey: string | undefined;
 }
 
@@ -257,8 +258,7 @@ function replacedRow(
   const [rel, from] =
     edit.kind === "move" ? [1146, edit.fromUid] : [1225, edit.fromKindUid];
   return defining.find(
-    (row) =>
-      Number(row.rel_type_uid) === rel && Number(row.rh_object_uid) === from,
+    (row) => row.rel_type_uid === rel && row.rh_object_uid === from,
   );
 }
 
@@ -278,7 +278,7 @@ function argsOf(edit: LibraryEdit): Record<string, unknown> {
 }
 
 /** The caller's owned collections, from the writable ones. */
-function ownedOf(scope: DeleteScope): number[] {
+function ownedOf(scope: DeleteScope): Uid[] {
   return scope.writableCollections.filter(
     (uid) => uid !== scope.defaultCollectionId,
   );

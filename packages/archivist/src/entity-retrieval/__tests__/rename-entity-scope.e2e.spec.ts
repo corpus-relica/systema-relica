@@ -25,6 +25,7 @@ import {
   mintKind,
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1074: who may rename an entity, against the file's clone. Every fact
@@ -38,15 +39,15 @@ describe("entity rename authorization — E2E (#1074)", () => {
   let factService: FactService;
   let submission: SubmissionService;
   let entityRetrieval: EntityRetrievalService;
-  let home: number;
+  let home: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
 
   const uniqueName = (prefix: string) =>
     `${prefix}_rename_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   /** Every name the facts carry for `uid`, on either side. */
-  const namesOf = async (uid: number) =>
+  const namesOf = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT lh_object_name AS name FROM facts WHERE lh_object_uid = $1
@@ -62,11 +63,11 @@ describe("entity rename authorization — E2E (#1074)", () => {
       uniqueName("Personal"),
     );
     expect(created.success).toBe(true);
-    return Number(created.collection.uid);
+    return created.collection.uid;
   };
 
   /** A kind defined in `collectionUid`, with one individual referencing it. */
-  const kindIn = async (collectionUid: number) => {
+  const kindIn = async (collectionUid: Uid) => {
     const name = uniqueName("Kind");
     const { uid } = await mintKind(factService, {
       name,
@@ -82,12 +83,12 @@ describe("entity rename authorization — E2E (#1074)", () => {
     return { uid, name };
   };
 
-  const user = (defaultUid: number, ...visible: number[]): DeleteScope => ({
+  const user = (defaultUid: Uid, ...visible: Uid[]): DeleteScope => ({
     visibleCollections: [defaultUid, ...visible],
     writableCollections: [defaultUid],
     isAdmin: false,
   });
-  const admin = (defaultUid: number, ...visible: number[]): DeleteScope => ({
+  const admin = (defaultUid: Uid, ...visible: Uid[]): DeleteScope => ({
     ...user(defaultUid, ...visible),
     isAdmin: true,
   });
@@ -97,7 +98,7 @@ describe("entity rename authorization — E2E (#1074)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
-    home = Number(collRows.rows[0].collection_uid);
+    home = collRows.rows[0].collection_uid;
 
     graphService = new GraphServicePg(new ConfigService());
     const linearization = new LinearizationService(graphService, null as any);
@@ -205,15 +206,13 @@ describe("entity rename authorization — E2E (#1074)", () => {
   it("refuses a method definition, even to its owner (#1077)", async () => {
     const own = await personalCollection();
     // The method-definition kind, found the way MethodRegistry finds it
-    const methodDefKind = Number(
-      (
-        await pgPool.query(
-          `SELECT lh_object_uid FROM facts
+    const methodDefKind = (
+      await pgPool.query(
+        `SELECT lh_object_uid FROM facts
            WHERE rel_type_uid = '1146' AND rh_object_uid = '911621'
              AND lh_object_name = 'Relica method definition' LIMIT 1`,
-        )
-      ).rows[0].lh_object_uid,
-    );
+      )
+    ).rows[0].lh_object_uid;
     const name = uniqueName("method");
     const { uid } = await mintIndividual(factService, {
       name,

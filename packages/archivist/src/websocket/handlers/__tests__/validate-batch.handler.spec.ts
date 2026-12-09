@@ -8,8 +8,8 @@ import { FactHandlers } from "../fact.handlers";
  */
 describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
   const scope = {
-    visibleCollections: [500],
-    writableCollections: [500],
+    visibleCollections: ["500"],
+    writableCollections: ["500"],
     isAdmin: false,
   };
 
@@ -18,11 +18,11 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   // A new kind (temporary UID 1) with its supertype; rh name left blank.
   const draft = () => ({
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "teapot",
-    rel_type_uid: 1146,
-    rh_object_uid: 730044,
-    collection_uid: 500,
+    rel_type_uid: "1146",
+    rh_object_uid: "730044",
+    collection_uid: "500",
   });
 
   beforeEach(() => {

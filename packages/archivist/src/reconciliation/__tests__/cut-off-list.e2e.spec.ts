@@ -12,6 +12,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1397 on the file's clone: things cut off from "anything" are listed by
@@ -21,9 +22,9 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * The caller owns collection `own`; `hidden` is not visible to it.
  */
 describe("things cut off from anything, listed — E2E (#1397)", () => {
-  const SPECIALIZATION = 1146;
-  const QUALIFICATION = 1726;
-  const CLASSIFICATION = 1225;
+  const SPECIALIZATION = "1146";
+  const QUALIFICATION = "1726";
+  const CLASSIFICATION = "1225";
   const token = `cutlist${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
@@ -31,16 +32,16 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
   let graphService: GraphServicePg;
   let factService: FactService;
   let service: CutOffService;
-  let own: number;
-  let hidden: number;
+  let own: Uid;
+  let hidden: Uid;
   let scope: DeleteScope;
 
   const name = (label: string) => `${token} ${label}`;
   const link = (
-    lh: number,
+    lh: Uid,
     lhName: string,
-    rel: number,
-    rh: number,
+    rel: Uid,
+    rh: Uid,
     rhName: string,
     collection = own,
   ) => ({
@@ -51,13 +52,13 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
     rh_object_name: name(rhName),
     collection_uid: collection,
   });
-  const find = (breaks: CutOffBreak[], uid: number) =>
+  const find = (breaks: CutOffBreak[], uid: Uid) =>
     breaks.find((b) => b.uid === uid);
 
-  let nowhere: number;
-  let collected: number;
-  let leaf: number;
-  let secretBreak: number;
+  let nowhere: Uid;
+  let collected: Uid;
+  let leaf: Uid;
+  let secretBreak: Uid;
   let loopA: number;
   let loopB: number;
 
@@ -80,31 +81,31 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
 
     // Nowhere ← Collected ← Leaf, a value of Leaf and Fido, a Leaf.
     const chain = await insertFacts(factService, [
-      link(1, "Collected", SPECIALIZATION, 2, "Nowhere"),
-      link(3, "Leaf", SPECIALIZATION, 1, "Collected"),
-      link(4, "leafy", QUALIFICATION, 3, "Leaf"),
-      link(5, "Fido", CLASSIFICATION, 3, "Leaf"),
+      link("1", "Collected", SPECIALIZATION, "2", "Nowhere"),
+      link("3", "Leaf", SPECIALIZATION, "1", "Collected"),
+      link("4", "leafy", QUALIFICATION, "3", "Leaf"),
+      link("5", "Fido", CLASSIFICATION, "3", "Leaf"),
     ]);
-    collected = Number(chain[0].lh_object_uid);
-    nowhere = Number(chain[0].rh_object_uid);
-    leaf = Number(chain[1].lh_object_uid);
+    collected = chain[0].lh_object_uid;
+    nowhere = chain[0].rh_object_uid;
+    leaf = chain[1].lh_object_uid;
     // Something below Collected that the caller can't see.
     await insertFacts(factService, [
-      link(1, "Secret", SPECIALIZATION, collected, "Collected", hidden),
+      link("1", "Secret", SPECIALIZATION, collected, "Collected", hidden),
     ]);
     // A break only in a hidden collection.
     const secret = await insertFacts(factService, [
-      link(1, "In hidden", SPECIALIZATION, 2, "Hidden nowhere", hidden),
+      link("1", "In hidden", SPECIALIZATION, "2", "Hidden nowhere", hidden),
     ]);
-    secretBreak = Number(secret[0].rh_object_uid);
+    secretBreak = secret[0].rh_object_uid;
     // A ⊂ B ⊂ A, and something under B.
     const loop = await insertFacts(factService, [
-      link(1, "Loop A", SPECIALIZATION, 2, "Loop B"),
-      link(2, "Loop B", SPECIALIZATION, 1, "Loop A"),
-      link(3, "Under the loop", SPECIALIZATION, 2, "Loop B"),
+      link("1", "Loop A", SPECIALIZATION, "2", "Loop B"),
+      link("2", "Loop B", SPECIALIZATION, "1", "Loop A"),
+      link("3", "Under the loop", SPECIALIZATION, "2", "Loop B"),
     ]);
-    loopA = Number(loop[0].lh_object_uid);
-    loopB = Number(loop[0].rh_object_uid);
+    loopA = loop[0].lh_object_uid;
+    loopB = loop[0].rh_object_uid;
   }, 60000);
 
   afterAll(async () => {
@@ -171,7 +172,7 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
     // everything below it are grounded, so nothing is left to list.
     await insertFacts(factService, [
       {
-        ...link(collected, "Collected", SPECIALIZATION, 730044, ""),
+        ...link(collected, "Collected", SPECIALIZATION, "730044", ""),
         rh_object_name: "physical object",
       },
     ]);

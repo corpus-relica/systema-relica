@@ -73,7 +73,7 @@ export class TypeDetectorService {
   /**
    * Detect the quintessential type and nature of an entity, or identify a fact UID.
    */
-  async detect(given: Uid | number): Promise<TypeDetectionResult> {
+  async detect(given: Uid | Uid): Promise<TypeDetectionResult> {
     // A number: a value, as step 3 answers a stored one.
     if (typeof given === "string" && isNumberUid(given)) {
       return {
@@ -94,12 +94,12 @@ export class TypeDetectorService {
       return {
         kind: "fact",
         row: {
-          fact_uid: Number(row.fact_uid),
-          lh_object_uid: Number(row.lh_object_uid),
+          fact_uid: row.fact_uid,
+          lh_object_uid: row.lh_object_uid,
           lh_object_name: row.lh_object_name,
-          rel_type_uid: Number(row.rel_type_uid),
+          rel_type_uid: row.rel_type_uid,
           rel_type_name: row.rel_type_name,
-          rh_object_uid: Number(row.rh_object_uid),
+          rh_object_uid: row.rh_object_uid,
           rh_object_name: row.rh_object_name,
         },
       };
@@ -128,7 +128,7 @@ export class TypeDetectorService {
       [uid],
     );
     if (classFact && classFact.length > 0) {
-      const kindUid = Number(classFact[0].rh_object_uid);
+      const kindUid = classFact[0].rh_object_uid;
       const lineage = await this.cacheService.lineageOf(kindUid);
       // Include the direct kind in the lineage check
       const chain = [kindUid, ...lineage];

@@ -512,7 +512,7 @@ export const individualsOfKindsQuery = `
 
 // Count for individualsOfKindsQuery: $1-$4 as there.
 export const countIndividualsOfKindsQuery = `
-  SELECT COUNT(DISTINCT f.lh_object_uid) AS total
+  SELECT COUNT(DISTINCT f.lh_object_uid)::int AS total
   FROM facts f
   WHERE f.rel_type_uid = '1225'
     AND ($1::text[] IS NULL OR f.rh_object_uid = ANY($1::text[]))
@@ -523,7 +523,7 @@ export const countIndividualsOfKindsQuery = `
 
 // Count for text search
 export const countTextSearchQuery = `
-  SELECT COUNT(*) as total
+  SELECT COUNT(*)::int as total
   FROM facts f
   WHERE f.rel_type_uid = ANY($1::text[])
     AND (${NAME_MATCH}
@@ -558,7 +558,7 @@ export const uidSearchQuery = `
 
 // Count for UID search
 export const countUIDSearchQuery = `
-  SELECT COUNT(*) as total
+  SELECT COUNT(*)::int as total
   FROM facts f
   WHERE f.rel_type_uid = ANY($1::text[])
     AND f.lh_object_uid = $2
@@ -895,7 +895,7 @@ export const getFactsBatchOnRelationType = `
 
 // Get total facts count
 export const getFactsCount = `
-  SELECT COUNT(*) as count FROM facts
+  SELECT COUNT(*)::int as count FROM facts
 `;
 
 // Fact instances of a relation type (exact or cone), collection-scoped, paginated
@@ -910,7 +910,7 @@ export const factsByRelationTypeQuery = `
 
 // Companion count for factsByRelationTypeQuery
 export const countFactsByRelationTypeQuery = `
-  SELECT COUNT(*) as total FROM facts
+  SELECT COUNT(*)::int as total FROM facts
   WHERE rel_type_uid = ANY($1::text[])
     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
@@ -948,7 +948,7 @@ export const getListOfKindsQuery = `
 // Count kinds
 // $1: visibleCollections (text[] | null)
 export const countKindsQuery = `
-  SELECT COUNT(*) as total FROM facts
+  SELECT COUNT(*)::int as total FROM facts
   WHERE (rel_type_uid = '1146' OR rel_type_uid = '1726')
     AND ($1::text[] IS NULL OR collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
 `;

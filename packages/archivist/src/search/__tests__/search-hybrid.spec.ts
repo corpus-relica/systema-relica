@@ -5,6 +5,7 @@ import {
   VECTOR_SEARCH_SETTINGS,
   vectorSearchQuery,
 } from "../../graph/queries.pg";
+import { Uid } from "@relica/types";
 
 // #959: search:hybrid's inputs become the ranked query's parameters.
 describe("SearchService.searchHybrid", () => {
@@ -13,20 +14,20 @@ describe("SearchService.searchHybrid", () => {
   let gellish: { getEntitiesMetadata: jest.Mock };
   let service: SearchService;
 
-  const VISIBLE = [1049, 1000006985];
+  const VISIBLE = ["1049", "1000006985"];
   // A few subtypes per family, like dev's.
-  const CONES: Record<number, number[]> = {
-    1146: [1726],
-    1225: [5020],
-    1980: [1981, 5523],
-    910132: [928234],
-    2034: [927723],
-    4690: [1000000023],
+  const CONES: Record<Uid, Uid[]> = {
+    1146: ["1726"],
+    1225: ["5020"],
+    1980: ["1981", "5523"],
+    910132: ["928234"],
+    2034: ["927723"],
+    4690: ["1000000023"],
     550023: [],
     2064: [],
-    790229: [550003, 910132, 928234],
+    790229: ["550003", "910132", "928234"],
     550003: [],
-    100: [200, 300],
+    100: ["200", "300"],
     300: [],
   };
 
@@ -36,7 +37,7 @@ describe("SearchService.searchHybrid", () => {
       transformResult: jest.fn((row) => row),
     };
     cache = {
-      allDescendantsOf: jest.fn(async (uid: number) => CONES[uid] ?? []),
+      allDescendantsOf: jest.fn(async (uid: Uid) => CONES[uid] ?? []),
     };
     gellish = {
       getEntitiesMetadata: jest.fn().mockResolvedValue({ entities: [] }),
@@ -103,7 +104,7 @@ describe("SearchService.searchHybrid", () => {
   describe("narrowed to one collection (#1217)", () => {
     it("matches names in that collection only, and still checks what things are in all of them", async () => {
       await service.searchHybrid(
-        { query: "car", collectionUID: 1000006985 },
+        { query: "car", collectionUID: "1000006985" },
         VISIBLE,
       );
 
@@ -128,7 +129,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       await service.searchHybrid(
-        { query: "car", collectionUID: 1000006985 },
+        { query: "car", collectionUID: "1000006985" },
         VISIBLE,
       );
 
@@ -141,7 +142,7 @@ describe("SearchService.searchHybrid", () => {
 
     it("refuses a collection the caller can't see, without a query", async () => {
       await expect(
-        service.searchHybrid({ query: "car", collectionUID: 4242 }, VISIBLE),
+        service.searchHybrid({ query: "car", collectionUID: "4242" }, VISIBLE),
       ).rejects.toThrow("collectionUID 4242 is not one of your collections");
       expect(graph.execQuery).not.toHaveBeenCalled();
     });
@@ -175,7 +176,7 @@ describe("SearchService.searchHybrid", () => {
     await service.searchHybrid(
       {
         query: "car",
-        filter: { type: "constraint", uid: 100, exclude: [300] },
+        filter: { type: "constraint", uid: "100", exclude: [300] },
       },
       VISIBLE,
     );
@@ -185,7 +186,7 @@ describe("SearchService.searchHybrid", () => {
 
   it("lists only individuals of a kind and its subtypes", async () => {
     await service.searchHybrid(
-      { query: "car", filter: { type: "individuals-of", uid: 100 } },
+      { query: "car", filter: { type: "individuals-of", uid: "100" } },
       VISIBLE,
     );
 
@@ -197,7 +198,7 @@ describe("SearchService.searchHybrid", () => {
 
   it('lists individuals of any kind for 730000 "anything"', async () => {
     await service.searchHybrid(
-      { query: "car", filter: { type: "individuals-of", uid: 730000 } },
+      { query: "car", filter: { type: "individuals-of", uid: "730000" } },
       VISIBLE,
     );
 
@@ -207,7 +208,7 @@ describe("SearchService.searchHybrid", () => {
   });
 
   it("searches one kind's values, with its subtypes, fuzzily", async () => {
-    await service.searchHybrid({ query: "gren", valuesOf: 790229 }, VISIBLE);
+    await service.searchHybrid({ query: "gren", valuesOf: "790229" }, VISIBLE);
 
     const p = params();
     expect(p.valueKinds).toEqual([790229, 550003, 910132, 928234]);
@@ -215,7 +216,7 @@ describe("SearchService.searchHybrid", () => {
   });
 
   it("matches a number kind's values by exact name only", async () => {
-    await service.searchHybrid({ query: "3.4", valuesOf: 928234 }, VISIBLE);
+    await service.searchHybrid({ query: "3.4", valuesOf: "928234" }, VISIBLE);
 
     expect(params().match).toBe("exact");
   });
@@ -248,15 +249,15 @@ describe("SearchService.searchHybrid", () => {
                 uid: "790262",
                 definition: "is a(n) aspect that …",
                 parents: [
-                  { uid: 790229, name: "aspect", via: 1146 },
-                  { uid: 790229, name: "aspect", via: 1146 },
-                  { uid: 790229, name: "aspect", via: 1726 },
+                  { uid: "790229", name: "aspect", via: 1146 },
+                  { uid: "790229", name: "aspect", via: 1146 },
+                  { uid: "790229", name: "aspect", via: 1726 },
                 ],
               },
             ],
       );
       gellish.getEntitiesMetadata.mockResolvedValue({
-        entities: [{ uid: 790262, nature: "kind", category: "aspect" }],
+        entities: [{ uid: "790262", nature: "kind", category: "aspect" }],
       });
     });
 
@@ -267,7 +268,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       expect(hits[0]).toEqual({
-        uid: 790262,
+        uid: "790262",
         name: "location",
         matchedName: "locality",
         matchedVia: 1981,
@@ -276,8 +277,8 @@ describe("SearchService.searchHybrid", () => {
         definition: "is a(n) aspect that …",
         // A parent reached twice by the same relation is listed once (#1208).
         parents: [
-          { uid: 790229, name: "aspect", via: 1146 },
-          { uid: 790229, name: "aspect", via: 1726 },
+          { uid: "790229", name: "aspect", via: 1146 },
+          { uid: "790229", name: "aspect", via: 1726 },
         ],
         score: 1,
         sources: { trgm: 1 },
@@ -291,7 +292,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       expect(hits[1]).toMatchObject({
-        uid: 12345,
+        uid: "12345",
         nature: "anything",
         category: "anything",
         definition: "",
@@ -336,7 +337,7 @@ describe("SearchService.searchHybrid", () => {
       "a constraint left empty by exclude",
       {
         query: "car",
-        filter: { type: "constraint", uid: 100, exclude: [100] },
+        filter: { type: "constraint", uid: "100", exclude: [100] },
       },
       VISIBLE,
     ],
@@ -344,7 +345,7 @@ describe("SearchService.searchHybrid", () => {
       "individuals-of left empty by exclude",
       {
         query: "car",
-        filter: { type: "individuals-of", uid: 100, exclude: [100] },
+        filter: { type: "individuals-of", uid: "100", exclude: [100] },
       },
       VISIBLE,
     ],
@@ -359,7 +360,7 @@ describe("SearchService.searchHybrid", () => {
   it("refuses an invalid filter", async () => {
     await expect(
       service.searchHybrid(
-        { query: "car", filter: { type: "subtypes", uid: 1 } },
+        { query: "car", filter: { type: "subtypes", uid: "1" } },
         VISIBLE,
       ),
     ).rejects.toThrow("Invalid search filter");
@@ -401,7 +402,7 @@ describe("SearchService.searchHybrid", () => {
 
     const vectorCalls = () =>
       graph.execQuery.mock.calls.filter(([sql]) => sql === vectorSearchQuery);
-    const nameRow = (uid: number, score: number) => ({
+    const nameRow = (uid: Uid, score: number) => ({
       uid: String(uid),
       name: `name ${uid}`,
       matched_name: `name ${uid}`,
@@ -413,9 +414,9 @@ describe("SearchService.searchHybrid", () => {
       await service.searchHybrid(
         {
           query: "passenger",
-          filter: { type: "constraint", uid: 100, exclude: [300] },
-          valuesOf: 790229,
-          collectionUID: 1000006985,
+          filter: { type: "constraint", uid: "100", exclude: [300] },
+          valuesOf: "790229",
+          collectionUID: "1000006985",
         },
         VISIBLE,
       );
@@ -442,7 +443,7 @@ describe("SearchService.searchHybrid", () => {
     });
 
     it("puts names first and says meaning matches were used", async () => {
-      nameRows = [nameRow(1, 1), nameRow(2, 0.55)];
+      nameRows = [nameRow("1", 1), nameRow("2", 0.55)];
       meaningRows = [
         { uid: "9", name: "car", via: "1146", similarity: 0.56 },
         { uid: "1", name: "name 1", via: "1146", similarity: 0.5 },
@@ -478,7 +479,7 @@ describe("SearchService.searchHybrid", () => {
     });
 
     it("skips them when the strong name matches fill the answer", async () => {
-      nameRows = [nameRow(1, 1), nameRow(2, 0.9)];
+      nameRows = [nameRow("1", 1), nameRow("2", 0.9)];
 
       const { hits, retrieval } = await service.searchHybrid(
         { query: "car", limit: 2 },
@@ -496,7 +497,7 @@ describe("SearchService.searchHybrid", () => {
         why: "slow",
         message: "No vector within 800 ms",
       });
-      nameRows = [nameRow(2, 0.55)];
+      nameRows = [nameRow("2", 0.55)];
 
       const { hits, retrieval } = await service.searchHybrid(
         { query: "passenger" },
@@ -509,7 +510,7 @@ describe("SearchService.searchHybrid", () => {
     });
 
     it("answers with names only when the vector search fails, e.g. no embeddings table", async () => {
-      nameRows = [nameRow(2, 0.55)];
+      nameRows = [nameRow("2", 0.55)];
       graph.execQuery.mockImplementation(async (sql: string) => {
         if (sql === vectorSearchQuery) {
           throw new Error('relation "entity_embeddings" does not exist');

@@ -7,6 +7,7 @@ import {
   MethodWritesRefused,
   refusalMessage,
 } from "../invoke-refusal";
+import { Uid } from "@relica/types";
 
 /**
  * #1266: a real invoke writes only what Submit would accept. Its created
@@ -23,13 +24,13 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
 
   /** Fact rows by UID; a UID listed in `gone` has no row (deleted again). */
   let gone: number[];
-  const row = (uid: number) => ({
+  const row = (uid: Uid) => ({
     fact_uid: uid,
-    lh_object_uid: 1001,
+    lh_object_uid: "1001",
     lh_object_name: "Neo",
-    rel_type_uid: 5754,
+    rel_type_uid: "5754",
     rel_type_name: "is related to",
-    rh_object_uid: 1002,
+    rh_object_uid: "1002",
     rh_object_name: "Trinity",
   });
 
@@ -82,7 +83,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
     });
   });
 
-  const invoke = () => service.invoke(1001, "relate", {}, [500], 500);
+  const invoke = () => service.invoke("1001", "relate", {}, ["500"], "500");
 
   it("commits what Submit's check accepts, checking every created fact once", async () => {
     await expect(invoke()).resolves.toMatchObject({ type: "passthrough" });
@@ -105,7 +106,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
       validationErrors: [
         {
           index: 1,
-          ...row(31),
+          ...row("31"),
           field: "role1",
           message: "(Neo) can't play role1 (relator physical object)",
         },
@@ -124,7 +125,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
     expect(refusal.validation).toMatchObject({
       valid: false,
       checked: 2,
-      validationErrors: [{ fact_uid: 31, field: "role1" }],
+      validationErrors: [{ fact_uid: "31", field: "role1" }],
     });
     expect(events).toEqual(["begin", "rollback"]);
   });
@@ -165,9 +166,9 @@ describe("refusalMessage (#1266)", () => {
   const error = (n: number) => ({
     index: n,
     fact_uid: 2000 + n,
-    lh_object_uid: 1,
-    rel_type_uid: 5754,
-    rh_object_uid: 2,
+    lh_object_uid: "1",
+    rel_type_uid: "5754",
+    rh_object_uid: "2",
     message: `reason ${n}`,
   });
 

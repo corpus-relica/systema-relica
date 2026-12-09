@@ -33,7 +33,7 @@ describe("search:resolve route", () => {
     await handlers.handleResolve(
       {
         mentions: [{ mention: "Trinity", want: "individual" }],
-        visibleCollections: [1049],
+        visibleCollections: ["1049"],
       },
       {} as any,
     );
@@ -49,12 +49,12 @@ describe("search:resolve route", () => {
       { mentions: [{ mention: "x", want: "any" }] },
       "visibleCollections",
     ],
-    ["no mentions", { mentions: [], visibleCollections: [1] }, "mentions"],
+    ["no mentions", { mentions: [], visibleCollections: ["1"] }, "mentions"],
     [
       "a value with no kind",
       {
         mentions: [{ mention: "grey", want: "value" }],
-        visibleCollections: [1],
+        visibleCollections: ["1"],
       },
       "under",
     ],

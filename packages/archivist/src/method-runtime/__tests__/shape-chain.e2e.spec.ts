@@ -17,6 +17,7 @@ import {
   BINDING_FUNCTIONS,
 } from "../native/native-registry";
 import type { MethodContext } from "../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the Part 8 shape-chain reads (#1395) against Postgres.
@@ -32,24 +33,24 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
   let ctx: MethodContext;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const SHAPE = 550256;
-  const BLOCK_SHAPE = 550810;
-  const SOLID_BLOCK = 911239;
-  const PROPERTY_SPACE_3D = 5382;
-  const DISTANCE_X = 551212;
-  const INCH = 570411;
-  const MM = 570423;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const SHAPE = "550256";
+  const BLOCK_SHAPE = "550810";
+  const SOLID_BLOCK = "911239";
+  const PROPERTY_SPACE_3D = "5382";
+  const DISTANCE_X = "551212";
+  const INCH = "570411";
+  const MM = "570423";
 
-  let room: number;
+  let room: Uid;
   let space: number;
-  let closet: number;
+  let closet: Uid;
 
   const invoke = (
-    entityUid: number,
+    entityUid: Uid,
     method: string,
     params: Record<string, unknown> = {},
   ) =>
@@ -81,7 +82,7 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
       lh: number,
       lhName: string,
       rel: number,
-      rh: number,
+      rh: Uid,
       extra: Record<string, unknown> = {},
     ) => ({
       lh_object_uid: lh,
@@ -94,21 +95,21 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
     const rows = await insertFacts(s.factService, [
       fact(1, "fx_living room", 1225, roomKind),
       fact(2, "fx_living room - shape", 1225, SHAPE),
-      fact(1, "fx_living room", 1727, 2),
+      fact(1, "fx_living room", 1727, "2"),
       fact(2, "fx_living room - shape", 5020, BLOCK_SHAPE),
       fact(3, "fx_living room - solid block", 1225, SOLID_BLOCK),
-      fact(3, "fx_living room - solid block", 5714, 2),
+      fact(3, "fx_living room - solid block", 5714, "2"),
       fact(4, "fx_living room - coordinate system", 1225, PROPERTY_SPACE_3D),
-      fact(3, "fx_living room - solid block", 1876, 4),
+      fact(3, "fx_living room - solid block", 1876, "4"),
       fact(4, "fx_living room - coordinate system", 5716, DISTANCE_X, {
         uom_uid: INCH,
         uom_name: "in",
       }),
       fact(5, "fx_closet", 1225, roomKind),
     ]);
-    room = Number(rows[0].lh_object_uid);
-    space = Number(rows[6].lh_object_uid);
-    closet = Number(rows[9].lh_object_uid);
+    room = rows[0].lh_object_uid;
+    space = rows[6].lh_object_uid;
+    closet = rows[9].lh_object_uid;
 
     await defineFixtureMethod(s.author, {
       name: "fx_whereIs",

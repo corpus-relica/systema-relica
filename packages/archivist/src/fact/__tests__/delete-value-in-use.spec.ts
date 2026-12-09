@@ -18,6 +18,7 @@ import {
   valueUsesQuery,
   ValueInUseError,
 } from "../value-in-use";
+import { Uid } from "@relica/types";
 
 /**
  * #1122: a value's link to its kind (`teal > 1726 > colour`) can't be
@@ -26,10 +27,10 @@ import {
  *
  * Own collection 500 is writable; public 600 is visible; 700 is unseen.
  */
-const OWN = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
-const TEAL = 1001;
+const OWN = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
+const TEAL = "1001";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -42,11 +43,11 @@ const tealLink = (fact_uid = 1) => ({
   lh_object_uid: TEAL,
   lh_object_name: "teal",
   rel_type_uid: "1726",
-  rh_object_uid: 550003,
+  rh_object_uid: "550003",
   collection_uid: OWN,
 });
 
-const use = (fact_uid: number, collection_uid: number | null = OWN) => ({
+const use = (fact_uid: Uid, collection_uid: Uid | null = OWN) => ({
   fact_uid,
   collection_uid,
   lh_object_name: `car ${fact_uid}-colour`,
@@ -60,7 +61,7 @@ describe("assertValueUnused", () => {
   });
 
   it("names the one fact that still uses it", () => {
-    expect(() => assertValueUnused("teal", [use(9)], userScope)).toThrow(
+    expect(() => assertValueUnused("teal", [use("9")], userScope)).toThrow(
       new ValueInUseError(
         '"teal" is still used by another fact, so it can\'t be deleted: car 9-colour is qualified as teal (fact 9). Remove that fact first.',
       ),
@@ -71,7 +72,7 @@ describe("assertValueUnused", () => {
     expect(() =>
       assertValueUnused(
         "teal",
-        [use(1), use(2), use(3), use(4), use(5, null)],
+        [use("1"), use("2"), use("3"), use("4"), use("5", null)],
         userScope,
       ),
     ).toThrow(
@@ -81,12 +82,12 @@ describe("assertValueUnused", () => {
 
   it("gives the opaque denial when a use is hidden from the caller", () => {
     expect(() =>
-      assertValueUnused("teal", [use(1), use(2, HIDDEN)], userScope),
+      assertValueUnused("teal", [use("1"), use("2", HIDDEN)], userScope),
     ).toThrow(DELETE_DENIED_MESSAGE);
   });
 
   it("sees everything for an internal (null) scope", () => {
-    expect(() => assertValueUnused("teal", [use(2, HIDDEN)], null)).toThrow(
+    expect(() => assertValueUnused("teal", [use("2", HIDDEN)], null)).toThrow(
       ValueInUseError,
     );
   });
@@ -166,7 +167,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
 
     it("refuses a value link still in use, and deletes nothing", async () => {
       getFactInternal.mockResolvedValue(tealLink());
-      uses = [use(9)];
+      uses = [use("9")];
 
       await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
         ValueInUseError,
@@ -178,7 +179,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
 
     it("denies opaquely when a use is in a collection the caller can’t see", async () => {
       getFactInternal.mockResolvedValue(tealLink());
-      uses = [use(9, HIDDEN)];
+      uses = [use("9", HIDDEN)];
 
       await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
@@ -191,7 +192,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
         ...tealLink(),
         collection_uid: PUBLIC,
       });
-      uses = [use(9)];
+      uses = [use("9")];
 
       await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
@@ -200,8 +201,11 @@ describe("FactService deletes — a value in use (#1122)", () => {
     });
 
     it("doesn’t look for uses when deleting any other fact", async () => {
-      getFactInternal.mockResolvedValue({ ...tealLink(), rel_type_uid: 5020 });
-      uses = [use(9)];
+      getFactInternal.mockResolvedValue({
+        ...tealLink(),
+        rel_type_uid: "5020",
+      });
+      uses = [use("9")];
 
       await factService.deleteFact(1, userScope);
 
@@ -212,10 +216,10 @@ describe("FactService deletes — a value in use (#1122)", () => {
 
   describe("deleteFacts", () => {
     it("refuses the whole batch before deleting anything", async () => {
-      getFactInternal.mockImplementation(async (uid: number) =>
-        uid === 1 ? tealLink(1) : { ...tealLink(uid), rel_type_uid: 5020 },
+      getFactInternal.mockImplementation(async (uid: Uid) =>
+        uid === "1" ? tealLink(1) : { ...tealLink(uid), rel_type_uid: "5020" },
       );
-      uses = [use(9)];
+      uses = [use("9")];
 
       await expect(factService.deleteFacts([2, 1], userScope)).rejects.toThrow(
         ValueInUseError,
@@ -228,8 +232,8 @@ describe("FactService deletes — a value in use (#1122)", () => {
     });
 
     it("lets uses in the same batch go with the value link", async () => {
-      getFactInternal.mockImplementation(async (uid: number) =>
-        uid === 1 ? tealLink(1) : { ...tealLink(uid), rel_type_uid: 5020 },
+      getFactInternal.mockImplementation(async (uid: Uid) =>
+        uid === "1" ? tealLink(1) : { ...tealLink(uid), rel_type_uid: "5020" },
       );
 
       await factService.deleteFacts([9, 1], userScope);

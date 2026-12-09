@@ -24,6 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * reanchor{Begin,End,Point} — content check (#883, T2 child of #852)
@@ -82,10 +83,10 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  const STATE_UID = 790123; // mount (2069 instance) — mirrors setOccurrenceBegin/End/Point
-  const OCCURRENCE_UID = 193671; // ⊂ 790123
-  const POINT_IN_TIME_UID = 550023;
-  const MS_UNIT_UID = 1000000023;
+  const STATE_UID = "790123"; // mount (2069 instance) — mirrors setOccurrenceBegin/End/Point
+  const OCCURRENCE_UID = "193671"; // ⊂ 790123
+  const POINT_IN_TIME_UID = "550023";
+  const MS_UNIT_UID = "1000000023";
 
   const REQUIRED_METHODS = [
     { kindUid: STATE_UID, name: "reanchorBegin" },
@@ -93,8 +94,8 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     { kindUid: STATE_UID, name: "reanchorPoint" },
   ];
 
-  let collectionUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let occurrenceKindUid: Uid;
   let occurrenceKindName: string;
 
   const suffix = `reanchor_e2e_${Date.now()}_${Math.random()
@@ -112,7 +113,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   };
 
   const findClassificationFactByEntity = async (
-    entityUid: number,
+    entityUid: Uid,
   ): Promise<any | null> => {
     const rows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225'",
@@ -121,7 +122,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     return rows[0] ?? null;
   };
 
-  const createOccurrence = async (prefix: string): Promise<number> => {
+  const createOccurrence = async (prefix: string): Promise<Uid> => {
     const name = uniqueName(prefix);
     const res: any = await runtime.invoke(
       occurrenceKindUid,
@@ -135,7 +136,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   };
 
   const invoke = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -162,7 +163,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -276,27 +277,27 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
 
   // helper: the single anchor fact (rel) on owner; returns { factUid, pointUid }
   const anchorOf = async (
-    ownerUid: number,
+    ownerUid: Uid,
     rel: number,
-  ): Promise<{ factUid: number; pointUid: number } | null> => {
+  ): Promise<{ factUid: Uid; pointUid: Uid } | null> => {
     const rows = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
       ownerUid,
       rel,
     ]);
     if (rows.length === 0) return null;
     return {
-      factUid: Number(rows[0].fact_uid),
-      pointUid: Number(rows[0].rh_object_uid),
+      factUid: rows[0].fact_uid,
+      pointUid: rows[0].rh_object_uid,
     };
   };
 
   // resolve the occurrence's period uid (4872 rh)
-  const periodOf = async (occUid: number): Promise<number> => {
+  const periodOf = async (occUid: Uid): Promise<Uid> => {
     const rows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '4872'",
       [occUid],
     );
-    return Number(rows[0].rh_object_uid);
+    return rows[0].rh_object_uid;
   };
 
   // ---------------------------------------------------------------------------
@@ -412,7 +413,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       collectionUid,
     );
     const pRaw = unwrap(pRes);
-    const sharedPoint = Number(pRaw.returnMap.point ?? pRaw.returnMap);
+    const sharedPoint = pRaw.returnMap.point ?? pRaw.returnMap;
 
     // Manually anchor BOTH A and B to the SAME interned point P (4800).
     await insertFacts(
@@ -420,7 +421,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       [occA, occB].map((occUid) => ({
         lh_object_uid: occUid,
         lh_object_name: uniqueName("occ"),
-        rel_type_uid: 4800,
+        rel_type_uid: "4800",
         rel_type_name: "is located in time at",
         rh_object_uid: sharedPoint,
         rh_object_name: "point",
@@ -446,7 +447,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     // the shared point still exists (not mutated/deleted)
     const pointStill = await findClassificationFactByEntity(sharedPoint);
     expect(pointStill).not.toBeNull();
-    expect(Number(pointStill.rh_object_uid)).toBe(POINT_IN_TIME_UID);
+    expect(pointStill.rh_object_uid).toBe(POINT_IN_TIME_UID);
   }, 45000);
 
   // ---------------------------------------------------------------------------
@@ -466,13 +467,13 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       collectionUid,
     );
     const pRaw = unwrap(pRes);
-    const point = Number(pRaw.returnMap.point ?? pRaw.returnMap);
+    const point = pRaw.returnMap.point ?? pRaw.returnMap;
 
     await insertFacts(factService, [
       {
         lh_object_uid: occUid,
         lh_object_name: uniqueName("occ"),
-        rel_type_uid: 4800,
+        rel_type_uid: "4800",
         rel_type_name: "is located in time at",
         rh_object_uid: point,
         rh_object_name: "point",
@@ -579,21 +580,21 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   // helper: plant a raw 5082 expected-period fact from owner to period — the
   // #899 collision vector (clarity2's definition-level writer emits 5082).
   const plantExpectedPeriod = async (
-    ownerUid: number,
-    periodUid: number,
+    ownerUid: Uid,
+    periodUid: Uid,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: ownerUid,
         lh_object_name: uniqueName("occ"),
-        rel_type_uid: 5082,
+        rel_type_uid: "5082",
         rel_type_name: "is expected to occur during",
         rh_object_uid: periodUid,
         rh_object_name: "period",
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   // helper: donor occurrence with a real 4872 period carrying a 1384 begin
@@ -602,7 +603,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     prefix: string,
     beginMs: number,
     endMs?: number,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const occUid = await createOccurrence(prefix);
     await invoke(occUid, "setOccurrenceBegin", { atMs: beginMs });
     const periodUid = await periodOf(occUid);
@@ -617,7 +618,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   it("reanchorBegin on a 4872+5082 mixed entity moves only the 4872 period begin; the 5082 period begin survives", async () => {
     // meaningfulness guard: 5082 must be in the Redis 4872 cone, or the bare
     // pre-fix query would never have over-matched and this test is vacuous
-    const cone = await cacheService.allDescendantsOf(4872);
+    const cone = await cacheService.allDescendantsOf("4872");
     expect(cone.map(Number)).toContain(5082);
 
     const occUid = await createOccurrence("MixedBegin");

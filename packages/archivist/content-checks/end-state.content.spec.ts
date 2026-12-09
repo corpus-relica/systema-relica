@@ -11,22 +11,23 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 describe("endState compound method — content check (#739)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
 
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const CLASSIFICATION_REL = 1225;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
-  const OCCURRED_DURING_REL = 4872;
-  const TERMINATES_AT_REL = 1281;
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const CLASSIFICATION_REL = "1225";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
+  const OCCURRED_DURING_REL = "4872";
+  const TERMINATES_AT_REL = "1281";
 
-  let collectionUid: number;
-  let stateKindUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let stateKindUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_endState_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -42,10 +43,10 @@ describe("endState compound method — content check (#739)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -56,8 +57,8 @@ describe("endState compound method — content check (#739)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 790123, name: "endState" },
-    { kindUid: 790123, name: "setOccurrenceBegin" },
+    { kindUid: "790123", name: "endState" },
+    { kindUid: "790123", name: "setOccurrenceBegin" },
   ];
 
   beforeAll(async () => {
@@ -128,7 +129,7 @@ describe("endState compound method — content check (#739)", () => {
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
     expect(causalRows).toHaveLength(1);
-    const viaOccUid = Number(causalRows[0].lh_object_uid);
+    const viaOccUid = causalRows[0].lh_object_uid;
 
     // returnMap.viaOccurrence matches the DB-queried via-occurrence
     expect(raw.returnMap?.viaOccurrence).toBe(viaOccUid);
@@ -182,7 +183,7 @@ describe("endState compound method — content check (#739)", () => {
       [stateUid, OCCURRED_DURING_REL],
     );
     expect(periodRows.length).toBeGreaterThanOrEqual(1);
-    const periodUid = Number(periodRows[0].rh_object_uid);
+    const periodUid = periodRows[0].rh_object_uid;
 
     const endRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
@@ -223,7 +224,7 @@ describe("endState compound method — content check (#739)", () => {
       [stateUid, OCCURRED_DURING_REL],
     );
     expect(periodRows).toHaveLength(1);
-    const periodUid = Number(periodRows[0].rh_object_uid);
+    const periodUid = periodRows[0].rh_object_uid;
     const beginRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1384'",
       [periodUid],
@@ -261,7 +262,7 @@ describe("endState compound method — content check (#739)", () => {
       "rel_type_uid = $1 AND rh_object_uid = $2",
       [IS_CAUSE_OF_END_OF_REL, stateUid],
     );
-    const viaOccUid = Number(causalRows[0].lh_object_uid);
+    const viaOccUid = causalRows[0].lh_object_uid;
     expect(viaOccUid).not.toBe(stateUid);
   });
 });

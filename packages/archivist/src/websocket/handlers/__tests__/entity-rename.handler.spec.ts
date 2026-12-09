@@ -2,8 +2,8 @@ import { DeleteScope } from "@relica/websocket-contracts";
 import { EntityHandlers } from "../entity.handlers";
 
 const callerScope: DeleteScope = {
-  visibleCollections: [500],
-  writableCollections: [500],
+  visibleCollections: ["500"],
+  writableCollections: ["500"],
   isAdmin: false,
 };
 
@@ -30,20 +30,20 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
   it("delegates to renameEntity with a trimmed name and returns the result", async () => {
     renameEntity.mockResolvedValue({
       success: true,
-      entity_uid: 42,
+      entity_uid: "42",
       new_name: "Widget",
       updatedRowCount: 7,
     });
 
     const res = await handlers.handleEntityRename(
-      { entity_uid: 42, new_name: "  Widget  ", callerScope },
+      { entity_uid: "42", new_name: "  Widget  ", callerScope },
       client,
     );
 
     expect(renameEntity).toHaveBeenCalledWith(42, "Widget", callerScope);
     expect(res).toEqual({
       success: true,
-      entity_uid: 42,
+      entity_uid: "42",
       new_name: "Widget",
       updatedRowCount: 7,
     });
@@ -72,7 +72,7 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
   ])("rejects a %s new_name", async (_label, new_name) => {
     await expect(
       handlers.handleEntityRename(
-        { entity_uid: 42, new_name, callerScope } as any,
+        { entity_uid: "42", new_name, callerScope } as any,
         client,
       ),
     ).rejects.toThrow(/new_name/);
@@ -84,7 +84,7 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
 
     await expect(
       handlers.handleEntityRename(
-        { entity_uid: 42, new_name: "X", callerScope },
+        { entity_uid: "42", new_name: "X", callerScope },
         client,
       ),
     ).rejects.toThrow("db down");
@@ -93,7 +93,7 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
   it("rejects a payload without callerScope before touching the service (#1074)", async () => {
     await expect(
       handlers.handleEntityRename(
-        { entity_uid: 42, new_name: "X" } as any,
+        { entity_uid: "42", new_name: "X" } as any,
         client,
       ),
     ).rejects.toThrow("callerScope is required");

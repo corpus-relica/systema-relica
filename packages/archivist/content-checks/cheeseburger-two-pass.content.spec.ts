@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Cheeseburger two-pass — content check (#784, re-modeled #821)
@@ -38,54 +39,54 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
   let redis: Redis;
   let s: MethodServices;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const OCCURRENCE_UID = 193671;
-  const STATE_UID = 790123;
-  const ACTOR_UID = 5036; // role anchor for cook/server/diner
-  const INVOLVEMENT_UID = 4767; // involvement in an occurrence
-  const REQ_ROLE2 = 4733; // requires a role-2 as a
-  const CAN_PLAY = 4714; // can have a role as a
-  const INPUT_REL = 4785; // involvement as input
-  const OUTPUT_REL = 4786; // involvement as output
-  const PARTICIPANT_REL = 5644; // subjectTo default involvement
-  const PART_OF = 1190;
-  const IN_STATE = 5448;
-  const CAUSE_BEGIN = 4671;
-  const CAUSE_END = 4672;
-  const CHANGED_INTO = 1199;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const OCCURRENCE_UID = "193671";
+  const STATE_UID = "790123";
+  const ACTOR_UID = "5036"; // role anchor for cook/server/diner
+  const INVOLVEMENT_UID = "4767"; // involvement in an occurrence
+  const REQ_ROLE2 = "4733"; // requires a role-2 as a
+  const CAN_PLAY = "4714"; // can have a role as a
+  const INPUT_REL = "4785"; // involvement as input
+  const OUTPUT_REL = "4786"; // involvement as output
+  const PARTICIPANT_REL = "5644"; // subjectTo default involvement
+  const PART_OF = "1190";
+  const IN_STATE = "5448";
+  const CAUSE_BEGIN = "4671";
+  const CAUSE_END = "4672";
+  const CHANGED_INTO = "1199";
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // --- Pass 1: Ontology kinds ---
-  let burgerPattyKindUid: number;
-  let cheeseKindUid: number;
-  let bunKindUid: number;
-  let cheeseburgerKindUid: number;
-  let personKindUid: number;
+  let burgerPattyKindUid: Uid;
+  let cheeseKindUid: Uid;
+  let bunKindUid: Uid;
+  let cheeseburgerKindUid: Uid;
+  let personKindUid: Uid;
 
-  let cookRoleUid: number;
-  let serverRoleUid: number;
-  let dinerRoleUid: number;
+  let cookRoleUid: Uid;
+  let serverRoleUid: Uid;
+  let dinerRoleUid: Uid;
 
-  let invCookUid: number;
-  let invServerUid: number;
-  let invDinerUid: number;
+  let invCookUid: Uid;
+  let invServerUid: Uid;
+  let invDinerUid: Uid;
 
-  let cookedStateKindUid: number;
-  let assembledStateKindUid: number;
-  let eatenStateKindUid: number;
+  let cookedStateKindUid: Uid;
+  let assembledStateKindUid: Uid;
+  let eatenStateKindUid: Uid;
 
-  let cookingOccKindUid: number;
-  let assemblyOccKindUid: number;
-  let servingOccKindUid: number;
-  let eatingOccKindUid: number;
+  let cookingOccKindUid: Uid;
+  let assemblyOccKindUid: Uid;
+  let servingOccKindUid: Uid;
+  let eatingOccKindUid: Uid;
 
   // --- Pass 2: Individuals ---
-  let pattyUid: number;
-  let cheeseUid: number;
-  let bunUid: number;
-  let cheeseburgerUid: number;
-  let personUid: number; // Gordon — a person, NOT a "chef"
+  let pattyUid: Uid;
+  let cheeseUid: Uid;
+  let bunUid: Uid;
+  let cheeseburgerUid: Uid;
+  let personUid: Uid; // Gordon — a person, NOT a "chef"
 
   const suffix = `cb_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -101,10 +102,10 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
   };
 
   const createKind = async (
-    parentKindUid: number,
+    parentKindUid: Uid,
     parentKindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(s.factService, {
       name,
       parentUid: parentKindUid,
@@ -116,11 +117,11 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
 
   // a plain fact (role requirement, capability, etc.) — not a specialization
   const createFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(s.factService, [
@@ -134,14 +135,14 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -152,12 +153,12 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 730044, name: "subjectTo" },
-    { kindUid: 193671, name: "addInvolvement" },
-    { kindUid: 730044, name: "enterState" },
-    { kindUid: 790123, name: "anchorBegin" },
-    { kindUid: 730044, name: "makePartOf" },
-    { kindUid: 730044, name: "transitionTo" },
+    { kindUid: "730044", name: "subjectTo" },
+    { kindUid: "193671", name: "addInvolvement" },
+    { kindUid: "730044", name: "enterState" },
+    { kindUid: "790123", name: "anchorBegin" },
+    { kindUid: "730044", name: "makePartOf" },
+    { kindUid: "730044", name: "transitionTo" },
   ];
 
   beforeAll(async () => {
@@ -496,7 +497,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       [pattyUid, IN_STATE],
     );
     expect(stateFacts.length).toBeGreaterThanOrEqual(1);
-    const stateUid = Number(stateFacts[0].rh_object_uid);
+    const stateUid = stateFacts[0].rh_object_uid;
 
     const stateClassFacts = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
@@ -532,7 +533,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       [OUTPUT_REL, cheeseburgerUid],
     );
     expect(outputFacts.length).toBe(1);
-    const asmOccUid = Number(outputFacts[0].lh_object_uid);
+    const asmOccUid = outputFacts[0].lh_object_uid;
 
     // assembleBurger returns its occurrence (symmetric with cook/serve/eat)
     expect(raw.returnMap?.asmOcc).toBe(asmOccUid);
@@ -557,7 +558,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       [cheeseburgerUid, IN_STATE],
     );
     expect(stateFacts.length).toBeGreaterThanOrEqual(1);
-    const stateUid = Number(stateFacts[0].rh_object_uid);
+    const stateUid = stateFacts[0].rh_object_uid;
 
     const stateClassFacts = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
@@ -631,7 +632,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       [eatOccUid, CAUSE_END],
     );
     expect(causeEndFacts.length).toBe(1);
-    const endedStateUid = Number(causeEndFacts[0].rh_object_uid);
+    const endedStateUid = causeEndFacts[0].rh_object_uid;
     const endedClass = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [endedStateUid, assembledStateKindUid],
@@ -644,7 +645,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       [eatOccUid, CAUSE_BEGIN],
     );
     expect(causeBeginFacts.length).toBe(1);
-    const eatenStateUid = Number(causeBeginFacts[0].rh_object_uid);
+    const eatenStateUid = causeBeginFacts[0].rh_object_uid;
 
     const eatenClass = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",

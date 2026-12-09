@@ -117,7 +117,7 @@ describe("Method authoring — E2E", () => {
 
     const result = await authorService.defineMethod(
       "testAuthorMethod",
-      730044, // Physical Object
+      "730044", // Physical Object
       [{ name: "targetUid", type: "uid", required: true }],
       "$entityRef > 1727 > $targetUid",
     );
@@ -126,7 +126,7 @@ describe("Method authoring — E2E", () => {
     expect(result.name).toBe("testAuthorMethod");
     expect(result.kindUid).toBe(730044);
 
-    const found = await registry.lookup(730044, "testAuthorMethod");
+    const found = await registry.lookup("730044", "testAuthorMethod");
     expect(found).toBeDefined();
     expect(found!.name).toBe("testAuthorMethod");
     expect(found!.entityUid).toBe(result.methodEntityUid);
@@ -139,7 +139,7 @@ describe("Method authoring — E2E", () => {
     await expect(
       authorService.defineMethod(
         "badMethod",
-        730044,
+        "730044",
         [],
         "this is not valid DSL at all !!!",
       ),
@@ -151,7 +151,7 @@ describe("Method authoring — E2E", () => {
 
     const result = await authorService.defineMethod(
       "testWithInvoke",
-      730044,
+      "730044",
       [{ name: "kindUid", type: "uid", required: true }],
       "let $entity = invoke: nonExistentMethod($entityRef, kindUid=$kindUid)\nreturn $entity",
     );
@@ -167,7 +167,7 @@ describe("Method authoring — E2E", () => {
 
     const created = await authorService.defineMethod(
       "testUpdateMethod",
-      730044,
+      "730044",
       [{ name: "aspectKindUid", type: "uid", required: true }],
       "$entityRef > 1727 > $aspectKindUid",
     );
@@ -182,7 +182,7 @@ describe("Method authoring — E2E", () => {
     expect(updated.methodEntityUid).toBe(created.methodEntityUid);
     expect(updated.name).toBe("testUpdateMethod");
 
-    const found = await registry.lookup(730044, "testUpdateMethod");
+    const found = await registry.lookup("730044", "testUpdateMethod");
     expect(found).toBeDefined();
     expect(found!.definition).toBe("$entityRef > 2069 > $aspectKindUid");
   });
@@ -192,7 +192,7 @@ describe("Method authoring — E2E", () => {
 
     const created = await authorService.defineMethod(
       "testSystemFlag",
-      730044,
+      "730044",
       [],
       "$entityRef > 1727 > $entityRef",
     );
@@ -220,7 +220,7 @@ describe("Method authoring — E2E", () => {
 
     const created = await authorService.defineMethod(
       "testRemoveMethod",
-      730044,
+      "730044",
       [],
       "$entityRef > 1727 > $entityRef",
     );
@@ -231,7 +231,7 @@ describe("Method authoring — E2E", () => {
     );
     expect(result.removed).toBe(true);
 
-    const found = await registry.lookup(730044, "testRemoveMethod");
+    const found = await registry.lookup("730044", "testRemoveMethod");
     expect(found).toBeUndefined();
   });
 
@@ -240,7 +240,7 @@ describe("Method authoring — E2E", () => {
 
     const created = await authorService.defineMethod(
       "testSystemRemoveFlag",
-      730044,
+      "730044",
       [],
       "$entityRef > 1727 > $entityRef",
     );

@@ -1,4 +1,5 @@
 import { MethodDefinition, MethodSide } from "../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * In-memory registry for tests that need to register method definitions
@@ -26,7 +27,7 @@ export class TestMethodRegistry {
   }
 
   async lookup(
-    kindUid: number,
+    kindUid: Uid,
     methodName: string,
     side?: MethodSide,
   ): Promise<MethodDefinition | undefined> {
@@ -37,7 +38,7 @@ export class TestMethodRegistry {
   }
 
   async listForKind(
-    kindUid: number,
+    kindUid: Uid,
     side?: MethodSide,
   ): Promise<MethodDefinition[]> {
     const kindMethods = this.store.get(kindUid);

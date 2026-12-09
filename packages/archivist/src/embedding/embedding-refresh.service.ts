@@ -34,6 +34,7 @@ import {
   thingsOfEdit,
   thingsOfEntityDeletion,
 } from "./affected-things";
+import { Uid } from "@relica/types";
 
 /** Things re-read per round of a drain. */
 const ROUND_SIZE = 500;
@@ -92,7 +93,7 @@ const publicGroupQuery = `
 @Injectable()
 export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EmbeddingRefreshService.name);
-  private readonly pending = new Set<number>();
+  private readonly pending = new Set<Uid>();
   private readonly lookups = new Set<Promise<void>>();
   private timer: NodeJS.Timeout | null = null;
   private firstPendingAt: number | null = null;
@@ -182,7 +183,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Re-embed these things soon. Returns at once. */
-  enqueue(uids: number[]): void {
+  enqueue(uids: Uid[]): void {
     if (!this.enabled || inTransactionScope() || uids.length === 0) return;
     let dropped = 0;
     for (const uid of uids) {
@@ -224,7 +225,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
    * whose text changed, removes the rows of the ones no longer embeddable.
    * Never throws for NOUS; a database error propagates.
    */
-  async sync(uids: number[]): Promise<SyncResult> {
+  async sync(uids: Uid[]): Promise<SyncResult> {
     const result: SyncResult = {
       embedded: 0,
       unchanged: 0,
@@ -346,7 +347,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     collectionsIn: (group: number) => number[],
   ): void {
     if (!this.enabled || inTransactionScope()) return;
-    if (!rows.some((row) => Number(row?.rel_type_uid) === MEMBERSHIP_REL)) {
+    if (!rows.some((row) => row?.rel_type_uid === MEMBERSHIP_REL)) {
       return;
     }
     this.lookUp(async () => {
@@ -364,7 +365,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   private publicGroupUid(): Promise<number | null> {
     this.publicGroup ??= this.graphService
       .execQuery(publicGroupQuery, [])
-      .then((rows) => (rows[0] ? Number(rows[0].uid) : null))
+      .then((rows) => (rows[0] ? rows[0].uid : null))
       .catch((error) => {
         this.publicGroup = null;
         throw error;

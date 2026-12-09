@@ -17,6 +17,7 @@ import {
   mintKind,
   pickCollection,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1451, against the file's clone: the export's date range ("recorded
@@ -30,9 +31,9 @@ describe("export date range — E2E (#1451)", () => {
   let redis: Redis;
   let graphService: GraphServicePg;
   let queryService: QueryService;
-  let collectionUid: number;
-  let thingUid: number;
-  let factUid: number;
+  let collectionUid: Uid;
+  let thingUid: Uid;
+  let factUid: Uid;
 
   const day = (offsetDays: number) =>
     new Date(Date.now() + offsetDays * 86400000).toISOString();
@@ -79,7 +80,7 @@ describe("export date range — E2E (#1451)", () => {
     const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const kind = await mintKind(factService, {
       name: `fx_export_kind_${suffix}`,
-      parentUid: 730044,
+      parentUid: "730044",
       parentName: "physical object",
       collectionUid,
     });
@@ -106,9 +107,9 @@ describe("export date range — E2E (#1451)", () => {
       500,
     );
     expect(uidsOf(recent.facts)).toContain(factUid);
-    expect(
-      recent.facts.find((f: any) => Number(f.fact_uid) === factUid),
-    ).toMatchObject({ created_at: expect.anything() });
+    expect(recent.facts.find((f: any) => f.fact_uid === factUid)).toMatchObject(
+      { created_at: expect.anything() },
+    );
 
     const old = await queryService.executeWithFiltersOnly(
       { dateRange: longAgo, collections: [collectionUid] },

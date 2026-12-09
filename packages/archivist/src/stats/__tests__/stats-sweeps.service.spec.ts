@@ -3,8 +3,8 @@ import { StatsSweepsService, sweepKey } from "../stats-sweeps.service";
 import { StatsHandlers } from "../../websocket/handlers/stats.handlers";
 import { nameDriftSweepQuery, sweepItemsContextQuery } from "../checks.sql";
 
-const MARCS = 1000000000;
-const PRIVATE = 1900000001;
+const MARCS = "1000000000";
+const PRIVATE = "1900000001";
 
 const scope = (visible: number[], isAdmin = false) => ({
   visibleCollections: visible,
@@ -66,8 +66,8 @@ describe("dashboard sweeps (#1043)", () => {
         total: 3,
         // 13 is named by a global fact, so everyone sees it.
         items: [
-          { uid: 11, name: "car", detail: "car / auto" },
-          { uid: 13, name: "kite", detail: "kite / glider" },
+          { uid: "11", name: "car", detail: "car / auto" },
+          { uid: "13", name: "kite", detail: "kite / glider" },
         ],
         hidden: 1,
       }),

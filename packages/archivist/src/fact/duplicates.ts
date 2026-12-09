@@ -1,4 +1,4 @@
-import { isTempUid, type RelationReadings } from "@relica/types";
+import { isTempUid, type RelationReadings, Uid } from "@relica/types";
 import { byFactUid } from "../graph/uid-order";
 
 /**
@@ -42,9 +42,9 @@ export interface FactKey {
 
 export interface StoredFact {
   idx: number | string;
-  fact_uid: number | string;
-  lh_object_uid: number | string;
-  rh_object_uid: number | string;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
+  rh_object_uid: Uid;
   lh_object_name: string | null;
   rel_type_name: string | null;
   rh_object_name: string | null;
@@ -57,7 +57,7 @@ export interface Duplicate {
 }
 
 /** Each relation's readings, by relation UID (FactNames.relationWordings). */
-export type Readings = Map<number, RelationReadings>;
+export type Readings = Map<Uid, RelationReadings>;
 
 /**
  * The stored facts of the same relation between the same two things, either
@@ -107,7 +107,7 @@ const describe = (fact: {
  * 1 first); anything else reads as stored.
  */
 export const roleOneOnLeft = (fact: FactKey, readings: Readings): boolean => {
-  const of = readings.get(Number(fact.rel_type_uid));
+  const of = readings.get(fact.rel_type_uid);
   const phrase = text(fact.rel_type_name).trim();
   if (!of || !phrase) return true;
   return !(of.role2First.includes(phrase) && !of.role1First.includes(phrase));
@@ -115,9 +115,9 @@ export const roleOneOnLeft = (fact: FactKey, readings: Readings): boolean => {
 
 /** The key two facts share when they are the same fact (see the header). */
 export const keyOf = (fact: FactKey, readings: Readings): string => {
-  const lh = Number(fact.lh_object_uid);
-  const rh = Number(fact.rh_object_uid);
-  const rel = Number(fact.rel_type_uid);
+  const lh = fact.lh_object_uid;
+  const rh = fact.rh_object_uid;
+  const rel = fact.rel_type_uid;
   if (lh === rh) {
     return JSON.stringify([
       rel,
@@ -141,11 +141,11 @@ type Query = (sql: string, params: unknown[]) => Promise<StoredFact[]>;
  */
 export async function findDuplicates(
   facts: FactKey[],
-  visible: number[] | null,
+  visible: Uid[] | null,
   query: Query,
   readings: Readings,
 ): Promise<Duplicate[]> {
-  const duplicates = new Map<number, string>();
+  const duplicates = new Map<Uid, string>();
   const keys = facts.map((fact) => keyOf(fact, readings));
 
   const first = new Map<string, number>();
@@ -208,7 +208,7 @@ export async function findDuplicates(
 /** Refuse writing `facts` if any is a duplicate: one message naming each. */
 export async function assertNoDuplicates(
   facts: FactKey[],
-  visible: number[] | null,
+  visible: Uid[] | null,
   query: Query,
   readings: Readings,
 ): Promise<void> {

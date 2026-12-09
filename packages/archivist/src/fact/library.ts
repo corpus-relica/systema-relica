@@ -37,7 +37,7 @@ export function libraryDenial(
 ): LibraryReadOnlyError | null {
   if (!row || !scope?.libraryReadOnly) return null;
   if (!isLibraryCollection(row.collection_uid)) return null;
-  const uid = Number(row.collection_uid ?? 0);
+  const uid = row.collection_uid ?? 0;
   if (uid > 0 && !scope.visibleCollections.includes(uid)) return null;
   const name =
     typeof row.collection_name === "string" && row.collection_name

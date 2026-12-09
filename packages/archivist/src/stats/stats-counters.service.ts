@@ -20,6 +20,7 @@ import {
   type ThingChange,
 } from "../events/thing-change-bus.service";
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 const HOUR_PREFIX = "rlc:stats:counters:";
 export const LAST_WRITE_KEY = "rlc:stats:last-write";
@@ -214,10 +215,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
         total,
         collections: [...byCollection].map(([collection, counts]) => ({
           uid: collection === GLOBAL ? null : Number(collection),
-          name:
-            collection === GLOBAL
-              ? null
-              : names.get(Number(collection)) ?? null,
+          name: collection === GLOBAL ? null : names.get(collection) ?? null,
           ...counts,
         })),
         other,
@@ -238,7 +236,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
                 ? { uid: null, name: null }
                 : {
                     uid: Number(last.collection),
-                    name: names.get(Number(last.collection)) ?? null,
+                    name: names.get(last.collection) ?? null,
                   }
               : null,
           }
@@ -247,7 +245,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Each collection's name, as its facts carry it. */
-  private async collectionNames(uids: number[]): Promise<Map<number, string>> {
+  private async collectionNames(uids: Uid[]): Promise<Map<Uid, string>> {
     if (uids.length === 0) return new Map();
     const rows = await this.graphService.execQuery(
       `SELECT DISTINCT ON (collection_uid) collection_uid, collection_name
@@ -257,7 +255,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
     );
     return new Map(
       rows.map((row: any) => [
-        Number(row.collection_uid),
+        row.collection_uid,
         row.collection_name as string,
       ]),
     );

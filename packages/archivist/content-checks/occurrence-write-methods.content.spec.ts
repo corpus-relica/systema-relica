@@ -10,6 +10,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for the three atomic occurrence write methods (#690):
@@ -37,17 +38,17 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const OCCURRENCE_UID = 193671;
-  const PERIOD_IN_TIME_UID = 2064;
-  const POINT_IN_TIME_UID = 550023;
+  const OCCURRENCE_UID = "193671";
+  const PERIOD_IN_TIME_UID = "2064";
+  const POINT_IN_TIME_UID = "550023";
 
-  let collectionUid: number;
+  let collectionUid: Uid;
   // Relica-made (its UID differs per environment), so found by name.
-  let TIME_IN_MS_UID: number;
-  let occurrenceKindUid: number;
+  let TIME_IN_MS_UID: Uid;
+  let occurrenceKindUid: Uid;
   // Only a creation or termination (1341) may play the roles of 2026
   // "triggering", so the trigger tests' occurrences are of this kind (#1266).
-  let triggerKindUid: number;
+  let triggerKindUid: Uid;
   let occurrenceKindName: string;
 
   const uniqueName = (prefix: string) =>
@@ -65,7 +66,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
 
   /** Look up the classification fact (1225) for an entity to find its entity UID. */
   const findClassificationFactByEntity = async (
-    entityUid: number,
+    entityUid: Uid,
   ): Promise<any | null> => {
     const rows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1225'",
@@ -76,7 +77,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
 
   /** Collect all facts in the period chain rooted at an occurrence UID. */
   const collectPeriodChainFacts = async (
-    occurrenceUid: number,
+    occurrenceUid: Uid,
   ): Promise<any[]> => {
     const allFacts: any[] = [];
 
@@ -92,7 +93,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
     allFacts.push(...duringRows);
     if (duringRows.length === 0) return allFacts;
 
-    const periodUid = Number(duringRows[0].rh_object_uid);
+    const periodUid = duringRows[0].rh_object_uid;
     // Period classification + begin + end
     const periodFacts = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid IN ('1225', '1384', '1281')",
@@ -100,10 +101,10 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
     );
     allFacts.push(...periodFacts);
 
-    const pointUids: number[] = [];
+    const pointUids: Uid[] = [];
     for (const pf of periodFacts) {
-      if ([1384, 1281].includes(Number(pf.rel_type_uid))) {
-        pointUids.push(Number(pf.rh_object_uid));
+      if ([1384, 1281].includes(pf.rel_type_uid)) {
+        pointUids.push(pf.rh_object_uid);
       }
     }
     const uniquePointUids = Array.from(new Set(pointUids));
@@ -118,8 +119,8 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
 
       // For each scale-value: the 1726 qualification
       for (const pf of pFacts) {
-        if (Number(pf.rel_type_uid) === 5025) {
-          const valueUid = Number(pf.rh_object_uid);
+        if (pf.rel_type_uid === "5025") {
+          const valueUid = pf.rh_object_uid;
           const vFacts = await queryFacts(
             "lh_object_uid = $1 AND rel_type_uid = '1726'",
             [valueUid],
@@ -133,15 +134,15 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 193671, name: "createOccurrence" },
-    { kindUid: 790123, name: "setOccurrencePoint" },
-    { kindUid: 790123, name: "setOccurrencePeriod" },
-    { kindUid: 2064, name: "closePeriod" },
-    { kindUid: 193671, name: "occursAfter" },
-    { kindUid: 193671, name: "getPredecessorOccurrences" },
-    { kindUid: 193671, name: "getSuccessorOccurrences" },
-    { kindUid: 1341, name: "isTriggeringOf" },
-    { kindUid: 1341, name: "isTriggeredBy" },
+    { kindUid: "193671", name: "createOccurrence" },
+    { kindUid: "790123", name: "setOccurrencePoint" },
+    { kindUid: "790123", name: "setOccurrencePeriod" },
+    { kindUid: "2064", name: "closePeriod" },
+    { kindUid: "193671", name: "occursAfter" },
+    { kindUid: "193671", name: "getPredecessorOccurrences" },
+    { kindUid: "193671", name: "getSuccessorOccurrences" },
+    { kindUid: "1341", name: "isTriggeringOf" },
+    { kindUid: "1341", name: "isTriggeredBy" },
   ];
 
   beforeAll(async () => {
@@ -171,7 +172,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         "Content check: no 'time in milliseconds' kind under 4690 in the dev snapshot",
       );
     }
-    TIME_IN_MS_UID = Number(unit.lh_object_uid);
+    TIME_IN_MS_UID = unit.lh_object_uid;
 
     // Provision a synthetic occurrence kind (specialization of Occurrence 193671).
     // FactService maintains its lineage cache, so MethodRuntimeService dispatch
@@ -185,7 +186,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
     }));
     ({ uid: triggerKindUid } = await mintKind(s.factService, {
       name: uniqueName("TestTriggerKind"),
-      parentUid: 1341,
+      parentUid: "1341",
       parentName: "creation or termination",
       collectionUid,
     }));
@@ -219,11 +220,11 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
       // Verify the 1225 classification fact landed in PG
       const classRow = await queryFacts("fact_uid = $1", [raw.createdFacts[0]]);
       expect(classRow).toHaveLength(1);
-      expect(Number(classRow[0].rel_type_uid)).toBe(1225);
-      expect(Number(classRow[0].lh_object_uid)).toBe(occurrenceUid);
-      expect(Number(classRow[0].rh_object_uid)).toBe(occurrenceKindUid);
+      expect(classRow[0].rel_type_uid).toBe(1225);
+      expect(classRow[0].lh_object_uid).toBe(occurrenceUid);
+      expect(classRow[0].rh_object_uid).toBe(occurrenceKindUid);
       expect(classRow[0].lh_object_name).toBe(name);
-      expect(Number(classRow[0].collection_uid)).toBe(collectionUid);
+      expect(classRow[0].collection_uid).toBe(collectionUid);
     }, 15000);
   });
 
@@ -239,7 +240,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const createRaw = unwrap(createRes);
-      const occurrenceUid = Number(createRaw.returnMap?.newEntity);
+      const occurrenceUid = createRaw.returnMap?.newEntity;
 
       const classRow = await findClassificationFactByEntity(occurrenceUid);
       expect(classRow).not.toBeNull();
@@ -269,7 +270,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [occurrenceUid],
       );
       expect(duringRows).toHaveLength(1);
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
 
       // Period classification (1225 → 2064) — created via nested invoke
       const periodClass = await queryFacts(
@@ -277,7 +278,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [periodUid],
       );
       expect(periodClass).toHaveLength(1);
-      expect(Number(periodClass[0].rh_object_uid)).toBe(PERIOD_IN_TIME_UID);
+      expect(periodClass[0].rh_object_uid).toBe(PERIOD_IN_TIME_UID);
 
       // Period begin (1384) and end (1281) point to DIFFERENT entities
       const beginRows = await queryFacts(
@@ -285,14 +286,14 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
-      const startPointUid = Number(beginRows[0].rh_object_uid);
+      const startPointUid = beginRows[0].rh_object_uid;
 
       const endRows = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
-      const endPointUid = Number(endRows[0].rh_object_uid);
+      const endPointUid = endRows[0].rh_object_uid;
       expect(endPointUid).not.toBe(startPointUid);
 
       // Start point classification (via nested invoke)
@@ -301,7 +302,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [startPointUid],
       );
       expect(startClass).toHaveLength(1);
-      expect(Number(startClass[0].rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      expect(startClass[0].rh_object_uid).toBe(POINT_IN_TIME_UID);
 
       // Start point scale-value (5025)
       const startVal = await queryFacts(
@@ -309,7 +310,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [startPointUid],
       );
       expect(startVal).toHaveLength(1);
-      const startValueUid = Number(startVal[0].rh_object_uid);
+      const startValueUid = startVal[0].rh_object_uid;
       expect(startVal[0].rh_object_name).toBe(String(beginMs));
 
       // Start value qualification (1726 → ms)
@@ -318,7 +319,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [startValueUid],
       );
       expect(startQual).toHaveLength(1);
-      expect(Number(startQual[0].rh_object_uid)).toBe(TIME_IN_MS_UID);
+      expect(startQual[0].rh_object_uid).toBe(TIME_IN_MS_UID);
 
       // End point classification
       const endClass = await queryFacts(
@@ -326,7 +327,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [endPointUid],
       );
       expect(endClass).toHaveLength(1);
-      expect(Number(endClass[0].rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      expect(endClass[0].rh_object_uid).toBe(POINT_IN_TIME_UID);
 
       // End point scale-value
       const endVal = await queryFacts(
@@ -334,7 +335,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [endPointUid],
       );
       expect(endVal).toHaveLength(1);
-      const endValueUid = Number(endVal[0].rh_object_uid);
+      const endValueUid = endVal[0].rh_object_uid;
       expect(endVal[0].rh_object_name).toBe(String(endMs));
 
       // End value qualification
@@ -343,7 +344,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [endValueUid],
       );
       expect(endQual).toHaveLength(1);
-      expect(Number(endQual[0].rh_object_uid)).toBe(TIME_IN_MS_UID);
+      expect(endQual[0].rh_object_uid).toBe(TIME_IN_MS_UID);
 
       // Sanity check: walking the period chain from the occurrence finds
       // all 11 facts (1 occurrence classification + 10 period chain).
@@ -364,7 +365,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const createRaw = unwrap(createRes);
-      const occurrenceUid = Number(createRaw.returnMap?.newEntity);
+      const occurrenceUid = createRaw.returnMap?.newEntity;
 
       const beginMs = Date.now();
       const endMs = beginMs + 3600_000;
@@ -382,7 +383,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         "lh_object_uid = $1 AND rel_type_uid = '4872'",
         [occurrenceUid],
       );
-      const periodUid = Number(duringRows[0].rh_object_uid);
+      const periodUid = duringRows[0].rh_object_uid;
 
       // Verify period already has 1281 (pre-condition)
       const preEndRows = await queryFacts(
@@ -427,7 +428,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const rawA = unwrap(resA);
-      const occA = Number(rawA.returnMap?.newEntity);
+      const occA = rawA.returnMap?.newEntity;
 
       const resB: any = await s.runtime.invoke(
         occurrenceKindUid,
@@ -437,7 +438,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const rawB = unwrap(resB);
-      const occB = Number(rawB.returnMap?.newEntity);
+      const occB = rawB.returnMap?.newEntity;
 
       // occB.occursAfter(occA) → "B occurs after A"
       const seqRes: any = await s.runtime.invoke(
@@ -457,9 +458,9 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         seqRaw.createdFacts[0],
       ]);
       expect(seqRows).toHaveLength(1);
-      expect(Number(seqRows[0].lh_object_uid)).toBe(occA);
-      expect(Number(seqRows[0].rel_type_uid)).toBe(1388);
-      expect(Number(seqRows[0].rh_object_uid)).toBe(occB);
+      expect(seqRows[0].lh_object_uid).toBe(occA);
+      expect(seqRows[0].rel_type_uid).toBe(1388);
+      expect(seqRows[0].rh_object_uid).toBe(occB);
 
       // Read round-trip: getSuccessorOccurrences on occA → should find occB
       const succRes: any = await s.runtime.invoke(
@@ -500,7 +501,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const rawA = unwrap(resA);
-      const occA = Number(rawA.returnMap?.newEntity);
+      const occA = rawA.returnMap?.newEntity;
 
       const resB: any = await s.runtime.invoke(
         triggerKindUid,
@@ -527,9 +528,9 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
       // Verify: occA (LH, role-1 triggering) > 2026 > occB (RH, role-2 triggered)
       const rows = await queryFacts("fact_uid = $1", [trigRaw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
-      expect(Number(rows[0].lh_object_uid)).toBe(occA);
-      expect(Number(rows[0].rel_type_uid)).toBe(2026);
-      expect(Number(rows[0].rh_object_uid)).toBe(occB);
+      expect(rows[0].lh_object_uid).toBe(occA);
+      expect(rows[0].rel_type_uid).toBe(2026);
+      expect(rows[0].rh_object_uid).toBe(occB);
     }, 30000);
 
     it("isTriggeredBy creates a single 2026 fact (trigger=lh, self=rh)", async () => {
@@ -554,7 +555,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const rawB = unwrap(resB);
-      const occB = Number(rawB.returnMap?.newEntity);
+      const occB = rawB.returnMap?.newEntity;
 
       // occB.isTriggeredBy(occA) → "B is triggered by A"
       const trigRes: any = await s.runtime.invoke(
@@ -571,9 +572,9 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
       // Verify: occA (LH, role-1 triggering) > 2026 > occB (RH, role-2 triggered)
       const rows = await queryFacts("fact_uid = $1", [trigRaw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
-      expect(Number(rows[0].lh_object_uid)).toBe(occA);
-      expect(Number(rows[0].rel_type_uid)).toBe(2026);
-      expect(Number(rows[0].rh_object_uid)).toBe(occB);
+      expect(rows[0].lh_object_uid).toBe(occA);
+      expect(rows[0].rel_type_uid).toBe(2026);
+      expect(rows[0].rh_object_uid).toBe(occB);
     }, 30000);
   });
 
@@ -588,7 +589,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const createRaw = unwrap(createRes);
-      const occurrenceUid = Number(createRaw.returnMap?.newEntity);
+      const occurrenceUid = createRaw.returnMap?.newEntity;
 
       const atMs = Date.now();
       const pointRes: any = await s.runtime.invoke(
@@ -610,13 +611,13 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [occurrenceUid],
       );
       expect(locationRows).toHaveLength(1);
-      const pointUid = Number(locationRows[0].rh_object_uid);
+      const pointUid = locationRows[0].rh_object_uid;
 
       // Point is the interned one (MDR-002 D1, #1139): classified as
       // point-in-time (550023), named <ms>·<time-in-ms UID>
       const pointClassRow = await findClassificationFactByEntity(pointUid);
       expect(pointClassRow).toBeDefined();
-      expect(Number(pointClassRow.rh_object_uid)).toBe(POINT_IN_TIME_UID);
+      expect(pointClassRow.rh_object_uid).toBe(POINT_IN_TIME_UID);
       expect(pointClassRow.lh_object_name).toBe(`${atMs}·${TIME_IN_MS_UID}`);
 
       // Point has scale-value matching atMs
@@ -626,7 +627,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
       );
       expect(scaleVal).toHaveLength(1);
       expect(scaleVal[0].rh_object_name).toBe(String(atMs));
-      const valueUid = Number(scaleVal[0].rh_object_uid);
+      const valueUid = scaleVal[0].rh_object_uid;
 
       // Value is qualified as time-unit (1726)
       const qual = await queryFacts(
@@ -634,7 +635,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         [valueUid],
       );
       expect(qual).toHaveLength(1);
-      expect(Number(qual[0].rh_object_uid)).toBe(TIME_IN_MS_UID);
+      expect(qual[0].rh_object_uid).toBe(TIME_IN_MS_UID);
 
       // Confirm no 4872 (period), 1384 (begin), or 1281 (end) facts exist for this occurrence —
       // the direct-point model intentionally avoids period indirection.
@@ -657,7 +658,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         );
         return Number(unwrap(res).returnMap?.newEntity);
       };
-      const anchor = async (occurrenceUid: number, atMs: number) =>
+      const anchor = async (occurrenceUid: Uid, atMs: number) =>
         unwrap(
           await s.runtime.invoke(
             occurrenceUid,
@@ -683,9 +684,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         "lh_object_uid = $1 AND rel_type_uid = '4800'",
         [secondOcc],
       );
-      expect(Number(location[0].rh_object_uid)).toBe(
-        Number(first.returnMap?.point),
-      );
+      expect(location[0].rh_object_uid).toBe(Number(first.returnMap?.point));
       const points = await queryFacts(
         "rel_type_uid = '1225' AND rh_object_uid = $1 AND lh_object_name = $2",
         [POINT_IN_TIME_UID, `${atMs}·${TIME_IN_MS_UID}`],

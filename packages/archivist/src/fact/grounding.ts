@@ -1,4 +1,5 @@
 import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 /**
  * A thing can't lose its last defining fact while other facts still mention
  * it (#810): deleting "gizmo is a specialization of device" when that is
@@ -67,8 +68,8 @@ export function assertStaysDefined(
  * (`allDescendantsOf` excludes the root itself).
  */
 export async function definingRelations(cache: {
-  allDescendantsOf(uid: number): Promise<number[]>;
-}): Promise<number[]> {
+  allDescendantsOf(uid: Uid): Promise<Uid[]>;
+}): Promise<Uid[]> {
   const cones = await Promise.all(
     DEFINING_RELATIONS.map(async (uid) => [
       uid,
@@ -96,7 +97,7 @@ export async function definingRelations(cache: {
  */
 
 /** 730000 "anything": the root every kind reaches; no fact defines it. */
-export const ANYTHING = 730000;
+export const ANYTHING = "730000";
 
 /** The relations that make a thing's chain: what the taxonomy reads, and classification. */
 export const GROUNDING_RELATIONS = [1146, 1726, 1225];
@@ -109,9 +110,9 @@ export type RunQuery = (
 
 /** A triple a change would add. */
 export interface AddedTriple {
-  lh_object_uid: number | string;
-  rel_type_uid: number | string;
-  rh_object_uid: number | string;
+  lh_object_uid: Uid;
+  rel_type_uid: Uid;
+  rh_object_uid: Uid;
 }
 
 /**
@@ -237,17 +238,17 @@ export interface Grounding {
 /** `groundingQuery` for these things, keyed by UID. */
 export async function groundingOf(
   run: RunQuery,
-  uids: number[],
+  uids: Uid[],
   change: GraphChange = NO_CHANGE,
-): Promise<Map<number, Grounding>> {
-  const result = new Map<number, Grounding>();
+): Promise<Map<Uid, Grounding>> {
+  const result = new Map<Uid, Grounding>();
   if (!uids.length) return result;
   const rows = await run(groundingQuery, [
     uids.map(Number),
     ...changeParams(change),
   ]);
   for (const row of rows ?? []) {
-    result.set(Number(row.uid), {
+    result.set(row.uid, {
       exists: Boolean(row.exists),
       lineage: Boolean(row.lineage),
       grounded: Boolean(row.grounded),
@@ -257,23 +258,19 @@ export async function groundingOf(
 }
 
 /** Whether the thing is grounded now. */
-export async function isGrounded(run: RunQuery, uid: number) {
-  if (Number(uid) === ANYTHING) return true;
-  return (await groundingOf(run, [uid])).get(Number(uid))?.grounded ?? false;
+export async function isGrounded(run: RunQuery, uid: Uid) {
+  if (uid === ANYTHING) return true;
+  return (await groundingOf(run, [uid])).get(uid)?.grounded ?? false;
 }
 
 /** A fact a change would remove or rewrite: its row before the change. */
 export interface TouchedFact {
-  lh_object_uid: number | string;
-  rel_type_uid: number | string;
+  lh_object_uid: Uid;
+  rel_type_uid: Uid;
 }
 
 /** Each thing's grounding now and after the change. */
-async function beforeAndAfter(
-  run: RunQuery,
-  uids: number[],
-  change: GraphChange,
-) {
+async function beforeAndAfter(run: RunQuery, uids: Uid[], change: GraphChange) {
   const [before, after] = await Promise.all([
     groundingOf(run, uids),
     groundingOf(run, uids, change),
@@ -283,7 +280,7 @@ async function beforeAndAfter(
 
 /** The things grounded now and, still mentioned, not after. */
 const lostAmong = (
-  uids: number[],
+  uids: Uid[],
   { before, after }: Awaited<ReturnType<typeof beforeAndAfter>>,
 ) =>
   uids.filter((uid) => {
@@ -302,13 +299,11 @@ export async function cutOffBy(
   run: RunQuery,
   touched: TouchedFact[],
   change: GraphChange,
-): Promise<number[]> {
+): Promise<Uid[]> {
   const sides = [
     ...new Set(
       touched
-        .filter((fact) =>
-          GROUNDING_RELATIONS.includes(Number(fact.rel_type_uid)),
-        )
+        .filter((fact) => GROUNDING_RELATIONS.includes(fact.rel_type_uid))
         .map((fact) => Number(fact.lh_object_uid)),
     ),
   ].filter((uid) => uid !== ANYTHING);
@@ -340,7 +335,7 @@ export class CutOffError extends Error {
 
 /** The caller's collections: `null` for an internal caller, who sees everything. */
 export interface SeeingScope {
-  visibleCollections: number[];
+  visibleCollections: Uid[];
 }
 
 /**
@@ -377,8 +372,8 @@ export async function assertNoneCutOff(
     cut,
     scope === null ? null : scope.visibleCollections.map(Number),
   ]);
-  const names = new Map<number, string>(
-    (rows ?? []).map((row) => [Number(row.uid), String(row.name)]),
+  const names = new Map<Uid, string>(
+    (rows ?? []).map((row) => [row.uid, String(row.name)]),
   );
   if (scope !== null && cut.some((uid) => !names.has(uid))) throw deny();
 

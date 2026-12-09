@@ -12,10 +12,10 @@ import { classifyUpdateAccess } from "../update-access";
  * below 1,000,000,000, or a global fact — is read-only for everyone, admins
  * included. Outside one the rules are #1045's, unchanged.
  */
-const LIBRARY = 1049;
-const HIDDEN_LIBRARY = 100537;
-const MINE = 1000006985;
-const MARCS = 1000000000;
+const LIBRARY = "1049";
+const HIDDEN_LIBRARY = "100537";
+const MINE = "1000006985";
+const MARCS = "1000000000";
 
 const admin: DeleteScope = {
   visibleCollections: [LIBRARY, MINE, MARCS],

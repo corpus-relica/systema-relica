@@ -5,6 +5,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * createKind and create — content check.
@@ -25,9 +26,9 @@ describe("Entity creation methods — content check", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
 
   const REQUIRED_METHODS = [
     { kindUid: PHYSICAL_OBJECT_UID, name: "createKind" },
@@ -92,9 +93,9 @@ describe("Entity creation methods — content check", () => {
       expect(facts).toHaveLength(1);
 
       const fact = facts[0];
-      expect(Number(fact.rel_type_uid)).toBe(1146);
+      expect(fact.rel_type_uid).toBe(1146);
       expect(fact.lh_object_name).toBe(kindName);
-      expect(Number(fact.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
+      expect(fact.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
     }, 20000);
 
     it("should persist the definition split as the library does (#1267)", async () => {
@@ -141,9 +142,9 @@ describe("Entity creation methods — content check", () => {
       expect(facts).toHaveLength(1);
 
       const fact = facts[0];
-      expect(Number(fact.rel_type_uid)).toBe(1225);
+      expect(fact.rel_type_uid).toBe(1225);
       expect(fact.lh_object_name).toBe(entityName);
-      expect(Number(fact.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
+      expect(fact.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
 
       // #1008 omission contract: no description → both definition columns
       // carry no content (the insert path stores '' for unset text columns)
@@ -162,7 +163,7 @@ describe("Entity creation methods — content check", () => {
 
       const facts = await queryFacts("fact_uid = $1", [result.createdFacts[0]]);
       expect(facts).toHaveLength(1);
-      expect(Number(facts[0].rel_type_uid)).toBe(1225);
+      expect(facts[0].rel_type_uid).toBe(1225);
       expect(facts[0].partial_definition).toBe(description);
       expect(facts[0].full_definition).toBe(description);
     }, 20000);

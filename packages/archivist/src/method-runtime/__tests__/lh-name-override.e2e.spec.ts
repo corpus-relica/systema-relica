@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the `[lhName=$param]` bracket on a fact step (#872) and on a
@@ -25,10 +26,10 @@ describe("[lhName=] on fact steps and queries — platform E2E (#1056)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const SYNONYM = 1981;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const SYNONYM = "1981";
   const METHOD = "fx_addPhrase";
   const KIND_NAME = "fx_phrased";
 
@@ -40,7 +41,7 @@ describe("[lhName=] on fact steps and queries — platform E2E (#1056)", () => {
     `  $self > ${SYNONYM} > $self [lhName=$phrase]`,
   ].join("\n");
 
-  let kindUid: number;
+  let kindUid: Uid;
 
   const addPhrase = async (phrase: string): Promise<any> => {
     const resolved: any = await s.runtime.invoke(
@@ -98,7 +99,7 @@ describe("[lhName=] on fact steps and queries — platform E2E (#1056)", () => {
 
     expect(result.createdFacts).toHaveLength(1);
     const [row] = await phraseRows("fx first phrase");
-    expect(Number(row.fact_uid)).toBe(Number(result.createdFacts[0]));
+    expect(row.fact_uid).toBe(Number(result.createdFacts[0]));
     expect(row.rh_object_name).toBe(KIND_NAME);
   }, 20000);
 

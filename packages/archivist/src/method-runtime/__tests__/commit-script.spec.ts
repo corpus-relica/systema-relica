@@ -12,6 +12,7 @@ import {
   CommitOutcomeUnknownError,
   ScopeTimeoutError,
 } from "../../graph/graph.service.pg";
+import { Uid } from "@relica/types";
 
 /**
  * #1276: commitScript runs the same steps as the dry run in ONE committing
@@ -30,7 +31,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
   let factService: { checkBatch: jest.Mock };
 
   const steps: MethodScriptStep[] = [
-    { let: "neo", target: 990013, method: "create", args: { name: "Neo" } },
+    { let: "neo", target: "990013", method: "create", args: { name: "Neo" } },
     { target: "$neo", method: "addAlias", args: { name: "Mr. Anderson" } },
   ];
 
@@ -64,7 +65,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
       runRolledBack: scope("dry run"),
       runCommitted: scope("commit"),
       execQuery: jest.fn(async (_sql: string, [uids]: number[][]) =>
-        uids.map((uid) => ({ fact_uid: uid, rel_type_uid: 1225 })),
+        uids.map((uid) => ({ fact_uid: uid, rel_type_uid: "1225" })),
       ),
     };
     factService = {
@@ -85,9 +86,14 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
   });
 
   /** The key a dry run answers, into collection `collectionUid`. */
-  const dryRunKey = async (collectionUid?: number) => {
+  const dryRunKey = async (collectionUid?: Uid) => {
     stepsSucceed();
-    const dryRun = await service.dryRunScript(steps, [500], 500, collectionUid);
+    const dryRun = await service.dryRunScript(
+      steps,
+      ["500"],
+      "500",
+      collectionUid,
+    );
     events = [];
     graphService.runRolledBack.mockClear();
     invoke.mockClear();
@@ -95,16 +101,16 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
   };
 
   it("commits the reviewed script in one transaction, with its time limit", async () => {
-    const key = await dryRunKey(77);
+    const key = await dryRunKey("77");
 
     const result = await service.commitScript(
       steps,
       key,
-      [500],
-      500,
-      77,
+      ["500"],
+      "500",
+      "77",
       true,
-      [77],
+      ["77"],
     );
 
     expect(result).toEqual({
@@ -115,7 +121,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
           let: "neo",
           target: 990013,
           method: "create",
-          created: [{ fact_uid: 30, rel_type_uid: 1225 }],
+          created: [{ fact_uid: "30", rel_type_uid: "1225" }],
           deleted: [],
           values: { newEntity: 1001 },
         },
@@ -123,14 +129,14 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
           index: 1,
           target: 1001,
           method: "addAlias",
-          created: [{ fact_uid: 31, rel_type_uid: 1225 }],
+          created: [{ fact_uid: "31", rel_type_uid: "1225" }],
           deleted: [10],
           returnMap: { hydrated: true },
         },
       ],
       created: [
-        { fact_uid: 30, rel_type_uid: 1225 },
-        { fact_uid: 31, rel_type_uid: 1225 },
+        { fact_uid: "30", rel_type_uid: "1225" },
+        { fact_uid: "31", rel_type_uid: "1225" },
       ],
       deleted: [10],
       validation: { valid: true, validationErrors: [], checked: 2 },
@@ -164,7 +170,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
       })
       .mockRejectedValueOnce(new Error("No such method"));
 
-    const result = await service.commitScript(steps, key, [500], 500);
+    const result = await service.commitScript(steps, key, ["500"], "500");
 
     expect(result).toMatchObject({
       outcome: "refused",
@@ -193,16 +199,16 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
         })),
     );
 
-    const result = await service.commitScript(steps, key, [500], 500);
+    const result = await service.commitScript(steps, key, ["500"], "500");
 
     expect(result).toMatchObject({ outcome: "refused", reason: "changed" });
     expect(events).toEqual(["begin commit", "rollback commit"]);
   });
 
   it("writes nothing into another collection than the dry run's", async () => {
-    const key = await dryRunKey(77);
+    const key = await dryRunKey("77");
 
-    const result = await service.commitScript(steps, key, [500], 500, 78);
+    const result = await service.commitScript(steps, key, ["500"], "500", "78");
 
     expect(result).toMatchObject({ outcome: "refused", reason: "changed" });
   });
@@ -211,7 +217,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     const key = await dryRunKey();
     const edited = [steps[0], { ...steps[1], args: { name: "Thomas" } }];
 
-    const result = await service.commitScript(edited, key, [500], 500);
+    const result = await service.commitScript(edited, key, ["500"], "500");
 
     expect(result).toMatchObject({ outcome: "refused", reason: "changed" });
   });
@@ -225,14 +231,14 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     };
     factService.checkBatch.mockResolvedValue(refusal);
 
-    const result = await service.commitScript(steps, key, [500], 500);
+    const result = await service.commitScript(steps, key, ["500"], "500");
 
     expect(result).toMatchObject({
       outcome: "refused",
       reason: "invalid",
       validation: {
         valid: false,
-        validationErrors: [{ index: 1, fact_uid: 31 }],
+        validationErrors: [{ index: 1, fact_uid: "31" }],
       },
     });
     expect(result.outcome === "refused" && result.message).toContain(
@@ -246,7 +252,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
       new ScopeTimeoutError(SCRIPT_COMMIT_TIME_LIMIT_MS),
     );
 
-    const result = await service.commitScript(steps, "k", [500], 500);
+    const result = await service.commitScript(steps, "k", ["500"], "500");
 
     expect(result).toEqual({
       outcome: "refused",
@@ -260,7 +266,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
       new CommitOutcomeUnknownError(new Error("Connection terminated")),
     );
 
-    const result = await service.commitScript(steps, "k", [500], 500);
+    const result = await service.commitScript(steps, "k", ["500"], "500");
 
     expect(result).toEqual({
       outcome: "uncertain",
@@ -271,15 +277,15 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
   it("throws a denial of the caller's access, rolled back", async () => {
     invoke.mockRejectedValue(new Error(CREATE_DENIED_MESSAGE));
 
-    await expect(service.commitScript(steps, "k", [500], 500)).rejects.toThrow(
-      CREATE_DENIED_MESSAGE,
-    );
+    await expect(
+      service.commitScript(steps, "k", ["500"], "500"),
+    ).rejects.toThrow(CREATE_DENIED_MESSAGE);
     expect(events).toEqual(["begin commit", "rollback commit"]);
   });
 
   it("refuses a malformed script before opening a transaction", async () => {
     await expect(
-      service.commitScript([] as MethodScriptStep[], "k", [500], 500),
+      service.commitScript([] as MethodScriptStep[], "k", ["500"], "500"),
     ).rejects.toThrow("Invalid method script");
     expect(graphService.runCommitted).not.toHaveBeenCalled();
   });
@@ -293,8 +299,8 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
       return fn();
     });
 
-    const first = service.commitScript(steps, key, [500], 500);
-    const second = await service.commitScript(steps, key, [500], 500);
+    const first = service.commitScript(steps, key, ["500"], "500");
+    const second = await service.commitScript(steps, key, ["500"], "500");
     expect(second).toEqual({
       outcome: "refused",
       reason: "busy",
@@ -305,11 +311,11 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     expect((await first).outcome).toBe("committed");
     // Free again once it ended, failed or not
     graphService.runCommitted.mockRejectedValueOnce(new Error("boom"));
-    await expect(service.commitScript(steps, key, [500], 500)).rejects.toThrow(
-      "boom",
-    );
-    expect((await service.commitScript(steps, key, [500], 500)).outcome).toBe(
-      "committed",
-    );
+    await expect(
+      service.commitScript(steps, key, ["500"], "500"),
+    ).rejects.toThrow("boom");
+    expect(
+      (await service.commitScript(steps, key, ["500"], "500")).outcome,
+    ).toBe("committed");
   });
 });

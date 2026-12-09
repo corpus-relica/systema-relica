@@ -4,15 +4,16 @@ import type {
   HybridSearchRetrieval,
 } from "@relica/websocket-contracts";
 import type { HybridHit } from "../search/search.service";
+import { Uid } from "@relica/types";
 
 /** The columns resolve reads from a fact row. UIDs may arrive as text (bigint). */
 export interface FactRow {
-  fact_uid: number | string;
-  lh_object_uid: number | string;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number | string;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number | string;
+  rh_object_uid: Uid;
   rh_object_name: string;
   uom_name?: string | null;
   partial_definition?: string | null;
@@ -30,28 +31,26 @@ export interface ResolveReads {
     input: HybridSearchInput,
   ): Promise<{ hits: HybridHit[]; retrieval: HybridSearchRetrieval }>;
   /** The thing's facts, either end, without its 1146 subtree. */
-  factsOf(uid: number): Promise<FactRow[]>;
+  factsOf(uid: Uid): Promise<FactRow[]>;
   /** Nature and category of each visible thing; hidden ones are left out. */
-  metadata(uids: number[]): Promise<Map<number, Metadata>>;
+  metadata(uids: Uid[]): Promise<Map<Uid, Metadata>>;
   /** The kind and its subtypes (taxonomy cache). */
-  coneOf(uid: number): Promise<Set<number>>;
+  coneOf(uid: Uid): Promise<Set<Uid>>;
   /** A kind's supertypes, nearest first, a level per entry (names). */
-  kindChain(uid: number, steps: number): Promise<string[][]>;
+  kindChain(uid: Uid, steps: number): Promise<string[][]>;
   /** A kind's direct subtypes' names. */
-  subtypeNames(uid: number): Promise<string[]>;
+  subtypeNames(uid: Uid): Promise<string[]>;
   /** A relation's required roles (#841: nearest declaration up its chain). */
-  requiredRoles(
-    uid: number,
-  ): Promise<{ role1: Role | null; role2: Role | null }>;
+  requiredRoles(uid: Uid): Promise<{ role1: Role | null; role2: Role | null }>;
   /**
    * Whether a thing can play a role (#1246): one of its kinds (or, for a kind,
    * itself) or their supertypes is granted the role, nearest grant first.
    */
-  canPlay(thingUid: number, roleUid: number): Promise<boolean>;
+  canPlay(thingUid: Uid, roleUid: Uid): Promise<boolean>;
 }
 
 export interface Role {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -113,10 +112,10 @@ export function memoised(reads: ResolveReads): ResolveReads {
     search: memo("search", (i) => reads.search(i)),
     factsOf: memo("factsOf", (u) => reads.factsOf(u)),
     metadata: async (uids) => {
-      const out = new Map<number, Metadata>();
+      const out = new Map<Uid, Metadata>();
       const each = await Promise.all(
         [...new Set(uids)].map((u) =>
-          memo("metadata", (x: number) => reads.metadata([x]))(u),
+          memo("metadata", (x: Uid) => reads.metadata([x]))(u),
         ),
       );
       for (const m of each) for (const [k, v] of m) out.set(k, v);

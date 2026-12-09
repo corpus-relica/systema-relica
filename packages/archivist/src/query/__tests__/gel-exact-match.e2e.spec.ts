@@ -16,6 +16,7 @@ import {
   insertFacts,
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * GEL exact-match modifier `=UID` — E2E (#891)
@@ -38,9 +39,9 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
   let uidService: UIDService;
   let servicesReady = false;
 
-  let collectionUid: number;
-  let occUid: number;
-  let periodUid: number;
+  let collectionUid: Uid;
+  let occUid: Uid;
+  let periodUid: Uid;
 
   const suffix = `gel_exact_e2e_${Date.now()}`;
 
@@ -65,7 +66,7 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
       console.warn("Skipping E2E: no collection found.");
       return;
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     try {
       const configService = new ConfigService();
@@ -109,17 +110,17 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
       // exact live-data shape that made the #890 over-match reachable.
       const [fact] = await insertFacts(factService, [
         {
-          lh_object_uid: 1,
+          lh_object_uid: "1",
           lh_object_name: `occ_${suffix}`,
-          rel_type_uid: 4872,
+          rel_type_uid: "4872",
           rel_type_name: "occurrence during period",
-          rh_object_uid: 2,
+          rh_object_uid: "2",
           rh_object_name: `period_${suffix}`,
           collection_uid: collectionUid,
         },
       ]);
-      occUid = Number(fact.lh_object_uid);
-      periodUid = Number(fact.rh_object_uid);
+      occUid = fact.lh_object_uid;
+      periodUid = fact.rh_object_uid;
 
       servicesReady = true;
     } catch (err) {
@@ -153,8 +154,8 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
     if (!servicesReady) return;
     const { facts } = await queryService.execute(`${occUid} > 4800 > ?`);
     expect(facts).toHaveLength(1);
-    expect(Number(facts[0].rel_type_uid)).toBe(4872);
-    expect(Number(facts[0].rh_object_uid)).toBe(periodUid);
+    expect(facts[0].rel_type_uid).toBe(4872);
+    expect(facts[0].rh_object_uid).toBe(periodUid);
   });
 
   it("=4800 (exact) matches NOTHING on a period-anchored entity", async () => {
@@ -167,7 +168,7 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
     if (!servicesReady) return;
     const { facts } = await queryService.execute(`${occUid} > =4872 > ?`);
     expect(facts).toHaveLength(1);
-    expect(Number(facts[0].rel_type_uid)).toBe(4872);
+    expect(facts[0].rel_type_uid).toBe(4872);
   });
 
   it("exact modifier works in a multi-statement query (the #890 fix shape)", async () => {

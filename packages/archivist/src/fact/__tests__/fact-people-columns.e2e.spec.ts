@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1453, against the file's clone (migrations 036 to 039 applied): the
@@ -22,16 +23,16 @@ describe("creator and author UID columns — E2E (#1453)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
 
-  const LINK_REL = 5754;
-  const CREATOR = 1000000081;
-  const AUTHOR = 1000006983;
+  const LINK_REL = "5754";
+  const CREATOR = "1000000081";
+  const AUTHOR = "1000006983";
 
   const unique = (prefix: string) =>
     `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const people = async (factUid: number) =>
+  const people = async (factUid: Uid) =>
     (
       await pgPool.query(
         `SELECT creator_uid, author_uid FROM facts WHERE fact_uid = $1`,
@@ -58,7 +59,7 @@ describe("creator and author UID columns — E2E (#1453)", () => {
     collectionUid = await pickCollection(pgPool);
     kindUid = await mintFixtureKind(s.factService, {
       name: "fx_people_columns",
-      parentUid: 730044,
+      parentUid: "730044",
       parentName: "physical object",
       collectionUid,
     });
@@ -125,7 +126,7 @@ describe("creator and author UID columns — E2E (#1453)", () => {
     }
 
     for (const { path, fact, stated: withPeople } of results) {
-      const row = await people(Number(fact.fact_uid));
+      const row = await people(fact.fact_uid);
       const want = withPeople
         ? { creator_uid: String(CREATOR), author_uid: String(AUTHOR) }
         : { creator_uid: null, author_uid: null };
@@ -134,7 +135,7 @@ describe("creator and author UID columns — E2E (#1453)", () => {
     // the service answers them as numbers
     const answered = results.filter((r) => r.stated);
     for (const { path, fact } of answered) {
-      expect([path, Number(fact.creator_uid)]).toEqual([path, CREATOR]);
+      expect([path, fact.creator_uid]).toEqual([path, CREATOR]);
     }
   }, 60000);
 });

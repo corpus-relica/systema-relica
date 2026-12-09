@@ -5,6 +5,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * findOrCreatePoint interns a point in time by its value — content check.
@@ -26,10 +27,10 @@ describe("findOrCreatePoint — content check", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
   let timeInMs: number;
 
-  const POINT_IN_TIME_KIND_UID = 550023;
+  const POINT_IN_TIME_KIND_UID = "550023";
 
   const REQUIRED_METHODS = [
     { kindUid: POINT_IN_TIME_KIND_UID, name: "findOrCreatePoint" },
@@ -75,7 +76,7 @@ describe("findOrCreatePoint — content check", () => {
         "Content check: no 'time in milliseconds' kind under 4690 in the dev snapshot",
       );
     }
-    timeInMs = Number(unit.lh_object_uid);
+    timeInMs = unit.lh_object_uid;
   }, 60000);
 
   // No data cleanup: the clone is dropped after the file.
@@ -106,7 +107,7 @@ describe("findOrCreatePoint — content check", () => {
       [pointUid],
     );
     expect(scaleFacts).toHaveLength(1);
-    const valueEntityUid = Number(scaleFacts[0].rh_object_uid);
+    const valueEntityUid = scaleFacts[0].rh_object_uid;
 
     // value → 1726 → time in milliseconds
     const qualFacts = await queryFacts(

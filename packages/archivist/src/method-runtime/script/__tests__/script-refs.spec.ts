@@ -10,7 +10,7 @@ import {
 
 describe("script references (#1264)", () => {
   const step = (s: Partial<MethodScriptStep>): MethodScriptStep => ({
-    target: 1,
+    target: "1",
     method: "create",
     ...s,
   });
@@ -68,7 +68,7 @@ describe("script references (#1264)", () => {
     });
 
     it("falls back to the entity the method made", () => {
-      expect(bindingOf({ entityUid: 9 })).toEqual({ primary: 9, values: {} });
+      expect(bindingOf({ entityUid: "9" })).toEqual({ primary: 9, values: {} });
     });
 
     it("has no primary when the method returned nothing", () => {
@@ -114,7 +114,7 @@ describe("script references (#1264)", () => {
     });
 
     it("fills a target, which must be one entity", () => {
-      expect(fillTarget(7, bindings)).toBe(7);
+      expect(fillTarget("7", bindings)).toBe(7);
       expect(fillTarget("$call.f", bindings)).toBe(200);
       expect(() => fillTarget("$many.xs", bindings)).toThrow(
         "$many.xs is a list of 2; a target must be one entity",

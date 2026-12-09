@@ -26,6 +26,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for `invoke:` call steps through the real
@@ -53,8 +54,8 @@ describe("MethodRuntimeService invoke: — E2E", () => {
   let runtime: MethodRuntimeService;
   let servicesReady = false;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  let collectionUid: number;
+  const PHYSICAL_OBJECT_UID = "730044";
+  let collectionUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_invoke_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -88,7 +89,7 @@ describe("MethodRuntimeService invoke: — E2E", () => {
       console.warn("Skipping E2E: no collection found.");
       return;
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     try {
       const configService = new ConfigService();
@@ -238,9 +239,9 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
 
     expect(rows.rows).toHaveLength(1);
     const row = rows.rows[0];
-    expect(Number(row.rel_type_uid)).toBe(1225);
-    expect(Number(row.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
-    expect(Number(row.collection_uid)).toBe(collectionUid);
+    expect(row.rel_type_uid).toBe(1225);
+    expect(row.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
+    expect(row.collection_uid).toBe(collectionUid);
   }, 15000);
 
   it("invokeWithFactDetails hydrates created-fact rows and does NOT delete the facts (#977)", async () => {
@@ -270,13 +271,13 @@ $newEntity > 1225 > $kindRef`,
     expect(result.createdFactRows).toHaveLength(1);
     const row = result.createdFactRows[0];
     expect(String(row.lh_object_name)).toBe(newName);
-    expect(Number(row.rel_type_uid)).toBe(1225);
-    expect(Number(row.rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
+    expect(row.rel_type_uid).toBe(1225);
+    expect(row.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
 
     // Unlike dry-run, the fact must still exist in the DB afterwards
     const dbRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid, lh_object_name FROM facts WHERE fact_uid = $1`,
-      [Number(row.fact_uid)],
+      [row.fact_uid],
     );
     expect(dbRows.rows).toHaveLength(1);
     expect(dbRows.rows[0].lh_object_name).toBe(newName);
@@ -325,7 +326,7 @@ $captured > 1981 > $self`,
           const returnMap: Record<string, any> = {};
           for (const [key, val] of Object.entries(raw.returnMap)) {
             if (Array.isArray(val)) {
-              returnMap[key] = val.map((uid: number) => ({
+              returnMap[key] = val.map((uid: Uid) => ({
                 uid,
                 quintType: QuintessentialType.PHYSICAL_OBJECT,
                 nature: EntityNature.INDIVIDUAL,
@@ -342,7 +343,7 @@ $captured > 1981 > $self`,
           }
           return {
             type: "resolved",
-            entities: allUids.map((uid: number) => ({
+            entities: allUids.map((uid: Uid) => ({
               uid,
               quintType: QuintessentialType.PHYSICAL_OBJECT,
               nature: EntityNature.INDIVIDUAL,
@@ -375,7 +376,7 @@ $captured > 1981 > $self`,
       [newName, PHYSICAL_OBJECT_UID],
     );
     expect(classRows.rows).toHaveLength(1);
-    const newEntityUid = Number(classRows.rows[0].lh_object_uid);
+    const newEntityUid = classRows.rows[0].lh_object_uid;
 
     // Assert the outer's follow-up fact uses the captured UID (the real one)
     const followupRows = await pgPool.query(
@@ -385,9 +386,7 @@ $captured > 1981 > $self`,
       [newEntityUid],
     );
     expect(followupRows.rows).toHaveLength(1);
-    expect(Number(followupRows.rows[0].rh_object_uid)).toBe(
-      PHYSICAL_OBJECT_UID,
-    );
+    expect(followupRows.rows[0].rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
   }, 15000);
 
   it("depth guard fires end-to-end against real DB services when a self-referencing method exceeds MAX_CALL_DEPTH", async () => {

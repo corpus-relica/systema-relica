@@ -13,6 +13,7 @@ import {
   libraryCollections,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1427: search:suggest-supertype against a real graph. The spine is the
@@ -21,7 +22,7 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * faked (NOUS's own is tested in NOUS): it proposes the first nearest kind.
  */
 describe("search:suggest-supertype — E2E (#1427)", () => {
-  const LAMP_PARENT = 730044; // physical object
+  const LAMP_PARENT = "730044"; // physical object
   const MODEL = "test/fake@1536";
   const tok = () => Math.random().toString(36).slice(2, 10);
   const lampName = `lumenator${tok()}`;
@@ -30,10 +31,10 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let placement: PlacementService;
-  let visible: number;
-  let hiddenCollection: number;
-  let lamp: number;
-  let hidden: number;
+  let visible: Uid;
+  let hiddenCollection: Uid;
+  let lamp: Uid;
+  let hidden: Uid;
   const sent: NOUSPlaceRequest[] = [];
 
   const unit = (hot: number) =>
@@ -86,8 +87,8 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
       fakePlacer as PlacementClient,
     );
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    visible = Number(collections.rows[0].collection_uid);
-    hiddenCollection = Number(collections.rows[1].collection_uid);
+    visible = collections.rows[0].collection_uid;
+    hiddenCollection = collections.rows[1].collection_uid;
     lamp = (
       await mintKind(services.factService, {
         name: lampName,
@@ -140,10 +141,10 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
     expect(kinds.has(lamp)).toBe(true);
     expect(kinds.has(hidden)).toBe(false);
     // the whole spine goes, with the verb tree to leave out; none of it is found
-    expect(kinds.has(192806)).toBe(true);
+    expect(kinds.has("192806")).toBe(true);
     expect(sent[0].excluded).toEqual([192806]);
     expect(sent[0].concepts[0].found).not.toContain(191162); // "to enter", under "to occur"
-    expect(kinds.has(194126)).toBe(true); // "entering", an occurrence
+    expect(kinds.has("194126")).toBe(true); // "entering", an occurrence
     expect(sent[0].spine.length).toBeGreaterThan(10_000);
   }, 60_000);
 

@@ -1,6 +1,7 @@
 import type { HybridSearchInput } from "@relica/websocket-contracts";
 import type { HybridHit } from "../../search/search.service";
 import type { FactRow, Metadata, ResolveReads } from "../reads";
+import { Uid } from "@relica/types";
 
 /** A tiny graph for resolve's unit specs. */
 export interface FakeGraph {
@@ -12,22 +13,22 @@ export interface FakeGraph {
   /** query → uids, in rank order; a function sees the whole input. */
   search?: (
     input: HybridSearchInput,
-  ) => Array<{ uid: number; trgm?: number; vector?: number }>;
-  cones?: Record<number, number[]>;
-  chains?: Record<number, string[][]>;
+  ) => Array<{ uid: Uid; trgm?: number; vector?: number }>;
+  cones?: Record<Uid, Uid[]>;
+  chains?: Record<Uid, string[][]>;
   vectors?: "used" | "skipped" | "unavailable";
   roles?: Record<
     number,
     {
-      role1: { uid: number; name: string } | null;
-      role2: { uid: number; name: string } | null;
+      role1: { uid: Uid; name: string } | null;
+      role2: { uid: Uid; name: string } | null;
     }
   >;
   /** role → the things that can play it */
-  players?: Record<number, number[]>;
+  players?: Record<Uid, Uid[]>;
 }
 
-export const hitOf = (g: FakeGraph, uid: number, sources = {}): HybridHit => ({
+export const hitOf = (g: FakeGraph, uid: Uid, sources = {}): HybridHit => ({
   uid,
   name: g.things[uid].name,
   matchedName: g.things[uid].name,
@@ -74,8 +75,7 @@ export function fakeReads(g: FakeGraph): ResolveReads & { calls: string[] } {
     async factsOf(uid) {
       calls.push(`facts:${uid}`);
       return rows.filter(
-        (r) =>
-          Number(r.lh_object_uid) === uid || Number(r.rh_object_uid) === uid,
+        (r) => r.lh_object_uid === uid || r.rh_object_uid === uid,
       );
     },
     async metadata(uids) {
@@ -148,16 +148,16 @@ export const twoTrinitys: FakeGraph = {
   search: (input) => {
     if (/hacker/i.test(input.query))
       return [
-        { uid: 1, vector: 0.78 },
-        { uid: 7, vector: 0.66 },
+        { uid: "1", vector: 0.78 },
+        { uid: "7", vector: 0.66 },
       ];
     if (/trinity/i.test(input.query))
       return [
-        { uid: 2, trgm: 1 },
-        { uid: 1, trgm: 1 },
+        { uid: "2", trgm: 1 },
+        { uid: "1", trgm: 1 },
       ];
-    if (/morpheus/i.test(input.query)) return [{ uid: 3, trgm: 1 }];
-    if (/^neo/i.test(input.query)) return [{ uid: 7, trgm: 1 }];
+    if (/morpheus/i.test(input.query)) return [{ uid: "3", trgm: 1 }];
+    if (/^neo/i.test(input.query)) return [{ uid: "7", trgm: 1 }];
     return [];
   },
 };

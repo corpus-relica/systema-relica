@@ -11,6 +11,7 @@ import { LinearizationService } from "../../linearization/linearization.service"
 import { PullEntity, PullResult, PullScalar, PullSpec } from "../pull.types";
 import Redis from "ioredis";
 import { e2eRedis, insertFacts } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 describe("Pull/Push roundtrip (integration)", () => {
   let testingModule: TestingModule;
@@ -91,21 +92,21 @@ describe("Pull/Push roundtrip (integration)", () => {
       {
         lh_object_uid: rootUid,
         lh_object_name: rootName,
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rel_type_name: "is classified as a",
-        rh_object_uid: 520116,
+        rh_object_uid: "520116",
         rh_object_name: "Meeting",
         partial_definition: "Integration test classification",
         full_definition: "Integration test classification",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: rootUid,
         lh_object_name: rootName,
-        rel_type_uid: 4872,
+        rel_type_uid: "4872",
         rel_type_name: "occurs during",
         rh_object_uid: periodUid,
         rh_object_name: periodName,
@@ -113,13 +114,13 @@ describe("Pull/Push roundtrip (integration)", () => {
         full_definition: "Meeting occurs during period",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: periodUid,
         lh_object_name: periodName,
-        rel_type_uid: 1384,
+        rel_type_uid: "1384",
         rel_type_name: "start point",
         rh_object_uid: startPointUid,
         rh_object_name: startPointName,
@@ -127,29 +128,29 @@ describe("Pull/Push roundtrip (integration)", () => {
         full_definition: "Period has start point",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: startPointUid,
         lh_object_name: startPointName,
-        rel_type_uid: 5025,
+        rel_type_uid: "5025",
         rel_type_name: "has value",
         rh_object_uid: startScalarUid,
         rh_object_name: "1704067200000",
-        uom_uid: 1847,
+        uom_uid: "1847",
         uom_name: "milliseconds",
         partial_definition: "Point has scalar value",
         full_definition: "Point has scalar value",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: periodUid,
         lh_object_name: periodName,
-        rel_type_uid: 1281,
+        rel_type_uid: "1281",
         rel_type_name: "end point",
         rh_object_uid: endPointUid,
         rh_object_name: endPointName,
@@ -157,29 +158,29 @@ describe("Pull/Push roundtrip (integration)", () => {
         full_definition: "Period has end point",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: endPointUid,
         lh_object_name: endPointName,
-        rel_type_uid: 5025,
+        rel_type_uid: "5025",
         rel_type_name: "has value",
         rh_object_uid: endScalarUid,
         rh_object_name: "1704153600000",
-        uom_uid: 1847,
+        uom_uid: "1847",
         uom_name: "milliseconds",
         partial_definition: "Point has scalar value",
         full_definition: "Point has scalar value",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: rootUid,
         lh_object_name: rootName,
-        rel_type_uid: 5644,
+        rel_type_uid: "5644",
         rel_type_name: "involves",
         rh_object_uid: participantAlphaUid,
         rh_object_name: `${rootName} Participant Alpha`,
@@ -187,13 +188,13 @@ describe("Pull/Push roundtrip (integration)", () => {
         full_definition: "Meeting involves participant",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: rootUid,
         lh_object_name: rootName,
-        rel_type_uid: 5644,
+        rel_type_uid: "5644",
         rel_type_name: "involves",
         rh_object_uid: participantBetaUid,
         rh_object_name: `${rootName} Participant Beta`,
@@ -201,13 +202,13 @@ describe("Pull/Push roundtrip (integration)", () => {
         full_definition: "Meeting involves participant",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
       {
         lh_object_uid: rootUid,
         lh_object_name: rootName,
-        rel_type_uid: 5586,
+        rel_type_uid: "5586",
         rel_type_name: "has information",
         rh_object_uid: informationUid,
         rh_object_name: `Agenda ${testSuffix}`,
@@ -215,7 +216,7 @@ describe("Pull/Push roundtrip (integration)", () => {
         full_definition: "Meeting has information",
         collection_uid: collectionUid,
         collection_name: collectionName,
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
     ];
@@ -230,14 +231,14 @@ describe("Pull/Push roundtrip (integration)", () => {
   const getExpectedComparableFacts = () =>
     seedFacts.map(toComparableFact).sort(sortByFactUid);
 
-  const relationNameFallback = new Map<number, string>([
-    [1225, "is classified as a"],
-    [4872, "occurs during"],
-    [1384, "start point"],
-    [1281, "end point"],
-    [5025, "has value"],
-    [5644, "involves"],
-    [5586, "has information"],
+  const relationNameFallback = new Map<Uid, string>([
+    ["1225", "is classified as a"],
+    ["4872", "occurs during"],
+    ["1384", "start point"],
+    ["1281", "end point"],
+    ["5025", "has value"],
+    ["5644", "involves"],
+    ["5586", "has information"],
   ]);
 
   /**
@@ -384,8 +385,8 @@ describe("Pull/Push roundtrip (integration)", () => {
     const edited = JSON.parse(JSON.stringify(pullResult)) as PullResult;
     const editedParticipants = edited.participants as PullEntity[];
 
-    const newParticipantFactUid = 7;
-    const newParticipantUid = 5;
+    const newParticipantFactUid = "7";
+    const newParticipantUid = "5";
     const newParticipantName = `${rootName} Participant Gamma`;
 
     editedParticipants.push({
@@ -427,7 +428,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const newFacts = facts.filter((fact) => Number(fact.fact_uid) < 100);
     // Expect 2 facts: relationship + classification (participant is classified as person)
     expect(newFacts).toHaveLength(2);
-    const relationFact = newFacts.find((f) => f.rel_type_uid === 5644);
+    const relationFact = newFacts.find((f) => f.rel_type_uid === "5644");
     expect(relationFact).toBeDefined();
     expect(relationFact!.fact_uid).toBe(newParticipantFactUid);
     expect(relationFact!.rel_type_uid).toBe(5644);
@@ -449,40 +450,40 @@ describe("Pull/Push roundtrip (integration)", () => {
     const newInfo = `PushFlow Info ${testSuffix}`;
 
     const newPayload: PullResult = {
-      _uid: 1,
-      _factUid: 1,
-      name: { _factUid: 1, value: newMeetingName },
+      _uid: "1",
+      _factUid: "1",
+      name: { _factUid: "1", value: newMeetingName },
       period: {
-        _uid: 2,
-        _factUid: 2,
-        name: { _factUid: 2, value: newPeriodName },
+        _uid: "2",
+        _factUid: "2",
+        name: { _factUid: "2", value: newPeriodName },
         start_point: {
-          _uid: 3,
-          _factUid: 3,
-          name: { _factUid: 3, value: newStartName },
-          value: { _factUid: 4, value: "1710000000000" },
-          precision: { _factUid: 4, value: "milliseconds" },
+          _uid: "3",
+          _factUid: "3",
+          name: { _factUid: "3", value: newStartName },
+          value: { _factUid: "4", value: "1710000000000" },
+          precision: { _factUid: "4", value: "milliseconds" },
         },
         end_point: {
-          _uid: 4,
-          _factUid: 5,
-          name: { _factUid: 5, value: newEndName },
-          value: { _factUid: 6, value: "1710003600000" },
-          precision: { _factUid: 6, value: "milliseconds" },
+          _uid: "4",
+          _factUid: "5",
+          name: { _factUid: "5", value: newEndName },
+          value: { _factUid: "6", value: "1710003600000" },
+          precision: { _factUid: "6", value: "milliseconds" },
         },
       },
       participants: [
         {
-          _uid: 5,
-          _factUid: 7,
-          name: { _factUid: 7, value: newParticipantName },
+          _uid: "5",
+          _factUid: "7",
+          name: { _factUid: "7", value: newParticipantName },
         },
       ],
       information: [
         {
-          _uid: 6,
-          _factUid: 8,
-          content: { _factUid: 8, value: newInfo },
+          _uid: "6",
+          _factUid: "8",
+          content: { _factUid: "8", value: newInfo },
         },
       ],
     };
@@ -564,7 +565,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const periodRelationFact = facts.find(
       (f) =>
         f.lh_object_uid === rootUid &&
-        f.rel_type_uid === 4872 &&
+        f.rel_type_uid === "4872" &&
         f.rh_object_uid === periodUid,
     );
     expect(periodRelationFact).toBeDefined();
@@ -573,14 +574,14 @@ describe("Pull/Push roundtrip (integration)", () => {
     const startPointRelationFact = facts.find(
       (f) =>
         f.lh_object_uid === periodUid &&
-        f.rel_type_uid === 1384 &&
+        f.rel_type_uid === "1384" &&
         f.rh_object_uid === startPointUid,
     );
     expect(startPointRelationFact).toBeDefined();
     expect(startPointRelationFact!.fact_uid).toBe(seedFactUid(2)); // Should match existing fact
 
     const startValueRelationFact = facts.find(
-      (f) => f.lh_object_uid === startPointUid && f.rel_type_uid === 5025,
+      (f) => f.lh_object_uid === startPointUid && f.rel_type_uid === "5025",
     );
     expect(startValueRelationFact).toBeDefined();
     expect(startValueRelationFact!.fact_uid).toBe(seedFactUid(3)); // Should match existing fact
@@ -588,7 +589,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const participantAlphaFact = facts.find(
       (f) =>
         f.lh_object_uid === rootUid &&
-        f.rel_type_uid === 5644 &&
+        f.rel_type_uid === "5644" &&
         f.rh_object_uid === participantAlphaUid,
     );
     expect(participantAlphaFact).toBeDefined();
@@ -597,7 +598,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const participantBetaFact = facts.find(
       (f) =>
         f.lh_object_uid === rootUid &&
-        f.rel_type_uid === 5644 &&
+        f.rel_type_uid === "5644" &&
         f.rh_object_uid === participantBetaUid,
     );
     expect(participantBetaFact).toBeDefined();
@@ -606,7 +607,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const informationFact = facts.find(
       (f) =>
         f.lh_object_uid === rootUid &&
-        f.rel_type_uid === 5586 &&
+        f.rel_type_uid === "5586" &&
         f.rh_object_uid === informationUid,
     );
     expect(informationFact).toBeDefined();
@@ -623,27 +624,27 @@ describe("Pull/Push roundtrip (integration)", () => {
 });
 
 interface ComparableFact {
-  fact_uid: number;
-  lh_object_uid: number | null;
+  fact_uid: Uid;
+  lh_object_uid: Uid | null;
   lh_object_name: string | null;
-  rel_type_uid: number | null;
-  rh_object_uid: number | null;
+  rel_type_uid: Uid | null;
+  rh_object_uid: Uid | null;
   rh_object_name: string | null;
   uom_name: string | null;
-  uom_uid: number | null;
+  uom_uid: Uid | null;
   rel_type_name: string | null;
-  rh_role_uid: number | null;
+  rh_role_uid: Uid | null;
   rh_role_name: string | null;
-  collection_uid: number | null;
+  collection_uid: Uid | null;
   collection_name: string | null;
-  language_uid: number | null;
+  language_uid: Uid | null;
   language: string | null;
   partial_definition: string | null;
   full_definition: string | null;
 }
 
 function toComparableFact(fact: PushFactDraft): ComparableFact {
-  const safeNumber = (value: unknown): number | null => {
+  const safeNumber = (value: unknown): Uid | null => {
     if (value === undefined || value === null) {
       return null;
     }
@@ -678,8 +679,8 @@ function deepCloneDraft(draft: PushFactDraft): PushFactDraft {
 function derivePlaceholderMapping(
   originals: PushFactDraft[],
   resolved: PushFactDraft[],
-): Map<number, number> {
-  const mapping = new Map<number, number>();
+): Map<Uid, number> {
+  const mapping = new Map<Uid, number>();
   const trackedKeys: Array<keyof PushFactDraft> = [
     "fact_uid",
     "lh_object_uid",

@@ -23,6 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Graph-borne depiction methods — content check (#937, Capability B)
@@ -61,13 +62,13 @@ import { withRealValidation } from "../test/e2e/method-services";
  * failure is a finding about dev content.
  */
 
-const ANYTHING_UID = 730000; // mount kind (library root)
-const LAKE_KIND_UID = 700080; // fixture kind (library-stable, warm lineage)
+const ANYTHING_UID = "730000"; // mount kind (library root)
+const LAKE_KIND_UID = "700080"; // fixture kind (library-stable, warm lineage)
 
-const CLASSIFICATION_REL = 1225;
-const IMAGE_KIND = 492043; // image data set (library)
-const FILE_KIND = 490534; // electronic image file (library)
-const PRESENTATION_REL = 4996; // carrier-first: file > 4996 > image (library)
+const CLASSIFICATION_REL = "1225";
+const IMAGE_KIND = "492043"; // image data set (library)
+const FILE_KIND = "490534"; // electronic image file (library)
+const PRESENTATION_REL = "4996"; // carrier-first: file > 4996 > image (library)
 
 /** #928 mint UIDs are dev-DB allocations — resolved by (name, parent). */
 interface MintUids {
@@ -84,7 +85,7 @@ const DEPICTION_METHOD_NAMES = [
 ];
 
 /** Methods that must exist on dev. */
-const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> =
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> =
   DEPICTION_METHOD_NAMES.map((name) => ({ kindUid: ANYTHING_UID, name }));
 
 describe("Graph-borne depiction methods — content check (#937)", () => {
@@ -97,18 +98,18 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
+  let collectionUid: Uid;
   let uids: MintUids;
 
   // Fixture individuals
-  let entityA: number;
-  let entityB: number;
-  let bareEntity: number;
+  let entityA: Uid;
+  let entityB: Uid;
+  let bareEntity: Uid;
 
   // Results threaded across tests
-  let imageUid: number;
-  let fileUid: number;
-  let urlEntityUid: number;
+  let imageUid: Uid;
+  let fileUid: Uid;
+  let urlEntityUid: Uid;
 
   const suffix = `dep937_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -124,10 +125,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     return res.rows;
   };
 
-  const resolveKind = async (
-    name: string,
-    parentUid: number,
-  ): Promise<number> => {
+  const resolveKind = async (name: string, parentUid: Uid): Promise<number> => {
     const res = await pgPool.query(
       `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, parentUid],
@@ -136,14 +134,14 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
       throw new Error(
         `kind not seeded: "${name}" ⊂ ${parentUid} (run the #928 mint script)`,
       );
-    return Number(res.rows[0].lh_object_uid);
+    return res.rows[0].lh_object_uid;
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -154,7 +152,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
   };
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -180,7 +178,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -264,9 +262,12 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
 
     // Resolve #928 mint UIDs by name (reseed-tolerant)
     uids = {
-      isDepictedIn: await resolveKind("is depicted in", 5046),
-      urlAddressOf: await resolveKind("URL address of a physical object", 5070),
-      urlString: await resolveKind("URL string", 910827),
+      isDepictedIn: await resolveKind("is depicted in", "5046"),
+      urlAddressOf: await resolveKind(
+        "URL address of a physical object",
+        "5070",
+      ),
+      urlString: await resolveKind("URL string", "910827"),
     };
 
     // Warm the fixture kind's lineage (dispatch walks it to the 730000 mount)
@@ -343,7 +344,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
         [urlEntityUid, CLASSIFICATION_REL],
       );
       expect(urlCls.length).toBe(1);
-      expect(Number(urlCls[0].rh_object_uid)).toBe(uids.urlString);
+      expect(urlCls[0].rh_object_uid).toBe(uids.urlString);
       expect(String(urlCls[0].lh_object_name)).toBe(TEST_URL);
 
       // image: classified ⊂ 492043
@@ -359,7 +360,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
         [PRESENTATION_REL, imageUid],
       );
       expect(carrier.length).toBe(1);
-      fileUid = Number(carrier[0].lh_object_uid);
+      fileUid = carrier[0].lh_object_uid;
 
       // file: classified ⊂ 490534
       const fileCls = await queryFacts(

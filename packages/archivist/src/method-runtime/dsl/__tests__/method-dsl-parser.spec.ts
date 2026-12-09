@@ -316,7 +316,7 @@ $tail > 1225 > $tail
       expect(result.steps[0]).toEqual({
         type: "fact",
         lhRef: "$lh",
-        relUid: 1225,
+        relUid: "1225",
         rhRef: "$lh",
         metadata: {},
       });
@@ -714,7 +714,7 @@ $tail > 1225 > $tail
 
       const binding = result.bindings[0] as DSLQueryBinding;
       expect(binding.type).toBe("query");
-      expect(binding.pattern).toEqual({ lh: "$a", relUid: 1225, rh: "$b" });
+      expect(binding.pattern).toEqual({ lh: "$a", relUid: "1225", rh: "$b" });
     });
 
     it("should error when rel_type is not numeric", () => {
@@ -1815,7 +1815,7 @@ return
 
       expect(result.steps[0]).toMatchObject({
         type: "fact",
-        relUid: 1225, // number, not string
+        relUid: "1225", // number, not string
       });
       expect(typeof (result.steps[0] as any).relUid).toBe("number");
     });
@@ -1829,7 +1829,7 @@ return
 
       expect(result.steps[0]).toMatchObject({
         type: "factCapture",
-        relUid: 1487,
+        relUid: "1487",
       });
       expect(typeof (result.steps[0] as any).relUid).toBe("number");
     });

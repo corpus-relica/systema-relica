@@ -10,6 +10,7 @@ import {
   GROUNDING_RELATIONS,
   LastDefinitionError,
 } from "../grounding";
+import { Uid } from "@relica/types";
 
 /**
  * #810: a thing can't lose its last defining fact (1146/1225/1726 or a
@@ -42,10 +43,10 @@ describe("assertStaysDefined", () => {
 
 describe("definingRelations", () => {
   it("is the three relations with every subtype, once each", async () => {
-    const cones: Record<number, number[]> = {
-      1146: [1726, 5396, 5683],
-      1225: [5020],
-      1726: [5396],
+    const cones: Record<Uid, Uid[]> = {
+      1146: ["1726", "5396", "5683"],
+      1225: ["5020"],
+      1726: ["5396"],
     };
     const cache = { allDescendantsOf: jest.fn(async (uid) => cones[uid]) };
     await expect(definingRelations(cache)).resolves.toEqual([
@@ -59,7 +60,7 @@ describe("definingRelations", () => {
  * pinned by grounding-rule.e2e; here a small in-memory graph answers it, to
  * pin which things are checked, what is named and what is denied.
  */
-type Edge = { uid: number; lh: number; rel: number; rh: number; coll: number };
+type Edge = { uid: Uid; lh: Uid; rel: number; rh: Uid; coll: number };
 
 function fakeGraph(edges: Edge[]) {
   const run = jest.fn(async (sql: string, params: unknown[]) => {
@@ -75,8 +76,8 @@ function fakeGraph(edges: Edge[]) {
           coll: 0,
         })),
       );
-    const chainReaches = (start: number) => {
-      const seen = new Set<number>();
+    const chainReaches = (start: Uid) => {
+      const seen = new Set<Uid>();
       const todo = [start];
       while (todo.length) {
         const u = todo.pop()!;
@@ -90,7 +91,7 @@ function fakeGraph(edges: Edge[]) {
       return false;
     };
     if (sql === groundingQuery) {
-      return uids.map((u: number) => ({
+      return uids.map((u: Uid) => ({
         uid: u,
         exists: live.some((e) => e.lh === u || e.rh === u),
         lineage: chainReaches(u),
@@ -100,7 +101,7 @@ function fakeGraph(edges: Edge[]) {
       }));
     }
     if (sql === belowQuery) {
-      const down = new Set<number>(uids);
+      const down = new Set<Uid>(uids);
       let grew = true;
       while (grew) {
         grew = false;
@@ -123,7 +124,7 @@ function fakeGraph(edges: Edge[]) {
     // visibleNamesQuery: $2 null = every collection; the name is "n<uid>".
     const [cut, visible] = params as [number[], number[] | null];
     return cut
-      .filter((u: number) =>
+      .filter((u: Uid) =>
         edges.some(
           (e) =>
             e.lh === u &&
@@ -141,14 +142,14 @@ function fakeGraph(edges: Edge[]) {
 const OWN = 1;
 const OTHER = 5;
 const TREE: Edge[] = [
-  { uid: 1, lh: 10, rel: 1146, rh: ANYTHING, coll: OWN },
-  { uid: 2, lh: 11, rel: 1146, rh: 10, coll: OTHER },
-  { uid: 3, lh: 12, rel: 1146, rh: 11, coll: OWN },
-  { uid: 4, lh: 20, rel: 1225, rh: 12, coll: OWN },
-  { uid: 5, lh: 13, rel: 1726, rh: 12, coll: OWN },
+  { uid: "1", lh: "10", rel: 1146, rh: ANYTHING, coll: OWN },
+  { uid: "2", lh: "11", rel: 1146, rh: "10", coll: OTHER },
+  { uid: "3", lh: "12", rel: 1146, rh: "11", coll: OWN },
+  { uid: "4", lh: "20", rel: 1225, rh: "12", coll: OWN },
+  { uid: "5", lh: "13", rel: 1726, rh: "12", coll: OWN },
 ];
 const deny = () => new Error("denied");
-const touchedBy = (uid: number) => {
+const touchedBy = (uid: Uid) => {
   const e = TREE.find((f) => f.uid === uid)!;
   return [{ lh_object_uid: e.lh, rel_type_uid: e.rel }];
 };
@@ -157,7 +158,7 @@ describe("cutOffBy (#1073)", () => {
   it("is empty for a fact outside 1146/1726/1225, without asking", async () => {
     const run = fakeGraph(TREE);
     await expect(
-      cutOffBy(run, [{ lh_object_uid: 12, rel_type_uid: 1190 }], {
+      cutOffBy(run, [{ lh_object_uid: "12", rel_type_uid: "1190" }], {
         removing: [9],
         adding: [],
       }),
@@ -168,38 +169,40 @@ describe("cutOffBy (#1073)", () => {
   it("names the left side when its own chain is cut", async () => {
     const run = fakeGraph(TREE);
     await expect(
-      cutOffBy(run, touchedBy(2), { removing: [2], adding: [] }),
+      cutOffBy(run, touchedBy("2"), { removing: [2], adding: [] }),
     ).resolves.toEqual([11]);
   });
 
   it("finds what is below a thing that stays grounded by classification", async () => {
     // Collected is also classified as Root's kind, so it stays grounded,
     // but its chain no longer reaches the root: Leaf, Tag and Fido do.
-    const edges = [...TREE, { uid: 6, lh: 11, rel: 1225, rh: 10, coll: OWN }];
+    const edges = [...TREE, { uid: "6", lh: 11, rel: 1225, rh: 10, coll: OWN }];
     await expect(
-      cutOffBy(fakeGraph(edges), touchedBy(2), { removing: [2], adding: [] }),
+      cutOffBy(fakeGraph(edges), touchedBy("2"), { removing: [2], adding: [] }),
     ).resolves.toEqual(expect.arrayContaining([12, 13, 20]));
   });
 
   it("passes a re-parent: the new link is added in the same change", async () => {
     await expect(
-      cutOffBy(fakeGraph(TREE), touchedBy(3), {
+      cutOffBy(fakeGraph(TREE), touchedBy("3"), {
         removing: [3],
-        adding: [{ lh_object_uid: 12, rel_type_uid: 1146, rh_object_uid: 10 }],
+        adding: [
+          { lh_object_uid: "12", rel_type_uid: "1146", rh_object_uid: "10" },
+        ],
       }),
     ).resolves.toEqual([]);
   });
 
   it("passes a thing the change removes entirely", async () => {
     await expect(
-      cutOffBy(fakeGraph(TREE), touchedBy(4), { removing: [4], adding: [] }),
+      cutOffBy(fakeGraph(TREE), touchedBy("4"), { removing: [4], adding: [] }),
     ).resolves.toEqual([]);
   });
 
   it("passes things that were already cut off", async () => {
-    const orphaned = TREE.filter((e) => e.uid !== 1);
+    const orphaned = TREE.filter((e) => e.uid !== "1");
     await expect(
-      cutOffBy(fakeGraph(orphaned), touchedBy(3), {
+      cutOffBy(fakeGraph(orphaned), touchedBy("3"), {
         removing: [3],
         adding: [],
       }),
@@ -212,7 +215,7 @@ describe("assertNoneCutOff (#1073)", () => {
     await expect(
       assertNoneCutOff(
         fakeGraph(TREE),
-        touchedBy(3),
+        touchedBy("3"),
         { removing: [3, 4], adding: [] },
         { visibleCollections: [OWN] },
         deny,
@@ -228,7 +231,7 @@ describe("assertNoneCutOff (#1073)", () => {
     await expect(
       assertNoneCutOff(
         fakeGraph(TREE),
-        touchedBy(2),
+        touchedBy("2"),
         { removing: [2], adding: [] },
         { visibleCollections: [OWN] },
         deny,
@@ -239,13 +242,13 @@ describe("assertNoneCutOff (#1073)", () => {
   it("names everything for an internal caller, three at most", async () => {
     const edges = [
       ...TREE,
-      { uid: 6, lh: 11, rel: 1225, rh: 10, coll: OWN },
-      { uid: 7, lh: 21, rel: 1225, rh: 12, coll: OTHER },
+      { uid: "6", lh: 11, rel: 1225, rh: 10, coll: OWN },
+      { uid: "7", lh: 21, rel: 1225, rh: 12, coll: OTHER },
     ];
     await expect(
       assertNoneCutOff(
         fakeGraph(edges),
-        touchedBy(2),
+        touchedBy("2"),
         { removing: [2], adding: [] },
         null,
         deny,
@@ -259,7 +262,7 @@ describe("assertNoneCutOff (#1073)", () => {
     await expect(
       assertNoneCutOff(
         fakeGraph(TREE),
-        touchedBy(4),
+        touchedBy("4"),
         { removing: [4], adding: [] },
         { visibleCollections: [OWN] },
         deny,

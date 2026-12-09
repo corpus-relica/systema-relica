@@ -3,25 +3,26 @@
  * and per bucket. Pure functions over resolved UIDs.
  */
 import { Bucket, EvalCase, Stage, beforeStage } from "./types";
+import { Uid } from "@relica/types";
 
 export const KS = [1, 5, 10] as const;
 
 /** One entity in an endpoint's answer, best first, one per entity. */
 export interface Hit {
-  uid: number;
+  uid: Uid;
   name: string;
   /** The name that matched, when the endpoint says (a synonym, a code …). */
   matchedName?: string;
   /** The relation of the matching name fact (1146, 1981, …), if known. */
-  matchedVia?: number;
+  matchedVia?: Uid;
   rank: number;
 }
 
 /** A case with its refs resolved to today's UIDs. */
 export interface ResolvedCase {
   case: EvalCase;
-  expect: number[];
-  acceptable: number[];
+  expect: Uid[];
+  acceptable: Uid[];
   forbid: number[];
 }
 
@@ -44,7 +45,7 @@ export interface CaseResult {
 }
 
 /** 1-based rank of the first hit among `uids`, or null. */
-export function rankOf(hits: Hit[], uids: number[]): number | null {
+export function rankOf(hits: Hit[], uids: Uid[]): number | null {
   const wanted = new Set(uids);
   const hit = hits.find((h) => wanted.has(h.uid));
   return hit ? hit.rank : null;

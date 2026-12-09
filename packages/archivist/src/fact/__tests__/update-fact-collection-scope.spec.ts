@@ -5,6 +5,7 @@ import {
 import { FactService } from "../fact.service";
 import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { PushService } from "../../pull/push.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1051: every wire update carries the caller description, and push:persist
@@ -14,8 +15,8 @@ import { PushService } from "../../pull/push.service";
  *
  * Own collection 500 is writable; public collection 600 is visible only.
  */
-const OWN = 500;
-const PUBLIC = 600;
+const OWN = "500";
+const PUBLIC = "600";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN, PUBLIC],
@@ -29,7 +30,7 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
 
   beforeEach(() => {
     factService = {
-      upsertFact: jest.fn().mockResolvedValue({ fact_uid: 111 }),
+      upsertFact: jest.fn().mockResolvedValue({ fact_uid: "111" }),
       upsertFactsBatch: jest
         .fn()
         .mockResolvedValue({ successful: [], failed: [] }),
@@ -39,14 +40,14 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
 
   it("refuses fact:update, fact:upsert and fact:upsertBatch without a scope", async () => {
     await expect(
-      handlers.handleFactUpdate({ fact_uid: 111, remarks: "x" }, {} as any),
+      handlers.handleFactUpdate({ fact_uid: "111", remarks: "x" }, {} as any),
     ).rejects.toThrow("callerScope is required");
     await expect(
-      handlers.handleFactUpsert({ fact_uid: 111, remarks: "x" }, {} as any),
+      handlers.handleFactUpsert({ fact_uid: "111", remarks: "x" }, {} as any),
     ).rejects.toThrow("callerScope is required");
     await expect(
       handlers.handleFactUpsertBatch(
-        { updates: [{ fact_uid: 111, remarks: "x" }] },
+        { updates: [{ fact_uid: "111", remarks: "x" }] },
         {} as any,
       ),
     ).rejects.toThrow("callerScope is required");
@@ -58,7 +59,7 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
     "%s passes the scope on, and not as a column",
     async (handler) => {
       const answer = await handlers[handler](
-        { fact_uid: 111, remarks: "x", callerScope: userScope },
+        { fact_uid: "111", remarks: "x", callerScope: userScope },
         {} as any,
       );
 
@@ -67,12 +68,15 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
         { remarks: "x" },
         userScope,
       );
-      expect(answer).toEqual({ success: true, updatedFact: { fact_uid: 111 } });
+      expect(answer).toEqual({
+        success: true,
+        updatedFact: { fact_uid: "111" },
+      });
     },
   );
 
   it("passes one scope for a whole batch", async () => {
-    const updates = [{ fact_uid: 111, remarks: "x" }];
+    const updates = [{ fact_uid: "111", remarks: "x" }];
     await handlers.handleFactUpsertBatch(
       { updates, callerScope: userScope },
       {} as any,
@@ -86,15 +90,15 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
 });
 
 describe("push:persist updates — caller scope (#1051)", () => {
-  const stored: Record<number, any> = {
+  const stored: Record<Uid, any> = {
     2000000011: { fact_uid: "2000000011", collection_uid: String(OWN) },
     2000000012: { fact_uid: "2000000012", collection_uid: String(PUBLIC) },
   };
-  const draft = (fact_uid: number, collection_uid: number, isNew = false) => ({
+  const draft = (fact_uid: Uid, collection_uid: Uid, isNew = false) => ({
     fact_uid,
-    lh_object_uid: 1001,
-    rel_type_uid: 5935,
-    rh_object_uid: 1002,
+    lh_object_uid: "1001",
+    rel_type_uid: "5935",
+    rh_object_uid: "1002",
     collection_uid,
     full_definition: "edited",
     isNew,
@@ -107,14 +111,14 @@ describe("push:persist updates — caller scope (#1051)", () => {
     // The real pre-check over a stored-row lookup; the writes are mocks.
     factService = {
       gellishBaseService: {
-        _getFactInternal: jest.fn(async (uid: number) => stored[uid]),
+        _getFactInternal: jest.fn(async (uid: Uid) => stored[uid]),
       },
       assertUpdatesAllowed: FactService.prototype.assertUpdatesAllowed,
       // Collection moves change no triple, so no grounding query runs (#1073).
       assertUpdatesKeepGrounded:
         FactService.prototype.assertUpdatesKeepGrounded,
-      submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
-      upsertFact: jest.fn().mockResolvedValue({ fact_uid: 1 }),
+      submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: "1" }),
+      upsertFact: jest.fn().mockResolvedValue({ fact_uid: "1" }),
     };
     push = new PushService({} as any, factService);
   });
@@ -122,7 +126,7 @@ describe("push:persist updates — caller scope (#1051)", () => {
   it("refuses an update of a fact the caller may not change before writing any", async () => {
     await expect(
       push.persist(
-        [draft(2000000001, OWN, true), draft(2000000012, PUBLIC)],
+        [draft("2000000001", OWN, true), draft("2000000012", PUBLIC)],
         userScope,
       ),
     ).rejects.toThrow(UPDATE_DENIED_MESSAGE);
@@ -132,15 +136,15 @@ describe("push:persist updates — caller scope (#1051)", () => {
 
   it("refuses moving a fact somewhere the caller may not write", async () => {
     await expect(
-      push.persist([draft(2000000011, PUBLIC)], userScope),
+      push.persist([draft("2000000011", PUBLIC)], userScope),
     ).rejects.toThrow(UPDATE_DENIED_MESSAGE);
     expect(factService.upsertFact).not.toHaveBeenCalled();
   });
 
   it("updates a fact the caller may change, with their scope", async () => {
-    const result = await push.persist([draft(2000000011, OWN)], userScope);
+    const result = await push.persist([draft("2000000011", OWN)], userScope);
 
-    const { fact_uid, isNew, ...updates } = draft(2000000011, OWN);
+    const { fact_uid, isNew, ...updates } = draft("2000000011", OWN);
     expect(factService.upsertFact).toHaveBeenCalledWith(
       2000000011,
       updates,

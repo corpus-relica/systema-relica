@@ -53,12 +53,12 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
     sequence: 0,
   };
   const row = {
-    fact_uid: 2000000001,
-    lh_object_uid: 1900983559,
+    fact_uid: "2000000001",
+    lh_object_uid: "1900983559",
     lh_object_name: "Richard Jones",
-    rel_type_uid: 1225,
-    rh_object_uid: 990010,
-    collection_uid: 1000006985,
+    rel_type_uid: "1225",
+    rh_object_uid: "990010",
+    collection_uid: "1000006985",
     uom_uid: null,
     sequence: 0,
   };
@@ -73,15 +73,15 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
 
   it("broadcasts a rename on EntityEvents.RENAMED with its changes", () => {
     const changed = [
-      { fact_uid: 2000000001, set: { lh_object_name: "Richard Jones" } },
+      { fact_uid: "2000000001", set: { lh_object_name: "Richard Jones" } },
     ];
-    changes.entityRenamed(1900983559, "Richard Jones", changed);
+    changes.entityRenamed("1900983559", "Richard Jones", changed);
 
     expect(server.emit.mock.calls).toEqual([
       [
         EntityEvents.RENAMED,
         {
-          entity_uid: 1900983559,
+          entity_uid: "1900983559",
           new_name: "Richard Jones",
           changes: changed,
         },
@@ -90,13 +90,13 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
   });
 
   it("broadcasts a collection update on EntityEvents.COLLECTION_UPDATED", () => {
-    changes.collectionUpdated(1000006985, "Field notes", [rawRow]);
+    changes.collectionUpdated("1000006985", "Field notes", [rawRow]);
 
     expect(server.emit.mock.calls).toEqual([
       [
         EntityEvents.COLLECTION_UPDATED,
         {
-          collection_uid: 1000006985,
+          collection_uid: "1000006985",
           collection_name: "Field notes",
           facts: [row],
         },
@@ -105,7 +105,7 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
   });
 
   it("broadcasts facts announced after direct SQL on FactEvents.RESYNCED (#951)", () => {
-    changes.factsResynced([rawRow], [2000000002]);
+    changes.factsResynced([rawRow], ["2000000002"]);
 
     expect(server.emit.mock.calls).toEqual([
       [FactEvents.RESYNCED, { facts: [row], missing: [2000000002] }],
@@ -120,7 +120,7 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
 
   it("broadcasts nothing for new facts or a new collection (no copy holds them)", () => {
     changes.factsCreated([rawRow]);
-    changes.thingChanged(1000006985);
+    changes.thingChanged("1000006985");
 
     expect(server.emit).not.toHaveBeenCalled();
   });

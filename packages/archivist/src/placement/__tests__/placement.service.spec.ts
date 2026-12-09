@@ -59,8 +59,8 @@ function make(opts: { place?: any; embed?: any; hits?: number[] } = {}) {
             {
               status: "confident",
               candidates: [
-                { uid: 102, probability: 0.9, isA: 0.95 },
-                { uid: 101, probability: 0.05, isA: 0.99 },
+                { uid: "102", probability: 0.9, isA: 0.95 },
+                { uid: "101", probability: 0.05, isA: 0.99 },
               ],
               confidence: 0.93,
               noneProbability: 0.01,
@@ -88,7 +88,7 @@ function make(opts: { place?: any; embed?: any; hits?: number[] } = {}) {
 describe("PlacementService", () => {
   it("sends NOUS the whole spine, the verb tree to leave out, and each concept's nearest kinds", async () => {
     const { service, sent, search, graph } = make();
-    await service.suggest({ concepts: [concept] }, [1049]);
+    await service.suggest({ concepts: [concept] }, ["1049"]);
     const { spine, concepts, excluded } = sent[0];
     expect(spine).toHaveLength(SPINE_ROWS.length);
     expect(spine[0]).toEqual([
@@ -106,7 +106,7 @@ describe("PlacementService", () => {
       {
         query: "flashlight",
         limit: 40,
-        filter: { type: "constraint", uid: 730000 },
+        filter: { type: "constraint", uid: "730000" },
       },
       [1049],
     );
@@ -120,7 +120,7 @@ describe("PlacementService", () => {
 
   it("answers candidates with cards and who judged", async () => {
     const { service } = make();
-    const out = await service.suggest({ concepts: [concept] }, [1049]);
+    const out = await service.suggest({ concepts: [concept] }, ["1049"]);
     expect(out.judge).toEqual({
       model: "jev-1.13.0",
       cutoff: 0.9,
@@ -130,7 +130,7 @@ describe("PlacementService", () => {
     const a = out.answers[0];
     expect(a.status).toBe("confident");
     expect(a.candidates[0]).toMatchObject({
-      uid: 102,
+      uid: "102",
       name: "lamp",
       probability: 0.9,
       isA: 0.95,
@@ -142,7 +142,7 @@ describe("PlacementService", () => {
     const { service } = make({
       embed: { ok: false, reason: "unavailable", message: "x" },
     });
-    const a = (await service.suggest({ concepts: [concept] }, [1049]))
+    const a = (await service.suggest({ concepts: [concept] }, ["1049"]))
       .answers[0];
     expect(a.retrieval).toEqual({ vectors: "unavailable" });
     expect(a.status).toBe("review");
@@ -156,10 +156,10 @@ describe("PlacementService", () => {
           {
             status: "confident",
             candidates: [
-              { uid: 4242, probability: 0.9, isA: 0.9 },
-              { uid: 102, probability: 0.1, isA: 0.9 },
+              { uid: "4242", probability: 0.9, isA: 0.9 },
+              { uid: "102", probability: 0.1, isA: 0.9 },
             ],
-            existsAs: [{ uid: 4242, probability: 0.8 }],
+            existsAs: [{ uid: "4242", probability: 0.8 }],
             senseTraps: [],
           },
         ],
@@ -168,7 +168,7 @@ describe("PlacementService", () => {
         calibrated: false,
       },
     });
-    const a = (await service.suggest({ concepts: [concept] }, [1049]))
+    const a = (await service.suggest({ concepts: [concept] }, ["1049"]))
       .answers[0];
     expect(a.candidates.map((c) => c.uid)).toEqual([102]);
     expect(a.existsAs).toEqual([]);
@@ -183,7 +183,7 @@ describe("PlacementService", () => {
         message: "NOUS is not connected",
       },
     });
-    const out = await service.suggest({ concepts: [concept] }, [1049]);
+    const out = await service.suggest({ concepts: [concept] }, ["1049"]);
     expect(out.judge).toMatchObject({
       available: false,
       calibrated: false,
@@ -212,7 +212,7 @@ describe("PlacementService", () => {
         calibrated: false,
       },
     });
-    const a = (await service.suggest({ concepts: [concept] }, [1049]))
+    const a = (await service.suggest({ concepts: [concept] }, ["1049"]))
       .answers[0];
     expect(a).toMatchObject({ status: "review", failed: "HTTP 500" });
     expect(a.candidates.map((c) => c.uid)).toEqual([102, 101]);

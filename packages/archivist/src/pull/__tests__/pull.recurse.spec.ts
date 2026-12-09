@@ -1,6 +1,7 @@
 import { PullService } from "../pull.service";
 import { MAX_RECURSE_DEPTH, MAX_RECURSE_NODES } from "../pull.recursion";
 import { AllowedEdge, FactRow, PullEntity, PullSpec } from "../pull.types";
+import { Uid } from "@relica/types";
 
 // The pull query is replaced by an in-memory walk over `facts` that follows the
 // same rules as buildPullQuery's SQL (edges matched on the full path, the depth
@@ -17,14 +18,14 @@ jest.mock("../pull.parse", () => {
   };
 });
 
-const VISIBLE = 1;
+const VISIBLE = "1";
 const HIDDEN = 2;
 
 let nextFactUid = 1;
 function fact(
-  lh: number,
-  rel: number,
-  rh: number,
+  lh: Uid,
+  rel: Uid,
+  rh: Uid,
   extra: Partial<FactRow> = {},
 ): FactRow {
   return {
@@ -40,7 +41,7 @@ function fact(
   };
 }
 
-const token = (step: { relTypeUid: number; reverse: boolean }) =>
+const token = (step: { relTypeUid: Uid; reverse: boolean }) =>
   `${step.reverse ? "R" : "F"}${step.relTypeUid}`;
 
 function walk(facts: FactRow[], query: any, params: any[]): FactRow[] {
@@ -83,10 +84,10 @@ function walk(facts: FactRow[], query: any, params: any[]): FactRow[] {
 }
 
 // A thing's defining fact, as loadRootFact(s) picks it: its 1225.
-function definingFacts(facts: FactRow[], uids: number[]): FactRow[] {
+function definingFacts(facts: FactRow[], uids: Uid[]): FactRow[] {
   return uids
     .map((uid) =>
-      facts.find((f) => f.lh_object_uid === uid && f.rel_type_uid === 1225),
+      facts.find((f) => f.lh_object_uid === uid && f.rel_type_uid === "1225"),
     )
     .filter((f): f is FactRow => !!f);
 }
@@ -99,7 +100,7 @@ function makeService(facts: FactRow[]) {
     if (sql.includes("DISTINCT ON")) {
       return definingFacts(facts, params[0].map(Number));
     }
-    return definingFacts(facts, [Number(params[0])]);
+    return definingFacts(facts, [params[0]]);
   });
   const service = new PullService(
     { execQuery } as any,
@@ -135,10 +136,10 @@ function withoutSummary(result: PullEntity): PullEntity {
   return rest;
 }
 
-const OCCURS_BEFORE = 1388;
-const CLASSIFICATION = 1225;
-const PART_OF = 1190;
-const PERFORMER = 4761;
+const OCCURS_BEFORE = "1388";
+const CLASSIFICATION = "1225";
+const PART_OF = "1190";
+const PERFORMER = "4761";
 
 describe("PullService — _recurse (#1344)", () => {
   beforeEach(() => {
@@ -161,14 +162,14 @@ describe("PullService — _recurse (#1344)", () => {
     const facts = sceneFacts();
     const recursive = makeService(facts);
     const result = await recursive.service.pull(
-      101,
+      "101",
       { ...beatShape, next: { _via: OCCURS_BEFORE, _recurse: true } },
       [VISIBLE],
     );
 
     const nested = makeService(facts);
     const expected = await nested.service.pull(
-      101,
+      "101",
       handNested(beatShape, "next", { _via: OCCURS_BEFORE }, beats.length),
       [VISIBLE],
     );
@@ -188,8 +189,8 @@ describe("PullService — _recurse (#1344)", () => {
   });
 
   it("repeats a nested node: fields come from the fact that reached each thing", async () => {
-    const SCENE = 50;
-    const facts = [fact(SCENE, 5000, 101), ...sceneFacts()];
+    const SCENE = "50";
+    const facts = [fact(SCENE, "5000", "101"), ...sceneFacts()];
     const shape = { name: { _field: "rh_object_name" }, ...beatShape };
     const spec: PullSpec = {
       first: {
@@ -226,7 +227,7 @@ describe("PullService — _recurse (#1344)", () => {
     const facts = sceneFacts();
     const { service, execQuery } = makeService(facts);
     const result = await service.pull(
-      101,
+      "101",
       {
         name: { _field: "lh_object_name" },
         next: { _via: OCCURS_BEFORE, _recurse: true },
@@ -241,7 +242,7 @@ describe("PullService — _recurse (#1344)", () => {
     expect(third.name).toMatchObject({ value: "thing 103" });
     // The fields' fact is the thing's 1225, not the 1388 that reached it.
     const classifying = facts.find(
-      (f) => f.lh_object_uid === 102 && f.rel_type_uid === CLASSIFICATION,
+      (f) => f.lh_object_uid === "102" && f.rel_type_uid === CLASSIFICATION,
     )!;
     expect((second.name as any)._factUid).toBe(classifying.fact_uid);
     // One batched lookup per level, not one per thing.
@@ -253,7 +254,7 @@ describe("PullService — _recurse (#1344)", () => {
   it("stops after n steps for _recurse: n, without a truncation mark", async () => {
     const { service, pullQueries } = makeService(sceneFacts());
     const result = await service.pull(
-      101,
+      "101",
       { ...beatShape, next: { _via: OCCURS_BEFORE, _recurse: 2 } },
       [VISIBLE],
     );
@@ -301,12 +302,12 @@ describe("PullService — _recurse (#1344)", () => {
     // so 304 is within the limit under beat 104 and must be fetched then.
     const facts = [
       ...sceneFacts(),
-      fact(301, PART_OF, 101),
-      fact(302, PART_OF, 301),
-      fact(303, PART_OF, 302),
-      fact(304, PART_OF, 303),
-      fact(309, PART_OF, 104),
-      fact(303, PART_OF, 309),
+      fact("301", PART_OF, "101"),
+      fact("302", PART_OF, "301"),
+      fact("303", PART_OF, "302"),
+      fact("304", PART_OF, "303"),
+      fact("309", PART_OF, "104"),
+      fact("303", PART_OF, "309"),
     ];
     const parts = { ...partsStep, ...partsShape };
     const spec: PullSpec = {
@@ -320,10 +321,14 @@ describe("PullService — _recurse (#1344)", () => {
       beats.length,
     );
 
-    const result = await makeService(facts).service.pull(101, spec, [VISIBLE]);
-    const expected = await makeService(facts).service.pull(101, expectedSpec, [
+    const result = await makeService(facts).service.pull("101", spec, [
       VISIBLE,
     ]);
+    const expected = await makeService(facts).service.pull(
+      "101",
+      expectedSpec,
+      [VISIBLE],
+    );
 
     expect(withoutSummary(result)).toEqual(expected);
     const fourth = ((result.next as PullEntity).next as PullEntity)
@@ -337,16 +342,16 @@ describe("PullService — _recurse (#1344)", () => {
 
   it("marks a loop and stops there: A before B before C before A", async () => {
     const facts = [
-      fact(1, CLASSIFICATION, 900),
-      fact(2, CLASSIFICATION, 900),
-      fact(3, CLASSIFICATION, 900),
-      fact(1, OCCURS_BEFORE, 2),
-      fact(2, OCCURS_BEFORE, 3),
-      fact(3, OCCURS_BEFORE, 1),
+      fact("1", CLASSIFICATION, "900"),
+      fact("2", CLASSIFICATION, "900"),
+      fact("3", CLASSIFICATION, "900"),
+      fact("1", OCCURS_BEFORE, "2"),
+      fact("2", OCCURS_BEFORE, "3"),
+      fact("3", OCCURS_BEFORE, "1"),
     ];
     const { service, pullQueries } = makeService(facts);
     const result = await service.pull(
-      1,
+      "1",
       { kind: beatShape.kind, next: { _via: OCCURS_BEFORE, _recurse: true } },
       [VISIBLE],
     );
@@ -354,7 +359,7 @@ describe("PullService — _recurse (#1344)", () => {
     const c = (result.next as PullEntity).next as PullEntity;
     expect(c._uid).toBe(3);
     expect(c.next).toEqual({
-      _uid: 1,
+      _uid: "1",
       _factUid: expect.any(Number),
       _loop: true,
     });
@@ -364,13 +369,13 @@ describe("PullService — _recurse (#1344)", () => {
   });
 
   // A bike: two wheels, and one spoke kit that is part of both wheels.
-  const BIKE = 10;
+  const BIKE = "10";
   const bikeFacts = () => [
-    fact(21, PART_OF, BIKE),
-    fact(22, PART_OF, BIKE),
-    fact(31, PART_OF, 21),
-    fact(31, PART_OF, 22),
-    fact(41, PART_OF, 31),
+    fact("21", PART_OF, BIKE),
+    fact("22", PART_OF, BIKE),
+    fact("31", PART_OF, "21"),
+    fact("31", PART_OF, "22"),
+    fact("41", PART_OF, "31"),
   ];
   const partsShape = { name: { _field: "lh_object_name" } };
   const partsStep = { _via: PART_OF, _reverse: true, _array: true };
@@ -410,11 +415,11 @@ describe("PullService — _recurse (#1344)", () => {
   it("follows the step's own collection rules: a hidden link ends the chain", async () => {
     const facts = sceneFacts();
     facts.find(
-      (f) => f.rel_type_uid === OCCURS_BEFORE && f.lh_object_uid === 102,
+      (f) => f.rel_type_uid === OCCURS_BEFORE && f.lh_object_uid === "102",
     )!.collection_uid = HIDDEN;
     const { service } = makeService(facts);
     const result = await service.pull(
-      101,
+      "101",
       { ...beatShape, next: { _via: OCCURS_BEFORE, _recurse: true } },
       [VISIBLE],
     );
@@ -429,10 +434,10 @@ describe("PullService — _recurse (#1344)", () => {
     // Beats in a chain; each beat has a part tree.
     const facts = [
       ...sceneFacts(),
-      fact(201, PART_OF, 101),
-      fact(202, PART_OF, 201),
-      fact(203, PART_OF, 103),
-      fact(202, PART_OF, 203), // 202 is part of two things in two beats
+      fact("201", PART_OF, "101"),
+      fact("202", PART_OF, "201"),
+      fact("203", PART_OF, "103"),
+      fact("202", PART_OF, "203"), // 202 is part of two things in two beats
     ];
     const parts = { ...partsStep, ...partsShape };
     const spec: PullSpec = {
@@ -451,10 +456,14 @@ describe("PullService — _recurse (#1344)", () => {
       beats.length,
     );
 
-    const result = await makeService(facts).service.pull(101, spec, [VISIBLE]);
-    const expected = await makeService(facts).service.pull(101, expectedSpec, [
+    const result = await makeService(facts).service.pull("101", spec, [
       VISIBLE,
     ]);
+    const expected = await makeService(facts).service.pull(
+      "101",
+      expectedSpec,
+      [VISIBLE],
+    );
 
     expect(withoutSummary(result)).toEqual(expected);
   });
@@ -462,11 +471,11 @@ describe("PullService — _recurse (#1344)", () => {
   it(`marks the cut at ${MAX_RECURSE_DEPTH} steps when _recurse: true runs on`, async () => {
     const length = MAX_RECURSE_DEPTH + 5;
     const facts = Array.from({ length }, (_, i) =>
-      fact(1000 + i, OCCURS_BEFORE, 1001 + i),
+      fact("1000" + i, OCCURS_BEFORE, "1001" + i),
     );
     const { service } = makeService(facts);
     const result = await service.pull(
-      1000,
+      "1000",
       { next: { _via: OCCURS_BEFORE, _recurse: true } },
       [VISIBLE],
     );
@@ -488,7 +497,7 @@ describe("PullService — _recurse (#1344)", () => {
   });
 
   it("marks the cut when the things fetched would pass the node budget", async () => {
-    const ROOT = 1;
+    const ROOT = "1";
     const facts = Array.from({ length: MAX_RECURSE_NODES + 3 }, (_, i) =>
       fact(10_000 + i, PART_OF, ROOT),
     );
@@ -513,13 +522,13 @@ describe("PullService — _recurse (#1344)", () => {
     // Twelve levels, each thing reaching the next by two facts: few things to
     // fetch, but the answer doubles at every level.
     const facts: FactRow[] = [];
-    for (let level = 0; level < 12; level += 1) {
+    for (let level = "0"; level < 12; level += 1) {
       facts.push(fact(level, OCCURS_BEFORE, level + 1));
       facts.push(fact(level, OCCURS_BEFORE, level + 1));
     }
     const { service, pullQueries } = makeService(facts);
     const result = await service.pull(
-      0,
+      "0",
       { next: { _via: OCCURS_BEFORE, _array: true, _recurse: true } },
       [VISIBLE],
     );
@@ -544,7 +553,7 @@ describe("PullService — _recurse (#1344)", () => {
 
   it("leaves a spec without _recurse as it was: no summary", async () => {
     const { service } = makeService(sceneFacts());
-    const result = await service.pull(101, beatShape, [VISIBLE]);
+    const result = await service.pull("101", beatShape, [VISIBLE]);
     expect(result._pull).toBeUndefined();
   });
 });

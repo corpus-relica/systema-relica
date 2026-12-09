@@ -17,6 +17,7 @@ import {
   MethodServices,
 } from "../test/e2e/method-services";
 import { LibraryEditService } from "../src/library/library-edit.service";
+import { Uid } from "@relica/types";
 
 /**
  * Library edits — content check (#1340)
@@ -38,12 +39,12 @@ describe("library edits — content check (#1340)", () => {
   let redis: Redis;
   let s: MethodServices;
   let library: LibraryEditService;
-  let mine: number;
-  let libraryCollection: number;
+  let mine: Uid;
+  let libraryCollection: Uid;
   let admin: DeleteScope;
 
-  const ANYTHING = 730000;
-  const PHYSICAL_OBJECT = 730044;
+  const ANYTHING = "730000";
+  const PHYSICAL_OBJECT = "730044";
   const REQUIRED_METHODS = [
     { kindUid: ANYTHING, name: "rename" },
     { kindUid: ANYTHING, name: "changeSupertype" },
@@ -54,7 +55,7 @@ describe("library edits — content check (#1340)", () => {
   const suffix = `le_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  const libraryKind = async (name: string, parentUid: number) =>
+  const libraryKind = async (name: string, parentUid: Uid) =>
     (
       await mintKind(s.factService, {
         name: named(name),
@@ -63,7 +64,7 @@ describe("library edits — content check (#1340)", () => {
       })
     ).uid;
 
-  const definingOf = async (uid: number, rel: number) =>
+  const definingOf = async (uid: Uid, rel: number) =>
     (
       await pgPool.query(
         `SELECT rh_object_uid, collection_uid FROM facts
@@ -71,11 +72,11 @@ describe("library edits — content check (#1340)", () => {
         [uid, rel],
       )
     ).rows.map((r) => ({
-      to: Number(r.rh_object_uid),
-      collection: Number(r.collection_uid),
+      to: r.rh_object_uid,
+      collection: r.collection_uid,
     }));
 
-  const namesOf = async (uid: number) =>
+  const namesOf = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT DISTINCT lh_object_name AS name FROM facts WHERE lh_object_uid = $1
@@ -199,7 +200,7 @@ describe("library edits — content check (#1340)", () => {
     expect(preview.collection?.uid).toBe(libraryCollection);
     expect(preview.wouldCreate).toEqual([
       expect.objectContaining({
-        rel_type_uid: 1146,
+        rel_type_uid: "1146",
         rh_object_uid: to,
         collection_uid: libraryCollection,
       }),

@@ -11,6 +11,7 @@ import {
   MethodServices,
 } from "../../../../test/e2e/method-services";
 import { MethodAuthoringGate } from "../method-authoring-gate";
+import { Uid } from "@relica/types";
 
 /**
  * Checked method authoring (#1327) on a clone of dev: the mount check reads
@@ -22,12 +23,12 @@ describe("Checked method authoring — E2E (#1327)", () => {
   let redis: Redis;
   let s: MethodServices;
   let gate: MethodAuthoringGate;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const OCCURRENCE = 193671;
-  const CREATION_OR_TERMINATION = 1341; // 2026's only role player
-  const TRIGGERING = 2026;
-  const RELATION = 2850;
+  const OCCURRENCE = "193671";
+  const CREATION_OR_TERMINATION = "1341"; // 2026's only role player
+  const TRIGGERING = "2026";
+  const RELATION = "2850";
   const admin = () => ({
     visibleCollections: [collectionUid],
     writableCollections: [collectionUid],
@@ -35,14 +36,14 @@ describe("Checked method authoring — E2E (#1327)", () => {
     isAdmin: true,
   });
 
-  let happening: number; // a kind of occurrence
-  let changeover: number; // a kind of creation or termination
-  let vague: number; // a relation that declares no roles of its own
+  let happening: Uid; // a kind of occurrence
+  let changeover: Uid; // a kind of creation or termination
+  let vague: Uid; // a relation that declares no roles of its own
 
-  const triggers = (rel: number) => `let $self = $entityUid.$entityName
+  const triggers = (rel: Uid) => `let $self = $entityUid.$entityName
 let $other = $otherUid.$otherName
 $self > ${rel} > $other`;
-  const method = (name: string, kindUid: number, dsl: string) => ({
+  const method = (name: string, kindUid: Uid, dsl: string) => ({
     name,
     kindUid,
     params: [{ name: "otherUid", type: "uid", required: true }],
@@ -62,7 +63,7 @@ $self > ${rel} > $other`;
       s.cacheService,
     );
     collectionUid = await pickCollection(pgPool);
-    const kind = (name: string, parentUid: number) =>
+    const kind = (name: string, parentUid: Uid) =>
       mintFixtureKind(s.factService, { name, parentUid, collectionUid });
     happening = await kind("fx_happening", OCCURRENCE);
     changeover = await kind("fx_changeover", CREATION_OR_TERMINATION);

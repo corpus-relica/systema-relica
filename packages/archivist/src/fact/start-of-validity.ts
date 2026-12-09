@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 /**
  * A new fact's start of validity, `effective_from` (Gellish column 9, "when
  * the fact became valid", Formal English §16.23), #1451.
@@ -16,16 +17,14 @@
 export const STARTS_WHEN_WRITTEN = [1146, 1726] as const;
 
 export function startOfValidity(
-  fact: { rel_type_uid?: number | string | null; effective_from?: unknown },
+  fact: { rel_type_uid?: Uid | null; effective_from?: unknown },
   now: string,
 ): string | null {
   // A stated start counts only when it is a date (#1453): the column is a
   // timestamptz, which would refuse free text.
   const stated = statedTimestamp(fact.effective_from);
   if (stated) return stated;
-  return (STARTS_WHEN_WRITTEN as readonly number[]).includes(
-    Number(fact.rel_type_uid),
-  )
+  return (STARTS_WHEN_WRITTEN as readonly number[]).includes(fact.rel_type_uid)
     ? now
     : null;
 }

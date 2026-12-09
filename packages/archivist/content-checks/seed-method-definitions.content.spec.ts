@@ -5,6 +5,7 @@ import {
   STATIC_METHOD_WIRING_REL_UID,
 } from "../src/method-runtime/method-definition.constants";
 import { e2ePool } from "../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * Method definitions are populated in the knowledge graph — content check.
@@ -18,7 +19,7 @@ import { e2ePool } from "../test/e2e/harness";
  */
 describe("Seed method definitions — content check", () => {
   let pgPool: Pool;
-  let methodDefKindUid: number;
+  let methodDefKindUid: Uid;
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -36,7 +37,7 @@ describe("Seed method definitions — content check", () => {
         "Content check: the Relica method definition kind is not in the dev snapshot",
       );
     }
-    methodDefKindUid = Number(kindResult.rows[0].lh_object_uid);
+    methodDefKindUid = kindResult.rows[0].lh_object_uid;
   }, 15000);
 
   afterAll(async () => {
@@ -88,7 +89,7 @@ describe("Seed method definitions — content check", () => {
 
     if (entityResult.rows.length === 0) return;
 
-    const methodUid = Number(entityResult.rows[0].lh_object_uid);
+    const methodUid = entityResult.rows[0].lh_object_uid;
 
     const wiringResult = await pgPool.query(
       `SELECT lh_object_uid
@@ -115,7 +116,7 @@ describe("Seed method definitions — content check", () => {
 
     if (entityResult.rows.length === 0) return;
 
-    const methodUid = Number(entityResult.rows[0].lh_object_uid);
+    const methodUid = entityResult.rows[0].lh_object_uid;
 
     const wiringResult = await pgPool.query(
       `SELECT lh_object_uid
@@ -146,7 +147,7 @@ describe("Seed method definitions — content check", () => {
 
     if (entityResult.rows.length === 0) return;
 
-    const methodUid = Number(entityResult.rows[0].lh_object_uid);
+    const methodUid = entityResult.rows[0].lh_object_uid;
 
     const wiringResult = await pgPool.query(
       `SELECT lh_object_uid
@@ -250,7 +251,7 @@ describe("Seed method definitions — content check", () => {
         [name],
       );
       expect(result.rows.length).toBe(1);
-      return Number(result.rows[0].lh_object_uid);
+      return result.rows[0].lh_object_uid;
     };
 
     const burgerPattyUid = await kindUidByName("burger patty");
@@ -264,7 +265,7 @@ describe("Seed method definitions — content check", () => {
            AND lh_object_name = $2`,
         [methodDefKindUid, methodName],
       );
-      const methodUid = Number(entityResult.rows[0].lh_object_uid);
+      const methodUid = entityResult.rows[0].lh_object_uid;
       const wiringResult = await pgPool.query(
         `SELECT lh_object_uid FROM facts
          WHERE rel_type_uid = $1 AND rh_object_uid = $2`,

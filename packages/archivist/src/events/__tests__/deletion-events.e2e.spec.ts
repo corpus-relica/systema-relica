@@ -28,6 +28,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1050: every committed deletion is announced exactly once, whoever deletes
@@ -48,11 +49,11 @@ describe("deletion events — E2E (#1050)", () => {
   let factEvents: FactsDeletedEvent[];
   let entityEvents: EntitiesDeletedEvent[];
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
-  let collectionUid: number;
+  const LINK_REL = "5754";
+  let collectionUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_delevents_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -101,7 +102,7 @@ describe("deletion events — E2E (#1050)", () => {
     };
   };
 
-  const factExists = async (factUid: number) =>
+  const factExists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
@@ -110,7 +111,7 @@ describe("deletion events — E2E (#1050)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     graphService = new GraphServicePg(new ConfigService());
     const linearization = new LinearizationService(graphService, null as any);
@@ -264,14 +265,14 @@ return:
       });
       const facts = await insertFacts(factService, [
         {
-          lh_object_uid: 1,
+          lh_object_uid: "1",
           lh_object_name: uniqueName("Member"),
-          rel_type_uid: 1225,
+          rel_type_uid: "1225",
           rh_object_uid: PHYSICAL_OBJECT_UID,
           collection_uid: collection.uid,
         },
         {
-          lh_object_uid: 1,
+          lh_object_uid: "1",
           rel_type_uid: LINK_REL,
           rh_object_uid: PHYSICAL_OBJECT_UID,
           collection_uid: collection.uid,

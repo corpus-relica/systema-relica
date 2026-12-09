@@ -1,12 +1,13 @@
 import { FactService } from "../fact.service";
 import { storedFactsQuery } from "../duplicates";
+import { Uid } from "@relica/types";
 
 /**
  * The one check behind fact:submitBatch, the fact:validateBatch dry run
  * (#1105) and the method dry runs' verdict (#1265).
  */
 describe("FactService.checkBatch", () => {
-  const names: Record<number, string> = {
+  const names: Record<Uid, string> = {
     730044: "physical object",
     1146: "is a specialization of",
   };
@@ -16,11 +17,11 @@ describe("FactService.checkBatch", () => {
 
   // A new kind (temporary UID 1) with its supertype; rh name left blank.
   const draft = () => ({
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "teapot",
-    rel_type_uid: 1146,
-    rh_object_uid: 730044,
-    collection_uid: 500,
+    rel_type_uid: "1146",
+    rh_object_uid: "730044",
+    collection_uid: "500",
   });
 
   beforeEach(() => {
@@ -28,9 +29,7 @@ describe("FactService.checkBatch", () => {
     service = new FactService(
       { execQuery: jest.fn(async () => []) } as any,
       {
-        getNames: jest.fn(async (uid: number) =>
-          names[uid] ? [names[uid]] : [],
-        ),
+        getNames: jest.fn(async (uid: Uid) => (names[uid] ? [names[uid]] : [])),
       } as any,
       { allDescendantsOf: jest.fn(async () => []) } as any,
       {} as any,
@@ -72,8 +71,8 @@ describe("FactService.checkBatch", () => {
       validationErrors: [
         expect.objectContaining({
           index: 1,
-          lh_object_uid: 1,
-          rel_type_uid: 1146,
+          lh_object_uid: "1",
+          rel_type_uid: "1146",
           field: "rh",
           expected: "physical object",
           actual: "pot",
@@ -104,7 +103,7 @@ describe("FactService.checkBatch", () => {
     const stored = (lh: number, rh: number) => ({
       lh_object_uid: lh,
       lh_object_name: "Marc's living room",
-      rel_type_uid: 1190,
+      rel_type_uid: "1190",
       rel_type_name: "is a part of",
       rh_object_uid: rh,
       rh_object_name: "Apt 302",
@@ -135,8 +134,8 @@ describe("FactService.checkBatch", () => {
 
       const result = await service.checkBatch(
         [stored(2001, 2002), draft(), draft()],
-        [500],
-        [500, 600],
+        ["500"],
+        ["500", "600"],
       );
 
       expect(result).toEqual({

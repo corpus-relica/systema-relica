@@ -15,8 +15,8 @@ describe("the native version readers (#1186, #1358)", () => {
     truncated: false,
   }));
   const ctx = {
-    entityUid: 62,
-    visibleCollections: [1000],
+    entityUid: "62",
+    visibleCollections: ["1000"],
     factService: { relationTree },
     params: {},
   } as unknown as MethodContext;

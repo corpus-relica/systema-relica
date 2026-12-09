@@ -12,6 +12,7 @@ import {
 } from "../resolution/resolution.types";
 import { METHOD_KIND_UID } from "../method-definition.constants";
 import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * E2E verification that the "Relica method definition" kind entity exists
@@ -27,7 +28,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
   let redis: Redis;
   let typeDetector: TypeDetectorService;
   let servicesReady = false;
-  let methodDefKindUid: number;
+  let methodDefKindUid: Uid;
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -84,7 +85,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
         );
         return;
       }
-      methodDefKindUid = Number(kindResult.rows[0].lh_object_uid);
+      methodDefKindUid = kindResult.rows[0].lh_object_uid;
       servicesReady = true;
     } catch (err) {
       console.warn(
@@ -124,7 +125,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
     expect(result.rows.length).toBeGreaterThanOrEqual(1);
 
     const fact = result.rows[0];
-    expect(Number(fact.rh_object_uid)).toBe(METHOD_KIND_UID);
+    expect(fact.rh_object_uid).toBe(METHOD_KIND_UID);
     expect(fact.lh_object_name).toBe("Relica method definition");
   });
 
@@ -159,7 +160,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
         [currentUid],
       );
       if (result.rows.length === 0) break;
-      currentUid = Number(result.rows[0].rh_object_uid);
+      currentUid = result.rows[0].rh_object_uid;
       visited.push(currentUid);
     }
 

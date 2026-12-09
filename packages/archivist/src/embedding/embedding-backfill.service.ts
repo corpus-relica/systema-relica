@@ -29,6 +29,7 @@ import {
   readThingTexts,
   storeEmbeddings,
 } from "./embed-sync";
+import { Uid } from "@relica/types";
 
 export { EMBEDDING_DIMENSIONS } from "./embed-sync";
 
@@ -56,8 +57,8 @@ const pruneQuery = `
 const databaseNowQuery = `SELECT now()::text AS now`;
 
 interface WalkFilter {
-  uids: number[] | null;
-  collectionUid: number | null;
+  uids: Uid[] | null;
+  collectionUid: Uid | null;
 }
 
 /**
@@ -172,7 +173,7 @@ export class EmbeddingBackfillService {
 
   private async run(
     scope: EmbeddingBackfillScope,
-    uids: number[] | null,
+    uids: Uid[] | null,
   ): Promise<void> {
     try {
       const [{ now: startedInDatabase }] = await this.graphService.execQuery(
@@ -258,7 +259,7 @@ export class EmbeddingBackfillService {
     sources: EmbedSources,
     model: string,
     force: boolean,
-  ): Promise<number[]> {
+  ): Promise<Uid[]> {
     const kept: number[] = [];
     // '' sorts before every UID: the first page starts from no key
     let after = "";

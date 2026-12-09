@@ -44,6 +44,7 @@ import {
 } from "../graph/graph.service.pg";
 import { MethodResolutionService, TypeDetectorService } from "./resolution";
 import { ResolvedResult, EntityNature } from "./resolution/resolution.types";
+import { Uid } from "@relica/types";
 
 /**
  * Hard cap on recursive DSL call-step depth. Dev-time loop protection; adjust
@@ -98,7 +99,7 @@ class ScriptCommitRefused extends Error {
 }
 
 export interface ResolveResult {
-  entityUid: number;
+  entityUid: Uid;
   methodName: string;
   resolvedFrom: number;
   chain: number[];
@@ -110,17 +111,17 @@ export interface ResolveResult {
   }[];
 }
 
-const unique = (uids: unknown[]): number[] => [
+const unique = (uids: unknown[]): Uid[] => [
   ...new Set(uids.map((uid) => Number(uid))),
 ];
 
 /** Who runs a script: the caller description Portal sends. */
 interface ScriptCaller {
-  visibleCollections: number[];
-  defaultCollectionId?: number | null;
-  collectionUid?: number;
+  visibleCollections: Uid[];
+  defaultCollectionId?: Uid | null;
+  collectionUid?: Uid;
   isAdmin: boolean;
-  ownedCollections: number[];
+  ownedCollections: Uid[];
   /** An admin's library edit (#1340): the library is writable. */
   libraryEdit?: boolean;
   /** Who called (#1454): the author of every fact the script writes. */
@@ -131,16 +132,16 @@ interface ScriptCaller {
 interface ScriptRun {
   done: {
     result: MethodScriptStepResult;
-    createdUids: number[];
-    deletedUids: number[];
+    createdUids: Uid[];
+    deletedUids: Uid[];
   }[];
   failedStep?: MethodDryRunScriptResult["failedStep"];
   /** Every row the run made, as read right after its step. */
-  madeRows: Map<number, Record<string, unknown>>;
+  madeRows: Map<Uid, Record<string, unknown>>;
   /** The net created rows, read at the end. */
   created: Record<string, unknown>[];
   /** Facts that existed before the run and that it deleted. */
-  deletedBefore: number[];
+  deletedBefore: Uid[];
   validation: DryRunValidation;
   /** The run's key (script/script-key.ts), when every step ran. */
   key?: string;
@@ -169,7 +170,7 @@ export class MethodRuntimeService {
     private readonly entityRetrievalService?: EntityRetrievalService,
   ) {}
 
-  async getMethodDefKindUid(): Promise<number> {
+  async getMethodDefKindUid(): Promise<Uid> {
     return this.registry.resolveMethodDefKindUid();
   }
 
@@ -194,14 +195,14 @@ export class MethodRuntimeService {
    * the totals.
    */
   async invoke(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     {
       libraryEdit = false,
       author,
@@ -253,14 +254,14 @@ export class MethodRuntimeService {
    * with the facts actually persisted.
    */
   async invokeWithFactDetails(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     { author }: { author?: MethodAuthor } = {},
   ): Promise<ResolvedResult & { createdFactRows: Record<string, unknown>[] }> {
     const resolved = await this.invoke(
@@ -284,7 +285,7 @@ export class MethodRuntimeService {
   }
 
   private async hydrateFactRows(
-    uids: number[],
+    uids: Uid[],
   ): Promise<Record<string, unknown>[]> {
     const rows: Record<string, unknown>[] = [];
     for (const uid of uids) {
@@ -305,15 +306,15 @@ export class MethodRuntimeService {
    * the `invokeMethod` callback bound into `MethodContext` with `callDepth + 1`.
    */
   private async _invoke(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
-    visibleCollections: number[],
-    defaultCollectionId: number | null | undefined,
-    collectionUid: number | undefined,
+    visibleCollections: Uid[],
+    defaultCollectionId: Uid | null | undefined,
+    collectionUid: Uid | undefined,
     callDepth: number,
     isAdmin: boolean,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     libraryEdit = false,
     author?: MethodAuthor,
   ): Promise<ResolvedResult> {
@@ -406,8 +407,8 @@ export class MethodRuntimeService {
    * whether the method is defined directly on the entity's kind or inherited.
    */
   async listMethods(
-    entityUid: number,
-    visibleCollections: number[],
+    entityUid: Uid,
+    visibleCollections: Uid[],
     options: { forIndividuals?: boolean } = {},
   ): Promise<MethodInfo[]> {
     const { kindUid, chain, side } = await this.resolveDispatchChain(entityUid);
@@ -452,9 +453,9 @@ export class MethodRuntimeService {
    * and parameter definitions.
    */
   async resolve(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ResolveResult> {
     const { kindUid, chain, side } = await this.resolveDispatchChain(entityUid);
 
@@ -485,15 +486,15 @@ export class MethodRuntimeService {
    * `validation` is Submit's verdict on wouldCreate (#1265, verdictOf).
    */
   async dryRunInvoke(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     dslOverride?: string,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     { author }: { author?: MethodAuthor } = {},
   ): Promise<{
     wouldCreate: Record<string, unknown>[];
@@ -603,11 +604,11 @@ export class MethodRuntimeService {
    */
   async dryRunScript(
     steps: MethodScriptStep[],
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     {
       libraryEdit = false,
       author,
@@ -629,7 +630,7 @@ export class MethodRuntimeService {
     // Facts that existed before the run are back after the rollback.
     const { deletedBefore } = run;
     const deletedRows = await this.readFactRows(deletedBefore);
-    const rowOfDeleted = (uid: number) =>
+    const rowOfDeleted = (uid: Uid) =>
       run.madeRows.get(uid) ?? deletedRows.get(uid);
     for (const step of run.done) {
       step.result.wouldDelete = step.deletedUids
@@ -668,11 +669,11 @@ export class MethodRuntimeService {
   async commitScript(
     steps: MethodScriptStep[],
     key: string,
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     {
       libraryEdit = false,
       author,
@@ -808,12 +809,12 @@ export class MethodRuntimeService {
     let failedStep: ScriptRun["failedStep"];
     // Rows the run made, read inside the scope; a later step's delete of
     // one of them can't be read after a rollback.
-    const madeRows = new Map<number, Record<string, unknown>>();
+    const madeRows = new Map<Uid, Record<string, unknown>>();
     const bindings = new Map<string, StepBinding>();
 
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index];
-      const fail = (message: string, target: number | string) => {
+      const fail = (message: string, target: Uid | string) => {
         failedStep = {
           index,
           ...(step.let ? { let: step.let } : {}),
@@ -830,7 +831,7 @@ export class MethodRuntimeService {
         break;
       }
 
-      let target: number | string = step.target;
+      let target: Uid | string = step.target;
       try {
         target = fillTarget(step.target, bindings);
         const args = fillRefs(step.args ?? {}, bindings) as Record<
@@ -973,15 +974,15 @@ export class MethodRuntimeService {
 
   /** Fact rows by UID, in one query. A UID with no row is left out. */
   private async readFactRows(
-    uids: number[],
-  ): Promise<Map<number, Record<string, unknown>>> {
-    const rows = new Map<number, Record<string, unknown>>();
+    uids: Uid[],
+  ): Promise<Map<Uid, Record<string, unknown>>> {
+    const rows = new Map<Uid, Record<string, unknown>>();
     if (uids.length === 0) return rows;
     const result = await this.graphService.execQuery(
       "SELECT * FROM facts WHERE fact_uid = ANY($1::text[])",
       [uids] as any,
     );
-    for (const row of result) rows.set(Number(row.fact_uid), row);
+    for (const row of result) rows.set(row.fact_uid, row);
     return rows;
   }
 
@@ -990,7 +991,7 @@ export class MethodRuntimeService {
     chain: number[],
     methodName: string,
     side: MethodSide,
-  ): Promise<{ method: MethodDefinition; ancestorUid: number } | undefined> {
+  ): Promise<{ method: MethodDefinition; ancestorUid: Uid } | undefined> {
     for (const ancestorUid of chain) {
       const method = await this.registry.lookup(ancestorUid, methodName, side);
       if (method) return { method, ancestorUid };
@@ -1003,9 +1004,9 @@ export class MethodRuntimeService {
    * for the OTHER side, say so, so the caller sends it to the right thing.
    */
   private async noMethodError(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
-    kindUid: number,
+    kindUid: Uid,
     chain: number[],
     side: MethodSide,
   ): Promise<Error> {
@@ -1029,7 +1030,7 @@ export class MethodRuntimeService {
    * reach it. Undefined: a fact UID or a thing with no defining fact.
    */
   private async dispatchNatureOf(
-    entityUid: number,
+    entityUid: Uid,
   ): Promise<EntityNature | undefined> {
     try {
       const detection = await this.typeDetector.detect(entityUid);
@@ -1052,8 +1053,8 @@ export class MethodRuntimeService {
    *   refused there
    */
   private async resolveDispatchChain(
-    entityUid: number,
-  ): Promise<{ kindUid: number; chain: number[]; side: MethodSide }> {
+    entityUid: Uid,
+  ): Promise<{ kindUid: Uid; chain: number[]; side: MethodSide }> {
     const nature = await this.dispatchNatureOf(entityUid);
 
     if (nature !== undefined) {

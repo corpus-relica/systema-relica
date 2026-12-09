@@ -4,6 +4,7 @@ import { GraphServicePg } from "../../graph/graph.service.pg";
 import { CacheService } from "../../cache/cache.service";
 import { KindsService } from "../../kinds/kinds.service";
 import { LinearizationService } from "../../linearization/linearization.service";
+import { Uid } from "@relica/types";
 
 /**
  * Tests for collection-scoping on previously unguarded WS read handlers (issue #629).
@@ -21,17 +22,17 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
   let cacheService: CacheService;
 
   const mockEntities = [
-    { uid: 1001, name: "Entity A" },
-    { uid: 1002, name: "Entity B" },
+    { uid: "1001", name: "Entity A" },
+    { uid: "1002", name: "Entity B" },
   ];
 
   const mockFacts = [
     {
-      fact_uid: 1,
-      lh_object_uid: 1001,
-      rel_type_uid: 1146,
-      rh_object_uid: 730044,
-      collection_uid: 500001,
+      fact_uid: "1",
+      lh_object_uid: "1001",
+      rel_type_uid: "1146",
+      rh_object_uid: "730044",
+      collection_uid: "500001",
     },
   ];
 
@@ -80,14 +81,14 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
     });
 
     it("should return empty array when visibleCollections is empty (default-deny)", async () => {
-      const result = await gellishBaseService.getEntities([1001, 1002], []);
+      const result = await gellishBaseService.getEntities(["1001", "1002"], []);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).not.toHaveBeenCalled();
     });
 
     it("should pass visibleCollections to SQL query when populated", async () => {
-      await gellishBaseService.getEntities([1001], [500001, 500002]);
+      await gellishBaseService.getEntities(["1001"], ["500001", "500002"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
@@ -96,7 +97,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
     });
 
     it("should bypass filtering when visibleCollections is null (internal)", async () => {
-      await gellishBaseService.getEntities([1001], null);
+      await gellishBaseService.getEntities(["1001"], null);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
@@ -116,7 +117,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
     });
 
     it("should pass visibleCollections to SQL query when populated", async () => {
-      await gellishBaseService.getSpecializationFacts([1001], [500001]);
+      await gellishBaseService.getSpecializationFacts([1001], ["500001"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
@@ -134,7 +135,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
   describe("getCategory", () => {
     it('should return "anything" when visibleCollections is empty (default-deny)', async () => {
-      const result = await gellishBaseService.getCategory(1001, []);
+      const result = await gellishBaseService.getCategory("1001", []);
 
       expect(result).toBe("anything");
       expect(graphService.execQuery).not.toHaveBeenCalled();
@@ -142,7 +143,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
     it("should execute classification lookup when visibleCollections populated", async () => {
       (graphService.execQuery as jest.Mock).mockResolvedValue([]);
-      const result = await gellishBaseService.getCategory(1001, [500001]);
+      const result = await gellishBaseService.getCategory("1001", ["500001"]);
 
       expect(graphService.execQuery).toHaveBeenCalled();
       // With no classification fact found, returns 'anything'
@@ -159,20 +160,20 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
     // before aspect, or they collapse to 'aspect').
     describe("quintessential category resolution (#826)", () => {
       const ROOTS = {
-        physicalObject: 730044,
-        role: 160170,
-        information: 970002,
-        aspect: 790229,
-        occurrence: 193671,
-        state: 790123,
-        relation: 2850,
+        physicalObject: "730044",
+        role: "160170",
+        information: "970002",
+        aspect: "790229",
+        occurrence: "193671",
+        state: "790123",
+        relation: "2850",
       };
 
       // For a test entity, model which roots it descends from. allDescendantsOf(root)
       // returns [uid] iff the entity is under that root.
-      const mockDescendants = (uid: number, underRoots: number[]) => {
+      const mockDescendants = (uid: Uid, underRoots: number[]) => {
         (cacheService.allDescendantsOf as jest.Mock).mockImplementation(
-          (rootUid: number) =>
+          (rootUid: Uid) =>
             Promise.resolve(underRoots.includes(rootUid) ? [uid] : []),
         );
       };
@@ -183,44 +184,48 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
       });
 
       it("returns 'occurrence' for an occurrence entity (also under state & relation)", async () => {
-        mockDescendants(5000, [ROOTS.occurrence, ROOTS.state, ROOTS.relation]);
-        expect(await gellishBaseService.getCategory(5000, [500001])).toBe(
+        mockDescendants("5000", [
+          ROOTS.occurrence,
+          ROOTS.state,
+          ROOTS.relation,
+        ]);
+        expect(await gellishBaseService.getCategory("5000", ["500001"])).toBe(
           "occurrence",
         );
       });
 
       it("returns 'state' for a state entity (under state & relation, not occurrence)", async () => {
-        mockDescendants(6000, [ROOTS.state, ROOTS.relation]);
-        expect(await gellishBaseService.getCategory(6000, [500001])).toBe(
+        mockDescendants("6000", [ROOTS.state, ROOTS.relation]);
+        expect(await gellishBaseService.getCategory("6000", ["500001"])).toBe(
           "state",
         );
       });
 
       it("returns 'relation' for a plain relation entity (relation only)", async () => {
-        mockDescendants(7000, [ROOTS.relation]);
-        expect(await gellishBaseService.getCategory(7000, [500001])).toBe(
+        mockDescendants("7000", [ROOTS.relation]);
+        expect(await gellishBaseService.getCategory("7000", ["500001"])).toBe(
           "relation",
         );
       });
 
       it("returns 'physical object' for a physical-object entity", async () => {
-        mockDescendants(8000, [ROOTS.physicalObject]);
-        expect(await gellishBaseService.getCategory(8000, [500001])).toBe(
+        mockDescendants("8000", [ROOTS.physicalObject]);
+        expect(await gellishBaseService.getCategory("8000", ["500001"])).toBe(
           "physical object",
         );
       });
 
       it("returns 'role' for a role entity (also under aspect)", async () => {
-        mockDescendants(9000, [ROOTS.role, ROOTS.aspect]);
-        expect(await gellishBaseService.getCategory(9000, [500001])).toBe(
+        mockDescendants("9000", [ROOTS.role, ROOTS.aspect]);
+        expect(await gellishBaseService.getCategory("9000", ["500001"])).toBe(
           "role",
         );
       });
 
       it("returns 'information' for an information entity (also under aspect) (#866)", async () => {
         // e.g. a document (490211): chain passes through information (970002) ⊂ aspect.
-        mockDescendants(9200, [ROOTS.information, ROOTS.aspect]);
-        expect(await gellishBaseService.getCategory(9200, [500001])).toBe(
+        mockDescendants("9200", [ROOTS.information, ROOTS.aspect]);
+        expect(await gellishBaseService.getCategory("9200", ["500001"])).toBe(
           "information",
         );
       });
@@ -228,15 +233,15 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
       it("returns 'aspect' for a plain aspect entity (aspect only) — information branch must not over-capture (#866)", async () => {
         // A genuine non-information aspect (e.g. a priority / review-status instance)
         // is under aspect but NOT under information → still 'aspect'.
-        mockDescendants(9500, [ROOTS.aspect]);
-        expect(await gellishBaseService.getCategory(9500, [500001])).toBe(
+        mockDescendants("9500", [ROOTS.aspect]);
+        expect(await gellishBaseService.getCategory("9500", ["500001"])).toBe(
           "aspect",
         );
       });
 
       it("returns 'anything' when the entity is under no quintessential root", async () => {
-        mockDescendants(9999, []);
-        expect(await gellishBaseService.getCategory(9999, [500001])).toBe(
+        mockDescendants("9999", []);
+        expect(await gellishBaseService.getCategory("9999", ["500001"])).toBe(
           "anything",
         );
       });
@@ -250,21 +255,23 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
       it("returns 'physical object' for the physical-object root itself (#828)", async () => {
         mockDescendants(ROOTS.physicalObject, []);
         expect(
-          await gellishBaseService.getCategory(ROOTS.physicalObject, [500001]),
+          await gellishBaseService.getCategory(ROOTS.physicalObject, [
+            "500001",
+          ]),
         ).toBe("physical object");
       });
 
       it("returns 'role' for the role root itself (#828)", async () => {
         mockDescendants(ROOTS.role, []);
-        expect(await gellishBaseService.getCategory(ROOTS.role, [500001])).toBe(
-          "role",
-        );
+        expect(
+          await gellishBaseService.getCategory(ROOTS.role, ["500001"]),
+        ).toBe("role");
       });
 
       it("returns 'aspect' for the aspect root itself (#828)", async () => {
         mockDescendants(ROOTS.aspect, []);
         expect(
-          await gellishBaseService.getCategory(ROOTS.aspect, [500001]),
+          await gellishBaseService.getCategory(ROOTS.aspect, ["500001"]),
         ).toBe("aspect");
       });
 
@@ -273,28 +280,28 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
         // arm must still resolve the information root to 'information', not 'aspect'.
         mockDescendants(ROOTS.information, []);
         expect(
-          await gellishBaseService.getCategory(ROOTS.information, [500001]),
+          await gellishBaseService.getCategory(ROOTS.information, ["500001"]),
         ).toBe("information");
       });
 
       it("returns 'occurrence' for the occurrence root itself (#828)", async () => {
         mockDescendants(ROOTS.occurrence, []);
         expect(
-          await gellishBaseService.getCategory(ROOTS.occurrence, [500001]),
+          await gellishBaseService.getCategory(ROOTS.occurrence, ["500001"]),
         ).toBe("occurrence");
       });
 
       it("returns 'state' for the state root itself (#828)", async () => {
         mockDescendants(ROOTS.state, []);
         expect(
-          await gellishBaseService.getCategory(ROOTS.state, [500001]),
+          await gellishBaseService.getCategory(ROOTS.state, ["500001"]),
         ).toBe("state");
       });
 
       it("returns 'relation' for the relation root itself (#828)", async () => {
         mockDescendants(ROOTS.relation, []);
         expect(
-          await gellishBaseService.getCategory(ROOTS.relation, [500001]),
+          await gellishBaseService.getCategory(ROOTS.relation, ["500001"]),
         ).toBe("relation");
       });
     });
@@ -319,7 +326,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
         .mockResolvedValueOnce(mockFacts) // main query
         .mockResolvedValueOnce([{ total: 1 }]); // count query
 
-      await kindsService.getList("lh_object_name", "ASC", 0, 10, [500001]);
+      await kindsService.getList("lh_object_name", "ASC", 0, 10, ["500001"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(2);
       // Main query params: [pageSize, skip, visibleCollections]
@@ -334,7 +341,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
   describe("LinearizationService.calculateLineage", () => {
     it("should return empty array when visibleCollections is empty (default-deny)", async () => {
-      const result = await linearizationService.calculateLineage(1001, []);
+      const result = await linearizationService.calculateLineage("1001", []);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).not.toHaveBeenCalled();
@@ -342,7 +349,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
     it("should pass visibleCollections as $3 to SQL query when populated", async () => {
       (graphService.execQuery as jest.Mock).mockResolvedValue([]);
-      await linearizationService.calculateLineage(1001, [500001]);
+      await linearizationService.calculateLineage("1001", ["500001"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
@@ -352,7 +359,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
     it("should bypass filtering when visibleCollections is null (internal)", async () => {
       (graphService.execQuery as jest.Mock).mockResolvedValue([]);
-      await linearizationService.calculateLineage(1001, null);
+      await linearizationService.calculateLineage("1001", null);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];

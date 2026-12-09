@@ -13,6 +13,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the `assert:` step and the reclassification validator (#868, #892,
@@ -32,23 +33,23 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const REQ_ROLE1 = 4731;
-  const REQ_ROLE2 = 4733;
-  const CAN_PLAY = 4714;
-  const CLASSIFICATION = 1225;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const REQ_ROLE1 = "4731";
+  const REQ_ROLE2 = "4733";
+  const CAN_PLAY = "4714";
+  const CLASSIFICATION = "1225";
 
-  let kindA: number;
-  let kindA2: number;
-  let kindB: number;
-  let role1: number;
-  let role2: number;
-  let relR: number;
-  let otherUid: number;
+  let kindA: Uid;
+  let kindA2: Uid;
+  let kindB: Uid;
+  let role1: Uid;
+  let role2: Uid;
+  let relR: Uid;
+  let otherUid: Uid;
 
   const METHOD = "fx_classifyIfValid";
   const DSL = [
@@ -61,7 +62,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
 
   // Name columns matter: the validator reads a fact's relation phrase to
   // decide its orientation, so fixture facts carry real names.
-  const names = new Map<number, string>([
+  const names = new Map<Uid, string>([
     [REQ_ROLE1, "requires role-1 as a"],
     [REQ_ROLE2, "requires role-2 as a"],
     [CAN_PLAY, "can play role"],
@@ -69,15 +70,15 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     [ROLE_ROOT_UID, "role"],
     [RELATION_ROOT_UID, "relation"],
   ]);
-  const nameOf = (uid: number) => names.get(uid) ?? "";
+  const nameOf = (uid: Uid) => names.get(uid) ?? "";
 
   // `coll` overrides the fact's collection: another UID stands for a
   // collection the caller can't see (#898); null = uncollected (global).
   const fact = async (
-    lh: number,
-    rel: number,
-    rh: number,
-    coll?: number | null,
+    lh: Uid,
+    rel: Uid,
+    rh: Uid,
+    coll?: Uid | null,
   ): Promise<number> => {
     const [row] = await insertFacts(s.factService, [
       {
@@ -90,10 +91,10 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
         collection_uid: coll === undefined ? collectionUid : coll,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
-  const kind = async (name: string, parentUid: number) => {
+  const kind = async (name: string, parentUid: Uid) => {
     const uid = await mintFixtureKind(s.factService, {
       name,
       parentUid,
@@ -104,7 +105,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     return uid;
   };
 
-  const individual = async (kindUid: number, name: string) => {
+  const individual = async (kindUid: Uid, name: string) => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -115,10 +116,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     return uid;
   };
 
-  const invoke = async (
-    entityUid: number,
-    newKindUid: number,
-  ): Promise<any> => {
+  const invoke = async (entityUid: Uid, newKindUid: Uid): Promise<any> => {
     const resolved: any = await s.runtime.invoke(
       entityUid,
       METHOD,
@@ -130,7 +128,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     return resolved.raw ?? resolved;
   };
 
-  const classifiersOf = async (uid: number): Promise<number[]> =>
+  const classifiersOf = async (uid: Uid): Promise<number[]> =>
     (
       await pgPool.query(
         `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
@@ -139,7 +137,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     ).rows.map((row) => Number(row.rh_object_uid));
 
   /** A fresh fx_KindA individual in `ind > fx_relR > other`. */
-  const participant = async (label: string): Promise<number> => {
+  const participant = async (label: string): Promise<Uid> => {
     const ind = await individual(kindA, `fx_${label}`);
     await fact(ind, relR, otherUid);
     return ind;
@@ -249,7 +247,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
 
   describe("#898: validate globally, deny opaquely", () => {
     // facts.collection_uid has no FK, so a made-up UID is a valid fixture.
-    const HIDDEN = 999999901;
+    const HIDDEN = "999999901";
 
     it("a break on an unseen fact is a generic denial that leaks nothing", async () => {
       const ind = await individual(kindA, "fx_hidden");

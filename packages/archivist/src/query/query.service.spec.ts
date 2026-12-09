@@ -91,12 +91,12 @@ describe("QueryService", () => {
 
       const mockFacts = [
         {
-          fact_uid: 1001,
-          lh_object_uid: 100,
+          fact_uid: "1001",
+          lh_object_uid: "100",
           lh_object_name: "Test Entity",
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rel_type_name: "is a specialization of",
-          rh_object_uid: 200,
+          rh_object_uid: "200",
           rh_object_name: "Parent Entity",
         },
       ];
@@ -148,7 +148,7 @@ describe("QueryService", () => {
       gellishToSQLConverter.processParserResult = jest.fn().mockResolvedValue({
         query:
           "SELECT * FROM facts WHERE lh_object_uid = $lhUid LIMIT $pageSize OFFSET $offset",
-        params: { lhUid: 123, pageSize: 10, offset: 0 },
+        params: { lhUid: "123", pageSize: 10, offset: 0 },
       });
 
       // Mock PostgreSQL responses
@@ -178,7 +178,7 @@ describe("QueryService", () => {
 
       graphServicePg.execQuery = jest
         .fn()
-        .mockResolvedValueOnce([{ fact_uid: 1 }, { fact_uid: 2 }]) // Query results
+        .mockResolvedValueOnce([{ fact_uid: "1" }, { fact_uid: "2" }]) // Query results
         .mockResolvedValueOnce([{ total: 42 }]); // Count results
 
       const result = await queryService.interpretQuery(parserResult, 1, 10);

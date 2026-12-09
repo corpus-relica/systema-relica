@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
 import { ConfigService } from "@nestjs/config";
-import { numberKindOf, numberUidOf, NUMBER_KINDS } from "@relica/types";
+import { numberKindOf, numberUidOf, NUMBER_KINDS, Uid } from "@relica/types";
 import { MethodRegistry } from "../src/method-runtime/method-registry";
 import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
 import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
@@ -53,12 +53,12 @@ import { withRealValidation } from "../test/e2e/method-services";
  * failure is a finding about dev content.
  */
 
-const ASPECT_ROOT_UID = 790229;
-const PHYSICAL_OBJECT_UID = 730044;
-const ANYTHING_UID = 730000;
-const QUALIFICATION_REL = 5020; // is qualified as
-const VALUE_REL = 5025; // has on scale a value
-const QUALIFICATION_OF_REL = 1726; // is a qualification of
+const ASPECT_ROOT_UID = "790229";
+const PHYSICAL_OBJECT_UID = "730044";
+const ANYTHING_UID = "730000";
+const QUALIFICATION_REL = "5020"; // is qualified as
+const VALUE_REL = "5025"; // has on scale a value
+const QUALIFICATION_OF_REL = "1726"; // is a qualification of
 
 /** The five aspect instance methods under check (2069-wired on 790229). */
 const ASPECT_METHOD_NAMES = [
@@ -73,7 +73,7 @@ const ASPECT_METHOD_NAMES = [
  * Methods that must exist on dev: the five aspect instance methods, plus the
  * possessor-side attach methods (730044) that build the fixture aspects.
  */
-const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
   ...ASPECT_METHOD_NAMES.map((name) => ({ kindUid: ASPECT_ROOT_UID, name })),
   { kindUid: PHYSICAL_OBJECT_UID, name: "addQualifiedAspect" },
   { kindUid: PHYSICAL_OBJECT_UID, name: "addQuantitativeAspect" },
@@ -89,21 +89,21 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture ontology
-  let widgetKindUid: number; // ⊂ 730044 physical object
-  let priorityKindUid: number; // ⊂ 790229 aspect (qualified)
-  let temperatureKindUid: number; // ⊂ 790229 aspect (quantified)
-  let highUid: number; // qualification vocabulary of priority
-  let lowUid: number;
-  let unitUid: number; // UoM entity
+  let widgetKindUid: Uid; // ⊂ 730044 physical object
+  let priorityKindUid: Uid; // ⊂ 790229 aspect (qualified)
+  let temperatureKindUid: Uid; // ⊂ 790229 aspect (quantified)
+  let highUid: Uid; // qualification vocabulary of priority
+  let lowUid: Uid;
+  let unitUid: Uid; // UoM entity
   let unitName: string;
 
   // Fixture individuals
-  let widgetUid: number;
-  let qualifiedAspectUid: number; // priority aspect on the widget
-  let quantAspectUid: number; // temperature aspect on the widget
+  let widgetUid: Uid;
+  let qualifiedAspectUid: Uid; // priority aspect on the widget
+  let quantAspectUid: Uid; // temperature aspect on the widget
   let initialValueStr: string;
   let newValueStr: string;
 
@@ -121,10 +121,10 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   };
 
   const createKind = async (
-    parentKindUid: number,
+    parentKindUid: Uid,
     parentKindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid: parentKindUid,
@@ -135,11 +135,11 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   };
 
   const createFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
@@ -153,14 +153,14 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -171,7 +171,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   };
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -185,7 +185,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     return unwrap(result);
   };
 
-  const activeFacts = (entityUid: number, relUid: number) =>
+  const activeFacts = (entityUid: Uid, relUid: Uid) =>
     queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [entityUid, relUid]);
 
   beforeAll(async () => {
@@ -202,7 +202,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -454,10 +454,10 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     // The returned fact is the 5025 valuation fact and carries the UoM
     const factRows = await queryFacts("fact_uid = $1", [valueFactUid]);
     expect(factRows.length).toBe(1);
-    expect(Number(factRows[0].lh_object_uid)).toBe(quantAspectUid);
-    expect(Number(factRows[0].rel_type_uid)).toBe(VALUE_REL);
+    expect(factRows[0].lh_object_uid).toBe(quantAspectUid);
+    expect(factRows[0].rel_type_uid).toBe(VALUE_REL);
     expect(String(factRows[0].rh_object_uid)).toBe(valueUid);
-    expect(Number(factRows[0].uom_uid)).toBe(unitUid);
+    expect(factRows[0].uom_uid).toBe(unitUid);
     expect(factRows[0].uom_name).toBe(unitName);
   }, 30000);
 
@@ -479,8 +479,8 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   it("requalify replaces the 5020 target in place, leaving exactly one active fact", async () => {
     const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(before.length).toBe(1);
-    const oldFactUid = Number(before[0].fact_uid);
-    expect(Number(before[0].rh_object_uid)).toBe(highUid);
+    const oldFactUid = before[0].fact_uid;
+    expect(before[0].rh_object_uid).toBe(highUid);
 
     const raw = await invokeOn(qualifiedAspectUid, "requalify", {
       qualificationUid: lowUid,
@@ -495,8 +495,8 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     // Exactly one active 5020 fact remains, pointing at the new target
     const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].rh_object_uid)).toBe(lowUid);
-    expect(Number(after[0].fact_uid)).not.toBe(oldFactUid);
+    expect(after[0].rh_object_uid).toBe(lowUid);
+    expect(after[0].fact_uid).not.toBe(oldFactUid);
 
     // The aspect entity itself is untouched (no delete-recreate)
     const classFacts = await queryFacts(
@@ -504,7 +504,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       [qualifiedAspectUid],
     );
     expect(classFacts.length).toBe(1);
-    expect(Number(classFacts[0].rh_object_uid)).toBe(priorityKindUid);
+    expect(classFacts[0].rh_object_uid).toBe(priorityKindUid);
 
     // Reader agrees
     const readBack = await invokeOn(qualifiedAspectUid, "getQualification");
@@ -520,7 +520,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].rh_object_uid)).toBe(lowUid);
+    expect(after[0].rh_object_uid).toBe(lowUid);
   }, 30000);
 
   // =====================================================================
@@ -530,7 +530,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   it("setValue replaces the 5025 valuation fact (value + UoM), leaving exactly one active fact", async () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
-    const oldFactUid = Number(before[0].fact_uid);
+    const oldFactUid = before[0].fact_uid;
     const oldValueUid = String(before[0].rh_object_uid);
 
     const raw = await invokeOn(quantAspectUid, "setValue", {
@@ -552,7 +552,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     expect(after.length).toBe(1);
     expect(String(after[0].rh_object_uid)).toBe(newValueUid);
     expect(after[0].rh_object_name).toBe(newValueStr);
-    expect(Number(after[0].uom_uid)).toBe(unitUid);
+    expect(after[0].uom_uid).toBe(unitUid);
     expect(after[0].uom_name).toBe(unitName);
 
     // The number is a value of the kind its writing gives, exactly once
@@ -611,10 +611,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       unitName,
     });
 
-    const [valuation] = await activeFacts(
-      Number(raw.returnMap?.aspect),
-      VALUE_REL,
-    );
+    const [valuation] = await activeFacts(raw.returnMap?.aspect, VALUE_REL);
     expect(String(valuation.rh_object_uid)).toBe(numberUid);
     expect((await classifications()).length).toBe(1);
   }, 30000);
@@ -630,9 +627,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
     expect(after[0].rh_object_name).toBe(bareValueStr);
-    expect(after[0].uom_uid == null || Number(after[0].uom_uid) === 0).toBe(
-      true,
-    );
+    expect(after[0].uom_uid == null || after[0].uom_uid === 0).toBe(true);
   }, 30000);
 
   // =====================================================================
@@ -643,8 +638,8 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   it("requalify to a target that is not a qualification of the aspect's kind guard-skips, preserving the existing value (#859)", async () => {
     const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(before.length).toBe(1);
-    const goodFactUid = Number(before[0].fact_uid);
-    const goodTargetUid = Number(before[0].rh_object_uid);
+    const goodFactUid = before[0].fact_uid;
+    const goodTargetUid = before[0].rh_object_uid;
 
     // widgetKindUid exists but has no 1726 "is a qualification of" fact —
     // pre-#859 this destroyed the good 5020 fact and wrote a garbage one.
@@ -658,14 +653,14 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
-    expect(Number(after[0].rh_object_uid)).toBe(goodTargetUid);
+    expect(after[0].fact_uid).toBe(goodFactUid);
+    expect(after[0].rh_object_uid).toBe(goodTargetUid);
   }, 30000);
 
   it("requalify to a qualifier of a DIFFERENT aspect kind guard-skips too (#859)", async () => {
     const before = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(before.length).toBe(1);
-    const goodFactUid = Number(before[0].fact_uid);
+    const goodFactUid = before[0].fact_uid;
 
     // highUid IS a 1726 qualifier — but of priority, and the QUANTIFIED
     // aspect is classified under temperature, so the correlated join is
@@ -685,7 +680,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     // And the qualified aspect's good fact is untouched by the whole affair
     const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+    expect(after[0].fact_uid).toBe(goodFactUid);
   }, 30000);
 
   it("requalify to a still-valid target keeps working after the guard (control)", async () => {
@@ -699,13 +694,13 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].rh_object_uid)).toBe(highUid);
+    expect(after[0].rh_object_uid).toBe(highUid);
   }, 30000);
 
   it("setValue with a text that isn't a number is refused, preserving the existing valuation (#859, #28)", async () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
-    const goodFactUid = Number(before[0].fact_uid);
+    const goodFactUid = before[0].fact_uid;
     const goodValueName = before[0].rh_object_name;
 
     // Pre-#859 this deprecated the good 5025 fact and interned a garbage
@@ -718,7 +713,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+    expect(after[0].fact_uid).toBe(goodFactUid);
     expect(after[0].rh_object_name).toBe(goodValueName);
 
     // No garbage value entity was persisted either
@@ -732,7 +727,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   it("setValue with an empty value is refused too (#859, #28)", async () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
-    const goodFactUid = Number(before[0].fact_uid);
+    const goodFactUid = before[0].fact_uid;
 
     await expect(
       invokeOn(quantAspectUid, "setValue", { valueStr: "" }),
@@ -740,7 +735,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].fact_uid)).toBe(goodFactUid);
+    expect(after[0].fact_uid).toBe(goodFactUid);
   }, 30000);
 
   it("setValue with a number keeps working after a refusal (control)", async () => {

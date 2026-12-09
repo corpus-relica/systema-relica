@@ -15,6 +15,7 @@ import {
 } from "../../../test/e2e/method-services";
 import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { HistoryStatusRefusedError } from "../wire-columns";
+import { Uid } from "@relica/types";
 
 /** The two date columns as ISO text: a timestamptz reads as a Date (#1453) */
 const isoDates = (row: any) =>
@@ -42,17 +43,17 @@ describe("history columns on the wire — E2E (#1452)", () => {
   let redis: Redis;
   let s: MethodServices;
   let handlers: FactHandlers;
-  let own: number;
-  let kindUid: number;
+  let own: Uid;
+  let kindUid: Uid;
   let userScope: DeleteScope;
 
-  const PHYSICAL_OBJECT = 730044;
+  const PHYSICAL_OBJECT = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the facts pass Submit's check (#1266).
-  const LINK_REL = 5754;
+  const LINK_REL = "5754";
   const STATED = "1999-05-04T00:00:00.000Z";
   const CLIENT = {
-    successor_uid: 2000000001,
+    successor_uid: "2000000001",
     latest_update: "2001-01-01T00:00:00.000Z",
     created_at: "2002-02-02T00:00:00.000Z",
   };
@@ -83,9 +84,9 @@ describe("history columns on the wire — E2E (#1452)", () => {
         collection_uid: own,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
-  const stored = async (factUid: number) =>
+  const stored = async (factUid: Uid) =>
     (
       await pgPool.query(
         `SELECT partial_definition, approval_status, successor_uid,
@@ -164,7 +165,7 @@ describe("history columns on the wire — E2E (#1452)", () => {
       {} as any,
     );
 
-    const row = await stored(Number((written as any).fact_uid));
+    const row = await stored((written as any).fact_uid);
     expect(row.effective_from).toBe(STATED);
     expect(row.successor_uid).toBeNull();
     expect(row.latest_update).not.toBe(CLIENT.latest_update);
@@ -222,9 +223,7 @@ describe("history columns on the wire — E2E (#1452)", () => {
     );
     expect(result.success).not.toBe(false);
     const [fact] = result.facts;
-    expect((await stored(Number(fact.fact_uid))).approval_status).toBe(
-      "proposed",
-    );
+    expect((await stored(fact.fact_uid)).approval_status).toBe("proposed");
   }, 20000);
 
   it("a method-style in-process write can still set the history columns", async () => {
@@ -238,7 +237,7 @@ describe("history columns on the wire — E2E (#1452)", () => {
     );
 
     const row = await stored(factUid);
-    expect(Number(row.successor_uid)).toBe(successor);
+    expect(row.successor_uid).toBe(successor);
     expect(row.effective_from).toBe(STATED);
   }, 20000);
 
@@ -266,7 +265,7 @@ describe("history columns on the wire — E2E (#1452)", () => {
       ],
       userScope,
     );
-    const viaBatch = await stored(Number(facts[0].fact_uid));
+    const viaBatch = await stored(facts[0].fact_uid);
 
     const second = await pair();
     const related = await s.factService.relateByTriple(
@@ -276,10 +275,10 @@ describe("history columns on the wire — E2E (#1452)", () => {
       { collection_uid: own, ...stated } as any,
       userScope,
     );
-    const viaRelate = await stored(Number(related.fact_uid));
+    const viaRelate = await stored(related.fact_uid);
 
     for (const row of [viaBatch, viaRelate]) {
-      expect(Number(row.successor_uid)).toBe(successor);
+      expect(row.successor_uid).toBe(successor);
       expect(row.latest_update).toBe(CLIENT.latest_update);
       expect(row.effective_from).toBe(STATED);
       expect(row.approval_status).toBe("replaced");
@@ -294,14 +293,14 @@ describe("history columns on the wire — E2E (#1452)", () => {
         rel_type_uid: LINK_REL,
         rh_object_uid: b.uid,
         collection_uid: own,
-        creator_uid: 1000000081,
-        author_uid: 1000006983,
+        creator_uid: "1000000081",
+        author_uid: "1000006983",
         reason: "a client's reason",
         callerScope: userScope,
       } as any,
       {} as any,
     );
-    const factUid = Number(written.fact_uid);
+    const factUid = written.fact_uid;
     const people = async () =>
       (
         await pgPool.query(
@@ -319,8 +318,8 @@ describe("history columns on the wire — E2E (#1452)", () => {
       {
         fact_uid: factUid,
         partial_definition: "edited on the wire",
-        creator_uid: 1000000001,
-        author_uid: 1000000002,
+        creator_uid: "1000000001",
+        author_uid: "1000000002",
         reason: "another reason",
         callerScope: userScope,
       },

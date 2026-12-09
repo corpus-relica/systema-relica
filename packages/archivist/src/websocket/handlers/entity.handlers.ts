@@ -119,7 +119,7 @@ export class EntityHandlers {
     @MessageBody()
     data: {
       includeCounts?: boolean;
-      visibleCollections?: number[];
+      visibleCollections?: Uid[];
       callerScope?: unknown;
     },
     @ConnectedSocket() client: Socket,

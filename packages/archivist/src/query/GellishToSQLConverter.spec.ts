@@ -2,16 +2,17 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { GellishToSQLConverter } from "./GellishToSQLConverter";
 import { CacheService } from "../cache/cache.service";
 import { GELAtom, GELIRResult, EntityRef, VariableRef } from "./gel-ir";
+import { Uid } from "@relica/types";
 
 // ---------------------------------------------------------------------------
 // Test helpers — build GELAtom inputs concisely
 // ---------------------------------------------------------------------------
 
-function entity(uid: number): EntityRef {
+function entity(uid: Uid): EntityRef {
   return { kind: "entity", uid };
 }
 
-function variable(id: number, anonymous = false): VariableRef {
+function variable(id: Uid, anonymous = false): VariableRef {
   return { kind: "variable", id, anonymous };
 }
 
@@ -123,7 +124,7 @@ describe("GellishToSQLConverter", () => {
     describe("Concrete triple pattern: LH > REL > RH", () => {
       it("should generate SQL with CTEs and IN clauses", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), entity(201)),
+          atom(entity("101"), entity("1190"), entity("201")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -155,7 +156,7 @@ describe("GellishToSQLConverter", () => {
     describe("Unknown RH pattern: LH > REL > ?", () => {
       it("should NOT create CTE or constrain rh_object_uid", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(1)),
+          atom(entity("101"), entity("1190"), variable("1")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -174,7 +175,7 @@ describe("GellishToSQLConverter", () => {
     describe("Unknown LH pattern: ? > REL > RH", () => {
       it("should NOT create CTE or constrain lh_object_uid", async () => {
         const statements: GELAtom[] = [
-          atom(variable(1), entity(1190), entity(201)),
+          atom(variable("1"), entity("1190"), entity("201")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -193,7 +194,7 @@ describe("GellishToSQLConverter", () => {
     describe("Unknown REL pattern: LH > ? > RH", () => {
       it("should NOT create CTE or constrain rel_type_uid", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), variable(1), entity(201)),
+          atom(entity("101"), variable("1"), entity("201")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -212,8 +213,8 @@ describe("GellishToSQLConverter", () => {
     describe("Multiple statements (AND logic)", () => {
       it("should combine constraints with AND and multiple CTEs", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), entity(201)),
-          atom(entity(102), entity(1191), entity(202)),
+          atom(entity("101"), entity("1190"), entity("201")),
+          atom(entity("102"), entity("1191"), entity("202")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -260,7 +261,7 @@ describe("GellishToSQLConverter", () => {
       it("should create placeholder CTE when numbered placeholder in RH position", async () => {
         // Pattern: 101 > 1190 > ?2
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(2)),
+          atom(entity("101"), entity("1190"), variable("2")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -278,7 +279,7 @@ describe("GellishToSQLConverter", () => {
       it("should create placeholder CTE when numbered placeholder in LH position", async () => {
         // Pattern: ?3 > 1190 > 201
         const statements: GELAtom[] = [
-          atom(variable(3), entity(1190), entity(201)),
+          atom(variable("3"), entity("1190"), entity("201")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -296,7 +297,7 @@ describe("GellishToSQLConverter", () => {
       it("should create placeholder CTE when numbered placeholder in REL position", async () => {
         // Pattern: 101 > ?4 > 201
         const statements: GELAtom[] = [
-          atom(entity(101), variable(4), entity(201)),
+          atom(entity("101"), variable("4"), entity("201")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -312,8 +313,8 @@ describe("GellishToSQLConverter", () => {
         // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
         // ?2 defined at RH of stmt 0, referenced at LH of stmt 1
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(2)),
-          atom(variable(2), entity(5935), entity(40043)),
+          atom(entity("101"), entity("1190"), variable("2")),
+          atom(variable("2"), entity("5935"), entity("40043")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -345,8 +346,8 @@ describe("GellishToSQLConverter", () => {
         // Pattern: ?5 > 1190 > 101 AND 201 > 5935 > ?5
         // ?5 defined at LH of stmt 0, referenced at RH of stmt 1
         const statements: GELAtom[] = [
-          atom(variable(5), entity(1190), entity(101)),
-          atom(entity(201), entity(5935), variable(5)),
+          atom(variable("5"), entity("1190"), entity("101")),
+          atom(entity("201"), entity("5935"), variable("5")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -376,8 +377,8 @@ describe("GellishToSQLConverter", () => {
         // ?2 defined at RH of stmt 0, ?3 defined at LH of stmt 1 (result)
         // No shared placeholders — no cross join needed
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(2)),
-          atom(variable(3), entity(5935), entity(40043)),
+          atom(entity("101"), entity("1190"), variable("2")),
+          atom(variable("3"), entity("5935"), entity("40043")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -401,7 +402,7 @@ describe("GellishToSQLConverter", () => {
     describe("Placeholder UID behavior", () => {
       it("should create placeholder CTE for numbered placeholders, including triple-digit ids", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(101)),
+          atom(entity("101"), entity("1190"), variable("101")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -414,7 +415,7 @@ describe("GellishToSQLConverter", () => {
 
       it("should not emit result variables for anonymous wildcards", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(-1, true)),
+          atom(entity("101"), entity("1190"), variable(-1, true)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -433,9 +434,9 @@ describe("GellishToSQLConverter", () => {
       //   ?2 > 1146 > 790229    (stmt 1: defines ?2 at LH)
       //   ?1 > 5652 > ?2        (stmt 2: result, references ?1 and ?2)
       const statements: GELAtom[] = [
-        atom(variable(1), entity(1146), entity(730000)),
-        atom(variable(2), entity(1146), entity(790229)),
-        atom(variable(1), entity(5652), variable(2)),
+        atom(variable("1"), entity("1146"), entity("730000")),
+        atom(variable("2"), entity("1146"), entity("790229")),
+        atom(variable("1"), entity("5652"), variable("2")),
       ];
 
       const result = await converter.processGellishQuery(statements, 1, 10);
@@ -471,8 +472,8 @@ describe("GellishToSQLConverter", () => {
       // Pattern: 101 > 1190 > ?2 AND ?2 > 5935 > 40043
       // ?2 defined at RH of stmt 0, referenced at LH of stmt 1
       const statements: GELAtom[] = [
-        atom(entity(101), entity(1190), variable(2)),
-        atom(variable(2), entity(5935), entity(40043)),
+        atom(entity("101"), entity("1190"), variable("2")),
+        atom(variable("2"), entity("5935"), entity("40043")),
       ];
 
       const result = await converter.processGellishQuery(statements, 1, 10);
@@ -504,10 +505,10 @@ describe("GellishToSQLConverter", () => {
       //   ?1 > 5652 > ?2        (stmt 2: links ?1 ↔ ?2 via linking CTE)
       //   ?3 > 1726 > ?2        (stmt 3: result, defines ?3, references ?2)
       const statements: GELAtom[] = [
-        atom(variable(1), entity(1146), entity(730000)),
-        atom(variable(2), entity(1146), entity(790229)),
-        atom(variable(1), entity(5652), variable(2)),
-        atom(variable(3), entity(1726), variable(2)),
+        atom(variable("1"), entity("1146"), entity("730000")),
+        atom(variable("2"), entity("1146"), entity("790229")),
+        atom(variable("1"), entity("5652"), variable("2")),
+        atom(variable("3"), entity("1726"), variable("2")),
       ];
 
       const result = await converter.processGellishQuery(statements, 1, 10);
@@ -538,7 +539,7 @@ describe("GellishToSQLConverter", () => {
   describe("Filter Options", () => {
     it("should add collection filter when provided", async () => {
       const filterOptions = {
-        collections: [500001, 500002],
+        collections: ["500001", "500002"],
       };
 
       const result = await converter.processGellishQuery(
@@ -679,7 +680,7 @@ describe("GellishToSQLConverter", () => {
 
       it("should combine text search with GEL query constraints", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(1)),
+          atom(entity("101"), entity("1190"), variable("1")),
         ];
         const filterOptions = {
           search: {
@@ -705,7 +706,7 @@ describe("GellishToSQLConverter", () => {
 
       it("should combine text search with other filters", async () => {
         const filterOptions = {
-          collections: [500001],
+          collections: ["500001"],
           search: {
             field: "lh_object_name" as const,
             term: "valve",
@@ -741,7 +742,7 @@ describe("GellishToSQLConverter", () => {
     describe("Validation", () => {
       it("should throw when negated atom defines a new placeholder", async () => {
         const statements: GELAtom[] = [
-          negatedAtom(variable(1), entity(1199), variable(-1, true)),
+          negatedAtom(variable("1"), entity("1199"), variable(-1, true)),
         ];
 
         await expect(
@@ -751,8 +752,8 @@ describe("GellishToSQLConverter", () => {
 
       it("should throw when negated atom in multi-statement defines new placeholder", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(5448), variable(1)),
-          negatedAtom(variable(2), entity(1199), variable(-1, true)),
+          atom(entity("101"), entity("5448"), variable("1")),
+          negatedAtom(variable("2"), entity("1199"), variable(-1, true)),
         ];
 
         await expect(
@@ -766,8 +767,8 @@ describe("GellishToSQLConverter", () => {
     describe("Single-statement NOT EXISTS", () => {
       it("should generate NOT EXISTS for negated concrete atom", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(1190), variable(1)),
-          negatedAtom(entity(101), entity(1199), variable(-1, true)),
+          atom(entity("101"), entity("1190"), variable("1")),
+          negatedAtom(entity("101"), entity("1199"), variable(-1, true)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -784,8 +785,8 @@ describe("GellishToSQLConverter", () => {
         // 101 > 5448 > ?1       (positive: defines ?1 on rh)
         // !?1 > 1199 > ?        (negated: references ?1 — "no outgoing 1199")
         const statements: GELAtom[] = [
-          atom(entity(101), entity(5448), variable(1)),
-          negatedAtom(variable(1), entity(1199), variable(-1, true)),
+          atom(entity("101"), entity("5448"), variable("1")),
+          negatedAtom(variable("1"), entity("1199"), variable(-1, true)),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -808,9 +809,9 @@ describe("GellishToSQLConverter", () => {
         // !?1 > 5935 > 40043       (negated: ?1 is NOT classified as bearing)
         // ?1 > 1727 > ?2           (result: aspects of ?1)
         const statements: GELAtom[] = [
-          atom(variable(1), entity(1146), entity(730044)),
-          negatedAtom(variable(1), entity(5935), entity(40043)),
-          atom(variable(1), entity(1727), variable(2)),
+          atom(variable("1"), entity("1146"), entity("730044")),
+          negatedAtom(variable("1"), entity("5935"), entity("40043")),
+          atom(variable("1"), entity("1727"), variable("2")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -835,8 +836,8 @@ describe("GellishToSQLConverter", () => {
         // ?1 > 1146 > 730044       (defines ?1)
         // !730044 > 1146 > ?1       (negated: 730044 does not specialize to ?1)
         const statements: GELAtom[] = [
-          atom(variable(1), entity(1146), entity(730044)),
-          negatedAtom(entity(730044), entity(1146), variable(1)),
+          atom(variable("1"), entity("1146"), entity("730044")),
+          negatedAtom(entity("730044"), entity("1146"), variable("1")),
         ];
 
         const result = await converter.processGellishQuery(statements, 1, 10);
@@ -857,8 +858,10 @@ describe("GellishToSQLConverter", () => {
         const parserResult: GELIRResult = {
           type: "or_statements",
           content: [
-            factsIR([atom(entity(101), entity(1190), entity(201))]),
-            factsIR([negatedAtom(entity(102), entity(1191), entity(202))]),
+            factsIR([atom(entity("101"), entity("1190"), entity("201"))]),
+            factsIR([
+              negatedAtom(entity("102"), entity("1191"), entity("202")),
+            ]),
           ],
         };
 
@@ -875,10 +878,10 @@ describe("GellishToSQLConverter", () => {
           type: "or_blocks",
           content: [
             factsIR([
-              atom(entity(101), entity(1190), variable(1)),
-              negatedAtom(variable(1), entity(1199), variable(-1, true)),
+              atom(entity("101"), entity("1190"), variable("1")),
+              negatedAtom(variable("1"), entity("1199"), variable(-1, true)),
             ]),
-            factsIR([atom(entity(102), entity(1191), entity(201))]),
+            factsIR([atom(entity("102"), entity("1191"), entity("201"))]),
           ],
         };
 
@@ -892,10 +895,10 @@ describe("GellishToSQLConverter", () => {
     describe("Collection scoping coexistence", () => {
       it("should combine collection filter with negation", async () => {
         const statements: GELAtom[] = [
-          atom(entity(101), entity(5448), variable(1)),
-          negatedAtom(variable(1), entity(1199), variable(-1, true)),
+          atom(entity("101"), entity("5448"), variable("1")),
+          negatedAtom(variable("1"), entity("1199"), variable(-1, true)),
         ];
-        const filterOptions = { collections: [500001, 500002] };
+        const filterOptions = { collections: ["500001", "500002"] };
 
         const result = await converter.processGellishQuery(
           statements,
@@ -918,8 +921,8 @@ describe("GellishToSQLConverter", () => {
         const parserResult: GELIRResult = {
           type: "or_statements",
           content: [
-            factsIR([atom(entity(101), entity(1190), entity(201))]),
-            factsIR([atom(entity(102), entity(1191), entity(202))]),
+            factsIR([atom(entity("101"), entity("1190"), entity("201"))]),
+            factsIR([atom(entity("102"), entity("1191"), entity("202"))]),
           ],
         };
 
@@ -938,10 +941,10 @@ describe("GellishToSQLConverter", () => {
           type: "or_statements",
           content: [
             factsIR([
-              atom(entity(101), entity(1190), variable(2)),
-              atom(variable(2), entity(5935), entity(40043)),
+              atom(entity("101"), entity("1190"), variable("2")),
+              atom(variable("2"), entity("5935"), entity("40043")),
             ]),
-            factsIR([atom(entity(102), entity(1191), entity(201))]),
+            factsIR([atom(entity("102"), entity("1191"), entity("201"))]),
           ],
         };
 
@@ -960,8 +963,8 @@ describe("GellishToSQLConverter", () => {
         const parserResult: GELIRResult = {
           type: "or_blocks",
           content: [
-            factsIR([atom(entity(101), entity(1190), entity(201))]),
-            factsIR([atom(entity(102), entity(1191), entity(202))]),
+            factsIR([atom(entity("101"), entity("1190"), entity("201"))]),
+            factsIR([atom(entity("102"), entity("1191"), entity("202"))]),
           ],
         };
 
@@ -979,10 +982,10 @@ describe("GellishToSQLConverter", () => {
           type: "or_blocks",
           content: [
             factsIR([
-              atom(entity(101), entity(1190), variable(2)),
-              atom(variable(2), entity(5935), entity(40043)),
+              atom(entity("101"), entity("1190"), variable("2")),
+              atom(variable("2"), entity("5935"), entity("40043")),
             ]),
-            factsIR([atom(entity(102), entity(1191), entity(201))]),
+            factsIR([atom(entity("102"), entity("1191"), entity("201"))]),
           ],
         };
 
@@ -999,8 +1002,8 @@ describe("GellishToSQLConverter", () => {
         const parserResult: GELIRResult = {
           type: "or_blocks",
           content: [
-            factsIR([atom(entity(101), entity(1190), entity(201))]),
-            factsIR([atom(entity(102), entity(1191), entity(202))]),
+            factsIR([atom(entity("101"), entity("1190"), entity("201"))]),
+            factsIR([atom(entity("102"), entity("1191"), entity("202"))]),
           ],
         };
 
@@ -1016,7 +1019,7 @@ describe("GellishToSQLConverter", () => {
   });
 
   describe("Exact-match modifier (#891)", () => {
-    const exactEntity = (uid: number): EntityRef => ({
+    const exactEntity = (uid: Uid): EntityRef => ({
       kind: "entity",
       uid,
       matchMode: "exact",
@@ -1024,7 +1027,7 @@ describe("GellishToSQLConverter", () => {
 
     it("single-statement: exact rel emits a single-row CTE (no recursive cone)", async () => {
       const result = await converter.processGellishQuery(
-        [atom(entity(101), exactEntity(4800), variable(1))],
+        [atom(entity("101"), exactEntity("4800"), variable("1"))],
         1,
         10,
       );
@@ -1045,7 +1048,7 @@ describe("GellishToSQLConverter", () => {
 
     it("single-statement: default (no marker) still emits the recursive cone", async () => {
       const result = await converter.processGellishQuery(
-        [atom(entity(101), entity(4800), variable(1))],
+        [atom(entity("101"), entity("4800"), variable("1"))],
         1,
         10,
       );
@@ -1060,8 +1063,8 @@ describe("GellishToSQLConverter", () => {
       // ?1 > 1225 > 550023  |  1000000083 > =4800 > ?1  (the #890 fix shape)
       const result = await converter.processGellishQuery(
         [
-          atom(variable(1), entity(1225), entity(550023)),
-          atom(entity(1000000083), exactEntity(4800), variable(1)),
+          atom(variable("1"), entity("1225"), entity("550023")),
+          atom(entity("1000000083"), exactEntity("4800"), variable("1")),
         ],
         1,
         10,
@@ -1081,12 +1084,12 @@ describe("GellishToSQLConverter", () => {
 
     it("negated atom: exact rel is not expanded in the NOT EXISTS pattern", async () => {
       const negated: GELAtom = {
-        ...atom(variable(1), exactEntity(1393), variable(1)),
+        ...atom(variable("1"), exactEntity("1393"), variable("1")),
         negate: true,
       };
       // positive definer + negated exact
       const result = await converter.processGellishQuery(
-        [atom(entity(101), entity(5444), variable(1)), negated],
+        [atom(entity("101"), entity("5444"), variable("1")), negated],
         1,
         10,
       );

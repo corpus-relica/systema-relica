@@ -69,7 +69,7 @@ describe("PushService", () => {
           name: { _field: "lh_object_name" },
           next: { _via: 1388, _recurse: true },
         },
-        { _uid: 200, name: "beat" },
+        { _uid: "200", name: "beat" },
       ),
     ).rejects.toThrow(/_recurse is for pull only/);
   });
@@ -78,17 +78,17 @@ describe("PushService", () => {
     const service = new PushService(mockUidService);
 
     const payload = {
-      _uid: 200,
-      _factUid: 1200,
+      _uid: "200",
+      _factUid: "1200",
       name: "Q4 Planning Meeting",
       period: {
-        _uid: 201,
-        _factUid: 1201,
+        _uid: "201",
+        _factUid: "1201",
         name: "2024-Q4 Period",
         start_point: {
-          _uid: 202,
-          value: { _factUid: 1300, value: "1704067200000" },
-          precision: { _factUid: 1300, value: "milliseconds" },
+          _uid: "202",
+          value: { _factUid: "1300", value: "1704067200000" },
+          precision: { _factUid: "1300", value: "milliseconds" },
         },
       },
     };
@@ -118,20 +118,20 @@ describe("PushService", () => {
     expect(result.facts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          fact_uid: 1200,
-          lh_object_uid: 200,
+          fact_uid: "1200",
+          lh_object_uid: "200",
           lh_object_name: "Q4 Planning Meeting",
         }),
         expect.objectContaining({
-          fact_uid: 1201,
-          lh_object_uid: 200,
-          rel_type_uid: 4872,
-          rh_object_uid: 201,
+          fact_uid: "1201",
+          lh_object_uid: "200",
+          rel_type_uid: "4872",
+          rh_object_uid: "201",
         }),
         expect.objectContaining({
-          fact_uid: 1300,
-          lh_object_uid: 202,
-          rel_type_uid: 5025,
+          fact_uid: "1300",
+          lh_object_uid: "202",
+          rel_type_uid: "5025",
           rh_object_name: "1704067200000",
           uom_name: "milliseconds",
         }),
@@ -168,20 +168,20 @@ describe("PushService", () => {
     mockUidService.reserveUID.mockImplementation(() => [uidCounter++]);
 
     const payload = {
-      _uid: 1,
-      _factUid: 10,
+      _uid: "1",
+      _factUid: "10",
       name: "Q4 Planning Meeting",
       period: {
-        _uid: 2,
-        _factUid: 11,
+        _uid: "2",
+        _factUid: "11",
         name: "2024-Q4 Period",
         start_point: {
-          _uid: 3,
-          _factUid: 12,
+          _uid: "3",
+          _factUid: "12",
           name: "2024-Q4 Period start point",
           value: "1704067205000",
           precision: "milliseconds",
-          precision_uid: 1847,
+          precision_uid: "1847",
         },
       },
     };
@@ -193,7 +193,7 @@ describe("PushService", () => {
 
     // Check that classification facts were generated
     const classificationFacts = result.facts.filter(
-      (f) => f.rel_type_uid === 1225, // "is classified as" relation
+      (f) => f.rel_type_uid === "1225", // "is classified as" relation
     );
 
     // Root, period, start_point entity, and scalar value classifications
@@ -201,7 +201,7 @@ describe("PushService", () => {
 
     // Check root entity classification
     const rootClassification = classificationFacts.find(
-      (f) => f.lh_object_uid === 1,
+      (f) => f.lh_object_uid === "1",
     );
     expect(rootClassification).toBeDefined();
     expect(rootClassification?.rh_object_uid).toBe(520116); // Meeting kind
@@ -209,7 +209,7 @@ describe("PushService", () => {
 
     // Check period entity classification
     const periodClassification = classificationFacts.find(
-      (f) => f.lh_object_uid === 2,
+      (f) => f.lh_object_uid === "2",
     );
     expect(periodClassification).toBeDefined();
     expect(periodClassification?.rh_object_uid).toBe(550226); // Period kind
@@ -218,7 +218,7 @@ describe("PushService", () => {
 
     // Check start_point entity classification
     const startClassification = classificationFacts.find(
-      (f) => f.lh_object_uid === 3,
+      (f) => f.lh_object_uid === "3",
     );
     expect(startClassification).toBeDefined();
     expect(startClassification?.rh_object_uid).toBe(550250); // Point in Time kind
@@ -229,7 +229,7 @@ describe("PushService", () => {
 
     // Check scalar value classification (placeholder UID resolved later)
     const scalarFact = result.facts.find(
-      (f) => f.rel_type_uid === 5025 && f.rh_object_name === "1704067205000",
+      (f) => f.rel_type_uid === "5025" && f.rh_object_name === "1704067205000",
     );
     expect(scalarFact).toBeDefined();
     expect(typeof scalarFact?.rh_object_uid).toBe("number");
@@ -241,13 +241,13 @@ describe("PushService", () => {
     expect(scalarClassification?.lh_object_name).toBe("1704067205000");
 
     const rootRelation = result.facts.find(
-      (f) => f.rel_type_uid === 4872 && f.lh_object_uid === 1,
+      (f) => f.rel_type_uid === "4872" && f.lh_object_uid === "1",
     );
     expect(rootRelation?.lh_object_name).toBe("Q4 Planning Meeting");
     expect(rootRelation?.rh_object_name).toBe("2024-Q4 Period");
 
     const periodRelation = result.facts.find(
-      (f) => f.rel_type_uid === 1384 && f.lh_object_uid === 2,
+      (f) => f.rel_type_uid === "1384" && f.lh_object_uid === "2",
     );
     expect(periodRelation?.lh_object_name).toBe("2024-Q4 Period");
     expect(periodRelation?.rh_object_name).toBe("2024-Q4 Period start point");
@@ -272,21 +272,21 @@ describe("PushService", () => {
     } as unknown as PullSpec; // simplified spec for test
 
     const payload = {
-      _uid: 1,
+      _uid: "1",
       root: {
-        _uid: 2,
+        _uid: "2",
         measurement: "example-value",
       },
     };
 
     const result = await service.scaffold(spec, payload);
 
-    const scalarFact = result.facts.find((f) => f.rel_type_uid === 5025);
+    const scalarFact = result.facts.find((f) => f.rel_type_uid === "5025");
     expect(scalarFact?.rh_object_name).toBe("example-value");
 
     const scalarClassification = result.facts.find(
       (f) =>
-        f.rel_type_uid === 1225 &&
+        f.rel_type_uid === "1225" &&
         f.lh_object_uid === scalarFact?.rh_object_uid,
     );
     expect(scalarClassification?.lh_object_name).toBe("example-value");
@@ -310,21 +310,21 @@ describe("PushService", () => {
     } as unknown as PullSpec;
 
     const payload = {
-      _uid: 1,
+      _uid: "1",
       root: {
-        _uid: 2,
+        _uid: "2",
         measurement: "left-side-name",
       },
     };
 
     const result = await service.scaffold(spec, payload);
 
-    const scalarFact = result.facts.find((f) => f.rel_type_uid === 3000);
+    const scalarFact = result.facts.find((f) => f.rel_type_uid === "3000");
     expect(scalarFact?.lh_object_name).toBe("left-side-name");
 
     const classification = result.facts.find(
       (f) =>
-        f.rel_type_uid === 1225 &&
+        f.rel_type_uid === "1225" &&
         f.lh_object_uid === scalarFact?.rh_object_uid,
     );
     expect(classification?.lh_object_name).toBe("left-side-name");
@@ -334,17 +334,17 @@ describe("PushService", () => {
     const service = new PushService(mockUidService);
 
     const payload = {
-      _uid: 1000,
-      _factUid: 2000,
+      _uid: "1000",
+      _factUid: "2000",
       name: "Existing Meeting",
       period: {
-        _uid: 2000,
-        _factUid: 2001,
+        _uid: "2000",
+        _factUid: "2001",
         name: "Existing Period",
         start_point: {
-          _uid: 3000,
-          value: { _factUid: 2002, value: "1704067200000" },
-          precision: { _factUid: 2002, value: "milliseconds" },
+          _uid: "3000",
+          value: { _factUid: "2002", value: "1704067200000" },
+          precision: { _factUid: "2002", value: "milliseconds" },
         },
       },
     };
@@ -353,7 +353,7 @@ describe("PushService", () => {
 
     // Check that NO classification facts were generated for existing entities
     const classificationFacts = result.facts.filter(
-      (f) => f.rel_type_uid === 1225, // "is classified as" relation
+      (f) => f.rel_type_uid === "1225", // "is classified as" relation
     );
 
     expect(classificationFacts).toHaveLength(0);
@@ -364,28 +364,28 @@ describe("PushService", () => {
 
     const drafts: PushFactDraft[] = [
       {
-        fact_uid: 1,
-        lh_object_uid: 100,
-        rel_type_uid: 1146,
-        rh_object_uid: 200,
+        fact_uid: "1",
+        lh_object_uid: "100",
+        rel_type_uid: "1146",
+        rh_object_uid: "200",
       }, // New
       {
-        fact_uid: 99,
-        lh_object_uid: 100,
-        rel_type_uid: 1225,
-        rh_object_uid: 300,
+        fact_uid: "99",
+        lh_object_uid: "100",
+        rel_type_uid: "1225",
+        rh_object_uid: "300",
       }, // New
       {
-        fact_uid: 100,
-        lh_object_uid: 100,
-        rel_type_uid: 5025,
-        rh_object_uid: 400,
+        fact_uid: "100",
+        lh_object_uid: "100",
+        rel_type_uid: "5025",
+        rh_object_uid: "400",
       }, // Existing
       {
-        fact_uid: 500,
-        lh_object_uid: 100,
-        rel_type_uid: 5644,
-        rh_object_uid: 600,
+        fact_uid: "500",
+        lh_object_uid: "100",
+        rel_type_uid: "5644",
+        rh_object_uid: "600",
       }, // Existing
     ];
 
@@ -465,31 +465,31 @@ describe("PushService", () => {
       };
 
       const payload = {
-        _uid: 1,
-        _factUid: 10,
+        _uid: "1",
+        _factUid: "10",
         name: "Office Desk",
         pos: {
-          _uid: 2,
-          _factUid: 11,
+          _uid: "2",
+          _factUid: "11",
           disp: {
-            _uid: 3,
-            _factUid: 12,
+            _uid: "3",
+            _factUid: "12",
             value: "(0,0,0)",
           },
         },
         width: {
-          _uid: 4,
-          _factUid: 13,
+          _uid: "4",
+          _factUid: "13",
           value: "120",
         },
         depth: {
-          _uid: 5,
-          _factUid: 14,
+          _uid: "5",
+          _factUid: "14",
           value: "60",
         },
         height: {
-          _uid: 6,
-          _factUid: 15,
+          _uid: "6",
+          _factUid: "15",
           value: "75",
         },
       };
@@ -521,21 +521,21 @@ describe("PushService", () => {
       expect((height.value as PullScalar).value).toBe("75");
 
       // Verify facts include all relationships
-      const aspectFacts = result.facts.filter((f) => f.rel_type_uid === 1727);
+      const aspectFacts = result.facts.filter((f) => f.rel_type_uid === "1727");
       expect(aspectFacts).toHaveLength(4); // pos, width, depth, height
 
       // Verify each aspect fact points to correct entity
-      const posFact = aspectFacts.find((f) => f.rh_object_uid === 2);
+      const posFact = aspectFacts.find((f) => f.rh_object_uid === "2");
       expect(posFact).toBeDefined();
       expect(posFact?.lh_object_uid).toBe(1);
 
-      const widthFact = aspectFacts.find((f) => f.rh_object_uid === 4);
+      const widthFact = aspectFacts.find((f) => f.rh_object_uid === "4");
       expect(widthFact).toBeDefined();
 
-      const depthFact = aspectFacts.find((f) => f.rh_object_uid === 5);
+      const depthFact = aspectFacts.find((f) => f.rh_object_uid === "5");
       expect(depthFact).toBeDefined();
 
-      const heightFact = aspectFacts.find((f) => f.rh_object_uid === 6);
+      const heightFact = aspectFacts.find((f) => f.rh_object_uid === "6");
       expect(heightFact).toBeDefined();
     });
 
@@ -557,13 +557,13 @@ describe("PushService", () => {
         }),
         // Return a classification fact for the root entity so it can be updated
         findClassificationFact: jest.fn().mockImplementation((uid) => {
-          if (uid === 1000000085) {
+          if (uid === "1000000085") {
             return Promise.resolve({
-              fact_uid: 2000000100,
-              lh_object_uid: 1000000085,
+              fact_uid: "2000000100",
+              lh_object_uid: "1000000085",
               lh_object_name: "Bedtime!",
-              rel_type_uid: 1225,
-              rh_object_uid: 1000000022,
+              rel_type_uid: "1225",
+              rh_object_uid: "1000000022",
             });
           }
           return Promise.resolve(undefined);
@@ -612,16 +612,16 @@ describe("PushService", () => {
       };
 
       const payload = {
-        _uid: 1000000085, // Existing event entity
+        _uid: "1000000085", // Existing event entity
         name: "Bedtime!",
         period: {
-          _uid: 1000000073, // Existing period entity (should have name resolved)
+          _uid: "1000000073", // Existing period entity (should have name resolved)
           start_point: {
-            _uid: 1000000064, // Existing point entity (should have name resolved)
+            _uid: "1000000064", // Existing point entity (should have name resolved)
             value: 1756700000000,
           },
           end_point: {
-            _uid: 1000000065, // Existing point entity (should have name resolved)
+            _uid: "1000000065", // Existing point entity (should have name resolved)
             value: 1756730000000,
           },
         },
@@ -631,7 +631,7 @@ describe("PushService", () => {
 
       // Find the fact that relates event to period
       const eventToPeriodFact = result.facts.find(
-        (f) => f.rel_type_uid === 4872 && f.rh_object_uid === 1000000073,
+        (f) => f.rel_type_uid === "4872" && f.rh_object_uid === "1000000073",
       );
       expect(eventToPeriodFact).toBeDefined();
 
@@ -643,14 +643,14 @@ describe("PushService", () => {
 
       // Find the fact that relates period to start_point
       const periodToStartFact = result.facts.find(
-        (f) => f.rel_type_uid === 1384 && f.rh_object_uid === 1000000064,
+        (f) => f.rel_type_uid === "1384" && f.rh_object_uid === "1000000064",
       );
       expect(periodToStartFact).toBeDefined();
       expect(periodToStartFact?.rh_object_name).toBe("Bedtime! - start point");
 
       // Find the fact that relates period to end_point
       const periodToEndFact = result.facts.find(
-        (f) => f.rel_type_uid === 1281 && f.rh_object_uid === 1000000065,
+        (f) => f.rel_type_uid === "1281" && f.rh_object_uid === "1000000065",
       );
       expect(periodToEndFact).toBeDefined();
       expect(periodToEndFact?.rh_object_name).toBe("Bedtime! - end point");
@@ -671,17 +671,17 @@ describe("PushService", () => {
         execQuery: jest.fn().mockResolvedValue([{ name: "Test Entity" }]),
         findClassificationFact: jest
           .fn()
-          .mockResolvedValue({ fact_uid: 1000, rh_object_uid: 1000000022 }),
+          .mockResolvedValue({ fact_uid: "1000", rh_object_uid: "1000000022" }),
         // Simulate existing fact with old value entity
         findFactByRelationship: jest
           .fn()
           .mockImplementation((lhUid, relUid) => {
-            if (lhUid === 1000000064 && relUid === 5025) {
+            if (lhUid === "1000000064" && relUid === "5025") {
               return Promise.resolve({
-                fact_uid: 2000000092,
-                lh_object_uid: 1000000064,
-                rel_type_uid: 5025,
-                rh_object_uid: 1000000048, // OLD value entity
+                fact_uid: "2000000092",
+                lh_object_uid: "1000000064",
+                rel_type_uid: "5025",
+                rh_object_uid: "1000000048", // OLD value entity
               });
             }
             return Promise.resolve(undefined);
@@ -703,7 +703,7 @@ describe("PushService", () => {
       };
 
       const payload = {
-        _uid: 1000000064, // Existing point entity
+        _uid: "1000000064", // Existing point entity
         value: "1756700000000", // NEW value (different from old)
       };
 
@@ -711,7 +711,7 @@ describe("PushService", () => {
 
       // Find the value fact
       const valueFact = result.facts.find(
-        (f) => f.rel_type_uid === 5025 && f.lh_object_uid === 1000000064,
+        (f) => f.rel_type_uid === "5025" && f.lh_object_uid === "1000000064",
       );
       expect(valueFact).toBeDefined();
       expect(valueFact?.rh_object_uid).toBeLessThan(100); // New entity (draft UID)
@@ -721,7 +721,7 @@ describe("PushService", () => {
       const classificationFact = result.facts.find(
         (f) =>
           f.lh_object_uid === valueFact?.rh_object_uid &&
-          f.rel_type_uid === 1726,
+          f.rel_type_uid === "1726",
       );
       expect(classificationFact).toBeDefined();
       expect(classificationFact?.rel_type_uid).toBe(1726); // is a qualification of
@@ -747,12 +747,12 @@ describe("PushService", () => {
         }),
         // Return classification fact for root entity
         findClassificationFact: jest.fn().mockImplementation(async (uid) => {
-          if (uid === 100) {
+          if (uid === "100") {
             return {
-              fact_uid: 9000,
-              lh_object_uid: 100,
-              rel_type_uid: 1225,
-              rh_object_uid: 1000000100,
+              fact_uid: "9000",
+              lh_object_uid: "100",
+              rel_type_uid: "1225",
+              rh_object_uid: "1000000100",
             };
           }
           return undefined;
@@ -761,12 +761,12 @@ describe("PushService", () => {
         findFactByRelationship: jest
           .fn()
           .mockImplementation(async (lhUid, relTypeUid) => {
-            if (lhUid === 100 && relTypeUid === 5712) {
+            if (lhUid === "100" && relTypeUid === "5712") {
               return {
-                fact_uid: 5000,
-                lh_object_uid: 100,
-                rel_type_uid: 5712,
-                rh_object_uid: 551598, // Old "red" entity
+                fact_uid: "5000",
+                lh_object_uid: "100",
+                rel_type_uid: "5712",
+                rh_object_uid: "551598", // Old "red" entity
                 rh_object_name: "red",
               };
             }
@@ -782,7 +782,7 @@ describe("PushService", () => {
           .fn()
           .mockImplementation((relationUid, typeUid, name) => {
             // Simulate existing "blue" entity with UID 551599
-            if (typeUid === 550003 && name.toLowerCase() === "blue") {
+            if (typeUid === "550003" && name.toLowerCase() === "blue") {
               return Promise.resolve(551599);
             }
             return Promise.resolve(undefined);
@@ -811,8 +811,8 @@ describe("PushService", () => {
       };
 
       const payload = {
-        _uid: 100, // EXISTING object (UID > 99)
-        _factUid: 10,
+        _uid: "100", // EXISTING object (UID > 99)
+        _factUid: "10",
         name: "Object B",
         color: "blue", // Changing from "red" to "blue" - should reuse existing entity 551599
       };
@@ -829,7 +829,7 @@ describe("PushService", () => {
       );
 
       // Find the color fact
-      const colorFact = result.facts.find((f) => f.rel_type_uid === 5712);
+      const colorFact = result.facts.find((f) => f.rel_type_uid === "5712");
       expect(colorFact).toBeDefined();
 
       // ✅ CORE ASSERTION: Should reuse existing entity UID 551599, not allocate new
@@ -838,7 +838,7 @@ describe("PushService", () => {
       // ✅ CORE ASSERTION: Should NOT create classification fact for reused entity
       // Classification facts have lh_object_uid matching the entity being classified
       const classificationFact = result.facts.find(
-        (f) => f.lh_object_uid === 551599 && f.rel_type_uid === 1726,
+        (f) => f.lh_object_uid === "551599" && f.rel_type_uid === "1726",
       );
       expect(classificationFact).toBeUndefined(); // No classification fact for reused entity
 
@@ -880,8 +880,8 @@ describe("PushService", () => {
       };
 
       const payload = {
-        _uid: 1,
-        _factUid: 10,
+        _uid: "1",
+        _factUid: "10",
         name: "Object C",
         color: "purple", // No existing entity for "purple"
       };
@@ -889,7 +889,7 @@ describe("PushService", () => {
       const result = await service.scaffold(spec, payload);
 
       // Find the color fact
-      const colorFact = result.facts.find((f) => f.rel_type_uid === 5712);
+      const colorFact = result.facts.find((f) => f.rel_type_uid === "5712");
       expect(colorFact).toBeDefined();
 
       // ✅ Should allocate NEW UID (placeholder range 1-99)
@@ -900,7 +900,7 @@ describe("PushService", () => {
       const classificationFact = result.facts.find(
         (f) =>
           f.lh_object_uid === colorFact?.rh_object_uid &&
-          f.rel_type_uid === 1726,
+          f.rel_type_uid === "1726",
       );
       expect(classificationFact).toBeDefined();
       expect(classificationFact?.rh_object_uid).toBe(550003); // colour

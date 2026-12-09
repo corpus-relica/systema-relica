@@ -13,6 +13,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1265: both method dry runs answer Submit's verdict on the facts they would
@@ -28,21 +29,21 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const REQ_ROLE1 = 4731;
-  const REQ_ROLE2 = 4733;
-  const CAN_PLAY = 4714;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const REQ_ROLE1 = "4731";
+  const REQ_ROLE2 = "4733";
+  const CAN_PLAY = "4714";
 
-  let thing: number;
-  let kindA: number;
-  let kindB: number;
-  let relR: number;
+  let thing: Uid;
+  let kindA: Uid;
+  let kindB: Uid;
+  let relR: Uid;
 
-  const names = new Map<number, string>([
+  const names = new Map<Uid, string>([
     [REQ_ROLE1, "requires role-1 as a"],
     [REQ_ROLE2, "requires role-2 as a"],
     [CAN_PLAY, "can play role"],
@@ -50,11 +51,11 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
     [ROLE_ROOT_UID, "role"],
     [RELATION_ROOT_UID, "relation"],
   ]);
-  const nameOf = (uid: number) => names.get(uid) ?? "";
+  const nameOf = (uid: Uid) => names.get(uid) ?? "";
   const token = `v${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
   const named = (label: string) => `fx_${token}_${label}`;
 
-  const kind = async (name: string, parentUid: number) => {
+  const kind = async (name: string, parentUid: Uid) => {
     const uid = await mintFixtureKind(s.factService, {
       name,
       parentUid,
@@ -65,7 +66,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
     return uid;
   };
 
-  const fact = (lh: number, rel: number, rh: number) =>
+  const fact = (lh: Uid, rel: Uid, rh: Uid) =>
     insertFacts(s.factService, [
       {
         lh_object_uid: lh,
@@ -86,10 +87,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
       collectionUid,
     );
 
-  const make = (
-    letName: string,
-    target: number | string,
-  ): MethodScriptStep => ({
+  const make = (letName: string, target: Uid | string): MethodScriptStep => ({
     let: letName,
     target,
     method: "fx_make",
@@ -106,7 +104,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
   /** The fx_relR facts the run would write, by fact UID. */
   const relRFacts = (rows: Record<string, unknown>[]) =>
     rows
-      .filter((row) => Number(row.rel_type_uid) === relR)
+      .filter((row) => row.rel_type_uid === relR)
       .map((row) => Number(row.fact_uid));
 
   const tokenFacts = async () =>

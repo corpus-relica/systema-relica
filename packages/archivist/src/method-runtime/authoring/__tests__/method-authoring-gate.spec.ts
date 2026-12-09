@@ -3,74 +3,75 @@ import {
   METHOD_AUTHOR_INVALID_MESSAGE,
 } from "@relica/websocket-contracts";
 import { MethodAuthoringGate } from "../method-authoring-gate";
+import { Uid } from "@relica/types";
 
 // #1327: preview, then write with the preview's key.
 describe("MethodAuthoringGate", () => {
-  const PERSON = 990010;
-  const CHAIR = 40018;
-  const DRIVES = 9001;
+  const PERSON = "990010";
+  const CHAIR = "40018";
+  const DRIVES = "9001";
   const admin = {
-    visibleCollections: [1],
-    writableCollections: [1],
+    visibleCollections: ["1"],
+    writableCollections: ["1"],
     defaultCollectionId: 1,
     isAdmin: true,
   };
 
-  type Listed = { entityUid: number; name: string; dsl: string };
+  type Listed = { entityUid: Uid; name: string; dsl: string };
   let listed: Listed[];
-  let stored: Record<number, { name: string; fd: any; system?: boolean }>;
+  let stored: Record<Uid, { name: string; fd: any; system?: boolean }>;
   let wiring: Record<
     number,
     {
-      kindUid: number;
+      kindUid: Uid;
       kindName: string;
       side: "kind" | "individual";
-      factUid: number;
+      factUid: Uid;
     }[]
   >;
   let registry: any, author: any, gate: MethodAuthoringGate;
 
   beforeEach(() => {
-    listed = [{ entityUid: 50, name: "rename", dsl: "return $self" }];
+    listed = [{ entityUid: "50", name: "rename", dsl: "return $self" }];
     stored = {};
     wiring = {};
     registry = {
       lookup: jest.fn(async () => undefined),
       listAll: jest.fn(async () => listed),
-      lookupByEntityUid: jest.fn(async (uid: number) =>
+      lookupByEntityUid: jest.fn(async (uid: Uid) =>
         stored[uid]
           ? {
-              factUid: 1,
+              factUid: "1",
               name: stored[uid].name,
               fullDefinition: JSON.stringify(stored[uid].fd),
             }
           : undefined,
       ),
-      isSystemMethod: jest.fn(async (uid: number) => !!stored[uid]?.system),
-      mountsOf: jest.fn(async (uid: number) => wiring[uid] ?? []),
+      isSystemMethod: jest.fn(async (uid: Uid) => !!stored[uid]?.system),
+      mountsOf: jest.fn(async (uid: Uid) => wiring[uid] ?? []),
     };
     author = {
-      defineMethod: jest.fn(async () => ({ methodEntityUid: 77 })),
+      defineMethod: jest.fn(async () => ({ methodEntityUid: "77" })),
       updateDefinition: jest.fn(async () => ({})),
       removeDefinition: jest.fn(async () => ({ removed: true })),
     };
     const graph = {
       execQuery: jest.fn(async (_sql: string, [uid]: number[]) =>
-        uid === 404 ? [] : [{ name: uid === CHAIR ? "chair" : "person" }],
+        uid === "404" ? [] : [{ name: uid === CHAIR ? "chair" : "person" }],
       ),
     };
     const gellish = {
       getRequiredRoles: jest.fn(async () => ({
-        role1: { uid: 1, name: "driver", definedOn: DRIVES },
-        role2: { uid: 2, name: "driven", definedOn: DRIVES },
+        role1: { uid: "1", name: "driver", definedOn: DRIVES },
+        role2: { uid: "2", name: "driven", definedOn: DRIVES },
       })),
     };
     const validation = {
-      canPlayRoleP: jest.fn(async (kind: number, role: number) =>
+      canPlayRoleP: jest.fn(async (kind: Uid, role: number) =>
         role === 1 ? kind === PERSON : true,
       ),
     };
-    const cache = { lineageOf: jest.fn(async (uid: number) => [uid, 2850]) };
+    const cache = { lineageOf: jest.fn(async (uid: Uid) => [uid, 2850]) };
     gate = new MethodAuthoringGate(
       registry,
       author,
@@ -109,7 +110,7 @@ $self > ${DRIVES} > $other`,
       expect(await gate.define(drives, key!)).toEqual({
         outcome: "written",
         op: "define",
-        methodEntityUid: 77,
+        methodEntityUid: "77",
         name: "drives",
         warnings: [],
       });
@@ -153,7 +154,7 @@ $self > ${DRIVES} > $other`,
       ],
       [
         "a mount on something that isn't a kind",
-        { kindUid: 404 },
+        { kindUid: "404" },
         /^404 isn't a kind/,
       ],
       [
@@ -182,7 +183,7 @@ $self > ${DRIVES} > $other`,
     });
 
     it("refuses a name already mounted on that kind and side", async () => {
-      registry.lookup.mockResolvedValueOnce({ entityUid: 12 });
+      registry.lookup.mockResolvedValueOnce({ entityUid: "12" });
       const p = await gate.previewDefine(drives);
       expect(p.reasons).toEqual([
         "A method 'drives' is already mounted on person (990010) for its individuals (method 12): update that one instead",
@@ -218,19 +219,19 @@ $self > ${DRIVES} > $other`,
           kindUid: PERSON,
           kindName: "person",
           side: "individual",
-          factUid: 600,
+          factUid: "600",
         },
       ];
     });
 
     it("checks the merged body against every mount and writes with the key", async () => {
-      const p = await gate.previewUpdate(60, { description: "drives a car" });
+      const p = await gate.previewUpdate("60", { description: "drives a car" });
       expect(p.definition).toMatchObject({
         dsl: drives.dsl,
         description: "drives a car",
       });
       expect(
-        await gate.update(60, { description: "drives a car" }, p.key!),
+        await gate.update("60", { description: "drives a car" }, p.key!),
       ).toMatchObject({
         outcome: "written",
         op: "update",
@@ -244,13 +245,18 @@ $self > ${DRIVES} > $other`,
     });
 
     it("refuses as changed after someone else edits or remounts it", async () => {
-      const { key } = await gate.previewUpdate(60, { description: "x" });
+      const { key } = await gate.previewUpdate("60", { description: "x" });
       wiring[60] = [
-        { kindUid: CHAIR, kindName: "chair", side: "individual", factUid: 600 },
+        {
+          kindUid: CHAIR,
+          kindName: "chair",
+          side: "individual",
+          factUid: "600",
+        },
       ];
-      expect((await gate.update(60, { description: "x" }, key!)).outcome).toBe(
-        "refused",
-      );
+      expect(
+        (await gate.update("60", { description: "x" }, key!)).outcome,
+      ).toBe("refused");
       expect(author.updateDefinition).not.toHaveBeenCalled();
     });
 
@@ -260,10 +266,10 @@ $self > ${DRIVES} > $other`,
         name: "getRequiredRoles",
         fd: { params: [], native: "getRequiredRoles" },
       };
-      expect((await gate.previewUpdate(60, {})).reasons).toContain(
+      expect((await gate.previewUpdate("60", {})).reasons).toContain(
         "System methods can't be changed",
       );
-      expect((await gate.previewUpdate(61, {})).reasons).toEqual([
+      expect((await gate.previewUpdate("61", {})).reasons).toEqual([
         "'getRequiredRoles' is a native method: its body is TypeScript, not a DSL to update",
       ]);
     });
@@ -276,12 +282,17 @@ $self > ${DRIVES} > $other`,
         fd: { params: [], dsl: "return $self" },
       };
       wiring[70] = [
-        { kindUid: CHAIR, kindName: "chair", side: "individual", factUid: 700 },
+        {
+          kindUid: CHAIR,
+          kindName: "chair",
+          side: "individual",
+          factUid: "700",
+        },
       ];
       listed.push(
-        { entityUid: 70, name: "describe", dsl: "return $self" },
+        { entityUid: "70", name: "describe", dsl: "return $self" },
         {
-          entityUid: 71,
+          entityUid: "71",
           name: "report",
           dsl: "let $self = $entityUid.$entityName\ninvoke: describe($self)",
         },
@@ -289,7 +300,7 @@ $self > ${DRIVES} > $other`,
     });
 
     it("refuses the last method of a name that another still calls", async () => {
-      const p = await gate.previewRemove(70);
+      const p = await gate.previewRemove("70");
       expect(p.reasons).toEqual([
         "'report' (method 71) still calls 'describe', and no other method of that name would remain: change or remove 'report' first",
       ]);
@@ -297,10 +308,10 @@ $self > ${DRIVES} > $other`,
     });
 
     it("removes one while another of that name remains, under the delete scope", async () => {
-      listed.push({ entityUid: 72, name: "describe", dsl: "return $self" });
-      const p = await gate.previewRemove(70);
+      listed.push({ entityUid: "72", name: "describe", dsl: "return $self" });
+      const p = await gate.previewRemove("70");
       expect(p.reasons).toEqual([]);
-      expect(await gate.remove(70, admin, p.key!)).toMatchObject({
+      expect(await gate.remove("70", admin, p.key!)).toMatchObject({
         outcome: "written",
         op: "remove",
       });
@@ -311,8 +322,8 @@ $self > ${DRIVES} > $other`,
   it("writes one at a time: a second define of the name sees the first", async () => {
     const { key } = await gate.previewDefine(drives);
     author.defineMethod.mockImplementation(async () => {
-      registry.lookup.mockResolvedValue({ entityUid: 77 });
-      return { methodEntityUid: 77 };
+      registry.lookup.mockResolvedValue({ entityUid: "77" });
+      return { methodEntityUid: "77" };
     });
     const [a, b] = await Promise.all([
       gate.define(drives, key!),

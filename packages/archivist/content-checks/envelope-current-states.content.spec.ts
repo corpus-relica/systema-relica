@@ -24,6 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * getCurrentStates — envelope T1 gap (#849)
@@ -54,10 +55,10 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
   let runtime: MethodRuntimeService;
   let uidService: UIDService;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
 
   const METHOD_NAME = "getCurrentStates";
 
@@ -66,11 +67,11 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
     { kindUid: PHYSICAL_OBJECT_UID, name: "enterState" },
   ];
 
-  let collectionUid: number;
-  let poKindUid: number;
-  let stateKindAUid: number;
-  let stateKindBUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let poKindUid: Uid;
+  let stateKindAUid: Uid;
+  let stateKindBUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_getCurrentStates_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -78,10 +79,10 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -93,7 +94,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
 
   /** Invoke a method via the runtime; returns the unwrapped result. */
   const invokeTracked = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
   ): Promise<any> => {
@@ -108,10 +109,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
   };
 
   /** enterState via the runtime; returns the created state entity UID. */
-  const enterState = async (
-    poUid: number,
-    stateKindUid: number,
-  ): Promise<number> => {
+  const enterState = async (poUid: Uid, stateKindUid: Uid): Promise<Uid> => {
     const raw = await invokeTracked(poUid, "enterState", { stateKindUid });
     const stateUid = raw.returnMap?.state;
     expect(typeof stateUid).toBe("number");
@@ -119,7 +117,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
   };
 
   /** getCurrentStates via the runtime; returns the raw invoke result. */
-  const getCurrentStates = async (poUid: number): Promise<any> =>
+  const getCurrentStates = async (poUid: Uid): Promise<any> =>
     invokeTracked(poUid, METHOD_NAME, {});
 
   beforeAll(async () => {
@@ -133,7 +131,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);

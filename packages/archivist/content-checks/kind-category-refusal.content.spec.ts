@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Kind-taking methods check the kind's category — content check (#1268)
@@ -50,21 +51,21 @@ describe("kind-taking methods check the kind's category — content check (#1268
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const ANYTHING = 730000;
-  const PHYSICAL_OBJECT = 730044;
-  const SOCIAL_ENTITY = 990157; // assertClaim's mount since #1271
-  const PERSON = 990010;
-  const ROLE = 160170;
-  const RELATION = 2850;
-  const OCCURRENCE = 193671;
-  const STATE = 790123;
-  const ASPECT = 790229;
-  const INFORMATION = 970002;
-  const CITY = 700008;
-  const WIND_DIRECTION = 553777;
-  const ANGLE = 550029;
+  const ANYTHING = "730000";
+  const PHYSICAL_OBJECT = "730044";
+  const SOCIAL_ENTITY = "990157"; // assertClaim's mount since #1271
+  const PERSON = "990010";
+  const ROLE = "160170";
+  const RELATION = "2850";
+  const OCCURRENCE = "193671";
+  const STATE = "790123";
+  const ASPECT = "790229";
+  const INFORMATION = "970002";
+  const CITY = "700008";
+  const WIND_DIRECTION = "553777";
+  const ANGLE = "550029";
 
   const REQUIRED_METHODS = [
     { kindUid: PHYSICAL_OBJECT, name: "create" },
@@ -87,20 +88,20 @@ describe("kind-taking methods check the kind's category — content check (#1268
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
   // Fixture kinds, one per category, and individuals to call methods on.
-  let roleKind: number;
-  let relationKind: number;
-  let poKind: number;
-  let occurrenceKind: number;
-  let stateKind: number;
-  let aspectKind: number;
-  let informationKind: number;
-  let upperKind: number;
-  let thing: number; // a poKind individual
-  let document: number; // a value of informationKind (#1186)
-  let someone: number; // a person (assertClaim is called on a social entity)
-  let oakland: number;
+  let roleKind: Uid;
+  let relationKind: Uid;
+  let poKind: Uid;
+  let occurrenceKind: Uid;
+  let stateKind: Uid;
+  let aspectKind: Uid;
+  let informationKind: Uid;
+  let upperKind: Uid;
+  let thing: Uid; // a poKind individual
+  let document: Uid; // a value of informationKind (#1186)
+  let someone: Uid; // a person (assertClaim is called on a social entity)
+  let oakland: Uid;
 
-  const kind = async (prefix: string, parentUid: number) =>
+  const kind = async (prefix: string, parentUid: Uid) =>
     (
       await mintKind(s.factService, {
         name: named(prefix),
@@ -110,7 +111,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     ).uid;
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ): Promise<any> =>
@@ -130,7 +131,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
 
   /** The call is refused with `message` and writes nothing. */
   const refused = async (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
     message: string | RegExp,
@@ -140,7 +141,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     expect(await factCount()).toBe(before);
   };
 
-  const categoryOf = (uid: number) =>
+  const categoryOf = (uid: Uid) =>
     s.gellishBaseService._getCategoryInternal(uid);
 
   beforeAll(async () => {
@@ -186,7 +187,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
       await mintKind(s.factService, {
         name: named("my memo"),
         parentUid: informationKind,
-        relTypeUid: 1726,
+        relTypeUid: "1726",
         relTypeName: "is a qualification of",
         collectionUid,
       })
@@ -202,7 +203,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     if (city.rows.length === 0) {
       throw new Error("Content check: no city 'Oakland' in the dev snapshot");
     }
-    oakland = Number(city.rows[0].lh_object_uid);
+    oakland = city.rows[0].lh_object_uid;
   }, 60000);
 
   // No data cleanup: the clone is dropped after the file.
@@ -224,7 +225,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
   });
 
   describe("create (#1338: physical objects only)", () => {
-    const offered = async (kindUid: number) =>
+    const offered = async (kindUid: Uid) =>
       (await s.runtime.listMethods(kindUid, [collectionUid])).some(
         (m) => m.name === "create",
       );
@@ -380,12 +381,9 @@ describe("kind-taking methods check the kind's category — content check (#1268
           WHERE lh_object_uid = $1 OR rh_object_uid = $1`,
         [state],
       );
-      expect(
-        facts.rows.map((r) => [
-          Number(r.rel_type_uid),
-          Number(r.rh_object_uid),
-        ]),
-      ).toEqual([[1225, stateKind]]);
+      expect(facts.rows.map((r) => [r.rel_type_uid, r.rh_object_uid])).toEqual([
+        [1225, stateKind],
+      ]);
     });
   });
 
@@ -403,7 +401,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
       const entered = await invoke(thing, "enterState", {
         stateKindUid: stateKind,
       });
-      const state = Number(entered.returnMap.state);
+      const state = entered.returnMap.state;
 
       await refused(
         state,
@@ -503,7 +501,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
       expect(sky.rows).toHaveLength(1);
 
       const result = await invoke(oakland, "recordWeather", {
-        skyQualificationUid: Number(sky.rows[0].lh_object_uid),
+        skyQualificationUid: sky.rows[0].lh_object_uid,
         phenomenaUids: [],
         atMs: 1791400000000,
         temperatureF: 61,

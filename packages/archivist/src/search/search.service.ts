@@ -31,8 +31,9 @@ import {
   coneOf,
   conesOf,
 } from "./never-fuzzy";
+import { Uid } from "@relica/types";
 
-const ANYTHING_UID = 730000;
+const ANYTHING_UID = "730000";
 
 /**
  * The rows a name search reads, each with every subtype (#959): kinds (1146,
@@ -40,7 +41,7 @@ const ANYTHING_UID = 730000;
  * synonyms, abbreviations, codes, symbols, readings …).
  */
 const NAMING_FAMILIES = [1146, 1225, 1980];
-const QUALIFICATION_UID = 1726;
+const QUALIFICATION_UID = "1726";
 
 /** Terms shorter than this match names that start with them, not by trigram. */
 const SHORT_TERM = 3;
@@ -76,15 +77,15 @@ const NUMERIC_TERM = /^(?=.*\d)[\d\s.,+\-%]+$/;
 export interface HybridSearchInput {
   query: string;
   filter?: unknown;
-  valuesOf?: number;
-  collectionUID?: number;
+  valuesOf?: Uid;
+  collectionUID?: Uid;
   limit?: number;
   vectors?: boolean;
 }
 
 /** One thing found, before its nature, category and definition are added. */
 export interface HybridMatch {
-  uid: number;
+  uid: Uid;
   name: string;
   matchedName: string;
   matchedVia: number;
@@ -94,7 +95,7 @@ export interface HybridMatch {
 
 /** The other side of one of a thing's defining facts (HybridSearchParent). */
 export interface HybridParent {
-  uid: number;
+  uid: Uid;
   name: string;
   via: number;
 }
@@ -117,7 +118,7 @@ function parentsFrom(rows: unknown): HybridParent[] {
   const parents: HybridParent[] = [];
   for (const row of rows) {
     const parent = {
-      uid: Number(row?.uid),
+      uid: row?.uid,
       name: row?.name ?? "",
       via: Number(row?.via),
     };
@@ -168,14 +169,14 @@ export class SearchService {
    */
   async searchGeneral(
     searchTerm: string,
-    collectionUID: number,
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
     filter: unknown = null,
     exactMatch = false,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
-    let cone: number[] = [];
+    let cone: Uid[] = [];
     let withoutValues = false;
     if (filter != null) {
       const parsed = parseSearchFilter(filter);
@@ -217,25 +218,23 @@ export class SearchService {
    * General UID search across all entity types
    */
   async searchGeneralByUID(
-    searchTerm: number,
-    collectionUID: number,
+    searchTerm: Uid,
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
     filter = null,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     let descendants = [];
     if (filter) {
-      descendants = await this.cacheService.allDescendantsOf(
-        parseInt(filter.uid),
-      );
+      descendants = await this.cacheService.allDescendantsOf(filter.uid);
     }
 
     return this.executeSearch(
       uidSearchQuery,
       countUIDSearchQuery,
       searchTerm,
-      [1146, 1726, 1981, 1225], // All entity types
+      ["1146", "1726", "1981", "1225"], // All entity types
       descendants,
       collectionUID,
       page,
@@ -250,16 +249,16 @@ export class SearchService {
    */
   async searchIndividuals(
     searchTerm: string,
-    collectionUID: number,
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     return this.executeSearch(
       textSearchQuery,
       countTextSearchQuery,
       searchTerm,
-      [1225], // Individuals only
+      ["1225"], // Individuals only
       [],
       collectionUID,
       page,
@@ -274,16 +273,16 @@ export class SearchService {
    */
   async searchIndividualsByUID(
     searchTerm: number,
-    collectionUID: number,
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     return this.executeSearch(
       uidSearchQuery,
       countUIDSearchQuery,
       searchTerm,
-      [1225], // Individuals only
+      ["1225"], // Individuals only
       [],
       collectionUID,
       page,
@@ -298,16 +297,16 @@ export class SearchService {
    */
   async searchKinds(
     searchTerm: string,
-    collectionUID: number,
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     return this.executeSearch(
       textSearchQuery,
       countTextSearchQuery,
       searchTerm,
-      [1146, 1981], // Kinds only
+      ["1146", "1981"], // Kinds only
       [],
       collectionUID,
       page,
@@ -322,16 +321,16 @@ export class SearchService {
    */
   async searchKindsByUID(
     searchTerm: number,
-    collectionUID: number,
+    collectionUID: Uid,
     page = 1,
     pageSize = 50,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     return this.executeSearch(
       uidSearchQuery,
       countUIDSearchQuery,
       searchTerm,
-      [1146, 1981], // Kinds only
+      ["1146", "1981"], // Kinds only
       [],
       collectionUID,
       page,
@@ -349,12 +348,12 @@ export class SearchService {
    */
   async searchIndividualsOfKind(
     searchTerm: string,
-    kindUid: number,
-    collectionUID: number,
+    kindUid: Uid,
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
-    visibleCollections?: number[],
-    exclude: number[] = [],
+    visibleCollections?: Uid[],
+    exclude: Uid[] = [],
   ) {
     if (!visibleCollections?.length) {
       return { facts: [], totalCount: 0 };
@@ -404,7 +403,7 @@ export class SearchService {
    */
   async searchHybrid(
     input: HybridSearchInput,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ): Promise<{ hits: HybridHit[]; retrieval: HybridSearchRetrieval }> {
     const nothing = {
       hits: [],
@@ -421,9 +420,9 @@ export class SearchService {
       throw new Error(hybridSearchHiddenCollectionMessage(collectionUID));
     }
 
-    let cone: number[] | null = null;
+    let cone: Uid[] | null = null;
     let individualsOnly = false;
-    let individualKinds: number[] | null = null;
+    let individualKinds: Uid[] | null = null;
     if (filter?.type === "constraint") {
       cone = await this.kindCone(filter.uid, filter.exclude);
       if (!cone.length) return nothing;
@@ -494,7 +493,7 @@ export class SearchService {
       { "pg_trgm.word_similarity_threshold": TRIGRAM_THRESHOLD },
     );
     const names: HybridMatch[] = rows.map((row) => ({
-      uid: Number(row.uid),
+      uid: row.uid,
       name: row.name ?? "",
       matchedName: row.matched_name ?? "",
       matchedVia: Number(row.via),
@@ -542,15 +541,15 @@ export class SearchService {
   private async meaningMatches(
     vector: Awaited<ReturnType<QueryEmbedder["vectorOf"]>>,
     rules: {
-      visibleCollections: number[];
-      cone: number[] | null;
+      visibleCollections: Uid[];
+      cone: Uid[] | null;
       individualsOnly: boolean;
       individualKinds: number[] | null;
       valueKinds: number[] | null;
       numberKinds: number[];
       temporalKinds: number[];
       informationKinds: number[];
-      collectionUID?: number;
+      collectionUID?: Uid;
     },
   ): Promise<VectorMatch[] | null> {
     if (vector.ok === false) return null;
@@ -575,7 +574,7 @@ export class SearchService {
         VECTOR_SEARCH_SETTINGS,
       );
       return rows.map((row) => ({
-        uid: Number(row.uid),
+        uid: row.uid,
         name: row.name ?? "",
         via: Number(row.via),
         similarity: Number(row.similarity),
@@ -598,7 +597,7 @@ export class SearchService {
    */
   private async describe(
     matches: HybridMatch[],
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<HybridHit[]> {
     if (!matches.length) return [];
     const uids = matches.map((match) => match.uid);
@@ -610,11 +609,11 @@ export class SearchService {
       ]),
     ]);
     const metadata = new Map(entities.map((entity) => [entity.uid, entity]));
-    const definitionOf = new Map<number, string>(
-      definitions.map((row) => [Number(row.uid), row.definition ?? ""]),
+    const definitionOf = new Map<Uid, string>(
+      definitions.map((row) => [row.uid, row.definition ?? ""]),
     );
-    const parentsOf = new Map<number, HybridParent[]>(
-      definitions.map((row) => [Number(row.uid), parentsFrom(row.parents)]),
+    const parentsOf = new Map<Uid, HybridParent[]>(
+      definitions.map((row) => [row.uid, parentsFrom(row.parents)]),
     );
     return matches.map((match) => ({
       ...match,
@@ -626,7 +625,7 @@ export class SearchService {
   }
 
   /** Each kind with its subtypes, in one list. */
-  private conesOf(uids: number[]): Promise<number[]> {
+  private conesOf(uids: Uid[]): Promise<Uid[]> {
     return conesOf(this.cacheService, uids);
   }
 
@@ -635,7 +634,7 @@ export class SearchService {
    * subtypes, without the qualifications (1726 and its subtypes) when values
    * are left out.
    */
-  private async namingRelTypes(withoutValues: boolean): Promise<number[]> {
+  private async namingRelTypes(withoutValues: boolean): Promise<Uid[]> {
     const relTypes = (
       await Promise.all(NAMING_FAMILIES.map((uid) => this.coneOf(uid)))
     ).flat();
@@ -648,10 +647,7 @@ export class SearchService {
    * The kind itself and every subtype (the Redis cone excludes the root),
    * without each excluded kind and its subtypes (#1122).
    */
-  private async kindCone(
-    kindUid: number,
-    exclude: number[] = [],
-  ): Promise<number[]> {
+  private async kindCone(kindUid: Uid, exclude: Uid[] = []): Promise<Uid[]> {
     const cone = await this.coneOf(kindUid);
     if (!exclude.length) return cone;
     const left = new Set(
@@ -660,7 +656,7 @@ export class SearchService {
     return cone.filter((uid) => !left.has(uid));
   }
 
-  private coneOf(kindUid: number): Promise<number[]> {
+  private coneOf(kindUid: Uid): Promise<Uid[]> {
     return coneOf(this.cacheService, kindUid);
   }
 
@@ -671,13 +667,13 @@ export class SearchService {
     searchQuery: string,
     countQuery: string,
     searchTerm: string | number,
-    relTypeUIDs: number[] = [],
-    filterUIDs: number[] = [],
-    collectionUID: number,
+    relTypeUIDs: Uid[] = [],
+    filterUIDs: Uid[] = [],
+    collectionUID: Uid,
     page = 1,
     pageSize = 10,
     exactMatch = false,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     const skip = (page - 1) * pageSize;
 

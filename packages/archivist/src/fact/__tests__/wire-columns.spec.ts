@@ -6,13 +6,13 @@ import {
 
 describe("wire columns (#1452)", () => {
   const fact = () => ({
-    lh_object_uid: 1000000001,
-    rel_type_uid: 1225,
-    rh_object_uid: 730044,
+    lh_object_uid: "1000000001",
+    rel_type_uid: "1225",
+    rh_object_uid: "730044",
     partial_definition: "a thing",
-    collection_uid: 1000000000,
+    collection_uid: "1000000000",
     effective_from: "1999-05-04T00:00:00.000Z",
-    successor_uid: 2000000001,
+    successor_uid: "2000000001",
     latest_update: "2001-01-01T00:00:00.000Z",
     created_at: "2002-02-02T00:00:00.000Z",
   });
@@ -42,11 +42,11 @@ describe("wire columns (#1452)", () => {
   it("forWireEdit drops effective_from as well and keeps the other changes", () => {
     const cleaned = forWireEdit({ ...fact(), approval_status: "accepted" });
     expect(cleaned).toEqual({
-      lh_object_uid: 1000000001,
-      rel_type_uid: 1225,
-      rh_object_uid: 730044,
+      lh_object_uid: "1000000001",
+      rel_type_uid: "1225",
+      rh_object_uid: "730044",
       partial_definition: "a thing",
-      collection_uid: 1000000000,
+      collection_uid: "1000000000",
       approval_status: "accepted",
     });
   });
@@ -55,8 +55,8 @@ describe("wire columns (#1452)", () => {
     const cleaned = forWireCreate({
       ...fact(),
       reason: "replaced",
-      creator_uid: 1000000081,
-      author_uid: 1000006983,
+      creator_uid: "1000000081",
+      author_uid: "1000006983",
     });
     expect(cleaned).not.toHaveProperty("reason");
     expect(cleaned.creator_uid).toBe(1000000081);
@@ -67,8 +67,8 @@ describe("wire columns (#1452)", () => {
     const cleaned = forWireEdit({
       partial_definition: "edited",
       reason: "corrected",
-      creator_uid: 1000000081,
-      author_uid: 1000006983,
+      creator_uid: "1000000081",
+      author_uid: "1000006983",
     });
     expect(cleaned).toEqual({ partial_definition: "edited" });
   });
@@ -100,11 +100,11 @@ describe("wire columns (#1452)", () => {
       if (status) sent.approval_status = status;
       const created = forWireCreate(sent);
       expect(created).toEqual({
-        lh_object_uid: 1000000001,
-        rel_type_uid: 1225,
-        rh_object_uid: 730044,
+        lh_object_uid: "1000000001",
+        rel_type_uid: "1225",
+        rh_object_uid: "730044",
         partial_definition: "a thing",
-        collection_uid: 1000000000,
+        collection_uid: "1000000000",
         effective_from: "1999-05-04T00:00:00.000Z",
         ...(status ? { approval_status: status } : {}),
       });

@@ -15,6 +15,7 @@ import {
 import { PullService } from "../../../pull/pull.service";
 import { MethodResolutionService } from "../method-resolution.service";
 import { TypeDetectorService } from "../type-detector";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: a piece of information stored as a value (`memo > 1726 > kind`,
@@ -30,22 +31,22 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
   let redis: Redis;
   let s: MethodServices;
   let resolution: MethodResolutionService;
-  let collectionUid: number;
-  let memoKind: number;
-  let hueKind: number;
-  let gadgetKind: number;
+  let collectionUid: Uid;
+  let memoKind: Uid;
+  let hueKind: Uid;
+  let gadgetKind: Uid;
 
-  const INFORMATION = 970002;
-  const ASPECT = 790229;
-  const PHYSICAL_OBJECT = 730044;
+  const INFORMATION = "970002";
+  const ASPECT = "790229";
+  const PHYSICAL_OBJECT = "730044";
   const TEXT = "the runthrough went well, but the demo ran long";
 
-  const valueOf = async (name: string, kind: number, text = "") => {
+  const valueOf = async (name: string, kind: Uid, text = "") => {
     const [row] = await insertFacts(s.factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: name,
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: kind,
         rh_object_name: "",
@@ -54,10 +55,10 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.lh_object_uid);
+    return row.lh_object_uid;
   };
 
-  const relate = (lh: number, rel: number, relName: string, rh: number) =>
+  const relate = (lh: Uid, rel: Uid, relName: string, rh: Uid) =>
     insertFacts(s.factService, [
       {
         lh_object_uid: lh,
@@ -80,7 +81,7 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
     ).uid;
 
   /** The hydrated model of `uid`, as `getEntity` (`return $entityUid`) answers it. */
-  const modelOf = async (uid: number): Promise<any> => {
+  const modelOf = async (uid: Uid): Promise<any> => {
     const resolved = await resolution.resolve(
       { returnMap: { entityUid: uid } },
       [collectionUid],
@@ -143,9 +144,9 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
     const demo = await gadget("fx demo");
     const presenter = await gadget("fx presenter");
     const printout = await gadget("fx printout");
-    await relate(demo, 5046, "is described in", memo);
-    await relate(presenter, 1273, "is described by information", memo);
-    await relate(printout, 4996, "is presenter of", memo);
+    await relate(demo, "5046", "is described in", memo);
+    await relate(presenter, "1273", "is described by information", memo);
+    await relate(printout, "4996", "is presenter of", memo);
 
     const model = await modelOf(memo);
 
@@ -159,13 +160,13 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
         {
           uid: demo,
           name: "fx demo",
-          relationUid: 5046,
+          relationUid: "5046",
           relation: "is described in",
         },
         {
           uid: presenter,
           name: "fx presenter",
-          relationUid: 1273,
+          relationUid: "1273",
           relation: "is described by information",
         },
       ]),

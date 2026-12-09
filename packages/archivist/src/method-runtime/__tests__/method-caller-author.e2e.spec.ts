@@ -15,6 +15,7 @@ import {
 } from "../../../test/e2e/method-services";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
 import { MethodAuthor } from "../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1454, against the file's clone: a fact a method writes carries who called
@@ -28,17 +29,17 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
   let redis: Redis;
   let s: MethodServices;
   let thingChanges: ThingChangeBus;
-  let collectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
 
-  const BENSON: MethodAuthor = { username: "benson", personUid: 1000006983 };
-  const HUGO: MethodAuthor = { username: "HugoEbris", personUid: 1000000081 };
-  const LINK = 5754; // relation between physical objects
+  const BENSON: MethodAuthor = { username: "benson", personUid: "1000006983" };
+  const HUGO: MethodAuthor = { username: "HugoEbris", personUid: "1000000081" };
+  const LINK = "5754"; // relation between physical objects
 
   const unique = (prefix: string) =>
     `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const people = async (factUids: number[]) =>
+  const people = async (factUids: Uid[]) =>
     (
       await pgPool.query(
         `SELECT fact_uid, author, author_uid FROM facts
@@ -46,11 +47,11 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
         [factUids],
       )
     ).rows.map((r) => ({
-      fact_uid: Number(r.fact_uid),
+      fact_uid: r.fact_uid,
       author: r.author,
-      author_uid: r.author_uid === null ? null : Number(r.author_uid),
+      author_uid: r.author_uid === null ? null : r.author_uid,
     }));
-  const createdOf = (resolved: any): number[] =>
+  const createdOf = (resolved: any): Uid[] =>
     ((resolved.raw ?? resolved).createdFacts ?? []).map(Number);
   const scope = (): [number[], number, number] => [
     [collectionUid],
@@ -71,7 +72,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     collectionUid = await pickCollection(pgPool);
     kindUid = await mintFixtureKind(s.factService, {
       name: "fx_caller_kind",
-      parentUid: 730044,
+      parentUid: "730044",
       parentName: "physical object",
       collectionUid,
     });
@@ -153,13 +154,13 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
       const stored = await people(created);
       expect(stored).toHaveLength(created.length);
       for (const row of stored) {
-        expect(row).toMatchObject({ author: "benson", author_uid: 1000006983 });
+        expect(row).toMatchObject({
+          author: "benson",
+          author_uid: "1000006983",
+        });
       }
       for (const row of detailed.createdFactRows) {
-        expect([row.author, Number(row.author_uid)]).toEqual([
-          "benson",
-          1000006983,
-        ]);
+        expect([row.author, row.author_uid]).toEqual(["benson", 1000006983]);
       }
       // the inner invoke's fact names the inner thing
       const inner = await pgPool.query(
@@ -181,19 +182,19 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
         { author: BENSON },
       );
       for (const row of await people(createdOf(plain))) {
-        expect(row).toMatchObject({ author: "benson", author_uid: 1000006983 });
+        expect(row).toMatchObject({
+          author: "benson",
+          author_uid: "1000006983",
+        });
       }
 
       // the COMMIT's announcement says the same
       const ours = announced.filter((r) =>
-        [...created, ...createdOf(plain)].includes(Number(r.fact_uid)),
+        [...created, ...createdOf(plain)].includes(r.fact_uid),
       );
       expect(ours.length).toBe(created.length + createdOf(plain).length);
       for (const row of ours) {
-        expect([row.author, Number(row.author_uid)]).toEqual([
-          "benson",
-          1000006983,
-        ]);
+        expect([row.author, row.author_uid]).toEqual(["benson", 1000006983]);
       }
     } finally {
       off();
@@ -233,7 +234,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     ] as const) {
       expect([name, result.wouldCreate.length > 0]).toEqual([name, true]);
       for (const row of result.wouldCreate) {
-        expect([name, row.author, Number(row.author_uid)]).toEqual([
+        expect([name, row.author, row.author_uid]).toEqual([
           name,
           "benson",
           1000006983,
@@ -283,9 +284,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     for (const row of [...dry.wouldCreate, ...scriptDry.wouldCreate]) {
       expect([row.author, row.author_uid]).toEqual(["system", null]);
     }
-    const committedUids = (committed.created ?? []).map((f: any) =>
-      Number(f.fact_uid),
-    );
+    const committedUids = (committed.created ?? []).map((f: any) => f.fact_uid);
     expect(committedUids.length).toBeGreaterThan(0);
     for (const row of await people(committedUids)) {
       expect(row).toMatchObject({ author: "system", author_uid: null });
@@ -337,7 +336,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     const uids = (committed.created ?? []).map((f: any) => Number(f.fact_uid));
     expect(uids.length).toBeGreaterThan(0);
     for (const row of await people(uids)) {
-      expect(row).toMatchObject({ author: "benson", author_uid: 1000006983 });
+      expect(row).toMatchObject({ author: "benson", author_uid: "1000006983" });
     }
   }, 60000);
 

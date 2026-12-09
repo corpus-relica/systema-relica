@@ -4,6 +4,7 @@ import {
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import { LibraryEditService } from "../library-edit.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1340: an admin's deliberate library edits run the everyday method as a
@@ -11,9 +12,9 @@ import { LibraryEditService } from "../library-edit.service";
  * in the replaced fact's collection. Only for library things; previewed, then
  * committed with the preview's key.
  */
-const LIBRARY = 1049;
-const MINE = 1000006985;
-const HIDDEN = 1000000141;
+const LIBRARY = "1049";
+const MINE = "1000006985";
+const HIDDEN = "1000000141";
 
 const admin: DeleteScope = {
   visibleCollections: [LIBRARY, MINE],
@@ -23,9 +24,9 @@ const admin: DeleteScope = {
 };
 
 const row = (
-  rel_type_uid: number,
-  rh_object_uid: number,
-  collection_uid: number | null,
+  rel_type_uid: Uid,
+  rh_object_uid: Uid,
+  collection_uid: Uid | null,
   collection_name: string | null = "facts about concepts",
 ) => ({
   rel_type_uid,
@@ -44,33 +45,33 @@ describe("LibraryEditService (#1340)", () => {
 
   const rename = {
     kind: "rename" as const,
-    uid: 730044,
+    uid: "730044",
     name: "physical thing",
   };
   const move = {
     kind: "move" as const,
-    uid: 730044,
-    fromUid: 730067,
-    toUid: 730000,
+    uid: "730044",
+    fromUid: "730067",
+    toUid: "730000",
   };
 
   beforeEach(() => {
-    defining = [row(1146, 730067, LIBRARY)];
+    defining = [row("1146", "730067", LIBRARY)];
     execQuery = jest.fn(async (sql: string) =>
       /count\(\*\)/.test(sql) ? [{ n: 103 }] : defining,
     );
     dryRunScript = jest.fn(async () => ({
       ok: true,
       steps: [],
-      wouldCreate: [{ fact_uid: 2 }],
-      wouldDelete: [{ fact_uid: 1 }],
+      wouldCreate: [{ fact_uid: "2" }],
+      wouldDelete: [{ fact_uid: "1" }],
       validation: { valid: true, validationErrors: [], checked: 1 },
       key: "script-key",
     }));
     commitScript = jest.fn(async () => ({
       outcome: "committed",
       steps: [],
-      created: [{ fact_uid: 3 }],
+      created: [{ fact_uid: "3" }],
       deleted: [1],
       validation: { valid: true, validationErrors: [], checked: 1 },
     }));
@@ -92,7 +93,7 @@ describe("LibraryEditService (#1340)", () => {
     await expect(service.preview(rename, admin)).rejects.toThrow(
       UPDATE_DENIED_MESSAGE,
     );
-    defining = [row(1146, 730067, LIBRARY), row(1726, 5, HIDDEN)];
+    defining = [row("1146", "730067", LIBRARY), row("1726", "5", HIDDEN)];
     await expect(service.preview(rename, admin)).rejects.toThrow(
       UPDATE_DENIED_MESSAGE,
     );
@@ -126,7 +127,7 @@ describe("LibraryEditService (#1340)", () => {
         {
           target: 730044,
           method: "changeSupertype",
-          args: { fromUid: 730067, toUid: 730000 },
+          args: { fromUid: "730067", toUid: "730000" },
         },
       ],
       admin.visibleCollections,
@@ -140,15 +141,15 @@ describe("LibraryEditService (#1340)", () => {
       uid: LIBRARY,
       name: "facts about concepts",
     });
-    expect(preview.wouldCreate).toEqual([{ fact_uid: 2 }]);
-    expect(preview.wouldDelete).toEqual([{ fact_uid: 1 }]);
+    expect(preview.wouldCreate).toEqual([{ fact_uid: "2" }]);
+    expect(preview.wouldDelete).toEqual([{ fact_uid: "1" }]);
   });
 
   it("previews a reclassify as the reclassify method", async () => {
-    defining = [row(1225, 40, LIBRARY)];
+    defining = [row("1225", "40", LIBRARY)];
 
     await service.preview(
-      { kind: "reclassify", uid: 9, fromKindUid: 40, newKindUid: 41 },
+      { kind: "reclassify", uid: "9", fromKindUid: "40", newKindUid: "41" },
       admin,
     );
 
@@ -156,13 +157,13 @@ describe("LibraryEditService (#1340)", () => {
       {
         target: 9,
         method: "reclassify",
-        args: { fromKindUid: 40, newKindUid: 41 },
+        args: { fromKindUid: "40", newKindUid: "41" },
       },
     ]);
   });
 
   it("refuses a thing outside the library, pointing at the method", async () => {
-    defining = [row(1146, 730067, MINE, "benson's Facts")];
+    defining = [row("1146", "730067", MINE, "benson's Facts")];
 
     const preview = await service.preview(rename, admin);
 
@@ -222,7 +223,7 @@ describe("LibraryEditService (#1340)", () => {
     );
     expect(result).toEqual({
       outcome: "written",
-      created: [{ fact_uid: 3 }],
+      created: [{ fact_uid: "3" }],
       deleted: [1],
     });
   });

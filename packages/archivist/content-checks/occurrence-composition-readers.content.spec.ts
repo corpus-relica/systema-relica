@@ -25,6 +25,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Occurrence composition readers — getSubOccurrences / getWholeOccurrence (#869)
@@ -48,8 +49,8 @@ import { withRealValidation } from "../test/e2e/method-services";
  * and fails if a method is missing. A failure is a finding about dev content.
  */
 
-const OCCURRENCE_UID = 193671; // method mount (occurrence root)
-const IS_PART_OF_REL = 1254; // composition of an occurrence (part → whole)
+const OCCURRENCE_UID = "193671"; // method mount (occurrence root)
+const IS_PART_OF_REL = "1254"; // composition of an occurrence (part → whole)
 
 const REQUIRED_METHODS = [
   { kindUid: OCCURRENCE_UID, name: "getSubOccurrences" },
@@ -67,14 +68,14 @@ describe("Occurrence composition readers — content check (#869)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture ontology / individuals (shared across ordered tests)
-  let wholeKindUid: number; // ⊂ 193671 occurrence
-  let partKindUid: number; // ⊂ 193671 occurrence
-  let wholeUid: number; // a whole-occurrence individual
-  const partUids: number[] = []; // sub-occurrence individuals wired into wholeUid
-  let orphanPartUid: number; // a part-kind individual with NO 1254 fact (leaf)
+  let wholeKindUid: Uid; // ⊂ 193671 occurrence
+  let partKindUid: Uid; // ⊂ 193671 occurrence
+  let wholeUid: Uid; // a whole-occurrence individual
+  const partUids: Uid[] = []; // sub-occurrence individuals wired into wholeUid
+  let orphanPartUid: Uid; // a part-kind individual with NO 1254 fact (leaf)
 
   const suffix = `env869_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -82,10 +83,10 @@ describe("Occurrence composition readers — content check (#869)", () => {
   const unwrap = (result: any) => result?.raw ?? result;
 
   const createKind = async (
-    parentKindUid: number,
+    parentKindUid: Uid,
     parentKindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid: parentKindUid,
@@ -96,11 +97,11 @@ describe("Occurrence composition readers — content check (#869)", () => {
   };
 
   const createFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
@@ -114,14 +115,14 @@ describe("Occurrence composition readers — content check (#869)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -132,7 +133,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
   };
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -159,7 +160,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);

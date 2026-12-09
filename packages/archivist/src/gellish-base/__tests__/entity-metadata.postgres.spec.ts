@@ -7,6 +7,7 @@ import {
   ENTITY_METADATA_QUERY,
 } from "../entity-metadata.query";
 import { GellishBaseService } from "../gellish-base.service";
+import { Uid } from "@relica/types";
 
 // Explicit opt-in: uses a connection-local temporary facts table, never live facts.
 const postgresDescribe =
@@ -83,8 +84,17 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
   });
   beforeEach(() => query.mockClear());
   it("resolves every root with self-inclusion and the universal-root special nature", async () => {
-    const uids = [730044, 160170, 970002, 790229, 193671, 790123, 2850, 730000];
-    const result = await service.getEntitiesMetadata(uids, [10]);
+    const uids = [
+      "730044",
+      "160170",
+      "970002",
+      "790229",
+      "193671",
+      "790123",
+      "2850",
+      "730000",
+    ];
+    const result = await service.getEntitiesMetadata(uids, ["10"]);
     expect(result.entities.map((e) => e.category)).toEqual([
       "physical-object",
       "role",
@@ -108,8 +118,8 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
   });
   it("handles individuals, qualifications, anything, multiple inheritance/classifiers and cycles", async () => {
     const result = await service.getEntitiesMetadata(
-      [1, 2, 3, 4, 8, 11, 13, 14, 15, 2],
-      [10],
+      ["1", "2", "3", "4", "8", "11", "13", "14", "15", "2"],
+      ["10"],
     );
     expect(result.entities.map((e) => [e.uid, e.nature, e.category])).toEqual([
       [1, "kind", "physical-object"],
@@ -126,29 +136,43 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
   });
   it("scopes defining facts and intermediate edges for two users, including NULL collection behavior", async () => {
     expect(
-      (await service.getEntitiesMetadata([5, 7, 12], [10])).entities,
+      (await service.getEntitiesMetadata(["5", "7", "12"], ["10"])).entities,
     ).toEqual([
-      { uid: 5, nature: "kind", category: "anything" },
-      { uid: 12, nature: "kind", category: "physical-object" },
+      { uid: "5", nature: "kind", category: "anything" },
+      { uid: "12", nature: "kind", category: "physical-object" },
     ]);
     expect(
-      (await service.getEntitiesMetadata([5, 7, 12], [10, 20])).entities.map(
-        (e) => e.category,
-      ),
+      (
+        await service.getEntitiesMetadata(["5", "7", "12"], ["10", "20"])
+      ).entities.map((e) => e.category),
     ).toEqual(["information", "physical-object", "physical-object"]);
-    expect(await service.getEntitiesMetadata([730000, 12], [])).toEqual({
+    expect(await service.getEntitiesMetadata(["730000", "12"], [])).toEqual({
       entities: [],
     });
   });
   it("counts the longest visible route to the category root (#1401)", async () => {
-    const depths = async (uids: number[], scope: number[]) =>
+    const depths = async (uids: Uid[], scope: Uid[]) =>
       (
         await service.getEntitiesMetadata(uids, scope, { depth: true })
       ).entities.map((e) => [e.uid, e.category, e.depth]);
     expect(
       await depths(
-        [730044, 160170, 193671, 730000, 1, 2, 3, 4, 8, 11, 13, 14, 15],
-        [10],
+        [
+          "730044",
+          "160170",
+          "193671",
+          "730000",
+          "1",
+          "2",
+          "3",
+          "4",
+          "8",
+          "11",
+          "13",
+          "14",
+          "15",
+        ],
+        ["10"],
       ),
     ).toEqual([
       // Roots and the universal root stand at 0.
@@ -172,7 +196,7 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
     ]);
     // The longest route through a diamond; an individual takes its deepest
     // kind; a value stands one below its kind.
-    expect(await depths([30, 31, 32, 33, 34], [10])).toEqual([
+    expect(await depths(["30", "31", "32", "33", "34"], ["10"])).toEqual([
       [30, "physical-object", 1],
       [31, "physical-object", 2],
       [32, "physical-object", 3],
@@ -180,10 +204,10 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
       [34, "physical-object", 4],
     ]);
     // A middle fact the caller can't see: no route, so no depth.
-    expect(await depths([5], [10])).toEqual([[5, "anything", undefined]]);
-    expect(await depths([5], [10, 20])).toEqual([[5, "information", 2]]);
+    expect(await depths(["5"], ["10"])).toEqual([[5, "anything", undefined]]);
+    expect(await depths(["5"], ["10", "20"])).toEqual([[5, "information", 2]]);
     expect(
-      (await service.getEntitiesMetadata([1], [10])).entities[0],
+      (await service.getEntitiesMetadata(["1"], ["10"])).entities[0],
     ).not.toHaveProperty("depth");
   });
   it("uses one SQL call for 1 and 500 resolved UIDs", async () => {

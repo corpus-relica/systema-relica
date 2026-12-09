@@ -5,13 +5,13 @@ describe("startOfValidity (#1451)", () => {
   const now = new Date("2026-11-29T22:00:00.000Z").toISOString();
 
   it("stamps exactly 1146 and 1726, as ISO text", () => {
-    expect(startOfValidity({ rel_type_uid: 1146 }, now)).toBe(now);
-    expect(startOfValidity({ rel_type_uid: 1726 }, now)).toBe(now);
+    expect(startOfValidity({ rel_type_uid: "1146" }, now)).toBe(now);
+    expect(startOfValidity({ rel_type_uid: "1726" }, now)).toBe(now);
     expect(startOfValidity({ rel_type_uid: "1146" }, now)).toBe(now);
     expect(
-      startOfValidity({ rel_type_uid: 1726, effective_from: "" }, now),
+      startOfValidity({ rel_type_uid: "1726", effective_from: "" }, now),
     ).toBe(now);
-    expect(startOfValidity({ rel_type_uid: 1146 }, now)).toMatch(
+    expect(startOfValidity({ rel_type_uid: "1146" }, now)).toMatch(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
     );
   });

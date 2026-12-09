@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 export interface WsMessage<T = any> {
   event: string;
   data: T;
@@ -19,19 +20,19 @@ export interface WsError {
 
 // Fact operation message types
 export interface FactCreateMessage {
-  lh_object_uid: number;
-  rh_object_uid: number;
-  rel_type_uid: number;
+  lh_object_uid: Uid;
+  rh_object_uid: Uid;
+  rel_type_uid: Uid;
   [key: string]: any;
 }
 
 export interface FactUpdateMessage {
-  fact_uid: number;
+  fact_uid: Uid;
   updates: Partial<FactCreateMessage>;
 }
 
 export interface FactQueryMessage {
-  uid: number;
+  uid: Uid;
   includeSubtypes?: boolean;
   maxDepth?: number;
 }
@@ -61,9 +62,9 @@ export interface QueryMessage {
   parameters?: any;
   page?: number;
   pageSize?: number;
-  visibleCollections?: number[];
+  visibleCollections?: Uid[];
   filterOptions?: {
-    collections?: number[];
+    collections?: Uid[];
     dateRange?: { start?: string; end?: string };
     creators?: string[];
     factTypes?: number[];
@@ -73,26 +74,26 @@ export interface QueryMessage {
 
 // Entity retrieval message types
 export interface EntityRetrievalMessage {
-  uid: number;
+  uid: Uid;
   options?: any;
 }
 
 // Definition message types
 export interface DefinitionMessage {
-  uid: number;
+  uid: Uid;
   definition?: any;
 }
 
 // Kind message types
 export interface KindMessage {
-  uid?: number;
+  uid?: Uid;
   query?: string;
   filters?: any;
 }
 
 // Aspect message types
 export interface AspectMessage {
-  uid: number;
+  uid: Uid;
   operation?: string;
   data?: any;
 }

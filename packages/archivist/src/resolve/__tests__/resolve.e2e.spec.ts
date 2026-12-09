@@ -12,6 +12,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1309: search:resolve against a real graph. Two people share a name; the
@@ -21,9 +22,9 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * when told NOUS is away.
  */
 describe("search:resolve — E2E (#1309)", () => {
-  const WOMAN = 990013;
-  const MAN = 990007;
-  const VEHICLE = 670122;
+  const WOMAN = "990013";
+  const MAN = "990007";
+  const VEHICLE = "670122";
   // Each name its own token: names sharing one long token find each other by name.
   const tok = () => Math.random().toString(36).slice(2, 10);
   const trin = `Trin${tok()}`;
@@ -34,8 +35,8 @@ describe("search:resolve — E2E (#1309)", () => {
   let redis: Redis;
   let services: Awaited<ReturnType<typeof buildMethodServices>>;
   let resolve: ResolveService;
-  let visible: number;
-  const uids: Record<string, number> = {};
+  let visible: Uid;
+  const uids: Record<string, Uid> = {};
   let judged: NOUSJudgeItem[][] = [];
   let nousAway = false;
 
@@ -108,12 +109,12 @@ describe("search:resolve — E2E (#1309)", () => {
     );
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(1));
-    visible = Number(collections.rows[0].collection_uid);
+    visible = collections.rows[0].collection_uid;
     const { factService } = services;
     const individual = async (
       key: string,
       name: string,
-      kindUid: number,
+      kindUid: Uid,
       description: string,
     ) => {
       uids[key] = (
@@ -130,10 +131,10 @@ describe("search:resolve — E2E (#1309)", () => {
     await individual("nurse", trin, WOMAN, "a night nurse at a hospital");
     await individual("captain", morph, MAN, "captain of the ship");
     await individual("ship", ship, VEHICLE, "a hovercraft");
-    const located = (who: number, whoName: string) => ({
+    const located = (who: Uid, whoName: string) => ({
       lh_object_uid: who,
       lh_object_name: whoName,
-      rel_type_uid: 5138,
+      rel_type_uid: "5138",
       rel_type_name: "is located in",
       rh_object_uid: uids.ship,
       rh_object_name: ship,
@@ -230,14 +231,14 @@ describe("search:resolve — E2E (#1309)", () => {
 
   it("refuses an under or a related UID the caller can't see", async () => {
     await expect(
-      resolve.resolve({ mentions: [{ ...trinity(), under: 999999999999 }] }, [
+      resolve.resolve({ mentions: [{ ...trinity(), under: "999999999999" }] }, [
         visible,
       ]),
     ).rejects.toThrow("999999999999 is not a thing in your collections");
     await expect(
       resolve.resolve(
         { mentions: [trinity({ related: [{ name: "x", uid: uids.ship }] })] },
-        [123],
+        ["123"],
       ),
     ).rejects.toThrow("is not a thing in your collections");
   });
@@ -245,7 +246,7 @@ describe("search:resolve — E2E (#1309)", () => {
   it("says which reading of a relation the mention used", async () => {
     const { answers } = await resolve.resolve(
       { mentions: [{ mention: "has as part", want: "relation" }] },
-      [visible, 1047, 1049],
+      [visible, "1047", "1049"],
     );
     const [a] = answers;
     expect(a.verdict).toBe("matched");

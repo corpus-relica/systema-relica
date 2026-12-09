@@ -45,7 +45,7 @@ describe("CacheService inside a rolled-back scope (#1046, #1047)", () => {
 
   it("still reads the real cache", async () => {
     const [lineage, descendants] = await inScope(() =>
-      Promise.all([cache.lineageOf(9), cache.allDescendantsOf(4)]),
+      Promise.all([cache.lineageOf("9"), cache.allDescendantsOf("4")]),
     );
 
     expect(lineage).toEqual([5, 4, 730000]);
@@ -65,7 +65,7 @@ describe("CacheService inside a rolled-back scope (#1046, #1047)", () => {
     it("writes nothing before the COMMIT, but later work reads its changes", async () => {
       const { result } = committing(async () => {
         await cache.reconcile([5]);
-        return cache.lineageOf(5);
+        return cache.lineageOf("5");
       });
 
       expect(await result).toEqual([5, 3, 730000]);

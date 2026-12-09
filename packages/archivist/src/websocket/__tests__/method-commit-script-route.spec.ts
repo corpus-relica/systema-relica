@@ -32,13 +32,13 @@ describe("method:commit-script route", () => {
         {
           steps,
           key: "k1",
-          visibleCollections: [500],
+          visibleCollections: ["500"],
           defaultCollectionId: 500,
-          collectionUid: 77,
-          ownedCollections: [77],
+          collectionUid: "77",
+          ownedCollections: ["77"],
           isAdmin: true,
           author: "hugo",
-          authorUid: 1000000081,
+          authorUid: "1000000081",
         },
         {} as any,
       );
@@ -51,14 +51,14 @@ describe("method:commit-script route", () => {
         77,
         true,
         [77],
-        { author: { username: "hugo", personUid: 1000000081 } },
+        { author: { username: "hugo", personUid: "1000000081" } },
       );
     });
 
     it("refuses a payload without the dry run's key", async () => {
       await expect(
         handlers.handleMethodCommitScript(
-          { steps, visibleCollections: [500] },
+          { steps, visibleCollections: ["500"] },
           {} as any,
         ),
       ).rejects.toThrow("key");

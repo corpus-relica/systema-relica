@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Block shapes and placements — content check (#1395)
@@ -39,26 +40,26 @@ describe("Block shapes and placements — content check (#1395)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
-  const SHAPE = 550256;
-  const BLOCK_SHAPE = 550810;
-  const SOLID_BLOCK = 911239;
-  const GEOMETRIC_MODEL = 911478;
-  const PROPERTY_SPACE_3D = 5382;
+  const PHYSICAL_OBJECT = "730044";
+  const SHAPE = "550256";
+  const BLOCK_SHAPE = "550810";
+  const SOLID_BLOCK = "911239";
+  const GEOMETRIC_MODEL = "911478";
+  const PROPERTY_SPACE_3D = "5382";
   const AXES = [551212, 551213, 551214];
-  const LENGTH = 551353;
-  const RATIONAL_NUMBER = 920008;
-  const TRIPLE = 920263;
-  const POSITIONING = 5718;
-  const DISPLACEMENT = 553729;
-  const ROTATION_ANGLES = 553790;
-  const INCH = 570411;
-  const MM = 570423;
-  const DEGREE = 570383;
-  const ORIGIN = 928294; // the library's "0, 0, 0"
-  const QUARTER_TURN = 928302; // the library's "90, 0, 0"
+  const LENGTH = "551353";
+  const RATIONAL_NUMBER = "920008";
+  const TRIPLE = "920263";
+  const POSITIONING = "5718";
+  const DISPLACEMENT = "553729";
+  const ROTATION_ANGLES = "553790";
+  const INCH = "570411";
+  const MM = "570423";
+  const DEGREE = "570383";
+  const ORIGIN = "928294"; // the library's "0, 0, 0"
+  const QUARTER_TURN = "928302"; // the library's "90, 0, 0"
 
   const REQUIRED_METHODS = [
     "setBlockShape",
@@ -70,11 +71,11 @@ describe("Block shapes and placements — content check (#1395)", () => {
   const suffix = `bs_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const named = (prefix: string) => `${prefix} ${suffix}`;
 
-  let room: number; // a kind of physical object
-  let apartment: number;
-  let livingRoom: number;
-  let closet: number;
-  let door: number;
+  let room: Uid; // a kind of physical object
+  let apartment: Uid;
+  let livingRoom: Uid;
+  let closet: Uid;
+  let door: Uid;
 
   const individual = async (name: string) =>
     (
@@ -86,7 +87,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
     ).uid;
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ): Promise<any> =>
@@ -103,7 +104,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
   const values = (result: any): Record<string, any> =>
     result.raw.returnMap ?? {};
 
-  const facts = async (lh: number, rel: number) =>
+  const facts = async (lh: Uid, rel: number) =>
     (
       await pgPool.query(
         `SELECT fact_uid, rh_object_uid, rh_object_name, uom_uid FROM facts
@@ -111,16 +112,16 @@ describe("Block shapes and placements — content check (#1395)", () => {
         [lh, rel],
       )
     ).rows.map((r) => ({
-      factUid: Number(r.fact_uid),
-      rh: Number(r.rh_object_uid),
+      factUid: r.fact_uid,
+      rh: r.rh_object_uid,
       rhName: String(r.rh_object_name),
-      uom: r.uom_uid == null ? null : Number(r.uom_uid),
+      uom: r.uom_uid == null ? null : r.uom_uid,
     }));
 
-  const rhsOf = async (lh: number, rel: number) =>
+  const rhsOf = async (lh: Uid, rel: number) =>
     (await facts(lh, rel)).map((f) => f.rh);
 
-  const valuesNamed = async (name: string, kind: number) =>
+  const valuesNamed = async (name: string, kind: Uid) =>
     (
       await pgPool.query(
         `SELECT lh_object_uid FROM facts
@@ -141,7 +142,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
     unitUid: unit,
   });
   const at = (
-    referenceUid: number,
+    referenceUid: Uid,
     [x, y, z]: string[],
     [rx, ry, rz]: string[] = ["0", "0", "0"],
   ) => ({ referenceUid, x, y, z, rx, ry, rz });
@@ -181,7 +182,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
   }, 15000);
 
   describe("setBlockShape", () => {
-    let first: Record<string, number>;
+    let first: Record<string, Uid>;
 
     it("writes the Part 8 block model, which Submit's check accepts", async () => {
       const dry = await s.runtime.dryRunInvoke(
@@ -290,7 +291,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
       expect(run.ok).toBe(true);
       const made = run.wouldCreate.filter(
         (f: any) =>
-          Number(f.rel_type_uid) === 1726 && f.lh_object_name === "32.876543",
+          f.rel_type_uid === "1726" && f.lh_object_name === "32.876543",
       );
       expect(made).toHaveLength(1);
       expect(run.validation).toMatchObject({ valid: true });
@@ -298,7 +299,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
   });
 
   describe("defineCoordinateSystem", () => {
-    let model: Record<string, number>;
+    let model: Record<string, Uid>;
 
     it("gives an assembly a geometric model in a coordinate system, with no block", async () => {
       model = values(

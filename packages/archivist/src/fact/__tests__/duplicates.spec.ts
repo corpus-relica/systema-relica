@@ -1,4 +1,4 @@
-import { relationReadings } from "@relica/types";
+import { relationReadings, Uid } from "@relica/types";
 import {
   assertNoDuplicates,
   DuplicateFactError,
@@ -16,9 +16,9 @@ import {
  * cycle). For a name fact (a thing related to itself) the names count. The
  * SQL is pinned by fact-duplicates.e2e; here the query is a fake.
  */
-const PART_OF = 1190;
-const SPECIALIZATION = 1146;
-const SYNONYM = 1981;
+const PART_OF = "1190";
+const SPECIALIZATION = "1146";
+const SYNONYM = "1981";
 
 const readings: Readings = new Map([
   [
@@ -43,10 +43,10 @@ const readings: Readings = new Map([
 
 const fact = (
   lh: number,
-  rel: number,
+  rel: Uid,
   rh: number,
   names: Partial<Record<"lh" | "rh" | "rel", string>> = {},
-  fact_uid?: number,
+  fact_uid?: Uid,
 ) => ({
   fact_uid,
   lh_object_uid: lh,
@@ -59,7 +59,7 @@ const fact = (
 
 const stored = (
   idx: number,
-  fact_uid: number,
+  fact_uid: Uid,
   lh: number,
   rh: number,
   rel_type_name: string,
@@ -92,8 +92,8 @@ describe("keyOf", () => {
     expect(
       keyOf(fact(2001, PART_OF, 2002, { rel: "is bolted into" }), readings),
     ).toBe(keyOf(fact(2001, PART_OF, 2002), readings));
-    expect(keyOf(fact(2001, 5644, 2002), readings)).toBe(
-      keyOf(fact(2001, 5644, 2002, { rel: "" }), readings),
+    expect(keyOf(fact(2001, "5644", 2002), readings)).toBe(
+      keyOf(fact(2001, "5644", 2002, { rel: "" }), readings),
     );
   });
 });
@@ -105,7 +105,7 @@ describe("findDuplicates", () => {
     await expect(
       findDuplicates(
         [fact(2001, PART_OF, 2002), fact(2001, PART_OF, 2003)],
-        [500],
+        ["500"],
         noneStored,
         readings,
       ),
@@ -123,7 +123,7 @@ describe("findDuplicates", () => {
           rh: "living room",
         }),
       ],
-      [500],
+      ["500"],
       noneStored,
       readings,
     );
@@ -143,7 +143,7 @@ describe("findDuplicates", () => {
           fact(2001, SPECIALIZATION, 2002, { rel: "is a specialization of" }),
           fact(2002, SPECIALIZATION, 2001, { rel: "is a specialization of" }),
         ],
-        [500],
+        ["500"],
         noneStored,
         readings,
       ),
@@ -157,11 +157,11 @@ describe("findDuplicates", () => {
       rh: "car",
     });
     await expect(
-      findDuplicates([auto, automobile], [500], noneStored, readings),
+      findDuplicates([auto, automobile], ["500"], noneStored, readings),
     ).resolves.toEqual([]);
     const repeated = await findDuplicates(
       [auto, { ...auto }],
-      [500],
+      ["500"],
       noneStored,
       readings,
     );
@@ -171,10 +171,10 @@ describe("findDuplicates", () => {
   it("reports a stored fact in the same roles by its fact UID, either way round", async () => {
     const query = jest
       .fn()
-      .mockResolvedValue([stored(2, 2000000254, 2006, 2005, "has as part")]);
+      .mockResolvedValue([stored(2, "2000000254", 2006, 2005, "has as part")]);
     const duplicates = await findDuplicates(
       [fact(2001, SPECIALIZATION, 2004), fact(2005, PART_OF, 2006)],
-      [500, 600],
+      ["500", "600"],
       query,
       readings,
     );
@@ -201,16 +201,16 @@ describe("findDuplicates", () => {
   it("ignores a stored fact in the opposite roles", async () => {
     const query = jest
       .fn()
-      .mockResolvedValue([stored(1, 2000000300, 2006, 2005, "is a part of")]);
+      .mockResolvedValue([stored(1, "2000000300", 2006, 2005, "is a part of")]);
     await expect(
-      findDuplicates([fact(2005, PART_OF, 2006)], [500], query, readings),
+      findDuplicates([fact(2005, PART_OF, 2006)], ["500"], query, readings),
     ).resolves.toEqual([]);
   });
 
   it("leaves the facts checked out of the lookup, so a written fact doesn't match itself", async () => {
     await findDuplicates(
-      [fact(2001, PART_OF, 2002, {}, 2000000300)],
-      [500],
+      [fact(2001, PART_OF, 2002, {}, "2000000300")],
+      ["500"],
       noneStored,
       readings,
     );
@@ -219,8 +219,8 @@ describe("findDuplicates", () => {
 
   it("looks up only facts whose three UIDs all exist already", async () => {
     await findDuplicates(
-      [fact(1, SPECIALIZATION, 730044), fact(2001, 1225, 730044)],
-      [500],
+      [fact(1, SPECIALIZATION, 730044), fact(2001, "1225", 730044)],
+      ["500"],
       noneStored,
       readings,
     );
@@ -229,7 +229,7 @@ describe("findDuplicates", () => {
     noneStored.mockClear();
     await findDuplicates(
       [fact(1, SPECIALIZATION, 730044)],
-      [500],
+      ["500"],
       noneStored,
       readings,
     );
@@ -239,7 +239,7 @@ describe("findDuplicates", () => {
   it("still finds a temp-UID fact repeated in the batch", async () => {
     const duplicates = await findDuplicates(
       [fact(1, SPECIALIZATION, 730044), fact(1, SPECIALIZATION, 730044)],
-      [500],
+      ["500"],
       noneStored,
       readings,
     );

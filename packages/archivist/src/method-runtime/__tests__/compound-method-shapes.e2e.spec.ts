@@ -12,6 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the compound shapes graph methods are built from, run live
@@ -33,13 +34,13 @@ describe("compound method shapes — platform E2E (#1081)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let kindUid: number;
+  let collectionUid: Uid;
+  let kindUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   // 5754 "relation between physical objects": any two physical objects
   // may play its roles, so the fixture facts pass Submit's check (#1266).
-  const LINK = 5754;
+  const LINK = "5754";
   const KIND_NAME = "fx_shapesKind";
 
   const SELF = "let $self = $entityUid.$entityName";
@@ -213,7 +214,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
   const unique = (label: string): string => `fx ${label} ${++counter}`;
 
   const invokeOn = async (
-    uid: number,
+    uid: Uid,
     method: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -228,7 +229,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
     return resolved.raw ?? resolved;
   };
 
-  const individual = async (label = "thing"): Promise<number> =>
+  const individual = async (label = "thing"): Promise<Uid> =>
     (
       await mintIndividual(s.factService, {
         name: unique(label),
@@ -238,7 +239,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       })
     ).uid;
 
-  const linksFrom = async (uid: number): Promise<number[]> =>
+  const linksFrom = async (uid: Uid): Promise<number[]> =>
     (
       await pgPool.query(
         `SELECT rh_object_uid FROM facts
@@ -247,11 +248,11 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       )
     ).rows.map((row) => Number(row.rh_object_uid));
 
-  const factRow = async (factUid: number): Promise<any> =>
+  const factRow = async (factUid: Uid): Promise<any> =>
     (await pgPool.query(`SELECT * FROM facts WHERE fact_uid = $1`, [factUid]))
       .rows[0];
 
-  const classificationsOf = async (uid: number): Promise<number> =>
+  const classificationsOf = async (uid: Uid): Promise<number> =>
     Number(
       (
         await pgPool.query(
@@ -299,9 +300,9 @@ describe("compound method shapes — platform E2E (#1081)", () => {
 
       expect(result.createdFacts).toHaveLength(2);
       expect(await linksFrom(self)).toEqual([target, other]);
-      const link = await factRow(Number(result.returnMap.link));
-      expect(Number(link.lh_object_uid)).toBe(self);
-      expect(Number(link.rh_object_uid)).toBe(target);
+      const link = await factRow(result.returnMap.link);
+      expect(link.lh_object_uid).toBe(self);
+      expect(link.rh_object_uid).toBe(target);
     }, 20000);
 
     it("writes the same fact as calling the callee directly", async () => {
@@ -317,13 +318,13 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       const plain = await invokeOn(direct, "fx_link", { targetUid: target });
 
       const shape = (row: any) => ({
-        rel: Number(row.rel_type_uid),
+        rel: row.rel_type_uid,
         relName: row.rel_type_name,
-        rh: Number(row.rh_object_uid),
-        collection: Number(row.collection_uid),
+        rh: row.rh_object_uid,
+        collection: row.collection_uid,
       });
-      expect(shape(await factRow(Number(wrapped.returnMap.link)))).toEqual(
-        shape(await factRow(Number(plain.returnMap.link))),
+      expect(shape(await factRow(wrapped.returnMap.link))).toEqual(
+        shape(await factRow(plain.returnMap.link)),
       );
     }, 20000);
   });
@@ -337,7 +338,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         ofKindUid: kindUid,
       });
 
-      const made = Number(result.returnMap.first);
+      const made = result.returnMap.first;
       expect(await linksFrom(self)).toEqual([made]);
       expect(await classificationsOf(made)).toBe(1);
     }, 20000);
@@ -355,9 +356,9 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         "thing",
       ]);
       const thing = Number(result.returnMap.thing);
-      const link = await factRow(Number(result.returnMap.linkFact));
-      expect(Number(link.lh_object_uid)).toBe(self);
-      expect(Number(link.rh_object_uid)).toBe(thing);
+      const link = await factRow(result.returnMap.linkFact);
+      expect(link.lh_object_uid).toBe(self);
+      expect(link.rh_object_uid).toBe(thing);
       expect(result.createdFacts).toHaveLength(2);
     }, 20000);
   });
@@ -371,7 +372,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         ofKindUid: kindUid,
       });
 
-      const partner = Number(result.returnMap.partner);
+      const partner = result.returnMap.partner;
       expect(partner).not.toBe(self);
       expect(result.createdFacts).toHaveLength(2);
       expect(await classificationsOf(partner)).toBe(1);
@@ -457,7 +458,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       const first = await invokeOn(kindUid, "fx_intern", { label });
       const second = await invokeOn(kindUid, "fx_intern", { label });
 
-      const thing = Number(first.returnMap.thing);
+      const thing = first.returnMap.thing;
       expect(first.createdFacts).toHaveLength(1);
       expect(second.createdFacts).toHaveLength(0);
       expect(Number(second.returnMap.thing)).toBe(thing);
@@ -485,7 +486,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       });
 
       const [factUid] = result.createdFacts;
-      const row = await factRow(Number(factUid));
+      const row = await factRow(factUid);
       expect(row.partial_definition).toBe("that is only a test");
       expect(row.full_definition).toBe(`is a ${KIND_NAME} that is only a test`);
     }, 20000);
@@ -496,7 +497,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       });
 
       const [factUid] = result.createdFacts;
-      const row = await factRow(Number(factUid));
+      const row = await factRow(factUid);
       expect(row.partial_definition).toBe("");
       expect(row.full_definition).toBe("");
     }, 20000);

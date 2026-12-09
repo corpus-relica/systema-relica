@@ -7,7 +7,7 @@ import { ThingChangeBus } from "../../events/thing-change-bus.service";
  * new thing to embed: it must reach ThingChangeBus once it is written.
  */
 describe("SubmissionService announces new collections (#951)", () => {
-  const KIND = 970179;
+  const KIND = "970179";
   const UID = 1_900_000_001;
 
   function build(write: () => Promise<unknown> = async () => []) {

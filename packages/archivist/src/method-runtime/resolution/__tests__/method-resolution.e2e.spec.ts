@@ -17,6 +17,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for the method resolution layer.
@@ -39,17 +40,17 @@ describe("Method resolution — E2E", () => {
   let resolutionService: MethodResolutionService;
   let typeDetector: TypeDetectorService;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const OCCURRENCE_UID = 193671;
-  const ASPECT_UID = 790229;
-  const CONNECTION = 1487;
-  const PARTICIPANT = 5644;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const OCCURRENCE_UID = "193671";
+  const ASPECT_UID = "790229";
+  const CONNECTION = "1487";
+  const PARTICIPANT = "5644";
 
-  let collectionUid: number;
-  let thingKindUid: number;
-  let aspectKindUid: number;
-  let doingKindUid: number;
-  let instanceUid: number;
+  let collectionUid: Uid;
+  let thingKindUid: Uid;
+  let aspectKindUid: Uid;
+  let doingKindUid: Uid;
+  let instanceUid: Uid;
   let instanceName: string;
 
   // addQuantitativeAspect's shape, without its lookups (queries answer nothing).
@@ -100,8 +101,8 @@ describe("Method resolution — E2E", () => {
     (await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params)).rows;
 
   const buildContext = (
-    entityUid: number,
-    kindUid: number,
+    entityUid: Uid,
+    kindUid: Uid,
     params: Record<string, unknown>,
   ): MethodContext => ({
     factService: s.factService as any,
@@ -117,7 +118,7 @@ describe("Method resolution — E2E", () => {
     params,
   });
 
-  const individual = async (name: string, kindUid: number): Promise<number> =>
+  const individual = async (name: string, kindUid: Uid): Promise<Uid> =>
     (
       await mintIndividual(s.factService, {
         name,
@@ -211,7 +212,7 @@ describe("Method resolution — E2E", () => {
         [entity.uid],
       );
       expect(classFacts).toHaveLength(1);
-      expect(Number(classFacts[0].rh_object_uid)).toBe(aspectKindUid);
+      expect(classFacts[0].rh_object_uid).toBe(aspectKindUid);
 
       const valueFacts = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '5025'",
@@ -224,7 +225,7 @@ describe("Method resolution — E2E", () => {
   describe("a new kind → hydrated kind model", () => {
     it("should return resolved kind with name matching PG data", async () => {
       const kindName = uniqueName("kind");
-      const ctx = buildContext(0, PHYSICAL_OBJECT_UID, {
+      const ctx = buildContext("0", PHYSICAL_OBJECT_UID, {
         name: kindName,
         supertypeUid: PHYSICAL_OBJECT_UID,
         supertypeName: "physical object",
@@ -246,7 +247,7 @@ describe("Method resolution — E2E", () => {
         [entity.uid],
       );
       expect(specFacts).toHaveLength(1);
-      expect(Number(specFacts[0].rh_object_uid)).toBe(PHYSICAL_OBJECT_UID);
+      expect(specFacts[0].rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
       expect(specFacts[0].lh_object_name).toBe(kindName);
       expect(entity.model.name).toBeDefined();
       expect(await s.cacheService.lineageOf(entity.uid)).toContain(
@@ -348,9 +349,9 @@ describe("Method resolution — E2E", () => {
         factEnvelope._factUid,
       ]);
       expect(connectionFact).toHaveLength(1);
-      expect(Number(connectionFact[0].rel_type_uid)).toBe(CONNECTION);
-      expect(Number(connectionFact[0].lh_object_uid)).toBe(instanceUid);
-      expect(Number(connectionFact[0].rh_object_uid)).toBe(targetUid);
+      expect(connectionFact[0].rel_type_uid).toBe(CONNECTION);
+      expect(connectionFact[0].lh_object_uid).toBe(instanceUid);
+      expect(connectionFact[0].rh_object_uid).toBe(targetUid);
       expect(factEnvelope.lh.name).toBe(connectionFact[0].lh_object_name);
       expect(factEnvelope.rh.name).toBe(connectionFact[0].rh_object_name);
     }, 20000);
@@ -379,7 +380,7 @@ describe("Method resolution — E2E", () => {
 
       const pgFact = await queryFacts("fact_uid = $1", [factEnvelope._factUid]);
       expect(pgFact).toHaveLength(1);
-      expect(Number(pgFact[0].rel_type_uid)).toBe(PARTICIPANT);
+      expect(pgFact[0].rel_type_uid).toBe(PARTICIPANT);
     }, 20000);
   });
 });

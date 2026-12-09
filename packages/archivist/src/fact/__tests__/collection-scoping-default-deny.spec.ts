@@ -23,18 +23,18 @@ describe("Collection scoping — default-deny behavior", () => {
 
   const mockFacts = [
     {
-      fact_uid: 1,
-      lh_object_uid: 1001,
-      rel_type_uid: 1146,
-      rh_object_uid: 730044,
-      collection_uid: 500001,
+      fact_uid: "1",
+      lh_object_uid: "1001",
+      rel_type_uid: "1146",
+      rh_object_uid: "730044",
+      collection_uid: "500001",
     },
     {
-      fact_uid: 2,
-      lh_object_uid: 1002,
-      rel_type_uid: 1146,
-      rh_object_uid: 730044,
-      collection_uid: 500002,
+      fact_uid: "2",
+      lh_object_uid: "1002",
+      rel_type_uid: "1146",
+      rh_object_uid: "730044",
+      collection_uid: "500002",
     },
   ];
 
@@ -85,14 +85,14 @@ describe("Collection scoping — default-deny behavior", () => {
 
   describe("getSubtypes", () => {
     it("should return empty array when visibleCollections is empty (default-deny)", async () => {
-      const result = await factService.getSubtypes(730044, []);
+      const result = await factService.getSubtypes("730044", []);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).not.toHaveBeenCalled();
     });
 
     it("should pass visibleCollections to SQL query when populated", async () => {
-      await factService.getSubtypes(730044, [500001, 500002]);
+      await factService.getSubtypes("730044", ["500001", "500002"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       expect(graphService.execQuery).toHaveBeenCalledWith(
@@ -104,7 +104,7 @@ describe("Collection scoping — default-deny behavior", () => {
 
   describe("getSubtypesCone", () => {
     it("should return empty array when visibleCollections is empty (default-deny)", async () => {
-      const result = await factService.getSubtypesCone(730044, []);
+      const result = await factService.getSubtypesCone("730044", []);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).not.toHaveBeenCalled();
@@ -114,21 +114,21 @@ describe("Collection scoping — default-deny behavior", () => {
 
   describe("getClassified", () => {
     it("should return empty array when visibleCollections is empty (default-deny)", async () => {
-      const result = await factService.getClassified(730044, false, []);
+      const result = await factService.getClassified("730044", false, []);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).not.toHaveBeenCalled();
     });
 
     it("should return empty array in recursive mode when visibleCollections is empty", async () => {
-      const result = await factService.getClassified(730044, true, []);
+      const result = await factService.getClassified("730044", true, []);
 
       expect(result).toEqual([]);
       expect(graphService.execQuery).not.toHaveBeenCalled();
     });
 
     it("should execute query with visibleCollections when populated", async () => {
-      await factService.getClassified(730044, false, [500001]);
+      await factService.getClassified("730044", false, ["500001"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       // Query params: [uid, visibleCollections]

@@ -19,15 +19,16 @@ import {
   buildMethodServices,
   type MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1043 on a clone of dev: the counters follow committed writes only, the
  * checks are green on a healthy graph and go red on real breaks, and a sweep
  * lists what a check counts.
  */
-const PHYSICAL_OBJECT = 730044;
+const PHYSICAL_OBJECT = "730044";
 // Any two physical objects may play its roles (#1266).
-const LINK_REL = 5754;
+const LINK_REL = "5754";
 
 describe("dashboard stats — E2E (#1043)", () => {
   let pgPool: Pool;
@@ -36,12 +37,12 @@ describe("dashboard stats — E2E (#1043)", () => {
   let counters: StatsCountersService;
   let checks: StatsChecksService;
   let sweeps: StatsSweepsService;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   const unique = (prefix: string) =>
     `fx_${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const flush = () => new Promise((resolve) => setTimeout(resolve, 50));
-  const current = async (visible: number[]) =>
+  const current = async (visible: Uid[]) =>
     (
       await counters.read({
         visibleCollections: visible,
@@ -107,7 +108,7 @@ describe("dashboard stats — E2E (#1043)", () => {
           collection_uid: collectionUid,
         },
       ]);
-      await s.factService.deleteFact(Number(link.fact_uid), null);
+      await s.factService.deleteFact(link.fact_uid, null);
       await flush();
       const after = await mine();
       expect(after.created - before.created).toBe(3);
@@ -176,17 +177,17 @@ describe("dashboard stats — E2E (#1043)", () => {
       // checked for grounding (#1073), so a seed or an import can do this.
       const [fact] = await insertFacts(s.factService, [
         {
-          lh_object_uid: 1,
+          lh_object_uid: "1",
           lh_object_name: unique("stranded"),
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rel_type_name: "is a specialization of",
-          rh_object_uid: 2,
+          rh_object_uid: "2",
           rh_object_name: unique("nowhere"),
           collection_uid: collectionUid,
         },
       ]);
-      const stranded = Number(fact.lh_object_uid);
-      const nowhere = Number(fact.rh_object_uid);
+      const stranded = fact.lh_object_uid;
+      const nowhere = fact.rh_object_uid;
 
       const check = await run("rootless-kinds");
       expect(check).toEqual(

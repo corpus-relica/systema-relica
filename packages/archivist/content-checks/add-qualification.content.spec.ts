@@ -23,6 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * addQualification — content check (#873, 6th T2 child of #852)
@@ -73,20 +74,20 @@ describe("addQualification — content check (#873)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  const ASPECT_ROOT_UID = 790229;
-  const PHYSICAL_OBJECT_UID = 730044;
-  const QUALIFICATION_REL = 1726;
+  const ASPECT_ROOT_UID = "790229";
+  const PHYSICAL_OBJECT_UID = "730044";
+  const QUALIFICATION_REL = "1726";
 
   const REQUIRED_METHODS = [
     { kindUid: ASPECT_ROOT_UID, name: "addQualification" },
   ];
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture
-  let aspectA: number;
+  let aspectA: Uid;
   let aspectAName: string;
-  let poP: number;
+  let poP: Uid;
   let poPName: string;
 
   const suffix = `addqual_e2e_${Date.now()}_${Math.random()
@@ -95,10 +96,10 @@ describe("addQualification — content check (#873)", () => {
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
   const createKind = async (
-    supertypeUid: number,
+    supertypeUid: Uid,
     supertypeName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(factService, {
       name,
       parentUid: supertypeUid,
@@ -120,7 +121,7 @@ describe("addQualification — content check (#873)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -234,7 +235,7 @@ describe("addQualification — content check (#873)", () => {
   }, 15000);
 
   const invoke = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -249,7 +250,7 @@ describe("addQualification — content check (#873)", () => {
     return resolved.raw ?? resolved;
   };
 
-  const fetchFact = async (factUid: number) => {
+  const fetchFact = async (factUid: Uid) => {
     const rows = await pgPool.query(
       `SELECT lh_object_uid, lh_object_name, rel_type_uid, rh_object_uid, rh_object_name
        FROM facts WHERE fact_uid = $1`,
@@ -265,15 +266,13 @@ describe("addQualification — content check (#873)", () => {
     const result = await invoke(aspectA, "addQualification", { name });
 
     expect(result.createdFacts).toHaveLength(1);
-    const fact = await fetchFact(Number(result.createdFacts[0]));
-    expect(Number(fact.rel_type_uid)).toBe(QUALIFICATION_REL);
+    const fact = await fetchFact(result.createdFacts[0]);
+    expect(fact.rel_type_uid).toBe(QUALIFICATION_REL);
     expect(fact.lh_object_name).toBe(name); // Q — the new qualifier
-    expect(Number(fact.rh_object_uid)).toBe(aspectA); // the aspect kind (nature)
+    expect(fact.rh_object_uid).toBe(aspectA); // the aspect kind (nature)
     expect(fact.rh_object_name).toBe(aspectAName);
     // Q's uid is the fact's lh; returnMap carries it as graph currency (bare uid)
-    expect(Number(result.returnMap.qualification)).toBe(
-      Number(fact.lh_object_uid),
-    );
+    expect(Number(result.returnMap.qualification)).toBe(fact.lh_object_uid);
   }, 20000);
 
   // ---- idempotency: same name is a no-op, same Q returned ----
@@ -325,9 +324,9 @@ describe("addQualification — content check (#873)", () => {
     const name = uniqueName("amber");
     const result = await invoke(aspectA, "addQualification", { name });
     expect(result.createdFacts).toHaveLength(1);
-    const fact = await fetchFact(Number(result.createdFacts[0]));
+    const fact = await fetchFact(result.createdFacts[0]);
     expect(fact.lh_object_name).toBe(name);
-    expect(Number(fact.rh_object_uid)).toBe(aspectA);
+    expect(fact.rh_object_uid).toBe(aspectA);
   }, 20000);
 
   // ---- negative: aspect-exclusive mount (not on a physical object) ----

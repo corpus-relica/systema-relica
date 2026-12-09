@@ -1,5 +1,6 @@
 import { PullResult } from "../../pull/pull.types";
 import { MethodResult } from "../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * The 6 quintessential types in Gellish ontology.
@@ -28,7 +29,7 @@ export const QUINTESSENTIAL_ROOT_UIDS: Record<QuintessentialType, number> = {
 /**
  * Reverse lookup: root UID → quintessential type.
  */
-export const ROOT_UID_TO_QUINT_TYPE = new Map<number, QuintessentialType>(
+export const ROOT_UID_TO_QUINT_TYPE = new Map<Uid, QuintessentialType>(
   Object.entries(QUINTESSENTIAL_ROOT_UIDS).map(([type, uid]) => [
     uid,
     type as QuintessentialType,
@@ -54,12 +55,12 @@ export type TypeDetectionResult =
  * A fact row from PostgreSQL, used for fact envelope assembly.
  */
 export interface FactRow {
-  fact_uid: number;
-  lh_object_uid: number;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name: string;
 }
 
@@ -68,7 +69,7 @@ export interface FactRow {
  */
 export interface ResolvedEntity {
   /** The entity UID that was resolved. */
-  uid: number;
+  uid: Uid;
   /** Detected quintessential type. */
   quintType: QuintessentialType;
   /** Detected nature (kind or individual). */
@@ -81,10 +82,10 @@ export interface ResolvedEntity {
  * A structured fact envelope — returned for fact-capture refs.
  */
 export interface ResolvedFact {
-  _factUid: number;
-  lh: { _uid: number; name: string };
-  rel: { _uid: number; name: string };
-  rh: { _uid: number; name: string };
+  _factUid: Uid;
+  lh: { _uid: Uid; name: string };
+  rel: { _uid: Uid; name: string };
+  rh: { _uid: Uid; name: string };
 }
 
 /** A single hydrated return value — either an entity or a fact. */

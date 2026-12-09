@@ -44,7 +44,7 @@ import { CaseResult, scoreCase, summarize, summarizeBy } from "./metrics";
 import { Report, compareReports, formatTable } from "./report";
 import { pgLookup, resolveCase, scopeOf, verifyCases } from "./resolve";
 
-const WINDOW = 100;
+const WINDOW = "100";
 
 const ADAPTERS: Record<
   string,

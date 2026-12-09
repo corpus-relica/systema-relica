@@ -11,6 +11,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #959: search:hybrid ranks things by how closely one of their names looks
@@ -29,20 +30,20 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  *     of information stored the Gellish way (#1121, #1186)
  */
 describe("search:hybrid — E2E (#959)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
-  const NUMBER_UID = 910132;
-  const PERIOD_UID = 2064;
-  const INFORMATION_UID = 970002;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const NUMBER_UID = "910132";
+  const PERIOD_UID = "2064";
+  const INFORMATION_UID = "970002";
 
   let pgPool: Pool;
   let redis: Redis;
   let graphService: GraphServicePg;
   let search: SearchService;
-  let visible: number;
-  let hidden: number;
+  let visible: Uid;
+  let hidden: Uid;
   // A second collection the caller sees, to narrow to (#1217).
-  let other: number;
-  const uid: Record<string, number> = {};
+  let other: Uid;
+  const uid: Record<string, Uid> = {};
 
   const find = (input: Parameters<SearchService["searchHybrid"]>[0]) =>
     search.searchHybrid(input, [visible]);
@@ -61,17 +62,17 @@ describe("search:hybrid — E2E (#959)", () => {
     );
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(3));
-    [visible, hidden, other] = collections.rows.map((row) =>
-      Number(row.collection_uid),
+    [visible, hidden, other] = collections.rows.map(
+      (row) => row.collection_uid,
     );
 
     const { factService } = services;
     const kind = async (
       key: string,
       name: string,
-      parentUid: number,
+      parentUid: Uid,
       collectionUid = visible,
-      relTypeUid?: number,
+      relTypeUid?: Uid,
     ) =>
       (uid[key] = (
         await mintKind(factService, {
@@ -84,12 +85,12 @@ describe("search:hybrid — E2E (#959)", () => {
         })
       ).uid);
     const nameFact = (
-      thing: number,
-      relTypeUid: number,
+      thing: Uid,
+      relTypeUid: Uid,
       relTypeName: string,
       lhName: string,
       rhName: string,
-      collectionUid: number | null = visible,
+      collectionUid: Uid | null = visible,
     ) => ({
       lh_object_uid: thing,
       lh_object_name: lhName,
@@ -124,12 +125,12 @@ describe("search:hybrid — E2E (#959)", () => {
         collectionUid: visible,
       })
     ).uid;
-    await kind("value", "zentrish", uid.stone, visible, 1726);
+    await kind("value", "zentrish", uid.stone, visible, "1726");
     await kind("secret", "quorvanite secret", PHYSICAL_OBJECT_UID, hidden);
     await kind("numbers", "plinkle count", NUMBER_UID);
-    await kind("number", "77.25", uid.numbers, visible, 1726);
+    await kind("number", "77.25", uid.numbers, visible, "1726");
     await kind("memoKind", "plombix memo", INFORMATION_UID);
-    await kind("memo", "vellistrade minutes", uid.memoKind, visible, 1726);
+    await kind("memo", "vellistrade minutes", uid.memoKind, visible, "1726");
     uid.dabbo = (
       await mintIndividual(factService, {
         name: "Dabbo's quorvanite",
@@ -147,19 +148,19 @@ describe("search:hybrid — E2E (#959)", () => {
     await insertFacts(factService, [
       nameFact(
         uid.stone,
-        1981,
+        "1981",
         "is a synonym of",
         "glimbershard",
         "quorvanite",
       ),
-      nameFact(uid.stone, 1982, "is an abbreviation of", "QVX", "quorvanite"),
-      nameFact(uid.stone, 5523, "is symbolised by", "quorvanite", "qvz"),
-      nameFact(uid.value, 1981, "is a synonym of", "zentrisk", "zentrish"),
+      nameFact(uid.stone, "1982", "is an abbreviation of", "QVX", "quorvanite"),
+      nameFact(uid.stone, "5523", "is symbolised by", "quorvanite", "qvz"),
+      nameFact(uid.value, "1981", "is a synonym of", "zentrisk", "zentrish"),
       // #1217: names in the other collection, of things defined in `visible`,
       // and a global one.
       nameFact(
         uid.stone,
-        1981,
+        "1981",
         "is a synonym of",
         "brindleshard",
         "quorvanite",
@@ -167,7 +168,7 @@ describe("search:hybrid — E2E (#959)", () => {
       ),
       nameFact(
         uid.value,
-        1981,
+        "1981",
         "is a synonym of",
         "zentrosk",
         "zentrish",
@@ -175,7 +176,7 @@ describe("search:hybrid — E2E (#959)", () => {
       ),
       nameFact(
         uid.stone,
-        1981,
+        "1981",
         "is a synonym of",
         "tolvenmarsh",
         "quorvanite",
@@ -251,11 +252,11 @@ describe("search:hybrid — E2E (#959)", () => {
   });
 
   it("names each thing's parents, each once (#1208)", async () => {
-    const parentsOf = async (query: string, valuesOf?: number) => {
+    const parentsOf = async (query: string, valuesOf?: Uid) => {
       const { hits } = await find({ query, valuesOf });
       return Object.fromEntries(hits.map((hit) => [hit.uid, hit.parents]));
     };
-    const parent = (parentUid: number, via: number) =>
+    const parent = (parentUid: Uid, via: number) =>
       expect.objectContaining({ uid: parentUid, via });
 
     const found = await parentsOf("quorvan");

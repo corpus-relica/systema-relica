@@ -9,6 +9,7 @@ import {
   conesOf,
 } from "../search/never-fuzzy";
 import { composeEmbedText, hashEmbedText } from "./embed-text";
+import { Uid } from "@relica/types";
 
 /**
  * Reading, comparing and storing embeddings, shared by the backfill (#963)
@@ -36,7 +37,7 @@ export interface EmbedSources {
   /** The 1980 name relations. */
   nameRels: number[];
   /** The public collections: the text reads these and global facts only. */
-  publicCollections: number[];
+  publicCollections: Uid[];
 }
 
 export async function loadEmbedSources(
@@ -54,7 +55,7 @@ export async function loadEmbedSources(
 
 /** A thing's text now, and what its stored row holds (null when it has none). */
 export interface ThingText {
-  uid: number;
+  uid: Uid;
   text: string;
   hash: string;
   storedHash: string | null;
@@ -72,7 +73,7 @@ const storedRowsQuery = `
  */
 export async function readThingTexts(
   graph: QueryRunner,
-  uids: number[],
+  uids: Uid[],
   sources: EmbedSources,
 ): Promise<{ texts: ThingText[]; withoutText: number[] }> {
   const [parts, stored] = await Promise.all([
@@ -83,11 +84,11 @@ export async function readThingTexts(
     ]),
     graph.execQuery(storedRowsQuery, [uids]),
   ]);
-  const rowOf = new Map(stored.map((row) => [Number(row.uid), row]));
+  const rowOf = new Map(stored.map((row) => [row.uid, row]));
 
   const texts: ThingText[] = [];
   for (const row of parts) {
-    const uid = Number(row.uid);
+    const uid = row.uid;
     const text = composeEmbedText(row);
     if (!text) continue;
     const current = rowOf.get(uid);
@@ -175,7 +176,7 @@ export async function storeEmbeddings(
   vectors: number[][],
   model: string,
   { ifUnchanged = false }: { ifUnchanged?: boolean } = {},
-): Promise<number[]> {
+): Promise<Uid[]> {
   const params = [
     things.map((t) => t.uid),
     vectors.map((v) => JSON.stringify(v)),

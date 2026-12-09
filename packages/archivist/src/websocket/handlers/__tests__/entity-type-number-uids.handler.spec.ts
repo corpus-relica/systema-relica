@@ -40,7 +40,7 @@ describe("EntityHandlers.handleEntityTypeGet: # numbers (#28)", () => {
   );
 
   it("still takes a number UID as before", async () => {
-    await handlers.handleEntityTypeGet({ uid: 730044 }, client);
+    await handlers.handleEntityTypeGet({ uid: "730044" }, client);
     expect(getEntityType).toHaveBeenCalledWith(730044);
   });
 });

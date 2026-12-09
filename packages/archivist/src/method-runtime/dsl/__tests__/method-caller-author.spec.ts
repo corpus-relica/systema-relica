@@ -1,5 +1,6 @@
 import { MethodInterpreterService } from "../method-interpreter.service";
 import { MethodAuthor, MethodContext } from "../../method-runtime.types";
+import { Uid } from "@relica/types";
 
 /**
  * #1454: a method's facts carry who called it. Every fact-build site (a fact
@@ -25,17 +26,17 @@ describe("MethodInterpreterService fact author (#1454)", () => {
       execute: jest.fn().mockResolvedValue({
         facts: [
           {
-            fact_uid: 7001,
-            lh_object_uid: 100001,
+            fact_uid: "7001",
+            lh_object_uid: "100001",
             lh_object_name: "E",
-            rh_object_uid: 200001,
+            rh_object_uid: "200001",
             rh_object_name: "P1",
           },
           {
-            fact_uid: 7002,
-            lh_object_uid: 100001,
+            fact_uid: "7002",
+            lh_object_uid: "100001",
             lh_object_name: "E",
-            rh_object_uid: 200002,
+            rh_object_uid: "200002",
             rh_object_name: "P2",
           },
         ],
@@ -55,10 +56,10 @@ describe("MethodInterpreterService fact author (#1454)", () => {
         deleteFact: jest.fn(),
       } as any,
       gellishBaseService: {
-        getNames: jest.fn(async (uid: number) =>
-          uid === 100001
+        getNames: jest.fn(async (uid: Uid) =>
+          uid === "100001"
             ? ["the event"]
-            : uid === 730044
+            : uid === "730044"
               ? ["kind"]
               : [String(uid)],
         ),
@@ -67,10 +68,10 @@ describe("MethodInterpreterService fact author (#1454)", () => {
       entityService: {} as any,
       cacheService: {} as any,
       graphService: { execQuery: jest.fn().mockResolvedValue([]) } as any,
-      entityUid: 100001,
-      kindUid: 730044,
-      visibleCollections: [999],
-      defaultCollectionId: 999,
+      entityUid: "100001",
+      kindUid: "730044",
+      visibleCollections: ["999"],
+      defaultCollectionId: "999",
       params: {},
       ...(author ? { author } : {}),
     };
@@ -79,7 +80,7 @@ describe("MethodInterpreterService fact author (#1454)", () => {
   };
 
   it("a fact step, a fact capture and a for_each body write the caller's username and person UID", async () => {
-    const facts = await run({ username: "benson", personUid: 1000006983 });
+    const facts = await run({ username: "benson", personUid: "1000006983" });
     // the fact step (1225), the capture (1727) and two for_each facts (5025)
     expect(facts.map((f) => f.rel_type_uid).sort()).toEqual([
       1225, 1727, 5025, 5025,

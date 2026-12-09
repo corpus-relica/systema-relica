@@ -11,24 +11,25 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 describe("Compound method composability — content check (#770)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const OCCURRENCE_UID = 193671;
-  const STATE_UID = 790123;
-  const CLASSIFICATION_REL = 1225;
-  const IS_PART_OF_REL = 1254;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
-  const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const OCCURRENCE_UID = "193671";
+  const STATE_UID = "790123";
+  const CLASSIFICATION_REL = "1225";
+  const IS_PART_OF_REL = "1254";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
+  const IS_CAUSE_OF_BEGIN_OF_REL = "4671";
 
-  let collectionUid: number;
-  let poKindUid: number;
-  let stateKindUid: number;
-  let occKindUid: number;
+  let collectionUid: Uid;
+  let poKindUid: Uid;
+  let stateKindUid: Uid;
+  let occKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_compose_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -44,10 +45,10 @@ describe("Compound method composability — content check (#770)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -58,10 +59,10 @@ describe("Compound method composability — content check (#770)", () => {
   };
 
   const createKind = async (
-    parentKindUid: number,
+    parentKindUid: Uid,
     parentKindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintKind(s.factService, {
       name,
       parentUid: parentKindUid,
@@ -72,9 +73,9 @@ describe("Compound method composability — content check (#770)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 730044, name: "enterState" },
-    { kindUid: 730044, name: "transitionTo" },
-    { kindUid: 193671, name: "addPart" },
+    { kindUid: "730044", name: "enterState" },
+    { kindUid: "730044", name: "transitionTo" },
+    { kindUid: "193671", name: "addPart" },
   ];
 
   beforeAll(async () => {
@@ -282,14 +283,14 @@ describe("Compound method composability — content check (#770)", () => {
       [partUid, IS_CAUSE_OF_END_OF_REL],
     );
     expect(causeEndFacts).toHaveLength(1);
-    expect(Number(causeEndFacts[0].rh_object_uid)).toBe(initialStateUid);
+    expect(causeEndFacts[0].rh_object_uid).toBe(initialStateUid);
 
     const causeBeginFacts = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [partUid, IS_CAUSE_OF_BEGIN_OF_REL],
     );
     expect(causeBeginFacts).toHaveLength(1);
-    expect(Number(causeBeginFacts[0].rh_object_uid)).toBe(newStateUid);
+    expect(causeBeginFacts[0].rh_object_uid).toBe(newStateUid);
 
     // Verify part is also wired as part-of-whole
     const partFacts = await queryFacts(

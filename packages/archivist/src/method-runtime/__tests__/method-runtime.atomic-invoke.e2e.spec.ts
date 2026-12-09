@@ -23,6 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1054: a real method invoke writes all or nothing. One transaction holds
@@ -47,11 +48,11 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
   let deletionEvents: DeletionEventBus;
   let thingChanges: ThingChangeBus;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
-  let collectionUid: number;
+  const LINK_REL = "5754";
+  let collectionUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_atomic_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -74,7 +75,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       collectionUid,
     );
 
-  const factExists = async (factUid: number) =>
+  const factExists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
@@ -95,7 +96,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       bName: uniqueName("B"),
     });
     const map = result.raw.returnMap;
-    return { a: Number(map.a), b: Number(map.b), link: Number(map.link) };
+    return { a: Number(map.a), b: Number(map.b), link: map.link };
   };
 
   beforeAll(async () => {
@@ -103,7 +104,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     graphService = new GraphServicePg(new ConfigService());
     linearization = new LinearizationService(graphService, null as any);
@@ -354,7 +355,7 @@ return $self`,
         kindName,
       });
 
-      const newKind = Number(result.raw.returnMap.newKind);
+      const newKind = result.raw.returnMap.newKind;
       expect(await factsNamed(kindName)).toBe(1);
       expect(await cacheService.lineageOf(newKind)).toEqual([
         newKind,

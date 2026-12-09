@@ -43,7 +43,7 @@ describe("fact dates on the wire — E2E (#1453)", () => {
     const collectionUid = await pickCollection(pgPool);
     const kindUid = await mintFixtureKind(s.factService, {
       name: "fx_history_schema_dates",
-      parentUid: 730044,
+      parentUid: "730044",
       parentName: "physical object",
       collectionUid,
     });
@@ -56,7 +56,7 @@ describe("fact dates on the wire — E2E (#1453)", () => {
     const [link] = await insertFacts(s.factService, [
       {
         lh_object_uid: thing.uid,
-        rel_type_uid: 5754,
+        rel_type_uid: "5754",
         rh_object_uid: kindUid,
         collection_uid: collectionUid,
       },
@@ -80,7 +80,7 @@ describe("fact dates on the wire — E2E (#1453)", () => {
     const created: any = await s.factService.submitBinaryFact(
       {
         lh_object_uid: thing.uid,
-        rel_type_uid: 5754,
+        rel_type_uid: "5754",
         rh_object_uid: other.uid,
         collection_uid: collectionUid,
         effective_from: "2001-02-03T04:05:06Z",
@@ -94,8 +94,8 @@ describe("fact dates on the wire — E2E (#1453)", () => {
     for (const factUid of [
       library,
       thing.factUid,
-      Number(link.fact_uid),
-      Number(created.fact_uid),
+      link.fact_uid,
+      created.fact_uid,
     ]) {
       answers.push([
         `read of ${factUid}`,
@@ -126,7 +126,7 @@ describe("fact dates on the wire — E2E (#1453)", () => {
     expect(stated.effective_from).toBe("1999-05-04T00:00:00.000Z");
     const link2 = JSON.parse(
       JSON.stringify(
-        await s.gellishBaseService._getFactInternal(Number(link.fact_uid)),
+        await s.gellishBaseService._getFactInternal(link.fact_uid),
       ),
     );
     expect(link2.effective_from).toBeNull();

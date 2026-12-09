@@ -20,14 +20,18 @@ describe("closeness", () => {
 describe("CandidatePool", () => {
   it("ranks name hits first, then what only other nets found, by how many found it", () => {
     const pool = new CandidatePool();
-    pool.add("description", [hitOf(twoTrinitys, 7), hitOf(twoTrinitys, 1)]);
-    pool.add("name", [hitOf(twoTrinitys, 2), hitOf(twoTrinitys, 1)], "used");
-    pool.add("neighbour", [hitOf(twoTrinitys, 1), hitOf(twoTrinitys, 3)]);
-    pool.add("cross", [hitOf(twoTrinitys, 3)]);
+    pool.add("description", [hitOf(twoTrinitys, "7"), hitOf(twoTrinitys, "1")]);
+    pool.add(
+      "name",
+      [hitOf(twoTrinitys, "2"), hitOf(twoTrinitys, "1")],
+      "used",
+    );
+    pool.add("neighbour", [hitOf(twoTrinitys, "1"), hitOf(twoTrinitys, "3")]);
+    pool.add("cross", [hitOf(twoTrinitys, "3")]);
     // #1310: among name hits, those more nets also found come first, so a
     // name with many hits doesn't cut the one the context points at.
     expect(pool.ranked(10).map((c) => c.uid)).toEqual([1, 2, 3, 7]);
-    expect(pool.nets(1).sort()).toEqual(["description", "name", "neighbour"]);
+    expect(pool.nets("1").sort()).toEqual(["description", "name", "neighbour"]);
     expect(pool.ranked(2).map((c) => c.uid)).toEqual([1, 2]);
   });
 
@@ -41,12 +45,12 @@ describe("CandidatePool", () => {
 
 describe("neighbours", () => {
   it("walks a second step through an occurrence or a place, never through a kind", async () => {
-    const reads = fakeReads({ ...twoTrinitys, cones: { 4767: [5644] } });
+    const reads = fakeReads({ ...twoTrinitys, cones: { 4767: ["5644"] } });
     const kinds = await kindsOf(reads);
-    const n = await neighbours(reads, kinds, 3);
+    const n = await neighbours(reads, kinds, "3");
     expect([...n.keys()].sort()).toEqual([1, 4, 6, 7]);
     // Trinity the nurse shares a kind (woman) with Trinity, not a neighbourhood
-    expect([...(await neighbours(reads, kinds, 1)).keys()]).not.toContain(2);
+    expect([...(await neighbours(reads, kinds, "1")).keys()]).not.toContain(2);
   });
 });
 
@@ -63,13 +67,17 @@ describe("findCandidates", () => {
 
   it("finds both Trinitys by name, and the right one also by description and neighbours", async () => {
     const reads = memoised(
-      fakeReads({ ...twoTrinitys, cones: { 4767: [5644] } }),
+      fakeReads({ ...twoTrinitys, cones: { 4767: ["5644"] } }),
     );
     const [r] = await findCandidates(reads, [trinity]);
     // The right one first: more nets found it (#1310).
     expect(r.candidates.map((c) => c.uid).slice(0, 2)).toEqual([1, 2]);
-    expect(r.pool.nets(1).sort()).toEqual(["description", "name", "neighbour"]);
-    expect(r.pool.nets(2)).toEqual(["name"]);
+    expect(r.pool.nets("1").sort()).toEqual([
+      "description",
+      "name",
+      "neighbour",
+    ]);
+    expect(r.pool.nets("2")).toEqual(["name"]);
   });
 
   it("searches each variant with the want/under filter", async () => {
@@ -81,17 +89,17 @@ describe("findCandidates", () => {
       return search(input);
     };
     await findCandidates(reads, [
-      { mention: "the Trinity.", want: "individual", under: 990010 },
+      { mention: "the Trinity.", want: "individual", under: "990010" },
     ]);
     expect(seen).toContainEqual({
       query: "the Trinity.",
       limit: 10,
-      filter: { type: "individuals-of", uid: 990010 },
+      filter: { type: "individuals-of", uid: "990010" },
     });
     expect(seen).toContainEqual({
       query: "Trinity",
       limit: 10,
-      filter: { type: "individuals-of", uid: 990010 },
+      filter: { type: "individuals-of", uid: "990010" },
       vectors: false,
     });
   });
@@ -113,8 +121,9 @@ describe("findCandidates", () => {
     const reads = memoised(
       fakeReads({
         ...twoTrinitys,
-        cones: { 4767: [5644] },
-        search: (i) => (/morpheus/i.test(i.query) ? [{ uid: 3, trgm: 1 }] : []),
+        cones: { 4767: ["5644"] },
+        search: (i) =>
+          /morpheus/i.test(i.query) ? [{ uid: "3", trgm: 1 }] : [],
       }),
     );
     const [, trinityR] = await findCandidates(reads, [
@@ -123,11 +132,11 @@ describe("findCandidates", () => {
     ]);
     // Name search finds no Trinity here; Morpheus's neighbourhood does
     expect(trinityR.candidates.map((c) => c.uid)).toEqual([1]);
-    expect(trinityR.pool.nets(1)).toEqual(["cross"]);
+    expect(trinityR.pool.nets("1")).toEqual(["cross"]);
   });
 
   it("reads a shared thing once per call", async () => {
-    const base = fakeReads({ ...twoTrinitys, cones: { 4767: [5644] } });
+    const base = fakeReads({ ...twoTrinitys, cones: { 4767: ["5644"] } });
     await findCandidates(memoised(base), [
       trinity,
       { ...trinity, mention: "Trinity " },

@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for causal write methods (#693):
@@ -35,13 +36,13 @@ describe("Causal write methods — content check (#693)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const HAS_AS_CAUSE_REL = 1922;
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const HAS_AS_CAUSE_REL = "1922";
 
-  let collectionUid: number;
-  let stateKindUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let stateKindUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_cause_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -57,10 +58,10 @@ describe("Causal write methods — content check (#693)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -71,8 +72,8 @@ describe("Causal write methods — content check (#693)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 790123, name: "relateCause" },
-    { kindUid: 790123, name: "unrelateCause" },
+    { kindUid: "790123", name: "relateCause" },
+    { kindUid: "790123", name: "unrelateCause" },
   ];
 
   beforeAll(async () => {

@@ -14,6 +14,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: changing a supertype or a classification in one run (#1262),
@@ -37,20 +38,20 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let mine: number;
-  let other: number;
+  let mine: Uid;
+  let other: Uid;
 
-  const PHYSICAL_OBJECT = 730044;
-  const ROLE = 160170;
-  const ASPECT = 790229;
-  const ANYTHING = 730000;
+  const PHYSICAL_OBJECT = "730044";
+  const ROLE = "160170";
+  const ASPECT = "790229";
+  const ANYTHING = "730000";
 
-  let animal: number;
-  let dog: number;
-  let toy: number;
-  let cat: number;
-  let barker: number;
-  let priority: number;
+  let animal: Uid;
+  let dog: Uid;
+  let toy: Uid;
+  let cat: Uid;
+  let barker: Uid;
+  let priority: Uid;
 
   const CHANGE_SUPERTYPE = [
     "let $self = $entityUid.$entityName",
@@ -99,8 +100,8 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
 
   const kind = async (
     name: string,
-    parentUid: number,
-    extra: { collectionUid?: number; partial_definition?: string } = {},
+    parentUid: Uid,
+    extra: { collectionUid?: Uid; partial_definition?: string } = {},
   ) =>
     (
       await mintKind(s.factService, {
@@ -114,16 +115,13 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     ).uid;
 
   /** As the owner of `mine` (their default), seeing both collections. */
-  const invoke = (
-    uid: number,
-    method: string,
-    params: Record<string, unknown>,
-  ) => s.runtime.invoke(uid, method, params, [mine, other], mine, mine);
+  const invoke = (uid: Uid, method: string, params: Record<string, unknown>) =>
+    s.runtime.invoke(uid, method, params, [mine, other], mine, mine);
 
-  const changeSupertype = (uid: number, params: Record<string, unknown>) =>
+  const changeSupertype = (uid: Uid, params: Record<string, unknown>) =>
     invoke(uid, "fx_changeSupertype", params);
 
-  const supertypeFacts = async (uid: number) =>
+  const supertypeFacts = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition, collection_uid
@@ -132,13 +130,13 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
         [uid],
       )
     ).rows.map((r) => ({
-      to: Number(r.rh_object_uid),
+      to: r.rh_object_uid,
       partial: r.partial_definition,
       full: r.full_definition,
-      collection: Number(r.collection_uid),
+      collection: r.collection_uid,
     }));
 
-  const classifications = async (uid: number) =>
+  const classifications = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition
@@ -147,7 +145,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
         [uid],
       )
     ).rows.map((r) => ({
-      kind: Number(r.rh_object_uid),
+      kind: r.rh_object_uid,
       partial: r.partial_definition,
       full: r.full_definition,
     }));
@@ -269,7 +267,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       await insertFacts(s.factService, [
         {
           lh_object_uid: hybrid,
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rh_object_uid: toy,
           collection_uid: mine,
         },
@@ -304,7 +302,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       expect(dry.wouldCreate).toEqual([
         expect.objectContaining({
           lh_object_uid: corgi,
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rh_object_uid: toy,
           partial_definition: "that herds",
         }),
@@ -362,7 +360,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     // its lineage reaches no quintessential root. Methods mounted on it (or
     // on "anything") must still dispatch to it, its subtypes and their
     // individuals.
-    let upper: number;
+    let upper: Uid;
 
     beforeAll(async () => {
       upper = await kind("fx_upper", ANYTHING);
@@ -453,11 +451,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
   });
 
   describe("reclassify", () => {
-    const individual = async (
-      name: string,
-      kindUid: number,
-      description = "",
-    ) =>
+    const individual = async (name: string, kindUid: Uid, description = "") =>
       (
         await mintIndividual(s.factService, {
           name,
@@ -491,7 +485,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       await insertFacts(s.factService, [
         {
           lh_object_uid: rex,
-          rel_type_uid: 1225,
+          rel_type_uid: "1225",
           rh_object_uid: cat,
           collection_uid: mine,
         },
@@ -511,7 +505,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       await insertFacts(s.factService, [
         {
           lh_object_uid: max,
-          rel_type_uid: 1225,
+          rel_type_uid: "1225",
           rh_object_uid: beagle,
           collection_uid: mine,
         },

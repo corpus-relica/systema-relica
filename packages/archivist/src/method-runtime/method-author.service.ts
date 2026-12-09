@@ -13,6 +13,7 @@ import type { ParamDef, MethodReturnEntry } from "@relica/websocket-contracts";
 
 import { DeleteScope } from "@relica/websocket-contracts";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
+import { Uid } from "@relica/types";
 @Injectable()
 export class MethodAuthorService {
   private readonly logger = new Logger(MethodAuthorService.name);
@@ -26,16 +27,16 @@ export class MethodAuthorService {
 
   async defineMethod(
     name: string,
-    kindUid: number,
+    kindUid: Uid,
     params: ParamDef[],
     dsl: string,
     returns?: MethodReturnEntry[],
     description?: string,
     isStatic?: boolean,
   ): Promise<{
-    methodEntityUid: number;
+    methodEntityUid: Uid;
     name: string;
-    kindUid: number;
+    kindUid: Uid;
     warnings?: string[];
   }> {
     const warnings: string[] = [];
@@ -69,7 +70,7 @@ export class MethodAuthorService {
       {
         lh_object_uid: methodEntityUid,
         lh_object_name: name,
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: defKindUid,
         rh_object_name: "Relica method definition",
         full_definition: fullDefinition,
@@ -108,13 +109,13 @@ export class MethodAuthorService {
    */
   async defineNativeMethod(
     name: string,
-    kindUid: number,
+    kindUid: Uid,
     params: ParamDef[],
     nativeName: string,
     returns?: MethodReturnEntry[],
     description?: string,
     isStatic?: boolean,
-  ): Promise<{ methodEntityUid: number; name: string; kindUid: number }> {
+  ): Promise<{ methodEntityUid: Uid; name: string; kindUid: Uid }> {
     if (!NATIVE_READERS[nativeName]) {
       throw new Error(
         `Cannot define native method '${name}': no reader '${nativeName}' registered in NATIVE_READERS`,
@@ -138,7 +139,7 @@ export class MethodAuthorService {
       {
         lh_object_uid: methodEntityUid,
         lh_object_name: name,
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: defKindUid,
         rh_object_name: "Relica method definition",
         full_definition: fullDefinition,
@@ -163,14 +164,14 @@ export class MethodAuthorService {
   }
 
   async updateDefinition(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     updates: {
       dsl?: string;
       params?: ParamDef[];
       returns?: MethodReturnEntry[];
       description?: string;
     },
-  ): Promise<{ methodEntityUid: number; name: string; warnings?: string[] }> {
+  ): Promise<{ methodEntityUid: Uid; name: string; warnings?: string[] }> {
     const existing = await this.registry.lookupByEntityUid(methodEntityUid);
     if (!existing) {
       throw new Error(`Method entity ${methodEntityUid} not found`);
@@ -232,9 +233,9 @@ export class MethodAuthorService {
    * one of those facts, nothing is removed.
    */
   async removeDefinition(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     scope: DeleteScope | null,
-  ): Promise<{ methodEntityUid: number; removed: boolean }> {
+  ): Promise<{ methodEntityUid: Uid; removed: boolean }> {
     const existing = await this.registry.lookupByEntityUid(methodEntityUid);
     if (!existing) {
       throw new Error(`Method entity ${methodEntityUid} not found`);

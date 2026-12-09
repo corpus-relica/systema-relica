@@ -10,6 +10,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for aspect methods dispatched on State entities (#689).
@@ -37,24 +38,24 @@ describe("Aspect methods on State entities — content check (#689)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const STATE_UID = 790123;
+  const STATE_UID = "790123";
 
-  let collectionUid: number;
-  let stateInstanceUid: number;
+  let collectionUid: Uid;
+  let stateInstanceUid: Uid;
   let stateInstanceName: string;
 
   // Discovered from existing DB rows — same approach as remove-aspect.e2e.spec.ts
-  let aspectKindUid: number;
-  let qualificationUid: number;
+  let aspectKindUid: Uid;
+  let qualificationUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_aspects_on_state_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const REQUIRED_METHODS = [
-    { kindUid: 790123, name: "addQualifiedAspect" },
-    { kindUid: 790123, name: "addQuantitativeAspect" },
-    { kindUid: 790123, name: "getAspects" },
-    { kindUid: 790123, name: "removeAspect" },
+    { kindUid: "790123", name: "addQualifiedAspect" },
+    { kindUid: "790123", name: "addQuantitativeAspect" },
+    { kindUid: "790123", name: "getAspects" },
+    { kindUid: "790123", name: "removeAspect" },
   ];
 
   beforeAll(async () => {
@@ -89,8 +90,8 @@ describe("Aspect methods on State entities — content check (#689)", () => {
         "Content check: no qualified aspect in the dev snapshot to take an aspect kind and value from",
       );
     }
-    aspectKindUid = Number(aspectRows.rows[0].aspect_kind_uid);
-    qualificationUid = Number(aspectRows.rows[0].qualification_uid);
+    aspectKindUid = aspectRows.rows[0].aspect_kind_uid;
+    qualificationUid = aspectRows.rows[0].qualification_uid;
 
     // Provision a synthetic state instance classified directly under State
     // (790123). The runtime will detect it as an INDIVIDUAL of quintType
@@ -112,8 +113,8 @@ describe("Aspect methods on State entities — content check (#689)", () => {
   }, 15000);
 
   describe("full lifecycle — addQualifiedAspect → getAspects → removeAspect on a state instance", () => {
-    let createdAspectUid: number;
-    let possessionFactUid: number;
+    let createdAspectUid: Uid;
+    let possessionFactUid: Uid;
 
     it("addQualifiedAspect dispatches to the State-registered method and writes real facts", async () => {
       await s.runtime.invoke(
@@ -135,8 +136,8 @@ describe("Aspect methods on State entities — content check (#689)", () => {
       );
       expect(posRows.rows).toHaveLength(1);
       const posRow = posRows.rows[0];
-      possessionFactUid = Number(posRow.fact_uid);
-      createdAspectUid = Number(posRow.rh_object_uid);
+      possessionFactUid = posRow.fact_uid;
+      createdAspectUid = posRow.rh_object_uid;
 
       // Verify the aspect's classification (1225) and qualification (5020) facts also exist
       const aspectFacts = await pgPool.query(
@@ -153,13 +154,13 @@ describe("Aspect methods on State entities — content check (#689)", () => {
         (r) => Number(r.rel_type_uid) === 1225,
       );
       expect(classRow).toBeDefined();
-      expect(Number(classRow.rh_object_uid)).toBe(aspectKindUid);
+      expect(classRow.rh_object_uid).toBe(aspectKindUid);
 
       const qualRow = aspectFacts.rows.find(
         (r) => Number(r.rel_type_uid) === 5020,
       );
       expect(qualRow).toBeDefined();
-      expect(Number(qualRow.rh_object_uid)).toBe(qualificationUid);
+      expect(qualRow.rh_object_uid).toBe(qualificationUid);
     }, 15000);
 
     it("getAspects on the state instance returns the aspect created above", async () => {
@@ -228,7 +229,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
       );
       expect(posRows.rows).toHaveLength(1);
 
-      const aspectUid = Number(posRows.rows[0].rh_object_uid);
+      const aspectUid = posRows.rows[0].rh_object_uid;
 
       // The quantitative aspect should have a 5025 (scale-value) fact pointing
       // at the number as written (#28, MDR-003)

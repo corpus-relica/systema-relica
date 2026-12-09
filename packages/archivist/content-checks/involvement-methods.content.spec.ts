@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * End-to-end tests for the involvement methods (#691):
@@ -37,15 +38,15 @@ describe("Involvement methods — content check (#691)", () => {
   let redis: Redis;
   let s: MethodServices;
 
-  const OCCURRENCE_UID = 193671;
-  const PHYSICAL_OBJECT_UID = 730044;
-  const HAS_PARTICIPANT_REL = 5644; // is performer in
-  const HAS_INPUT_REL = 4785; // involvement as input
-  const HAS_FOCAL_POINT_REL = 5584; // involvement as focal point
+  const OCCURRENCE_UID = "193671";
+  const PHYSICAL_OBJECT_UID = "730044";
+  const HAS_PARTICIPANT_REL = "5644"; // is performer in
+  const HAS_INPUT_REL = "4785"; // involvement as input
+  const HAS_FOCAL_POINT_REL = "5584"; // involvement as focal point
 
-  let collectionUid: number;
-  let occurrenceKindUid: number;
-  let poKindUid: number;
+  let collectionUid: Uid;
+  let occurrenceKindUid: Uid;
+  let poKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_inv_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -65,10 +66,10 @@ describe("Involvement methods — content check (#691)", () => {
    * Returns the new entity UID.
    */
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -79,10 +80,10 @@ describe("Involvement methods — content check (#691)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 193671, name: "addInvolvement" },
-    { kindUid: 193671, name: "addParticipant" },
-    { kindUid: 193671, name: "removeInvolvement" },
-    { kindUid: 193671, name: "removeParticipant" },
+    { kindUid: "193671", name: "addInvolvement" },
+    { kindUid: "193671", name: "addParticipant" },
+    { kindUid: "193671", name: "removeInvolvement" },
+    { kindUid: "193671", name: "removeParticipant" },
   ];
 
   beforeAll(async () => {
@@ -160,7 +161,7 @@ describe("Involvement methods — content check (#691)", () => {
         [poUid, HAS_PARTICIPANT_REL],
       );
       expect(poSideRows).toHaveLength(1);
-      expect(Number(poSideRows[0].fact_uid)).toBe(Number(rows[0].fact_uid));
+      expect(poSideRows[0].fact_uid).toBe(rows[0].fact_uid);
     }, 15000);
   });
 
@@ -297,9 +298,9 @@ describe("Involvement methods — content check (#691)", () => {
 
       const rows = await queryFacts("fact_uid = $1", [raw.createdFacts[0]]);
       expect(rows).toHaveLength(1);
-      expect(Number(rows[0].lh_object_uid)).toBe(occUid);
-      expect(Number(rows[0].rel_type_uid)).toBe(HAS_PARTICIPANT_REL);
-      expect(Number(rows[0].rh_object_uid)).toBe(participantUid);
+      expect(rows[0].lh_object_uid).toBe(occUid);
+      expect(rows[0].rel_type_uid).toBe(HAS_PARTICIPANT_REL);
+      expect(rows[0].rh_object_uid).toBe(participantUid);
     }, 15000);
 
     it("removeParticipant(participantUid) — NEW signature, no factUid — dispatches via invoke: to removeInvolvement", async () => {

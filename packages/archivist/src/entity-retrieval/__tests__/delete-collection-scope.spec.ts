@@ -4,6 +4,7 @@ import {
 } from "@relica/websocket-contracts";
 import { EntityRetrievalService } from "../entity-retrieval.service";
 import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
+import { Uid } from "@relica/types";
 
 /**
  * #1061: collection delete applies the #1045 rules here, at the data. The
@@ -15,9 +16,9 @@ import { EntityHandlers } from "../../websocket/handlers/entity.handlers";
  *   other collections or be global, must be deletable by the caller too;
  * - an admin may learn that a collection does not exist.
  */
-const OWN_DEFAULT = 500;
-const PUBLIC = 600;
-const HIDDEN = 700;
+const OWN_DEFAULT = "500";
+const PUBLIC = "600";
+const HIDDEN = "700";
 
 const userScope: DeleteScope = {
   visibleCollections: [OWN_DEFAULT, PUBLIC],
@@ -26,7 +27,7 @@ const userScope: DeleteScope = {
 };
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 /** How Shutter describes itself when it tears down an account's collection. */
-const teardownScope = (uid: number): DeleteScope => ({
+const teardownScope = (uid: Uid): DeleteScope => ({
   visibleCollections: [uid],
   writableCollections: [],
   isAdmin: true,
@@ -94,7 +95,7 @@ describe("EntityRetrievalService.deleteCollection — caller scope (#1061)", () 
   });
 
   it("keeps the system-collection refusal for everyone", async () => {
-    const result = await service.deleteCollection(1049, adminScope);
+    const result = await service.deleteCollection("1049", adminScope);
 
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/system collections/);

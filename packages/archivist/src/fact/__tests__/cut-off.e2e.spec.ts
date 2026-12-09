@@ -18,6 +18,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1073: a delete or an edit may not cut a thing off from 730000 "anything".
@@ -31,11 +32,11 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
  * collection `hidden` is not visible to it.
  */
 describe("deletes and edits that would cut things off — E2E (#1073)", () => {
-  const PHYSICAL_OBJECT = 730044;
-  const SPECIALIZATION = 1146;
-  const CLASSIFICATION = 1225;
+  const PHYSICAL_OBJECT = "730044";
+  const SPECIALIZATION = "1146";
+  const CLASSIFICATION = "1225";
   /** Library kind defined only by a 5277, so already cut off (#1207). */
-  const ALREADY_CUT_OFF = 491346;
+  const ALREADY_CUT_OFF = "491346";
   const token = `cutoff${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
   let pgPool: Pool;
@@ -44,14 +45,14 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   let factService: FactService;
   let entityService: EntityService;
   let entityRetrieval: EntityRetrievalService;
-  let own: number;
+  let own: Uid;
   let hidden: number;
   let scope: DeleteScope;
   let n = 0;
 
   const name = (label: string) => `${token} ${label}`;
 
-  const factRow = async (factUid: number) =>
+  const factRow = async (factUid: Uid) =>
     (await pgPool.query("SELECT * FROM facts WHERE fact_uid = $1", [factUid]))
       .rows[0];
 
@@ -185,7 +186,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
       await insertFacts(factService, [
         {
           lh_object_uid: stray.uid,
-          rel_type_uid: 1726,
+          rel_type_uid: "1726",
           rh_object_uid: ALREADY_CUT_OFF,
           collection_uid: own,
         },
@@ -247,7 +248,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   });
 
   describe("collection drops and empties", () => {
-    const COLLECTION_OF_FACTS = 970178;
+    const COLLECTION_OF_FACTS = "970178";
 
     /**
      * A collection holding Collected's supertype link; Root and Leaf live

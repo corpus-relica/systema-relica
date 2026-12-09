@@ -17,6 +17,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1392: deleting an occurrence or a state takes its period along, with the
@@ -30,30 +31,30 @@ import {
  * and can't see collection `hidden`.
  */
 describe("entity delete takes its place in time along — E2E (#1392)", () => {
-  const OCCURRENCE = 193671;
-  const STATE = 790123;
-  const PHYSICAL_OBJECT = 730044;
-  const PERIOD_IN_TIME = 2064;
-  const POINT_IN_TIME = 550023;
+  const OCCURRENCE = "193671";
+  const STATE = "790123";
+  const PHYSICAL_OBJECT = "730044";
+  const PERIOD_IN_TIME = "2064";
+  const POINT_IN_TIME = "550023";
 
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
   let entityEvents: EntitiesDeletedEvent[];
-  let own: number;
-  let hidden: number;
+  let own: Uid;
+  let hidden: Uid;
   let scope: DeleteScope;
-  let timeInMs: number;
-  let occurrenceKind: number;
-  let stateKind: number;
-  let objectKind: number;
+  let timeInMs: Uid;
+  let occurrenceKind: Uid;
+  let stateKind: Uid;
+  let objectKind: Uid;
 
   let counter = 0;
   const unique = (label: string) => `fx ${label} ${++counter}`;
   let nextMs = Date.UTC(2031, 0, 1);
 
   /** Every fact that still mentions `uid`. */
-  const factsOf = async (uid: number) =>
+  const factsOf = async (uid: Uid) =>
     (
       await pgPool.query(
         `SELECT fact_uid FROM facts
@@ -62,11 +63,11 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
       )
     ).rowCount;
 
-  const gone = async (...uids: number[]) => {
+  const gone = async (...uids: Uid[]) => {
     for (const uid of uids)
       expect({ uid, facts: await factsOf(uid) }).toEqual({ uid, facts: 0 });
   };
-  const kept = async (...uids: number[]) => {
+  const kept = async (...uids: Uid[]) => {
     for (const uid of uids) {
       expect({ uid, kept: (await factsOf(uid)) > 0 }).toEqual({
         uid,
@@ -75,7 +76,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     }
   };
 
-  const thing = async (kindUid: number, collectionUid = own) =>
+  const thing = async (kindUid: Uid, collectionUid = own) =>
     (
       await mintIndividual(s.factService, {
         name: unique("thing"),
@@ -89,29 +90,29 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const ms = nextMs++;
     const [classification, qualification] = await insertFacts(s.factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: `${ms}·${timeInMs}`,
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: POINT_IN_TIME,
         collection_uid: collectionUid,
       },
       {
-        lh_object_uid: 2,
+        lh_object_uid: "2",
         lh_object_name: String(ms),
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rh_object_uid: timeInMs,
         collection_uid: collectionUid,
       },
       {
-        lh_object_uid: 1,
-        rel_type_uid: 5025,
-        rh_object_uid: 2,
+        lh_object_uid: "1",
+        rel_type_uid: "5025",
+        rh_object_uid: "2",
         collection_uid: collectionUid,
       },
     ]);
     return {
-      uid: Number(classification.lh_object_uid),
-      value: Number(qualification.lh_object_uid),
+      uid: classification.lh_object_uid,
+      value: qualification.lh_object_uid,
     };
   };
 
@@ -143,7 +144,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     return uid;
   };
 
-  const link = (lh: number, rel: number, rh: number, collectionUid = own) =>
+  const link = (lh: Uid, rel: Uid, rh: Uid, collectionUid = own) =>
     insertFacts(s.factService, [
       {
         lh_object_uid: lh,
@@ -159,7 +160,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const end = await point();
     const p = await period({ begin, end });
     const uid = await thing(kindUid);
-    await link(uid, 4872, p);
+    await link(uid, "4872", p);
     return { uid, period: p, begin, end };
   };
 
@@ -188,7 +189,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
       )
     ).rows;
     if (!unit) throw new Error("No 'time in milliseconds' kind under 4690");
-    timeInMs = Number(unit.lh_object_uid);
+    timeInMs = unit.lh_object_uid;
 
     occurrenceKind = await mintFixtureKind(s.factService, {
       name: "fx_cascadeOccurrence",
@@ -275,7 +276,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const end = await point();
     const p = await period({ end });
     const meeting = await thing(occurrenceKind);
-    await link(meeting, 4872, p);
+    await link(meeting, "4872", p);
 
     await s.entityService.deleteEntity(meeting, scope);
 
@@ -286,7 +287,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const meeting = await timed();
     const lunch = await thing(occurrenceKind);
     const lunchPeriod = await period({ begin: meeting.begin });
-    await link(lunch, 4872, lunchPeriod);
+    await link(lunch, "4872", lunchPeriod);
 
     await s.entityService.deleteEntity(meeting.uid, scope);
 
@@ -297,7 +298,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("keeps a period that is also another thing's deadline, with its points", async () => {
     const meeting = await timed();
     const task = await thing(occurrenceKind);
-    await link(task, 4871, meeting.period);
+    await link(task, "4871", meeting.period);
 
     await s.entityService.deleteEntity(meeting.uid, scope);
 
@@ -308,7 +309,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("takes a point the occurrence is anchored to directly (4800)", async () => {
     const at = await point();
     const call = await thing(occurrenceKind);
-    await link(call, 4800, at.uid);
+    await link(call, "4800", at.uid);
 
     await s.entityService.deleteEntity(call, scope);
 
@@ -319,7 +320,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     const begin = await point(hidden);
     const p = await period({ begin }, hidden);
     const meeting = await thing(occurrenceKind);
-    await link(meeting, 4872, p);
+    await link(meeting, "4872", p);
 
     await expect(
       s.entityService.deleteEntity(meeting, scope),
@@ -332,7 +333,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   it("takes a period two deleted things share, in one batch", async () => {
     const meeting = await timed();
     const minutes = await thing(occurrenceKind);
-    await link(minutes, 4872, meeting.period);
+    await link(minutes, "4872", meeting.period);
 
     await s.entityService.deleteEntities([meeting.uid, minutes], scope);
 
@@ -353,7 +354,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
       kindUid: gizmoKind,
       collectionUid: own,
     });
-    await link(gizmo.uid, 5754, await thing(objectKind));
+    await link(gizmo.uid, "5754", await thing(objectKind));
 
     await expect(
       s.entityService.deleteEntities([meeting.uid, gizmoKind], scope),
@@ -381,9 +382,9 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
   });
 
   describe("a method's delete: step", () => {
-    const dryRun = (target: number) =>
+    const dryRun = (target: Uid) =>
       s.runtime.dryRunInvoke(target, "fx_drop", { target }, [own], own, own);
-    const invoke = (target: number) =>
+    const invoke = (target: Uid) =>
       s.runtime.invoke(target, "fx_drop", { target }, [own], own, own);
 
     it("lists the period's facts in a dry run and deletes nothing", async () => {

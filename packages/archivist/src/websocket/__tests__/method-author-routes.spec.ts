@@ -18,14 +18,14 @@ describe("method author routes (#1326, #1327)", () => {
   };
   const handlers = new MethodHandlers({} as any, gate as any, {} as any);
   const scope = (isAdmin: boolean) => ({
-    visibleCollections: [500, 1049],
-    writableCollections: [500],
+    visibleCollections: ["500", "1049"],
+    writableCollections: ["500"],
     defaultCollectionId: 500,
     isAdmin,
   });
   const define = {
     name: "fx_noop",
-    kindUid: 730044,
+    kindUid: "730044",
     params: [],
     dsl: "return $self",
   };
@@ -35,7 +35,7 @@ describe("method author routes (#1326, #1327)", () => {
     description: undefined,
     isStatic: undefined,
   };
-  const update = { methodEntityUid: 9, dsl: "return $self" };
+  const update = { methodEntityUid: "9", dsl: "return $self" };
   const updateInput = {
     dsl: "return $self",
     params: undefined,
@@ -80,7 +80,7 @@ describe("method author routes (#1326, #1327)", () => {
         "preview a remove",
         () =>
           handlers.handleMethodPreviewRemove(
-            { methodEntityUid: 9, deleteScope: scope(isAdmin) },
+            { methodEntityUid: "9", deleteScope: scope(isAdmin) },
             {} as any,
           ),
       ],
@@ -88,7 +88,7 @@ describe("method author routes (#1326, #1327)", () => {
         "remove",
         () =>
           handlers.handleMethodRemoveDefinition(
-            { methodEntityUid: 9, deleteScope: scope(isAdmin), key: "k" },
+            { methodEntityUid: "9", deleteScope: scope(isAdmin), key: "k" },
             {} as any,
           ),
       ],
@@ -114,7 +114,7 @@ describe("method author routes (#1326, #1327)", () => {
       "a remove",
       () =>
         handlers.handleMethodRemoveDefinition(
-          { methodEntityUid: 9 },
+          { methodEntityUid: "9" },
           {} as any,
         ),
     ],
@@ -145,7 +145,7 @@ describe("method author routes (#1326, #1327)", () => {
       "remove",
       () =>
         handlers.handleMethodRemoveDefinition(
-          { methodEntityUid: 9, deleteScope: scope(true) },
+          { methodEntityUid: "9", deleteScope: scope(true) },
           {} as any,
         ),
     ],
@@ -169,7 +169,7 @@ describe("method author routes (#1326, #1327)", () => {
 
     it("removes one under the delete scope's own rules", async () => {
       await handlers.handleMethodRemoveDefinition(
-        { methodEntityUid: 9, deleteScope: scope(true), key: "k" },
+        { methodEntityUid: "9", deleteScope: scope(true), key: "k" },
         {} as any,
       );
       expect(gate.remove).toHaveBeenCalledWith(9, scope(true), "k");

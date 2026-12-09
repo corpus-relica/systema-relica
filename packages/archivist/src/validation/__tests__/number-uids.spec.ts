@@ -254,8 +254,8 @@ describe("ValidationService: # numbers (#28)", () => {
             ONE_DECIMAL,
             "rational number with one decimal",
           ),
-          rel_type_uid: 1726,
-          rh_object_uid: 928233,
+          rel_type_uid: "1726",
+          rh_object_uid: "928233",
         }),
       ).toEqual(VALID);
     });

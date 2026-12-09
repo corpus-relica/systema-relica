@@ -18,9 +18,9 @@ describe("method routes carry their caller (#1454)", () => {
   const handlers = new MethodHandlers(runtime as any, {} as any, {} as any);
   const steps = [{ target: 730044, method: "create" }];
   const scope = {
-    visibleCollections: [500],
+    visibleCollections: ["500"],
     defaultCollectionId: 500,
-    collectionUid: 500,
+    collectionUid: "500",
   };
 
   /** The four calls, each with the payload extras given. */
@@ -31,7 +31,7 @@ describe("method routes carry their caller (#1454)", () => {
         runtime.invokeWithFactDetails,
         () =>
           handlers.handleMethodInvoke(
-            { entityUid: 1, methodName: "m", params: {}, ...scope, ...extra },
+            { entityUid: "1", methodName: "m", params: {}, ...scope, ...extra },
             {} as any,
           ),
       ],
@@ -40,7 +40,7 @@ describe("method routes carry their caller (#1454)", () => {
         runtime.dryRunInvoke,
         () =>
           handlers.handleMethodDryRun(
-            { entityUid: 1, methodName: "m", params: {}, ...scope, ...extra },
+            { entityUid: "1", methodName: "m", params: {}, ...scope, ...extra },
             {} as any,
           ),
       ],
@@ -69,13 +69,13 @@ describe("method routes carry their caller (#1454)", () => {
   it("invoke, dry run, script dry run and script commit hand the caller's username and person UID to the runtime", async () => {
     for (const [name, fn, call] of calls({
       author: "benson",
-      authorUid: 1000006983,
+      authorUid: "1000006983",
     })) {
       await call();
       const options = fn.mock.calls[0].at(-1);
       expect([name, options]).toEqual([
         name,
-        { author: { username: "benson", personUid: 1000006983 } },
+        { author: { username: "benson", personUid: "1000006983" } },
       ]);
     }
     // a caller with no person UID

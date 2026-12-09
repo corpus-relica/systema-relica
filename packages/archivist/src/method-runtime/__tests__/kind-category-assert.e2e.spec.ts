@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: the kind-category asserts (#1268) through fixture methods.
@@ -25,20 +26,20 @@ describe("kind-category asserts — platform E2E (#1268)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
+  let collectionUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const OCCURRENCE_UID = 193671;
-  const STATE_UID = 790123;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const OCCURRENCE_UID = "193671";
+  const STATE_UID = "790123";
 
-  let host: number;
-  let poKind: number;
-  let roleKind: number;
-  let relationKind: number;
-  let occurrenceKind: number;
-  let stateKind: number;
+  let host: Uid;
+  let poKind: Uid;
+  let roleKind: Uid;
+  let relationKind: Uid;
+  let occurrenceKind: Uid;
+  let stateKind: Uid;
 
   const KIND_PARAM = { name: "kindUid", type: "uid", required: true };
   const NAME_PARAM = { name: "name", type: "string", required: true };
@@ -53,7 +54,7 @@ describe("kind-category asserts — platform E2E (#1268)", () => {
       "return $new",
     ].join("\n");
 
-  const kind = (name: string, parentUid: number) =>
+  const kind = (name: string, parentUid: Uid) =>
     mintFixtureKind(s.factService, { name, parentUid, collectionUid });
 
   const invoke = (method: string, params: Record<string, unknown>) =>

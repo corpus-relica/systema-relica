@@ -11,6 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * removeAspect lifecycles — content check.
@@ -31,10 +32,10 @@ describe("removeAspect — content check", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let ownerUid: number;
+  let collectionUid: Uid;
+  let ownerUid: Uid;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
 
   const REQUIRED_METHODS = [
     { kindUid: PHYSICAL_OBJECT_UID, name: "addQualifiedAspect" },
@@ -43,8 +44,8 @@ describe("removeAspect — content check", () => {
   ];
 
   // An aspect kind and one of its qualities, from an aspect dev already has.
-  let aspectKindUid: number;
-  let qualificationUid: number;
+  let aspectKindUid: Uid;
+  let qualificationUid: Uid;
 
   // A number no other aspect on the clone has, so it is new. A number is one
   // entity per written value: its UID is "#" and the text (#28, MDR-003).
@@ -57,7 +58,7 @@ describe("removeAspect — content check", () => {
   const queryFacts = async (where: string, params: any[]): Promise<any[]> =>
     (await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params)).rows;
 
-  const queryFactsByEntity = (entityUid: number | string): Promise<any[]> =>
+  const queryFactsByEntity = (entityUid: Uid): Promise<any[]> =>
     queryFacts("lh_object_uid = $1 OR rh_object_uid = $1", [entityUid]);
 
   const invoke = async (
@@ -104,8 +105,8 @@ describe("removeAspect — content check", () => {
         "Content check: no qualified aspect in the dev snapshot to take an aspect kind and quality from",
       );
     }
-    aspectKindUid = Number(aspectRows.rows[0].aspect_kind_uid);
-    qualificationUid = Number(aspectRows.rows[0].qualification_uid);
+    aspectKindUid = aspectRows.rows[0].aspect_kind_uid;
+    qualificationUid = aspectRows.rows[0].qualification_uid;
 
     const { uid: gadget } = await mintKind(s.factService, {
       name: uniqueName("Gadget"),
@@ -143,7 +144,7 @@ describe("removeAspect — content check", () => {
       const classificationFact = await queryFacts("fact_uid = $1", [
         addedFactUids[0],
       ]);
-      const aspectUid = Number(classificationFact[0].lh_object_uid);
+      const aspectUid = classificationFact[0].lh_object_uid;
 
       // The 1727 relation fact is the last one created
       const relationFactUid = addedFactUids[2];
@@ -181,7 +182,7 @@ describe("removeAspect — content check", () => {
       const classificationFact = await queryFacts("fact_uid = $1", [
         addedFactUids[0],
       ]);
-      const aspectUid = Number(classificationFact[0].lh_object_uid);
+      const aspectUid = classificationFact[0].lh_object_uid;
       const valueClassFact = await queryFacts("fact_uid = $1", [
         addedFactUids[1],
       ]);

@@ -26,11 +26,11 @@ describe("FactService.deleteFact taxonomy reconcile (#1047)", () => {
     );
 
   const fact = (rel_type_uid: any) => ({
-    fact_uid: 9,
+    fact_uid: "9",
     lh_object_uid: "101",
     rel_type_uid,
-    rh_object_uid: 202,
-    collection_uid: 500,
+    rh_object_uid: "202",
+    collection_uid: "500",
   });
 
   beforeEach(() => {

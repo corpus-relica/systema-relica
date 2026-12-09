@@ -6,6 +6,7 @@ import type {
 } from "@relica/websocket-contracts";
 
 import { deferToCommit } from "../graph/transaction-scope";
+import { Uid } from "@relica/types";
 
 type Listener<T> = (event: T) => void;
 
@@ -42,7 +43,7 @@ export class DeletionEventBus {
   }
 
   /** Entities deleted, with every fact that touched them. */
-  entitiesDeleted(uids: number[], rows: any[]): void {
+  entitiesDeleted(uids: Uid[], rows: any[]): void {
     const deletedFacts = normalize(rows);
     if (deletedFacts.length === 0) return;
     this.whenCommitted(() =>
@@ -84,9 +85,9 @@ function normalize(rows: any[]): DeletedFactRow[] {
     .filter((row) => row?.fact_uid != null)
     .map((row) => ({
       ...row,
-      fact_uid: Number(row.fact_uid),
-      lh_object_uid: Number(row.lh_object_uid),
-      rel_type_uid: Number(row.rel_type_uid),
-      rh_object_uid: Number(row.rh_object_uid),
+      fact_uid: row.fact_uid,
+      lh_object_uid: row.lh_object_uid,
+      rel_type_uid: row.rel_type_uid,
+      rh_object_uid: row.rh_object_uid,
     }));
 }

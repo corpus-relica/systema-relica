@@ -471,12 +471,12 @@ describe("GraphServicePg transaction scopes (#1046, #1054)", () => {
   });
 
   it("records the entity UIDs minted inside a scope, and only there (#1276)", async () => {
-    noteMinted([1]);
+    noteMinted(["1"]);
     expect(mintedInScope()).toEqual([]);
 
     const seen = await graph.runRolledBack(async () => {
-      noteMinted([7, 8]);
-      noteMinted([9]);
+      noteMinted(["7", "8"]);
+      noteMinted(["9"]);
       return [...mintedInScope()];
     });
 

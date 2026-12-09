@@ -24,6 +24,7 @@ import {
   e2eRedis,
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * #1276: a reviewed script commits all or nothing. The commit runs the same
@@ -49,9 +50,9 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
   let deletionEvents: DeletionEventBus;
   let thingChanges: ThingChangeBus;
 
-  const PHYSICAL_OBJECT_UID = 730044;
-  const CONNECTION_REL = 1487;
-  let collectionUid: number;
+  const PHYSICAL_OBJECT_UID = "730044";
+  const CONNECTION_REL = "1487";
+  let collectionUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_commit_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -77,12 +78,12 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
     runtime.commitScript(steps, key, ...caller());
 
   const invoke = (
-    target: number,
+    target: Uid,
     method: string,
     params: Record<string, unknown>,
   ): Promise<any> => runtime.invoke(target, method, params, ...caller());
 
-  const factExists = async (factUid: number) =>
+  const factExists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
@@ -96,7 +97,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
       ).rows[0].n,
     );
 
-  const rowsOf = async (factUids: number[]) =>
+  const rowsOf = async (factUids: Uid[]) =>
     (
       await pgPool.query(
         "SELECT * FROM facts WHERE fact_uid = ANY($1::text[])",
@@ -127,7 +128,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
     redis = e2eRedis();
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     graphService = new GraphServicePg(new ConfigService());
     linearization = new LinearizationService(graphService, null as any);
@@ -296,8 +297,8 @@ return $link`,
     const steps = sceneScript(names);
 
     // One by one, as four real invokes, each committing on its own
-    let made: { kind?: number; a?: number; b?: number } = {};
-    const oneByOne: { facts: number[]; minted: number[] } = {
+    let made: { kind?: number; a?: Uid; b?: number } = {};
+    const oneByOne: { facts: Uid[]; minted: number[] } = {
       facts: [],
       minted: [],
     };
@@ -305,7 +306,7 @@ return $link`,
       const k = await invoke(PHYSICAL_OBJECT_UID, "fx_make_kind", {
         kindName: names.kind,
       });
-      const a = await invoke(Number(k.raw.returnMap.k), "fx_make", {
+      const a = await invoke(k.raw.returnMap.k, "fx_make", {
         name: names.a,
       });
       const b = await invoke(PHYSICAL_OBJECT_UID, "fx_make", {
@@ -313,7 +314,7 @@ return $link`,
       });
       made = {
         kind: Number(k.raw.returnMap.k),
-        a: Number(a.raw.returnMap.x),
+        a: a.raw.returnMap.x,
         b: Number(b.raw.returnMap.x),
       };
       const link = await invoke(made.a!, "fx_link", { otherUid: made.b });
@@ -372,10 +373,10 @@ return $link`,
     const q = await invoke(PHYSICAL_OBJECT_UID, "fx_make", {
       name: uniqueName("Q"),
     });
-    const link = await invoke(Number(p.raw.returnMap.x), "fx_link", {
+    const link = await invoke(p.raw.returnMap.x, "fx_link", {
       otherUid: Number(q.raw.returnMap.x),
     });
-    const linkUid = Number(link.raw.returnMap.link);
+    const linkUid = link.raw.returnMap.link;
 
     const names = { kind: uniqueName("Kind"), a: uniqueName("A") };
     const steps: MethodScriptStep[] = [

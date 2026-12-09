@@ -51,7 +51,7 @@ async function thingLabel(
  * The caller can see the thing: one of its defining facts (1146, 1225, 1726
  * with it on the left) is in their collections. An empty scope sees nothing.
  */
-async function isVisible(ctx: MethodContext, uid: number): Promise<boolean> {
+async function isVisible(ctx: MethodContext, uid: Uid): Promise<boolean> {
   if (ctx.visibleCollections.length === 0) return false;
   const rows = await ctx.graphService.execQuery(
     `SELECT 1 FROM facts
@@ -70,15 +70,18 @@ async function isVisible(ctx: MethodContext, uid: number): Promise<boolean> {
  * `binary-fact.writer.ts` REFUSED_RELATIONS, pointing at forms); 1726 first,
  * as there.
  */
-const REFUSED_RELATIONS: { uid: number; message: string }[] = [
-  { uid: 1726, message: "qualifies a kind with a value: use addQualification" },
-  { uid: 1146, message: "makes a kind: use createKind" },
+const REFUSED_RELATIONS: { uid: Uid; message: string }[] = [
   {
-    uid: 1225,
+    uid: "1726",
+    message: "qualifies a kind with a value: use addQualification",
+  },
+  { uid: "1146", message: "makes a kind: use createKind" },
+  {
+    uid: "1225",
     message:
       "classifies an individual: use create, createOccurrence or reclassify",
   },
-  { uid: 1980, message: "gives a thing a name: use addAlias" },
+  { uid: "1980", message: "gives a thing a name: use addAlias" },
 ];
 
 /**
@@ -102,28 +105,28 @@ const NAME_RELATIONS = new Map<
 ]);
 
 /** 910035 "natural language": its values are the languages. */
-const NATURAL_LANGUAGE = 910035;
+const NATURAL_LANGUAGE = "910035";
 /** 589211 "international": the library's codes are in it. */
-const INTERNATIONAL = 589211;
+const INTERNATIONAL = "589211";
 
 /** 730000 "anything": the root, which every kind reaches and no fact defines. */
-const ANYTHING = 730000;
+const ANYTHING = "730000";
 
 /** Like `isVisible`, but the root counts as seen: it has no defining fact. */
-const isSeen = async (ctx: MethodContext, uid: number) =>
+const isSeen = async (ctx: MethodContext, uid: Uid) =>
   uid === ANYTHING || isVisible(ctx, uid);
 
 /** The thing reaches the root on its (overlay-aware) lineage, itself first. */
-const reachesAnything = async (ctx: MethodContext, uid: number) =>
+const reachesAnything = async (ctx: MethodContext, uid: Uid) =>
   uid === ANYTHING ||
   (await ctx.cacheService.lineageOf(uid)).includes(ANYTHING);
 
 /** A fact `lh > rel > rh` with exactly that relation, in the caller's collections. */
 async function hasFact(
   ctx: MethodContext,
-  lh: number,
+  lh: Uid,
   rel: number,
-  rh?: number,
+  rh?: Uid,
 ): Promise<boolean> {
   if (ctx.visibleCollections.length === 0) return false;
   const rows = await ctx.graphService.execQuery(
@@ -138,7 +141,7 @@ async function hasFact(
 }
 
 /** A kind: the root, or something with a 1146 fact (any collection: taxonomy). */
-async function isKind(ctx: MethodContext, uid: number): Promise<boolean> {
+async function isKind(ctx: MethodContext, uid: Uid): Promise<boolean> {
   if (uid === ANYTHING) return true;
   const rows = await ctx.graphService.execQuery(
     `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
@@ -153,7 +156,7 @@ async function isKind(ctx: MethodContext, uid: number): Promise<boolean> {
  */
 async function notAGroundedKind(
   ctx: MethodContext,
-  uid: number,
+  uid: Uid,
 ): Promise<string | undefined> {
   if (!(await isKind(ctx, uid)))
     return `${await thingLabel(ctx, uid)} isn't a kind`;
@@ -168,10 +171,10 @@ async function notAGroundedKind(
  * for every caller, and the scoped lookup answers "anything" for an empty
  * scope, which would let every kind through.
  */
-const categoryOf = (ctx: MethodContext, uid: number) =>
+const categoryOf = (ctx: MethodContext, uid: Uid) =>
   ctx.gellishBaseService._getCategoryInternal(uid);
 
-function expectArgs(name: string, argUids: number[], count: number) {
+function expectArgs(name: string, argUids: Uid[], count: number) {
   if (argUids.length !== count || argUids.some((u) => u == null)) {
     throw new Error(
       `assert: ${name} expects ${count} argument(s); got [${argUids.join(", ")}]`,
@@ -216,7 +219,7 @@ export type NativeReader = (
  * 1393 "is a next version of" (Gellish Part 4 §7.1.3): each version is its
  * own piece of information, role 1 the next version, role 2 the one before.
  */
-export const NEXT_VERSION_OF = 1393;
+export const NEXT_VERSION_OF = "1393";
 
 /** The version tree the called piece of information belongs to (#1358). */
 const versionTreeOf = (ctx: MethodContext) =>
@@ -238,8 +241,8 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
     const { role1Fact, role2Fact } =
       await ctx.gellishBaseService.getEffectiveRequiredRoleFacts(ctx.entityUid);
     const returnMap: Record<string, number> = {};
-    if (role1Fact) returnMap.role1 = Number(role1Fact.fact_uid);
-    if (role2Fact) returnMap.role2 = Number(role2Fact.fact_uid);
+    if (role1Fact) returnMap.role1 = role1Fact.fact_uid;
+    if (role2Fact) returnMap.role2 = role2Fact.fact_uid;
     return returnMap;
   },
 
@@ -356,7 +359,7 @@ function textOf(value: unknown): string {
 }
 
 /** A UID from a `$ref` (`{uid, name}`) or a param's raw value. */
-function uidOf(fn: string, what: string, value: unknown): number {
+function uidOf(fn: string, what: string, value: unknown): Uid {
   const raw =
     value && typeof value === "object" && "uid" in value
       ? (value as BindingValue).uid
@@ -486,9 +489,9 @@ function textOfMillionths(n: bigint): string {
 const normalAngle = (n: bigint) => ((n % TURN) + TURN) % TURN;
 
 /** Kinds and values of Part 8's shape model (#1395). */
-const SHAPE = 550256;
-const BLOCK_SHAPE = 550810;
-const SOLID_BLOCK = 911239;
+const SHAPE = "550256";
+const BLOCK_SHAPE = "550810";
+const SOLID_BLOCK = "911239";
 
 /**
  * A thing's shape chain in the caller's collections, Part 8 §5 (#1395): its
@@ -507,7 +510,7 @@ interface ShapeChain {
 async function shapeChainOf(
   ctx: MethodContext,
   fn: string,
-  thing: number,
+  thing: Uid,
 ): Promise<ShapeChain | null> {
   if (ctx.visibleCollections.length === 0) return null;
   const scope = ctx.visibleCollections;
@@ -531,7 +534,7 @@ async function shapeChainOf(
   );
   const shape = await one(shapes ?? [], "shapes");
   if (!shape) return null;
-  const chain: ShapeChain = { shape: Number(shape.uid), modelKinds: [] };
+  const chain: ShapeChain = { shape: shape.uid, modelKinds: [] };
   const models = await ctx.graphService.execQuery(
     `SELECT DISTINCT lh_object_uid AS uid FROM facts
       WHERE rel_type_uid = '5714' AND rh_object_uid = $1
@@ -540,7 +543,7 @@ async function shapeChainOf(
   );
   const model = await one(models ?? [], "models of its shape");
   if (!model) return chain;
-  chain.model = Number(model.uid);
+  chain.model = model.uid;
   const kinds = await ctx.graphService.execQuery(
     `SELECT DISTINCT rh_object_uid AS uid FROM facts
       WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
@@ -556,7 +559,7 @@ async function shapeChainOf(
   );
   const space = await one(spaces ?? [], "coordinate systems");
   if (space) {
-    chain.space = { uid: Number(space.uid), name: String(space.name ?? "") };
+    chain.space = { uid: space.uid, name: String(space.name ?? "") };
   }
   return chain;
 }
@@ -584,7 +587,7 @@ async function unitOfSpaceIn(
     );
   }
   const row = rows?.[0];
-  return row ? { uid: Number(row.uid), name: String(row.name ?? "") } : null;
+  return row ? { uid: row.uid, name: String(row.name ?? "") } : null;
 }
 
 export const BINDING_FUNCTIONS = {
@@ -714,7 +717,7 @@ export const BINDING_FUNCTIONS = {
     );
     const scope = callerScopeOf(ctx);
     for (const row of rows ?? []) {
-      const value = Number(row.value);
+      const value = row.value;
       if (await ctx.entityService.onlyUsedBy(value, aspect, scope)) {
         return { uid: value, name: String(row.name ?? value) };
       }
@@ -899,7 +902,7 @@ export interface AssertVerdict {
  */
 export type AssertValidator = (
   ctx: MethodContext,
-  argUids: number[],
+  argUids: Uid[],
 ) => Promise<AssertVerdict>;
 
 export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
@@ -1029,7 +1032,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     }
     const languageUid = ctx.params?.languageUid;
     if (languageUid != null && languageUid !== "") {
-      const lang = Number(languageUid);
+      const lang = languageUid;
       const isLanguage =
         lang === INTERNATIONAL ||
         (
@@ -1238,7 +1241,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     const ownerUid = owners?.[0]?.lh_object_uid;
     const label = await thingLabel(
       ctx,
-      ownerUid != null ? Number(ownerUid) : periodUid,
+      ownerUid != null ? ownerUid : periodUid,
     );
     const ms = Number(end.ms);
     const when =
@@ -1296,7 +1299,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     );
     const other = (qualities ?? [])
       .map((row) => Number(row.uid))
-      .find((uid: number) => uid !== BLOCK_SHAPE);
+      .find((uid: Uid) => uid !== BLOCK_SHAPE);
     if (other == null) return { valid: true };
     return {
       valid: false,

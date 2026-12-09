@@ -13,6 +13,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Platform: `assert: periodMayEnd($period)` against Postgres (#1349, #1081).
@@ -26,14 +27,14 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
-  let collectionUid: number;
-  let periodKind: number;
-  let occurrenceKind: number;
-  let timeInMs: number;
+  let collectionUid: Uid;
+  let periodKind: Uid;
+  let occurrenceKind: Uid;
+  let timeInMs: Uid;
 
-  const PERIOD_UID = 2064;
-  const OCCURRENCE_UID = 193671;
-  const POINT_IN_TIME_UID = 550023;
+  const PERIOD_UID = "2064";
+  const OCCURRENCE_UID = "193671";
+  const POINT_IN_TIME_UID = "550023";
   const END_MS = Date.UTC(2026, 0, 2);
   const END_ISO = new Date(END_MS).toISOString();
 
@@ -48,7 +49,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
   let counter = 0;
   const unique = (label: string): string => `fx ${label} ${++counter}`;
 
-  const close = async (period: number, point: number): Promise<any> => {
+  const close = async (period: Uid, point: number): Promise<any> => {
     const resolved: any = await s.runtime.invoke(
       period,
       "fx_close",
@@ -64,30 +65,30 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
   const point = async (ms: number): Promise<number> => {
     const [classification] = await insertFacts(s.factService, [
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: `${ms}·${timeInMs}`,
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rh_object_uid: POINT_IN_TIME_UID,
         collection_uid: collectionUid,
       },
       {
-        lh_object_uid: 2,
+        lh_object_uid: "2",
         lh_object_name: String(ms),
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rh_object_uid: timeInMs,
         collection_uid: collectionUid,
       },
       {
-        lh_object_uid: 1,
-        rel_type_uid: 5025,
-        rh_object_uid: 2,
+        lh_object_uid: "1",
+        rel_type_uid: "5025",
+        rh_object_uid: "2",
         collection_uid: collectionUid,
       },
     ]);
-    return Number(classification.lh_object_uid);
+    return classification.lh_object_uid;
   };
 
-  const period = async (): Promise<number> =>
+  const period = async (): Promise<Uid> =>
     (
       await mintIndividual(s.factService, {
         name: unique("period"),
@@ -96,7 +97,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
       })
     ).uid;
 
-  const endsOf = async (uid: number): Promise<number[]> =>
+  const endsOf = async (uid: Uid): Promise<number[]> =>
     (
       await pgPool.query(
         `SELECT rh_object_uid FROM facts
@@ -120,7 +121,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
       )
     ).rows;
     if (!unit) throw new Error("No 'time in milliseconds' kind under 4690");
-    timeInMs = Number(unit.lh_object_uid);
+    timeInMs = unit.lh_object_uid;
 
     periodKind = await mintFixtureKind(s.factService, {
       name: "fx_periodKind",
@@ -170,7 +171,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
     await insertFacts(s.factService, [
       {
         lh_object_uid: owner,
-        rel_type_uid: 4872,
+        rel_type_uid: "4872",
         rh_object_uid: p,
         collection_uid: collectionUid,
       },

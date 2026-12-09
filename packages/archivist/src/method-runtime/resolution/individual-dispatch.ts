@@ -10,7 +10,7 @@ import { byFactUid } from "../../graph/uid-order";
  * resolver hydrates with its own spec (#1360).
  */
 export type IndividualDispatch =
-  | { kindUid: number; chain: number[]; value?: true }
+  | { kindUid: Uid; chain: number[]; value?: true }
   | { refusal: string };
 
 /**
@@ -33,7 +33,7 @@ export type IndividualDispatch =
 export async function individualDispatchOf(
   graphService: GraphServicePg,
   cacheService: CacheService,
-  given: Uid | number,
+  given: Uid | Uid,
 ): Promise<IndividualDispatch> {
   if (typeof given === "string" && isNumberUid(given)) {
     return {
@@ -47,7 +47,7 @@ export async function individualDispatchOf(
     [uid],
   );
   if (classified?.length) {
-    const kindUid = Number(classified[0].rh_object_uid);
+    const kindUid = classified[0].rh_object_uid;
     return { kindUid, chain: await cacheService.lineageOf(kindUid) };
   }
 
@@ -65,7 +65,7 @@ export async function individualDispatchOf(
   const lineage = await cacheService.lineageOf(uid);
   if (lineage.includes(INFORMATION_UID)) {
     for (const row of qualified) {
-      const kindUid = Number(row.rh_object_uid);
+      const kindUid = row.rh_object_uid;
       if ((await cacheService.lineageOf(kindUid)).includes(INFORMATION_UID)) {
         return {
           kindUid,
@@ -80,6 +80,6 @@ export async function individualDispatchOf(
   const named = (name: string, of: number) =>
     name ? `"${name}" (${of})` : `${of}`;
   return {
-    refusal: `Entity ${named(first.lh_object_name, uid)} is a value of ${named(first.rh_object_name, Number(first.rh_object_uid))}, so it takes no methods: of the values, only pieces of information do`,
+    refusal: `Entity ${named(first.lh_object_name, uid)} is a value of ${named(first.rh_object_name, first.rh_object_uid)}, so it takes no methods: of the values, only pieces of information do`,
   };
 }

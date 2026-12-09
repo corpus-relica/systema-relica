@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 /**
  * GEL Intermediate Representation (IR) types.
  *
@@ -15,7 +16,7 @@
 
 export interface EntityRef {
   kind: "entity";
-  uid: number;
+  uid: Uid;
   name?: string;
   /**
    * How the SQL planner matches this entity (#891):
@@ -27,13 +28,13 @@ export interface EntityRef {
    *   - 'ancestors' — reserved, not yet produced by the grammar.
    */
   matchMode?: "exact" | "descendants" | "ancestors";
-  role?: { uid: number | null; name: string };
+  role?: { uid: Uid | null; name: string };
 }
 
 export interface VariableRef {
   kind: "variable";
   /** Numeric ID: the explicit N from `?N`, or an internal negative ID for anonymous `?`. */
-  id: number;
+  id: Uid;
   /** True for anonymous `?` placeholders (no explicit number). */
   anonymous: boolean;
   /** Optional display label from `?N.label` syntax. */

@@ -33,7 +33,7 @@ describe("search:suggest-supertype route", () => {
 
   it("passes the input and the collections apart", async () => {
     await handlers.handleSuggestSupertype(
-      { concepts: [concept], visibleCollections: [1049] },
+      { concepts: [concept], visibleCollections: ["1049"] },
       {} as any,
     );
     expect(placementService.suggest).toHaveBeenCalledWith(
@@ -44,10 +44,10 @@ describe("search:suggest-supertype route", () => {
 
   it.each([
     ["no collections", { concepts: [concept] }, "visibleCollections"],
-    ["no concepts", { concepts: [], visibleCollections: [1] }, "concepts"],
+    ["no concepts", { concepts: [], visibleCollections: ["1"] }, "concepts"],
     [
       "a concept with no definition",
-      { concepts: [{ term: "x" }], visibleCollections: [1] },
+      { concepts: [{ term: "x" }], visibleCollections: ["1"] },
       "definition",
     ],
   ])("refuses %s", async (_what, payload, field) => {

@@ -24,6 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * Graph-borne City methods — content check (#929 + #938 + #943, city/media tranche)
@@ -72,50 +73,50 @@ import { withRealValidation } from "../test/e2e/method-services";
  * failure is a finding about dev content.
  */
 
-const CITY_KIND_UID = 700008; // library-stable mount kind
-const LAKE_KIND_UID = 700080;
+const CITY_KIND_UID = "700008"; // library-stable mount kind
+const LAKE_KIND_UID = "700080";
 
 // Library-stable relation/aspect UIDs (seed corpus, same class as 5020/5025)
-const CLASSIFICATION_REL = 1225;
-const STATE_REL = 5448; // being in state (occupant-first)
-const STATE_CHANGE_REL = 1199; // prestate-first: old > 1199 > new
-const CAUSE_BEGIN_REL = 4671;
-const CAUSE_END_REL = 4672;
-const PERIOD_REL = 4872; // occurrence during period (state → period)
-const PERIOD_BEGIN_REL = 1384; // period → begin point (point name = epoch ms)
-const PERIOD_END_REL = 1281; // period → end point (absent = open period)
-const POSSESSION_REL = 1727;
-const QUALIFICATION_TARGET_REL = 5020;
-const VALUE_REL = 5025;
-const LATITUDE_UID = 553060; // library kind ⊂ 550029 angle (#943)
-const LONGITUDE_UID = 553059; // library kind ⊂ 550029 angle (#943)
-const TEMPERATURE_UID = 550038;
-const RELATIVE_HUMIDITY_UID = 550686;
-const ATMOSPHERIC_PRESSURE_UID = 552775;
-const WIND_SPEED_UID = 553143;
+const CLASSIFICATION_REL = "1225";
+const STATE_REL = "5448"; // being in state (occupant-first)
+const STATE_CHANGE_REL = "1199"; // prestate-first: old > 1199 > new
+const CAUSE_BEGIN_REL = "4671";
+const CAUSE_END_REL = "4672";
+const PERIOD_REL = "4872"; // occurrence during period (state → period)
+const PERIOD_BEGIN_REL = "1384"; // period → begin point (point name = epoch ms)
+const PERIOD_END_REL = "1281"; // period → end point (absent = open period)
+const POSSESSION_REL = "1727";
+const QUALIFICATION_TARGET_REL = "5020";
+const VALUE_REL = "5025";
+const LATITUDE_UID = "553060"; // library kind ⊂ 550029 angle (#943)
+const LONGITUDE_UID = "553059"; // library kind ⊂ 550029 angle (#943)
+const TEMPERATURE_UID = "550038";
+const RELATIVE_HUMIDITY_UID = "550686";
+const ATMOSPHERIC_PRESSURE_UID = "552775";
+const WIND_SPEED_UID = "553143";
 // recordWeather writes the wind direction as an angle (#1268): the library
 // kind "wind direction" (553777) is a role, under "direction angle".
-const WIND_DIRECTION_UID = 550029;
+const WIND_DIRECTION_UID = "550029";
 
 /** #928/#929/#938 mint UIDs are dev-DB allocations — resolved by (name, parent). */
 interface MintUids {
-  havingAsLandmark: number; // ⊂ 4668
-  weatherState: number; // ⊂ 790123
-  skyCondition: number; // ⊂ 551008
-  weatherPhenomenon: number; // ⊂ 551008
-  residentPopulation: number; // ⊂ 551004
-  weatherChange: number; // ⊂ 192550 (#929 mint)
-  apparentTemperature: number; // ⊂ 550038 (#929 mint)
-  precipitationAccumulation: number; // ⊂ 551004 (#929 mint)
-  demographicState: number; // ⊂ 790123 (#938 mint)
-  census: number; // ⊂ 193424 (#938 mint — via-occurrence kind for population transitions)
-  uomDegF: number;
-  uomPercent: number;
-  uomMph: number;
-  uomHpa: number;
-  uomMm: number;
-  uomDegAngle: number;
-  uomPersons: number;
+  havingAsLandmark: Uid; // ⊂ 4668
+  weatherState: Uid; // ⊂ 790123
+  skyCondition: Uid; // ⊂ 551008
+  weatherPhenomenon: Uid; // ⊂ 551008
+  residentPopulation: Uid; // ⊂ 551004
+  weatherChange: Uid; // ⊂ 192550 (#929 mint)
+  apparentTemperature: Uid; // ⊂ 550038 (#929 mint)
+  precipitationAccumulation: Uid; // ⊂ 551004 (#929 mint)
+  demographicState: Uid; // ⊂ 790123 (#938 mint)
+  census: Uid; // ⊂ 193424 (#938 mint — via-occurrence kind for population transitions)
+  uomDegF: Uid;
+  uomPercent: Uid;
+  uomMph: Uid;
+  uomHpa: Uid;
+  uomMm: Uid;
+  uomDegAngle: Uid;
+  uomPersons: Uid;
 }
 
 /** The eight City methods under check (2069-wired on 700008). */
@@ -134,10 +135,10 @@ const CITY_METHOD_NAMES = [
  * Methods that must exist on dev: the eight City methods, plus the state
  * write primitives the record methods compose.
  */
-const REQUIRED_METHODS: Array<{ kindUid: number; name: string }> = [
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
   ...CITY_METHOD_NAMES.map((name) => ({ kindUid: CITY_KIND_UID, name })),
-  { kindUid: 730044, name: "enterStateAt" },
-  { kindUid: 790123, name: "changeInto" },
+  { kindUid: "730044", name: "enterStateAt" },
+  { kindUid: "790123", name: "changeInto" },
 ];
 
 describe("Graph-borne City methods — content check (#929)", () => {
@@ -150,21 +151,21 @@ describe("Graph-borne City methods — content check (#929)", () => {
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  let collectionUid: number;
+  let collectionUid: Uid;
   let uids: MintUids;
 
   // Qualification vocabulary (resolved by name via 1726)
-  let clearUid: number;
-  let partlyCloudyUid: number;
-  let fogUid: number;
-  let drizzleUid: number;
+  let clearUid: Uid;
+  let partlyCloudyUid: Uid;
+  let fogUid: Uid;
+  let drizzleUid: Uid;
 
   // Fixture individuals
-  let cityUid: number;
-  let landmarkUid: number;
-  let weatherState1: number;
-  let weatherState2: number;
-  let popState1: number;
+  let cityUid: Uid;
+  let landmarkUid: Uid;
+  let weatherState1: Uid;
+  let weatherState2: Uid;
+  let popState1: Uid;
   let popState2: number;
   let popState3: number;
   let popAspect1: number;
@@ -220,10 +221,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
     return res.rows;
   };
 
-  const resolveKind = async (
-    name: string,
-    parentUid: number,
-  ): Promise<number> => {
+  const resolveKind = async (name: string, parentUid: Uid): Promise<Uid> => {
     const res = await pgPool.query(
       `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, parentUid],
@@ -232,12 +230,12 @@ describe("Graph-borne City methods — content check (#929)", () => {
       throw new Error(
         `kind not seeded: "${name}" ⊂ ${parentUid} (run #928/#929 mint scripts)`,
       );
-    return Number(res.rows[0].lh_object_uid);
+    return res.rows[0].lh_object_uid;
   };
 
   const resolveQualification = async (
     name: string,
-    aspectKindUid: number,
+    aspectKindUid: Uid,
   ): Promise<number> => {
     const res = await pgPool.query(
       `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1726' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
@@ -247,15 +245,15 @@ describe("Graph-borne City methods — content check (#929)", () => {
       throw new Error(
         `qualification not seeded: "${name}" (1726 → ${aspectKindUid})`,
       );
-    return Number(res.rows[0].lh_object_uid);
+    return res.rows[0].lh_object_uid;
   };
 
   const createFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
@@ -269,14 +267,14 @@ describe("Graph-borne City methods — content check (#929)", () => {
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -287,7 +285,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
   };
 
   const invokeOn = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -302,32 +300,32 @@ describe("Graph-borne City methods — content check (#929)", () => {
   };
 
   const aspectsOf = async (
-    stateUid: number,
-  ): Promise<Map<number, { aspectUid: number; kindUid: number }>> => {
+    stateUid: Uid,
+  ): Promise<Map<Uid, { aspectUid: Uid; kindUid: Uid }>> => {
     // aspect → (its 1225 kind) for every 1727 possession of the state
     const possessions = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [stateUid, POSSESSION_REL],
     );
-    const out = new Map<number, { aspectUid: number; kindUid: number }>();
+    const out = new Map<Uid, { aspectUid: Uid; kindUid: Uid }>();
     for (const p of possessions) {
-      const aspectUid = Number(p.rh_object_uid);
+      const aspectUid = p.rh_object_uid;
       const cls = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
         aspectUid,
         CLASSIFICATION_REL,
       ]);
       out.set(aspectUid, {
         aspectUid,
-        kindUid: cls.length ? Number(cls[0].rh_object_uid) : 0,
+        kindUid: cls.length ? cls[0].rh_object_uid : 0,
       });
     }
     return out;
   };
 
   const quantValue = async (
-    stateAspects: Map<number, { aspectUid: number; kindUid: number }>,
-    kindUid: number,
-  ): Promise<{ value: string; uomUid: number } | null> => {
+    stateAspects: Map<Uid, { aspectUid: Uid; kindUid: Uid }>,
+    kindUid: Uid,
+  ): Promise<{ value: string; uomUid: Uid } | null> => {
     const aspect = [...stateAspects.values()].find(
       (a) => a.kindUid === kindUid,
     );
@@ -339,7 +337,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
     if (valFacts.length !== 1) return null;
     return {
       value: String(valFacts[0].rh_object_name),
-      uomUid: Number(valFacts[0].uom_uid),
+      uomUid: valFacts[0].uom_uid,
     };
   };
 
@@ -355,7 +353,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -441,29 +439,29 @@ describe("Graph-borne City methods — content check (#929)", () => {
     // Resolve every mint UID by name (#928 + #929 — reseed-tolerant).
     // ----------------------------------------------------------------
     uids = {
-      havingAsLandmark: await resolveKind("having as landmark", 4668),
-      weatherState: await resolveKind("weather state", 790123),
-      skyCondition: await resolveKind("sky condition", 551008),
-      weatherPhenomenon: await resolveKind("weather phenomenon", 551008),
-      residentPopulation: await resolveKind("resident population", 551004),
-      weatherChange: await resolveKind("weather change", 192550),
+      havingAsLandmark: await resolveKind("having as landmark", "4668"),
+      weatherState: await resolveKind("weather state", "790123"),
+      skyCondition: await resolveKind("sky condition", "551008"),
+      weatherPhenomenon: await resolveKind("weather phenomenon", "551008"),
+      residentPopulation: await resolveKind("resident population", "551004"),
+      weatherChange: await resolveKind("weather change", "192550"),
       apparentTemperature: await resolveKind(
         "apparent temperature",
         TEMPERATURE_UID,
       ),
       precipitationAccumulation: await resolveKind(
         "precipitation accumulation",
-        551004,
+        "551004",
       ),
-      demographicState: await resolveKind("demographic state", 790123),
-      census: await resolveKind("census", 193424),
-      uomDegF: await resolveKind("degree Fahrenheit", 5467),
-      uomPercent: await resolveKind("percent", 5467),
-      uomMph: await resolveKind("mile per hour", 5467),
-      uomHpa: await resolveKind("hectopascal", 5467),
-      uomMm: await resolveKind("millimetre", 5467),
-      uomDegAngle: await resolveKind("degree (angle)", 5467),
-      uomPersons: await resolveKind("persons", 5467),
+      demographicState: await resolveKind("demographic state", "790123"),
+      census: await resolveKind("census", "193424"),
+      uomDegF: await resolveKind("degree Fahrenheit", "5467"),
+      uomPercent: await resolveKind("percent", "5467"),
+      uomMph: await resolveKind("mile per hour", "5467"),
+      uomHpa: await resolveKind("hectopascal", "5467"),
+      uomMm: await resolveKind("millimetre", "5467"),
+      uomDegAngle: await resolveKind("degree (angle)", "5467"),
+      uomPersons: await resolveKind("persons", "5467"),
     };
     clearUid = await resolveQualification("clear", uids.skyCondition);
     partlyCloudyUid = await resolveQualification(
@@ -559,11 +557,11 @@ describe("Graph-borne City methods — content check (#929)", () => {
           [city.name, CITY_KIND_UID],
         );
         expect(rows.length).toBe(1); // seeded city individual (#928)
-        const uid = Number(rows[0].lh_object_uid);
+        const uid = rows[0].lh_object_uid;
 
         // Scope to the CITY's collection (the harness collectionUid is an
         // arbitrary first row and may not see the #943 coordinate facts).
-        const cityCollection = Number(rows[0].collection_uid);
+        const cityCollection = rows[0].collection_uid;
         const result: ResolvedResult = await runtime.invoke(
           uid,
           "getCoordinates",
@@ -577,24 +575,24 @@ describe("Graph-borne City methods — content check (#929)", () => {
         expect(lonFacts.length).toBe(1);
 
         const [latRow] = await queryFacts("fact_uid = $1", [latFacts[0]]);
-        expect(Number(latRow.rel_type_uid)).toBe(VALUE_REL);
+        expect(latRow.rel_type_uid).toBe(VALUE_REL);
         expect(String(latRow.rh_object_name)).toBe(city.lat);
-        expect(Number(latRow.uom_uid)).toBe(uids.uomDegAngle);
+        expect(latRow.uom_uid).toBe(uids.uomDegAngle);
         const latCls = await queryFacts(
           "lh_object_uid = $1 AND rel_type_uid = $2",
-          [Number(latRow.lh_object_uid), CLASSIFICATION_REL],
+          [latRow.lh_object_uid, CLASSIFICATION_REL],
         );
         expect(latCls.map((f) => Number(f.rh_object_uid))).toContain(
           LATITUDE_UID,
         );
 
         const [lonRow] = await queryFacts("fact_uid = $1", [lonFacts[0]]);
-        expect(Number(lonRow.rel_type_uid)).toBe(VALUE_REL);
+        expect(lonRow.rel_type_uid).toBe(VALUE_REL);
         expect(String(lonRow.rh_object_name)).toBe(city.lon);
-        expect(Number(lonRow.uom_uid)).toBe(uids.uomDegAngle);
+        expect(lonRow.uom_uid).toBe(uids.uomDegAngle);
         const lonCls = await queryFacts(
           "lh_object_uid = $1 AND rel_type_uid = $2",
-          [Number(lonRow.lh_object_uid), CLASSIFICATION_REL],
+          [lonRow.lh_object_uid, CLASSIFICATION_REL],
         );
         expect(lonCls.map((f) => Number(f.rh_object_uid))).toContain(
           LONGITUDE_UID,
@@ -671,7 +669,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         [popState1, PERIOD_REL],
       );
       expect(anchor.length).toBe(1);
-      const periodUid = Number(anchor[0].rh_object_uid);
+      const periodUid = anchor[0].rh_object_uid;
       expect(String(anchor[0].rh_object_name)).toBe(`period·${P1_MS}`);
       const begin = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
@@ -719,10 +717,8 @@ describe("Graph-borne City methods — content check (#929)", () => {
         [CAUSE_BEGIN_REL, popState2],
       );
       expect(beginCause.length).toBe(1);
-      expect(Number(endCause[0].lh_object_uid)).toBe(
-        Number(beginCause[0].lh_object_uid),
-      );
-      const occUid = Number(endCause[0].lh_object_uid);
+      expect(endCause[0].lh_object_uid).toBe(beginCause[0].lh_object_uid);
+      const occUid = endCause[0].lh_object_uid;
       const occCls = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [occUid, CLASSIFICATION_REL],
@@ -734,7 +730,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [popState1, PERIOD_REL],
       );
-      const period1 = Number(anchor1[0].rh_object_uid);
+      const period1 = anchor1[0].rh_object_uid;
       const end1 = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [period1, PERIOD_END_REL],
@@ -745,16 +741,14 @@ describe("Graph-borne City methods — content check (#929)", () => {
         [popState2, PERIOD_REL],
       );
       expect(anchor2.length).toBe(1);
-      const period2 = Number(anchor2[0].rh_object_uid);
+      const period2 = anchor2[0].rh_object_uid;
       expect(String(anchor2[0].rh_object_name)).toBe(`period·${P2_MS}`);
       const begin2 = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [period2, PERIOD_BEGIN_REL],
       );
       expect(begin2.length).toBe(1);
-      expect(Number(end1[0].rh_object_uid)).toBe(
-        Number(begin2[0].rh_object_uid),
-      ); // findOrCreatePoint interning
+      expect(end1[0].rh_object_uid).toBe(begin2[0].rh_object_uid); // findOrCreatePoint interning
       const end2 = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [period2, PERIOD_END_REL],
@@ -776,7 +770,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         possessions,
       ]);
       const possMap = new Map(
-        possRows.map((f) => [Number(f.lh_object_uid), Number(f.rh_object_uid)]),
+        possRows.map((f) => [f.lh_object_uid, f.rh_object_uid]),
       );
       expect(possMap.get(popState1)).toBe(popAspect1);
       expect(possMap.get(popState2)).toBe(popAspect2);
@@ -784,10 +778,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         anchors,
       ]);
       const anchorMap = new Map(
-        anchorRows.map((f) => [
-          Number(f.lh_object_uid),
-          Number(f.rh_object_uid),
-        ]),
+        anchorRows.map((f) => [f.lh_object_uid, f.rh_object_uid]),
       );
       expect(anchorMap.get(popState1)).toBe(period1);
       expect(anchorMap.get(popState2)).toBe(period2);
@@ -850,14 +841,10 @@ describe("Graph-borne City methods — content check (#929)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [skyAspect.aspectUid, QUALIFICATION_TARGET_REL],
       );
-      expect(Number(skyQual[0].rh_object_uid)).toBe(clearUid);
+      expect(skyQual[0].rh_object_uid).toBe(clearUid);
 
       // all 7 quantified values with correct UOMs
-      const expectQuant = async (
-        kindUid: number,
-        value: number,
-        uomUid: number,
-      ) => {
+      const expectQuant = async (kindUid: Uid, value: number, uomUid: Uid) => {
         const q = await quantValue(aspects, kindUid);
         expect(q).toBeTruthy();
         expect(Number(q!.value)).toBeCloseTo(value, 2);
@@ -929,10 +916,8 @@ describe("Graph-borne City methods — content check (#929)", () => {
         [CAUSE_BEGIN_REL, weatherState2],
       );
       expect(beginCause.length).toBe(1);
-      expect(Number(endCause[0].lh_object_uid)).toBe(
-        Number(beginCause[0].lh_object_uid),
-      );
-      const occUid = Number(endCause[0].lh_object_uid);
+      expect(endCause[0].lh_object_uid).toBe(beginCause[0].lh_object_uid);
+      const occUid = endCause[0].lh_object_uid;
       const occCls = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [occUid, CLASSIFICATION_REL],
@@ -954,7 +939,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
           pa.aspectUid,
           QUALIFICATION_TARGET_REL,
         ]);
-        phenomTargets.push(Number(q[0].rh_object_uid));
+        phenomTargets.push(q[0].rh_object_uid);
       }
       expect(phenomTargets.sort()).toEqual([fogUid, drizzleUid].sort());
 

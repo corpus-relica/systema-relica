@@ -1,4 +1,5 @@
 import type { HybridSearchRetrieval } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 /**
  * A new concept's nearest kinds (#1427), as ctx `place-eval/placelab/search.py`
@@ -42,17 +43,17 @@ export const NEAREST_KINDS_SETTINGS = {
 
 /** What one concept's search answered. */
 export type Found = {
-  uids: number[];
+  uids: Uid[];
   retrieval: HybridSearchRetrieval;
 };
 
 /** place-eval's merge: names first in ties, each list cut to `k` before merging. */
 export function mergeRanks(
-  byName: number[],
-  byMeaning: number[],
+  byName: Uid[],
+  byMeaning: Uid[],
   k = RETRIEVE_K,
-): number[] {
-  const score = new Map<number, number>();
+): Uid[] {
+  const score = new Map<Uid, number>();
   for (const list of [byName.slice(0, k), byMeaning.slice(0, k)])
     list.forEach((u, i) => score.set(u, (score.get(u) ?? 0) + 1 / (RRF_K + i)));
   return [...score.entries()]

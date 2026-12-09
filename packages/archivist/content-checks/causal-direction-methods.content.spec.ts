@@ -11,20 +11,21 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 describe("Directional causal write methods — content check (#736)", () => {
   let pgPool: Pool;
   let redis: Redis;
   let s: MethodServices;
 
-  const STATE_UID = 790123;
-  const OCCURRENCE_UID = 193671;
-  const IS_CAUSE_OF_BEGIN_OF_REL = 4671;
-  const IS_CAUSE_OF_END_OF_REL = 4672;
+  const STATE_UID = "790123";
+  const OCCURRENCE_UID = "193671";
+  const IS_CAUSE_OF_BEGIN_OF_REL = "4671";
+  const IS_CAUSE_OF_END_OF_REL = "4672";
 
-  let collectionUid: number;
-  let stateKindUid: number;
-  let occurrenceKindUid: number;
+  let collectionUid: Uid;
+  let stateKindUid: Uid;
+  let occurrenceKindUid: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_causalDir_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -40,10 +41,10 @@ describe("Directional causal write methods — content check (#736)", () => {
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(s.factService, {
       name,
       kindUid,
@@ -54,10 +55,10 @@ describe("Directional causal write methods — content check (#736)", () => {
   };
 
   const REQUIRED_METHODS = [
-    { kindUid: 193671, name: "causeBeginOf" },
-    { kindUid: 193671, name: "causeEndOf" },
-    { kindUid: 790123, name: "causedByBegin" },
-    { kindUid: 790123, name: "causedByEnd" },
+    { kindUid: "193671", name: "causeBeginOf" },
+    { kindUid: "193671", name: "causeEndOf" },
+    { kindUid: "790123", name: "causedByBegin" },
+    { kindUid: "790123", name: "causedByEnd" },
   ];
 
   beforeAll(async () => {

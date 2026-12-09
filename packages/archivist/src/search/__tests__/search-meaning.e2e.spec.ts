@@ -18,6 +18,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 const MODEL = "test/fake-embedder@1536";
 
@@ -59,7 +60,7 @@ class FakeEmbedder {
  *   120 hidden "fogwisp" kinds (0.95) crowding the nearest neighbours
  */
 describe("search:hybrid meaning matches — E2E (#965)", () => {
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   const TERM = "orbwhistle";
 
   let pgPool: Pool;
@@ -68,13 +69,13 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
   let factService: FactService;
   let search: SearchService;
   let embedder: FakeEmbedder;
-  let visible: number;
-  let hidden: number;
-  let other: number;
-  const uid: Record<string, number> = {};
+  let visible: Uid;
+  let hidden: Uid;
+  let other: Uid;
+  const uid: Record<string, Uid> = {};
   const fog: number[] = [];
 
-  const store = async (thing: number, vector: number[], model = MODEL) => {
+  const store = async (thing: Uid, vector: number[], model = MODEL) => {
     await storeEmbeddings(
       graphService,
       [
@@ -97,7 +98,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
   ) => search.searchHybrid({ query: TERM, limit: 50, ...input }, scope);
   const uids = async (
     input: Partial<Parameters<SearchService["searchHybrid"]>[0]> = {},
-    scope?: number[],
+    scope?: Uid[],
   ) => (await find(input, scope)).hits.map((hit) => hit.uid);
 
   beforeAll(async () => {
@@ -117,8 +118,8 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
     );
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(3));
-    [visible, hidden, other] = collections.rows.map((row) =>
-      Number(row.collection_uid),
+    [visible, hidden, other] = collections.rows.map(
+      (row) => row.collection_uid,
     );
 
     const kind = async (key: string, name: string, collectionUid = visible) =>
@@ -142,7 +143,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
         parentUid: uid.plimsorb,
         parentName: "plimsorb",
         collectionUid: visible,
-        relTypeUid: 1726,
+        relTypeUid: "1726",
         relTypeName: "is a qualification of",
       })
     ).uid;
@@ -162,7 +163,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
         Array.from({ length: 60 }, (_, i) => ({
           lh_object_uid: i + 1,
           lh_object_name: `fogwisp ${batch * 60 + i}`,
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rel_type_name: "is a specialization of",
           rh_object_uid: PHYSICAL_OBJECT_UID,
           rh_object_name: "physical object",

@@ -20,6 +20,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
+import { Uid } from "@relica/types";
 
 /**
  * #1046 regression: a method dry-run leaves Postgres and Redis exactly as it
@@ -42,17 +43,17 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
   let registry: TestMethodRegistry;
   let servicesReady = false;
 
-  const PHYSICAL_OBJECT_UID = 730044;
+  const PHYSICAL_OBJECT_UID = "730044";
   // 5754 "relation between physical objects": any two physical objects may
   // play its roles, so the fixtures pass Submit's check (#1266).
-  const LINK_REL = 5754;
-  let collectionUid: number;
+  const LINK_REL = "5754";
+  let collectionUid: Uid;
 
   // Fixture: two individuals a and b, each classified, linked a > 5754 > b.
-  let aUid: number;
-  let bUid: number;
-  let classBFact: number;
-  let linkFact: number;
+  let aUid: Uid;
+  let bUid: Uid;
+  let classBFact: Uid;
+  let linkFact: Uid;
 
   const uniqueName = (prefix: string) =>
     `${prefix}_dryrun_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -90,7 +91,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
       dslOverride,
     );
 
-  const factExists = async (factUid: number) =>
+  const factExists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
       .rows.length === 1;
 
@@ -112,7 +113,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
       a: Number(map.a),
       b: Number(map.b),
       classB: Number(map.classB),
-      link: Number(map.link),
+      link: map.link,
     };
   };
 
@@ -137,7 +138,7 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
       console.warn("Skipping E2E: no collection found.");
       return;
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     try {
       graphService = new GraphServicePg(new ConfigService());
@@ -317,8 +318,8 @@ return $self`,
     const result = await dryRun("e2e_dry_create_kind", { kindName });
 
     expect(result.wouldCreate).toHaveLength(1);
-    const newKind = Number(result.wouldCreate[0].lh_object_uid);
-    expect(Number(result.wouldCreate[0].rel_type_uid)).toBe(1146);
+    const newKind = result.wouldCreate[0].lh_object_uid;
+    expect(result.wouldCreate[0].rel_type_uid).toBe(1146);
 
     expect(await factsNamed(kindName)).toBe(0);
     expect(await redis.exists(`rlc:entity:${newKind}:lineage`)).toBe(0);
@@ -360,7 +361,7 @@ invoke: e2e_dry_noop($newKind)`,
     );
 
     expect(result.wouldCreate).toHaveLength(1);
-    const newKind = Number(result.wouldCreate[0].lh_object_uid);
+    const newKind = result.wouldCreate[0].lh_object_uid;
     expect(await factsNamed(kindName)).toBe(0);
     expect(await redis.exists(`rlc:entity:${newKind}:lineage`)).toBe(0);
   }, 15000);

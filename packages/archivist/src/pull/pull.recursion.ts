@@ -1,5 +1,6 @@
 import { edgesBelow, serializePath } from "./pull.parse";
 import { AllowedEdge, FactRow, ParsedNode } from "./pull.types";
+import { Uid } from "@relica/types";
 
 /**
  * `_recurse` (#1344): a node's `_recurse` child is a STEP, and each thing a step
@@ -23,25 +24,25 @@ export interface Shape {
   capped: boolean; // the limit is the server's cap, not the spec's number
   edges: AllowedEdge[]; // the node's subtree, relative to it
   maxDepth: number;
-  steps: Map<number, number>; // fewest steps any route takes to each thing
-  fetched: Set<number>; // things whose shape rows are in the index
-  pending: Set<number>; // things to fetch the shape for
+  steps: Map<Uid, number>; // fewest steps any route takes to each thing
+  fetched: Set<Uid>; // things whose shape rows are in the index
+  pending: Set<Uid>; // things to fetch the shape for
 }
 
 export type FactsFrom = (
   reverse: boolean,
-  parentUid: number,
-  relTypeUid: number,
+  parentUid: Uid,
+  relTypeUid: Uid,
 ) => FactRow[];
 
 /** The thing at the far end of a fact for a node walked forward or reverse. */
-export function farEnd(node: ParsedNode, fact: FactRow): number {
+export function farEnd(node: ParsedNode, fact: FactRow): Uid {
   return Number(
     node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid,
   );
 }
 
-function nearEnd(node: ParsedNode, fact: FactRow): number {
+function nearEnd(node: ParsedNode, fact: FactRow): Uid {
   return Number(
     node.reverse === true ? fact.rh_object_uid : fact.lh_object_uid,
   );
@@ -96,11 +97,11 @@ export class RecursionPlan {
   }
 
   /** The pull's root starts its own chain when the root holds a step. */
-  startAt(root: ParsedNode, rootUid: number): void {
+  startAt(root: ParsedNode, rootUid: Uid): void {
     const shape = this.byNode.get(root);
     if (shape) {
-      shape.fetched.add(Number(rootUid));
-      this.reach(shape, Number(rootUid), 0);
+      shape.fetched.add(rootUid);
+      this.reach(shape, rootUid, 0);
     }
   }
 
@@ -152,8 +153,8 @@ export class RecursionPlan {
   }
 
   /** The next things to fetch, per shape, within the node budget. */
-  nextBatches(): Array<{ shape: Shape; uids: number[] }> {
-    const batches: Array<{ shape: Shape; uids: number[] }> = [];
+  nextBatches(): Array<{ shape: Shape; uids: Uid[] }> {
+    const batches: Array<{ shape: Shape; uids: Uid[] }> = [];
     for (const shape of this.shapes) {
       let uids = [...shape.pending].filter((uid) => !shape.fetched.has(uid));
       shape.pending.clear();
@@ -176,7 +177,7 @@ export class RecursionPlan {
     return batches;
   }
 
-  private reach(shape: Shape, uid: number, steps: number): void {
+  private reach(shape: Shape, uid: Uid, steps: number): void {
     if (steps > shape.limit) {
       return;
     }

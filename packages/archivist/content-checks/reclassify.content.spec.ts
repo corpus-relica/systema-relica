@@ -26,6 +26,7 @@ import {
   mintKind,
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
+import { Uid } from "@relica/types";
 
 /**
  * reclassify(fromKindUid, newKindUid) — content check (#868, #1262)
@@ -67,37 +68,37 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
   let registry: MethodRegistry;
   let runtime: MethodRuntimeService;
 
-  const ANYTHING_UID = 730000;
-  const PHYSICAL_OBJECT_UID = 730044;
-  const ROLE_ROOT_UID = 160170;
-  const RELATION_ROOT_UID = 2850;
-  const REQ_ROLE1 = 4731;
-  const REQ_ROLE2 = 4733;
-  const CAN_PLAY = 4714;
-  const CLASSIFICATION = 1225;
+  const ANYTHING_UID = "730000";
+  const PHYSICAL_OBJECT_UID = "730044";
+  const ROLE_ROOT_UID = "160170";
+  const RELATION_ROOT_UID = "2850";
+  const REQ_ROLE1 = "4731";
+  const REQ_ROLE2 = "4733";
+  const CAN_PLAY = "4714";
+  const CLASSIFICATION = "1225";
 
   const REQUIRED_METHODS = [{ kindUid: ANYTHING_UID, name: "reclassify" }];
 
-  let collectionUid: number;
+  let collectionUid: Uid;
 
   // Fixture kinds/roles/relation
-  let kindA: number;
-  let kindA2: number; // ⊂ kindA — compatible reclassify target
-  let kindB: number; // ⊂ PO, sibling of A — incompatible target
-  let role1: number;
-  let role2: number;
-  let relR: number;
+  let kindA: Uid;
+  let kindA2: Uid; // ⊂ kindA — compatible reclassify target
+  let kindB: Uid; // ⊂ PO, sibling of A — incompatible target
+  let role1: Uid;
+  let role2: Uid;
+  let relR: Uid;
   let relRName: string;
-  let otherUid: number;
+  let otherUid: Uid;
 
   const suffix = `rc_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
   const createKind = async (
-    supertypeUid: number,
+    supertypeUid: Uid,
     supertypeName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     // FactService maintains the kind's lineage and its ancestors' subtypes.
     const { uid } = await mintKind(factService, {
       name,
@@ -109,10 +110,10 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
   };
 
   const createIndividual = async (
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     name: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const { uid } = await mintIndividual(factService, {
       name,
       kindUid,
@@ -123,11 +124,11 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
   };
 
   const insertFact = async (
-    lhUid: number,
+    lhUid: Uid,
     lhName: string,
-    relUid: number,
+    relUid: Uid,
     relName: string,
-    rhUid: number,
+    rhUid: Uid,
     rhName: string,
   ): Promise<number> => {
     const [row] = await insertFacts(factService, [
@@ -141,7 +142,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
         collection_uid: collectionUid,
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   beforeAll(async () => {
@@ -156,7 +157,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
-    collectionUid = Number(collRows.rows[0].collection_uid);
+    collectionUid = collRows.rows[0].collection_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);
@@ -341,7 +342,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
   }, 15000);
 
   const invoke = async (
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown> = {},
   ): Promise<any> => {
@@ -357,7 +358,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
   };
 
   // Fresh individual (kindA) with a participation fact `ind > relR > other`.
-  const freshParticipant = async (label: string): Promise<number> => {
+  const freshParticipant = async (label: string): Promise<Uid> => {
     const ind = await createIndividual(
       kindA,
       uniqueName("KindA"),
@@ -392,7 +393,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       [ind, CLASSIFICATION],
     );
     expect(classRows.rows).toHaveLength(1);
-    expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA2);
+    expect(classRows.rows[0].rh_object_uid).toBe(kindA2);
   }, 20000);
 
   it("reclassify to an incompatible kind (kindB) is rejected — no swap", async () => {
@@ -408,10 +409,10 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       [ind, CLASSIFICATION],
     );
     expect(classRows.rows).toHaveLength(1);
-    expect(Number(classRows.rows[0].rh_object_uid)).toBe(kindA);
+    expect(classRows.rows[0].rh_object_uid).toBe(kindA);
   }, 20000);
 
-  const classifications = async (ind: number) =>
+  const classifications = async (ind: Uid) =>
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition FROM facts
@@ -419,7 +420,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
         [ind, CLASSIFICATION],
       )
     ).rows.map((r) => ({
-      kind: Number(r.rh_object_uid),
+      kind: r.rh_object_uid,
       partial: r.partial_definition,
       full: r.full_definition,
     }));

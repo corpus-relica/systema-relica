@@ -11,7 +11,7 @@ import { PullHandlers } from "../pull.handlers";
  * FactService is a mock whose calls are inspected.
  */
 describe("FactHandlers and PullHandlers — history columns on the wire (#1452)", () => {
-  const OWN = 1000000000;
+  const OWN = "1000000000";
   const callerScope = {
     visibleCollections: [OWN],
     writableCollections: [OWN],
@@ -20,15 +20,15 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
   const STATED = "1999-05-04T00:00:00.000Z";
   const history = {
     effective_from: STATED,
-    successor_uid: 2000000001,
+    successor_uid: "2000000001",
     latest_update: "2001-01-01T00:00:00.000Z",
     created_at: "2002-02-02T00:00:00.000Z",
   };
   const draft = (extra: Record<string, any> = {}) => ({
-    lh_object_uid: 1000000001,
+    lh_object_uid: "1000000001",
     lh_object_name: "thing",
-    rel_type_uid: 1225,
-    rh_object_uid: 730044,
+    rel_type_uid: "1225",
+    rh_object_uid: "730044",
     rh_object_name: "physical object",
     collection_uid: OWN,
     ...history,
@@ -59,11 +59,11 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
 
   beforeEach(() => {
     factService = {
-      submitBinaryFact: jest.fn(async (fact) => ({ fact_uid: 2, ...fact })),
+      submitBinaryFact: jest.fn(async (fact) => ({ fact_uid: "2", ...fact })),
       submitBinaryFacts: jest.fn(async (fs) => ({ facts: fs })),
       validateFact: jest.fn(async () => ({ valid: true })),
       checkBatch: jest.fn(async () => ({ valid: true, validationErrors: [] })),
-      relateByTriple: jest.fn(async () => ({ fact_uid: 3 })),
+      relateByTriple: jest.fn(async () => ({ fact_uid: "3" })),
       upsertFact: jest.fn(async (uid, changes) => ({
         fact_uid: uid,
         ...changes,
@@ -83,7 +83,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
     const [fact, scope] = factService.submitBinaryFact.mock.calls[0];
     expectCreateCleaned(fact);
     expect(fact).toMatchObject({
-      lh_object_uid: 1000000001,
+      lh_object_uid: "1000000001",
       collection_uid: OWN,
     });
     expect(scope).toEqual(callerScope);
@@ -100,7 +100,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
 
   it("fact:submitBatch keeps effective_from and ignores successor_uid, latest_update and created_at in every fact", async () => {
     await facts.handleFactSubmitBatch(
-      { facts: [draft(), draft({ lh_object_uid: 1000000002 })], callerScope },
+      { facts: [draft(), draft({ lh_object_uid: "1000000002" })], callerScope },
       {} as any,
     );
     // the check sees what will be written
@@ -113,9 +113,9 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
   it("fact:relateByTriple keeps effective_from and ignores successor_uid, latest_update and created_at", async () => {
     await facts.handleRelateByTriple(
       {
-        lh_object_uid: 1000000001,
-        rel_type_uid: 1225,
-        rh_object_uid: 730044,
+        lh_object_uid: "1000000001",
+        rel_type_uid: "1225",
+        rh_object_uid: "730044",
         collection_uid: OWN,
         ...history,
         callerScope,
@@ -132,8 +132,8 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
     await pull.handlePushPersist(
       {
         drafts: [
-          draft({ fact_uid: 5 }),
-          draft({ fact_uid: 2000000099, partial_definition: "edited" }),
+          draft({ fact_uid: "5" }),
+          draft({ fact_uid: "2000000099", partial_definition: "edited" }),
         ],
         callerScope,
       },
@@ -151,7 +151,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
   it("fact:update applies the other changes and ignores effective_from, successor_uid, latest_update and created_at", async () => {
     await facts.handleFactUpdate(
       {
-        fact_uid: 2000000010,
+        fact_uid: "2000000010",
         partial_definition: "new",
         ...history,
         callerScope,
@@ -166,20 +166,25 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
 
   it("fact:upsert applies the other changes and ignores effective_from, successor_uid, latest_update and created_at", async () => {
     await facts.handleFactUpsert(
-      { fact_uid: 2000000011, rh_object_uid: 730067, ...history, callerScope },
+      {
+        fact_uid: "2000000011",
+        rh_object_uid: "730067",
+        ...history,
+        callerScope,
+      },
       {} as any,
     );
     const [uid, changes] = factService.upsertFact.mock.calls[0];
     expect(uid).toBe(2000000011);
-    expect(changes).toEqual({ rh_object_uid: 730067 });
+    expect(changes).toEqual({ rh_object_uid: "730067" });
   });
 
   it("fact:upsertBatch cleans each update and keeps its fact UID", async () => {
     await facts.handleFactUpsertBatch(
       {
         updates: [
-          { fact_uid: 2000000012, partial_definition: "a", ...history },
-          { fact_uid: 2000000013, approval_status: "accepted", ...history },
+          { fact_uid: "2000000012", partial_definition: "a", ...history },
+          { fact_uid: "2000000013", approval_status: "accepted", ...history },
         ],
         callerScope,
       },
@@ -187,8 +192,8 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
     );
     const [updates, scope] = factService.upsertFactsBatch.mock.calls[0];
     expect(updates).toEqual([
-      { fact_uid: 2000000012, partial_definition: "a" },
-      { fact_uid: 2000000013, approval_status: "accepted" },
+      { fact_uid: "2000000012", partial_definition: "a" },
+      { fact_uid: "2000000013", approval_status: "accepted" },
     ]);
     expect(scope).toEqual(callerScope);
   });
@@ -201,7 +206,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
     );
     await expect(
       facts.handleFactUpdate(
-        { fact_uid: 2000000014, ...history, callerScope },
+        { fact_uid: "2000000014", ...history, callerScope },
         {} as any,
       ),
     ).rejects.toThrow("No fields to update");
@@ -232,9 +237,9 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
         () =>
           facts.handleRelateByTriple(
             {
-              lh_object_uid: 1000000001,
-              rel_type_uid: 1225,
-              rh_object_uid: 730044,
+              lh_object_uid: "1000000001",
+              rel_type_uid: "1225",
+              rh_object_uid: "730044",
               approval_status: status,
               callerScope,
             },
@@ -242,20 +247,20 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
           ),
         () =>
           facts.handleFactUpdate(
-            { fact_uid: 2000000020, approval_status: status, callerScope },
+            { fact_uid: "2000000020", approval_status: status, callerScope },
             {} as any,
           ),
         () =>
           facts.handleFactUpsert(
-            { fact_uid: 2000000021, approval_status: status, callerScope },
+            { fact_uid: "2000000021", approval_status: status, callerScope },
             {} as any,
           ),
         () =>
           facts.handleFactUpsertBatch(
             {
               updates: [
-                { fact_uid: 2000000022, partial_definition: "ok" },
-                { fact_uid: 2000000023, approval_status: status },
+                { fact_uid: "2000000022", partial_definition: "ok" },
+                { fact_uid: "2000000023", approval_status: status },
               ],
               callerScope,
             },
@@ -264,7 +269,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
         () =>
           pull.handlePushPersist(
             {
-              drafts: [draft({ fact_uid: 6, approval_status: status })],
+              drafts: [draft({ fact_uid: "6", approval_status: status })],
               callerScope,
             },
             {} as any,
@@ -272,7 +277,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
         () =>
           pull.handlePushPersist(
             {
-              drafts: [{ fact_uid: 2000000024, approval_status: status }],
+              drafts: [{ fact_uid: "2000000024", approval_status: status }],
               callerScope,
             },
             {} as any,
@@ -314,9 +319,9 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
       );
       await facts.handleRelateByTriple(
         {
-          lh_object_uid: 1000000001,
-          rel_type_uid: 1225,
-          rh_object_uid: 730044,
+          lh_object_uid: "1000000001",
+          rel_type_uid: "1225",
+          rh_object_uid: "730044",
           approval_status: status,
           callerScope,
         },
@@ -324,7 +329,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
       );
       await pull.handlePushPersist(
         {
-          drafts: [draft({ fact_uid: 7, approval_status: status })],
+          drafts: [draft({ fact_uid: "7", approval_status: status })],
           callerScope,
         },
         {} as any,

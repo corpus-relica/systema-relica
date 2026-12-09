@@ -13,6 +13,7 @@ import { LinearizationService } from "../../../linearization/linearization.servi
 import { UIDService } from "../../../uid/uid.service";
 import { e2eRedis, insertFacts } from "../../../../test/e2e/harness";
 import Redis from "ioredis";
+import { Uid } from "@relica/types";
 
 /**
  * Integration tests for the method interpreter against a live PostgreSQL instance.
@@ -90,14 +91,14 @@ describe("MethodInterpreterService — live integration", () => {
    * fact UID the service assigned.
    */
   const seedFact = async (opts: {
-    lhUid: number;
+    lhUid: Uid;
     lhName: string;
-    relTypeUid: number;
+    relTypeUid: Uid;
     relTypeName: string;
-    rhUid: number;
+    rhUid: Uid;
     rhName: string;
-    collectionUid: number;
-  }): Promise<number> => {
+    collectionUid: Uid;
+  }): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: opts.lhUid,
@@ -108,15 +109,15 @@ describe("MethodInterpreterService — live integration", () => {
         rh_object_name: opts.rhName,
         collection_uid: opts.collectionUid,
         collection_name: "Test Collection",
-        language_uid: 910066,
+        language_uid: "910066",
         language: "English",
       },
     ]);
-    return Number(row.fact_uid);
+    return row.fact_uid;
   };
 
   /** Check if a fact exists by UID. */
-  const factExists = async (factUid: number): Promise<boolean> => {
+  const factExists = async (factUid: Uid): Promise<boolean> => {
     const rows = await graphService.execQuery(
       "SELECT 1 FROM facts WHERE fact_uid = $1",
       [factUid],
@@ -130,11 +131,11 @@ describe("MethodInterpreterService — live integration", () => {
    */
   const buildContext = (
     params: Record<string, unknown>,
-    visibleCollections: number[] = [TEST_COLLECTION],
+    visibleCollections: Uid[] = [TEST_COLLECTION],
   ): MethodContext => {
     // Real deleteFact, with internal (unscoped) authority: the tested
     // constructs don't exercise delete scope.
-    const realDeleteFact = (uid: number) => factService.deleteFact(uid, null);
+    const realDeleteFact = (uid: Uid) => factService.deleteFact(uid, null);
 
     return {
       factService: {
@@ -240,7 +241,7 @@ describe("MethodInterpreterService — live integration", () => {
       const testFactUid = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 1225,
+        relTypeUid: "1225",
         relTypeName: "is classified as a",
         rhUid: TEST_KIND,
         rhName: "Test Kind",
@@ -261,7 +262,7 @@ describe("MethodInterpreterService — live integration", () => {
     it("should throw when deprecating a non-existent fact UID", async () => {
       if (!environmentReady) return;
 
-      const nonExistentUid = 1999999999;
+      const nonExistentUid = "1999999999";
       expect(await factExists(nonExistentUid)).toBe(false);
 
       const definition = "deprecate: $factUid";
@@ -278,8 +279,8 @@ describe("MethodInterpreterService — live integration", () => {
   // =====================================================================
 
   describe("query integration", () => {
-    let queryFactA: number;
-    let queryFactB: number;
+    let queryFactA: Uid;
+    let queryFactB: Uid;
 
     beforeAll(async () => {
       if (!environmentReady) return;
@@ -292,7 +293,7 @@ describe("MethodInterpreterService — live integration", () => {
       queryFactA = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 1260,
+        relTypeUid: "1260",
         relTypeName: "has as part",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -301,7 +302,7 @@ describe("MethodInterpreterService — live integration", () => {
       queryFactB = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 1260,
+        relTypeUid: "1260",
         relTypeName: "has as part",
         rhUid: TEST_ENTITY_C,
         rhName: "Test Entity C",
@@ -310,7 +311,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 1225,
+        relTypeUid: "1225",
         relTypeName: "is classified as a",
         rhUid: TEST_KIND,
         rhName: "Test Kind",
@@ -331,7 +332,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5000,
+        relTypeUid: "5000",
         relTypeName: "test relation",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -371,7 +372,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5001,
+        relTypeUid: "5001",
         relTypeName: "test relation 2",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -404,7 +405,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5002,
+        relTypeUid: "5002",
         relTypeName: "test relation 3",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -436,7 +437,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5003,
+        relTypeUid: "5003",
         relTypeName: "test relation 4",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -467,7 +468,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5004,
+        relTypeUid: "5004",
         relTypeName: "test relation 5",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -505,7 +506,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 1487,
+        relTypeUid: "1487",
         relTypeName: "is located at",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -520,7 +521,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5010,
+        relTypeUid: "5010",
         relTypeName: "guard test rel",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -552,7 +553,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5011,
+        relTypeUid: "5011",
         relTypeName: "guard test rel 2",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -585,7 +586,7 @@ describe("MethodInterpreterService — live integration", () => {
       const stateFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 6100,
+        relTypeUid: "6100",
         relTypeName: "has as state",
         rhUid: TEST_ENTITY_C,
         rhName: "Old State",
@@ -615,7 +616,7 @@ describe("MethodInterpreterService — live integration", () => {
       const anotherFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5012,
+        relTypeUid: "5012",
         relTypeName: "guard test rel 3",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -646,7 +647,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5013,
+        relTypeUid: "5013",
         relTypeName: "not_exists test rel",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -678,7 +679,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5014,
+        relTypeUid: "5014",
         relTypeName: "not_exists test rel 2",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -714,7 +715,7 @@ describe("MethodInterpreterService — live integration", () => {
       if (!environmentReady) return;
 
       // Seed 3 facts: Entity A --7700--> Entity B, C, and Kind
-      const factUids: number[] = [];
+      const factUids: Uid[] = [];
       const targets = [
         { uid: TEST_ENTITY_B, name: "Test Entity B" },
         { uid: TEST_ENTITY_C, name: "Test Entity C" },
@@ -724,7 +725,7 @@ describe("MethodInterpreterService — live integration", () => {
         const fuid = await seedFact({
           lhUid: TEST_ENTITY_A,
           lhName: "Test Entity A",
-          relTypeUid: 7700,
+          relTypeUid: "7700",
           relTypeName: "for_each test rel",
           rhUid: target.uid,
           rhName: target.name,
@@ -770,7 +771,7 @@ describe("MethodInterpreterService — live integration", () => {
         const fuid = await seedFact({
           lhUid: TEST_ENTITY_A,
           lhName: "Test Entity A",
-          relTypeUid: 7701,
+          relTypeUid: "7701",
           relTypeName: "for_each participant rel",
           rhUid: p.uid,
           rhName: p.name,
@@ -853,7 +854,7 @@ describe("MethodInterpreterService — live integration", () => {
       const fact1 = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8800,
+        relTypeUid: "8800",
         relTypeName: "first() test rel",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -862,7 +863,7 @@ describe("MethodInterpreterService — live integration", () => {
       const fact2 = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8800,
+        relTypeUid: "8800",
         relTypeName: "first() test rel",
         rhUid: TEST_ENTITY_C,
         rhName: "Test Entity C",
@@ -896,7 +897,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5015,
+        relTypeUid: "5015",
         relTypeName: "first() guard test",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -929,7 +930,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8801,
+        relTypeUid: "8801",
         relTypeName: "first() entity test",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -941,7 +942,7 @@ describe("MethodInterpreterService — live integration", () => {
       const dummyFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5016,
+        relTypeUid: "5016",
         relTypeName: "dummy",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -977,7 +978,7 @@ describe("MethodInterpreterService — live integration", () => {
       const fact1 = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8810,
+        relTypeUid: "8810",
         relTypeName: "last() test rel",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -986,7 +987,7 @@ describe("MethodInterpreterService — live integration", () => {
       const fact2 = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8810,
+        relTypeUid: "8810",
         relTypeName: "last() test rel",
         rhUid: TEST_ENTITY_C,
         rhName: "Test Entity C",
@@ -1016,7 +1017,7 @@ describe("MethodInterpreterService — live integration", () => {
       const sacrificialFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5017,
+        relTypeUid: "5017",
         relTypeName: "last() guard test",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -1047,7 +1048,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8811,
+        relTypeUid: "8811",
         relTypeName: "last() entity test",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -1056,7 +1057,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 8811,
+        relTypeUid: "8811",
         relTypeName: "last() entity test",
         rhUid: TEST_ENTITY_C,
         rhName: "Test Entity C",
@@ -1066,7 +1067,7 @@ describe("MethodInterpreterService — live integration", () => {
       const dummyFact = await seedFact({
         lhUid: TEST_ENTITY_A,
         lhName: "Test Entity A",
-        relTypeUid: 5018,
+        relTypeUid: "5018",
         relTypeName: "dummy",
         rhUid: TEST_ENTITY_B,
         rhName: "Test Entity B",
@@ -1096,8 +1097,8 @@ describe("MethodInterpreterService — live integration", () => {
   // =====================================================================
 
   describe("findOrCreatePoint interning integration", () => {
-    const POINT_IN_TIME_UID = 550023;
-    const TIME_MS_UID = 1000000023;
+    const POINT_IN_TIME_UID = "550023";
+    const TIME_MS_UID = "1000000023";
     const TEST_EXISTING_POINT = 1900000050 + testSuffix;
 
     it("new point — if guard passes, 3 facts submitted (1225 + 1726 + 5025)", async () => {
@@ -1139,7 +1140,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: TEST_EXISTING_POINT,
         lhName: "1686581422000·1000000023",
-        relTypeUid: 5025,
+        relTypeUid: "5025",
         relTypeName: "has as scale value",
         rhUid: existingValueEntity,
         rhName: "1686581422000",
@@ -1220,7 +1221,7 @@ describe("MethodInterpreterService — live integration", () => {
   // =====================================================================
 
   describe("openPeriod / closePeriod integration", () => {
-    const PERIOD_IN_TIME_UID = 2064;
+    const PERIOD_IN_TIME_UID = "2064";
 
     const TEST_POINT_UID = 1900000061 + testSuffix;
 
@@ -1233,7 +1234,7 @@ describe("MethodInterpreterService — live integration", () => {
 
       ctx.invokeMethod = jest
         .fn()
-        .mockImplementation(async (_entityUid: number, methodName: string) => {
+        .mockImplementation(async (_entityUid: Uid, methodName: string) => {
           if (methodName === "findOrCreatePoint") {
             return {
               type: "passthrough" as const,
@@ -1287,7 +1288,7 @@ describe("MethodInterpreterService — live integration", () => {
 
       ctx.invokeMethod = jest
         .fn()
-        .mockImplementation(async (_entityUid: number, methodName: string) => {
+        .mockImplementation(async (_entityUid: Uid, methodName: string) => {
           if (methodName === "findOrCreatePoint") {
             return {
               type: "passthrough" as const,
@@ -1334,7 +1335,7 @@ describe("MethodInterpreterService — live integration", () => {
       await seedFact({
         lhUid: periodUid,
         lhName: "test period",
-        relTypeUid: 1281,
+        relTypeUid: "1281",
         relTypeName: "terminates at",
         rhUid: existingEndPoint,
         rhName: "existing end point",
@@ -1346,7 +1347,7 @@ describe("MethodInterpreterService — live integration", () => {
       ctx.kindUid = PERIOD_IN_TIME_UID;
       ctx.invokeMethod = jest
         .fn()
-        .mockImplementation(async (_entityUid: number, methodName: string) => {
+        .mockImplementation(async (_entityUid: Uid, methodName: string) => {
           throw new Error(`Unexpected invoke: ${methodName}`);
         });
 
@@ -1369,8 +1370,8 @@ describe("MethodInterpreterService — live integration", () => {
   // =====================================================================
 
   describe("gelQuery integration (#762)", () => {
-    const GEL_REL_A = 5448; // "has as state"
-    const GEL_REL_B = 1199; // "has as next state"
+    const GEL_REL_A = "5448"; // "has as state"
+    const GEL_REL_B = "1199"; // "has as next state"
     const GEL_STATE_1 = 1900000050 + testSuffix;
     const GEL_STATE_2 = 1900000051 + testSuffix;
     const GEL_STATE_3 = 1900000052 + testSuffix;
@@ -1441,7 +1442,7 @@ describe("MethodInterpreterService — live integration", () => {
 
       // State 3 is the only terminal state (no outgoing 1199)
       expect(gelResult.facts.length).toBe(1);
-      expect(Number(gelResult.facts[0].rh_object_uid)).toBe(GEL_STATE_3);
+      expect(gelResult.facts[0].rh_object_uid).toBe(GEL_STATE_3);
 
       const definition = [
         "let $entityRef = $entityUid.$entityName",
