@@ -48,6 +48,21 @@ const SCHEMA_DIR = resolve(__dirname, "../../../../db");
  */
 export const TEXT_UIDS_SQL = join(__dirname, "dev-to-text-uids.sql");
 
+/**
+ * The two methods that write a number by its `#` UID (#28), as seed 099
+ * carries them: dev's stored bodies are still the old ones, which look a
+ * number up by name, and they stay that way until dev is reinstalled. The
+ * template build puts these over the copy's rows, so E2E specs and content
+ * checks run the bodies a fresh install has. Written from the seed by ctx
+ * `30-archivist-on-text-uids/scripts/number-method-bodies.cjs`, and a unit
+ * spec fails when the file and the seed differ. Harness only: deleted with
+ * `convertToTextUids` once dev is a text install.
+ */
+export const NUMBER_METHOD_BODIES = join(
+  __dirname,
+  "number-method-bodies.json",
+);
+
 export interface TemplateMarker {
   migrationsHash: string;
   builtAt: string;
@@ -116,6 +131,7 @@ export function migrationsHash(): string {
   const files = [
     join(SCHEMA_DIR, "init.sql"),
     TEXT_UIDS_SQL,
+    NUMBER_METHOD_BODIES,
     ...readdirSync(join(SCHEMA_DIR, "migrations"))
       .filter((file) => file.endsWith(".sql"))
       .sort()
@@ -232,6 +248,29 @@ export async function convertToTextUids(client: Client): Promise<boolean> {
 }
 
 /**
+ * Put seed 099's number-writing method bodies over the copy's (see
+ * `NUMBER_METHOD_BODIES`). Each must replace exactly one stored definition.
+ */
+export async function installNumberMethodBodies(client: Client): Promise<void> {
+  const bodies: Record<string, unknown> = JSON.parse(
+    readFileSync(NUMBER_METHOD_BODIES, "utf8"),
+  );
+  for (const [name, body] of Object.entries(bodies)) {
+    const { rowCount } = await client.query(
+      `UPDATE facts SET full_definition = $2
+        WHERE lh_object_name = $1 AND rel_type_uid = '1225'
+          AND rh_object_name = 'Relica method definition'`,
+      [name, JSON.stringify(body)],
+    );
+    if (rowCount !== 1) {
+      throw new Error(
+        `E2E template: expected one stored definition of ${name}, found ${rowCount}`,
+      );
+    }
+  }
+}
+
+/**
  * Rebuild the template from the dev database and dev Redis index. The old
  * template stays usable until the new one is complete; the marker is written
  * last, so an interrupted build is simply rebuilt next time.
@@ -260,6 +299,7 @@ export async function buildTemplate(): Promise<TemplateMarker> {
         readFileSync(join(SCHEMA_DIR, "migrations", file), "utf8"),
       );
     }
+    await installNumberMethodBodies(client);
     return wasBigint;
   });
 

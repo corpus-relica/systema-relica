@@ -1,0 +1,72 @@
+{
+  "addQuantitativeAspect": {
+    "params": [
+      {
+        "name": "aspectKindUid",
+        "type": "number",
+        "required": true,
+        "description": "Kind UID of the aspect to attach"
+      },
+      {
+        "name": "valueStr",
+        "type": "string",
+        "required": true,
+        "description": "The number as written: plain digits, an optional - in front, at most one decimal point (12000, 3.4, -10.1). Trailing zeros count: 3.4 and 3.40 are different numbers"
+      },
+      {
+        "name": "unit",
+        "type": "number",
+        "required": false,
+        "description": "Unit of measure UID"
+      },
+      {
+        "name": "unitName",
+        "type": "string",
+        "required": false,
+        "description": "Unit of measure name"
+      }
+    ],
+    "returns": [
+      {
+        "key": "aspect",
+        "description": "The created aspect entity"
+      }
+    ],
+    "dsl": "let $aspect = new($entityName-$aspectKindName)\nlet $entityRef = $entityUid.$entityName\nlet $aspectKindRef = $aspectKindUid.$aspectKindName\nlet $aspectRoot = 790229\nassert: kindInCategoryOf($aspectKindRef, $aspectRoot)\nlet $number = numberOf($valueStr)\nlet $numberKind = numberKindOf($valueStr)\nlet $known = query: $number > =1726 > *\nlet $uomRef = $unit.$unitName?\n$aspect > 1225 > $aspectKindRef\nif: $known not_exists\n  $number > 1726 > $numberKind\n$aspect > 5025 > $number [uom=$uomRef]\n$entityRef > 1727 > $aspect\nreturn $aspect",
+    "description": "Attach a quantitative aspect (e.g. focus level=6) to an entity: create the aspect instance, then classify + value + possess. The value is the number as written, and its UID follows from that text (3.4 is #34E-1, 3.40 is #340E-2; MDR-003), so no number is looked up by name. Its kind follows from the text too (a natural, integer or rational number, by its decimals) and is written only when the caller sees none. A text that isn't a plain decimal number fails the call before anything is written."
+  },
+  "setValue": {
+    "params": [
+      {
+        "name": "valueStr",
+        "type": "string",
+        "required": true,
+        "description": "The number as written: plain digits, an optional - in front, at most one decimal point (12000, 3.4, -10.1). Trailing zeros count: 3.4 and 3.40 are different numbers"
+      },
+      {
+        "name": "unit",
+        "type": "number",
+        "required": false,
+        "description": "Unit of measure UID"
+      },
+      {
+        "name": "unitName",
+        "type": "string",
+        "required": false,
+        "description": "Unit of measure name"
+      }
+    ],
+    "returns": [
+      {
+        "key": "value",
+        "description": "The number, by its # UID"
+      },
+      {
+        "key": "aspect",
+        "description": "The revalued aspect entity (self)"
+      }
+    ],
+    "dsl": "let $entityRef = $entityUid.$entityName\nlet $number = numberOf($valueStr)\nlet $numberKind = numberKindOf($valueStr)\nlet $uomRef = $unit.$unitName?\nlet $known = query: $number > =1726 > *\nlet [$oldValFacts, $oldValues] = query: $entityRef > =5025 > *\nfor_each $oldValFact, $oldValue in $oldValFacts, $oldValues:\n  deprecate: $oldValFact\nif: $known not_exists\n  $number > 1726 > $numberKind\n$entityRef > 5025 > $number [uom=$uomRef]\nreturn:\n  value: $number\n  aspect: $entityRef",
+    "description": "Replace this aspect's quantitative value in place: deprecate the existing 5025 \"has on scale a value\" fact(s) and write a new one (value + UoM). The value is the number as written, and its UID follows from that text (3.4 is #34E-1, 3.40 is #340E-2; MDR-003), so no number is looked up by name; its kind is written only when the caller sees none. A text that isn't a plain decimal number fails the call, and the existing value stays (the number is read before any step runs). Exactly one active 5025 fact remains."
+  }
+}
