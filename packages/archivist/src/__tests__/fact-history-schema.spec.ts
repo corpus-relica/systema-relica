@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { nameTextOf } from "../graph/queries.pg";
 
 /**
  * #1453: the history schema, read from its sources. db/init.sql must give a
@@ -77,8 +78,57 @@ describe("fact history schema sources (#1453)", () => {
       "author_uid",
     ]);
     expect(type("reason")).toBe("TEXT");
-    expect(type("creator_uid")).toBe("BIGINT");
-    expect(type("author_uid")).toBe("BIGINT");
+    expect(type("creator_uid")).toBe('TEXT COLLATE "C"');
+    expect(type("author_uid")).toBe('TEXT COLLATE "C"');
+  });
+
+  it("db/init.sql holds every UID column as text with collation C (#29)", () => {
+    const init = read("db/init.sql");
+    const uidLines = init
+      .split("\n")
+      .map((line) => line.replace(/--.*/, "").trim().replace(/,$/, ""))
+      .filter((line) =>
+        /^(uid|\w+_uid|default_collection_id|owned_collection_ids)\s/.test(
+          line,
+        ),
+      );
+    // facts 14, entities 2, entity_embeddings 1, modelling_session 1,
+    // user_settings 3
+    expect(uidLines).toHaveLength(21);
+    for (const line of uidLines) {
+      expect(line).toMatch(/^\w+ text(\[\])? COLLATE "C"( |$)/i);
+    }
+    // no whole-number type is left on any column but the row ids, the user
+    // ids and a fact's sequence; the two sequences count in bigint
+    const wholeNumbers = init
+      .split("\n")
+      .map((line) => line.replace(/--.*/, "").trim())
+      .filter((line) =>
+        /\b(bigint|integer|smallint|int[248]|serial[48]?|bigserial)\b/i.test(
+          line,
+        ),
+      )
+      .filter((line) => !/^(id|user_id|sequence) |^AS BIGINT$/i.test(line));
+    expect(wholeNumbers).toEqual([]);
+  });
+
+  it("the name search index is built on nameTextOf, character for character (#29)", () => {
+    const squeeze = (sql: string) => sql.replace(/\s+/g, " ").trim();
+    const index = read("db/init.sql").match(
+      /CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public\.facts\s+USING gin \(\s*(\(CASE[\s\S]*?END\))\s+gin_trgm_ops/,
+    )?.[1];
+    expect(index).toBeDefined();
+    // the query names the row's alias; the index has none
+    expect(squeeze(index!)).toBe(nameTextOf("f").replace(/\bf\./g, ""));
+    // a UID column is text: an integer literal there is an error, and any
+    // other wording leaves the index unused
+    expect(squeeze(index!)).toContain("rel_type_uid = '5523' AND");
+  });
+
+  it("db/init.sql indexes facts in UID order for paging (#29)", () => {
+    expect(normalise(read("db/init.sql"))).toContain(
+      'CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order ON facts ((length(fact_uid)), fact_uid COLLATE "C");',
+    );
   });
 
   it("db/init.sql and migration 039 give fact_history the same indexes and fact_rows the same definition", () => {

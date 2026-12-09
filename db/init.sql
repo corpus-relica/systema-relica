@@ -12,6 +12,14 @@
 --   NOUS:      chat_history
 --   Archivist: entity_embeddings
 --   Prism:     facts, fact_history (and the view fact_rows), entities, setup_state
+--
+-- UIDs are text (#29): digits ("730000") or `#` and a number ("#34E-1").
+-- Every UID column is `text COLLATE "C"`, so two UID columns always compare,
+-- and UIDs sort by character whatever the database's locale (the default
+-- en_US.utf8 skips over `#`). "Lowest UID first" is `length(col), col`
+-- (`uidOrderSql` in @relica/types), never the column alone: as text,
+-- '1000000000' sorts before '730000'. docs/dev/text-uid-schema.check.sql
+-- prints no rows when the schema is right.
 -- =============================================================================
 
 -- Enable pgvector extension (installed in Dockerfile)
@@ -74,7 +82,7 @@ GRANT ALL ON TABLE public.environments TO postgres;
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.modelling_session (
-    uid bigint PRIMARY KEY,
+    uid text COLLATE "C" PRIMARY KEY,
     state jsonb NOT NULL
 );
 
@@ -89,7 +97,7 @@ GRANT ALL ON TABLE public.modelling_session TO postgres;
 -- pgvector 0.5.0 or later.
 
 CREATE TABLE IF NOT EXISTS public.entity_embeddings (
-    uid bigint PRIMARY KEY,
+    uid text COLLATE "C" PRIMARY KEY,
     embedding vector(1536) NOT NULL,
     source_text_hash text NOT NULL,
     model_id text NOT NULL,
@@ -160,8 +168,10 @@ CREATE INDEX IF NOT EXISTS idx_access_tokens_user_id ON public.access_tokens(use
 CREATE TABLE IF NOT EXISTS public.user_settings (
     id serial PRIMARY KEY,
     user_id integer UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    default_collection_id integer,
-    person_uid integer,
+    -- UIDs (#29); Shutter's entity declares the same three columns
+    default_collection_id text COLLATE "C",
+    person_uid text COLLATE "C",
+    owned_collection_ids text[] COLLATE "C" NOT NULL DEFAULT '{}',
     active_environment_id uuid NOT NULL,
     created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -188,9 +198,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO postgres;
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.entities (
-    uid BIGINT PRIMARY KEY,
+    uid TEXT COLLATE "C" PRIMARY KEY,
     name VARCHAR(500) NOT NULL,
-    type_uid BIGINT,
+    type_uid TEXT COLLATE "C",
     type_name VARCHAR(500),
     definition TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -198,39 +208,39 @@ CREATE TABLE IF NOT EXISTS public.entities (
 );
 
 CREATE TABLE IF NOT EXISTS public.facts (
-    fact_uid BIGINT PRIMARY KEY,
+    fact_uid TEXT COLLATE "C" PRIMARY KEY,
     sequence INTEGER,
-    language_uid BIGINT,
+    language_uid TEXT COLLATE "C",
     language VARCHAR(100),
-    lh_context_uid BIGINT,
+    lh_context_uid TEXT COLLATE "C",
     lh_context_name VARCHAR(500),
-    lh_object_uid BIGINT NOT NULL,
+    lh_object_uid TEXT COLLATE "C" NOT NULL,
     lh_cardinalities VARCHAR(50),
     lh_object_name VARCHAR(500),
-    lh_role_uid BIGINT,
+    lh_role_uid TEXT COLLATE "C",
     lh_role_name VARCHAR(500),
-    rel_type_uid BIGINT NOT NULL,
+    rel_type_uid TEXT COLLATE "C" NOT NULL,
     rel_type_name VARCHAR(500),
-    rh_object_uid BIGINT NOT NULL,
+    rh_object_uid TEXT COLLATE "C" NOT NULL,
     rh_cardinalities VARCHAR(50),
     rh_object_name VARCHAR(500),
-    rh_role_uid BIGINT,
+    rh_role_uid TEXT COLLATE "C",
     rh_role_name VARCHAR(500),
     partial_definition TEXT,
     full_definition TEXT,
-    uom_uid BIGINT,
+    uom_uid TEXT COLLATE "C",
     uom_name VARCHAR(100),
     remarks TEXT,
     approval_status VARCHAR(50),
-    successor_uid BIGINT,
+    successor_uid TEXT COLLATE "C",
     -- Gellish columns 9 and 10, timestamptz since migration 036 (#1453)
     effective_from TIMESTAMPTZ,
     latest_update TIMESTAMPTZ,
     author VARCHAR(255),
     reference VARCHAR(500),
-    collection_uid BIGINT,
+    collection_uid TEXT COLLATE "C",
     collection_name VARCHAR(500),
-    validity_context_uid BIGINT,
+    validity_context_uid TEXT COLLATE "C",
     validity_context_name VARCHAR(500),
     intention VARCHAR(500),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -238,8 +248,8 @@ CREATE TABLE IF NOT EXISTS public.facts (
     -- Migration 039 (#1453): Gellish column 24 (reason), 13 (UID of creator
     -- of fact) and 6 (UID of author of latest change, the UID half of author)
     reason TEXT,
-    creator_uid BIGINT,
-    author_uid BIGINT
+    creator_uid TEXT COLLATE "C",
+    author_uid TEXT COLLATE "C"
 );
 
 CREATE INDEX IF NOT EXISTS idx_facts_lh_uid ON public.facts(lh_object_uid);
@@ -255,13 +265,20 @@ CREATE INDEX IF NOT EXISTS idx_entities_name ON public.entities(name);
 CREATE INDEX IF NOT EXISTS idx_facts_lh_rel_rh ON public.facts(lh_object_uid, rel_type_uid, rh_object_uid);
 CREATE INDEX IF NOT EXISTS idx_facts_collection_rel ON public.facts(collection_uid, rel_type_uid);
 -- The name a row gives its left-hand thing; a library symbol (5523) is on the
--- right. Must match Archivist's nameTextOf exactly (#959, migration 006).
+-- right. Must match Archivist's nameTextOf exactly (#959, migration 006),
+-- the text literal '5523' included (#29): Postgres uses this index only for
+-- that exact expression.
 CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
   USING gin (
-    (CASE WHEN rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'
+    (CASE WHEN rel_type_uid = '5523' AND rel_type_name = 'is symbolised by'
           THEN rh_object_name ELSE lh_object_name END)
     gin_trgm_ops
   );
+-- Facts in UID order (shorter first, then by character: `uidOrderSql` in
+-- @relica/types), so paging by fact UID reads the index instead of sorting
+-- the table (#27, #29).
+CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order ON public.facts
+  ((length(fact_uid)), fact_uid COLLATE "C");
 
 -- Facts that stopped being true (#860, migration 039): the same columns as
 -- facts. A later column change is made on both tables in the same migration,
@@ -306,7 +323,8 @@ GRANT ALL ON TABLE public.setup_state TO postgres;
 -- UID allocation sequences (#926) — the single allocation authority for
 -- entity UIDs (1B range) and fact UIDs (2B range). All writers (Archivist
 -- UIDService, E2E suites, tools) allocate via nextval; bulk seed loaders bump
--- them afterward via setval (Prism Step-0 calibrate).
+-- them afterward via setval (Prism Step-0 calibrate). A sequence counts in
+-- bigint; a UID is text, so a writer takes `nextval(...)::text` (#29).
 CREATE SEQUENCE IF NOT EXISTS public.fact_uid_seq
     AS BIGINT
     MINVALUE 2000000001

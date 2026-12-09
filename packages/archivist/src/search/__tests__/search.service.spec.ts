@@ -348,7 +348,7 @@ describe("SearchService pickers restricted to a kind", () => {
         expect(query).toContain(nameTextOf("f"));
       }
       expect(nameTextOf("f")).toBe(
-        "(CASE WHEN f.rel_type_uid = 5523 AND f.rel_type_name = 'is symbolised by' THEN f.rh_object_name ELSE f.lh_object_name END)",
+        "(CASE WHEN f.rel_type_uid = '5523' AND f.rel_type_name = 'is symbolised by' THEN f.rh_object_name ELSE f.lh_object_name END)",
       );
     });
   });
