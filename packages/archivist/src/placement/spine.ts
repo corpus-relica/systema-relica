@@ -18,9 +18,9 @@ export const spineQuery = `
   SELECT lh_object_uid, lh_object_name, rh_object_uid, rh_object_name,
     coalesce(nullif(full_definition, ''), nullif(partial_definition, ''), '') AS definition
   FROM facts
-  WHERE rel_type_uid = 1146
+  WHERE rel_type_uid = '1146'
     AND lh_object_uid <> rh_object_uid
-    AND (collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
+    AND (collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
   ORDER BY fact_uid
 `;
 

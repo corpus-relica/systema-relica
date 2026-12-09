@@ -192,13 +192,13 @@ export class GellishBaseService {
       FROM (
         SELECT DISTINCT lh_object_uid as uid, lh_object_name as name
         FROM facts
-        WHERE lh_object_uid = ANY($1::bigint[])
-        AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+        WHERE lh_object_uid = ANY($1::text[])
+        AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
         UNION
         SELECT DISTINCT rh_object_uid as uid, rh_object_name as name
         FROM facts
-        WHERE rh_object_uid = ANY($1::bigint[])
-        AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+        WHERE rh_object_uid = ANY($1::text[])
+        AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
       ) as entities
       ORDER BY uid
     `;
@@ -250,8 +250,8 @@ export class GellishBaseService {
       `
       SELECT * FROM facts
       WHERE lh_object_uid = $1
-      AND rel_type_uid = ANY($2::bigint[])
-      AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = ANY($2::text[])
+      AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
     `,
       [uid, TAXONOMY_REL_TYPES, visibleCollections],
     );
@@ -264,8 +264,8 @@ export class GellishBaseService {
     const query = `
       SELECT * FROM facts
       WHERE lh_object_uid = $1
-      AND rel_type_uid = 1146
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = '1146'
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -328,8 +328,8 @@ export class GellishBaseService {
     const query = `
       SELECT * FROM facts
       WHERE lh_object_uid = $1
-      AND rel_type_uid = 1726
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = '1726'
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -349,8 +349,8 @@ export class GellishBaseService {
     const query = `
       SELECT * FROM facts
       WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-      AND rel_type_uid = 1726
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = '1726'
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -381,8 +381,8 @@ export class GellishBaseService {
     const query = `
       SELECT * FROM facts
       WHERE lh_object_uid = $1
-      AND rel_type_uid = 1225
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = '1225'
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -420,8 +420,8 @@ export class GellishBaseService {
 
     const query = `
       SELECT * FROM facts
-      WHERE lh_object_uid = ANY($1::bigint[])
-        AND rel_type_uid IN (1146, 1225, 1726)
+      WHERE lh_object_uid = ANY($1::text[])
+        AND rel_type_uid IN ('1146', '1225', '1726')
     `;
 
     const result = await this.graphService.execQuery(query, [uids]);
@@ -565,8 +565,8 @@ export class GellishBaseService {
         collection_name
       FROM facts
       WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-      AND rel_type_uid = 1981
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = '1981'
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
       ORDER BY fact_uid
     `;
 
@@ -610,8 +610,8 @@ export class GellishBaseService {
     const query = `
       SELECT * FROM facts
       WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-      AND rel_type_uid = 1986
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      AND rel_type_uid = '1986'
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -635,7 +635,7 @@ export class GellishBaseService {
       const query = `
         SELECT * FROM facts
         WHERE lh_object_uid = $1
-        AND rel_type_uid = 4714
+        AND rel_type_uid = '4714'
       `;
 
       const res = await this.graphService.execQuery(query, [
@@ -679,7 +679,7 @@ export class GellishBaseService {
           0 as level
         FROM facts
         WHERE lh_object_uid = $1
-          AND rel_type_uid = 1146
+          AND rel_type_uid = '1146'
           AND partial_definition IS NOT NULL
 
         UNION ALL
@@ -694,9 +694,9 @@ export class GellishBaseService {
           h.level + 1
         FROM facts f
         JOIN hierarchy h ON f.lh_object_uid = h.rh_object_uid
-        WHERE f.rel_type_uid = 1146
+        WHERE f.rel_type_uid = '1146'
           AND f.partial_definition IS NOT NULL
-          AND h.rh_object_uid != 730000  -- Stop at 'anything'
+          AND h.rh_object_uid != '730000'  -- Stop at 'anything'
       )
       SELECT
         source_uid as "sourceUID",
@@ -733,7 +733,7 @@ export class GellishBaseService {
     // Also check qualification facts (1726) — entities like qualitative aspects
     // are only named via 1726 relations, not 1146/1225/1981
     const qualFacts = await this.graphService.execQuery(
-      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1726`,
+      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726'`,
       [uid],
     );
     const qualFactNames = (qualFacts ?? []).map((x) => x.lh_object_name);
@@ -934,9 +934,9 @@ export class GellishBaseService {
     const grants = await this.graphService.execQuery(
       `
       SELECT * FROM facts
-      WHERE rel_type_uid = 4714
-      AND rh_object_uid = ANY($1::bigint[])
-      AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      WHERE rel_type_uid = '4714'
+      AND rh_object_uid = ANY($1::text[])
+      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `,
       [levels, visibleCollections],
     );
@@ -964,7 +964,7 @@ export class GellishBaseService {
       const query = `
         SELECT * FROM facts
         WHERE rh_object_uid = $1
-        AND rel_type_uid IN (5343, 5344)
+        AND rel_type_uid IN ('5343', '5344')
       `;
 
       const res = await this.graphService.execQuery(query, [
@@ -997,7 +997,7 @@ export class GellishBaseService {
     const query = `
       SELECT * FROM facts
       WHERE fact_uid = $1
-        AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+        AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
     const result = await this.graphService.execQuery(query, [
       factUID,
@@ -1015,8 +1015,8 @@ export class GellishBaseService {
     if (visibleCollections.length === 0) return null;
     const query = `
       SELECT * FROM facts
-      WHERE fact_uid = ANY($1::bigint[])
-        AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+      WHERE fact_uid = ANY($1::text[])
+        AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
     const result = await this.graphService.execQuery(query, [
       factUIDs,
@@ -1109,9 +1109,9 @@ export class GellishBaseService {
           author,
           reference
         FROM facts
-        WHERE lh_object_uid = ANY($1::bigint[])
-          AND rel_type_uid IN (1146, 1225, 1726)
-          AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+        WHERE lh_object_uid = ANY($1::text[])
+          AND rel_type_uid IN ('1146', '1225', '1726')
+          AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
         ORDER BY lh_object_uid, rel_type_uid
       `;
 

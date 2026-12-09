@@ -447,7 +447,7 @@ export class GraphServicePg {
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
-        AND rel_type_uid = 1225
+        AND rel_type_uid = '1225'
       LIMIT 1
     `;
 

@@ -250,7 +250,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
     if (uids.length === 0) return new Map();
     const rows = await this.graphService.execQuery(
       `SELECT DISTINCT ON (collection_uid) collection_uid, collection_name
-       FROM facts WHERE collection_uid = ANY($1::bigint[])
+       FROM facts WHERE collection_uid = ANY($1::text[])
        ORDER BY collection_uid, fact_uid DESC`,
       [uids],
     );

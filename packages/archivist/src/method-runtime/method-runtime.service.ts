@@ -978,7 +978,7 @@ export class MethodRuntimeService {
     const rows = new Map<number, Record<string, unknown>>();
     if (uids.length === 0) return rows;
     const result = await this.graphService.execQuery(
-      "SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])",
+      "SELECT * FROM facts WHERE fact_uid = ANY($1::text[])",
       [uids] as any,
     );
     for (const row of result) rows.set(Number(row.fact_uid), row);

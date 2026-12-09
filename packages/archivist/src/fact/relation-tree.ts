@@ -47,8 +47,8 @@ export async function relationTreeOf(
                 rh_object_uid, rh_object_name
            FROM facts
           WHERE rel_type_uid = $1
-            AND (lh_object_uid = ANY($2::bigint[]) OR rh_object_uid = ANY($2::bigint[]))
-            AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+            AND (lh_object_uid = ANY($2::text[]) OR rh_object_uid = ANY($2::text[]))
+            AND (collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
           ORDER BY fact_uid`,
         [relationUid, frontier, visibleCollections],
       )) ?? [];

@@ -42,8 +42,8 @@ export class KindsService {
         uom_uid,
         uom_name
       FROM facts
-      WHERE rel_type_uid IN (1146, 1726)
-      AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+      WHERE rel_type_uid IN ('1146', '1726')
+      AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
       ${orderByClause}
       LIMIT $1 OFFSET $2
     `;
@@ -57,8 +57,8 @@ export class KindsService {
     // Count total kinds
     const countQuery = `
       SELECT COUNT(*) as total FROM facts
-      WHERE rel_type_uid IN (1146, 1726)
-      AND ($1::bigint[] IS NULL OR collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
+      WHERE rel_type_uid IN ('1146', '1726')
+      AND ($1::text[] IS NULL OR collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
     `;
 
     const totalResult = await this.graphService.execQuery(countQuery, [

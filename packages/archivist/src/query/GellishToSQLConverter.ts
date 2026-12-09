@@ -1033,16 +1033,16 @@ export class GellishToSQLConverter {
     // reference works unchanged — no cone, this UID only.
     if (exact) {
       return `${paramName}_descendants AS (
-      SELECT ${uid}::BIGINT as uid
+      SELECT ${uid}::text as uid
     )`;
     }
     return `${paramName}_descendants AS (
-      SELECT ${uid}::BIGINT as uid
+      SELECT ${uid}::text as uid
       UNION ALL
       SELECT f.lh_object_uid
       FROM facts f
       INNER JOIN ${paramName}_descendants d ON f.rh_object_uid = d.uid
-      WHERE f.rel_type_uid = 1146
+      WHERE f.rel_type_uid = '1146'
         AND f.lh_object_uid != d.uid
     )`;
   }
@@ -1060,7 +1060,7 @@ export class GellishToSQLConverter {
           ARRAY[f.fact_uid] as path
         FROM facts f
         WHERE f.lh_object_uid = ${uid}
-          AND f.rel_type_uid = 1146
+          AND f.rel_type_uid = '1146'
 
         UNION ALL
 
@@ -1071,7 +1071,7 @@ export class GellishToSQLConverter {
           l.path || f.fact_uid
         FROM facts f
         INNER JOIN ${varName}_lineage l ON f.lh_object_uid = l.ancestor_uid
-        WHERE f.rel_type_uid = 1146
+        WHERE f.rel_type_uid = '1146'
           AND NOT f.fact_uid = ANY(l.path)
           AND l.depth < 50
       )
@@ -1097,7 +1097,7 @@ export class GellishToSQLConverter {
           1 as depth
         FROM facts f
         WHERE f.rh_object_uid = ${uid}
-          AND f.rel_type_uid = 1146
+          AND f.rel_type_uid = '1146'
 
         UNION ALL
 
@@ -1106,7 +1106,7 @@ export class GellishToSQLConverter {
           c.depth + 1
         FROM facts f
         INNER JOIN ${varName}_cone c ON f.rh_object_uid = c.descendant_uid
-        WHERE f.rel_type_uid = 1146
+        WHERE f.rel_type_uid = '1146'
           AND c.depth < 50
           ${depthConstraint}
       )

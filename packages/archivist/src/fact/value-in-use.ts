@@ -39,7 +39,7 @@ export const valueUsesQuery = `
   SELECT fact_uid, collection_uid, lh_object_name, rel_type_name, rh_object_name
   FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1 OR uom_uid = $1)
-    AND fact_uid <> ALL($2::bigint[])
+    AND fact_uid <> ALL($2::text[])
     AND NOT (lh_object_uid = $1 AND rel_type_uid = ${QUALIFICATION_UID})
   ORDER BY fact_uid
 `;

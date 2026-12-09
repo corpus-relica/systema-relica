@@ -196,7 +196,7 @@ export function pgLookup(pool: {
     async visibleIn(uid, scope) {
       const { rows } = await pool.query(
         `SELECT 1 FROM facts WHERE lh_object_uid = $1
-            AND (collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+            AND (collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
           LIMIT 1`,
         [uid, scope],
       );

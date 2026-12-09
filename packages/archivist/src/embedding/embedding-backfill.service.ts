@@ -48,7 +48,7 @@ export const RETRY_EVERY_MS = 5_000;
  */
 const pruneQuery = `
   DELETE FROM entity_embeddings
-  WHERE NOT (uid = ANY($1::bigint[])) AND updated_at < $2::timestamptz
+  WHERE NOT (uid = ANY($1::text[])) AND updated_at < $2::timestamptz
   RETURNING uid
 `;
 

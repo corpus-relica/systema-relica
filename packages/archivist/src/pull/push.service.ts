@@ -557,7 +557,7 @@ export class PushService {
           language_uid,
           language
         FROM facts
-        WHERE fact_uid = ANY($1::bigint[])`,
+        WHERE fact_uid = ANY($1::text[])`,
         [factIds],
       )) as FactRow[];
 

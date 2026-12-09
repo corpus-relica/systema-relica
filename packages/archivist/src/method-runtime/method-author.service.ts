@@ -246,7 +246,7 @@ export class MethodAuthorService {
 
     const rows = await this.graphService.execQuery(
       `SELECT fact_uid, collection_uid FROM facts
-       WHERE (rel_type_uid = 1225 AND lh_object_uid = $1)
+       WHERE (rel_type_uid = '1225' AND lh_object_uid = $1)
           OR (rel_type_uid IN ($2, $3) AND rh_object_uid = $1)`,
       [
         methodEntityUid,
@@ -281,7 +281,7 @@ export class MethodAuthorService {
 
     const rows = await this.graphService.execQuery(
       `SELECT 1 FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = $2
        LIMIT 1`,

@@ -307,8 +307,8 @@ export class PullService {
         f.updated_at
       FROM facts f
       WHERE f.lh_object_uid = $1
-        AND f.rel_type_uid = ANY($2::bigint[])
-        AND (f.collection_uid = ANY($3::bigint[]) OR f.collection_uid IS NULL)
+        AND f.rel_type_uid = ANY($2::text[])
+        AND (f.collection_uid = ANY($3::text[]) OR f.collection_uid IS NULL)
       ORDER BY CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
           ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,
@@ -354,9 +354,9 @@ export class PullService {
         f.created_at,
         f.updated_at
       FROM facts f
-      WHERE f.lh_object_uid = ANY($1::bigint[])
-        AND f.rel_type_uid = ANY($2::bigint[])
-        AND (f.collection_uid = ANY($3::bigint[]) OR f.collection_uid IS NULL)
+      WHERE f.lh_object_uid = ANY($1::text[])
+        AND f.rel_type_uid = ANY($2::text[])
+        AND (f.collection_uid = ANY($3::text[]) OR f.collection_uid IS NULL)
       ORDER BY f.lh_object_uid, CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
           ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,

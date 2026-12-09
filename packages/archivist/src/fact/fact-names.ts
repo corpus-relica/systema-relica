@@ -58,7 +58,7 @@ interface RelationWording {
 export const relationWordingQuery = `
   SELECT lh_object_uid AS uid, rel_type_uid, lh_object_name AS name, collection_uid
   FROM facts
-  WHERE lh_object_uid = ANY($1::bigint[])
+  WHERE lh_object_uid = ANY($1::text[])
     AND (rel_type_uid = ${SPECIALIZATION}
       OR (rel_type_uid IN (${FORWARD_PHRASE}, ${BACKWARD_PHRASE})
           AND rh_object_uid = lh_object_uid))
@@ -69,9 +69,9 @@ export const relationWordingQuery = `
 // found by name as EntityRetrievalService.getPublicCollectionUids does.
 export const publicCollectionsQuery = `
   SELECT f.lh_object_uid AS uid FROM facts f
-   WHERE f.rel_type_uid = 1227
+   WHERE f.rel_type_uid = '1227'
      AND f.rh_object_uid IN (SELECT lh_object_uid FROM facts
-                              WHERE rel_type_uid = 1225 AND rh_object_uid = 1330
+                              WHERE rel_type_uid = '1225' AND rh_object_uid = '1330'
                                 AND lh_object_name = 'public fact collections')
 `;
 
@@ -81,12 +81,12 @@ export const anyStoredNameQuery = `
   SELECT uid, name FROM (
     SELECT lh_object_uid AS uid, lh_object_name AS name, fact_uid
       FROM facts
-     WHERE lh_object_uid = ANY($1::bigint[]) AND lh_object_uid <> rh_object_uid
+     WHERE lh_object_uid = ANY($1::text[]) AND lh_object_uid <> rh_object_uid
        AND lh_object_name <> ''
     UNION ALL
     SELECT rh_object_uid, rh_object_name, fact_uid
       FROM facts
-     WHERE rh_object_uid = ANY($1::bigint[]) AND lh_object_uid <> rh_object_uid
+     WHERE rh_object_uid = ANY($1::text[]) AND lh_object_uid <> rh_object_uid
        AND rh_object_name <> '' AND rel_type_uid <> ${SYMBOL_RELATION}
   ) named
   ORDER BY fact_uid

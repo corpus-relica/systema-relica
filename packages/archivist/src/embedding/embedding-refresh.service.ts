@@ -51,20 +51,20 @@ export interface SyncResult {
 }
 
 const deleteRowsQuery = `
-  DELETE FROM entity_embeddings WHERE uid = ANY($1::bigint[]) RETURNING uid
+  DELETE FROM entity_embeddings WHERE uid = ANY($1::text[]) RETURNING uid
 `;
 
 /** The things a renamed entity defines: their text may say "is a <its name>". */
 const definedByQuery = `
   SELECT DISTINCT lh_object_uid AS uid FROM facts
-  WHERE rh_object_uid = $1::bigint AND rel_type_uid IN (${DEFINING_RELS.join(", ")})
+  WHERE rh_object_uid = $1::text AND rel_type_uid IN (${DEFINING_RELS.join(", ")})
 `;
 
 /** "public fact collections", found by name, as getPublicCollectionUids does. */
 const publicGroupQuery = `
   SELECT lh_object_uid AS uid FROM facts
   WHERE lh_object_name = 'public fact collections'
-    AND rel_type_uid = 1225 AND rh_object_uid = 1330
+    AND rel_type_uid = '1225' AND rh_object_uid = '1330'
   LIMIT 1
 `;
 

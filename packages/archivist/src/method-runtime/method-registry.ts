@@ -28,7 +28,7 @@ export class MethodRegistry {
     // (EntityRetrievalService.renameRefusal mirrors this predicate).
     const rows = await this.graphService.execQuery(
       `SELECT lh_object_uid FROM facts
-       WHERE rel_type_uid = 1146
+       WHERE rel_type_uid = '1146'
          AND rh_object_uid = $1
          AND lh_object_name = 'Relica method definition'
        LIMIT 1`,
@@ -69,7 +69,7 @@ export class MethodRegistry {
       JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
       WHERE f_wiring.rel_type_uid = ANY($1)
         AND f_wiring.lh_object_uid = $2
-        AND f_def.rel_type_uid = 1225
+        AND f_def.rel_type_uid = '1225'
         AND f_def.rh_object_uid = $3
         AND f_def.lh_object_name = $4
       ORDER BY f_def.lh_object_uid, f_wiring.fact_uid
@@ -101,7 +101,7 @@ export class MethodRegistry {
       JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
       WHERE f_wiring.rel_type_uid = ANY($1)
         AND f_wiring.lh_object_uid = $2
-        AND f_def.rel_type_uid = 1225
+        AND f_def.rel_type_uid = '1225'
         AND f_def.rh_object_uid = $3
     `;
 
@@ -129,7 +129,7 @@ export class MethodRegistry {
     const rows = await this.graphService.execQuery(
       `SELECT fact_uid, lh_object_name, full_definition
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND lh_object_uid = $1
          AND rh_object_uid = $2
        LIMIT 1`,
@@ -204,7 +204,7 @@ export class MethodRegistry {
              f_wiring.rel_type_uid AS wiring_rel
       FROM facts f_def
       JOIN facts f_wiring ON f_wiring.rh_object_uid = f_def.lh_object_uid
-      WHERE f_def.rel_type_uid = 1225
+      WHERE f_def.rel_type_uid = '1225'
         AND f_def.rh_object_uid = $1
         AND f_wiring.rel_type_uid IN ($2, $3)
       ORDER BY f_def.lh_object_name

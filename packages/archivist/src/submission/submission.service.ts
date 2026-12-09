@@ -83,8 +83,8 @@ export class SubmissionService {
     const typeResult = await this.graphService.execQuery(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'personal collection of facts'
-         AND rel_type_uid = 1146
-         AND rh_object_uid = 970178
+         AND rel_type_uid = '1146'
+         AND rh_object_uid = '970178'
        LIMIT 1`,
       [],
     );

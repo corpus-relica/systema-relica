@@ -34,13 +34,13 @@ export const staysDefinedQuery = `
     EXISTS (
       SELECT 1 FROM facts
       WHERE lh_object_uid = $1
-        AND rel_type_uid = ANY($2::bigint[])
-        AND fact_uid <> ALL($3::bigint[])
+        AND rel_type_uid = ANY($2::text[])
+        AND fact_uid <> ALL($3::text[])
     ) AS defined,
     EXISTS (
       SELECT 1 FROM facts
       WHERE (lh_object_uid = $1 OR rh_object_uid = $1 OR uom_uid = $1)
-        AND fact_uid <> ALL($3::bigint[])
+        AND fact_uid <> ALL($3::text[])
     ) AS mentioned
 `;
 
@@ -141,9 +141,9 @@ const changeParams = (change: GraphChange) => [
  */
 export const groundingQuery = `
   WITH RECURSIVE
-  starts(start) AS (SELECT DISTINCT unnest($1::bigint[])),
+  starts(start) AS (SELECT DISTINCT unnest($1::text[])),
   added(lh, rel, rh) AS (
-    SELECT * FROM unnest($3::bigint[], $4::bigint[], $5::bigint[])
+    SELECT * FROM unnest($3::text[], $4::text[], $5::text[])
   ),
   seeds(start, u, own) AS (
     SELECT start, start, true FROM starts
@@ -151,8 +151,8 @@ export const groundingQuery = `
     SELECT s.start, c.rh, false FROM starts s
       CROSS JOIN LATERAL (
         SELECT f.rh_object_uid AS rh FROM facts f
-         WHERE f.lh_object_uid = s.start AND f.rel_type_uid = 1225
-           AND f.fact_uid <> ALL($2::bigint[])
+         WHERE f.lh_object_uid = s.start AND f.rel_type_uid = '1225'
+           AND f.fact_uid <> ALL($2::text[])
         UNION ALL
         SELECT a.rh FROM added a WHERE a.lh = s.start AND a.rel = 1225
       ) c
@@ -163,24 +163,24 @@ export const groundingQuery = `
     SELECT up.start, e.rh, up.own FROM up
       CROSS JOIN LATERAL (
         SELECT f.rh_object_uid AS rh FROM facts f
-         WHERE f.lh_object_uid = up.u AND f.rel_type_uid IN (1146, 1726)
-           AND f.fact_uid <> ALL($2::bigint[])
+         WHERE f.lh_object_uid = up.u AND f.rel_type_uid IN ('1146', '1726')
+           AND f.fact_uid <> ALL($2::text[])
         UNION ALL
         SELECT a.rh FROM added a WHERE a.lh = up.u AND a.rel IN (1146, 1726)
       ) e
   )
   SELECT s.start AS uid,
     (EXISTS (SELECT 1 FROM facts f
-              WHERE f.lh_object_uid = s.start AND f.fact_uid <> ALL($2::bigint[]))
+              WHERE f.lh_object_uid = s.start AND f.fact_uid <> ALL($2::text[]))
      OR EXISTS (SELECT 1 FROM facts f
-                 WHERE f.rh_object_uid = s.start AND f.fact_uid <> ALL($2::bigint[]))
+                 WHERE f.rh_object_uid = s.start AND f.fact_uid <> ALL($2::text[]))
      OR EXISTS (SELECT 1 FROM added a WHERE a.lh = s.start OR a.rh = s.start)
      OR EXISTS (SELECT 1 FROM facts f
-                 WHERE f.rel_type_uid = s.start AND f.fact_uid <> ALL($2::bigint[]))
+                 WHERE f.rel_type_uid = s.start AND f.fact_uid <> ALL($2::text[]))
      OR EXISTS (SELECT 1 FROM facts f
                  WHERE (f.uom_uid = s.start OR f.lh_role_uid = s.start
                         OR f.rh_role_uid = s.start)
-                   AND f.fact_uid <> ALL($2::bigint[])))
+                   AND f.fact_uid <> ALL($2::text[])))
       AS exists,
     EXISTS (SELECT 1 FROM up
              WHERE up.start = s.start AND up.u = ${ANYTHING} AND up.own) AS lineage,
@@ -197,16 +197,16 @@ export const groundingQuery = `
 export const belowQuery = `
   WITH RECURSIVE
   added(lh, rel, rh) AS (
-    SELECT * FROM unnest($3::bigint[], $4::bigint[], $5::bigint[])
+    SELECT * FROM unnest($3::text[], $4::text[], $5::text[])
   ),
   down(u) AS (
-    SELECT DISTINCT unnest($1::bigint[])
+    SELECT DISTINCT unnest($1::text[])
     UNION
     SELECT e.lh FROM down
       CROSS JOIN LATERAL (
         SELECT f.lh_object_uid AS lh FROM facts f
-         WHERE f.rh_object_uid = down.u AND f.rel_type_uid IN (1146, 1726)
-           AND f.fact_uid <> ALL($2::bigint[])
+         WHERE f.rh_object_uid = down.u AND f.rel_type_uid IN ('1146', '1726')
+           AND f.fact_uid <> ALL($2::text[])
         UNION ALL
         SELECT a.lh FROM added a WHERE a.rh = down.u AND a.rel IN (1146, 1726)
       ) e
@@ -216,8 +216,8 @@ export const belowQuery = `
   SELECT c.lh FROM down
     CROSS JOIN LATERAL (
       SELECT f.lh_object_uid AS lh FROM facts f
-       WHERE f.rh_object_uid = down.u AND f.rel_type_uid = 1225
-         AND f.fact_uid <> ALL($2::bigint[])
+       WHERE f.rh_object_uid = down.u AND f.rel_type_uid = '1225'
+         AND f.fact_uid <> ALL($2::text[])
       UNION ALL
       SELECT a.lh FROM added a WHERE a.rh = down.u AND a.rel = 1225
     ) c
@@ -345,9 +345,9 @@ export interface SeeingScope {
 const visibleNamesQuery = `
   SELECT DISTINCT ON (lh_object_uid) lh_object_uid AS uid, lh_object_name AS name
     FROM facts
-   WHERE lh_object_uid = ANY($1::bigint[])
-     AND rel_type_uid IN (1146, 1225, 1726)
-     AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[])
+   WHERE lh_object_uid = ANY($1::text[])
+     AND rel_type_uid IN ('1146', '1225', '1726')
+     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[])
           OR COALESCE(collection_uid, 0) = 0)
    ORDER BY lh_object_uid, fact_uid
 `;

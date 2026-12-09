@@ -27,17 +27,17 @@ export const cutOffBreaksQuery = `
 WITH RECURSIVE
 tax AS MATERIALIZED (
   SELECT DISTINCT lh_object_uid AS lh, rh_object_uid AS rh, rel_type_uid AS rel
-  FROM facts WHERE rel_type_uid IN (1146, 1726)
+  FROM facts WHERE rel_type_uid IN ('1146', '1726')
 ),
 cls AS MATERIALIZED (
   SELECT DISTINCT lh_object_uid AS lh, rh_object_uid AS rh
-  FROM facts WHERE rel_type_uid = 1225
+  FROM facts WHERE rel_type_uid = '1225'
 ),
 links AS MATERIALIZED (
   SELECT lh, rh FROM tax UNION SELECT lh, rh FROM cls
 ),
 reach(u) AS (
-  SELECT 730000::bigint
+  SELECT '730000'
   UNION SELECT t.lh FROM tax t JOIN reach r ON t.rh = r.u
 ),
 grounded AS MATERIALIZED (
@@ -88,12 +88,12 @@ below AS MATERIALIZED (
          WHEN EXISTS (SELECT 1 FROM tax t WHERE t.lh = d.u) THEN 'value'
          ELSE 'individual' END AS class,
     (SELECT f.lh_object_name FROM facts f
-      WHERE f.lh_object_uid = d.u AND f.rel_type_uid IN (1146, 1726, 1225)
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::bigint[]))
+      WHERE f.lh_object_uid = d.u AND f.rel_type_uid IN ('1146', '1726', '1225')
+        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::text[]))
       ORDER BY f.fact_uid LIMIT 1) AS name,
     EXISTS (SELECT 1 FROM facts f
-      WHERE f.lh_object_uid = d.u AND f.rel_type_uid IN (1146, 1726, 1225)
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::bigint[])))
+      WHERE f.lh_object_uid = d.u AND f.rel_type_uid IN ('1146', '1726', '1225')
+        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::text[])))
       AS visible,
     EXISTS (SELECT 1 FROM members m WHERE m.b = d.b AND m.x = d.u) AS member,
     EXISTS (SELECT 1 FROM links l WHERE l.lh = d.u
@@ -107,8 +107,8 @@ pointing AS MATERIALIZED (
     NULLIF(COALESCE(f.collection_uid, 0), 0) AS collection_uid,
     f.collection_name
   FROM breaks br
-  JOIN facts f ON f.rh_object_uid = br.b AND f.rel_type_uid IN (1146, 1726, 1225)
-  WHERE COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::bigint[])
+  JOIN facts f ON f.rh_object_uid = br.b AND f.rel_type_uid IN ('1146', '1726', '1225')
+  WHERE COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::text[])
   ORDER BY br.b, f.fact_uid
 )
 SELECT br.b AS uid, br.shape, p.name, p.collection_uid, p.collection_name,
@@ -142,17 +142,17 @@ export const attachEndQuery = `
         'collection_uid', NULLIF(COALESCE(f.collection_uid, 0), 0),
         'collection_name', f.collection_name)
        FROM facts f
-      WHERE f.rh_object_uid = $1 AND f.rel_type_uid IN (1146, 1726, 1225)
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($2::bigint[]))
+      WHERE f.rh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726', '1225')
+        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($2::text[]))
       ORDER BY f.fact_uid LIMIT 1) AS pointed,
     (SELECT f.lh_object_name FROM facts f
-      WHERE f.lh_object_uid = $1 AND f.rel_type_uid IN (1146, 1726, 1225)
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($2::bigint[]))
+      WHERE f.lh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726', '1225')
+        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($2::text[]))
       ORDER BY f.fact_uid LIMIT 1) AS own_name,
     EXISTS (SELECT 1 FROM facts f
-             WHERE f.lh_object_uid = $1 AND f.rel_type_uid = 1146) AS kind,
+             WHERE f.lh_object_uid = $1 AND f.rel_type_uid = '1146') AS kind,
     EXISTS (SELECT 1 FROM facts f
-             WHERE f.lh_object_uid = $1 AND f.rel_type_uid IN (1146, 1726))
+             WHERE f.lh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726'))
       AS has_supertype
 `;
 
@@ -164,16 +164,16 @@ export const attachEndQuery = `
 export const thingClassesQuery = `
   SELECT t.uid,
     CASE WHEN EXISTS (SELECT 1 FROM facts f
-                       WHERE f.lh_object_uid = t.uid AND f.rel_type_uid = 1146)
+                       WHERE f.lh_object_uid = t.uid AND f.rel_type_uid = '1146')
            THEN 'kind'
          WHEN EXISTS (SELECT 1 FROM facts f
-                       WHERE f.lh_object_uid = t.uid AND f.rel_type_uid = 1726)
+                       WHERE f.lh_object_uid = t.uid AND f.rel_type_uid = '1726')
            THEN 'value'
          ELSE 'individual' END AS class,
     EXISTS (SELECT 1 FROM facts f
              WHERE f.lh_object_uid = t.uid
-               AND f.rel_type_uid IN (1146, 1726, 1225)
+               AND f.rel_type_uid IN ('1146', '1726', '1225')
                AND (COALESCE(f.collection_uid, 0) = 0
-                    OR f.collection_uid = ANY($2::bigint[]))) AS visible
-  FROM unnest($1::bigint[]) AS t(uid)
+                    OR f.collection_uid = ANY($2::text[]))) AS visible
+  FROM unnest($1::text[]) AS t(uid)
 `;

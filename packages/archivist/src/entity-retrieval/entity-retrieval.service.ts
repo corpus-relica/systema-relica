@@ -72,7 +72,7 @@ export class EntityRetrievalService {
     for (const uid of foo) {
       // Internal call: query classified instances unscoped to discover all collection entities.
       // Application-level filtering by visibleCollections happens below.
-      const query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = 1225`;
+      const query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = '1225'`;
       const rawResult = await this.graphService.execQuery(query, [uid]);
       const individuals = rawResult;
       if (individuals.length > 0) {
@@ -189,7 +189,7 @@ export class EntityRetrievalService {
         await client.query(
           `SELECT fact_uid, collection_uid
            FROM facts
-           WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
+           WHERE lh_object_uid = $1 AND rel_type_uid = '1225'`,
           [collectionUid],
         )
       ).rows;
@@ -223,7 +223,7 @@ export class EntityRetrievalService {
         SET lh_object_name = $2,
             partial_definition = $3,
             full_definition = $3
-        WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+        WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
         RETURNING *
       `;
 
@@ -330,7 +330,7 @@ export class EntityRetrievalService {
         // by" (the library's symbols): the name is on the left and the symbol
         // on the right. Mirrors nameTextOf (graph/queries.pg.ts).
         extraWhere:
-          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = ANY($3::bigint[]) AND NOT (rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'))",
+          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = ANY($3::text[]) AND NOT (rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'))",
         withFamily: true,
       },
       {
@@ -361,7 +361,7 @@ export class EntityRetrievalService {
           `SELECT fact_uid, rel_type_uid, rh_object_uid, lh_object_name,
                   collection_uid, collection_name
            FROM facts
-           WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)`,
+           WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1225', '1726')`,
           [entityUid],
         )
       ).rows;
@@ -492,8 +492,8 @@ export class EntityRetrievalService {
     const methodKinds = (
       await client.query(
         `SELECT 1 FROM facts
-         WHERE lh_object_uid = ANY($1::bigint[])
-           AND rel_type_uid = 1146 AND rh_object_uid = $2
+         WHERE lh_object_uid = ANY($1::text[])
+           AND rel_type_uid = '1146' AND rh_object_uid = $2
          LIMIT 1`,
         [classifiers, METHOD_KIND_UID],
       )
@@ -574,7 +574,7 @@ export class EntityRetrievalService {
         await client.query(
           `SELECT fact_uid, lh_object_name AS name, collection_uid
            FROM facts
-           WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
+           WHERE lh_object_uid = $1 AND rel_type_uid = '1225'`,
           [collectionUid],
         )
       ).rows;
@@ -592,7 +592,7 @@ export class EntityRetrievalService {
           `SELECT fact_uid, collection_uid
            FROM facts
            WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-             AND rel_type_uid IN (1227, 4730)`,
+             AND rel_type_uid IN ('1227', '4730')`,
           [collectionUid],
         )
       ).rows;
@@ -621,7 +621,7 @@ export class EntityRetrievalService {
       const membership = await client.query(
         `DELETE FROM facts
          WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-           AND rel_type_uid IN (1227, 4730)
+           AND rel_type_uid IN ('1227', '4730')
          RETURNING *`,
         [collectionUid],
       );
@@ -630,7 +630,7 @@ export class EntityRetrievalService {
       // The collection entity itself (its classification fact)
       const classification = await client.query(
         `DELETE FROM facts
-         WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+         WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
          RETURNING *`,
         [collectionUid],
       );
@@ -758,12 +758,12 @@ export class EntityRetrievalService {
         ? `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
             WHERE collection_uid = $1
                OR ((lh_object_uid = $1 OR rh_object_uid = $1)
-                   AND rel_type_uid IN (1227, 4730))
-               OR (lh_object_uid = $1 AND rel_type_uid = 1225)`
+                   AND rel_type_uid IN ('1227', '4730'))
+               OR (lh_object_uid = $1 AND rel_type_uid = '1225')`
         : `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
             WHERE collection_uid = $1
-              AND NOT (rel_type_uid = 1225 AND lh_object_uid = $1)
-              AND NOT (rel_type_uid IN (1227, 4730)
+              AND NOT (rel_type_uid = '1225' AND lh_object_uid = $1)
+              AND NOT (rel_type_uid IN ('1227', '4730')
                        AND (lh_object_uid = $1 OR rh_object_uid = $1))`,
       [collectionUid],
     );
@@ -791,13 +791,13 @@ export class EntityRetrievalService {
     const rows = await this.graphService.execQuery(
       `WITH defined_here AS (
          SELECT DISTINCT lh_object_uid AS uid FROM facts
-          WHERE collection_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)
+          WHERE collection_uid = $1 AND rel_type_uid IN ('1146', '1225', '1726')
        ), only_here AS (
          SELECT d.uid FROM defined_here d
           WHERE NOT EXISTS (
             SELECT 1 FROM facts o
              WHERE o.lh_object_uid = d.uid
-               AND o.rel_type_uid IN (1146, 1225, 1726)
+               AND o.rel_type_uid IN ('1146', '1225', '1726')
                AND o.collection_uid IS DISTINCT FROM $1)
        )
        SELECT f.fact_uid, f.collection_uid, f.lh_object_name, f.rel_type_name,
@@ -805,10 +805,10 @@ export class EntityRetrievalService {
          FROM facts f
         WHERE f.collection_uid IS DISTINCT FROM $1
           AND (f.collection_uid IS NULL OR f.collection_uid = 0
-               OR f.collection_uid = ANY($2::bigint[]))
-          AND NOT (f.rel_type_uid IN (1227, 4730)
+               OR f.collection_uid = ANY($2::text[]))
+          AND NOT (f.rel_type_uid IN ('1227', '4730')
                    AND (f.lh_object_uid = $1 OR f.rh_object_uid = $1))
-          AND NOT (f.rel_type_uid = 1225 AND f.lh_object_uid = $1)
+          AND NOT (f.rel_type_uid = '1225' AND f.lh_object_uid = $1)
           AND (f.lh_object_uid IN (SELECT uid FROM only_here)
                OR f.rh_object_uid IN (SELECT uid FROM only_here)
                OR f.rel_type_uid IN (SELECT uid FROM only_here)
@@ -861,7 +861,7 @@ export class EntityRetrievalService {
       const classification = (
         await client.query(
           `SELECT lh_object_name AS name FROM facts
-            WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1`,
+            WHERE lh_object_uid = $1 AND rel_type_uid = '1225' LIMIT 1`,
           [collectionUid],
         )
       ).rows;
@@ -871,8 +871,8 @@ export class EntityRetrievalService {
       const deleted = await client.query(
         `DELETE FROM facts
           WHERE collection_uid = $1
-            AND NOT (rel_type_uid = 1225 AND lh_object_uid = $1)
-            AND NOT (rel_type_uid IN (1227, 4730)
+            AND NOT (rel_type_uid = '1225' AND lh_object_uid = $1)
+            AND NOT (rel_type_uid IN ('1227', '4730')
                      AND (lh_object_uid = $1 OR rh_object_uid = $1))
           RETURNING *`,
         [collectionUid],
@@ -910,14 +910,14 @@ export class EntityRetrievalService {
         SELECT lh_object_uid
         FROM facts
         WHERE lh_object_name = 'public fact collections'
-          AND rel_type_uid = 1225
-          AND rh_object_uid = 1330
+          AND rel_type_uid = '1225'
+          AND rh_object_uid = '1330'
         LIMIT 1
       )
       SELECT f.lh_object_uid
       FROM facts f
       JOIN public_coll pc ON f.rh_object_uid = pc.lh_object_uid
-      WHERE f.rel_type_uid = 1227
+      WHERE f.rel_type_uid = '1227'
     `;
 
     try {
@@ -951,7 +951,7 @@ export class EntityRetrievalService {
       SELECT rel_type_uid
       FROM facts
       WHERE lh_object_uid = $1
-        AND rel_type_uid IN (1146, 1726, 1225)
+        AND rel_type_uid IN ('1146', '1726', '1225')
       LIMIT 1
     `;
     const result = await this.graphService.execQuery(q, [stored]);

@@ -63,7 +63,7 @@ export interface ThingText {
 
 const storedRowsQuery = `
   SELECT uid, source_text_hash, model_id FROM entity_embeddings
-  WHERE uid = ANY($1::bigint[])
+  WHERE uid = ANY($1::text[])
 `;
 
 /**
@@ -117,7 +117,7 @@ export function needsEmbedding(
 const upsertEmbeddingsQuery = `
   INSERT INTO entity_embeddings (uid, embedding, source_text_hash, model_id, updated_at)
   SELECT t.uid, t.vector::vector, t.hash, $4, now()
-  FROM unnest($1::bigint[], $2::text[], $3::text[]) AS t(uid, vector, hash)
+  FROM unnest($1::text[], $2::text[], $3::text[]) AS t(uid, vector, hash)
   ON CONFLICT (uid) DO UPDATE SET
     embedding = EXCLUDED.embedding,
     source_text_hash = EXCLUDED.source_text_hash,
@@ -133,7 +133,7 @@ const upsertEmbeddingsQuery = `
  */
 const upsertUnchangedEmbeddingsQuery = `
   WITH t AS (
-    SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $5::text[])
+    SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $5::text[])
       AS t(uid, vector, hash, expected)
   ),
   updated AS (

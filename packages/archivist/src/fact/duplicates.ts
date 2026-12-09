@@ -70,7 +70,7 @@ export type Readings = Map<number, RelationReadings>;
 export const storedFactsQuery = `
   SELECT n.idx, f.fact_uid, f.lh_object_uid, f.rh_object_uid,
          f.lh_object_name, f.rel_type_name, f.rh_object_name
-  FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::text[], $5::text[])
+  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
        WITH ORDINALITY AS n(lh, rel, rh, lh_name, rh_name, idx)
   JOIN facts f
     ON f.rel_type_uid = n.rel
@@ -79,11 +79,11 @@ export const storedFactsQuery = `
    AND (n.lh <> n.rh
      OR (f.lh_object_name IS NOT DISTINCT FROM n.lh_name
          AND f.rh_object_name IS NOT DISTINCT FROM n.rh_name))
-  WHERE ($6::bigint[] IS NULL
+  WHERE ($6::text[] IS NULL
          OR f.collection_uid = ANY($6)
          OR f.collection_uid IS NULL
          OR f.collection_uid = 0)
-    AND f.fact_uid <> ALL($7::bigint[])
+    AND f.fact_uid <> ALL($7::text[])
   ORDER BY n.idx, f.fact_uid
 `;
 

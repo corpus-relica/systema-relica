@@ -8,7 +8,7 @@
 export const taxonomyEntitiesQuery = `
   SELECT count(DISTINCT lh_object_uid)::int AS lh,
          count(DISTINCT rh_object_uid) FILTER (WHERE rh_object_uid <> lh_object_uid)::int AS rh
-  FROM facts WHERE rel_type_uid IN (1146, 1726)
+  FROM facts WHERE rel_type_uid IN ('1146', '1726')
 `;
 
 /** ~50 ms together. A value is a 1726 left side with no 1146 (#959). */
@@ -17,11 +17,11 @@ export const rowCountsQuery = `
     (SELECT count(*)::int FROM facts) AS facts,
     (SELECT count(*)::int FROM (
        SELECT lh_object_uid FROM facts UNION SELECT rh_object_uid FROM facts) e) AS entities,
-    (SELECT count(DISTINCT lh_object_uid)::int FROM facts WHERE rel_type_uid = 1146) AS kinds,
-    (SELECT count(DISTINCT lh_object_uid)::int FROM facts WHERE rel_type_uid = 1225) AS individuals,
+    (SELECT count(DISTINCT lh_object_uid)::int FROM facts WHERE rel_type_uid = '1146') AS kinds,
+    (SELECT count(DISTINCT lh_object_uid)::int FROM facts WHERE rel_type_uid = '1225') AS individuals,
     (SELECT count(*)::int FROM (
-       SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1726
-       EXCEPT SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146) v) AS values,
+       SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1726'
+       EXCEPT SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146') v) AS values,
     (SELECT count(DISTINCT collection_uid)::int FROM facts WHERE collection_uid > 0) AS collections
 `;
 
@@ -48,7 +48,7 @@ export const uidSequencesQuery = `
 export const rootlessKindsCountsQuery = `
   WITH tax AS (
     SELECT DISTINCT lh_object_uid lh, rh_object_uid rh FROM facts
-    WHERE rel_type_uid IN (1146, 1726)
+    WHERE rel_type_uid IN ('1146', '1726')
   )
   SELECT
     (SELECT count(*)::int FROM (
@@ -57,29 +57,29 @@ export const rootlessKindsCountsQuery = `
     (SELECT count(*)::int FROM (
        WITH RECURSIVE up(start, u) AS (
          SELECT DISTINCT lh_object_uid, lh_object_uid FROM facts
-         WHERE rel_type_uid IN (1146, 1726)
+         WHERE rel_type_uid IN ('1146', '1726')
          UNION SELECT up.start, f.rh_object_uid FROM up
-         JOIN facts f ON f.lh_object_uid = up.u AND f.rel_type_uid IN (1146, 1726))
-       SELECT start FROM up GROUP BY start HAVING bool_or(u = 730000) = false) s) AS chain_misses,
+         JOIN facts f ON f.lh_object_uid = up.u AND f.rel_type_uid IN ('1146', '1726'))
+       SELECT start FROM up GROUP BY start HAVING bool_or(u = '730000') = false) s) AS chain_misses,
     (SELECT count(*)::int FROM (
        SELECT DISTINCT rh_object_uid FROM facts c
-       WHERE c.rel_type_uid = 1225 AND c.rh_object_uid <> 730000
+       WHERE c.rel_type_uid = '1225' AND c.rh_object_uid <> '730000'
          AND NOT EXISTS (
            SELECT 1 FROM facts d WHERE d.lh_object_uid = c.rh_object_uid
-             AND d.rel_type_uid IN (1146, 1726))) s) AS never_defined
+             AND d.rel_type_uid IN ('1146', '1726'))) s) AS never_defined
 `;
 
 /** A collection is classified (1225) under 970178 "collection of facts" or
  *  a kind below it. Facts whose collection is none. ~10 ms. */
 export const danglingCollectionsQuery = `
   WITH RECURSIVE cone(uid) AS (
-    SELECT 970178::bigint
+    SELECT '970178'
     UNION SELECT f.lh_object_uid FROM facts f JOIN cone c ON f.rh_object_uid = c.uid
-    WHERE f.rel_type_uid = 1146
+    WHERE f.rel_type_uid = '1146'
   ),
   collections AS (
     SELECT DISTINCT lh_object_uid AS uid FROM facts
-    WHERE rel_type_uid = 1225 AND rh_object_uid IN (SELECT uid FROM cone)
+    WHERE rel_type_uid = '1225' AND rh_object_uid IN (SELECT uid FROM cone)
   )
   SELECT count(DISTINCT collection_uid)::int AS collections, count(*)::int AS facts
   FROM facts
@@ -93,9 +93,9 @@ export const unrootedRelationsQuery = `
   up(start, u) AS (
     SELECT uid, uid FROM used
     UNION SELECT up.start, f.rh_object_uid FROM up
-    JOIN facts f ON f.lh_object_uid = up.u AND f.rel_type_uid = 1146
+    JOIN facts f ON f.lh_object_uid = up.u AND f.rel_type_uid = '1146'
   ),
-  unrooted AS (SELECT start FROM up GROUP BY start HAVING bool_or(u = 2850) = false)
+  unrooted AS (SELECT start FROM up GROUP BY start HAVING bool_or(u = '2850') = false)
   SELECT (SELECT count(*)::int FROM unrooted) AS relations,
          (SELECT count(*)::int FROM facts
             WHERE rel_type_uid IN (SELECT start FROM unrooted)) AS facts
@@ -113,7 +113,7 @@ export const embeddedCountQuery = `
 export const rootlessKindsSweepQuery = `
   WITH tax AS (
     SELECT DISTINCT lh_object_uid lh, rh_object_uid rh FROM facts
-    WHERE rel_type_uid IN (1146, 1726)
+    WHERE rel_type_uid IN ('1146', '1726')
   ),
   found AS (
     SELECT DISTINCT rh AS uid, 'a supertype with no supertype of its own' AS detail
@@ -122,17 +122,17 @@ export const rootlessKindsSweepQuery = `
     SELECT start, 'its supertypes never reach "anything"' FROM (
       WITH RECURSIVE up(start, u) AS (
         SELECT DISTINCT lh_object_uid, lh_object_uid FROM facts
-        WHERE rel_type_uid IN (1146, 1726)
+        WHERE rel_type_uid IN ('1146', '1726')
         UNION SELECT up.start, f.rh_object_uid FROM up
-        JOIN facts f ON f.lh_object_uid = up.u AND f.rel_type_uid IN (1146, 1726))
-      SELECT start FROM up GROUP BY start HAVING bool_or(u = 730000) = false) s
+        JOIN facts f ON f.lh_object_uid = up.u AND f.rel_type_uid IN ('1146', '1726'))
+      SELECT start FROM up GROUP BY start HAVING bool_or(u = '730000') = false) s
     UNION ALL
     SELECT DISTINCT rh_object_uid, 'things are classified under it, but it is never defined'
     FROM facts c
-    WHERE c.rel_type_uid = 1225 AND c.rh_object_uid <> 730000
+    WHERE c.rel_type_uid = '1225' AND c.rh_object_uid <> '730000'
       AND NOT EXISTS (
         SELECT 1 FROM facts d WHERE d.lh_object_uid = c.rh_object_uid
-          AND d.rel_type_uid IN (1146, 1726))
+          AND d.rel_type_uid IN ('1146', '1726'))
   )
   SELECT uid, string_agg(detail, '; ') AS detail FROM found GROUP BY uid ORDER BY uid
 `;
@@ -142,10 +142,10 @@ export const rootlessKindsSweepQuery = `
 export const undefinedThingsSweepQuery = `
   WITH mentions AS (
     SELECT lh_object_uid AS uid, rel_type_name FROM facts
-    WHERE rel_type_uid NOT IN (1146, 1225, 1726)
+    WHERE rel_type_uid NOT IN ('1146', '1225', '1726')
     UNION ALL
     SELECT rh_object_uid, rel_type_name FROM facts
-    WHERE rel_type_uid NOT IN (1146, 1225, 1726)
+    WHERE rel_type_uid NOT IN ('1146', '1225', '1726')
   )
   SELECT m.uid,
     'named in ' || count(*) || ' fact' || CASE WHEN count(*) > 1 THEN 's' ELSE '' END
@@ -154,7 +154,7 @@ export const undefinedThingsSweepQuery = `
   FROM mentions m
   WHERE NOT EXISTS (
     SELECT 1 FROM facts d WHERE d.lh_object_uid = m.uid
-      AND d.rel_type_uid IN (1146, 1225, 1726))
+      AND d.rel_type_uid IN ('1146', '1225', '1726'))
   GROUP BY m.uid ORDER BY m.uid
 `;
 
@@ -174,10 +174,10 @@ export const nameDriftSweepQuery = `
 export const sweepItemsContextQuery = `
   WITH naming AS (
     SELECT f.lh_object_uid AS uid, f.fact_uid, f.lh_object_name AS name, f.collection_uid
-    FROM facts f WHERE f.lh_object_uid = ANY($1::bigint[])
+    FROM facts f WHERE f.lh_object_uid = ANY($1::text[])
     UNION ALL
     SELECT f.rh_object_uid, f.fact_uid, f.rh_object_name, f.collection_uid
-    FROM facts f WHERE f.rh_object_uid = ANY($1::bigint[])
+    FROM facts f WHERE f.rh_object_uid = ANY($1::text[])
   )
   SELECT uid,
     (array_agg(name ORDER BY fact_uid) FILTER (WHERE name IS NOT NULL AND name <> ''))[1] AS name,

@@ -26,8 +26,8 @@ async function kindLabel(
   if (ctx.visibleCollections.length > 0) {
     const rows = await ctx.graphService.execQuery(
       `SELECT lh_object_name FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1726, 1225)
-          AND collection_uid = ANY($2::bigint[])
+        WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1726', '1225')
+          AND collection_uid = ANY($2::text[])
         ORDER BY fact_uid LIMIT 1`,
       [uid, ctx.visibleCollections],
     );
@@ -54,8 +54,8 @@ async function isVisible(ctx: MethodContext, uid: number): Promise<boolean> {
   if (ctx.visibleCollections.length === 0) return false;
   const rows = await ctx.graphService.execQuery(
     `SELECT 1 FROM facts
-      WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)
-        AND collection_uid = ANY($2::bigint[])
+      WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1225', '1726')
+        AND collection_uid = ANY($2::text[])
       LIMIT 1`,
     [uid, ctx.visibleCollections],
   );
@@ -128,8 +128,8 @@ async function hasFact(
   const rows = await ctx.graphService.execQuery(
     `SELECT 1 FROM facts
       WHERE lh_object_uid = $1 AND rel_type_uid = $2
-        AND ($3::bigint IS NULL OR rh_object_uid = $3)
-        AND collection_uid = ANY($4::bigint[])
+        AND ($3::text IS NULL OR rh_object_uid = $3)
+        AND collection_uid = ANY($4::text[])
       LIMIT 1`,
     [lh, rel, rh ?? null, ctx.visibleCollections],
   );
@@ -140,7 +140,7 @@ async function hasFact(
 async function isKind(ctx: MethodContext, uid: number): Promise<boolean> {
   if (uid === ANYTHING) return true;
   const rows = await ctx.graphService.execQuery(
-    `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+    `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
     [uid],
   );
   return (rows?.length ?? 0) > 0;
@@ -522,10 +522,10 @@ async function shapeChainOf(
     `SELECT DISTINCT a.rh_object_uid AS uid
        FROM facts a
        JOIN facts k ON k.lh_object_uid = a.rh_object_uid
-        AND k.rel_type_uid = 1225 AND k.rh_object_uid = $3
-        AND k.collection_uid = ANY($2::bigint[])
-      WHERE a.lh_object_uid = $1 AND a.rel_type_uid = 1727
-        AND a.collection_uid = ANY($2::bigint[])`,
+        AND k.rel_type_uid = '1225' AND k.rh_object_uid = $3
+        AND k.collection_uid = ANY($2::text[])
+      WHERE a.lh_object_uid = $1 AND a.rel_type_uid = '1727'
+        AND a.collection_uid = ANY($2::text[])`,
     [thing, scope, SHAPE],
   );
   const shape = await one(shapes ?? [], "shapes");
@@ -533,8 +533,8 @@ async function shapeChainOf(
   const chain: ShapeChain = { shape: Number(shape.uid), modelKinds: [] };
   const models = await ctx.graphService.execQuery(
     `SELECT DISTINCT lh_object_uid AS uid FROM facts
-      WHERE rel_type_uid = 5714 AND rh_object_uid = $1
-        AND collection_uid = ANY($2::bigint[])`,
+      WHERE rel_type_uid = '5714' AND rh_object_uid = $1
+        AND collection_uid = ANY($2::text[])`,
     [chain.shape, scope],
   );
   const model = await one(models ?? [], "models of its shape");
@@ -542,15 +542,15 @@ async function shapeChainOf(
   chain.model = Number(model.uid);
   const kinds = await ctx.graphService.execQuery(
     `SELECT DISTINCT rh_object_uid AS uid FROM facts
-      WHERE lh_object_uid = $1 AND rel_type_uid = 1225
-        AND collection_uid = ANY($2::bigint[])`,
+      WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
+        AND collection_uid = ANY($2::text[])`,
     [chain.model, scope],
   );
   chain.modelKinds = (kinds ?? []).map((row) => Number(row.uid));
   const spaces = await ctx.graphService.execQuery(
     `SELECT DISTINCT rh_object_uid AS uid, rh_object_name AS name FROM facts
-      WHERE lh_object_uid = $1 AND rel_type_uid = 1876
-        AND collection_uid = ANY($2::bigint[])`,
+      WHERE lh_object_uid = $1 AND rel_type_uid = '1876'
+        AND collection_uid = ANY($2::text[])`,
     [chain.model, scope],
   );
   const space = await one(spaces ?? [], "coordinate systems");
@@ -573,8 +573,8 @@ async function unitOfSpaceIn(
   if (ctx.visibleCollections.length === 0) return null;
   const rows = await ctx.graphService.execQuery(
     `SELECT DISTINCT uom_uid AS uid, uom_name AS name FROM facts
-      WHERE lh_object_uid = $1 AND rel_type_uid = 5716 AND uom_uid IS NOT NULL
-        AND collection_uid = ANY($2::bigint[])`,
+      WHERE lh_object_uid = $1 AND rel_type_uid = '5716' AND uom_uid IS NOT NULL
+        AND collection_uid = ANY($2::text[])`,
     [space, ctx.visibleCollections],
   );
   if ((rows?.length ?? 0) > 1) {
@@ -656,8 +656,8 @@ export const BINDING_FUNCTIONS = {
     if (ctx.visibleCollections.length === 0) return { name: "" };
     const rows = await ctx.graphService.execQuery(
       `SELECT partial_definition, rh_object_name FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = 1146 AND rh_object_uid = $2
-          AND collection_uid = ANY($3::bigint[])
+        WHERE lh_object_uid = $1 AND rel_type_uid = '1146' AND rh_object_uid = $2
+          AND collection_uid = ANY($3::text[])
         ORDER BY fact_uid LIMIT 1`,
       [self, from, ctx.visibleCollections],
     );
@@ -704,10 +704,10 @@ export const BINDING_FUNCTIONS = {
     const rows = await ctx.graphService.execQuery(
       `SELECT v.rh_object_uid AS value, v.rh_object_name AS name
          FROM facts p
-         JOIN facts v ON v.lh_object_uid = p.rh_object_uid AND v.rel_type_uid = 5025
-        WHERE p.lh_object_uid = $1 AND p.rel_type_uid = 1727 AND p.rh_object_uid = $2
-          AND p.collection_uid = ANY($3::bigint[])
-          AND v.collection_uid = ANY($3::bigint[])
+         JOIN facts v ON v.lh_object_uid = p.rh_object_uid AND v.rel_type_uid = '5025'
+        WHERE p.lh_object_uid = $1 AND p.rel_type_uid = '1727' AND p.rh_object_uid = $2
+          AND p.collection_uid = ANY($3::text[])
+          AND v.collection_uid = ANY($3::text[])
         ORDER BY v.fact_uid`,
       [self, aspect, ctx.visibleCollections],
     );
@@ -864,8 +864,8 @@ async function carriedClassificationText(
   if (ctx.visibleCollections.length === 0) return { name: "" };
   const rows = await ctx.graphService.execQuery(
     `SELECT ${column} AS text, rh_object_name FROM facts
-      WHERE lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2
-        AND collection_uid = ANY($3::bigint[])
+      WHERE lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2
+        AND collection_uid = ANY($3::text[])
       ORDER BY fact_uid LIMIT 1`,
     [self, from, ctx.visibleCollections],
   );
@@ -1013,7 +1013,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       const isKind =
         (
           await ctx.graphService.execQuery(
-            `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+            `SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
             [thingUid],
           )
         )?.length > 0;
@@ -1034,7 +1034,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
         (
           await ctx.graphService.execQuery(
             `SELECT 1 FROM facts
-              WHERE lh_object_uid = $1 AND rel_type_uid = 1726 AND rh_object_uid = $2
+              WHERE lh_object_uid = $1 AND rel_type_uid = '1726' AND rh_object_uid = $2
               LIMIT 1`,
             [lang, NATURAL_LANGUAGE],
           )
@@ -1216,10 +1216,10 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       `SELECT e.rh_object_uid AS point, v.rh_object_name AS ms
          FROM facts e
          LEFT JOIN facts v
-           ON v.lh_object_uid = e.rh_object_uid AND v.rel_type_uid = 5025
-          AND v.collection_uid = ANY($2::bigint[])
-        WHERE e.lh_object_uid = $1 AND e.rel_type_uid = 1281
-          AND e.collection_uid = ANY($2::bigint[])
+           ON v.lh_object_uid = e.rh_object_uid AND v.rel_type_uid = '5025'
+          AND v.collection_uid = ANY($2::text[])
+        WHERE e.lh_object_uid = $1 AND e.rel_type_uid = '1281'
+          AND e.collection_uid = ANY($2::text[])
         ORDER BY e.fact_uid
         LIMIT 1`,
       [periodUid, ctx.visibleCollections],
@@ -1228,8 +1228,8 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     if (!end) return { valid: true };
     const owners = await ctx.graphService.execQuery(
       `SELECT lh_object_uid FROM facts
-        WHERE rh_object_uid = $1 AND rel_type_uid = 4872
-          AND collection_uid = ANY($2::bigint[])
+        WHERE rh_object_uid = $1 AND rel_type_uid = '4872'
+          AND collection_uid = ANY($2::text[])
         ORDER BY fact_uid
         LIMIT 1`,
       [periodUid, ctx.visibleCollections],
@@ -1289,8 +1289,8 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     }
     const qualities = await ctx.graphService.execQuery(
       `SELECT DISTINCT rh_object_uid AS uid FROM facts
-        WHERE lh_object_uid = $1 AND rel_type_uid = 5020
-          AND collection_uid = ANY($2::bigint[])`,
+        WHERE lh_object_uid = $1 AND rel_type_uid = '5020'
+          AND collection_uid = ANY($2::text[])`,
       [chain.shape, ctx.visibleCollections],
     );
     const other = (qualities ?? [])

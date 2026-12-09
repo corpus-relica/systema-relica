@@ -390,7 +390,7 @@ export class FactService {
 
   /**
    * Shared enumeration behind getAllRelatedFacts. `scope = null` bypasses the
-   * collection filter entirely (SQL: `$3::bigint[] IS NULL`). Global
+   * collection filter entirely (SQL: `$3::text[] IS NULL`). Global
    * enumeration exists ONLY for validateReclassification's #898 policy —
    * keep this private and never expose an unscoped path on a caller-facing
    * surface (WS/REST); collection scoping elsewhere is intentional (#721).
@@ -839,13 +839,13 @@ export class FactService {
     let paramIndex = 1;
 
     if (lh_object_uids !== null) {
-      conditions.push(`lh_object_uid = ANY($${paramIndex}::bigint[])`);
+      conditions.push(`lh_object_uid = ANY($${paramIndex}::text[])`);
       params.push(lh_object_uids);
       paramIndex++;
     }
 
     if (rh_object_uids !== null) {
-      conditions.push(`rh_object_uid = ANY($${paramIndex}::bigint[])`);
+      conditions.push(`rh_object_uid = ANY($${paramIndex}::text[])`);
       params.push(rh_object_uids);
       paramIndex++;
     }
@@ -859,7 +859,7 @@ export class FactService {
         relSubtypes.push(rel_type_uids[i]);
         relSubtypes.push(...tempSubtypes);
       }
-      conditions.push(`rel_type_uid = ANY($${paramIndex}::bigint[])`);
+      conditions.push(`rel_type_uid = ANY($${paramIndex}::text[])`);
       params.push(relSubtypes);
     }
 
@@ -1841,7 +1841,7 @@ export class FactService {
           WHERE ${fieldKey}_uid IS NOT NULL
             AND ${fieldKey}_name IS NOT NULL
             AND ${fieldKey}_name != ''
-            AND (collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
+            AND (collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
           ORDER BY ${fieldKey}_name
         `;
 
@@ -1861,7 +1861,7 @@ export class FactService {
           SELECT DISTINCT ${fieldKey} as value
           FROM facts
           WHERE ${fieldKey} IS NOT NULL AND ${fieldKey} != ''
-            AND (collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
+            AND (collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
           ORDER BY ${fieldKey}
         `;
 
@@ -1930,7 +1930,7 @@ export class FactService {
     // reads them (#1381)
     if (criteria.collections && criteria.collections.length > 0) {
       whereClauses.push(
-        `(collection_uid = ANY($${paramIndex}::bigint[]) OR collection_uid IS NULL)`,
+        `(collection_uid = ANY($${paramIndex}::text[]) OR collection_uid IS NULL)`,
       );
       parameters.push(criteria.collections);
       paramIndex++;
@@ -1959,7 +1959,7 @@ export class FactService {
 
     // Fact type filtering
     if (criteria.factTypes && criteria.factTypes.length > 0) {
-      whereClauses.push(`rel_type_uid = ANY($${paramIndex}::bigint[])`);
+      whereClauses.push(`rel_type_uid = ANY($${paramIndex}::text[])`);
       parameters.push(criteria.factTypes);
       paramIndex++;
     }
@@ -2019,7 +2019,7 @@ export class FactService {
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND rh_object_uid = $3
-        AND ($4::bigint[] IS NULL
+        AND ($4::text[] IS NULL
           OR collection_uid = ANY($4)
           OR collection_uid IS NULL)
       LIMIT 1
@@ -2212,7 +2212,7 @@ export class FactService {
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND rh_object_uid = $3
-        AND ($4::bigint[] IS NULL
+        AND ($4::text[] IS NULL
              OR collection_uid = ANY($4)
              OR collection_uid IS NULL
              OR collection_uid = 0)

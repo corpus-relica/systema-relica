@@ -48,14 +48,14 @@ export type CascadeFact = {
  */
 export const factsMentioningAnyQuery = `
   SELECT * FROM facts
-  WHERE lh_object_uid = ANY($1::bigint[])
-     OR rh_object_uid = ANY($1::bigint[])
-     OR uom_uid = ANY($1::bigint[])
+  WHERE lh_object_uid = ANY($1::text[])
+     OR rh_object_uid = ANY($1::text[])
+     OR uom_uid = ANY($1::text[])
 `;
 
 /** Delete exactly these facts (`$1`). */
 export const deleteFactsByUidQuery = `
-  DELETE FROM facts WHERE fact_uid = ANY($1::bigint[]) RETURNING *
+  DELETE FROM facts WHERE fact_uid = ANY($1::text[]) RETURNING *
 `;
 
 type Layer = {

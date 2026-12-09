@@ -59,7 +59,7 @@ const definingQuery = `
   SELECT rel_type_uid, rh_object_uid, lh_object_name, collection_uid,
          collection_name
     FROM facts
-   WHERE lh_object_uid = $1 AND rel_type_uid IN (1146, 1225, 1726)
+   WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1225', '1726')
    ORDER BY fact_uid`;
 
 /** Facts that carry the thing's name in one of rename's name slots. */

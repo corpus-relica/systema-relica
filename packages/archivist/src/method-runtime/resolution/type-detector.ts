@@ -55,14 +55,14 @@ export class TypeDetectorService {
     }
     if (
       await has(
-        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1",
+        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1",
       )
     ) {
       return EntityNature.KIND;
     }
     if (
       await has(
-        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid IN (1225, 1726) LIMIT 1",
+        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid IN ('1225', '1726') LIMIT 1",
       )
     ) {
       return EntityNature.INDIVIDUAL;
@@ -110,7 +110,7 @@ export class TypeDetectorService {
     // (#1059), so the first root on it is the kind's category. Typing by one
     // parent's lineage instead picked an arbitrary parent (LIMIT 1, no order).
     const supertypeFact = await this.graphService.execQuery(
-      "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1",
+      "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1",
       [uid],
     );
     if (supertypeFact && supertypeFact.length > 0) {
@@ -124,7 +124,7 @@ export class TypeDetectorService {
 
     // 2. Has classification (1225)? → it's an individual
     const classFact = await this.graphService.execQuery(
-      "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1",
+      "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225' LIMIT 1",
       [uid],
     );
     if (classFact && classFact.length > 0) {
@@ -140,7 +140,7 @@ export class TypeDetectorService {
 
     // 3. Has qualification (1726)? → individual aspect
     const qualFact = await this.graphService.execQuery(
-      "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1726 LIMIT 1",
+      "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726' LIMIT 1",
       [uid],
     );
     if (qualFact && qualFact.length > 0) {

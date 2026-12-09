@@ -385,11 +385,11 @@ export class MethodAuthoringGate {
   private async kindName(uid: number): Promise<string | undefined> {
     const rows = await this.graphService.execQuery(
       `(SELECT lh_object_name AS name FROM facts
-         WHERE rel_type_uid = 1146 AND lh_object_uid = $1
+         WHERE rel_type_uid = '1146' AND lh_object_uid = $1
          ORDER BY fact_uid LIMIT 1)
        UNION ALL
        (SELECT rh_object_name AS name FROM facts
-         WHERE rel_type_uid = 1146 AND rh_object_uid = $1
+         WHERE rel_type_uid = '1146' AND rh_object_uid = $1
          ORDER BY fact_uid LIMIT 1)`,
       [uid] as any,
     );

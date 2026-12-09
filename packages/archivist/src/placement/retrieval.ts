@@ -28,7 +28,7 @@ export const nearestKindsQuery = `
   SELECT e.uid
   FROM entity_embeddings e
   WHERE e.model_id = $2
-    AND e.uid = ANY($3::bigint[])
+    AND e.uid = ANY($3::text[])
   ORDER BY e.embedding <=> $1::vector, e.uid
   LIMIT $4
 `;

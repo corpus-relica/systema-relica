@@ -166,7 +166,7 @@ export class TaxonomyRebuildService {
   /** Every taxonomy lh and its lineage, keyset-paginated. Writes nothing. */
   private async computeLineages(): Promise<Map<number, number[]>> {
     const [{ n }] = await this.graphService.execQuery(
-      "SELECT count(DISTINCT lh_object_uid)::int AS n FROM facts WHERE rel_type_uid = ANY($1::bigint[])",
+      "SELECT count(DISTINCT lh_object_uid)::int AS n FROM facts WHERE rel_type_uid = ANY($1::text[])",
       [TAXONOMY_REL_TYPES],
     );
     this.state.total = n;
@@ -176,7 +176,7 @@ export class TaxonomyRebuildService {
     for (;;) {
       const page = await this.graphService.execQuery(
         `SELECT DISTINCT lh_object_uid FROM facts
-         WHERE rel_type_uid = ANY($1::bigint[]) AND lh_object_uid > $2
+         WHERE rel_type_uid = ANY($1::text[]) AND lh_object_uid > $2
          ORDER BY lh_object_uid LIMIT $3`,
         [TAXONOMY_REL_TYPES, after, PAGE_SIZE],
       );

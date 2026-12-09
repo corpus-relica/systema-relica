@@ -11,7 +11,7 @@ export const fact = `
 
 // Multiple facts by UIDs
 export const facts = `
-  SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])
+  SELECT * FROM facts WHERE fact_uid = ANY($1::text[])
 `;
 
 // Entity lookup - entities table doesn't exist yet, so query facts by object UID
@@ -38,11 +38,11 @@ export const entities = `
   FROM (
     SELECT DISTINCT lh_object_uid as uid, lh_object_name as name
     FROM facts
-    WHERE lh_object_uid = ANY($1::bigint[])
+    WHERE lh_object_uid = ANY($1::text[])
     UNION
     SELECT DISTINCT rh_object_uid as uid, rh_object_name as name
     FROM facts
-    WHERE rh_object_uid = ANY($1::bigint[])
+    WHERE rh_object_uid = ANY($1::text[])
   ) as entities
 `;
 
@@ -57,7 +57,7 @@ export const partialDefs = `
       1 as depth
     FROM facts f
     WHERE f.lh_object_uid = $1
-      AND f.rel_type_uid = 1146  -- specialization relation
+      AND f.rel_type_uid = '1146'  -- specialization relation
       AND f.partial_definition IS NOT NULL
 
     UNION ALL
@@ -70,9 +70,9 @@ export const partialDefs = `
       h.depth + 1
     FROM facts f
     INNER JOIN hierarchy h ON f.lh_object_uid = h.rh_object_uid
-    WHERE f.rel_type_uid = 1146
+    WHERE f.rel_type_uid = '1146'
       AND f.partial_definition IS NOT NULL
-      AND h.rh_object_uid != 730000  -- stop at entity (top of hierarchy)
+      AND h.rh_object_uid != '730000'  -- stop at entity (top of hierarchy)
       AND h.depth < 20  -- prevent infinite recursion
   )
   SELECT partial_definition, source_uid
@@ -112,18 +112,18 @@ const NAME_MATCH = `
 // Text search query with various filters
 export const textSearchQuery = `
   SELECT * FROM facts f
-  WHERE f.rel_type_uid = ANY($1::bigint[])
+  WHERE f.rel_type_uid = ANY($1::text[])
     AND (${NAME_MATCH}
     )
     AND ($4 = '' OR $4 IS NULL OR f.collection_uid::text = $4)
     AND (
-      $5::bigint[] IS NULL
-      OR cardinality($5::bigint[]) = 0
-      OR f.lh_object_uid = ANY($5::bigint[])
+      $5::text[] IS NULL
+      OR cardinality($5::text[]) = 0
+      OR f.lh_object_uid = ANY($5::text[])
     )
     AND (
-      $8::bigint[] IS NULL
-      OR f.collection_uid = ANY($8::bigint[])
+      $8::text[] IS NULL
+      OR f.collection_uid = ANY($8::text[])
       OR f.collection_uid IS NULL
     )
   ORDER BY ${FACT_NAME_TEXT}
@@ -136,7 +136,7 @@ const literalPattern = (param: string) =>
 
 /** Whether fact `alias` is in the caller's collections (or global). */
 const inScope = (alias: string, scope = "$4") =>
-  `(${alias}.collection_uid = ANY(${scope}::bigint[]) OR ${alias}.collection_uid IS NULL)`;
+  `(${alias}.collection_uid = ANY(${scope}::text[]) OR ${alias}.collection_uid IS NULL)`;
 
 /** Whether a thing has a scoped fact of relation `rel` on its left. */
 const has = (uid: string, rel: string, extra = "", scope = "$4") =>
@@ -174,18 +174,18 @@ interface ThingRuleParams {
  */
 const thingRules = (uid: string, p: ThingRuleParams) => `
     ${uid} NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
-    AND NOT ${has(uid, "1225", ` AND h.rh_object_uid = ANY(${p.temporalKinds}::bigint[])`, p.scope)}
+    AND NOT ${has(uid, "1225", ` AND h.rh_object_uid = ANY(${p.temporalKinds}::text[])`, p.scope)}
     AND (
       NOT ${p.individualsOnly}
-      OR ${has(uid, "1225", ` AND (${p.individualKinds}::bigint[] IS NULL OR h.rh_object_uid = ANY(${p.individualKinds}::bigint[]))`, p.scope)}
+      OR ${has(uid, "1225", ` AND (${p.individualKinds}::text[] IS NULL OR h.rh_object_uid = ANY(${p.individualKinds}::text[]))`, p.scope)}
     )
     AND (
       CASE
-        WHEN ${p.valuesOf}::bigint[] IS NULL THEN NOT ${isValue(uid, p.scope)}
-          OR (${p.kindCone}::bigint[] IS NULL
-            AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.informationKinds}::bigint[])`, p.scope)})
+        WHEN ${p.valuesOf}::text[] IS NULL THEN NOT ${isValue(uid, p.scope)}
+          OR (${p.kindCone}::text[] IS NULL
+            AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.informationKinds}::text[])`, p.scope)})
         ELSE ${isValue(uid, p.scope)}
-          AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.valuesOf}::bigint[])`, p.scope)}
+          AND ${has(uid, "1726", ` AND h.rh_object_uid = ANY(${p.valuesOf}::text[])`, p.scope)}
       END
     )`;
 
@@ -226,9 +226,9 @@ export const hybridSearchQuery = `
     SELECT f.lh_object_uid AS uid, f.fact_uid, f.rel_type_uid AS via,
       ${FACT_NAME_TEXT} AS matched_name,
       CASE
-        WHEN f.rel_type_uid = 5523 AND f.rel_type_name = 'is symbolised by'
+        WHEN f.rel_type_uid = '5523' AND f.rel_type_name = 'is symbolised by'
           THEN f.lh_object_name
-        WHEN f.rel_type_uid = ANY($3::bigint[]) THEN f.rh_object_name
+        WHEN f.rel_type_uid = ANY($3::text[]) THEN f.rh_object_name
         ELSE f.lh_object_name
       END AS name,
       CASE
@@ -237,9 +237,9 @@ export const hybridSearchQuery = `
       END AS score,
       similarity($1, ${FACT_NAME_TEXT}) AS whole
     FROM facts f
-    WHERE f.rel_type_uid = ANY($2::bigint[])
+    WHERE f.rel_type_uid = ANY($2::text[])
       AND ${inScope("f")}
-      AND ($13::bigint[] IS NULL OR f.collection_uid = ANY($13::bigint[]))
+      AND ($13::text[] IS NULL OR f.collection_uid = ANY($13::text[]))
       AND (
         CASE $5
           WHEN 'exact' THEN ${FACT_NAME_TEXT} ILIKE ${literalPattern("$1")}
@@ -247,12 +247,12 @@ export const hybridSearchQuery = `
           ELSE $1 <% ${FACT_NAME_TEXT}
         END
       )
-      AND ($6::bigint[] IS NULL OR f.lh_object_uid = ANY($6::bigint[]))
+      AND ($6::text[] IS NULL OR f.lh_object_uid = ANY($6::text[]))
   ),
   best AS (
     SELECT DISTINCT ON (uid) *
     FROM matches
-    ORDER BY uid, score DESC, whole DESC, (via = ANY($3::bigint[])), fact_uid
+    ORDER BY uid, score DESC, whole DESC, (via = ANY($3::text[])), fact_uid
   )
   SELECT b.uid, b.name, b.matched_name, b.via, b.score
   FROM best b
@@ -267,7 +267,7 @@ export const hybridSearchQuery = `
   })}
     AND (
       $5 = 'exact'
-      OR NOT ${has("b.uid", "1726", " AND h.rh_object_uid = ANY($10::bigint[])")}
+      OR NOT ${has("b.uid", "1726", " AND h.rh_object_uid = ANY($10::text[])")}
     )
   ORDER BY b.score DESC, b.whole DESC, b.name, b.uid
   LIMIT $12
@@ -307,12 +307,12 @@ export const vectorSearchQuery = `
     SELECT e.uid, 1 - (e.embedding <=> $1::vector) AS similarity
     FROM entity_embeddings e
     WHERE e.model_id = $2
-      AND ($5::bigint[] IS NULL OR e.uid = ANY($5::bigint[]))
+      AND ($5::text[] IS NULL OR e.uid = ANY($5::text[]))
       AND EXISTS (
         SELECT 1 FROM facts d
-        WHERE d.lh_object_uid = e.uid AND d.rel_type_uid IN (1146, 1225, 1726)
+        WHERE d.lh_object_uid = e.uid AND d.rel_type_uid IN ('1146', '1225', '1726')
           AND ${inScope("d")}
-          AND ($11::bigint[] IS NULL OR d.collection_uid = ANY($11::bigint[]))
+          AND ($11::text[] IS NULL OR d.collection_uid = ANY($11::text[]))
       )
       AND ${thingRules("e.uid", {
         scope: "$4",
@@ -323,7 +323,7 @@ export const vectorSearchQuery = `
         kindCone: "$5",
         informationKinds: "$13",
       })}
-      AND NOT ${has("e.uid", "1726", " AND h.rh_object_uid = ANY($9::bigint[])")}
+      AND NOT ${has("e.uid", "1726", " AND h.rh_object_uid = ANY($9::text[])")}
     ORDER BY e.embedding <=> $1::vector
     LIMIT $3
   )
@@ -332,9 +332,9 @@ export const vectorSearchQuery = `
   CROSS JOIN LATERAL (
     SELECT o.lh_object_name AS name, o.rel_type_uid AS via
     FROM facts o
-    WHERE o.lh_object_uid = n.uid AND o.rel_type_uid IN (1146, 1225, 1726)
+    WHERE o.lh_object_uid = n.uid AND o.rel_type_uid IN ('1146', '1225', '1726')
       AND ${inScope("o")}
-    ORDER BY CASE o.rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END,
+    ORDER BY CASE o.rel_type_uid WHEN '1146' THEN 0 WHEN '1225' THEN 1 ELSE 2 END,
       o.fact_uid
     LIMIT 1
   ) own
@@ -369,7 +369,7 @@ export const entityDefinitionsQuery = `
   SELECT f.lh_object_uid AS uid,
     (array_agg(COALESCE(f.partial_definition, '') ORDER BY
       (COALESCE(f.partial_definition, '') = ''),
-      CASE f.rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END,
+      CASE f.rel_type_uid WHEN '1146' THEN 0 WHEN '1225' THEN 1 ELSE 2 END,
       f.fact_uid))[1] AS definition,
     json_agg(json_build_object(
       'uid', f.rh_object_uid,
@@ -377,9 +377,9 @@ export const entityDefinitionsQuery = `
       'via', f.rel_type_uid
     ) ORDER BY f.fact_uid) AS parents
   FROM facts f
-  WHERE f.lh_object_uid = ANY($1::bigint[])
-    AND f.rel_type_uid IN (1146, 1225, 1726)
-    AND (f.collection_uid = ANY($2::bigint[]) OR f.collection_uid IS NULL)
+  WHERE f.lh_object_uid = ANY($1::text[])
+    AND f.rel_type_uid IN ('1146', '1225', '1726')
+    AND (f.collection_uid = ANY($2::text[]) OR f.collection_uid IS NULL)
   GROUP BY f.lh_object_uid
 `;
 
@@ -395,20 +395,20 @@ export const entityDefinitionsQuery = `
  */
 const embeddableThingsWhere = (n: number) => `
   FROM facts f
-  WHERE f.rel_type_uid IN (1146, 1225, 1726)
-    AND ($${n}::bigint[] IS NULL OR f.lh_object_uid = ANY($${n}::bigint[]))
-    AND ($${n + 1}::bigint IS NULL OR EXISTS (
+  WHERE f.rel_type_uid IN ('1146', '1225', '1726')
+    AND ($${n}::text[] IS NULL OR f.lh_object_uid = ANY($${n}::text[]))
+    AND ($${n + 1}::text IS NULL OR EXISTS (
       SELECT 1 FROM facts c
-      WHERE c.lh_object_uid = f.lh_object_uid AND c.collection_uid = $${n + 1}::bigint))
+      WHERE c.lh_object_uid = f.lh_object_uid AND c.collection_uid = $${n + 1}::text))
     AND f.lh_object_uid NOT BETWEEN ${DATE_UIDS.first} AND ${DATE_UIDS.last}
     AND NOT EXISTS (
       SELECT 1 FROM facts h
-      WHERE h.lh_object_uid = f.lh_object_uid AND h.rel_type_uid = 1225
-        AND h.rh_object_uid = ANY($${n + 2}::bigint[]))
+      WHERE h.lh_object_uid = f.lh_object_uid AND h.rel_type_uid = '1225'
+        AND h.rh_object_uid = ANY($${n + 2}::text[]))
     AND NOT EXISTS (
       SELECT 1 FROM facts h
-      WHERE h.lh_object_uid = f.lh_object_uid AND h.rel_type_uid = 1726
-        AND h.rh_object_uid = ANY($${n + 3}::bigint[]))
+      WHERE h.lh_object_uid = f.lh_object_uid AND h.rel_type_uid = '1726'
+        AND h.rh_object_uid = ANY($${n + 3}::text[]))
 `;
 
 /**
@@ -418,7 +418,7 @@ const embeddableThingsWhere = (n: number) => `
 export const embeddableThingsQuery = `
   SELECT DISTINCT f.lh_object_uid AS uid
   ${embeddableThingsWhere(3)}
-    AND f.lh_object_uid > $1::bigint
+    AND f.lh_object_uid > $1::text
   ORDER BY f.lh_object_uid
   LIMIT $2
 `;
@@ -445,19 +445,19 @@ export const embedTextPartsQuery = `
     SELECT f.fact_uid, f.lh_object_uid AS uid, f.rel_type_uid, f.collection_uid,
       f.lh_object_name, f.rh_object_name, f.full_definition,
       ${nameTextOf("f")} AS name_text,
-      f.rel_type_uid IN (1146, 1225, 1726) AS defining
+      f.rel_type_uid IN ('1146', '1225', '1726') AS defining
     FROM facts f
-    WHERE f.lh_object_uid = ANY($1::bigint[])
+    WHERE f.lh_object_uid = ANY($1::text[])
       AND (
-        f.rel_type_uid IN (1146, 1225, 1726)
-        OR (f.rel_type_uid = ANY($3::bigint[])
-          AND (f.lh_object_uid = f.rh_object_uid OR f.rel_type_uid = 5523))
+        f.rel_type_uid IN ('1146', '1225', '1726')
+        OR (f.rel_type_uid = ANY($3::text[])
+          AND (f.lh_object_uid = f.rh_object_uid OR f.rel_type_uid = '5523'))
       )
   ),
   public_things AS (
     SELECT DISTINCT uid FROM rows
     WHERE defining
-      AND (collection_uid IS NULL OR collection_uid = ANY($2::bigint[]))
+      AND (collection_uid IS NULL OR collection_uid = ANY($2::text[]))
   ),
   own_collections AS (
     SELECT DISTINCT uid, collection_uid FROM rows
@@ -468,7 +468,7 @@ export const embedTextPartsQuery = `
     WHERE r.collection_uid IS NULL
       OR CASE
         WHEN r.uid IN (SELECT uid FROM public_things)
-          THEN r.collection_uid = ANY($2::bigint[])
+          THEN r.collection_uid = ANY($2::text[])
         ELSE EXISTS (
           SELECT 1 FROM own_collections o
           WHERE o.uid = r.uid AND o.collection_uid = r.collection_uid)
@@ -481,7 +481,7 @@ export const embedTextPartsQuery = `
       || COALESCE(array_agg(lh_object_name ORDER BY fact_uid)
         FILTER (WHERE NOT defining AND name_text <> lh_object_name), '{}') AS names,
     (array_agg(full_definition ORDER BY
-        CASE rel_type_uid WHEN 1146 THEN 0 WHEN 1225 THEN 1 ELSE 2 END, fact_uid)
+        CASE rel_type_uid WHEN '1146' THEN 0 WHEN '1225' THEN 1 ELSE 2 END, fact_uid)
       FILTER (WHERE defining AND COALESCE(full_definition, '') NOT IN ('', '0')))[1] AS definition,
     COALESCE(array_agg(rh_object_name ORDER BY fact_uid) FILTER (WHERE defining), '{}') AS parents
   FROM readable
@@ -496,11 +496,11 @@ export const individualsOfKindsQuery = `
   SELECT * FROM (
     SELECT DISTINCT ON (f.lh_object_uid) f.*
     FROM facts f
-    WHERE f.rel_type_uid = 1225
-      AND ($1::bigint[] IS NULL OR f.rh_object_uid = ANY($1::bigint[]))
+    WHERE f.rel_type_uid = '1225'
+      AND ($1::text[] IS NULL OR f.rh_object_uid = ANY($1::text[]))
       AND lower(COALESCE(f.lh_object_name, '')) LIKE lower('%' || $2 || '%')
       AND ($3 = '' OR f.collection_uid::text = $3)
-      AND (f.collection_uid = ANY($4::bigint[]) OR f.collection_uid IS NULL)
+      AND (f.collection_uid = ANY($4::text[]) OR f.collection_uid IS NULL)
     ORDER BY f.lh_object_uid, f.fact_uid
   ) individuals
   ORDER BY individuals.lh_object_name, individuals.lh_object_uid
@@ -511,29 +511,29 @@ export const individualsOfKindsQuery = `
 export const countIndividualsOfKindsQuery = `
   SELECT COUNT(DISTINCT f.lh_object_uid) AS total
   FROM facts f
-  WHERE f.rel_type_uid = 1225
-    AND ($1::bigint[] IS NULL OR f.rh_object_uid = ANY($1::bigint[]))
+  WHERE f.rel_type_uid = '1225'
+    AND ($1::text[] IS NULL OR f.rh_object_uid = ANY($1::text[]))
     AND lower(COALESCE(f.lh_object_name, '')) LIKE lower('%' || $2 || '%')
     AND ($3 = '' OR f.collection_uid::text = $3)
-    AND (f.collection_uid = ANY($4::bigint[]) OR f.collection_uid IS NULL)
+    AND (f.collection_uid = ANY($4::text[]) OR f.collection_uid IS NULL)
 `;
 
 // Count for text search
 export const countTextSearchQuery = `
   SELECT COUNT(*) as total
   FROM facts f
-  WHERE f.rel_type_uid = ANY($1::bigint[])
+  WHERE f.rel_type_uid = ANY($1::text[])
     AND (${NAME_MATCH}
     )
     AND ($4 = '' OR $4 IS NULL OR f.collection_uid::text = $4)
     AND (
-      $5::bigint[] IS NULL
-      OR cardinality($5::bigint[]) = 0
-      OR f.lh_object_uid = ANY($5::bigint[])
+      $5::text[] IS NULL
+      OR cardinality($5::text[]) = 0
+      OR f.lh_object_uid = ANY($5::text[])
     )
     AND (
-      $6::bigint[] IS NULL
-      OR f.collection_uid = ANY($6::bigint[])
+      $6::text[] IS NULL
+      OR f.collection_uid = ANY($6::text[])
       OR f.collection_uid IS NULL
     )
 `;
@@ -541,12 +541,12 @@ export const countTextSearchQuery = `
 // UID search query
 export const uidSearchQuery = `
   SELECT * FROM facts f
-  WHERE f.rel_type_uid = ANY($1::bigint[])
+  WHERE f.rel_type_uid = ANY($1::text[])
     AND f.lh_object_uid = $2
     AND ($3 = '' OR $3 IS NULL OR f.collection_uid::text = $3)
     AND (
-      $6::bigint[] IS NULL
-      OR f.collection_uid = ANY($6::bigint[])
+      $6::text[] IS NULL
+      OR f.collection_uid = ANY($6::text[])
       OR f.collection_uid IS NULL
     )
   ORDER BY f.lh_object_name
@@ -557,12 +557,12 @@ export const uidSearchQuery = `
 export const countUIDSearchQuery = `
   SELECT COUNT(*) as total
   FROM facts f
-  WHERE f.rel_type_uid = ANY($1::bigint[])
+  WHERE f.rel_type_uid = ANY($1::text[])
     AND f.lh_object_uid = $2
     AND ($3 = '' OR $3 IS NULL OR f.collection_uid::text = $3)
     AND (
-      $4::bigint[] IS NULL
-      OR f.collection_uid = ANY($4::bigint[])
+      $4::text[] IS NULL
+      OR f.collection_uid = ANY($4::text[])
       OR f.collection_uid IS NULL
     )
 `;
@@ -582,8 +582,8 @@ export const specializationHierarchy = `
       1 as depth
     FROM facts f
     WHERE f.lh_object_uid = $1
-      AND f.rel_type_uid = ANY($2::bigint[])
-      AND f.rh_object_uid = 730000
+      AND f.rel_type_uid = ANY($2::text[])
+      AND f.rh_object_uid = '730000'
 
     UNION ALL
 
@@ -598,12 +598,12 @@ export const specializationHierarchy = `
       h.depth + 1
     FROM facts f
     INNER JOIN hierarchy h ON f.lh_object_uid = h.end_uid
-    WHERE f.rel_type_uid = 1146  -- only follow specialization relations
+    WHERE f.rel_type_uid = '1146'  -- only follow specialization relations
       AND NOT f.rh_object_uid = ANY(h.node_path)  -- prevent cycles
       AND h.depth < 100  -- max depth
   )
   SELECT * FROM hierarchy
-  WHERE end_uid = 730000  -- only paths that reach the top
+  WHERE end_uid = '730000'  -- only paths that reach the top
 `;
 
 // All subtype paths - finds all entities that specialize the given entity
@@ -619,7 +619,7 @@ export const allSubtypePaths = `
       1 as depth
     FROM facts f
     WHERE f.rh_object_uid = $1
-      AND f.rel_type_uid = 1146  -- specialization relation
+      AND f.rel_type_uid = '1146'  -- specialization relation
 
     UNION ALL
 
@@ -633,7 +633,7 @@ export const allSubtypePaths = `
       s.depth + 1
     FROM facts f
     INNER JOIN subtypes s ON f.rh_object_uid = s.lh_object_uid
-    WHERE f.rel_type_uid = 1146
+    WHERE f.rel_type_uid = '1146'
       AND NOT f.lh_object_uid = ANY(s.node_path)  -- prevent cycles
       AND s.depth < 10  -- max depth as in original query
   )
@@ -644,88 +644,88 @@ export const allSubtypePaths = `
 // $2: visibleCollections (bigint[] | null) — null bypasses filter (internal use)
 export const specializationFact = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 1146 AND lh_object_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = '1146' AND lh_object_uid = $1
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Qualification fact (aspect/property)
 // $2: visibleCollections (bigint[] | null)
 export const qualificationFact = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 1726 AND lh_object_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = '1726' AND lh_object_uid = $1
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Qualifications of an entity (where entity is qualified by something)
 // $2: visibleCollections (bigint[] | null)
 export const qualificationsFact = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 1726 AND rh_object_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = '1726' AND rh_object_uid = $1
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Get supertypes of an entity
 // $2: visibleCollections (bigint[] | null)
 export const supertypes = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = 1146
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Get subtypes of an entity (specializations or qualifications)
 // $2: visibleCollections (bigint[] | null)
 export const subtypes = `
   SELECT * FROM facts
-  WHERE rh_object_uid = $1 AND (rel_type_uid = 1146 OR rel_type_uid = 1726)
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rh_object_uid = $1 AND (rel_type_uid = '1146' OR rel_type_uid = '1726')
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Get entities classified as the given type
 // $2: visibleCollections (bigint[] | null)
 export const classified = `
   SELECT * FROM facts
-  WHERE rh_object_uid = $1 AND rel_type_uid = 1225
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rh_object_uid = $1 AND rel_type_uid = '1225'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Get entities classified as any of the given types (optimized for recursive case)
 // $2: visibleCollections (bigint[] | null)
 export const classifiedMultiple = `
   SELECT * FROM facts
-  WHERE rh_object_uid = ANY($1::bigint[]) AND rel_type_uid = 1225
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rh_object_uid = ANY($1::text[]) AND rel_type_uid = '1225'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Classification fact for an entity
 // $2: visibleCollections (bigint[] | null)
 export const classificationFact = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = 1225
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Required role 1
 // $2: visibleCollections (bigint[] | null)
 export const requiredRole1 = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = 4731
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = '4731'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Required role 2
 // $2: visibleCollections (bigint[] | null)
 export const requiredRole2 = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = 4733
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = '4733'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Relations requiring a specific role
 // $2: visibleCollections (bigint[] | null)
 export const requiringRelations = `
   SELECT * FROM facts
-  WHERE (rel_type_uid = 4731 OR rel_type_uid = 4733) AND rh_object_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE (rel_type_uid = '4731' OR rel_type_uid = '4733') AND rh_object_uid = $1
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Get fact by fact_uid
@@ -733,39 +733,39 @@ export const requiringRelations = `
 export const factFromFactUID = `
   SELECT * FROM facts
   WHERE fact_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Possible role players
 // $2: visibleCollections (bigint[] | null)
 export const possibleRolePlayers = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 4714 AND rh_object_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = '4714' AND rh_object_uid = $1
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Possible roles
 // $2: visibleCollections (bigint[] | null)
 export const possibleRoles = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 4714 AND lh_object_uid = $1
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = '4714' AND lh_object_uid = $1
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Synonyms (self-referential)
 // $2: visibleCollections (bigint[] | null)
 export const synonyms = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1981
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = '1981'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Inverses (self-referential)
 // $2: visibleCollections (bigint[] | null)
 export const inverses = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1986
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = '1986'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Create fact - PostgreSQL INSERT
@@ -815,45 +815,45 @@ export const highestUID = `
 export const factsAboutIndividual = `
   SELECT * FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Intrinsic aspects definition
 // $2: visibleCollections (bigint[] | null)
 export const intrinsicAspectsDef = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = 5848
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = '5848'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Qualitative aspects definition
 // $2: visibleCollections (bigint[] | null)
 export const qualitativeAspectsDef = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = 5283
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = '5283'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Qualifications of an aspect
 // $2: visibleCollections (bigint[] | null)
 export const qualificationsOfAspect = `
   SELECT * FROM facts
-  WHERE rh_object_uid = $1 AND rel_type_uid = 1726
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rh_object_uid = $1 AND rel_type_uid = '1726'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Intended functions definition
 export const intendedFunctionsDef = `
   SELECT * FROM facts
-  WHERE rel_type_uid = 5536
+  WHERE rel_type_uid = '5536'
 `;
 
 // Parts definition
 // $2: visibleCollections (bigint[] | null)
 export const partsDef = `
   SELECT * FROM facts
-  WHERE (lh_object_uid = $1 OR rh_object_uid = $1) AND rel_type_uid = 5519
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE (lh_object_uid = $1 OR rh_object_uid = $1) AND rel_type_uid = '5519'
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // Collections definition
@@ -861,8 +861,8 @@ export const partsDef = `
 export const collectionsDef = `
   SELECT * FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-    AND (rel_type_uid = 5713 OR rel_type_uid = 5013)
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+    AND (rel_type_uid = '5713' OR rel_type_uid = '5013')
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 // All facts involving an entity
@@ -870,7 +870,7 @@ export const collectionsDef = `
 export const allFactsInvolvingEntity = `
   SELECT * FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 /////////////////////////////////////////////////////////////
@@ -899,7 +899,7 @@ export const getFactsBatch = `
 // Get facts batch filtered by relation type
 export const getFactsBatchOnRelationType = `
   SELECT * FROM facts
-  WHERE rel_type_uid = ANY($1::bigint[])
+  WHERE rel_type_uid = ANY($1::text[])
   ORDER BY fact_uid ASC
   OFFSET $2 LIMIT $3
 `;
@@ -913,8 +913,8 @@ export const getFactsCount = `
 // $1: relation type uids (bigint[]), $2: visibleCollections (bigint[] | null), $3: offset, $4: limit
 export const factsByRelationTypeQuery = `
   SELECT * FROM facts
-  WHERE rel_type_uid = ANY($1::bigint[])
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = ANY($1::text[])
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
   ORDER BY fact_uid ASC
   OFFSET $3 LIMIT $4
 `;
@@ -922,8 +922,8 @@ export const factsByRelationTypeQuery = `
 // Companion count for factsByRelationTypeQuery
 export const countFactsByRelationTypeQuery = `
   SELECT COUNT(*) as total FROM facts
-  WHERE rel_type_uid = ANY($1::bigint[])
-    AND ($2::bigint[] IS NULL OR collection_uid = ANY($2::bigint[]) OR collection_uid IS NULL)
+  WHERE rel_type_uid = ANY($1::text[])
+    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
 /////////////////////////////////////////////////////////////
@@ -934,8 +934,8 @@ export const countFactsByRelationTypeQuery = `
 // $5: visibleCollections (bigint[] | null)
 export const getListOfKindsQuery = `
   SELECT * FROM facts
-  WHERE (rel_type_uid = 1146 OR rel_type_uid = 1726)
-    AND ($5::bigint[] IS NULL OR collection_uid = ANY($5::bigint[]) OR collection_uid IS NULL)
+  WHERE (rel_type_uid = '1146' OR rel_type_uid = '1726')
+    AND ($5::text[] IS NULL OR collection_uid = ANY($5::text[]) OR collection_uid IS NULL)
   ORDER BY
     CASE WHEN $1 = 'ASC' THEN
       CASE $2
@@ -960,8 +960,8 @@ export const getListOfKindsQuery = `
 // $1: visibleCollections (bigint[] | null)
 export const countKindsQuery = `
   SELECT COUNT(*) as total FROM facts
-  WHERE (rel_type_uid = 1146 OR rel_type_uid = 1726)
-    AND ($1::bigint[] IS NULL OR collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
+  WHERE (rel_type_uid = '1146' OR rel_type_uid = '1726')
+    AND ($1::text[] IS NULL OR collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
 `;
 
 // Remove supertype
@@ -969,7 +969,7 @@ export const removeSupertypeQuery = `
   DELETE FROM facts
   WHERE lh_object_uid = $1
     AND rh_object_uid = $2
-    AND rel_type_uid = 1146
+    AND rel_type_uid = '1146'
   RETURNING *
 `;
 
@@ -978,7 +978,7 @@ export const removeSupertypeQuery = `
 export const allRelatedFactsQuery = `
   SELECT * FROM facts
   WHERE lh_object_uid = $1 AND rh_object_uid = $2
-    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+    AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
 `;
 
 // All related facts (reverse direction)
@@ -986,15 +986,15 @@ export const allRelatedFactsQuery = `
 export const allRelatedFactsQueryb = `
   SELECT * FROM facts
   WHERE lh_object_uid = $2 AND rh_object_uid = $1
-    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+    AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
 `;
 
 // All related facts with specific relation types
 // $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQueryc = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
-    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::text[])
+    AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
 `;
 
 // The facts of exactly these relation types with $1 on EITHER end (#1251),
@@ -1004,21 +1004,21 @@ export const allRelatedFactsQueryc = `
 // $3: visibleCollections (bigint[])
 export const factsOnEitherEndQuery = `
   SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
-    AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+  WHERE lh_object_uid = $1 AND rel_type_uid = ANY($2::text[])
+    AND (collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
   UNION ALL
   SELECT * FROM facts
   WHERE rh_object_uid = $1 AND lh_object_uid <> $1
-    AND rel_type_uid = ANY($2::bigint[])
-    AND (collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+    AND rel_type_uid = ANY($2::text[])
+    AND (collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
 `;
 
 // All related facts with specific relation types (reverse)
 // $3: visibleCollections (bigint[] | null)
 export const allRelatedFactsQueryd = `
   SELECT * FROM facts
-  WHERE rh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])
-    AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+  WHERE rh_object_uid = $1 AND rel_type_uid = ANY($2::text[])
+    AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
 `;
 
 // Specialization hierarchy for linearization (inline version)
@@ -1031,8 +1031,8 @@ export const specializationHierarchyInline = `
     SELECT f.*, 1 as level, ARRAY[f.fact_uid] as path_facts
     FROM facts f
     WHERE f.lh_object_uid = $1
-    AND f.rel_type_uid = ANY($2::bigint[])
-    AND ($3::bigint[] IS NULL OR f.collection_uid = ANY($3::bigint[]) OR f.collection_uid IS NULL)
+    AND f.rel_type_uid = ANY($2::text[])
+    AND ($3::text[] IS NULL OR f.collection_uid = ANY($3::text[]) OR f.collection_uid IS NULL)
 
     UNION ALL
 
@@ -1040,8 +1040,8 @@ export const specializationHierarchyInline = `
     SELECT f2.*, h.level + 1, h.path_facts || f2.fact_uid
     FROM facts f2
     JOIN hierarchy h ON f2.lh_object_uid = h.rh_object_uid
-    WHERE f2.rel_type_uid = ANY($2::bigint[])
-    AND ($3::bigint[] IS NULL OR f2.collection_uid = ANY($3::bigint[]) OR f2.collection_uid IS NULL)
+    WHERE f2.rel_type_uid = ANY($2::text[])
+    AND ($3::text[] IS NULL OR f2.collection_uid = ANY($3::text[]) OR f2.collection_uid IS NULL)
     AND h.level < 100
     AND NOT (f2.fact_uid = ANY(h.path_facts))  -- Prevent cycles
   )

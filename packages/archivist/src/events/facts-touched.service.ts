@@ -10,7 +10,7 @@ import { GraphServicePg } from "../graph/graph.service.pg";
 import { ThingChangeBus } from "./thing-change-bus.service";
 
 const factsByUidQuery = `
-  SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])
+  SELECT * FROM facts WHERE fact_uid = ANY($1::text[])
 `;
 
 type StoredFact = FactRow & { fact_uid: number | string };
