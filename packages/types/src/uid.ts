@@ -23,8 +23,14 @@ export type Uid = string;
 /** The largest digit UID, the old safe-integer bound (2^53 - 1). */
 export const MAX_DIGIT_UID = "9007199254740991";
 
-const DIGIT_UID = /^[1-9][0-9]{0,15}$/;
-const NUMBER_UID = /^#-?[0-9]{1,40}(?:E[+-][0-9]{1,3})?$/;
+/**
+ * The two shapes. Exported for the predicates (`uid-predicates.ts`) and
+ * their SQL twins (`uid-sql.ts`), which reuse these patterns as written:
+ * keep them to what JavaScript and Postgres read alike (no `\d`, `\w`,
+ * lookaround or named groups; a test checks).
+ */
+export const DIGIT_UID = /^[1-9][0-9]{0,15}$/;
+export const NUMBER_UID = /^#-?[0-9]{1,40}(?:E[+-][0-9]{1,3})?$/;
 
 /** Whether `value` is a digit UID: no leading zero, at most MAX_DIGIT_UID. */
 export const isDigitUid = (value: unknown): value is Uid =>

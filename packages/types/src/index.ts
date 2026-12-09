@@ -211,8 +211,8 @@ export * from "./modelling";
 // Export fact orientation exceptions (#1248)
 export * from "./orientation";
 
-// Export the temporary-UID range (#1263)
-export * from "./temp-uids";
+// Temporary UIDs and the other UID predicates (#1263, #27)
+export * from "./uid-predicates";
 
 // Export the UID type, its schema and the shared UID constants (#26)
 export * from "./uid";
