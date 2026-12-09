@@ -83,12 +83,14 @@ Each MDR contains:
 |--------|-------|------|--------|------|------|
 | 001 | [Point-in-time representation using UNIX timestamps](MDR-001-point-in-time-unix-timestamps.md) | Technical-Semantic | Decided | 2025-08-03 | time, point in time |
 | 002 | [Canonical fact expressions shared by the forms and the methods](MDR-002-canonical-fact-expressions.md) | Pure-Semantic | Decided | 2026-09-28 | orientation, modelling forms, methods |
+| 003 | [A number's UID is its written value](MDR-003-gellish-number-uids.md) | Technical-Semantic | Decided | 2026-12-08 | numbers, UIDs, quantities |
 
 ## Common Modelling Patterns
 
 ### Documented Patterns
 - Point in time as epoch milliseconds: MDR-001
 - One expression per construct for forms and methods (see [modelling-expressions.md](../modelling-expressions.md)): MDR-002
+- A number as a `#` UID computed from its written value: MDR-003
 
 ### Gellish Relation Types Frequently Used
 - 1146: `is a kind of` (specialization)

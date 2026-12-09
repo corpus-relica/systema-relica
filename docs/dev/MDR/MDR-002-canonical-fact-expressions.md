@@ -21,7 +21,7 @@ Decided on 2026-09-28:
    - `point > 5025 > value`, with no uom.
 
    The point is named `"<ms>·1000000023"`, so one millisecond has one point.
-6. **A quantity's value is classified as 928234** "rational number with two decimals" (D2): `aspect > 5025 > value` with the uom on that fact, and `value > 1726 > 928234`, interned by its text.
+6. **A quantity's value is classified as 928234** "rational number with two decimals" (D2): `aspect > 5025 > value` with the uom on that fact, and `value > 1726 > 928234`, interned by its text. *Replaced by [MDR-003](MDR-003-gellish-number-uids.md) (#28): the value is a `#` number whose UID and kind follow from how it is written.*
 7. **A date is its YYYYMMDD UID classified as 550571** "date" (D3): `YYYYMMDD > 1225 > 550571`.
 
 ## Why
@@ -66,7 +66,7 @@ The table lists them with their owners.
 
 ## Trade-offs
 
-- **928234 is named "two decimals"** but holds values of any precision, because nothing rounds them. We keep the name for consistency with the 89 values quantities use (and the library's own numbers under it) rather than move them to 920008 "rational number".
+- **928234 is named "two decimals"** but holds values of any precision, because nothing rounds them. We keep the name for consistency with the 89 values quantities use (and the library's own numbers under it) rather than move them to 920008 "rational number". *No longer so since [MDR-003](MDR-003-gellish-number-uids.md): a number's kind follows from the decimals it is written with.*
 - **Dates and millisecond points stay separate conventions.** Nothing converts between a YYYYMMDD date and a point in time.
 - **5138 location stays located-first**, against its inherited role definitions, by existing convention. It is the one documented orientation exception.
 - **The table can go stale.** The check query is the guard, and it must be updated with the page.
