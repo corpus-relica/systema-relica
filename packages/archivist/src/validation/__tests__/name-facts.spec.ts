@@ -17,37 +17,37 @@ const NAMES: Record<Uid, string[]> = {
   [THING]: ["research and development"],
   [COUNTRY]: ["AFN"],
   [OTHER]: ["chlorine corrosion"],
-  1982: ["abbreviation for a term for an object", "is an abbreviation of"],
-  1983: ["code for a term for an object", "is a code for"],
-  1190: ["assembly relation", "is a part of"],
+  "1982": ["abbreviation for a term for an object", "is an abbreviation of"],
+  "1983": ["code for a term for an object", "is a code for"],
+  "1190": ["assembly relation", "is a part of"],
 };
 
 // lineage of each relation, as its 1146 facts up to 2850
 const SUPERTYPES: Record<Uid, Uid[]> = {
-  1982: ["1980", "2850"],
-  1983: ["1980", "2850"],
-  1190: ["2850"],
+  "1982": ["1980", "2850"],
+  "1983": ["1980", "2850"],
+  "1190": ["2850"],
 };
 
-const ROLES: Record<Uid, [number, number]> = {
-  1982: [5606, 4552],
-  1983: [910124, 4552], // role 1 "code"
-  1190: [4743, 4744],
+const ROLES: Record<Uid, [Uid, Uid]> = {
+  "1982": ["5606", "4552"],
+  "1983": ["910124", "4552"], // role 1 "code"
+  "1190": ["4743", "4744"],
 };
 
 // who may play each role (the nearest 4714 grant)
 const PLAYERS: Record<Uid, Uid[]> = {
-  5606: ["730000"],
-  4552: ["730000"],
-  910124: [INFORMATION],
-  4743: ["730000"],
-  4744: ["730000"],
+  "5606": ["730000"],
+  "4552": ["730000"],
+  "910124": [INFORMATION],
+  "4743": ["730000"],
+  "4744": ["730000"],
 };
 
 const fact = (
   lh: Uid,
   lhName: string,
-  rel: number,
+  rel: Uid,
   relName: string,
   rh: Uid,
   rhName: string,
@@ -78,7 +78,7 @@ function makeService() {
       rh_object_uid: ROLES[uid][1],
       rh_object_name: `role ${ROLES[uid][1]}`,
     })),
-    _getPossibleRolePlayersInternal: jest.fn(async (role: number) =>
+    _getPossibleRolePlayersInternal: jest.fn(async (role: Uid) =>
       (PLAYERS[role] ?? []).map((uid) => ({
         lh_object_uid: uid,
         lh_object_name: `player ${uid}`,
@@ -112,7 +112,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
       fact(
         THING,
         "R&D",
-        1982,
+        "1982",
         "is an abbreviation of",
         THING,
         "research and development",
@@ -123,14 +123,14 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
 
   it('accepts a code on a thing that can\'t play role 1 "code"', async () => {
     const result = await service.simpleValidateBinaryFact(
-      fact(COUNTRY, "971", 1983, "is a code for", COUNTRY, "AFN"),
+      fact(COUNTRY, "971", "1983", "is a code for", COUNTRY, "AFN"),
     );
     expect(result).toEqual({ isValid: true, message: "" });
   });
 
   it("still checks the rh name of a name fact", async () => {
     const result = await service.simpleValidateBinaryFact(
-      fact(THING, "R&D", 1982, "is an abbreviation of", THING, "R and D"),
+      fact(THING, "R&D", "1982", "is an abbreviation of", THING, "R and D"),
     );
     expect(result).toMatchObject({ isValid: false, field: "rh" });
   });
@@ -140,7 +140,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
       fact(
         OTHER,
         "R&D",
-        1982,
+        "1982",
         "is an abbreviation of",
         THING,
         "research and development",
@@ -155,7 +155,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
       fact(
         THING,
         "R&D",
-        1190,
+        "1190",
         "is a part of",
         THING,
         "research and development",
@@ -169,7 +169,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
       fact(
         COUNTRY,
         "AFN",
-        1983,
+        "1983",
         "is a code for",
         THING,
         "research and development",

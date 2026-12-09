@@ -1,6 +1,7 @@
 import { Injectable, Inject, forwardRef } from "@nestjs/common";
 import {
   canonicalNumberUid,
+  isDateUid,
   isNumberUid,
   isTempUid,
   numberKindOf,
@@ -18,23 +19,9 @@ const ALIAS_FOR_A_TERM = "1980";
 /** 1726 "is a qualification of": a value's kind, a number's included. */
 const QUALIFICATION = "1726";
 
-/**
- * Whether two UIDs are the same thing, whichever way each is held. A `#`
- * number's kind is text ("928233", from its UID) while this file's other
- * UIDs are still numbers until Archivist moves to text UIDs (#30); `===`
- * between the two answers false with no error.
- */
-const sameUid = (a: unknown, b: unknown) => String(a) === String(b);
-
 /** `#` and something that isn't a number UID in its canonical form (MDR-003). */
 const isMalformedNumberUid = (uid: unknown): uid is string =>
   typeof uid === "string" && uid.startsWith("#") && !isNumberUid(uid);
-
-/**
- * A UID as this file passes it on: a `#` number as it is (`parseInt` of one
- * is NaN), any other as the number the rest of the file expects until #30.
- */
-const uidArg = (uid: any) => (isNumberUid(uid) ? uid : uid);
 
 @Injectable()
 export class ValidationService {
@@ -44,7 +31,11 @@ export class ValidationService {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
-  async canPlayRoleP(entity_uid, role_uid, kindOverride?: Map<Uid, number>) {
+  async canPlayRoleP(
+    entity_uid: Uid,
+    role_uid: Uid,
+    kindOverride?: Map<Uid, Uid>,
+  ) {
     const isTempUID = this.isTempUID(entity_uid);
     if (isTempUID) {
       // if the entity_uid is a temporary UID, we assume it can play any role
@@ -57,7 +48,7 @@ export class ValidationService {
     // "would the individual still be able to play this role if it were newKind?").
     const overridden = kindOverride?.get(entity_uid);
 
-    let kind_uid;
+    let kind_uid: Uid;
     if (overridden !== undefined) {
       kind_uid = overridden;
     } else if (isNumberUid(entity_uid)) {
@@ -91,7 +82,7 @@ export class ValidationService {
     while (idx < possibleRolePlayers.length) {
       const _rp_name = possibleRolePlayers[idx].lh_object_name;
       const rp_uid = possibleRolePlayers[idx].lh_object_uid;
-      if (sameUid(rp_uid, ANYTHING) || sameUid(rp_uid, kind_uid)) {
+      if (rp_uid === ANYTHING || rp_uid === kind_uid) {
         return true;
       }
       const sh =
@@ -99,7 +90,7 @@ export class ValidationService {
           kind_uid,
         );
       const isSubtypeOfRolePlayer = sh.facts.reduce((memo, fact) => {
-        return memo || sameUid(fact.rh_object_uid, rp_uid);
+        return memo || fact.rh_object_uid === rp_uid;
       }, false);
       if (isSubtypeOfRolePlayer) return true;
       idx++;
@@ -118,7 +109,7 @@ export class ValidationService {
     allNames?: string[];
   }> {
     const { allNames, inverseNames } =
-      await this.gellishBaseService.getNamesWithInverses(String(uid));
+      await this.gellishBaseService.getNamesWithInverses(uid);
     if (allNames.includes(name)) {
       return { valid: true, isInverse: inverseNames.has(name) };
     }
@@ -131,14 +122,13 @@ export class ValidationService {
    * it (Gellish 2020 names some otherwise: "3 2/8", "1,000,000").
    */
   private async validateNumberName(
-    uid: string,
+    uid: Uid,
     name: string,
   ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
     const written = writtenTextOf(uid)!;
     if (name === written) return { valid: true };
-    const { allNames } = await this.gellishBaseService.getNamesWithInverses(
-      uid as any, // text; getNamesWithInverses takes text with #30
-    );
+    const { allNames } =
+      await this.gellishBaseService.getNamesWithInverses(uid);
     if (allNames.includes(name)) return { valid: true };
     return {
       valid: false,
@@ -148,7 +138,7 @@ export class ValidationService {
   }
 
   /** The name check for one side of a fact: a number's rule, else the stored names. */
-  private validateSideName(uid, name) {
+  private validateSideName(uid: Uid, name: string) {
     return isNumberUid(uid)
       ? this.validateNumberName(uid, name)
       : this.validateUIDNamePair(uid, name);
@@ -214,27 +204,27 @@ export class ValidationService {
    * name, so it can't match a stored one, and role 1 is the name's (1983's is
    * "code", played by information only), not the thing's.
    */
-  private async isNameFactP(lh_object_uid, rh_object_uid, rel_type_uid) {
-    // A `#` number can be named too ("mega" for a million): compare as text,
-    // since parseInt of a number UID is NaN, which equals nothing.
-    const sameThing =
-      isNumberUid(lh_object_uid) || isNumberUid(rh_object_uid)
-        ? lh_object_uid === rh_object_uid
-        : lh_object_uid === rh_object_uid;
-    if (!sameThing) return false;
-    const relUid = rel_type_uid;
-    if (relUid === ALIAS_FOR_A_TERM) return true;
+  private async isNameFactP(
+    lh_object_uid: Uid,
+    rh_object_uid: Uid,
+    rel_type_uid: Uid,
+  ) {
+    // UIDs are text, a `#` number's included ("mega" names a million).
+    if (lh_object_uid !== rh_object_uid) return false;
+    if (rel_type_uid === ALIAS_FOR_A_TERM) return true;
     const { facts } =
-      await this.gellishBaseService._getSpecializationHierarchyInternal(relUid);
-    return facts.some((f) => sameUid(f.rh_object_uid, ALIAS_FOR_A_TERM));
+      await this.gellishBaseService._getSpecializationHierarchyInternal(
+        rel_type_uid,
+      );
+    return facts.some((f) => f.rh_object_uid === ALIAS_FOR_A_TERM);
   }
 
   /** A temporary UID (1–99, #1263): a new thing in the batch. */
-  private isTempUID(uid) {
+  private isTempUID(uid: Uid) {
     return isTempUid(uid);
   }
 
-  async simpleValidateBinaryFact(fact, kindOverride?: Map<Uid, number>) {
+  async simpleValidateBinaryFact(fact, kindOverride?: Map<Uid, Uid>) {
     const {
       lh_object_uid,
       lh_object_name,
@@ -277,15 +267,15 @@ export class ValidationService {
 
     // A number has one kind, the one its writing gives it: 3.4 is a rational
     // number with one decimal, never one with two.
-    if (isNumberUid(lh_object_uid) && sameUid(rel_type_uid, QUALIFICATION)) {
+    if (isNumberUid(lh_object_uid) && rel_type_uid === QUALIFICATION) {
       const kind = numberKindOf(lh_object_uid);
-      if (!sameUid(rh_object_uid, kind)) {
+      if (rh_object_uid !== kind) {
         return {
           isValid: false,
           message: `The number ${writtenTextOf(lh_object_uid)} (${lh_object_uid}) is a value of ${kind} by how it is written, not of ${rh_object_uid}${rh_object_name ? ` (${rh_object_name})` : ""}`,
           field: "rh" as const,
           expected: kind,
-          actual: String(rh_object_uid),
+          actual: rh_object_uid,
         };
       }
     }
@@ -299,15 +289,13 @@ export class ValidationService {
       return validityContext;
     }
 
-    // Check if LH UID is in the date range (15,000,000 - 30,000,000)
-    const lhUidInt = lh_object_uid;
-    const isDateUID = lhUidInt >= 15000000 && lhUidInt <= 30000000;
+    // A date's UID is the date (YYYYMMDD, 15000000–29999999 by shape, #1125)
+    const isDateUID = isDateUid(lh_object_uid);
 
     // Special handling for date entities
     let lhResult: { valid: boolean; expected?: string; allNames?: string[] };
     if (isDateUID) {
-      const uidAsString = lh_object_uid.toString();
-      const isLegacyFormat = lh_object_name === uidAsString;
+      const isLegacyFormat = lh_object_name === lh_object_uid;
 
       let isReadableFormat = false;
       if (!isLegacyFormat && lh_object_name.includes("/")) {
@@ -316,8 +304,8 @@ export class ValidationService {
           const month = dateParts[0].padStart(2, "0");
           const day = dateParts[1].padStart(2, "0");
           const year = dateParts[2];
-          const expectedUID = parseInt(year + month + day);
-          isReadableFormat = expectedUID === lh_object_uid;
+          // MM/DD/YYYY names the day whose UID is YYYYMMDD, compared as text
+          isReadableFormat = year + month + day === lh_object_uid;
         }
       }
 
@@ -400,7 +388,7 @@ export class ValidationService {
     //     rel_type_uid !== "1981" && // 'is a synonym of'
     //     rel_type_uid !== "1982" && // 'is an abbreviation of'
     //     rel_type_uid !== "1983" && // 'is a code for'
-    //     rel_type_uid !== 4691 // 'is a translation of'
+    //     rel_type_uid !== "4691" // 'is a translation of'
     //   ) {
     //     return {
     //       isValid: false,
@@ -438,7 +426,7 @@ export class ValidationService {
       lhCanPlayRole = true;
     } else {
       lhCanPlayRole = await this.canPlayRoleP(
-        uidArg(lh_object_uid),
+        lh_object_uid,
         lhRole.rh_object_uid,
         kindOverride,
       );
@@ -453,7 +441,7 @@ export class ValidationService {
     }
 
     const rhCanPlayRole = await this.canPlayRoleP(
-      uidArg(rh_object_uid),
+      rh_object_uid,
       rhRole.rh_object_uid,
       kindOverride,
     );
@@ -475,7 +463,7 @@ export class ValidationService {
   ///-------------------------------------------------------------------------
 
   // This function is declared as async, meaning it returns a Promise and can contain 'await' expressions.
-  async isClassifiedAsP(indvUID, kindUID) {
+  async isClassifiedAsP(indvUID: Uid, kindUID: Uid) {
     // Call the getClassificationFact function with indvUID as an argument.
     // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
     const classificationFacts =

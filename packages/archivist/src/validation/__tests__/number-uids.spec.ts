@@ -88,43 +88,42 @@ const fact = (
   rh_object_name: rhName,
 });
 
-/** `uid` builds each UID the graph answers: text (after #30), or a number (today). */
-function makeService(uid: (text: string) => string | number = (text) => text) {
+/** The graph answers every UID as text (#30). */
+function makeService() {
+  const uid = (text: string) => text;
   const gellishBaseService = {
-    getNamesWithInverses: jest.fn(async (of: string | number) => ({
-      allNames: NAMES[String(of)] ?? [],
+    getNamesWithInverses: jest.fn(async (of: string) => ({
+      allNames: NAMES[of] ?? [],
       inverseNames: new Set<string>(),
     })),
-    _getSpecializationHierarchyInternal: jest.fn(
-      async (of: string | number) => ({
-        facts: (SUPERTYPES[String(of)] ?? []).map((rh) => ({
-          rh_object_uid: uid(rh),
-        })),
-        entities: [],
-      }),
-    ),
-    getRequiredRole1: jest.fn(async (of: string | number) => ({
-      rh_object_uid: uid(ROLES[String(of)][0]),
-      rh_object_name: `role ${ROLES[String(of)][0]}`,
+    _getSpecializationHierarchyInternal: jest.fn(async (of: string) => ({
+      facts: (SUPERTYPES[of] ?? []).map((rh) => ({
+        rh_object_uid: uid(rh),
+      })),
+      entities: [],
     })),
-    getRequiredRole2: jest.fn(async (of: string | number) => ({
-      rh_object_uid: uid(ROLES[String(of)][1]),
-      rh_object_name: `role ${ROLES[String(of)][1]}`,
+    getRequiredRole1: jest.fn(async (of: string) => ({
+      rh_object_uid: uid(ROLES[of][0]),
+      rh_object_name: `role ${ROLES[of][0]}`,
     })),
-    _getPossibleRolePlayersInternal: jest.fn(async (role: string | number) =>
-      (PLAYERS[String(role)] ?? []).map((player) => ({
+    getRequiredRole2: jest.fn(async (of: string) => ({
+      rh_object_uid: uid(ROLES[of][1]),
+      rh_object_name: `role ${ROLES[of][1]}`,
+    })),
+    _getPossibleRolePlayersInternal: jest.fn(async (role: string) =>
+      (PLAYERS[role] ?? []).map((player) => ({
         lh_object_uid: uid(player),
         lh_object_name: `player ${player}`,
       })),
     ),
-    _getClassificationFactInternal: jest.fn(async (of: string | number) => [
-      { rh_object_uid: uid(KIND_OF[String(of)]) },
+    _getClassificationFactInternal: jest.fn(async (of: string) => [
+      { rh_object_uid: uid(KIND_OF[of]) },
     ]),
     _getQualificationFactInternal: jest.fn(async () => []),
   };
   const entityRetrievalService = {
-    getEntityType: jest.fn(async (of: string | number) =>
-      String(of) in KIND_OF ? "individual" : "kind",
+    getEntityType: jest.fn(async (of: string) =>
+      of in KIND_OF ? "individual" : "kind",
     ),
   };
   const service = new ValidationService(
@@ -229,9 +228,10 @@ describe("ValidationService: # numbers (#28)", () => {
       });
     });
 
-    it("is checked whether the graph answers UIDs as text or as numbers", async () => {
-      // Until Archivist moves to text UIDs (#30) the graph answers numbers.
-      const { service } = makeService((text) => Number(text));
+    it("is accepted when it is the one its writing gives it, compared as text", async () => {
+      // The graph answers text UIDs (#30): the kind, the role players and
+      // the supertypes all compare with ===.
+      const { service } = makeService();
       expect(
         await service.simpleValidateBinaryFact(
           fact(
@@ -425,8 +425,6 @@ describe("ValidationService: # numbers (#28)", () => {
       fact(HOUSE, "a house", "1190", "is a part of", HOUSE, "the house"),
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
-    expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(
-      Number(HOUSE),
-    );
+    expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(HOUSE);
   });
 });
