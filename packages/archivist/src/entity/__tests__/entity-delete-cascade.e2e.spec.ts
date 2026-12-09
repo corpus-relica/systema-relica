@@ -251,7 +251,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
 
     const { rows } = await pgPool.query(
       `WITH RECURSIVE fam(uid) AS (
-         SELECT '4800'
+         SELECT '4800' COLLATE "C"
          UNION SELECT f.lh_object_uid FROM facts f
            JOIN fam ON f.rh_object_uid = fam.uid AND f.rel_type_uid = '1146')
        SELECT DISTINCT p.lh_object_uid FROM facts p

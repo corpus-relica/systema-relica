@@ -292,7 +292,7 @@ describe("owned collections — E2E (#1288)", () => {
     const left = await rowsIn(uid);
     expect(left).toHaveLength(1);
     expect(left[0].lh_object_uid).toBe(uid);
-    expect(left[0].rel_type_uid).toBe(1225);
+    expect(left[0].rel_type_uid).toBe("1225");
     expect(factsDeleted).toHaveBeenCalledTimes(1);
   }, 20000);
 

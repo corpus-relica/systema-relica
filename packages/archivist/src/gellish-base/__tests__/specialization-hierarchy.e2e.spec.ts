@@ -83,17 +83,17 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
   it("draws a value's step to its kind, then the kind's own", async () => {
     const drawn = await steps(uid.V);
     expect(drawn.slice(0, 2)).toEqual([
-      [uid.V, 1726, uid.K],
-      [uid.K, 1146, PHYSICAL_OBJECT_UID],
+      [uid.V, "1726", uid.K],
+      [uid.K, "1146", PHYSICAL_OBJECT_UID],
     ]);
   });
 
   it("draws a kind’s step through a value it specializes", async () => {
     const drawn = await steps(uid.W);
     expect(drawn.slice(0, 3)).toEqual([
-      [uid.W, 1146, uid.V],
-      [uid.V, 1726, uid.K],
-      [uid.K, 1146, PHYSICAL_OBJECT_UID],
+      [uid.W, "1146", uid.V],
+      [uid.V, "1726", uid.K],
+      [uid.K, "1146", PHYSICAL_OBJECT_UID],
     ]);
   });
 

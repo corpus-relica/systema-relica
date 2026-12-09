@@ -102,17 +102,17 @@ describe("general search over every name — E2E (#959)", () => {
   }, 15000);
 
   it.each([
-    ["its synonym", names.synonym, 1981],
-    ["its abbreviation", names.abbreviation, 1982],
-    ["its code", names.code, 1983],
-    ["its symbol, stored on the right", names.symbol, 5523],
+    ["its synonym", names.synonym, "1981"],
+    ["its abbreviation", names.abbreviation, "1982"],
+    ["its code", names.code, "1983"],
+    ["its symbol, stored on the right", names.symbol, "5523"],
   ])("finds the kind by %s", async (_label, term, rel) => {
     expect(rows(await find(term))).toEqual([{ uid: kindUid, rel }]);
   });
 
   it("finds a symbol by exact match too", async () => {
     expect(rows(await find(names.symbol, true))).toEqual([
-      { uid: kindUid, rel: 5523 },
+      { uid: kindUid, rel: "5523" },
     ]);
   });
 
@@ -121,13 +121,13 @@ describe("general search over every name — E2E (#959)", () => {
     expect(rows(await find(`${token}A_`, true))).toEqual([]);
     expect(rows(await find(`${token}%B`, true))).toEqual([]);
     expect(rows(await find(names.abbreviation.toLowerCase(), true))).toEqual([
-      { uid: kindUid, rel: 1982 },
+      { uid: kindUid, rel: "1982" },
     ]);
   });
 
   it("doesn't count the symbol row as a match for the kind's own name", async () => {
     const rels = rows(await find(names.own, true)).map((row) => row.rel);
-    expect(rels).toContain(1146);
-    expect(rels).not.toContain(5523);
+    expect(rels).toContain("1146");
+    expect(rels).not.toContain("5523");
   });
 });

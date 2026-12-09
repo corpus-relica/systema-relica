@@ -434,7 +434,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const relationFact = newFacts.find((f) => f.rel_type_uid === "5644");
     expect(relationFact).toBeDefined();
     expect(relationFact!.fact_uid).toBe(newParticipantFactUid);
-    expect(relationFact!.rel_type_uid).toBe(5644);
+    expect(relationFact!.rel_type_uid).toBe("5644");
     expect(relationFact!.lh_object_uid).toBe(rootUid);
     expect(relationFact!.rh_object_uid).toBe(newParticipantUid);
     expect(relationFact!.rh_object_name).toBe(newParticipantName);

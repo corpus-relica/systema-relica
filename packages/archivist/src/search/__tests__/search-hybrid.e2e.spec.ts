@@ -215,9 +215,9 @@ describe("search:hybrid — E2E (#959)", () => {
   });
 
   it.each([
-    ["its synonym", "glimbershard", 1981],
-    ["its abbreviation", "QVX", 1982],
-    ["its symbol, stored on the right", "qvz", 5523],
+    ["its synonym", "glimbershard", "1981"],
+    ["its abbreviation", "QVX", "1982"],
+    ["its symbol, stored on the right", "qvz", "5523"],
   ])("finds a thing by %s, under its own name", async (_l, query, via) => {
     const [hit] = (await find({ query })).hits;
     expect(hit).toMatchObject({
@@ -263,7 +263,7 @@ describe("search:hybrid — E2E (#959)", () => {
     // Two 1146 facts to physical object: listed once.
     expect(found[uid.stone]).toEqual([parent(PHYSICAL_OBJECT_UID, "1146")]);
     expect(found[uid.pump]).toEqual([
-      { uid: uid.stone, name: "quorvanite", via: 1146 },
+      { uid: uid.stone, name: "quorvanite", via: "1146" },
     ]);
     expect(found[uid.dabbo]).toEqual([parent(uid.stone, "1225")]);
     expect((await parentsOf("zentrish", uid.stone))[uid.value]).toEqual([

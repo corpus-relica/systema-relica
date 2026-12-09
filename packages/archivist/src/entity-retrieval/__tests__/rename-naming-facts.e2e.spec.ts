@@ -198,7 +198,7 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
   it("keeps the alias on every relation in the 1980 cone", async () => {
     const family = await coneOf(cacheService, NAME_FAMILY_UID);
     expect(family).toEqual(
-      expect.arrayContaining([1980, 1981, 1982, 1983, 1986, SYMBOL_UID]),
+      expect.arrayContaining(["1980", "1981", "1982", "1983", "1986", SYMBOL_UID]),
     );
 
     for (const rel of family.filter((uid) => uid !== SYMBOL_UID)) {

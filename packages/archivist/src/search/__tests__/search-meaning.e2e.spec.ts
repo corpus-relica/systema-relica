@@ -204,9 +204,9 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
     expect(hits[0]).toMatchObject({
       name: "plimsorb",
       matchedName: "plimsorb",
-      matchedVia: 1146,
+      matchedVia: "1146",
       nature: "kind",
-      parents: [{ uid: PHYSICAL_OBJECT_UID, via: 1146 }],
+      parents: [{ uid: PHYSICAL_OBJECT_UID, via: "1146" }],
     });
     expect(hits[0].sources.vector).toBeCloseTo(1, 5);
     expect(hits[0].sources.trgm).toBeUndefined();

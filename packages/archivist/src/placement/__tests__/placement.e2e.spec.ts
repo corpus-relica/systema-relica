@@ -142,8 +142,8 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
     expect(kinds.has(hidden)).toBe(false);
     // the whole spine goes, with the verb tree to leave out; none of it is found
     expect(kinds.has("192806")).toBe(true);
-    expect(sent[0].excluded).toEqual([192806]);
-    expect(sent[0].concepts[0].found).not.toContain(191162); // "to enter", under "to occur"
+    expect(sent[0].excluded).toEqual(["192806"]);
+    expect(sent[0].concepts[0].found).not.toContain("191162"); // "to enter", under "to occur"
     expect(kinds.has("194126")).toBe(true); // "entering", an occurrence
     expect(sent[0].spine.length).toBeGreaterThan(10_000);
   }, 60_000);
@@ -163,7 +163,7 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
     expect(found.retrieval).toEqual({ vectors: "used" });
     expect(found.found[0]).toBe(lamp);
     expect(found.found).not.toContain(hidden);
-    expect(found.found).not.toContain(191162);
+    expect(found.found).not.toContain("191162");
     const a = out.answers[0];
     expect(a.candidates[0]).toMatchObject({ uid: lamp, name: lampName });
     expect(a.candidates[0].card).toMatchObject({
