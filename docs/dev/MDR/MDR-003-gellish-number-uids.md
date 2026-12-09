@@ -61,10 +61,10 @@ A number's UID is computed from how the number is written, the way Gellish 2020 
 - **Methods**: the binding functions `numberOf($text)` and `numberKindOf($text)` give a method body the number and its kind. `addQuantitativeAspect` and `setValue` use them. A text that isn't a number fails the call before anything is written; `setValue` used to skip silently (#859).
 - **Submit's check**: a `#` number is named by its written text or a stored name, plays roles as its kind, and its 1726 must point at that kind.
 - **A JSON number loses its trailing zeros** before Relica sees it (3.40 arrives as 3.4). A caller who means 3.40 sends the text "3.40".
+- **The Modelling forms** (#31): Individual Aspect, and the aspect rows of Individual Physical Object and Individual State, write a number by its `#` UID from the text as typed (`numberUidOf`, `numberKindOf`), with its 1726 only when the caller sees none, and refuse a text that isn't a plain decimal number with `howToWriteNumber`'s advice.
 
 **Not changed by this decision, and still done the old way until their own issues:**
 
-- the Modelling forms (Individual Aspect, the aspect rows of Individual Physical Object and Individual State) find a number by name under 928234 (#31);
 - `setBlockShape` writes lengths as values of 920008 found by name (MDR-002 decision 59);
 - a point in time's millisecond value is a value of "time in milliseconds", not a `#` number (MDR-001);
 - the number values already in Relica's seed files keep their sequence UIDs.
