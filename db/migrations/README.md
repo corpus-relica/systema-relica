@@ -1173,6 +1173,35 @@ state is unchanged after):
   docker exec -i postgres psql -X -w -U postgres -d postgres -v ON_ERROR_STOP=1
 ```
 
+## A text install (#29)
+
+Since #29, `db/init.sql` holds every UID as `text COLLATE "C"`. An install
+made from it is a **text install**, and migrations 001 to 039 are history
+there: they were written for bigint UID columns, and a text install already
+has what they made.
+
+- **Never apply 001 to 039 to a text install**, by hand or otherwise. Some
+  fail at their first comparison of a UID with a number (036 does:
+  `fact_uid < 2000000000`). Others don't fail: an `INSERT` casts its integer
+  UIDs to text, so a data migration can write its rows a second time.
+- **The baseline is "every migration applied".** The appliance records it
+  with `migrate.sh --mark-applied all`; `migrate.sh` refuses to run, or dry
+  run, a migration below 040 on a database whose `facts.fact_uid` is text.
+- **New migrations start at 040 and are written for text**: UIDs as quoted
+  literals (`rel_type_uid = '1146'`), a new UID as `nextval('fact_uid_seq')::text`,
+  "lowest UID" as `ORDER BY length(col), col` (`uidOrderSql` in
+  `@relica/types`), never `<`, `>`, `BETWEEN`, `MIN` or `MAX` on a UID column.
+- **No migration turns a bigint database into a text one.** Dev, stage and
+  prod move to text by being reinstalled from the seeds (#12, #18). The only
+  conversion is the E2E template's own (`packages/archivist/test/e2e/`), for
+  test clones of a database that is still bigint.
+
+`docs/dev/text-uid-schema.check.sql` prints no rows on a text install:
+
+```bash
+docker exec -i postgres psql -U postgres -d postgres < docs/dev/text-uid-schema.check.sql
+```
+
 ## How to Apply Migrations
 
 Nothing applies migrations automatically: apply each one by hand, in order, on every

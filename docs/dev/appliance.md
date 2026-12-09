@@ -53,19 +53,26 @@ data a fresh install never had). So record them all as applied and run
 none:
 
 ```bash
-docker/appliance/appliance.sh migrate --dry-run         # read it first
 docker/appliance/appliance.sh migrate --mark-applied all
 ```
 
-Applying them anyway does harm, not good: on a fresh seed the dry run
-shows 007, 014 and 034 finding nothing to fix, while 013 adds a second
-mount of `show` (which 019 then moves onto the one the seed already has)
-and flags `createOccurrence` for a hand check. Done once on 2026-10-23
+Since #29 a fresh install holds text UIDs, and migrations 001 to 039 were
+written for bigint UIDs: `migrate` and `migrate --dry-run` refuse them on
+such an install and say to mark them applied (`db/migrations/README.md`, "A
+text install"). An appliance set up before #29 (bigint UIDs) still applies
+and dry-runs them as before; it moves to text by being set up again, not by
+a migration.
+
+Applying them anyway did harm, not good, when it was still possible: on a
+fresh seed the dry run showed 007, 014 and 034 finding nothing to fix, while 013 added a second
+mount of `show` (which 019 then moved onto the one the seed already has)
+and flagged `createOccurrence` for a hand check. Done once on 2026-10-23
 for #1409; if a later ref's dry run reports real changes on a fresh
 install, that migration is missing from the seeds: fix the seed.
 
 Then run the checks; each prints only mismatches, so no rows means in
-sync (all three printed none on 2026-10-23):
+sync (the three content checks printed none on 2026-10-23; #29 added
+`text-uid-schema.check.sql`, which prints none on an install made since):
 
 ```bash
 docker exec relica-appliance-app sh -c \

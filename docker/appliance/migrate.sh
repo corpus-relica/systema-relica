@@ -26,6 +26,14 @@
 # BEGIN;/COMMIT;, and its COMMIT would commit for real. So the dry run strips
 # those two lines and wraps all pending files in one BEGIN; … ROLLBACK;,
 # with DISCARD TEMP between files (each would otherwise have its own session).
+#
+# Text UIDs (#29): migrations 001 to 039 were written for bigint UID columns.
+# On a database whose UIDs are text (every install made from db/init.sql since
+# #29) they are refused, here and in a dry run: some would fail on their first
+# comparison of a UID with a number, and others would not fail at all and
+# write their rows a second time (an integer is cast to text when it is
+# inserted). Such an install already carries their result, so its baseline is
+# `--mark-applied all`. Migrations from 040 on are written for text.
 
 set -euo pipefail
 
@@ -60,6 +68,42 @@ pending_files() {
   comm -23 <(all_files) <(applied_files)
 }
 
+# The first migration written for text UIDs (#29).
+FIRST_TEXT_MIGRATION=040
+
+text_uids() {
+  local type
+  type=$("${PSQL[@]}" -tA -c "SELECT data_type FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'facts' AND column_name = 'fact_uid'")
+  [ "$type" = "text" ]
+}
+
+# Stop before anything runs if a pending migration was written for bigint
+# UIDs and this database holds text UIDs.
+refuse_bigint_migrations() {
+  local file old=()
+  if ! text_uids; then
+    return 0
+  fi
+  for file in "$@"; do
+    if [[ "${file:0:3}" < "$FIRST_TEXT_MIGRATION" ]]; then
+      old+=("$file")
+    fi
+  done
+  if [ "${#old[@]}" -eq 0 ]; then
+    return 0
+  fi
+  {
+    echo "This database holds text UIDs (#29). ${#old[@]} pending migration(s) were"
+    echo "written for bigint UIDs and must not run here:"
+    printf '  %s\n' "${old[@]}"
+    echo "An install made from db/init.sql already carries their result. Record"
+    echo "them without running them: migrate.sh --mark-applied all"
+    echo "Nothing was run."
+  } >&2
+  exit 1
+}
+
 record() {
   local file="$1" how="$2" sum
   sum=$(sha256sum "$MIGRATIONS_DIR/$file" | cut -d' ' -f1)
@@ -82,6 +126,7 @@ case "${1:-}" in
       echo "No pending migrations."
       exit 0
     fi
+    refuse_bigint_migrations "${pending[@]}"
     echo "Dry run of ${#pending[@]} pending migration(s), rolled back at the end:"
     printf '  %s\n' "${pending[@]}"
     {
@@ -121,6 +166,7 @@ case "${1:-}" in
       echo "No pending migrations."
       exit 0
     fi
+    refuse_bigint_migrations "${pending[@]}"
     for file in "${pending[@]}"; do
       echo "=== applying $file"
       psql -X -w -v ON_ERROR_STOP=1 -f "$MIGRATIONS_DIR/$file"

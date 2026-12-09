@@ -87,6 +87,7 @@ COPY db /opt/systema-relica/db
 COPY docs/dev/fact-names.check.sql \
      docs/dev/information-individuals.check.sql \
      docs/dev/modelling-expressions.check.sql \
+     docs/dev/text-uid-schema.check.sql \
      /opt/systema-relica/db/checks/
 COPY docker/appliance/migrate.sh /opt/systema-relica/bin/migrate.sh
 
