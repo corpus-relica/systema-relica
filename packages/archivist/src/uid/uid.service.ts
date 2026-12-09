@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
-import { isMintedEntityUidSql, isMintedFactUidSql } from "@relica/types";
+import { isMintedEntityUidSql, isMintedFactUidSql, Uid } from "@relica/types";
 import { noteMinted } from "../graph/transaction-scope";
 
 /**
@@ -45,7 +45,7 @@ export class UIDService implements OnModuleInit {
    * Reserve UIDs for fact_uid column (facts/relationships).
    * Atomic across processes: allocation is a Postgres nextval.
    */
-  async reserveFactUID(n = 1): Promise<number[]> {
+  async reserveFactUID(n = 1): Promise<Uid[]> {
     return this.allocate(UIDService.FACT_SEQ, n);
   }
 
@@ -53,7 +53,7 @@ export class UIDService implements OnModuleInit {
    * Reserve UIDs for entity columns (lh_object_uid, rh_object_uid).
    * Atomic across processes: allocation is a Postgres nextval.
    */
-  async reserveEntityUID(n = 1): Promise<number[]> {
+  async reserveEntityUID(n = 1): Promise<Uid[]> {
     const uids = await this.allocate(UIDService.ENTITY_SEQ, n);
     noteMinted(uids);
     return uids;
@@ -63,16 +63,16 @@ export class UIDService implements OnModuleInit {
    * Get the highest fact UID handed out by the sequence so far.
    * (Range floor if nothing has been allocated yet.)
    */
-  async getFactUidHighest(): Promise<number> {
-    return (await this.peekNext(UIDService.FACT_SEQ)) - 1;
+  async getFactUidHighest(): Promise<Uid> {
+    return String((await this.peekNext(UIDService.FACT_SEQ)) - 1);
   }
 
   /**
    * Get the highest entity UID handed out by the sequence so far.
    * (Range floor if nothing has been allocated yet.)
    */
-  async getEntityUidHighest(): Promise<number> {
-    return (await this.peekNext(UIDService.ENTITY_SEQ)) - 1;
+  async getEntityUidHighest(): Promise<Uid> {
+    return String((await this.peekNext(UIDService.ENTITY_SEQ)) - 1);
   }
 
   /**
@@ -103,12 +103,12 @@ export class UIDService implements OnModuleInit {
     );
   }
 
-  private async allocate(seq: string, n: number): Promise<number[]> {
+  private async allocate(seq: string, n: number): Promise<Uid[]> {
     const rows = await this.graphService.execQuery(
-      `SELECT nextval('${seq}') as uid FROM generate_series(1, $1)`,
+      `SELECT nextval('${seq}')::text as uid FROM generate_series(1, $1)`,
       [n],
     );
-    return rows.map((row: { uid: string | number }) => Number(row.uid));
+    return rows.map((row: { uid: Uid }) => row.uid);
   }
 
   /** Next value the sequence would hand out, without consuming it. */
