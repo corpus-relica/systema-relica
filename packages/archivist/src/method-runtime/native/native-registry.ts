@@ -1,3 +1,4 @@
+import { numberKindOf, numberUidOf, type Uid } from "@relica/types";
 import type { MethodContext } from "../method-runtime.types";
 import { callerScopeOf } from "../caller-scope";
 import { isGrounded } from "../../fact/grounding";
@@ -285,7 +286,12 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
  * `$uid.$name`), or a name alone (text, like `str()`).
  */
 export interface BindingValue {
-  uid?: number;
+  /**
+   * Text from the number functions (#28: `numberOf` answers "#34E-1"). The
+   * older functions still answer numbers until this file moves to text UIDs
+   * with the rest of Archivist (#30); then this is `Uid` alone.
+   */
+  uid?: Uid | number;
   name: string;
 }
 
@@ -410,6 +416,53 @@ function millionthsOf(fn: string, what: string, value: unknown): bigint {
   return sign === "-" ? -magnitude : magnitude;
 }
 
+/**
+ * How to write a number that `numberUidOf` refused, for the commonest slips;
+ * the general rule otherwise. A number's UID is its written value (MDR-003),
+ * so nothing is tidied here: "5" and "5.0" are different numbers, and only
+ * the caller knows which was meant.
+ */
+function howToWriteNumber(text: string): string {
+  const unsigned = text.replace(/^[+-]/, "");
+  const sign = text.startsWith("-") ? "-" : "";
+  if (/^\+[0-9.]/.test(text)) return `leave out the "+": "${unsigned}"`;
+  if (/^\.[0-9]+$/.test(unsigned)) return `write it "${sign}0${unsigned}"`;
+  if (/^[0-9]+\.$/.test(unsigned)) {
+    const whole = unsigned.slice(0, -1);
+    return `write it "${sign}${whole}" or "${sign}${whole}.0" (two different numbers)`;
+  }
+  if (/^-0+(\.0+)?$/.test(text)) {
+    return `zero has no sign: write it "${unsigned}"`;
+  }
+  if (/^0[0-9]+(\.[0-9]+)?$/.test(unsigned)) {
+    return `leave out the leading zeros: "${sign}${unsigned.replace(/^0+(?=[0-9])/, "")}"`;
+  }
+  if (/^[0-9]+(\.[0-9]+)?$/.test(unsigned)) {
+    return "a number has at most 40 digits and 99 decimals";
+  }
+  return "write plain digits with an optional - in front and one decimal point, like 3.4, -10.1 or 0.5 (no grouping, no exponent, no unit)";
+}
+
+/**
+ * The written number a method was given (#28): a param's text with the
+ * spaces around it dropped, or a JS number as JavaScript writes it (a JSON
+ * 3.40 has already lost its zero by then: send "3.40" to mean it). Throws,
+ * saying how to write a number, when it isn't one.
+ */
+function writtenNumber(fn: string, value: unknown): { text: string; uid: Uid } {
+  const text = textOf(value).trim();
+  if (value == null || text === "") {
+    throw new Error(`${fn}: the number is missing`);
+  }
+  const uid = numberUidOf(text);
+  if (uid === null) {
+    throw new Error(
+      `${fn}: "${text}" isn't a number as it must be written: ${howToWriteNumber(text)}`,
+    );
+  }
+  return { text, uid };
+}
+
 /** Millionths written back as the library writes them: "148.375", "90", "-0.5". */
 function textOfMillionths(n: bigint): string {
   const sign = n < 0n ? "-" : "";
@@ -509,7 +562,7 @@ async function shapeChainOf(
 async function unitOfSpaceIn(
   ctx: MethodContext,
   fn: string,
-  space: number,
+  space: Uid | number,
 ): Promise<BindingValue | null> {
   if (ctx.visibleCollections.length === 0) return null;
   const rows = await ctx.graphService.execQuery(
@@ -659,6 +712,38 @@ export const BINDING_FUNCTIONS = {
       }
     }
     return null;
+  },
+
+  /**
+   * #28, MDR-003: a number is identified by its written value, so its UID
+   * is computed, never looked up by name. `numberOf("3.4")` → `#34E-1` named
+   * "3.4"; "3.40" is `#340E-2`, a different number. The text must be plain
+   * decimal text (`numberUidOf`); anything else fails the method with how to
+   * write it, before any step runs.
+   */
+  numberOf: (args) => {
+    expectFnArgs("numberOf", args, 1);
+    const { text, uid } = writtenNumber("numberOf", args[0]);
+    return { uid, name: text };
+  },
+
+  /**
+   * #28, MDR-003: the kind of a written number, which follows from how it
+   * is written: `numberKindOf("3.4")` → 928233 "rational number with one
+   * decimal", "12000" → 920245 "natural number". The kind's name is read
+   * from the graph, since the library's names for these kinds changed
+   * between Gellish versions; with none stored the name is left empty and
+   * the write names it (`FactNames`).
+   *
+   * Takes the written text; `numberKindOf` in `@relica/types` takes the UID.
+   */
+  numberKindOf: async (args, ctx) => {
+    expectFnArgs("numberKindOf", args, 1);
+    const { uid } = writtenNumber("numberKindOf", args[0]);
+    const kind = numberKindOf(uid)!;
+    // The kind's UID is text; getNames takes text with the rest of Archivist (#30).
+    const names = await ctx.gellishBaseService.getNames(kind);
+    return { uid: kind, name: names?.[0] ?? "" };
   },
 
   /**

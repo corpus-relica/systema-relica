@@ -321,6 +321,161 @@ describe("BINDING_FUNCTIONS", () => {
   });
 
   /** #1395: numbers named as the library names its values, so equal numbers are one value. */
+  describe("numberOf (#28)", () => {
+    const numberOf = (value: unknown) => BINDING_FUNCTIONS.numberOf([value]);
+
+    it("gives a written number its # UID and its text as the name", () => {
+      expect(numberOf("3.4")).toEqual({ uid: "#34E-1", name: "3.4" });
+      expect(numberOf("12000")).toEqual({ uid: "#12000", name: "12000" });
+      expect(numberOf("-10.1")).toEqual({ uid: "#-101E-1", name: "-10.1" });
+      expect(numberOf("0")).toEqual({ uid: "#0", name: "0" });
+      expect(numberOf("0.5")).toEqual({ uid: "#5E-1", name: "0.5" });
+    });
+
+    it("keeps trailing zeros: 3.4 and 3.40 are different numbers", () => {
+      expect(numberOf("3.40")).toEqual({ uid: "#340E-2", name: "3.40" });
+      expect(numberOf("5.0")).toEqual({ uid: "#50E-1", name: "5.0" });
+      expect(numberOf("5")).toEqual({ uid: "#5", name: "5" });
+    });
+
+    it("drops the spaces around a param's text", () => {
+      expect(numberOf(" 30 ")).toEqual({ uid: "#30", name: "30" });
+    });
+
+    it("takes a JS number as JavaScript writes it", () => {
+      expect(numberOf(30)).toEqual({ uid: "#30", name: "30" });
+      expect(numberOf(148.375)).toEqual({
+        uid: "#148375E-3",
+        name: "148.375",
+      });
+      // A JSON 3.40 is 3.4 by the time it arrives.
+      expect(numberOf(3.4)).toEqual({ uid: "#34E-1", name: "3.4" });
+      expect(numberOf(-0)).toEqual({ uid: "#0", name: "0" });
+    });
+
+    it("takes a ref's name", () => {
+      expect(numberOf({ uid: 0, name: "72.4" })).toEqual({
+        uid: "#724E-1",
+        name: "72.4",
+      });
+    });
+
+    it("says how to write the commonest slips, and tidies none", () => {
+      expect(() => numberOf(".5")).toThrow(
+        `numberOf: ".5" isn't a number as it must be written: write it "0.5"`,
+      );
+      expect(() => numberOf("-.5")).toThrow('write it "-0.5"');
+      expect(() => numberOf("5.")).toThrow(
+        'write it "5" or "5.0" (two different numbers)',
+      );
+      expect(() => numberOf("+5")).toThrow('leave out the "+": "5"');
+      expect(() => numberOf("007")).toThrow('leave out the leading zeros: "7"');
+      expect(() => numberOf("-03.40")).toThrow(
+        'leave out the leading zeros: "-3.40"',
+      );
+      expect(() => numberOf("-0")).toThrow('zero has no sign: write it "0"');
+      expect(() => numberOf("-0.00")).toThrow(
+        'zero has no sign: write it "0.00"',
+      );
+    });
+
+    it("refuses what isn't a plain decimal number", () => {
+      const rule = /write plain digits with an optional - in front/;
+      expect(() => numberOf("abc")).toThrow(
+        `numberOf: "abc" isn't a number as it must be written: write plain digits`,
+      );
+      expect(() => numberOf("not-a-number")).toThrow(rule);
+      expect(() => numberOf("1,000")).toThrow(rule);
+      expect(() => numberOf("1e3")).toThrow(rule);
+      expect(() => numberOf("12 in")).toThrow(rule);
+      expect(() => numberOf("3 2/8")).toThrow(rule);
+      expect(() => numberOf(1e21)).toThrow(rule);
+      expect(() => numberOf(NaN)).toThrow(rule);
+      expect(() => numberOf("#34E-1")).toThrow(rule);
+    });
+
+    it("refuses a number past the limits", () => {
+      expect(() => numberOf("1".repeat(41))).toThrow(
+        "a number has at most 40 digits and 99 decimals",
+      );
+    });
+
+    it("refuses a missing number", () => {
+      expect(() => numberOf(undefined)).toThrow(
+        "numberOf: the number is missing",
+      );
+      expect(() => numberOf("")).toThrow("the number is missing");
+      expect(() => numberOf("   ")).toThrow("the number is missing");
+    });
+
+    it("takes exactly one argument", () => {
+      expect(() => BINDING_FUNCTIONS.numberOf([])).toThrow(
+        "numberOf expects 1 argument(s); got 0",
+      );
+    });
+  });
+
+  describe("numberKindOf (#28)", () => {
+    const NAMES: Record<string, string[]> = {
+      "920245": ["natural number"],
+      "920005": ["integer number"],
+      "928233": ["rational number with one decimal"],
+      "928234": ["rational number with two decimals"],
+      "928235": ["rational number with three decimals"],
+      "928236": ["rational number with four decimal"],
+      "920008": ["rational number"],
+    };
+    const ctxWith = (names: Record<string, string[]> = NAMES) => {
+      const getNames = jest.fn(async (uid: string) => names[uid] ?? []);
+      const ctx = {
+        gellishBaseService: { getNames },
+      } as unknown as MethodContext;
+      return { ctx, getNames };
+    };
+    const numberKindOf = (value: unknown, ctx = ctxWith().ctx) =>
+      BINDING_FUNCTIONS.numberKindOf([value], ctx);
+
+    it.each([
+      ["12000", "920245", "natural number"],
+      ["0", "920005", "integer number"],
+      ["-7", "920005", "integer number"],
+      ["3.4", "928233", "rational number with one decimal"],
+      ["3.40", "928234", "rational number with two decimals"],
+      ["148.375", "928235", "rational number with three decimals"],
+      ["0.0001", "928236", "rational number with four decimal"],
+      ["0.00001", "920008", "rational number"],
+    ])("%s is a %s (%s)", async (text, uid, name) => {
+      expect(await numberKindOf(text)).toEqual({ uid, name });
+    });
+
+    it("reads the kind's name from the graph, by the kind's UID as text", async () => {
+      const { ctx, getNames } = ctxWith({ "920005": ["integer"] });
+      expect(await numberKindOf("-7", ctx)).toEqual({
+        uid: "920005",
+        name: "integer",
+      });
+      expect(getNames).toHaveBeenCalledWith("920005");
+    });
+
+    it("leaves the name empty when the graph has none, for the write to fill", async () => {
+      expect(await numberKindOf("3.4", ctxWith({}).ctx)).toEqual({
+        uid: "928233",
+        name: "",
+      });
+    });
+
+    it("refuses what numberOf refuses, before reading the graph", async () => {
+      const { ctx, getNames } = ctxWith();
+      await expect(numberKindOf(".5", ctx)).rejects.toThrow(
+        `numberKindOf: ".5" isn't a number as it must be written: write it "0.5"`,
+      );
+      await expect(numberKindOf(undefined, ctx)).rejects.toThrow(
+        "numberKindOf: the number is missing",
+      );
+      expect(getNames).not.toHaveBeenCalled();
+    });
+  });
+
   describe("numberText", () => {
     const numberText = (value: unknown) =>
       BINDING_FUNCTIONS.numberText([value, "length"]).name;
