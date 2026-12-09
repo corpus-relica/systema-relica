@@ -1,41 +1,42 @@
 import { PushService, PushFactDraft } from "../push.service";
 import { PullEntity, PullScalar, PullSpec } from "../pull.types";
+import { isStoredUid, isTempUid } from "@relica/types";
 
 const buildSpec = (): PullSpec => ({
   name: { _field: "lh_object_name" },
   period: {
-    _via: 4872,
+    _via: "4872",
     name: { _field: "rh_object_name" },
     start_point: {
-      _via: 1384,
-      value: { _via: 5025, _field: "rh_object_name" },
-      precision: { _via: 5025, _field: "uom_name" },
+      _via: "1384",
+      value: { _via: "5025", _field: "rh_object_name" },
+      precision: { _via: "5025", _field: "uom_name" },
     },
   },
 });
 
 const buildSpecWithTypes = (): PullSpec => ({
-  _type: [1225, 520116] as [number, number], // Meeting
+  _type: ["1225", "520116"], // Meeting
   name: { _field: "lh_object_name" },
   period: {
-    _via: 4872,
-    _type: [1225, 550226] as [number, number], // Period
+    _via: "4872",
+    _type: ["1225", "550226"], // Period
     name: { _field: "rh_object_name" },
     start_point: {
-      _via: 1384,
-      _type: [1225, 550250] as [number, number], // Point in Time
+      _via: "1384",
+      _type: ["1225", "550250"], // Point in Time
       name: { _field: "rh_object_name" },
       value: {
-        _via: 5025,
-        _type: [1225, 1000000021], // Unix time in milliseconds
+        _via: "5025",
+        _type: ["1225", "1000000021"], // Unix time in milliseconds
         _field: "rh_object_name",
       },
       precision: {
-        _via: 5025,
+        _via: "5025",
         _field: "uom_name",
       },
       precision_uid: {
-        _via: 5025,
+        _via: "5025",
         _field: "uom_uid",
       },
     },
@@ -45,7 +46,8 @@ const buildSpecWithTypes = (): PullSpec => ({
 describe("PushService", () => {
   const batchUids = (start: number) => {
     let counter = start;
-    return (n = 1) => Array.from({ length: n }, () => counter++);
+    // UIDService hands out UIDs as text
+    return (n = 1) => Array.from({ length: n }, () => String(counter++));
   };
 
   const mockUidService = {
@@ -67,7 +69,7 @@ describe("PushService", () => {
       service.scaffold(
         {
           name: { _field: "lh_object_name" },
-          next: { _via: 1388, _recurse: true },
+          next: { _via: "1388", _recurse: true },
         },
         { _uid: "200", name: "beat" },
       ),
@@ -95,7 +97,7 @@ describe("PushService", () => {
 
     const result = await service.scaffold(buildSpec(), payload);
 
-    expect(result.object._uid).toBe(200);
+    expect(result.object._uid).toBe("200");
     expect(isScalar(result.object.name)).toBe(true);
     expect((result.object.name as PullScalar).value).toBe(
       "Q4 Planning Meeting",
@@ -103,11 +105,11 @@ describe("PushService", () => {
 
     expect(isEntity(result.object.period)).toBe(true);
     const period = result.object.period as PullEntity;
-    expect(period._uid).toBe(201);
+    expect(period._uid).toBe("201");
     expect((period.name as PullScalar).value).toBe("2024-Q4 Period");
 
     const start = period.start_point as PullEntity;
-    expect(start._uid).toBe(202);
+    expect(start._uid).toBe("202");
     expect((start.value as PullScalar).value).toBe("1704067200000");
     expect((start.precision as PullScalar).value).toBe("milliseconds");
     expect((start.value as PullScalar)._factUid).toEqual(
@@ -165,7 +167,7 @@ describe("PushService", () => {
 
     // Reset mock to return predictable UIDs
     let uidCounter = 1;
-    mockUidService.reserveUID.mockImplementation(() => [uidCounter++]);
+    mockUidService.reserveUID.mockImplementation(() => [String(uidCounter++)]);
 
     const payload = {
       _uid: "1",
@@ -204,7 +206,7 @@ describe("PushService", () => {
       (f) => f.lh_object_uid === "1",
     );
     expect(rootClassification).toBeDefined();
-    expect(rootClassification?.rh_object_uid).toBe(520116); // Meeting kind
+    expect(rootClassification?.rh_object_uid).toBe("520116"); // Meeting kind
     expect(rootClassification?.rh_object_name).toBe("Meeting"); // Fetched from DB
 
     // Check period entity classification
@@ -212,7 +214,7 @@ describe("PushService", () => {
       (f) => f.lh_object_uid === "2",
     );
     expect(periodClassification).toBeDefined();
-    expect(periodClassification?.rh_object_uid).toBe(550226); // Period kind
+    expect(periodClassification?.rh_object_uid).toBe("550226"); // Period kind
     expect(periodClassification?.rh_object_name).toBe("Period"); // Fetched from DB
     expect(periodClassification?.lh_object_name).toBe("2024-Q4 Period");
 
@@ -221,7 +223,7 @@ describe("PushService", () => {
       (f) => f.lh_object_uid === "3",
     );
     expect(startClassification).toBeDefined();
-    expect(startClassification?.rh_object_uid).toBe(550250); // Point in Time kind
+    expect(startClassification?.rh_object_uid).toBe("550250"); // Point in Time kind
     expect(startClassification?.rh_object_name).toBe("Point in Time"); // Fetched from DB
     expect(startClassification?.lh_object_name).toBe(
       "2024-Q4 Period start point",
@@ -232,12 +234,12 @@ describe("PushService", () => {
       (f) => f.rel_type_uid === "5025" && f.rh_object_name === "1704067205000",
     );
     expect(scalarFact).toBeDefined();
-    expect(typeof scalarFact?.rh_object_uid).toBe("number");
+    expect(isTempUid(scalarFact?.rh_object_uid)).toBe(true);
     const scalarClassification = classificationFacts.find(
       (f) => f.lh_object_uid === scalarFact?.rh_object_uid,
     );
     expect(scalarClassification).toBeDefined();
-    expect(scalarClassification?.rh_object_uid).toBe(1000000021); // Unix time in milliseconds kind
+    expect(scalarClassification?.rh_object_uid).toBe("1000000021"); // Unix time in milliseconds kind
     expect(scalarClassification?.lh_object_name).toBe("1704067205000");
 
     const rootRelation = result.facts.find(
@@ -257,15 +259,15 @@ describe("PushService", () => {
     const service = new PushService(mockUidService);
 
     let uidCounter = 1;
-    mockUidService.reserveUID.mockImplementation(() => [uidCounter++]);
+    mockUidService.reserveUID.mockImplementation(() => [String(uidCounter++)]);
 
     const spec: PullSpec = {
       root: {
-        _via: 1234,
-        _type: [1225, 999000],
+        _via: "1234",
+        _type: ["1225", "999000"],
         measurement: {
-          _via: 5025,
-          _type: [1225, 888000],
+          _via: "5025",
+          _type: ["1225", "888000"],
           _field: "rh_object_name",
         },
       },
@@ -296,14 +298,14 @@ describe("PushService", () => {
     const service = new PushService(mockUidService);
 
     let uidCounter = 1;
-    mockUidService.reserveUID.mockImplementation(() => [uidCounter++]);
+    mockUidService.reserveUID.mockImplementation(() => [String(uidCounter++)]);
 
     const spec: PullSpec = {
       root: {
-        _via: 2000,
+        _via: "2000",
         measurement: {
-          _via: 3000,
-          _type: [1225, 777000],
+          _via: "3000",
+          _type: ["1225", "777000"],
           _field: "lh_object_name",
         },
       },
@@ -392,10 +394,10 @@ describe("PushService", () => {
     // Mock UID resolution
     let realUidCounter = 1000000;
     mockUidService.reserveUID.mockImplementation((n = 1) =>
-      Array.from({ length: n }, () => realUidCounter++),
+      Array.from({ length: n }, () => String(realUidCounter++)),
     );
     mockUidService.reserveEntityUID.mockImplementation((n = 1) =>
-      Array.from({ length: n }, () => realUidCounter++),
+      Array.from({ length: n }, () => String(realUidCounter++)),
     );
 
     const prepared = await service.prepareDraftsForPersist(drafts);
@@ -407,10 +409,10 @@ describe("PushService", () => {
     expect(prepared[3].isNew).toBe(false); // Was 500
 
     // Check that UIDs were resolved but isNew flag preserved
-    expect(prepared[0].fact_uid).toBeGreaterThan(99); // Resolved
-    expect(prepared[1].fact_uid).toBeGreaterThan(99); // Resolved
-    expect(prepared[2].fact_uid).toBe(100); // Unchanged
-    expect(prepared[3].fact_uid).toBe(500); // Unchanged
+    expect(isStoredUid(prepared[0].fact_uid)).toBe(true); // Resolved: no longer a temp UID
+    expect(isStoredUid(prepared[1].fact_uid)).toBe(true); // Resolved
+    expect(prepared[2].fact_uid).toBe("100"); // Unchanged
+    expect(prepared[3].fact_uid).toBe("500"); // Unchanged
   });
 
   describe("TABLE_SPEC - Type Disambiguation", () => {
@@ -420,46 +422,46 @@ describe("PushService", () => {
       // TABLE_SPEC scenario: pos, width, depth, height all use relation 1727
       // but point to different types (5718, 550464, 550095, 550126)
       const tableSpec: PullSpec = {
-        _type: [1225, 1000000143], // table
+        _type: ["1225", "1000000143"], // table
         name: { _field: "lh_object_name" },
         pos: {
-          _via: 1727,
-          _type: [1225, 5718], // Point3D
+          _via: "1727",
+          _type: ["1225", "5718"], // Point3D
           disp: {
-            _via: 1777,
-            _type: [1225, 553729], // displacement
+            _via: "1777",
+            _type: ["1225", "553729"], // displacement
             value: {
-              _via: 5025,
+              _via: "5025",
               _field: "rh_object_name",
-              _type: [1225, 928370], // coordinate value
+              _type: ["1225", "928370"], // coordinate value
             },
           },
         },
         width: {
-          _via: 1727,
-          _type: [1225, 550464], // Magnitude
+          _via: "1727",
+          _type: ["1225", "550464"], // Magnitude
           value: {
-            _via: 5025,
+            _via: "5025",
             _field: "rh_object_name",
-            _type: [1726, 920245], // qualified value
+            _type: ["1726", "920245"], // qualified value
           },
         },
         depth: {
-          _via: 1727,
-          _type: [1225, 550095], // Magnitude (different UID!)
+          _via: "1727",
+          _type: ["1225", "550095"], // Magnitude (different UID!)
           value: {
-            _via: 5025,
+            _via: "5025",
             _field: "rh_object_name",
-            _type: [1726, 920245],
+            _type: ["1726", "920245"],
           },
         },
         height: {
-          _via: 1727,
-          _type: [1225, 550126], // Magnitude (different UID!)
+          _via: "1727",
+          _type: ["1225", "550126"], // Magnitude (different UID!)
           value: {
-            _via: 5025,
+            _via: "5025",
             _field: "rh_object_name",
-            _type: [1726, 920245],
+            _type: ["1726", "920245"],
           },
         },
       };
@@ -497,27 +499,27 @@ describe("PushService", () => {
       const result = await service.scaffold(tableSpec, payload);
 
       // Verify all four aspects are correctly scaffolded
-      expect(result.object._uid).toBe(1);
+      expect(result.object._uid).toBe("1");
       expect((result.object.name as PullScalar).value).toBe("Office Desk");
 
       // Check pos (Point3D via 1727)
       const pos = result.object.pos as PullEntity;
-      expect(pos._uid).toBe(2);
+      expect(pos._uid).toBe("2");
       expect(pos.disp).toBeDefined();
 
       // Check width (Magnitude via 1727)
       const width = result.object.width as PullEntity;
-      expect(width._uid).toBe(4);
+      expect(width._uid).toBe("4");
       expect((width.value as PullScalar).value).toBe("120");
 
       // Check depth (Magnitude via 1727, different type UID)
       const depth = result.object.depth as PullEntity;
-      expect(depth._uid).toBe(5);
+      expect(depth._uid).toBe("5");
       expect((depth.value as PullScalar).value).toBe("60");
 
       // Check height (Magnitude via 1727, different type UID)
       const height = result.object.height as PullEntity;
-      expect(height._uid).toBe(6);
+      expect(height._uid).toBe("6");
       expect((height.value as PullScalar).value).toBe("75");
 
       // Verify facts include all relationships
@@ -527,7 +529,7 @@ describe("PushService", () => {
       // Verify each aspect fact points to correct entity
       const posFact = aspectFacts.find((f) => f.rh_object_uid === "2");
       expect(posFact).toBeDefined();
-      expect(posFact?.lh_object_uid).toBe(1);
+      expect(posFact?.lh_object_uid).toBe("1");
 
       const widthFact = aspectFacts.find((f) => f.rh_object_uid === "4");
       expect(widthFact).toBeDefined();
@@ -582,30 +584,30 @@ describe("PushService", () => {
       // Scenario: Update an existing event (UID 1000000085) with existing nested entities
       // This simulates SDK updating an event's period with existing period/point entities
       const spec: PullSpec = {
-        _type: [1225, 1000000022], // Event type
+        _type: ["1225", "1000000022"], // Event type
         name: { _field: "lh_object_name" },
         period: {
-          _via: 4872,
-          _type: [1225, 2064], // Period in time
+          _via: "4872",
+          _type: ["1225", "2064"], // Period in time
           name: { _field: "rh_object_name" },
           start_point: {
-            _via: 1384,
-            _type: [1225, 550023], // Point in time
+            _via: "1384",
+            _type: ["1225", "550023"], // Point in time
             name: { _field: "rh_object_name" },
             value: {
-              _via: 5025,
+              _via: "5025",
               _field: "rh_object_name",
-              _type: [1726, 1000000023], // Unix timestamp
+              _type: ["1726", "1000000023"], // Unix timestamp
             },
           },
           end_point: {
-            _via: 1281,
-            _type: [1225, 550023], // Point in time
+            _via: "1281",
+            _type: ["1225", "550023"], // Point in time
             name: { _field: "rh_object_name" },
             value: {
-              _via: 5025,
+              _via: "5025",
               _field: "rh_object_name",
-              _type: [1726, 1000000023], // Unix timestamp
+              _type: ["1726", "1000000023"], // Unix timestamp
             },
           },
         },
@@ -692,13 +694,13 @@ describe("PushService", () => {
 
       const service = new PushService(mockGraphService as any);
 
-      const POINT_SPEC = {
-        _type: [1225, 550023] as [number, number],
+      const POINT_SPEC: PullSpec = {
+        _type: ["1225", "550023"],
         name: { _field: "lh_object_name" },
         value: {
-          _via: 5025,
+          _via: "5025",
           _field: "rh_object_name",
-          _type: [1726, 1000000023] as [number, number], // Classification spec for time values
+          _type: ["1726", "1000000023"], // Classification spec for time values
         },
       };
 
@@ -714,7 +716,7 @@ describe("PushService", () => {
         (f) => f.rel_type_uid === "5025" && f.lh_object_uid === "1000000064",
       );
       expect(valueFact).toBeDefined();
-      expect(valueFact?.rh_object_uid).toBeLessThan(100); // New entity (draft UID)
+      expect(isTempUid(valueFact?.rh_object_uid)).toBe(true); // New entity (draft UID)
 
       // ✅ THE FIX: Classification fact should be generated for the NEW value entity
       // even though the VALUE FACT itself was existing (being updated)
@@ -724,8 +726,8 @@ describe("PushService", () => {
           f.rel_type_uid === "1726",
       );
       expect(classificationFact).toBeDefined();
-      expect(classificationFact?.rel_type_uid).toBe(1726); // is a qualification of
-      expect(classificationFact?.rh_object_uid).toBe(1000000023); // time in milliseconds
+      expect(classificationFact?.rel_type_uid).toBe("1726"); // is a qualification of
+      expect(classificationFact?.rh_object_uid).toBe("1000000023"); // time in milliseconds
     });
   });
 
@@ -783,7 +785,7 @@ describe("PushService", () => {
           .mockImplementation((relationUid, typeUid, name) => {
             // Simulate existing "blue" entity with UID 551599
             if (typeUid === "550003" && name.toLowerCase() === "blue") {
-              return Promise.resolve(551599);
+              return Promise.resolve("551599");
             }
             return Promise.resolve(undefined);
           }),
@@ -798,14 +800,16 @@ describe("PushService", () => {
 
       // Reset mock to return predictable UIDs
       let uidCounter = 1;
-      mockUidService.reserveUID.mockImplementation(() => [uidCounter++]);
+      mockUidService.reserveUID.mockImplementation(() => [
+        String(uidCounter++),
+      ]);
 
-      const spec = {
-        _type: [1225, 1000000100] as [number, number], // Some object type
+      const spec: PullSpec = {
+        _type: ["1225", "1000000100"], // Some object type
         name: { _field: "lh_object_name" },
         color: {
-          _via: 5712, // has as aspect
-          _type: [1726, 550003] as [number, number], // is a qualification of colour
+          _via: "5712", // has as aspect
+          _type: ["1726", "550003"], // is a qualification of colour
           _field: "rh_object_name",
         },
       };
@@ -823,8 +827,8 @@ describe("PushService", () => {
       expect(
         mockGellishBaseService.findEntityByClassificationAndName,
       ).toHaveBeenCalledWith(
-        1726, // is a qualification of
-        550003, // colour
+        "1726", // is a qualification of
+        "550003", // colour
         "blue",
       );
 
@@ -833,7 +837,7 @@ describe("PushService", () => {
       expect(colorFact).toBeDefined();
 
       // ✅ CORE ASSERTION: Should reuse existing entity UID 551599, not allocate new
-      expect(colorFact?.rh_object_uid).toBe(551599);
+      expect(colorFact?.rh_object_uid).toBe("551599");
 
       // ✅ CORE ASSERTION: Should NOT create classification fact for reused entity
       // Classification facts have lh_object_uid matching the entity being classified
@@ -867,14 +871,16 @@ describe("PushService", () => {
       );
 
       let uidCounter = 1;
-      mockUidService.reserveUID.mockImplementation(() => [uidCounter++]);
+      mockUidService.reserveUID.mockImplementation(() => [
+        String(uidCounter++),
+      ]);
 
-      const spec = {
-        _type: [1225, 1000000100] as [number, number],
+      const spec: PullSpec = {
+        _type: ["1225", "1000000100"],
         name: { _field: "lh_object_name" },
         color: {
-          _via: 5712,
-          _type: [1726, 550003] as [number, number],
+          _via: "5712",
+          _type: ["1726", "550003"],
           _field: "rh_object_name",
         },
       };
@@ -892,9 +898,8 @@ describe("PushService", () => {
       const colorFact = result.facts.find((f) => f.rel_type_uid === "5712");
       expect(colorFact).toBeDefined();
 
-      // ✅ Should allocate NEW UID (placeholder range 1-99)
-      expect(colorFact?.rh_object_uid).toBeGreaterThanOrEqual(1);
-      expect(colorFact?.rh_object_uid).toBeLessThanOrEqual(99);
+      // ✅ Should allocate NEW UID (a temp UID, "1" to "99")
+      expect(isTempUid(colorFact?.rh_object_uid)).toBe(true);
 
       // ✅ SHOULD create classification fact for new entity
       const classificationFact = result.facts.find(
@@ -903,7 +908,99 @@ describe("PushService", () => {
           f.rel_type_uid === "1726",
       );
       expect(classificationFact).toBeDefined();
-      expect(classificationFact?.rh_object_uid).toBe(550003); // colour
+      expect(classificationFact?.rh_object_uid).toBe("550003"); // colour
+    });
+  });
+
+  describe("UIDs are text (#30)", () => {
+    const spec: PullSpec = {
+      name: { _field: "lh_object_name" },
+      parts: { _via: "1190", _array: true, name: { _field: "rh_object_name" } },
+    };
+
+    it("keeps an existing thing's text _uid: it never becomes a new thing", async () => {
+      const service = new PushService(mockUidService);
+      const result = await service.scaffold(spec, {
+        _uid: "1000000081",
+        _factUid: "2000000001",
+        parts: [{ _uid: "1000000090", _factUid: "2000000002", name: "wheel" }],
+      });
+
+      const part = (result.object.parts as PullEntity[])[0];
+      expect(part._uid).toBe("1000000090");
+      expect(part._factUid).toBe("2000000002");
+      const link = result.facts.find((f) => f.rel_type_uid === "1190");
+      expect(link).toMatchObject({
+        fact_uid: "2000000002",
+        lh_object_uid: "1000000081",
+        rh_object_uid: "1000000090",
+      });
+    });
+
+    it("hands out temp UIDs as text, past the ones the payload uses", async () => {
+      const service = new PushService(mockUidService);
+      const result = await service.scaffold(spec, {
+        _uid: "5",
+        parts: [{ name: "wheel" }, { name: "frame" }],
+      });
+
+      const parts = result.object.parts as PullEntity[];
+      // "5" is taken by the root, so the allocator goes on from "6"
+      expect(parts.map((p) => p._uid)).toEqual(["6", "8"]);
+      expect(parts.map((p) => p._factUid)).toEqual(["7", "9"]);
+      expect(result.facts.every((f) => isTempUid(f.fact_uid))).toBe(true);
+    });
+
+    it("carries a # number UID through as it is", async () => {
+      const service = new PushService(mockUidService);
+      const result = await service.scaffold(
+        { value: { _via: "5025" } },
+        {
+          _uid: "1000000081",
+          value: { _uid: "#34E-1", _factUid: "2000000007" },
+        },
+      );
+      expect(result.facts[0]).toMatchObject({
+        fact_uid: "2000000007",
+        rel_type_uid: "5025",
+        rh_object_uid: "#34E-1",
+      });
+    });
+
+    it("refuses a _uid or _factUid sent as a number instead of making a new thing", async () => {
+      const service = new PushService(mockUidService);
+      await expect(
+        service.scaffold(spec, { _uid: 1000000081 as any }),
+      ).rejects.toThrow(/The root's _uid must be a UID as text/);
+      await expect(
+        service.scaffold(spec, {
+          _uid: "1000000081",
+          parts: [{ _uid: 1000000090, name: "wheel" }],
+        }),
+      ).rejects.toThrow(/Node 'parts': _uid must be a UID as text/);
+      await expect(
+        service.scaffold(spec, {
+          _uid: "1000000081",
+          parts: [{ _uid: "1000000090", _factUid: 2000000002, name: "wheel" }],
+        }),
+      ).rejects.toThrow(/Node 'parts': _factUid must be a UID as text/);
+    });
+
+    it("resolves temp UIDs to the text UIDs the UID service hands out", async () => {
+      const service = new PushService(mockUidService);
+      const resolved = await service.resolveTempUids([
+        {
+          fact_uid: "1",
+          lh_object_uid: "2",
+          rel_type_uid: "1225",
+          rh_object_uid: "730044",
+        },
+      ]);
+      expect(resolved[0]).toMatchObject({
+        fact_uid: "1000000000",
+        lh_object_uid: "1000000001",
+        rh_object_uid: "730044",
+      });
     });
   });
 });

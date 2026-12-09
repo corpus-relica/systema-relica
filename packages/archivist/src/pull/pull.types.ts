@@ -5,6 +5,13 @@ export interface PullFieldSpec {
   _field: string;
 }
 
+/**
+ * A spec's `_type`: [relation UID, kind UID]. A spec holds UIDs as text; one
+ * that still writes them as JSON numbers is read once, by the parser
+ * (`readSpecUid` in pull.parse.ts), and is text from there on.
+ */
+export type SpecType = [Uid, Uid];
+
 export interface PullNodeSpec {
   _via?: Uid;
   _reverse?: boolean;
@@ -12,7 +19,7 @@ export interface PullNodeSpec {
   _field?: string;
   _cone?: boolean; // opt-in: match the _via relation's subtype cone (parent + descendants)
   _category?: boolean; // opt-in: attach this node's quintessential category to the result
-  _type?: [number, number]; // [relation_uid, type_uid] for classification (Push only)
+  _type?: SpecType; // [relation_uid, type_uid] for classification (Push only)
   // Repeat the ENCLOSING node's shape along this node's `_via` (#1344): `true`
   // up to the server caps, a number at most that many steps. Pull only.
   _recurse?: boolean | number;
@@ -21,16 +28,16 @@ export interface PullNodeSpec {
     | number
     | boolean
     | string
-    | [number, number]
+    | SpecType
     | undefined;
 }
 
 export type PullSpecEntry = PullFieldSpec | PullNodeSpec;
 
 export interface PullSpec {
-  _type?: [number, number]; // Optional root-level type classification
+  _type?: SpecType; // Optional root-level type classification
   _category?: boolean; // opt-in: attach the root entity's quintessential category
-  [key: string]: PullSpecEntry | [number, number] | boolean | undefined;
+  [key: string]: PullSpecEntry | SpecType | boolean | undefined;
 }
 
 export interface PathStep {
@@ -59,7 +66,7 @@ export interface ParsedNode {
   fieldColumn?: string;
   scalar?: boolean;
   category?: boolean; // when true, attach the resolved entity's quintessential category
-  type?: [number, number]; // [relation_uid, type_uid] for classification
+  type?: SpecType; // [relation_uid, type_uid] for classification
   path: PathStep[];
   children: ParsedNode[];
   fields: ParsedField[];
@@ -77,6 +84,7 @@ export interface ParsedSpec {
   allowedEdges: AllowedEdge[];
   maxDepth: number;
   recursive: boolean; // the spec has at least one `_recurse` node
+  rootType?: SpecType; // the root's own `_type` (push classifies a new root with it)
 }
 
 export interface PullScalar {
@@ -109,7 +117,7 @@ export interface PullEntity {
   _pull?: PullSummary; // root only, when the spec has `_recurse`
   [key: string]:
     | PullNode
-    | number
+    | Uid
     | boolean
     | TruncationReason
     | PullSummary

@@ -8,9 +8,10 @@ import {
   PullNodeSpec,
   PullSpec,
   PullSpecEntry,
+  SpecType,
 } from "./pull.types";
 import { byFactUid } from "../graph/uid-order";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 const ALLOWED_FIELD_COLUMNS = new Set<string>([
   "rh_object_name",
@@ -70,6 +71,34 @@ const RECURSE_STEP_KEYS = new Set<string>([
 
 function nodeName(node: ParsedNode): string {
   return node.key === "__root__" ? "the root" : `'${node.key}'`;
+}
+
+/**
+ * The ONE place a spec's UID is read (#30). A UID is text ("1146", "#34E-1").
+ * A spec that still writes a relation or a kind as a JSON number (1146) is
+ * read here as its digits, so everything after the parser holds text and
+ * nothing later converts. Anything that isn't a UID answers undefined, and
+ * the caller refuses it.
+ */
+export function readSpecUid(raw: unknown): Uid | undefined {
+  const text =
+    typeof raw === "number" && Number.isSafeInteger(raw) ? String(raw) : raw;
+  return isUid(text) ? text : undefined;
+}
+
+/** A `_type` as [relation UID, kind UID]; undefined when the spec has none. */
+function readSpecType(where: string, raw: unknown): SpecType | undefined {
+  if (!Array.isArray(raw) || raw.length !== 2) {
+    return undefined;
+  }
+  const relation = readSpecUid(raw[0]);
+  const kind = readSpecUid(raw[1]);
+  if (relation === undefined || kind === undefined) {
+    throw new Error(
+      `${where}: _type must be [relation UID, kind UID], not ${JSON.stringify(raw)}.`,
+    );
+  }
+  return [relation, kind];
 }
 
 function parseRecurse(
@@ -147,8 +176,11 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     parent: ParsedNode,
     pathPrefix: PathStep[],
   ) => {
-    if (typeof value._via !== "number") {
-      throw new Error(`Node '${key}' requires a numeric _via.`);
+    const via = readSpecUid(value._via);
+    if (via === undefined) {
+      throw new Error(
+        `Node '${key}' requires a _via: the UID of a relation, not ${JSON.stringify(value._via)}.`,
+      );
     }
 
     const recurse = parseRecurse(key, value._recurse);
@@ -174,20 +206,17 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     }
 
     const reverse = value._reverse === true;
-    const nodePath = [...pathPrefix, { relTypeUid: value._via, reverse }];
-    addEdge(pathPrefix, value._via, reverse, value._cone === true);
+    const nodePath = [...pathPrefix, { relTypeUid: via, reverse }];
+    addEdge(pathPrefix, via, reverse, value._cone === true);
 
     const node: ParsedNode = {
       key,
-      via: value._via,
+      via,
       reverse,
       array: value._array === true,
       category: value._category === true,
       fieldColumn: typeof value._field === "string" ? value._field : undefined,
-      type:
-        Array.isArray(value._type) && value._type.length === 2
-          ? value._type
-          : undefined,
+      type: readSpecType(`Node '${key}'`, value._type),
       path: nodePath,
       children: [],
       fields: [],
@@ -288,6 +317,7 @@ export function parsePullSpec(spec: PullSpec): ParsedSpec {
     allowedEdges,
     maxDepth,
     recursive,
+    rootType: readSpecType("The root", spec._type),
   };
 }
 

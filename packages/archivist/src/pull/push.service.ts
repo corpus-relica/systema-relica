@@ -7,7 +7,7 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 import { parsePullSpec } from "./pull.parse";
 import { DeleteScope } from "@relica/websocket-contracts";
-import { MAX_TEMP_UID, isTempUid, Uid } from "@relica/types";
+import { isStoredUid, isTempUid, isUid, tempUid, Uid } from "@relica/types";
 import { assertCreateAccess } from "../fact/create-access";
 
 import {
@@ -20,6 +20,7 @@ import {
   PullScalar,
   PullSpec,
   ScalarPrimitive,
+  SpecType,
 } from "./pull.types";
 
 interface PushOptions {
@@ -31,7 +32,7 @@ interface PushOptions {
 
 export interface PushFactDraft extends Partial<FactRow> {
   fact_uid: Uid; // Required
-  // isNew can be derived from fact_uid (1-99 = new, 100+ = existing)
+  // isNew can be derived from fact_uid (a temp UID "1"-"99" = new, any other = existing)
 }
 
 export interface PushResult {
@@ -80,7 +81,7 @@ export class PushService {
     }
 
     // Allocate real entity UIDs for each temp UID (one batch round trip)
-    const uidMap = new Map<Uid, number>();
+    const uidMap = new Map<Uid, Uid>();
     const tempUidList = Array.from(tempUids);
     const realUids = await this.uidService.reserveEntityUID(tempUidList.length);
     tempUidList.forEach((tempUid, i) => {
@@ -204,7 +205,7 @@ export class PushService {
    * @returns Entity name or undefined if not found
    */
   private async fetchEntityName(uid: Uid): Promise<string | undefined> {
-    if (!this.graphService || uid <= MAX_TEMP_UID) {
+    if (!this.graphService || !isStoredUid(uid)) {
       // Don't lookup placeholder UIDs or if no graph service
       return undefined;
     }
@@ -235,8 +236,8 @@ export class PushService {
       return nameMap;
     }
 
-    // Filter to only existing entities (UIDs > MAX_TEMP_UID)
-    const existingUIDs = [...new Set(uids.filter((uid) => uid > MAX_TEMP_UID))];
+    // Only existing things: a temp UID names nothing yet
+    const existingUIDs = [...new Set(uids.filter((uid) => isStoredUid(uid)))];
 
     if (existingUIDs.length === 0) {
       return nameMap;
@@ -294,7 +295,7 @@ export class PushService {
     // Step 2: Allocate real entity UIDs for each temp UID
     // Note: Temp UIDs (1-99) consistently represent entities across all uses in input facts
     // See: docs/dev/uid-service-ambiguous-cases-analysis.md
-    const uidMap = new Map<Uid, number>();
+    const uidMap = new Map<Uid, Uid>();
     const tempUidList = Array.from(tempUids);
     const realUids = await this.uidService.reserveEntityUID(tempUidList.length);
     tempUidList.forEach((tempUid, i) => {
@@ -333,7 +334,7 @@ export class PushService {
     const input = payload ?? {};
     const allocator = this.createAllocator(options);
     const facts: PushFactDraft[] = [];
-    const factRefs = new Map<string, number>();
+    const factRefs = new Map<string, Uid>();
     const scalarCache = new Map<string, PushFactDraft>();
     const entityNames = new Map<Uid, string>();
     const factMetadata = await this.loadFactMetadata(input);
@@ -341,11 +342,10 @@ export class PushService {
     this.reserveProvidedPlaceholders(input, allocator);
 
     const rootUid =
-      options.rootUid ??
-      (typeof input._uid === "number" ? input._uid : undefined);
-    if (!rootUid) {
+      options.rootUid ?? payloadUid(input._uid, "The root's _uid");
+    if (!isUid(rootUid)) {
       throw new Error(
-        "Root object must include a numeric `_uid` or be provided via options.",
+        "Root object must include a `_uid` (a UID, as text) or be provided via options.",
       );
     }
 
@@ -357,18 +357,12 @@ export class PushService {
     const isRootNew = isTempUid(rootUid);
 
     // Extract root entity's _factUid if provided
-    const rootFactUid =
-      typeof input._factUid === "number" ? input._factUid : undefined;
+    const rootFactUid = payloadUid(input._factUid, "The root's _factUid");
 
-    // Handle root-level _type for classification
-    const rootType = spec._type as [number, number] | undefined;
+    // Handle root-level _type for classification (read by the parser, as text)
+    const rootType = parsed.rootType;
     let rootClassificationDraft: PushFactDraft | undefined;
-    if (
-      rootType &&
-      isRootNew &&
-      Array.isArray(rootType) &&
-      rootType.length === 2
-    ) {
+    if (rootType && isRootNew) {
       const [relationUid, typeUid] = rootType;
       const classificationFactUid = allocator.next();
 
@@ -392,7 +386,7 @@ export class PushService {
     }
 
     const result: PullResult = { _uid: rootUid };
-    if (typeof rootFactUid === "number") {
+    if (rootFactUid !== undefined) {
       result._factUid = rootFactUid;
       factRefs.set(composePathKey([]), rootFactUid);
     }
@@ -443,7 +437,7 @@ export class PushService {
     const uidsToResolve = new Set<Uid>();
     for (const fact of facts) {
       // Collect lh_object_uid if it's an existing entity and name not already set
-      if (fact.lh_object_uid > MAX_TEMP_UID) {
+      if (isStoredUid(fact.lh_object_uid)) {
         const cachedName = entityNames.get(fact.lh_object_uid);
         // Resolve if name is not set AND (not in cache OR cache has empty value)
         if (!fact.lh_object_name && (!cachedName || cachedName === "")) {
@@ -451,7 +445,7 @@ export class PushService {
         }
       }
       // Collect rh_object_uid if it's an existing entity and name not already set
-      if (fact.rh_object_uid > MAX_TEMP_UID) {
+      if (isStoredUid(fact.rh_object_uid)) {
         const cachedName = entityNames.get(fact.rh_object_uid);
         // Resolve if name is not set AND (not in cache OR cache has empty value)
         if (!fact.rh_object_name && (!cachedName || cachedName === "")) {
@@ -474,14 +468,14 @@ export class PushService {
       // Update all facts with resolved names
       for (const fact of facts) {
         // Populate lh_object_name if not already set
-        if (fact.lh_object_uid > MAX_TEMP_UID && !fact.lh_object_name) {
+        if (isStoredUid(fact.lh_object_uid) && !fact.lh_object_name) {
           const name = entityNames.get(fact.lh_object_uid);
           if (name) {
             fact.lh_object_name = name;
           }
         }
         // Populate rh_object_name if not already set
-        if (fact.rh_object_uid > MAX_TEMP_UID && !fact.rh_object_name) {
+        if (isStoredUid(fact.rh_object_uid) && !fact.rh_object_name) {
           const name = entityNames.get(fact.rh_object_uid);
           if (name) {
             fact.rh_object_name = name;
@@ -493,7 +487,7 @@ export class PushService {
     // Batch resolve rel_type_name for all facts with missing relation type names
     const relTypeUidsToResolve = new Set<Uid>();
     for (const fact of facts) {
-      if (fact.rel_type_uid > MAX_TEMP_UID && !fact.rel_type_name) {
+      if (isStoredUid(fact.rel_type_uid) && !fact.rel_type_name) {
         relTypeUidsToResolve.add(fact.rel_type_uid);
       }
     }
@@ -504,7 +498,7 @@ export class PushService {
       );
 
       for (const fact of facts) {
-        if (fact.rel_type_uid > MAX_TEMP_UID && !fact.rel_type_name) {
+        if (isStoredUid(fact.rel_type_uid) && !fact.rel_type_name) {
           const name = resolvedRelTypeNames.get(fact.rel_type_uid);
           if (name) {
             fact.rel_type_name = name;
@@ -593,7 +587,7 @@ export class PushService {
 
     if (typeof value === "object") {
       const factUid = (value as { _factUid?: unknown })._factUid;
-      if (typeof factUid === "number") {
+      if (isUid(factUid)) {
         accumulator.add(factUid);
       }
 
@@ -679,8 +673,8 @@ export class PushService {
       // Root is existing - need to find the classification fact
       // Root fields are metadata on the classification fact (e.g., lh_object_name on "entity is classified as type" fact)
 
-      // Only look up classification fact for existing entities (UID > MAX_TEMP_UID)
-      // New entities (placeholder UIDs 1-99) don't have classification facts yet
+      // Only look up classification fact for existing entities
+      // New entities (temp UIDs "1"-"99") don't have classification facts yet
       const isRootNew = isTempUid(rootUid);
 
       if (isRootNew) {
@@ -847,7 +841,7 @@ export class PushService {
       factMetadata,
     } = params;
 
-    if (typeof node.via !== "number") {
+    if (node.via === undefined) {
       throw new Error(`Node '${node.key}' is missing _via definition.`);
     }
 
@@ -855,7 +849,7 @@ export class PushService {
     const entry: PullEntity = { ...source };
 
     const childUid =
-      typeof source._uid === "number" ? source._uid : allocator.next();
+      payloadUid(source._uid, `Node '${node.key}': _uid`) ?? allocator.next();
     if (isPlaceholder(childUid)) {
       allocator.reserve(childUid);
     }
@@ -865,8 +859,10 @@ export class PushService {
         ? adjustSegmentsForArray(pathSegments, childUid, arrayIndex)
         : [...pathSegments];
 
-    const providedFactUid =
-      typeof source._factUid === "number" ? source._factUid : undefined;
+    const providedFactUid = payloadUid(
+      source._factUid,
+      `Node '${node.key}': _factUid`,
+    );
     const { factUid } = await resolveFactUid({
       providedFactUid,
       factRefs,
@@ -979,7 +975,7 @@ export class PushService {
       factMetadata,
     } = params;
 
-    if (typeof node.via !== "number") {
+    if (node.via === undefined) {
       throw new Error(`Node '${node.key}' is missing _via definition.`);
     }
 
@@ -992,7 +988,7 @@ export class PushService {
     let draft: PushFactDraft;
 
     let wasExisting = false;
-    let classificationSpec: [number, number] | undefined;
+    let classificationSpec: SpecType | undefined;
     let classificationTargetUid: Uid | undefined;
 
     // Extract scalar value for use in field lookup and assignment
@@ -1021,7 +1017,7 @@ export class PushService {
         !node.array &&
         node.fieldColumn &&
         this.graphService &&
-        parentUid > MAX_TEMP_UID
+        isStoredUid(parentUid)
       ) {
         // Singular relationship - look up by (lh_object_uid, rel_type_uid) only
         const existingFact = await this.graphService.findFactByRelationship(
@@ -1336,7 +1332,7 @@ interface ProcessNodeBase {
   value: any;
   parentUid: Uid;
   pathSegments: string[];
-  factRefs: Map<string, number>;
+  factRefs: Map<string, Uid>;
   facts: PushFactDraft[];
   allocator: IdAllocator;
   scalarCache: Map<string, PushFactDraft>;
@@ -1356,7 +1352,7 @@ interface ProcessRootFieldParams {
   rootUid: Uid;
   rootFactUid?: Uid;
   pathSegments: string[];
-  factRefs: Map<string, number>;
+  factRefs: Map<string, Uid>;
   facts: PushFactDraft[];
   entityNames: Map<Uid, string>;
   classificationDraft?: PushFactDraft;
@@ -1368,7 +1364,7 @@ interface ApplyFieldParams {
   value: any;
   draft: PushFactDraft;
   factUid: Uid;
-  factRefs: Map<string, number>;
+  factRefs: Map<string, Uid>;
   pathSegments: string[];
   entityNames: Map<Uid, string>;
   targetUid: Uid;
@@ -1380,8 +1376,12 @@ interface IdAllocator {
   reserve(uid: Uid): void;
 }
 
+/**
+ * Hands out temp UIDs ("1" to "99", #1263) for things and facts a push will
+ * create. The counter is a number; what leaves here is a UID, through tempUid.
+ */
 class PlaceholderAllocator implements IdAllocator {
-  private current: Uid;
+  private current: number;
   private readonly used = new Set<Uid>();
 
   constructor(
@@ -1393,35 +1393,64 @@ class PlaceholderAllocator implements IdAllocator {
 
   next(): Uid {
     let candidate = this.current;
-    while (candidate <= this.end && this.used.has(candidate)) {
+    while (candidate <= this.end && this.used.has(tempUid(candidate))) {
       candidate += 1;
     }
     if (candidate > this.end) {
       throw new Error("Placeholder UID range exhausted.");
     }
-    this.used.add(candidate);
+    const uid = tempUid(candidate);
+    this.used.add(uid);
     this.current = candidate + 1;
-    return candidate;
+    return uid;
   }
 
   reserve(uid: Uid): void {
-    if (uid < this.start || uid > this.end) {
+    const slot = this.slotOf(uid);
+    if (slot === undefined) {
       return;
     }
     this.used.add(uid);
-    if (uid >= this.current) {
-      this.current = uid + 1;
+    if (slot >= this.current) {
+      this.current = slot + 1;
     }
+  }
+
+  /** Which of this allocator's counters hands out `uid`, if any. */
+  private slotOf(uid: Uid): number | undefined {
+    for (let n = this.start; n <= this.end; n += 1) {
+      if (tempUid(n) === uid) {
+        return n;
+      }
+    }
+    return undefined;
   }
 }
 
-function isPlaceholder(uid: Uid | undefined): uid is number {
-  return typeof uid === "number" && isTempUid(uid);
+function isPlaceholder(uid: unknown): uid is Uid {
+  return typeof uid === "string" && isTempUid(uid);
+}
+
+/**
+ * A UID a payload carries (`_uid`, `_factUid`): text, or absent. Anything else
+ * (a JSON number from an older caller, say) is refused: read as absent, the
+ * push would quietly make a NEW thing or fact where an existing one was meant.
+ */
+function payloadUid(value: unknown, what: string): Uid | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!isUid(value)) {
+    throw new Error(
+      `${what} must be a UID as text ("730000"), not ${JSON.stringify(value)}.`,
+    );
+  }
+  return value;
 }
 
 async function resolveFactUid(params: {
   providedFactUid?: Uid;
-  factRefs: Map<string, number>;
+  factRefs: Map<string, Uid>;
   pathSegments: string[];
   allocator: IdAllocator;
   lh_object_uid?: Uid;
@@ -1445,9 +1474,9 @@ async function resolveFactUid(params: {
   } = params;
 
   // If _factUid explicitly provided, use it (backward compatibility)
-  if (typeof providedFactUid === "number") {
-    // UIDs 1-99 are placeholders for new facts
-    // UIDs 100+ are existing facts
+  if (providedFactUid !== undefined) {
+    // A temp UID ("1"-"99") is a placeholder for a new fact;
+    // any other UID is an existing fact
     const isNew = isTempUid(providedFactUid);
     if (isNew) {
       allocator.reserve(providedFactUid);
@@ -1467,10 +1496,8 @@ async function resolveFactUid(params: {
   // Try field-based lookup first (for _field specs where we have the value but not rh_uid)
   if (
     graphService &&
-    lh_object_uid &&
-    lh_object_uid > MAX_TEMP_UID &&
-    rel_type_uid &&
-    rel_type_uid > MAX_TEMP_UID &&
+    isStoredUid(lh_object_uid) &&
+    isStoredUid(rel_type_uid) &&
     field_name &&
     field_value
   ) {
@@ -1494,12 +1521,9 @@ async function resolveFactUid(params: {
   // Try triplet-based lookup (for entity relationships where we know all UIDs)
   else if (
     graphService &&
-    lh_object_uid &&
-    lh_object_uid > MAX_TEMP_UID &&
-    rel_type_uid &&
-    rel_type_uid > MAX_TEMP_UID &&
-    rh_object_uid &&
-    rh_object_uid > MAX_TEMP_UID
+    isStoredUid(lh_object_uid) &&
+    isStoredUid(rel_type_uid) &&
+    isStoredUid(rh_object_uid)
   ) {
     const existingFactUid = await graphService.findFactByTriplet(
       lh_object_uid,
@@ -1568,8 +1592,7 @@ function normalizeScalarInput(value: any): {
   ) {
     const scalar = value as PullScalar;
     return {
-      factUid:
-        typeof scalar._factUid === "number" ? scalar._factUid : undefined,
+      factUid: payloadUid(scalar._factUid, "A value's _factUid"),
       value: coerceScalar(scalar.value),
     };
   }

@@ -11,7 +11,7 @@ import { LinearizationService } from "../../linearization/linearization.service"
 import { PullEntity, PullResult, PullScalar, PullSpec } from "../pull.types";
 import Redis from "ioredis";
 import { e2eRedis, insertFacts } from "../../../test/e2e/harness";
-import { Uid } from "@relica/types";
+import { compareUids, isStoredUid, isTempUid, isUid, Uid } from "@relica/types";
 
 describe("Pull/Push roundtrip (integration)", () => {
   let testingModule: TestingModule;
@@ -25,62 +25,65 @@ describe("Pull/Push roundtrip (integration)", () => {
   let environmentReady = true;
 
   const testSuffix = Date.now() % 1000000;
-  const rootUid = 950000000 + testSuffix;
-  const periodUid = rootUid + 1;
-  const startPointUid = rootUid + 2;
-  const startScalarUid = rootUid + 3;
-  const endPointUid = rootUid + 4;
-  const endScalarUid = rootUid + 5;
-  const participantAlphaUid = rootUid + 10;
-  const participantBetaUid = rootUid + 11;
-  const informationUid = rootUid + 20;
+  // Fixture UIDs: counted as numbers, used as UIDs (text)
+  const uid = (n: number): Uid => String(n);
+  const rootNumber = 950000000 + testSuffix;
+  const rootUid = uid(rootNumber);
+  const periodUid = uid(rootNumber + 1);
+  const startPointUid = uid(rootNumber + 2);
+  const startScalarUid = uid(rootNumber + 3);
+  const endPointUid = uid(rootNumber + 4);
+  const endScalarUid = uid(rootNumber + 5);
+  const participantAlphaUid = uid(rootNumber + 10);
+  const participantBetaUid = uid(rootNumber + 11);
+  const informationUid = uid(rootNumber + 20);
 
   const rootName = `Integration Meeting ${testSuffix}`;
   const periodName = `Integration Period ${testSuffix}`;
   const startPointName = `Integration Start ${testSuffix}`;
   const endPointName = `Integration End ${testSuffix}`;
 
-  const collectionUid = 870000000 + testSuffix;
+  const collectionUid = uid(870000000 + testSuffix);
   const collectionName = "Integration Roundtrip Collection";
 
   const pullSpec: PullSpec = {
-    _type: [1225, 1000000022], // meeting
+    _type: ["1225", "1000000022"], // meeting
     name: { _field: "lh_object_name" },
     period: {
-      _via: 4872,
-      _type: [1225, 2064], // period
+      _via: "4872",
+      _type: ["1225", "2064"], // period
       name: { _field: "rh_object_name" },
       start_point: {
-        _via: 1384,
-        _type: [1225, 550023], // point in time
+        _via: "1384",
+        _type: ["1225", "550023"], // point in time
         name: { _field: "rh_object_name" },
         value: {
-          _via: 5025,
+          _via: "5025",
           _field: "rh_object_name",
-          _type: [1225, 1000000023],
+          _type: ["1225", "1000000023"],
         },
-        precision: { _via: 5025, _field: "uom_name" },
+        precision: { _via: "5025", _field: "uom_name" },
       },
       end_point: {
-        _via: 1281,
-        _type: [1225, 550023],
+        _via: "1281",
+        _type: ["1225", "550023"],
         name: { _field: "rh_object_name" },
         value: {
-          _via: 5025,
+          _via: "5025",
           _field: "rh_object_name",
-          _type: [1225, 1000000023],
+          _type: ["1225", "1000000023"],
         },
-        precision: { _via: 5025, _field: "uom_name" },
+        precision: { _via: "5025", _field: "uom_name" },
       },
     },
     participants: {
-      _via: 5644,
-      _type: [1225, 990010],
+      _via: "5644",
+      _type: ["1225", "990010"],
       _array: true,
       name: { _field: "rh_object_name" },
     },
     information: {
-      _via: 5586,
+      _via: "5586",
       _array: true,
       content: { _field: "rh_object_name" },
     },
@@ -222,11 +225,11 @@ describe("Pull/Push roundtrip (integration)", () => {
     ];
 
   const sortByFactUid = (a: ComparableFact, b: ComparableFact) =>
-    Number(a.fact_uid ?? 0) - Number(b.fact_uid ?? 0);
+    compareUids(a.fact_uid, b.fact_uid);
 
   // The stored seed rows, in draft order (seedFacts[i] stores seedDrafts[i]).
   let seedFacts: PushFactDraft[] = [];
-  const seedFactUid = (index: number) => Number(seedFacts[index].fact_uid);
+  const seedFactUid = (index: number) => seedFacts[index].fact_uid;
 
   const getExpectedComparableFacts = () =>
     seedFacts.map(toComparableFact).sort(sortByFactUid);
@@ -501,7 +504,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     );
 
     const persistedRootUid = placeholderMapping.get(newPayload._uid!);
-    expect(typeof persistedRootUid).toBe("number");
+    expect(isStoredUid(persistedRootUid)).toBe(true);
 
     // FactService assigns its own fact UIDs; the entity UIDs are kept.
     await insertFactRows(preparedDrafts);
@@ -616,9 +619,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     // Step 5: Verify NO placeholder fact_uids were created
     // With field-based lookup implemented for all fact types (including root classification),
     // scaffold should find all existing facts and create zero placeholders
-    const placeholderFacts = facts.filter(
-      (f) => f.fact_uid >= 1 && f.fact_uid <= 99,
-    );
+    const placeholderFacts = facts.filter((f) => isTempUid(f.fact_uid));
     expect(placeholderFacts.length).toBe(0); // Zero placeholders - all facts found via lookup
   });
 });
@@ -644,28 +645,24 @@ interface ComparableFact {
 }
 
 function toComparableFact(fact: PushFactDraft): ComparableFact {
-  const safeNumber = (value: unknown): Uid | null => {
-    if (value === undefined || value === null) {
-      return null;
-    }
-    return typeof value === "number" ? value : Number(value);
-  };
+  const uidOrNull = (value: Uid | null | undefined): Uid | null =>
+    value ?? null;
 
   return {
-    fact_uid: safeNumber((fact as any).fact_uid) ?? 0,
-    lh_object_uid: safeNumber(fact.lh_object_uid),
+    fact_uid: fact.fact_uid,
+    lh_object_uid: uidOrNull(fact.lh_object_uid),
     lh_object_name: fact.lh_object_name ?? null,
-    rel_type_uid: safeNumber(fact.rel_type_uid),
-    rh_object_uid: safeNumber(fact.rh_object_uid),
+    rel_type_uid: uidOrNull(fact.rel_type_uid),
+    rh_object_uid: uidOrNull(fact.rh_object_uid),
     rh_object_name: fact.rh_object_name ?? null,
     uom_name: (fact as any).uom_name ?? null,
-    uom_uid: safeNumber((fact as any).uom_uid),
+    uom_uid: uidOrNull((fact as any).uom_uid),
     rel_type_name: fact.rel_type_name ?? null,
-    rh_role_uid: safeNumber((fact as any).rh_role_uid),
+    rh_role_uid: uidOrNull((fact as any).rh_role_uid),
     rh_role_name: (fact as any).rh_role_name ?? null,
-    collection_uid: safeNumber((fact as any).collection_uid),
+    collection_uid: uidOrNull((fact as any).collection_uid),
     collection_name: (fact as any).collection_name ?? null,
-    language_uid: safeNumber((fact as any).language_uid),
+    language_uid: uidOrNull((fact as any).language_uid),
     language: (fact as any).language ?? null,
     partial_definition: (fact as any).partial_definition ?? null,
     full_definition: (fact as any).full_definition ?? null,
@@ -679,8 +676,8 @@ function deepCloneDraft(draft: PushFactDraft): PushFactDraft {
 function derivePlaceholderMapping(
   originals: PushFactDraft[],
   resolved: PushFactDraft[],
-): Map<Uid, number> {
-  const mapping = new Map<Uid, number>();
+): Map<Uid, Uid> {
+  const mapping = new Map<Uid, Uid>();
   const trackedKeys: Array<keyof PushFactDraft> = [
     "fact_uid",
     "lh_object_uid",
@@ -691,14 +688,12 @@ function derivePlaceholderMapping(
     const updated = resolved[index];
 
     trackedKeys.forEach((key) => {
-      const originalValue = original[key] as number | undefined;
-      const updatedValue = updated[key] as number | undefined;
+      const originalValue = original[key] as Uid | undefined;
+      const updatedValue = updated[key] as Uid | undefined;
 
       if (
-        typeof originalValue === "number" &&
-        originalValue >= 1 &&
-        originalValue <= 99 &&
-        typeof updatedValue === "number" &&
+        isTempUid(originalValue) &&
+        isUid(updatedValue) &&
         updatedValue !== originalValue
       ) {
         mapping.set(originalValue, updatedValue);

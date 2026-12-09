@@ -14,26 +14,26 @@ describe("PullService (unit)", () => {
   const baseSpec: PullSpec = {
     name: { _field: "lh_object_name" },
     period: {
-      _via: 4872,
+      _via: "4872",
       name: { _field: "rh_object_name" },
       start_point: {
-        _via: 1384,
-        value: { _via: 5025, _field: "rh_object_name" },
-        uom: { _via: 5025, _field: "uom_name" },
+        _via: "1384",
+        value: { _via: "5025", _field: "rh_object_name" },
+        uom: { _via: "5025", _field: "uom_name" },
       },
       end_point: {
-        _via: 1281,
-        value: { _via: 5025, _field: "rh_object_name" },
-        uom: { _via: 5025, _field: "uom_name" },
+        _via: "1281",
+        value: { _via: "5025", _field: "rh_object_name" },
+        uom: { _via: "5025", _field: "uom_name" },
       },
     },
     participants: {
-      _via: 5644,
+      _via: "5644",
       _array: true,
       name: { _field: "rh_object_name" },
     },
     information: {
-      _via: 5586,
+      _via: "5586",
       _array: true,
       content: { _field: "rh_object_name" },
     },
@@ -170,8 +170,8 @@ describe("PullService (unit)", () => {
     const result = await service.pull("1234", baseSpec, visibleCollections);
 
     expect(graphService.execQuery).toHaveBeenCalledTimes(2);
-    expect(result._uid).toEqual(1234);
-    expect(result._factUid).toEqual(22222);
+    expect(result._uid).toEqual("1234");
+    expect(result._factUid).toEqual("22222");
     expect(result.name).toEqual({
       _factUid: "22222",
       value: "Heather Meeker Meeting 001",
@@ -179,14 +179,14 @@ describe("PullService (unit)", () => {
 
     expect(isEntity(result.period)).toBe(true);
     const period = result.period as PullEntity;
-    expect(period._uid).toEqual(5678);
-    expect(period._factUid).toEqual(88888);
+    expect(period._uid).toEqual("5678");
+    expect(period._factUid).toEqual("88888");
     expect(period.name).toEqual({ _factUid: "88888", value: "2024-Q4 Period" });
 
     expect(isEntity(period.start_point)).toBe(true);
     const startPoint = period.start_point as PullEntity;
-    expect(startPoint._uid).toEqual(9012);
-    expect(startPoint._factUid).toEqual(88889);
+    expect(startPoint._uid).toEqual("9012");
+    expect(startPoint._factUid).toEqual("88889");
     expect(startPoint.value).toEqual({
       _factUid: "88890",
       value: "1704067200000",
@@ -208,7 +208,7 @@ describe("PullService (unit)", () => {
     expect(result.participants).toHaveLength(2);
     expect(isEntity(result.participants?.[0])).toBe(true);
     const firstParticipant = result.participants?.[0] as PullEntity;
-    expect(firstParticipant._factUid).toEqual(88893);
+    expect(firstParticipant._factUid).toEqual("88893");
     expect(firstParticipant.name).toEqual({
       _factUid: "88893",
       value: "John Smith",
@@ -226,11 +226,11 @@ describe("PullService (unit)", () => {
     const emptySpec: PullSpec = {
       name: { _field: "lh_object_name" },
       missing_relation: {
-        _via: 9999, // Non-existent relation
+        _via: "9999", // Non-existent relation
         name: { _field: "rh_object_name" },
       },
       empty_array: {
-        _via: 8888, // Non-existent but with _array
+        _via: "8888", // Non-existent but with _array
         _array: true,
         name: { _field: "rh_object_name" },
       },
@@ -297,8 +297,8 @@ describe("PullService (unit)", () => {
 
     const result = await service.pull("9999", spec, ["500001"]);
 
-    expect(result._uid).toBe(9999);
-    expect(result._factUid).toBe(33333);
+    expect(result._uid).toBe("9999");
+    expect(result._factUid).toBe("33333");
     expect(result.name).toEqual({
       _factUid: "33333",
       value: "Newly Created Kind",
@@ -308,12 +308,12 @@ describe("PullService (unit)", () => {
   it("supports reverse traversal with arrays", async () => {
     const reverseSpec: PullSpec = {
       meetings_attended: {
-        _via: 5644,
+        _via: "5644",
         _reverse: true,
         _array: true,
         title: { _field: "lh_object_name" },
         period: {
-          _via: 4872,
+          _via: "4872",
           name: { _field: "rh_object_name" },
         },
       },
@@ -354,15 +354,15 @@ describe("PullService (unit)", () => {
     );
     const result = await service.pull("2001", reverseSpec, visibleCollections);
 
-    expect(result._uid).toEqual(2001);
+    expect(result._uid).toEqual("2001");
     expect(Array.isArray(result.meetings_attended)).toBe(true);
     expect(result.meetings_attended).toHaveLength(1);
 
     const meeting = result.meetings_attended?.[0];
     expect(isEntity(meeting)).toBe(true);
     const meetingEntity = meeting as PullEntity;
-    expect(meetingEntity._uid).toEqual(1234);
-    expect(meetingEntity._factUid).toEqual(88893);
+    expect(meetingEntity._uid).toEqual("1234");
+    expect(meetingEntity._factUid).toEqual("88893");
     expect(meetingEntity.title).toEqual({
       _factUid: "88893",
       value: "Q4 Planning Meeting",
@@ -478,46 +478,46 @@ describe("PullService (integration)", () => {
   describe("TABLE_SPEC - Type Disambiguation", () => {
     it("pulls table with multiple aspects via same relation (1727) but different types", async () => {
       const tableSpec: PullSpec = {
-        _type: [1225, 1000000143], // table
+        _type: ["1225", "1000000143"], // table
         name: { _field: "lh_object_name" },
         pos: {
-          _via: 1727,
-          _type: [1225, 5718], // Point3D
+          _via: "1727",
+          _type: ["1225", "5718"], // Point3D
           disp: {
-            _via: 1777,
-            _type: [1225, 553729], // displacement
+            _via: "1777",
+            _type: ["1225", "553729"], // displacement
             value: {
-              _via: 5025,
+              _via: "5025",
               _field: "rh_object_name",
-              _type: [1225, 928370], // coordinate value
+              _type: ["1225", "928370"], // coordinate value
             },
           },
         },
         width: {
-          _via: 1727,
-          _type: [1225, 550464], // Magnitude (width)
+          _via: "1727",
+          _type: ["1225", "550464"], // Magnitude (width)
           value: {
-            _via: 5025,
+            _via: "5025",
             _field: "rh_object_name",
-            _type: [1726, 920245], // qualified value
+            _type: ["1726", "920245"], // qualified value
           },
         },
         depth: {
-          _via: 1727,
-          _type: [1225, 550095], // Magnitude (depth)
+          _via: "1727",
+          _type: ["1225", "550095"], // Magnitude (depth)
           value: {
-            _via: 5025,
+            _via: "5025",
             _field: "rh_object_name",
-            _type: [1726, 920245],
+            _type: ["1726", "920245"],
           },
         },
         height: {
-          _via: 1727,
-          _type: [1225, 550126], // Magnitude (height)
+          _via: "1727",
+          _type: ["1225", "550126"], // Magnitude (height)
           value: {
-            _via: 5025,
+            _via: "5025",
             _field: "rh_object_name",
-            _type: [1726, 920245],
+            _type: ["1726", "920245"],
           },
         },
       };
@@ -763,46 +763,46 @@ describe("PullService (integration)", () => {
       const result = await service.pull("1", tableSpec, ["1"]);
 
       // Verify root entity
-      expect(result._uid).toBe(1);
-      expect(result._factUid).toBe(10000);
+      expect(result._uid).toBe("1");
+      expect(result._factUid).toBe("10000");
       expect(isScalar(result.name)).toBe(true);
       expect((result.name as PullScalar).value).toBe("Office Desk");
 
       // Verify pos (Point3D via 1727)
       expect(isEntity(result.pos)).toBe(true);
       const pos = result.pos as PullEntity;
-      expect(pos._uid).toBe(2);
-      expect(pos._factUid).toBe(10001);
+      expect(pos._uid).toBe("2");
+      expect(pos._factUid).toBe("10001");
 
       // Verify pos.disp
       expect(isEntity(pos.disp)).toBe(true);
       const disp = pos.disp as PullEntity;
-      expect(disp._uid).toBe(3);
-      expect(disp._factUid).toBe(10002);
+      expect(disp._uid).toBe("3");
+      expect(disp._factUid).toBe("10002");
       expect(isScalar(disp.value)).toBe(true);
       expect((disp.value as PullScalar).value).toBe("(0,0,0)");
 
       // Verify width (Magnitude via 1727, type 550464)
       expect(isEntity(result.width)).toBe(true);
       const width = result.width as PullEntity;
-      expect(width._uid).toBe(5);
-      expect(width._factUid).toBe(10004);
+      expect(width._uid).toBe("5");
+      expect(width._factUid).toBe("10004");
       expect(isScalar(width.value)).toBe(true);
       expect((width.value as PullScalar).value).toBe("120");
 
       // Verify depth (Magnitude via 1727, type 550095)
       expect(isEntity(result.depth)).toBe(true);
       const depth = result.depth as PullEntity;
-      expect(depth._uid).toBe(7);
-      expect(depth._factUid).toBe(10006);
+      expect(depth._uid).toBe("7");
+      expect(depth._factUid).toBe("10006");
       expect(isScalar(depth.value)).toBe(true);
       expect((depth.value as PullScalar).value).toBe("60");
 
       // Verify height (Magnitude via 1727, type 550126)
       expect(isEntity(result.height)).toBe(true);
       const height = result.height as PullEntity;
-      expect(height._uid).toBe(9);
-      expect(height._factUid).toBe(10008);
+      expect(height._uid).toBe("9");
+      expect(height._factUid).toBe("10008");
       expect(isScalar(height.value)).toBe(true);
       expect((height.value as PullScalar).value).toBe("75");
     });
@@ -898,7 +898,7 @@ describe("PullService — _cone subtype matching (#823)", () => {
     const sql = graphService.execQuery.mock.calls[0][0] as string;
     expect(sql).toContain("= ANY(ae.rel_type_uids)");
     expect(sql).toContain(
-      `ARRAY[${CONE_ROOT}, ${PARTICIPANT}, ${COOK}, ${SERVER}]::bigint[]`,
+      `ARRAY['${CONE_ROOT}', '${PARTICIPANT}', '${COOK}', '${SERVER}']::text[]`,
     );
   });
 
@@ -975,7 +975,7 @@ describe("PullService — _cone subtype matching (#823)", () => {
         _array: true,
         who: { _field: "rh_object_name" },
         period: {
-          _via: 4872,
+          _via: "4872",
           when: { _field: "rh_object_name" },
         },
       },
@@ -1020,7 +1020,7 @@ describe("PullService — _cone subtype matching (#823)", () => {
 
     expect(result.involvements).toHaveLength(1);
     const inv = (result.involvements as PullEntity[])[0];
-    expect(inv._uid).toBe(8001);
+    expect(inv._uid).toBe("8001");
     expect(isEntity(inv.period)).toBe(true);
     expect((inv.period as PullEntity).when).toEqual({
       _factUid: "9202",
@@ -1073,7 +1073,7 @@ describe("PullService — _cone subtype matching (#823)", () => {
 
     // Match set is the singleton declared via (no expansion)
     const sql = graphService.execQuery.mock.calls[0][0] as string;
-    expect(sql).toContain(`ARRAY[${PARTICIPANT}]::bigint[]`);
+    expect(sql).toContain(`ARRAY['${PARTICIPANT}']::text[]`);
   });
 });
 
@@ -1173,7 +1173,7 @@ describe("PullService — _category directive (#825)", () => {
     const spec: PullSpec = {
       name: { _field: "lh_object_name" },
       parts: {
-        _via: 1190,
+        _via: "1190",
         _array: true,
         _reverse: true,
         uid: { _field: "lh_object_uid" },
@@ -1256,7 +1256,7 @@ describe("PullService — _category directive (#825)", () => {
     const spec: PullSpec = {
       name: { _field: "lh_object_name" },
       parts: {
-        _via: 1190,
+        _via: "1190",
         _array: true,
         _reverse: true,
         name: { _field: "lh_object_name" },
@@ -1308,7 +1308,7 @@ describe("PullService — _category directive (#825)", () => {
     const PERSON = "8001";
     const spec: PullSpec = {
       participants: {
-        _via: 5644,
+        _via: "5644",
         _array: true,
         name: { _field: "rh_object_name" },
         _category: true,

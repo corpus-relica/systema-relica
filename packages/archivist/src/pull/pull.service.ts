@@ -36,12 +36,12 @@ import {
   ScalarPrimitive,
   TruncationReason,
 } from "./pull.types";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 // Maps the bare category string returned by GellishBaseService.getCategory to
 // its quintessential root UID, so `_category` can be emitted as { uid, name }.
 // 'anything' (the ontology root / default-deny fallback) maps to ANYTHING.
-const CATEGORY_NAME_TO_UID: Record<string, number> = {
+const CATEGORY_NAME_TO_UID: Record<string, Uid> = {
   "physical object": PHYSICAL_OBJECT_UID,
   role: ROLE_UID,
   aspect: ASPECT_UID,
@@ -88,9 +88,7 @@ export class PullService {
     // Reuses the live Redis cone cache (same source as getRelatedSubtypesCone);
     // non-cone edges are left as their singleton [via], so exact-match is unchanged.
     await this.expandConeEdges(parsed.allowedEdges);
-    const scopedCollections = (visibleCollections || [])
-      .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid));
+    const scopedCollections = (visibleCollections || []).filter(isUid);
 
     if (scopedCollections.length === 0) {
       return { _uid: rootUid };
@@ -416,9 +414,7 @@ function addToIndex(indexed: IndexedFacts, rows: FactRow[]): void {
       byRelation.set(key, []);
     }
     const bucket = byRelation.get(key)!;
-    if (
-      !bucket.some((fact) => String(fact.fact_uid) === String(row.fact_uid))
-    ) {
+    if (!bucket.some((fact) => fact.fact_uid === row.fact_uid)) {
       bucket.push(row);
     }
   });
@@ -429,15 +425,16 @@ function getDirectionFromPath(path: string[]): "forward" | "reverse" {
   return last.startsWith("R") ? "reverse" : "forward";
 }
 
-// Extract the relation UID from the last path token (e.g. 'F4767' -> 4767,
-// 'R5644' -> 5644). Returns undefined for an empty/malformed path.
+// Extract the relation UID from the last path token (e.g. 'F4767' -> "4767",
+// 'R5644' -> "5644"): the token is F or R and the UID as text. Returns
+// undefined for an empty/malformed path.
 function relTypeUidFromPathToken(path: string[]): Uid | undefined {
   const last = path[path.length - 1];
   if (!last || last.length < 2) {
     return undefined;
   }
-  const uid = Number(last.slice(1));
-  return Number.isFinite(uid) ? uid : undefined;
+  const uid = last.slice(1);
+  return isUid(uid) ? uid : undefined;
 }
 
 function composeRelationKey(
@@ -540,7 +537,7 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
   const { node, parentUid, ctx, chains } = params;
   const { indexed, cacheService, resolveCategory } = ctx;
 
-  if (typeof node.via !== "number") {
+  if (node.via === undefined) {
     return null;
   }
 
@@ -554,7 +551,7 @@ async function resolveNode(params: ResolveNodeParams): Promise<PullNode> {
   if (node.type && facts.length > 0) {
     const [classRelUid, typeUid] = node.type;
     const filteredFacts: FactRow[] = [];
-    const isTimeRelated = [4872, 1384, 1281, 5025].includes(node.via || 0);
+    const isTimeRelated = ["4872", "1384", "1281", "5025"].includes(node.via);
     const beforeCount = facts.length;
 
     for (const fact of facts) {

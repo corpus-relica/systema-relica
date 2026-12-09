@@ -1,6 +1,6 @@
 import { edgesBelow, serializePath } from "./pull.parse";
 import { AllowedEdge, FactRow, ParsedNode } from "./pull.types";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * `_recurse` (#1344): a node's `_recurse` child is a STEP, and each thing a step
@@ -37,15 +37,11 @@ export type FactsFrom = (
 
 /** The thing at the far end of a fact for a node walked forward or reverse. */
 export function farEnd(node: ParsedNode, fact: FactRow): Uid {
-  return Number(
-    node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid,
-  );
+  return node.reverse === true ? fact.lh_object_uid : fact.rh_object_uid;
 }
 
 function nearEnd(node: ParsedNode, fact: FactRow): Uid {
-  return Number(
-    node.reverse === true ? fact.rh_object_uid : fact.lh_object_uid,
-  );
+  return node.reverse === true ? fact.rh_object_uid : fact.lh_object_uid;
 }
 
 function startsWith(path: string, prefix: string): boolean {
@@ -161,7 +157,10 @@ export class RecursionPlan {
       if (!uids.length) {
         continue;
       }
-      uids.sort((a, b) => shape.steps.get(a)! - shape.steps.get(b)! || a - b);
+      uids.sort(
+        (a, b) =>
+          shape.steps.get(a)! - shape.steps.get(b)! || compareUids(a, b),
+      );
       const allowance = MAX_RECURSE_NODES - this.fetchedTotal;
       // Past the budget, the rest stay unfetched; rendering marks where.
       if (uids.length > allowance) {

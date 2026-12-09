@@ -12,7 +12,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * #1344: `_recurse` follows a chain of unknown length with one node. On a real
@@ -45,7 +45,7 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
   const uid: Record<string, Uid> = {};
 
   const beatShape = {
-    kind: { _via: 1225, name: { _field: "rh_object_name" } },
+    kind: { _via: "1225", name: { _field: "rh_object_name" } },
     by: { _via: PERFORMER, _array: true, name: { _field: "rh_object_name" } },
   };
   const partsStep = { _via: PART_OF, _reverse: true, _array: true };
@@ -199,7 +199,7 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
     expect((second.kind as PullEntity).name).toMatchObject({
       value: `${token} beat kind`,
     });
-    expect((second.by as PullEntity[]).map((p) => Number(p._uid))).toEqual([
+    expect((second.by as PullEntity[]).map((p) => p._uid)).toEqual([
       uid["Dick Jones"],
     ]);
     expect(result._pull).toEqual({ truncated: false, nodes: 4 });
@@ -272,16 +272,14 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
 
     expect(withoutSummary(result)).toEqual(expected);
     const wheels = result.parts as PullEntity[];
-    expect(wheels.map((w) => Number(w._uid)).sort()).toEqual(
-      [uid["wheel 1"], uid["wheel 2"]].sort(),
+    expect(wheels.map((w) => w._uid).sort(compareUids)).toEqual(
+      [uid["wheel 1"], uid["wheel 2"]].sort(compareUids),
     );
     for (const wheel of wheels) {
       const [kit] = wheel.sub as PullEntity[];
       expect(kit._uid).toBe(uid.kit);
       expect(kit.name).toMatchObject({ value: `${token} kit` });
-      expect((kit.sub as PullEntity[]).map((p) => Number(p._uid))).toEqual([
-        uid.spoke,
-      ]);
+      expect((kit.sub as PullEntity[]).map((p) => p._uid)).toEqual([uid.spoke]);
     }
     expect(result._pull).toEqual({ truncated: false, nodes: 4 });
   });
