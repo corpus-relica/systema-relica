@@ -16,10 +16,10 @@ describe("method routes carry their caller (#1454)", () => {
     commitScript: jest.fn().mockResolvedValue({ outcome: "committed" }),
   };
   const handlers = new MethodHandlers(runtime as any, {} as any, {} as any);
-  const steps = [{ target: 730044, method: "create" }];
+  const steps = [{ target: "730044", method: "create" }];
   const scope = {
     visibleCollections: ["500"],
-    defaultCollectionId: 500,
+    defaultCollectionId: "500",
     collectionUid: "500",
   };
 

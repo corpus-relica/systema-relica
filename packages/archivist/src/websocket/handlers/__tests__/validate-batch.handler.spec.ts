@@ -95,12 +95,12 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   it("looks for duplicates in the collections the caller sends (#810)", async () => {
     await handlers.handleFactValidateBatch(
-      { facts: [draft()], visibleCollections: [500, "600"] },
+      { facts: [draft()], visibleCollections: ["500", "600"] },
       {} as any,
     );
     expect(factService.checkBatch.mock.calls[0].slice(1)).toEqual([
       null,
-      [500, 600],
+      ["500", "600"],
     ]);
 
     await handlers.handleFactValidateBatch({ facts: [draft()] }, {} as any);
@@ -110,14 +110,24 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     ]);
   });
 
+  // A collection is named by its UID as text; anything else names none, so
+  // it is left out (a narrower view, never a wider one).
+  it("leaves out of the view anything that isn't a UID (#30)", async () => {
+    await handlers.handleFactValidateBatch(
+      { facts: [draft()], visibleCollections: [500, "600", "", "0", null] },
+      {} as any,
+    );
+    expect(factService.checkBatch.mock.calls[0][2]).toEqual(["600"]);
+  });
+
   it("submit refuses duplicates in the caller's own view (#810)", async () => {
     await handlers.handleFactSubmitBatch(
       { facts: [draft()], callerScope: scope },
       {} as any,
     );
     expect(factService.checkBatch.mock.calls[0].slice(1)).toEqual([
-      [500],
-      [500],
+      ["500"],
+      ["500"],
     ]);
   });
 });

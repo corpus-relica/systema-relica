@@ -20,7 +20,7 @@ import {
   EntityDeleteMessage,
   EntityBatchDeleteMessage,
 } from "@relica/websocket-contracts";
-import { isNumberUid, type Uid } from "@relica/types";
+import { isUid, type Uid } from "@relica/types";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { SubmissionService } from "../../submission/submission.service";
@@ -65,8 +65,8 @@ export class EntityHandlers {
       throw new Error("UIDs array is required");
     }
 
-    if (data.uids.some((uid) => typeof uid !== "number" || isNaN(uid))) {
-      throw new Error("All UIDs must be valid numbers");
+    if (data.uids.some((uid) => !isUid(uid))) {
+      throw new Error('Every UID must be a UID as text ("730000", "#34E-1")');
     }
 
     const visibleCollections = data.visibleCollections || [];
@@ -86,7 +86,7 @@ export class EntityHandlers {
     @MessageBody() data: EntityCategoryMessage,
     @ConnectedSocket() client: Socket,
   ) {
-    if (!data.uid || typeof data.uid !== "number") {
+    if (!isUid(data.uid)) {
       throw new Error("Valid UID is required");
     }
 
@@ -99,14 +99,14 @@ export class EntityHandlers {
 
   @SubscribeMessage(EntityActions.TYPE_GET)
   async handleEntityTypeGet(
-    @MessageBody() data: { uid: Uid | number },
+    @MessageBody() data: { uid: Uid },
     @ConnectedSocket() client: Socket,
   ) {
     console.log(`🔍 Getting entity type for UID: ${data.uid}`);
 
-    // A number's UID is text ("#34E-1", #28); every other UID is still a
-    // number here until Archivist moves to text UIDs (#30).
-    if (!data.uid || (typeof data.uid !== "number" && !isNumberUid(data.uid))) {
+    // A UID is text: digits, or a number's "#34E-1" (#28, #30). A guard
+    // that refused text here made Clarity2 fall back to "kind" silently.
+    if (!isUid(data.uid)) {
       throw new Error("Valid UID is required");
     }
 
@@ -233,8 +233,8 @@ export class EntityHandlers {
     const scope = requireCallerScope(data);
 
     // Validate the request data
-    if (!data.uid || typeof data.uid !== "number") {
-      throw new Error("Collection UID is required and must be a number");
+    if (!isUid(data.uid)) {
+      throw new Error("Collection UID is required and must be a UID");
     }
 
     if (
@@ -287,13 +287,8 @@ export class EntityHandlers {
     const scope = requireCallerScope(data);
 
     // Validate the request data
-    if (
-      !data.entity_uid ||
-      typeof data.entity_uid !== "number" ||
-      !Number.isInteger(data.entity_uid) ||
-      data.entity_uid <= 0
-    ) {
-      throw new Error("entity_uid is required and must be a positive integer");
+    if (!isUid(data.entity_uid)) {
+      throw new Error("entity_uid is required and must be a UID");
     }
 
     if (
@@ -334,8 +329,8 @@ export class EntityHandlers {
     this.logger.log(`🔍 Deleting collection ${data.uid}`);
 
     // Validate the request data
-    if (!data.uid || typeof data.uid !== "number") {
-      throw new Error("Collection UID is required and must be a number");
+    if (!isUid(data.uid)) {
+      throw new Error("Collection UID is required and must be a UID");
     }
 
     const result = await this.entityRetrievalService.deleteCollection(
@@ -362,8 +357,8 @@ export class EntityHandlers {
     data: EntityCollectionReferencesMessage,
     client: Socket,
   ) {
-    if (!data?.uid || typeof data.uid !== "number") {
-      throw new Error("Collection UID is required and must be a number");
+    if (!isUid(data?.uid)) {
+      throw new Error("Collection UID is required and must be a UID");
     }
     return this.entityRetrievalService.getCollectionReferences(
       data.uid,
@@ -376,8 +371,8 @@ export class EntityHandlers {
     data: EntityCollectionEmptyMessage,
     client: Socket,
   ) {
-    if (!data?.uid || typeof data.uid !== "number") {
-      throw new Error("Collection UID is required and must be a number");
+    if (!isUid(data?.uid)) {
+      throw new Error("Collection UID is required and must be a UID");
     }
     return this.entityRetrievalService.emptyCollection(
       data.uid,

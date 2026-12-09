@@ -67,7 +67,7 @@ export interface QueryMessage {
     collections?: Uid[];
     dateRange?: { start?: string; end?: string };
     creators?: string[];
-    factTypes?: number[];
+    factTypes?: Uid[];
     maxRecords?: number;
   };
 }

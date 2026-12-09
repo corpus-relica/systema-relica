@@ -19,7 +19,7 @@ describe("fact:getRelationTree route", () => {
   });
 
   describe("FactHandlers.handleGetRelationTree", () => {
-    const tree = { members: [11], links: [], ends: [11], truncated: false };
+    const tree = { members: ["11"], links: [], ends: ["11"], truncated: false };
     const factService = { relationTree: jest.fn().mockResolvedValue(tree) };
     const handlers = new FactHandlers(factService as any, {} as any);
 
@@ -32,7 +32,9 @@ describe("fact:getRelationTree route", () => {
           {} as any,
         ),
       ).toEqual(tree);
-      expect(factService.relationTree).toHaveBeenCalledWith(11, 1393, [1045]);
+      expect(factService.relationTree).toHaveBeenCalledWith("11", "1393", [
+        "1045",
+      ]);
     });
 
     it("refuses a payload with no collections or no relation", async () => {

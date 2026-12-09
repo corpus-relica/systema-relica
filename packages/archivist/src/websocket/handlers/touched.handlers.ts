@@ -17,7 +17,7 @@ export class TouchedHandlers {
     const parsed = FactsTouchedPayloadSchema.safeParse(payload);
     if (!parsed.success) {
       throw new Error(
-        "facts:touched needs { factUids?: positive integers[], entityUids?: positive integers[] }, naming at least one",
+        "facts:touched needs { factUids?: UIDs[], entityUids?: UIDs[] }, naming at least one",
       );
     }
     return this.touched.touch(parsed.data);

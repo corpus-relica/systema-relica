@@ -22,7 +22,7 @@ export class TaxonomyHandlers {
   async handleReconcile(payload: unknown): Promise<TaxonomyReconcileSummary> {
     const parsed = TaxonomyReconcilePayloadSchema.safeParse(payload);
     if (!parsed.success) {
-      throw new Error("taxonomy:reconcile needs { uids: positive integers[] }");
+      throw new Error("taxonomy:reconcile needs { uids: UIDs[] }");
     }
     return this.cacheService.reconcile(parsed.data.uids);
   }

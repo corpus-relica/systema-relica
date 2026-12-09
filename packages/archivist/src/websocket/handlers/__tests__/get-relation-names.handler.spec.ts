@@ -50,15 +50,15 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
     expect(res.forms.find((f) => f.label === "contains")?.isInverse).toBe(true);
   });
 
-  it("passes the coerced numeric uid through", async () => {
+  it("passes the uid through as the text it is", async () => {
     getNamesWithInverses.mockResolvedValue({
       allNames: [],
       inverseNames: new Set(),
     });
 
-    await handlers.handleGetRelationNames({ uid: "1225" } as any, client);
+    await handlers.handleGetRelationNames({ uid: "1225" }, client);
 
-    expect(getNamesWithInverses).toHaveBeenCalledWith(1225);
+    expect(getNamesWithInverses).toHaveBeenCalledWith("1225");
   });
 
   it("filters out falsy labels", async () => {

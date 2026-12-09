@@ -38,7 +38,7 @@ describe("search:suggest-supertype route", () => {
     );
     expect(placementService.suggest).toHaveBeenCalledWith(
       { concepts: [concept] },
-      [1049],
+      ["1049"],
     );
   });
 

@@ -6,7 +6,7 @@ import { PushService } from "../../pull/push.service";
 import { PullSpec } from "../../pull/pull.types";
 import { requireCallerScope } from "../../fact/delete-access";
 import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
-import { isTempUid, Uid } from "@relica/types";
+import { isTempUid, isUid, Uid } from "@relica/types";
 
 interface PullFetchPayload {
   rootUid: Uid;
@@ -32,8 +32,10 @@ export class PullHandlers {
   async handlePullFetch(payload: PullFetchPayload, _client: Socket) {
     const { rootUid, spec, visibleCollections } = payload ?? {};
 
-    if (typeof rootUid !== "number" || Number.isNaN(rootUid)) {
-      throw new Error("Valid numeric rootUid is required");
+    if (!isUid(rootUid)) {
+      throw new Error(
+        'A rootUid is required: a UID as text ("730000", "#34E-1")',
+      );
     }
 
     if (!spec || typeof spec !== "object") {
@@ -44,9 +46,7 @@ export class PullHandlers {
       throw new Error("visibleCollections array is required");
     }
 
-    const scopedCollections = visibleCollections
-      .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid));
+    const scopedCollections = visibleCollections.filter(isUid);
 
     this.logger.debug(`Executing pull fetch for UID ${rootUid}`);
     const result = await this.pullService.pull(

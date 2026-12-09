@@ -24,7 +24,7 @@ describe("method:dry-run-script route", () => {
       dryRunScript: jest.fn().mockResolvedValue({ ok: true, steps: [] }),
     };
     const handlers = new MethodHandlers(runtime as any, {} as any, {} as any);
-    const steps = [{ let: "a", target: 730044, method: "create" }];
+    const steps = [{ let: "a", target: "730044", method: "create" }];
 
     beforeEach(() => runtime.dryRunScript.mockClear());
 
@@ -33,7 +33,7 @@ describe("method:dry-run-script route", () => {
         {
           steps,
           visibleCollections: ["500"],
-          defaultCollectionId: 500,
+          defaultCollectionId: "500",
           collectionUid: "77",
           isAdmin: true,
           userId: 3,
@@ -45,9 +45,9 @@ describe("method:dry-run-script route", () => {
 
       expect(runtime.dryRunScript).toHaveBeenCalledWith(
         steps,
-        [500],
-        500,
-        77,
+        ["500"],
+        "500",
+        "77",
         true,
         [],
         { author: { username: "hugo", personUid: "1000000081" } },
@@ -74,7 +74,7 @@ describe("method:dry-run-script route", () => {
       );
       expect(runtime.dryRunScript).toHaveBeenCalledWith(
         steps,
-        [500],
+        ["500"],
         null,
         undefined,
         false,

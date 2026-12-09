@@ -21,7 +21,7 @@ import {
   requireCallerScope,
   requireDeleteScope,
 } from "../../fact/delete-access";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 /**
  * Method definitions are global (the registry ignores collections), so only
@@ -328,6 +328,6 @@ export class MethodHandlers {
 /** The caller's owned collections besides the default, as Portal sent them (#1288). */
 function ownedOf(data: any): Uid[] {
   return Array.isArray(data?.ownedCollections)
-    ? data.ownedCollections.map(Number).filter(Number.isFinite)
+    ? data.ownedCollections.filter(isUid)
     : [];
 }

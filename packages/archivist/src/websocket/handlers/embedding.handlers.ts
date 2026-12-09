@@ -18,7 +18,7 @@ export class EmbeddingHandlers {
     const parsed = EmbeddingBackfillPayloadSchema.safeParse(payload ?? {});
     if (!parsed.success) {
       throw new Error(
-        "embeddings:backfill-start takes { uids?: positive integers[] | collectionUid?: positive integer, force?: boolean }, not both uids and collectionUid",
+        "embeddings:backfill-start takes { uids?: UIDs[] | collectionUid?: a UID, force?: boolean }, not both uids and collectionUid",
       );
     }
     const { uids, collectionUid, force } = parsed.data;

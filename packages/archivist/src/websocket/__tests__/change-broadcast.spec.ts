@@ -1,4 +1,11 @@
-import { EntityEvents, FactEvents } from "@relica/websocket-contracts";
+import {
+  CollectionUpdatedEventSchema,
+  EntityEvents,
+  EntityRenamedEventSchema,
+  FactEvents,
+  FactsResyncedEventSchema,
+  FactUpdatedEventSchema,
+} from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../../events/thing-change-bus.service";
@@ -7,7 +14,8 @@ import { ThingChangeBus } from "../../events/thing-change-bus.service";
  * #1377: the gateway broadcasts the committed rewrites of existing facts the
  * services announce (edits, renames, collection updates), whoever made them,
  * so Aperture can update the copies its environments hold. UID columns go out
- * as numbers, as the read paths answer them.
+ * as text, as they are stored (#30); each payload is also read with its
+ * contract schema, which refuses a UID sent as a number.
  */
 describe("ArchivistGateway change broadcast (#1377)", () => {
   let changes: ThingChangeBus;
@@ -41,7 +49,7 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
     (gateway as any).onGatewayInit(server);
   });
 
-  // As a raw pg row hands it back: bigints as strings.
+  // As a pg row hands it back: UID columns are text.
   const rawRow = {
     fact_uid: "2000000001",
     lh_object_uid: "1900983559",
@@ -69,6 +77,23 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
     expect(server.emit.mock.calls).toEqual([
       [FactEvents.UPDATED, { fact: row }],
     ]);
+    expect(
+      FactUpdatedEventSchema.parse(server.emit.mock.calls[0][1]).fact,
+    ).toEqual(row);
+  });
+
+  it("broadcasts a fact whose value is a # number, its UID as written (#30)", () => {
+    const valued = {
+      ...rawRow,
+      rel_type_uid: "5025",
+      rh_object_uid: "#34E-1",
+      uom_uid: "570423",
+    };
+    changes.factChanged(rawRow, valued);
+
+    const [event, payload] = server.emit.mock.calls[0];
+    expect(event).toBe(FactEvents.UPDATED);
+    expect(FactUpdatedEventSchema.parse(payload).fact).toEqual(valued);
   });
 
   it("broadcasts a rename on EntityEvents.RENAMED with its changes", () => {
@@ -87,6 +112,13 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
         },
       ],
     ]);
+    expect(
+      EntityRenamedEventSchema.parse(server.emit.mock.calls[0][1]),
+    ).toEqual({
+      entity_uid: "1900983559",
+      new_name: "Richard Jones",
+      changes: changed,
+    });
   });
 
   it("broadcasts a collection update on EntityEvents.COLLECTION_UPDATED", () => {
@@ -102,14 +134,20 @@ describe("ArchivistGateway change broadcast (#1377)", () => {
         },
       ],
     ]);
+    expect(
+      CollectionUpdatedEventSchema.parse(server.emit.mock.calls[0][1]),
+    ).toMatchObject({ collection_uid: "1000006985", facts: [row] });
   });
 
   it("broadcasts facts announced after direct SQL on FactEvents.RESYNCED (#951)", () => {
     changes.factsResynced([rawRow], ["2000000002"]);
 
     expect(server.emit.mock.calls).toEqual([
-      [FactEvents.RESYNCED, { facts: [row], missing: [2000000002] }],
+      [FactEvents.RESYNCED, { facts: [row], missing: ["2000000002"] }],
     ]);
+    expect(
+      FactsResyncedEventSchema.parse(server.emit.mock.calls[0][1]),
+    ).toEqual({ facts: [row], missing: ["2000000002"] });
   });
 
   it("broadcasts no resync that names nothing", () => {

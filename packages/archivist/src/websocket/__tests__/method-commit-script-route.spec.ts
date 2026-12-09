@@ -23,7 +23,7 @@ describe("method:commit-script route", () => {
       commitScript: jest.fn().mockResolvedValue({ outcome: "committed" }),
     };
     const handlers = new MethodHandlers(runtime as any, {} as any, {} as any);
-    const steps = [{ let: "a", target: 730044, method: "create" }];
+    const steps = [{ let: "a", target: "730044", method: "create" }];
 
     beforeEach(() => runtime.commitScript.mockClear());
 
@@ -33,7 +33,7 @@ describe("method:commit-script route", () => {
           steps,
           key: "k1",
           visibleCollections: ["500"],
-          defaultCollectionId: 500,
+          defaultCollectionId: "500",
           collectionUid: "77",
           ownedCollections: ["77"],
           isAdmin: true,
@@ -46,11 +46,11 @@ describe("method:commit-script route", () => {
       expect(runtime.commitScript).toHaveBeenCalledWith(
         steps,
         "k1",
-        [500],
-        500,
-        77,
+        ["500"],
+        "500",
+        "77",
         true,
-        [77],
+        ["77"],
         { author: { username: "hugo", personUid: "1000000081" } },
       );
     });

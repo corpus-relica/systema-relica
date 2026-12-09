@@ -39,7 +39,7 @@ describe("search:resolve route", () => {
     );
     expect(resolveService.resolve).toHaveBeenCalledWith(
       { mentions: [{ mention: "Trinity", want: "individual" }] },
-      [1049],
+      ["1049"],
     );
   });
 

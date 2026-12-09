@@ -40,7 +40,7 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
       client,
     );
 
-    expect(renameEntity).toHaveBeenCalledWith(42, "Widget", callerScope);
+    expect(renameEntity).toHaveBeenCalledWith("42", "Widget", callerScope);
     expect(res).toEqual({
       success: true,
       entity_uid: "42",
@@ -53,7 +53,10 @@ describe("EntityHandlers.handleEntityRename (#833)", () => {
     ["zero", 0],
     ["negative", -5],
     ["non-integer", 1.5],
-    ["non-number", "x" as any],
+    ["number (a UID is text)", 42],
+    ["text zero", "0"],
+    ["leading-zero", "042"],
+    ["non-UID text", "x" as any],
     ["missing", undefined as any],
   ])("rejects a %s entity_uid", async (_label, entity_uid) => {
     await expect(

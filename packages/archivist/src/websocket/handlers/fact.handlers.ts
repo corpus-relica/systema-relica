@@ -14,7 +14,7 @@ import {
   FactGetPossibleRolePlayersMessageSchema,
   FactGetRelationTreeMessageSchema,
 } from "@relica/websocket-contracts";
-import { Fact, Uid } from "@relica/types";
+import { Fact, isUid, Uid } from "@relica/types";
 import {
   requireCallerScope,
   requireDeleteScope,
@@ -138,12 +138,10 @@ export class FactHandlers {
       throw new Error("UIDs array is required and must not be empty");
     }
 
-    // Validate UIDs are numbers
-    const validUIDs = data.uids.filter(
-      (uid) => typeof uid === "number" && !isNaN(uid),
-    );
+    // Every UID is a UID as text (digits, or a number's "#34E-1")
+    const validUIDs = data.uids.filter((uid) => isUid(uid));
     if (validUIDs.length !== data.uids.length) {
-      throw new Error("All UIDs must be valid numbers");
+      throw new Error('Every UID must be a UID as text ("730000", "#34E-1")');
     }
 
     const vc = data.visibleCollections || [];
@@ -302,7 +300,7 @@ export class FactHandlers {
       throw new Error("Invalid batch data format");
     }
     const visible = Array.isArray(data?.visibleCollections)
-      ? data.visibleCollections.map(Number)
+      ? data.visibleCollections.filter(isUid)
       : undefined;
     return this.factService.checkBatch(
       facts.map((fact) => ({ ...fact })),
@@ -321,7 +319,7 @@ export class FactHandlers {
     }
     const result = await this.factService.getUniqueFactValues(
       field,
-      data.visibleCollections.map(Number).filter(Number.isFinite),
+      data.visibleCollections.filter(isUid),
     );
     return result;
   }

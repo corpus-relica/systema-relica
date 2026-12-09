@@ -39,8 +39,18 @@ describe("EntityHandlers.handleEntityTypeGet: # numbers (#28)", () => {
     },
   );
 
-  it("still takes a number UID as before", async () => {
+  it("takes a digit UID as text, and hands it on as text", async () => {
     await handlers.handleEntityTypeGet({ uid: "730044" }, client);
-    expect(getEntityType).toHaveBeenCalledWith(730044);
+    expect(getEntityType).toHaveBeenCalledWith("730044");
   });
+
+  it.each([730044, 0, "0", "0730044", null, undefined])(
+    "refuses %p: a UID is text",
+    async (uid) => {
+      await expect(
+        handlers.handleEntityTypeGet({ uid } as any, client),
+      ).rejects.toThrow("Valid UID is required");
+      expect(getEntityType).not.toHaveBeenCalled();
+    },
+  );
 });

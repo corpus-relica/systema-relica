@@ -20,7 +20,7 @@ describe("method author routes (#1326, #1327)", () => {
   const scope = (isAdmin: boolean) => ({
     visibleCollections: ["500", "1049"],
     writableCollections: ["500"],
-    defaultCollectionId: 500,
+    defaultCollectionId: "500",
     isAdmin,
   });
   const define = {
@@ -162,9 +162,9 @@ describe("method author routes (#1326, #1327)", () => {
       for (const [, call] of calls(true)) await call();
       expect(gate.previewDefine).toHaveBeenCalledWith(defineInput);
       expect(gate.define).toHaveBeenCalledWith(defineInput, "k");
-      expect(gate.previewUpdate).toHaveBeenCalledWith(9, updateInput);
-      expect(gate.update).toHaveBeenCalledWith(9, updateInput, "k");
-      expect(gate.previewRemove).toHaveBeenCalledWith(9);
+      expect(gate.previewUpdate).toHaveBeenCalledWith("9", updateInput);
+      expect(gate.update).toHaveBeenCalledWith("9", updateInput, "k");
+      expect(gate.previewRemove).toHaveBeenCalledWith("9");
     });
 
     it("removes one under the delete scope's own rules", async () => {
@@ -172,7 +172,7 @@ describe("method author routes (#1326, #1327)", () => {
         { methodEntityUid: "9", deleteScope: scope(true), key: "k" },
         {} as any,
       );
-      expect(gate.remove).toHaveBeenCalledWith(9, scope(true), "k");
+      expect(gate.remove).toHaveBeenCalledWith("9", scope(true), "k");
     });
 
     it("answers what the gate answers", async () => {

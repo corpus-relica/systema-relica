@@ -48,7 +48,7 @@ describe("search:hybrid route", () => {
           filter: { type: "constraint", uid: "670122" },
           limit: 5,
         },
-        [1049],
+        ["1049"],
       );
     });
 
@@ -60,7 +60,7 @@ describe("search:hybrid route", () => {
 
       expect(searchService.searchHybrid).toHaveBeenCalledWith(
         { query: "car", collectionUID: "1049" },
-        [1049],
+        ["1049"],
       );
     });
 
@@ -73,7 +73,7 @@ describe("search:hybrid route", () => {
         "limit",
       ],
       [
-        "a collectionUID that is not a positive integer",
+        "a collectionUID that is not a UID",
         { query: "car", collectionUID: -3, visibleCollections: ["1049"] },
         "collectionUID",
       ],

@@ -33,8 +33,8 @@ describe("fact:getPossibleRolePlayers route", () => {
         {} as any,
       );
       expect(gellishBaseService.getPossibleRolePlayers).toHaveBeenCalledWith(
-        640118,
-        [1045],
+        "640118",
+        ["1045"],
       );
       expect(
         gellishBaseService._getPossibleRolePlayersInternal,

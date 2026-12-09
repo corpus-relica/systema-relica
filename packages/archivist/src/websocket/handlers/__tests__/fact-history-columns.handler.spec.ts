@@ -123,7 +123,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
       {} as any,
     );
     const [lh, rel, rh, additional] = factService.relateByTriple.mock.calls[0];
-    expect([lh, rel, rh]).toEqual([1000000001, 1225, 730044]);
+    expect([lh, rel, rh]).toEqual(["1000000001", "1225", "730044"]);
     expectCreateCleaned(additional);
     expect(additional.collection_uid).toBe(OWN);
   });
@@ -141,9 +141,9 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
     );
     const [created, edited] =
       pushService.prepareDraftsForPersist.mock.calls[0][0];
-    expect(created.fact_uid).toBe(5);
+    expect(created.fact_uid).toBe("5");
     expectCreateCleaned(created);
-    expect(edited.fact_uid).toBe(2000000099);
+    expect(edited.fact_uid).toBe("2000000099");
     expect(edited.partial_definition).toBe("edited");
     expectEditCleaned(edited);
   });
@@ -159,7 +159,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
       {} as any,
     );
     const [uid, changes, scope] = factService.upsertFact.mock.calls[0];
-    expect(uid).toBe(2000000010);
+    expect(uid).toBe("2000000010");
     expect(changes).toEqual({ partial_definition: "new" });
     expect(scope).toEqual(callerScope);
   });
@@ -175,7 +175,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
       {} as any,
     );
     const [uid, changes] = factService.upsertFact.mock.calls[0];
-    expect(uid).toBe(2000000011);
+    expect(uid).toBe("2000000011");
     expect(changes).toEqual({ rh_object_uid: "730067" });
   });
 
