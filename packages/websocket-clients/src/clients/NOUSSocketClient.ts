@@ -18,6 +18,7 @@ import {
   NOUSPlaceRequest,
   NOUSPlaceResponse,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 /**
  * How long a judge request may take (#1309). NOUS gives itself 20 s; this is
@@ -248,7 +249,7 @@ export class NOUSSocketClient extends BaseWebSocketClient {
    * @returns Promise<any>
    */
   async conjureDefinition(
-    supertypeUID: number,
+    supertypeUID: Uid,
     newKindName: string,
     jwt?: string,
     newSupertype?: { name: string; definition: string },

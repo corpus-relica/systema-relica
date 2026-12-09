@@ -46,8 +46,8 @@ describe("ArchivistSocketClient event relay", () => {
     const received: unknown[] = [];
     client.on(event, (payload: unknown) => received.push(payload));
 
-    handlers.get(event)!({ entity_uid: 1 });
+    handlers.get(event)!({ entity_uid: "1" });
 
-    expect(received).toEqual([{ entity_uid: 1 }]);
+    expect(received).toEqual([{ entity_uid: "1" }]);
   });
 });

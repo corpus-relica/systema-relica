@@ -16,6 +16,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@relica/types": "*",
     "@relica/websocket-contracts": "*",
     "socket.io-client": "^4.8.1"
   },

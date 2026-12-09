@@ -11,16 +11,26 @@ describe("Archivist method clients send the caller (#1454)", () => {
     ) as ArchivistSocketClient;
     const send = jest.fn().mockResolvedValue({});
     (client as any).sendRequestMessage = send;
-    const caller = { author: "benson", authorUid: 1000006983 };
+    const caller = { author: "benson", authorUid: "1000006983" };
 
-    await client.invokeMethod(5, "m", {}, [500], 500, 500, false, [], caller);
-    await client.dryRunInvokeMethod(
-      5,
+    await client.invokeMethod(
+      "5",
       "m",
       {},
-      [500],
-      500,
-      500,
+      ["500"],
+      "500",
+      "500",
+      false,
+      [],
+      caller,
+    );
+    await client.dryRunInvokeMethod(
+      "5",
+      "m",
+      {},
+      ["500"],
+      "500",
+      "500",
       undefined,
       false,
       [],
@@ -28,7 +38,7 @@ describe("Archivist method clients send the caller (#1454)", () => {
     );
     expect(send.mock.calls[0][1]).toMatchObject({
       author: "benson",
-      authorUid: 1000006983,
+      authorUid: "1000006983",
     });
     expect(send.mock.calls[1][1]).toMatchObject({
       author: "benson",
@@ -36,7 +46,7 @@ describe("Archivist method clients send the caller (#1454)", () => {
     });
 
     // no caller: nothing claimed (Archivist refuses such a call)
-    await client.invokeMethod(5, "m", {}, [500]);
+    await client.invokeMethod("5", "m", {}, ["500"]);
     expect(send.mock.calls[2][1]).not.toHaveProperty("author");
     expect(send.mock.calls[2][1]).not.toHaveProperty("authorUid");
   });

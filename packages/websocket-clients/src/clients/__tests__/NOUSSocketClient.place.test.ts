@@ -13,18 +13,18 @@ describe("NOUSSocketClient.place", () => {
       {
         term: "flashlight",
         definition: "a small portable electric lamp",
-        found: [730110],
+        found: ["730110"],
         retrieval: { vectors: "used" as const },
       },
     ],
-    spine: [[730110, "lamp", 730050, "device", "that emits light"]] as [
-      number,
+    spine: [["730110", "lamp", "730050", "device", "that emits light"]] as [
       string,
-      number,
+      string,
+      string,
       string,
       string,
     ][],
-    excluded: [192806],
+    excluded: ["192806"],
   };
 
   it("throws NOUSUnavailableError without queueing when disconnected", async () => {

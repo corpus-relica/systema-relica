@@ -5,11 +5,11 @@ import {
 } from "../ArchivistSocketClient";
 
 const callerScope = {
-  visibleCollections: [1049],
+  visibleCollections: ["1049"],
   writableCollections: [],
   isAdmin: true,
 };
-const edit = { kind: "rename" as const, uid: 730044, name: "physical thing" };
+const edit = { kind: "rename" as const, uid: "730044", name: "physical thing" };
 
 // #1340: a library edit is a script dry run or commit: the scripts' time
 // limit, never queued while Archivist is away, uncertain when it times out.

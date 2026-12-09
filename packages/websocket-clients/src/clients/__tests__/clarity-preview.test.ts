@@ -19,12 +19,12 @@ describe("Clarity preview client", () => {
 
   it("sends the model with the caller's visible collections", async () => {
     const model = { type: "physical-object", name: "sports car" };
-    await client.previewModel(model, [500, 1049]);
+    await client.previewModel(model, ["500", "1049"]);
 
     expect(send.mock.calls).toEqual([
       [
         ClarityActions.PREVIEW_MODEL,
-        { model, visibleCollections: [500, 1049] },
+        { model, visibleCollections: ["500", "1049"] },
       ],
     ]);
   });
@@ -34,10 +34,10 @@ describe("Clarity preview client", () => {
 describe("Clarity submit client", () => {
   const payload = {
     model: { modelType: "name" },
-    visibleCollections: [500],
+    visibleCollections: ["500"],
     callerScope: {
-      visibleCollections: [500],
-      writableCollections: [500],
+      visibleCollections: ["500"],
+      writableCollections: ["500"],
       isAdmin: false,
     },
     author: "benson",

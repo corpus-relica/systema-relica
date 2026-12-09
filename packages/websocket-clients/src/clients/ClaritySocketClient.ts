@@ -19,6 +19,7 @@ import {
   type SessionListResponse,
   type SessionPrefill,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 /**
  * How long Portal waits for a submit (#1261): Clarity2 previews (several
@@ -39,15 +40,12 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // MODEL OPERATIONS
   // =====================================================
 
-  async getModel(uid: number, visibleCollections: number[]): Promise<any> {
+  async getModel(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = uid ? { uid, visibleCollections } : { visibleCollections };
     return this.sendRequestMessage(ClarityActions.MODEL_GET, payload);
   }
 
-  async getModelBatch(
-    uids: string[],
-    visibleCollections: number[],
-  ): Promise<any> {
+  async getModelBatch(uids: string[], visibleCollections: Uid[]): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(ClarityActions.MODEL_GET_BATCH, payload);
   }
@@ -56,7 +54,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // KIND OPERATIONS
   // =====================================================
 
-  async getKindModel(uid: number, visibleCollections: number[]): Promise<any> {
+  async getKindModel(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.KIND_GET, payload);
   }
@@ -65,10 +63,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // INDIVIDUAL OPERATIONS
   // =====================================================
 
-  async getIndividualModel(
-    uid: number,
-    visibleCollections: number[],
-  ): Promise<any> {
+  async getIndividualModel(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.INDIVIDUAL_GET, payload);
   }
@@ -77,15 +72,12 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // NAME OPERATIONS
   // =====================================================
 
-  async getName(uid: number, visibleCollections: number[]): Promise<any> {
+  async getName(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.NAME_GET, payload);
   }
 
-  async getNamesBatch(
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<any> {
+  async getNamesBatch(uids: Uid[], visibleCollections: Uid[]): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(ClarityActions.NAME_GET_BATCH, payload);
   }
@@ -94,14 +86,14 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // DEFINITION OPERATIONS
   // =====================================================
 
-  async getDefinition(uid: number, visibleCollections: number[]): Promise<any> {
+  async getDefinition(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.DEFINITION_GET, payload);
   }
 
   async getDefinitionsBatch(
-    uids: number[],
-    visibleCollections: number[],
+    uids: Uid[],
+    visibleCollections: Uid[],
   ): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(
@@ -114,10 +106,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // CLASSIFICATION OPERATIONS
   // =====================================================
 
-  async getClassifiedModels(
-    uid: number,
-    visibleCollections: number[],
-  ): Promise<any> {
+  async getClassifiedModels(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
       ClarityActions.GET_CLASSIFIED_MODELS,
@@ -130,8 +119,8 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   // =====================================================
 
   async getLocationInTimeModel(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
@@ -146,7 +135,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
 
   // visibleCollections: the caller's collections from the session, which the
   // writers use to look up entity names (#1103). Never a client's claim.
-  async previewModel(model: any, visibleCollections: number[]): Promise<any> {
+  async previewModel(model: any, visibleCollections: Uid[]): Promise<any> {
     const payload = { model, visibleCollections };
     return this.sendRequestMessage(ClarityActions.PREVIEW_MODEL, payload);
   }
@@ -196,9 +185,9 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   }
 
   async fetchPull(
-    rootUid: number,
+    rootUid: Uid,
     spec: any,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<any> {
     const payload = { rootUid, spec, visibleCollections };
     return this.sendRequestMessage(ClarityActions.PULL_FETCH, payload);

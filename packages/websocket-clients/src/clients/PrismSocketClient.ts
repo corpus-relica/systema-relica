@@ -7,6 +7,7 @@ import {
   SetupStatusBroadcastEvent,
   PortalUserActions,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class PrismSocketClient extends BaseWebSocketClient {
@@ -93,13 +94,13 @@ export class PrismSocketClient extends BaseWebSocketClient {
     environmentId?: string;
     criteria: {
       /** The collections read; Portal sets them from the session (#1381). */
-      collections?: number[];
+      collections?: Uid[];
       dateRange?: {
         start?: string;
         end?: string;
       };
       creators?: string[];
-      factTypes?: number[];
+      factTypes?: Uid[];
     };
     options: {
       format: "csv" | "excel";
@@ -122,7 +123,7 @@ export class PrismSocketClient extends BaseWebSocketClient {
     userId: number | string;
     environmentId?: string;
     /** The caller's collections, from Portal's session (#1381). */
-    visibleCollections: number[];
+    visibleCollections: Uid[];
   }): Promise<any> {
     return this.sendRequestMessage(
       PortalUserActions.GET_EXPORT_CREATORS,
@@ -134,7 +135,7 @@ export class PrismSocketClient extends BaseWebSocketClient {
     userId: number | string;
     environmentId?: string;
     /** The caller's collections, from Portal's session (#1381). */
-    visibleCollections: number[];
+    visibleCollections: Uid[];
   }): Promise<any> {
     return this.sendRequestMessage(
       PortalUserActions.GET_EXPORT_FACT_TYPES,

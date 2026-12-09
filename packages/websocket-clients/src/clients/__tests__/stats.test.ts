@@ -2,8 +2,8 @@ import { StatsActions } from "@relica/websocket-contracts";
 import { ArchivistSocketClient } from "../ArchivistSocketClient";
 
 const callerScope = {
-  visibleCollections: [1000000000],
-  writableCollections: [1000000000],
+  visibleCollections: ["1000000000"],
+  writableCollections: ["1000000000"],
   isAdmin: false,
 };
 

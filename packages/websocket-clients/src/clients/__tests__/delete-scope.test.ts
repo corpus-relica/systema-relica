@@ -14,8 +14,8 @@ describe("Archivist delete client", () => {
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const deleteScope: DeleteScope = {
-    visibleCollections: [500, 600],
-    writableCollections: [500],
+    visibleCollections: ["500", "600"],
+    writableCollections: ["500"],
     isAdmin: false,
   };
 
@@ -26,26 +26,31 @@ describe("Archivist delete client", () => {
   });
 
   it("forwards the scope on every delete action", async () => {
-    await client.deleteFact(1, deleteScope);
-    await client.deleteEntity(2, deleteScope);
-    await client.deleteEntities([3, 4], deleteScope);
-    await client.unrelateByTriple(5, 5935, 6, deleteScope);
-    await client.removeMethodDefinition(7, deleteScope, "k");
-    await client.deleteCollection(8, deleteScope);
+    await client.deleteFact("1", deleteScope);
+    await client.deleteEntity("2", deleteScope);
+    await client.deleteEntities(["3", "4"], deleteScope);
+    await client.unrelateByTriple("5", "5935", "6", deleteScope);
+    await client.removeMethodDefinition("7", deleteScope, "k");
+    await client.deleteCollection("8", deleteScope);
 
     expect(send.mock.calls).toEqual([
-      [FactActions.DELETE, { fact_uid: 1, deleteScope }],
-      [EntityActions.DELETE, { uid: 2, deleteScope }],
-      [EntityActions.DELETE_BATCH, { uids: [3, 4], deleteScope }],
+      [FactActions.DELETE, { fact_uid: "1", deleteScope }],
+      [EntityActions.DELETE, { uid: "2", deleteScope }],
+      [EntityActions.DELETE_BATCH, { uids: ["3", "4"], deleteScope }],
       [
         FactActions.UNRELATE_BY_TRIPLE,
-        { lh_object_uid: 5, rel_type_uid: 5935, rh_object_uid: 6, deleteScope },
+        {
+          lh_object_uid: "5",
+          rel_type_uid: "5935",
+          rh_object_uid: "6",
+          deleteScope,
+        },
       ],
       [
         MethodActions.REMOVE_DEFINITION,
-        { methodEntityUid: 7, deleteScope, key: "k" },
+        { methodEntityUid: "7", deleteScope, key: "k" },
       ],
-      [EntityActions.COLLECTION_DELETE, { uid: 8, deleteScope }],
+      [EntityActions.COLLECTION_DELETE, { uid: "8", deleteScope }],
     ]);
   });
 });
@@ -58,8 +63,8 @@ describe("Archivist collection update client", () => {
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const callerScope: DeleteScope = {
-    visibleCollections: [500],
-    writableCollections: [500],
+    visibleCollections: ["500"],
+    writableCollections: ["500"],
     isAdmin: false,
   };
 
@@ -70,12 +75,12 @@ describe("Archivist collection update client", () => {
 
   it("forwards uid, name, description and the scope", async () => {
     await client.updateCollection(
-      { uid: 500, name: "n", description: "d", extra: 1 } as any,
+      { uid: "500", name: "n", description: "d", extra: 1 } as any,
       callerScope,
     );
 
     expect(send).toHaveBeenCalledWith(EntityActions.COLLECTION_UPDATE, {
-      uid: 500,
+      uid: "500",
       name: "n",
       description: "d",
       callerScope,
@@ -89,8 +94,8 @@ describe("Archivist entity rename client", () => {
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const callerScope: DeleteScope = {
-    visibleCollections: [500],
-    writableCollections: [500],
+    visibleCollections: ["500"],
+    writableCollections: ["500"],
     isAdmin: false,
   };
 
@@ -100,10 +105,10 @@ describe("Archivist entity rename client", () => {
   });
 
   it("forwards the uid, the new name and the scope", async () => {
-    await client.renameEntity(42, "gadget", callerScope);
+    await client.renameEntity("42", "gadget", callerScope);
 
     expect(send).toHaveBeenCalledWith(EntityActions.RENAME, {
-      entity_uid: 42,
+      entity_uid: "42",
       new_name: "gadget",
       callerScope,
     });
@@ -118,13 +123,13 @@ describe("Archivist method author client (#1326, #1327)", () => {
   ) as ArchivistSocketClient;
   const send = jest.fn();
   const callerScope: DeleteScope = {
-    visibleCollections: [500],
-    writableCollections: [500],
+    visibleCollections: ["500"],
+    writableCollections: ["500"],
     isAdmin: true,
   };
   const define = {
     name: "fx_noop",
-    kindUid: 730044,
+    kindUid: "730044",
     params: [],
     dsl: "return $self",
   };
@@ -137,18 +142,18 @@ describe("Archivist method author client (#1326, #1327)", () => {
 
   it("previews each write with the scope and no key", async () => {
     await client.previewDefineMethod(define, callerScope);
-    await client.previewUpdateMethod(9, { dsl: "return $self" }, callerScope);
-    await client.previewRemoveMethod(9, callerScope);
+    await client.previewUpdateMethod("9", { dsl: "return $self" }, callerScope);
+    await client.previewRemoveMethod("9", callerScope);
 
     expect(send.mock.calls).toEqual([
       [MethodActions.PREVIEW_DEFINE, { ...define, callerScope }],
       [
         MethodActions.PREVIEW_UPDATE,
-        { methodEntityUid: 9, dsl: "return $self", callerScope },
+        { methodEntityUid: "9", dsl: "return $self", callerScope },
       ],
       [
         MethodActions.PREVIEW_REMOVE,
-        { methodEntityUid: 9, deleteScope: callerScope },
+        { methodEntityUid: "9", deleteScope: callerScope },
       ],
     ]);
   });
@@ -156,22 +161,22 @@ describe("Archivist method author client (#1326, #1327)", () => {
   it("sends each write with the scope and the preview's key", async () => {
     await client.defineMethod(define, callerScope, "k1");
     await client.updateMethodDefinition(
-      9,
+      "9",
       { dsl: "return $self" },
       callerScope,
       "k2",
     );
-    await client.removeMethodDefinition(9, callerScope, "k3");
+    await client.removeMethodDefinition("9", callerScope, "k3");
 
     expect(send.mock.calls).toEqual([
       [MethodActions.DEFINE, { ...define, callerScope, key: "k1" }],
       [
         MethodActions.UPDATE_DEFINITION,
-        { methodEntityUid: 9, dsl: "return $self", callerScope, key: "k2" },
+        { methodEntityUid: "9", dsl: "return $self", callerScope, key: "k2" },
       ],
       [
         MethodActions.REMOVE_DEFINITION,
-        { methodEntityUid: 9, deleteScope: callerScope, key: "k3" },
+        { methodEntityUid: "9", deleteScope: callerScope, key: "k3" },
       ],
     ]);
   });
@@ -186,7 +191,7 @@ describe("Archivist method author client (#1326, #1327)", () => {
 
   it("answers uncertain when a write times out", async () => {
     send.mockRejectedValueOnce(new Error("Request timeout after 30000ms"));
-    expect(await client.removeMethodDefinition(9, callerScope, "k")).toEqual({
+    expect(await client.removeMethodDefinition("9", callerScope, "k")).toEqual({
       outcome: "uncertain",
       message: METHOD_AUTHOR_UNCERTAIN_MESSAGE,
     });

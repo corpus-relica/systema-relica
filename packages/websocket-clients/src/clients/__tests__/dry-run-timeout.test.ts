@@ -22,10 +22,10 @@ describe("method dry-run request timeout (#1265)", () => {
     const send = jest.fn().mockResolvedValue({});
     (client as any).sendRequestMessage = send;
 
-    await client.dryRunInvokeMethod(5, "m", {}, [500]);
+    await client.dryRunInvokeMethod("5", "m", {}, ["500"]);
     await client.dryRunMethodScript({
-      steps: [{ target: 5, method: "m" }],
-      visibleCollections: [500],
+      steps: [{ target: "5", method: "m" }],
+      visibleCollections: ["500"],
     });
 
     expect(DRY_RUN_TIMEOUT_MS).toBe(120_000);
@@ -37,9 +37,9 @@ describe("method dry-run request timeout (#1265)", () => {
 
   describe("commitMethodScript (#1276)", () => {
     const payload = {
-      steps: [{ target: 5, method: "m" }],
+      steps: [{ target: "5", method: "m" }],
       key: "k",
-      visibleCollections: [500],
+      visibleCollections: ["500"],
     };
     const clientWith = (connected: boolean, send: jest.Mock) => {
       const client = Object.create(
