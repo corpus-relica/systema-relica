@@ -76,15 +76,15 @@ describe("MethodInterpreterService — live integration", () => {
 
   // Use high UIDs to avoid collisions with real data
   const testSuffix = Date.now() % 1000000;
-  const TEST_ENTITY_A = 1900000001 + testSuffix;
-  const TEST_ENTITY_B = 1900000002 + testSuffix;
-  const TEST_ENTITY_C = 1900000003 + testSuffix;
-  const TEST_KIND = 1900000010 + testSuffix;
-  const TEST_COLLECTION = 1900000020 + testSuffix;
-  const TEST_COLLECTION_2 = 1900000021 + testSuffix;
+  const TEST_ENTITY_A = String(1900000001 + testSuffix);
+  const TEST_ENTITY_B = String(1900000002 + testSuffix);
+  const TEST_ENTITY_C = String(1900000003 + testSuffix);
+  const TEST_KIND = String(1900000010 + testSuffix);
+  const TEST_COLLECTION = String(1900000020 + testSuffix);
+  const TEST_COLLECTION_2 = String(1900000021 + testSuffix);
 
   let factUidCounter = 1990000000 + testSuffix;
-  const nextFactUid = () => ++factUidCounter;
+  const nextFactUid = () => String(++factUidCounter);
 
   /**
    * Insert a minimal fact row for testing, through FactService. Returns the
@@ -761,7 +761,7 @@ describe("MethodInterpreterService — live integration", () => {
       if (!environmentReady) return;
 
       // Seed 3 "participant" facts: Entity A --7701--> B, C, Kind
-      const participantFacts: number[] = [];
+      const participantFacts: Uid[] = [];
       const participants = [
         { uid: TEST_ENTITY_B, name: "Test Entity B" },
         { uid: TEST_ENTITY_C, name: "Test Entity C" },
@@ -800,7 +800,7 @@ describe("MethodInterpreterService — live integration", () => {
           return {
             facts: facts.map((f: any) => ({
               ...f,
-              fact_uid: ++factCounter,
+              fact_uid: String(++factCounter),
             })),
           };
         },
@@ -1099,7 +1099,7 @@ describe("MethodInterpreterService — live integration", () => {
   describe("findOrCreatePoint interning integration", () => {
     const POINT_IN_TIME_UID = "550023";
     const TIME_MS_UID = "1000000023";
-    const TEST_EXISTING_POINT = 1900000050 + testSuffix;
+    const TEST_EXISTING_POINT = String(1900000050 + testSuffix);
 
     it("new point — if guard passes, 3 facts submitted (1225 + 1726 + 5025)", async () => {
       if (!environmentReady) return;
@@ -1124,9 +1124,9 @@ describe("MethodInterpreterService — live integration", () => {
       expect(submittedFacts).toHaveLength(3);
 
       const relUids = submittedFacts.map((f: any) => f.rel_type_uid);
-      expect(relUids).toContain(1225);
-      expect(relUids).toContain(1726);
-      expect(relUids).toContain(5025);
+      expect(relUids).toContain("1225");
+      expect(relUids).toContain("1726");
+      expect(relUids).toContain("5025");
 
       expect(result.returnMap).toBeDefined();
       expect(result.returnMap!.point).toBeDefined();
@@ -1136,7 +1136,7 @@ describe("MethodInterpreterService — live integration", () => {
       if (!environmentReady) return;
 
       // Seed a 5025 fact for the existing point so the query finds it
-      const existingValueEntity = 1900000051 + testSuffix;
+      const existingValueEntity = String(1900000051 + testSuffix);
       await seedFact({
         lhUid: TEST_EXISTING_POINT,
         lhName: "1686581422000·1000000023",
@@ -1204,9 +1204,9 @@ describe("MethodInterpreterService — live integration", () => {
       ).mock.calls[0];
 
       // Both use classifyRelUid=1225, classifyUid=550023
-      expect(call1[0]).toBe(1225);
+      expect(call1[0]).toBe("1225");
       expect(call1[1]).toBe(POINT_IN_TIME_UID);
-      expect(call2[0]).toBe(1225);
+      expect(call2[0]).toBe("1225");
       expect(call2[1]).toBe(POINT_IN_TIME_UID);
 
       // Names differ by valueMs
@@ -1223,7 +1223,7 @@ describe("MethodInterpreterService — live integration", () => {
   describe("openPeriod / closePeriod integration", () => {
     const PERIOD_IN_TIME_UID = "2064";
 
-    const TEST_POINT_UID = 1900000061 + testSuffix;
+    const TEST_POINT_UID = String(1900000061 + testSuffix);
 
     // Since #1338 openPeriod classifies its own period (`create` makes
     // physical objects only), so findOrCreatePoint is its only invoke.
@@ -1258,14 +1258,17 @@ describe("MethodInterpreterService — live integration", () => {
       // findOrCreatePoint args: valueMs, unitUid, unitName
       const focpArgs = invokeMock.mock.calls[0][2];
       expect(focpArgs.valueMs).toBe(1686581422000);
-      expect(focpArgs.unitUid).toBe(1000000023);
+      expect(focpArgs.unitUid).toBe("1000000023");
       expect(focpArgs.unitName).toBe("time in milliseconds");
 
       // Direct facts: period > 1225 > period in time, then period > 1384 > point
       const submittedFacts = (
         ctx.factService.submitBinaryFacts as jest.Mock
       ).mock.calls.flatMap(([facts]) => facts);
-      expect(submittedFacts.map((f) => f.rel_type_uid)).toEqual([1225, 1384]);
+      expect(submittedFacts.map((f) => f.rel_type_uid)).toEqual([
+        "1225",
+        "1384",
+      ]);
       const [classification, begins] = submittedFacts;
       expect(classification.lh_object_name).toBe("period·1686581422000");
       expect(classification.rh_object_uid).toBe(PERIOD_IN_TIME_UID);
@@ -1280,7 +1283,7 @@ describe("MethodInterpreterService — live integration", () => {
       if (!environmentReady) return;
 
       // Period entity with NO existing 1281 fact → periodMayEnd passes (#1349)
-      const periodUid = 1900000070 + testSuffix;
+      const periodUid = String(1900000070 + testSuffix);
 
       const ctx = buildContext({ endMs: 1686581500000 });
       ctx.entityUid = periodUid;
@@ -1316,7 +1319,7 @@ describe("MethodInterpreterService — live integration", () => {
       expect(submitCalls.length).toBe(1);
       const submittedFacts = submitCalls[0][0];
       expect(submittedFacts).toHaveLength(1);
-      expect(submittedFacts[0].rel_type_uid).toBe(1281);
+      expect(submittedFacts[0].rel_type_uid).toBe("1281");
       expect(submittedFacts[0].lh_object_uid).toBe(periodUid);
       expect(submittedFacts[0].rh_object_uid).toBe(TEST_POINT_UID);
 
@@ -1330,8 +1333,8 @@ describe("MethodInterpreterService — live integration", () => {
       if (!environmentReady) return;
 
       // Seed a 1281 fact so periodMayEnd finds it
-      const periodUid = 1900000075 + testSuffix;
-      const existingEndPoint = 1900000076 + testSuffix;
+      const periodUid = String(1900000075 + testSuffix);
+      const existingEndPoint = String(1900000076 + testSuffix);
       await seedFact({
         lhUid: periodUid,
         lhName: "test period",
@@ -1372,9 +1375,9 @@ describe("MethodInterpreterService — live integration", () => {
   describe("gelQuery integration (#762)", () => {
     const GEL_REL_A = "5448"; // "has as state"
     const GEL_REL_B = "1199"; // "has as next state"
-    const GEL_STATE_1 = 1900000050 + testSuffix;
-    const GEL_STATE_2 = 1900000051 + testSuffix;
-    const GEL_STATE_3 = 1900000052 + testSuffix;
+    const GEL_STATE_1 = String(1900000050 + testSuffix);
+    const GEL_STATE_2 = String(1900000051 + testSuffix);
+    const GEL_STATE_3 = String(1900000052 + testSuffix);
 
     beforeAll(async () => {
       if (!environmentReady) return;

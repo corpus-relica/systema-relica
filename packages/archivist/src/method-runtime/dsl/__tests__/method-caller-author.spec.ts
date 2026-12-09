@@ -50,7 +50,7 @@ describe("MethodInterpreterService fact author (#1454)", () => {
         submitBinaryFacts: jest.fn(async (facts: any[]) => {
           submitted.push(...facts);
           return {
-            facts: facts.map((f) => ({ ...f, fact_uid: ++factUid })),
+            facts: facts.map((f) => ({ ...f, fact_uid: String(++factUid) })),
           };
         }),
         deleteFact: jest.fn(),
@@ -83,13 +83,16 @@ describe("MethodInterpreterService fact author (#1454)", () => {
     const facts = await run({ username: "benson", personUid: "1000006983" });
     // the fact step (1225), the capture (1727) and two for_each facts (5025)
     expect(facts.map((f) => f.rel_type_uid).sort()).toEqual([
-      1225, 1727, 5025, 5025,
+      "1225",
+      "1727",
+      "5025",
+      "5025",
     ]);
     for (const fact of facts) {
       expect([fact.rel_type_uid, fact.author, fact.author_uid]).toEqual([
         fact.rel_type_uid,
         "benson",
-        1000006983,
+        "1000006983",
       ]);
     }
   });

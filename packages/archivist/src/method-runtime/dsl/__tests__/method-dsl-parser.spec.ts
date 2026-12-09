@@ -39,7 +39,7 @@ describe("parseMethodDSL", () => {
       if (binding.type === "new") {
         expect(binding.name).toBe("$aspect");
         expect(binding.nameExpr).toBe("$entityName-$kindName");
-        expect(binding.tempUid).toBe(1);
+        expect(binding.tempUid).toBe("1");
       }
     });
 
@@ -53,10 +53,10 @@ describe("parseMethodDSL", () => {
       expect(result.bindings).toHaveLength(2);
       expect(
         result.bindings[0].type === "new" && result.bindings[0].tempUid,
-      ).toBe(1);
+      ).toBe("1");
       expect(
         result.bindings[1].type === "new" && result.bindings[1].tempUid,
-      ).toBe(2);
+      ).toBe("2");
     });
 
     it("allows 99 new things in one body and refuses a 100th (#1263)", () => {
@@ -68,7 +68,7 @@ describe("parseMethodDSL", () => {
 
       const ok = parseMethodDSL(body(99));
       expect(ok.bindings[98].type === "new" && ok.bindings[98].tempUid).toBe(
-        99,
+        "99",
       );
       expect(() => parseMethodDSL(body(100))).toThrow(
         "A method body can make at most 99 new things",
@@ -85,8 +85,8 @@ describe("parseMethodDSL", () => {
       `);
 
       const newBindings = result.bindings.filter((b) => b.type === "new");
-      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe(1);
-      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe(2);
+      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe("1");
+      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe("2");
     });
 
     it("should parse a str() binding with multi-var name expression (#699)", () => {
@@ -140,9 +140,9 @@ describe("parseMethodDSL", () => {
 
       const newBindings = result.bindings.filter((b) => b.type === "new");
       expect(newBindings).toHaveLength(2);
-      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe(1);
+      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe("1");
       // If str() incorrectly incremented tempUid, this would be 3
-      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe(2);
+      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe("2");
 
       const strBindings = result.bindings.filter((b) => b.type === "str");
       expect(strBindings).toHaveLength(1);
@@ -192,8 +192,8 @@ describe("parseMethodDSL", () => {
 
       const newBindings = result.bindings.filter((b) => b.type === "new");
       expect(newBindings).toHaveLength(2);
-      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe(1);
-      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe(2);
+      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe("1");
+      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe("2");
     });
 
     it("should not confuse first() binding with fact-capture", () => {
@@ -270,8 +270,8 @@ $head > 1225 > $head
 
       const newBindings = result.bindings.filter((b) => b.type === "new");
       expect(newBindings).toHaveLength(2);
-      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe(1);
-      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe(2);
+      expect(newBindings[0].type === "new" && newBindings[0].tempUid).toBe("1");
+      expect(newBindings[1].type === "new" && newBindings[1].tempUid).toBe("2");
     });
 
     it("should not confuse last() binding with fact-capture", () => {
@@ -372,9 +372,9 @@ $tail > 1225 > $tail
       const factSteps = result.steps.filter(
         (s): s is DSLFactStep => s.type === "fact",
       );
-      expect(factSteps[0].relUid).toBe(1225);
-      expect(factSteps[1].relUid).toBe(5020);
-      expect(factSteps[2].relUid).toBe(1727);
+      expect(factSteps[0].relUid).toBe("1225");
+      expect(factSteps[1].relUid).toBe("5020");
+      expect(factSteps[2].relUid).toBe("1727");
     });
 
     it("should parse addQuantitativeAspect definition", () => {
@@ -450,7 +450,7 @@ $tail > 1225 > $tail
       // Verify exact order and types
       const step0 = result.steps[0];
       expect(step0.type).toBe("fact");
-      if (step0.type === "fact") expect(step0.relUid).toBe(1225);
+      if (step0.type === "fact") expect(step0.relUid).toBe("1225");
 
       expect(result.steps[1]).toEqual({
         type: "deprecate",
@@ -459,7 +459,7 @@ $tail > 1225 > $tail
 
       const step2 = result.steps[2];
       expect(step2.type).toBe("fact");
-      if (step2.type === "fact") expect(step2.relUid).toBe(5020);
+      if (step2.type === "fact") expect(step2.relUid).toBe("5020");
     });
 
     it("should parse deprecate-only method (no fact steps)", () => {
@@ -608,7 +608,7 @@ $tail > 1225 > $tail
       expect(binding.type).toBe("query");
       expect(binding.name).toBe("$connections");
       expect(binding.pattern.lh).toBe("$entity");
-      expect(binding.pattern.relUid).toBe(1487);
+      expect(binding.pattern.relUid).toBe("1487");
       expect(binding.pattern.rh).toBe("*");
     });
 
@@ -623,7 +623,7 @@ $tail > 1225 > $tail
       expect(binding.type).toBe("query");
       expect(binding.name).toBe("$classifiedEntities");
       expect(binding.pattern.lh).toBe("*");
-      expect(binding.pattern.relUid).toBe(1225);
+      expect(binding.pattern.relUid).toBe("1225");
       expect(binding.pattern.rh).toBe("$kind");
     });
 
@@ -658,7 +658,7 @@ $tail > 1225 > $tail
       const binding = result.bindings[0] as DSLQueryBinding;
       expect(binding.type).toBe("query");
       expect(binding.pattern.lh).toBe("$self");
-      expect(binding.pattern.relUid).toBe(1981);
+      expect(binding.pattern.relUid).toBe("1981");
       expect(binding.pattern.rh).toBe("$self");
       expect(binding.lhNameFilter).toBe("$phrase");
     });
@@ -681,7 +681,7 @@ $tail > 1225 > $tail
       const binding = result.bindings[0] as DSLQueryBinding;
       expect(binding.type).toBe("query");
       expect(binding.pattern.lh).toBe("$entityRef");
-      expect(binding.pattern.relUid).toBe(4872); // '=' stripped before parse
+      expect(binding.pattern.relUid).toBe("4872"); // '=' stripped before parse
       expect(binding.pattern.relExact).toBe(true);
       expect(binding.pattern.rh).toBe("*");
     });
@@ -926,7 +926,7 @@ $tail > 1225 > $tail
       expect(binding.type).toBe("query");
       expect(binding.destructuredNames).toEqual(["$fuid", "$entity"]);
       expect(binding.pattern.lh).toBe("$entityUid");
-      expect(binding.pattern.relUid).toBe(1260);
+      expect(binding.pattern.relUid).toBe("1260");
       expect(binding.pattern.rh).toBe("*");
     });
 
@@ -1213,7 +1213,7 @@ return $f
       expect(step.type).toBe("factCapture");
       expect((step as any).varName).toBe("$f");
       expect((step as any).lhRef).toBe("$a");
-      expect((step as any).relUid).toBe(1487);
+      expect((step as any).relUid).toBe("1487");
       expect((step as any).rhRef).toBe("$b");
       expect((step as any).metadata).toEqual({});
     });
@@ -1815,9 +1815,9 @@ return
 
       expect(result.steps[0]).toMatchObject({
         type: "fact",
-        relUid: "1225", // number, not string
+        relUid: "1225", // the UID as written (text), not a $param
       });
-      expect(typeof (result.steps[0] as any).relUid).toBe("number");
+      expect(typeof (result.steps[0] as any).relUid).toBe("string");
     });
 
     it("preserves numeric-literal fact-capture relations (regression)", () => {
@@ -1831,7 +1831,7 @@ return
         type: "factCapture",
         relUid: "1487",
       });
-      expect(typeof (result.steps[0] as any).relUid).toBe("number");
+      expect(typeof (result.steps[0] as any).relUid).toBe("string");
     });
 
     it("preserves numeric-literal query-binding relations (regression)", () => {
@@ -1843,8 +1843,8 @@ return
 
       const queryBinding = result.bindings[1];
       if (queryBinding.type === "query") {
-        expect(queryBinding.pattern.relUid).toBe(1225);
-        expect(typeof queryBinding.pattern.relUid).toBe("number");
+        expect(queryBinding.pattern.relUid).toBe("1225");
+        expect(typeof queryBinding.pattern.relUid).toBe("string");
       }
     });
 

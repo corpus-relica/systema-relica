@@ -15,7 +15,7 @@ import {
   DSLReturnStep,
   ParsedMethodDSL,
 } from "../method-runtime.types";
-import { MAX_TEMP_UID, Uid } from "@relica/types";
+import { isDigitUid, isUid, MAX_TEMP_UID, tempUid, Uid } from "@relica/types";
 import { BINDING_FUNCTIONS } from "../native/native-registry";
 
 /** Built-in let forms; a malformed one is an invalid let, not an unknown function. */
@@ -80,7 +80,8 @@ const RESERVED_BINDING_FORMS = new Set([
 export function parseMethodDSL(definition: string): ParsedMethodDSL {
   const bindings: DSLBinding[] = [];
   const steps: DSLExecutableStep[] = [];
-  let nextTempUid = "1";
+  // A counter; each new thing's temporary UID is `tempUid(counter)`.
+  let nextTempUid = 1;
 
   // Keep raw lines for indentation detection (for_each bodies)
   const rawLines = definition.split("\n");
@@ -122,13 +123,6 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
       const binding = parseLetBinding(line, nextTempUid);
       bindings.push(binding);
       if (binding.type === "new" || binding.type === "findOrNew") {
-        // Each takes a temporary UID; past MAX_TEMP_UID one would read as an
-        // existing thing (#1263).
-        if (nextTempUid > MAX_TEMP_UID) {
-          throw new Error(
-            `A method body can make at most ${MAX_TEMP_UID} new things (new or findOrNew bindings): ${line}`,
-          );
-        }
         nextTempUid++;
       }
       i++;
@@ -175,6 +169,28 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
   return { bindings, steps };
 }
 
+/** How many new things one body may make: a count, one per temporary UID. */
+const MOST_NEW_THINGS: number = MAX_TEMP_UID;
+
+/**
+ * The temporary UID of the body's `count`th new thing. Past MAX_TEMP_UID one
+ * would read as an existing thing (#1263), so the body is refused.
+ */
+function tempUidFor(count: number, line: string): Uid {
+  if (count > MOST_NEW_THINGS) {
+    throw new Error(
+      `A method body can make at most ${MOST_NEW_THINGS} new things (new or findOrNew bindings): ${line}`,
+    );
+  }
+  return tempUid(count);
+}
+
+/**
+ * A UID written in a body: digits ("5644") or a `#` number ("#34E-1").
+ * It stays the text that was written; nothing is converted.
+ */
+const UID_LITERAL = String.raw`\d+|#[-0-9E]+`;
+
 /**
  * Parse a let binding line.
  *
@@ -182,7 +198,7 @@ export function parseMethodDSL(definition: string): ParsedMethodDSL {
  *   let $ref = $uid.$name       → { type: 'ref', name: '$ref', uidVar: '$uid', nameVar: '$name' }
  *   let $ref = new($nameExpr)   → { type: 'new', name: '$ref', nameExpr: '...', tempUid: N }
  */
-function parseLetBinding(line: string, tempUid: Uid): DSLBinding {
+function parseLetBinding(line: string, newThings: number): DSLBinding {
   // Strip "let " prefix
   const body = line.slice(4).trim();
 
@@ -221,9 +237,9 @@ function parseLetBinding(line: string, tempUid: Uid): DSLBinding {
       type: "findOrNew",
       name,
       nameExpr: findOrNewMatch[1],
-      classifyRelUid: findOrNewMatch[2],
+      classifyRelUid: uidLiteral(findOrNewMatch[2], line),
       classifyVar: findOrNewMatch[3],
-      tempUid,
+      tempUid: tempUidFor(newThings, line),
     };
   }
 
@@ -264,7 +280,7 @@ function parseLetBinding(line: string, tempUid: Uid): DSLBinding {
       type: "new",
       name,
       nameExpr: newMatch[1],
-      tempUid,
+      tempUid: tempUidFor(newThings, line),
     };
   }
 
@@ -313,13 +329,13 @@ function parseLetBinding(line: string, tempUid: Uid): DSLBinding {
     };
   }
 
-  // Bare numeric UID literal — auto-resolve name at runtime
-  const numericMatch = expr.match(/^(\d+)$/);
-  if (numericMatch) {
+  // Bare UID literal — auto-resolve name at runtime
+  const literalMatch = expr.match(new RegExp(`^(${UID_LITERAL})$`));
+  if (literalMatch) {
     return {
       type: "ref",
       name,
-      uidVar: numericMatch[1], // literal numeric string (not a $var)
+      uidVar: uidLiteral(literalMatch[1], line), // the UID as written (not a $var)
       nameVar: "__auto_resolve__", // sentinel: interpreter will resolve via getNames()
     };
   }
@@ -330,9 +346,9 @@ function parseLetBinding(line: string, tempUid: Uid): DSLBinding {
 /**
  * Parse the relation slot of a fact step, fact-capture step, or query binding.
  *
- * Returns a numeric literal or a `$paramName` string (the sigil is retained so
- * the AST is self-explanatory at debug time; the interpreter strips it on
- * resolution). See DSLv2b (#688).
+ * Returns the relation's UID as written, or a `$paramName` string (the sigil
+ * is retained so the AST is self-explanatory at debug time; the interpreter
+ * strips it on resolution). See DSLv2b (#688).
  */
 function parseRelSlot(relStr: string, line: string): Uid | string {
   if (relStr.startsWith("$")) {
@@ -343,13 +359,23 @@ function parseRelSlot(relStr: string, line: string): Uid | string {
     }
     return relStr;
   }
-  const uid = parseInt(relStr, 10);
-  if (isNaN(uid)) {
+  // A relation is a kind, so its UID is digits (a `#` UID is a number).
+  if (!isDigitUid(relStr)) {
     throw new Error(
       `Relation must be a numeric UID or $paramName reference: ${relStr} in ${line}`,
     );
   }
-  return uid;
+  return relStr;
+}
+
+/** A UID literal of a body, checked: "007" or "#1E+6" isn't a UID. */
+function uidLiteral(text: string, line: string): Uid {
+  if (!isUid(text)) {
+    throw new Error(
+      `"${text}" isn't a UID (digits like 5644, or # and a number like #34E-1): ${line}`,
+    );
+  }
+  return text;
 }
 
 /**
@@ -985,9 +1011,8 @@ function tryParseFactCaptureStep(line: string): DSLFactCaptureStep | null {
     if (!/^\$\w+$/.test(relStr)) return null;
     relUid = relStr;
   } else {
-    const parsed = parseInt(relStr, 10);
-    if (isNaN(parsed)) return null;
-    relUid = parsed;
+    if (!isDigitUid(relStr)) return null;
+    relUid = relStr;
   }
 
   if (!lhRef.startsWith("$") || !rhRef.startsWith("$")) return null;
@@ -1229,11 +1254,14 @@ function parseInvokeArgs(
     // A text value, `key="…"` (#1270): kept apart from refs, so text that
     // looks like `$x` is never read as one.
     const literalMatch = trimmed.match(/^(\w+)\s*=\s*(".*)$/s);
-    // Else a $ref, an optional $ref?, or a bare numeric UID literal (e.g. from
-    // an @{N} seed token resolved to a permanent UID — #790/#821).
+    // Else a $ref, an optional $ref?, or a bare UID literal (e.g. from an
+    // @{N} seed token resolved to a permanent UID — #790/#821; or a number,
+    // `value=#34E-1`).
     const pairMatch = literalMatch
       ? null
-      : trimmed.match(/^(\w+)\s*=\s*(\$\w+|\d+)(\?)?$/);
+      : trimmed.match(
+          new RegExp(String.raw`^(\w+)\s*=\s*(\$\w+|${UID_LITERAL})(\?)?$`),
+        );
     const key = literalMatch?.[1] ?? pairMatch?.[1];
     if (!key) {
       throw new Error(
@@ -1247,7 +1275,9 @@ function parseInvokeArgs(
       literalArgs[key] = readStringLiteral(literalMatch[2], key, line);
       continue;
     }
-    args[key] = pairMatch[2];
+    args[key] = pairMatch[2].startsWith("$")
+      ? pairMatch[2]
+      : uidLiteral(pairMatch[2], line);
     if (pairMatch[3]) {
       optionalArgs.push(key);
     }

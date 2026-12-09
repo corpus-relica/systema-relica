@@ -87,7 +87,7 @@ export interface MethodContext {
  * Matches the MethodInvokeResponse.data shape from websocket-contracts.
  */
 export interface MethodResult {
-  createdFacts?: number[];
+  createdFacts?: Uid[];
   deletedFacts?: Uid[];
   /**
    * The rows of the facts the run deleted (#1315), in memory for this call
@@ -97,8 +97,8 @@ export interface MethodResult {
    */
   deletedRows?: Record<string, unknown>[];
   entityUid?: Uid;
-  /** Keyed return values declared by DSL `return` / `return:` statement. Single-ref returns produce a scalar number; query-result refs produce number[]. Resolution layer hydrates these via Pull. */
-  returnMap?: Record<string, number | number[]>;
+  /** Keyed return values declared by DSL `return` / `return:` statement. Single-ref returns produce one UID; query-result refs produce a list. Resolution layer hydrates these via Pull. */
+  returnMap?: Record<string, Uid | Uid[]>;
   [key: string]: unknown;
 }
 
