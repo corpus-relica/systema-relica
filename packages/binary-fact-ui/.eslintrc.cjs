@@ -5,6 +5,8 @@ module.exports = {
     "eslint:recommended",
     "plugin:@typescript-eslint/recommended",
     "plugin:react-hooks/recommended",
+    // No size comparisons or arithmetic on UIDs (#27).
+    require.resolve("../../eslint/uid-rules.cjs"),
   ],
   ignorePatterns: ["dist", ".eslintrc.cjs"],
   parser: "@typescript-eslint/parser",

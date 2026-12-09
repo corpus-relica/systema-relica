@@ -115,4 +115,40 @@ const selectors = [
   },
 ];
 
-module.exports = { UID_NAME, EXTRA_UID_PROPERTIES, selectors };
+/** Test files: they build fixtures and assert on numbers, so they are exempt for now. */
+const TEST_FILES = [
+  "**/*.spec.ts",
+  "**/*.spec.tsx",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/__tests__/**",
+  "**/test/**",
+  "**/content-checks/**",
+];
+
+/**
+ * The shareable config at `severity`, tests exempt. The exemption is an
+ * override inside the shared config, so a package must not set the rule's
+ * severity in its own `rules`: that comes after the override and switches
+ * the rule back on in tests. It extends uid-rules.cjs (error) or
+ * uid-rules-warn.cjs (warn) instead.
+ */
+const uidRulesConfig = (severity) => ({
+  rules: {
+    "no-restricted-syntax": [severity, ...selectors],
+  },
+  overrides: [
+    {
+      files: TEST_FILES,
+      rules: { "no-restricted-syntax": "off" },
+    },
+  ],
+});
+
+module.exports = {
+  UID_NAME,
+  EXTRA_UID_PROPERTIES,
+  TEST_FILES,
+  selectors,
+  uidRulesConfig,
+};

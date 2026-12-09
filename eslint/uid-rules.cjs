@@ -15,8 +15,10 @@
  *
  *   extends: [require.resolve("../../eslint/uid-rules.cjs")]
  *
- * A package whose sites are still to convert (#30-#34) lowers it with
- * `"no-restricted-syntax": "warn"`, which keeps these selectors.
+ * A package whose sites are still to convert (#30-#34) extends
+ * uid-rules-warn.cjs instead: the same rule at warn. Don't lower the
+ * severity in a package's own `rules`: that would switch it back on in
+ * tests, which are exempt here through an override.
  *
  * LIMITS. `Uid` is a plain string, so a UID is recognised by its NAME:
  * - an identifier or property named uid/uids, or ending in _uid, _UID,
@@ -37,25 +39,6 @@
  * Tests are exempt for now (they build fixtures and assert on numbers).
  */
 
-const { selectors } = require("./uid-selectors.cjs");
+const { uidRulesConfig } = require("./uid-selectors.cjs");
 
-module.exports = {
-  rules: {
-    "no-restricted-syntax": ["error", ...selectors],
-  },
-  overrides: [
-    {
-      // Tests build fixtures and assert on numbers; exempt for now.
-      files: [
-        "**/*.spec.ts",
-        "**/*.spec.tsx",
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "**/__tests__/**",
-        "**/test/**",
-        "**/content-checks/**",
-      ],
-      rules: { "no-restricted-syntax": "off" },
-    },
-  ],
-};
+module.exports = uidRulesConfig("error");

@@ -9,6 +9,8 @@ module.exports = {
   extends: [
     "plugin:@typescript-eslint/recommended",
     "plugin:prettier/recommended",
+    // No size comparisons or arithmetic on UIDs (#27).
+    require.resolve("../../eslint/uid-rules.cjs"),
   ],
   root: true,
   env: {
