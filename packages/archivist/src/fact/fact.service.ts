@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { Fact, isTempUid, Uid } from "@relica/types";
 import { UIDService } from "../uid/uid.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import type { StoredFactRow } from "../graph/fact-row";
 import { QueryService } from "../query/query.service";
 import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
@@ -41,6 +42,7 @@ import {
   isQualification,
   valueUsesQuery,
   ValueInUseError,
+  ValueUse,
 } from "./value-in-use";
 import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
 import { libraryDenial } from "./library";
@@ -60,6 +62,7 @@ import {
   GROUNDING_RELATIONS,
   LastDefinitionError,
   RunQuery,
+  StaysDefined,
   staysDefinedQuery,
   TouchedFact,
 } from "./grounding";
@@ -198,28 +201,26 @@ export class FactService {
 
   getSupertypes = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
-    const result = await this.graphService.execQuery(supertypes, [
+    const result = await this.graphService.execQuery<Fact>(supertypes, [
       uid,
       visibleCollections,
     ]);
     // Process results to standard format
     const facts = result.map((item) => {
-      const fact = item.toObject ? item.toObject().r.properties : item;
-      return this.normalizeFactResult(fact);
+      return this.normalizeFactResult(item);
     });
     return facts;
   };
 
   getSubtypes = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return [];
-    const result = await this.graphService.execQuery(subtypes, [
+    const result = await this.graphService.execQuery<Fact>(subtypes, [
       uid,
       visibleCollections,
     ]);
     // Transform results to ensure proper format
     const facts = result.map((item) => {
-      const fact = item.toObject ? item.toObject().r.properties : item;
-      return this.normalizeFactResult(fact);
+      return this.normalizeFactResult(item);
     });
     return facts;
   };
@@ -229,14 +230,13 @@ export class FactService {
     const subtypes = await this.cacheService.allDescendantsOf(uid);
     const facts = await Promise.all(
       subtypes.map(async (subtype) => {
-        const result = await this.graphService.execQuery(supertypes, [
+        const result = await this.graphService.execQuery<Fact>(supertypes, [
           subtype,
           visibleCollections,
         ]);
         // Transform results to ensure proper format
         return result.map((item) => {
-          const fact = item.toObject ? item.toObject().r.properties : item;
-          return this.normalizeFactResult(fact);
+          return this.normalizeFactResult(item);
         });
       }),
     );
@@ -253,7 +253,7 @@ export class FactService {
     if (visibleCollections.length === 0) return [];
 
     if (!recursive) {
-      const result = await this.graphService.execQuery(classified, [
+      const result = await this.graphService.execQuery<Fact>(classified, [
         uid,
         visibleCollections,
       ]);
@@ -266,10 +266,10 @@ export class FactService {
       const subtypes = await this.cacheService.allDescendantsOf(uid);
       const allTypeUids = [uid, ...subtypes]; // Include the original type
 
-      const result = await this.graphService.execQuery(classifiedMultiple, [
-        allTypeUids,
-        visibleCollections,
-      ]);
+      const result = await this.graphService.execQuery<Fact>(
+        classifiedMultiple,
+        [allTypeUids, visibleCollections],
+      );
 
       if (result.length === 0) return [];
 
@@ -404,11 +404,11 @@ export class FactService {
       (item) => !subtypes1146.includes(item) && item !== "1146",
     );
 
-    const results2850 = await this.graphService.execQuery(
+    const results2850 = await this.graphService.execQuery<Fact>(
       allRelatedFactsQueryc,
       [uid, rel_type_uids, scope],
     );
-    const results2850b = await this.graphService.execQuery(
+    const results2850b = await this.graphService.execQuery<Fact>(
       allRelatedFactsQueryd,
       [uid, rel_type_uids, scope],
     );
@@ -416,8 +416,7 @@ export class FactService {
     const combined = results2850.concat(results2850b);
     // Transform results to ensure proper format
     return combined.map((item) => {
-      const fact = item.toObject ? item.toObject().r.properties : item;
-      return this.normalizeFactResult(fact);
+      return this.normalizeFactResult(item);
     });
   };
 
@@ -464,10 +463,10 @@ export class FactService {
 
   getFactsAboutIndividual = async (uid: Uid, visibleCollections: Uid[]) => {
     if (visibleCollections.length === 0) return { factsAboutIndividual: [] };
-    const result = await this.graphService.execQuery(factsAboutIndividual, [
-      uid,
-      visibleCollections,
-    ]);
+    const result = await this.graphService.execQuery<Fact>(
+      factsAboutIndividual,
+      [uid, visibleCollections],
+    );
     return { factsAboutIndividual: result };
   };
 
@@ -562,7 +561,7 @@ export class FactService {
       WHERE fact_uid = $1
       RETURNING *
     `;
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<StoredFactRow>(query, [
       factUid,
       ...columns.map((column) => set[column]),
     ]);
@@ -692,11 +691,10 @@ export class FactService {
       `getRelatedOnUIDSubtypeCone: lh_uid=${lh_object_uid}, rel_type=${rel_type_uid}, subtypes=${JSON.stringify(subtypesOfRelType)}`,
     );
 
-    const results = await this.graphService.execQuery(allRelatedFactsQueryc, [
-      lh_object_uid,
-      subtypesOfRelType,
-      visibleCollections,
-    ]);
+    const results = await this.graphService.execQuery<Fact>(
+      allRelatedFactsQueryc,
+      [lh_object_uid, subtypesOfRelType, visibleCollections],
+    );
 
     this.logger.debug(
       `getRelatedOnUIDSubtypeCone: query returned ${results.length} results`,
@@ -745,18 +743,16 @@ export class FactService {
 
     const skip = (Math.max(1, page) - 1) * pageSize;
 
-    const facts = await this.graphService.execQuery(factsByRelationTypeQuery, [
-      relTypeUids,
-      visibleCollections,
-      skip,
-      pageSize,
-    ]);
+    const facts = await this.graphService.execQuery<Fact>(
+      factsByRelationTypeQuery,
+      [relTypeUids, visibleCollections, skip, pageSize],
+    );
 
-    const countResult = await this.graphService.execQuery(
+    const countResult = await this.graphService.execQuery<{ total: number }>(
       countFactsByRelationTypeQuery,
       [relTypeUids, visibleCollections],
     );
-    const totalCount = parseInt(countResult[0]?.total ?? "0", 10);
+    const totalCount = Number(countResult[0]?.total ?? 0);
 
     return { facts: this.normalizeFactResults(facts), totalCount };
   };
@@ -768,17 +764,15 @@ export class FactService {
   ) => {
     if (visibleCollections.length === 0) return [];
 
-    const results = await this.graphService.execQuery(allRelatedFactsQuery, [
-      uid1,
-      uid2,
-      visibleCollections,
-    ]);
+    const results = await this.graphService.execQuery<Fact>(
+      allRelatedFactsQuery,
+      [uid1, uid2, visibleCollections],
+    );
 
-    const resultsb = await this.graphService.execQuery(allRelatedFactsQueryb, [
-      uid1,
-      uid2,
-      visibleCollections,
-    ]);
+    const resultsb = await this.graphService.execQuery<Fact>(
+      allRelatedFactsQueryb,
+      [uid1, uid2, visibleCollections],
+    );
 
     const possiblyReduntResults = results.concat(resultsb);
     const uniqueResults = possiblyReduntResults.filter((item, index) => {
@@ -801,7 +795,7 @@ export class FactService {
           AND rel_type_uid = $3
         LIMIT 1
       `;
-      const result = await this.graphService.execQuery(query, [
+      const result = await this.graphService.execQuery<Fact>(query, [
         fact.lh_object_uid,
         fact.rh_object_uid,
         fact.rel_type_uid,
@@ -867,7 +861,7 @@ export class FactService {
     `;
 
     try {
-      const results = await this.graphService.execQuery(query, params);
+      const results = await this.graphService.execQuery<Fact>(query, params);
 
       if (results.length === 0) {
         return [];
@@ -1007,7 +1001,7 @@ export class FactService {
       if (classifyDeleteAccess(fact.collection_uid, scope) === "unseen") {
         continue;
       }
-      const uses = await this.graphService.execQuery(valueUsesQuery, [
+      const uses = await this.graphService.execQuery<ValueUse>(valueUsesQuery, [
         fact.lh_object_uid,
         batch,
       ]);
@@ -1021,11 +1015,10 @@ export class FactService {
       if (classifyDeleteAccess(fact.collection_uid, scope) === "unseen") {
         continue;
       }
-      const [state] = await this.graphService.execQuery(staysDefinedQuery, [
-        fact.lh_object_uid,
-        defining,
-        batch,
-      ]);
+      const [state] = await this.graphService.execQuery<StaysDefined>(
+        staysDefinedQuery,
+        [fact.lh_object_uid, defining, batch],
+      );
       assertStaysDefined(fact.lh_object_name, state);
     }
     // ...and so does a thing the batch would cut off from the root (#1073).
@@ -1137,7 +1130,10 @@ export class FactService {
       // Note: created_at and updated_at are handled by CURRENT_TIMESTAMP in the query
     ];
 
-    const result = await this.graphService.execWriteQuery(createFact, params);
+    const result = await this.graphService.execWriteQuery<StoredFactRow>(
+      createFact,
+      params,
+    );
 
     if (!result || result.length == 0) {
       throw new Error("Execution of createFact failed");
@@ -1540,8 +1536,10 @@ export class FactService {
     );
   };
 
+  // A helper its callers hand their own SQL to (duplicates, relation
+  // trees); each of them says what its rows are.
   private lookUp = (sql: string, params: unknown[]) =>
-    this.graphService.execQuery(sql, params);
+    this.graphService.execQuery<any>(sql, params);
 
   /**
    * The tree `uid` belongs to along `relationUid`, read by role, in the
@@ -1676,7 +1674,7 @@ export class FactService {
         params = [relTypeUids, skip, range];
       }
 
-      const result = await this.graphService.execQuery(query, params);
+      const result = await this.graphService.execQuery<Fact>(query, params);
 
       // PostgreSQL results are already in correct format
       return { facts: result };
@@ -1688,11 +1686,15 @@ export class FactService {
 
   async getFactsCount(): Promise<number> {
     try {
-      const result = await this.graphService.execQuery(getFactsCount, []);
+      const result = await this.graphService.execQuery<{
+        count?: number;
+        total?: number;
+        COUNT?: number;
+      }>(getFactsCount, []);
       if (result && result.length > 0) {
         // PostgreSQL returns plain objects with direct property access
         const count = result[0].count || result[0].total || result[0].COUNT;
-        const parsedCount = count ? parseInt(count) : 0;
+        const parsedCount = count ? Number(count) : 0;
         this.logger.debug(
           `getFactsCount: raw result=${JSON.stringify(result[0])}, parsed=${parsedCount}`,
         );
@@ -1763,7 +1765,7 @@ export class FactService {
     const countParameters = parameters.slice(0, -1);
 
     try {
-      const result = await this.graphService.execQuery(
+      const result = await this.graphService.execQuery<{ total: number }>(
         countQuery,
         countParameters,
       );
@@ -1773,7 +1775,7 @@ export class FactService {
         return 0;
       }
 
-      const count = parseInt(result[0].total) || 0;
+      const count = Number(result[0].total) || 0;
       this.logger.log(`Traditional filtering returned count: ${count}`);
       return count;
     } catch (error) {
@@ -1815,9 +1817,9 @@ export class FactService {
             AND column_name = $1
         `;
 
-        const fieldExists = await this.graphService.execQuery(schemaQuery, [
-          fieldKey,
-        ]);
+        const fieldExists = await this.graphService.execQuery<{
+          column_name: string;
+        }>(schemaQuery, [fieldKey]);
 
         // If field doesn't exist at all, return empty array
         if (!fieldExists || fieldExists.length === 0) {
@@ -1840,9 +1842,10 @@ export class FactService {
           ORDER BY ${fieldKey}_name
         `;
 
-        const result = await this.graphService.execQuery(query, [
-          visibleCollections,
-        ]);
+        const result = await this.graphService.execQuery<{
+          uid: Uid;
+          name: string;
+        }>(query, [visibleCollections]);
 
         return result.map((record) => {
           return {
@@ -1860,9 +1863,10 @@ export class FactService {
           ORDER BY ${fieldKey}
         `;
 
-        const result = await this.graphService.execQuery(query, [
-          visibleCollections,
-        ]);
+        const result = await this.graphService.execQuery<{ value: string }>(
+          query,
+          [visibleCollections],
+        );
 
         return result.map((record) => record.value);
       }
@@ -1888,11 +1892,9 @@ export class FactService {
     `;
 
     try {
-      const schemaResult = await this.graphService.execQuery(schemaQuery, [
-        fieldKey,
-        `${fieldKey}_uid`,
-        `${fieldKey}_name`,
-      ]);
+      const schemaResult = await this.graphService.execQuery<{
+        column_name: string;
+      }>(schemaQuery, [fieldKey, `${fieldKey}_uid`, `${fieldKey}_name`]);
 
       // Check if we have both _uid and _name variants
       const hasUid = schemaResult.some(
@@ -2020,12 +2022,15 @@ export class FactService {
       LIMIT 1
     `;
 
-    const existingFact = await this.graphService.execQuery(existingFactQuery, [
-      lh_object_uid,
-      rel_type_uid,
-      rh_object_uid,
-      scope ? scope.visibleCollections : null,
-    ]);
+    const existingFact = await this.graphService.execQuery<Fact>(
+      existingFactQuery,
+      [
+        lh_object_uid,
+        rel_type_uid,
+        rh_object_uid,
+        scope ? scope.visibleCollections : null,
+      ],
+    );
 
     if (existingFact && existingFact.length > 0) {
       // Fact already exists, return it
@@ -2166,7 +2171,10 @@ export class FactService {
       finalFact.author_uid ?? null,
     ];
 
-    const result = await this.graphService.execWriteQuery(createFact, params);
+    const result = await this.graphService.execWriteQuery<StoredFactRow>(
+      createFact,
+      params,
+    );
 
     if (!result || result.length === 0) {
       throw new Error("Failed to create relationship fact");
@@ -2213,7 +2221,12 @@ export class FactService {
       ORDER BY ${byFactUid()}
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<
+      Pick<
+        Fact,
+        "fact_uid" | "lh_object_name" | "rel_type_name" | "rh_object_name"
+      >
+    >(query, [
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,

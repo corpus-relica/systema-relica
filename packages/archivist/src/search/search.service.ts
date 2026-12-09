@@ -33,6 +33,30 @@ import {
 } from "./never-fuzzy";
 import { Uid } from "@relica/types";
 
+/** A row of `hybridSearchQuery`: a thing found by one of its names. */
+interface NameMatchRow {
+  uid: Uid;
+  name: string | null;
+  matched_name: string | null;
+  via: Uid;
+  score: number;
+}
+
+/** A row of `vectorSearchQuery`: a thing found by meaning. */
+interface VectorMatchRow {
+  uid: Uid;
+  name: string | null;
+  via: Uid;
+  similarity: number;
+}
+
+/** A row of `entityDefinitionsQuery`; `parents` is JSON, read by `parentsFrom`. */
+interface DefinitionRow {
+  uid: Uid;
+  definition: string | null;
+  parents: unknown;
+}
+
 const ANYTHING_UID = "730000";
 
 /**
@@ -479,7 +503,7 @@ export class SearchService {
         ? this.queryEmbedder.vectorOf(query)
         : null;
 
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<NameMatchRow>(
       hybridSearchQuery,
       [
         query,
@@ -561,7 +585,7 @@ export class SearchService {
   ): Promise<VectorMatch[] | null> {
     if (vector.ok === false) return null;
     try {
-      const rows = await this.graphService.execQuery(
+      const rows = await this.graphService.execQuery<VectorMatchRow>(
         vectorSearchQuery,
         [
           JSON.stringify(vector.vector),
@@ -610,7 +634,7 @@ export class SearchService {
     const uids = matches.map((match) => match.uid);
     const [{ entities }, definitions] = await Promise.all([
       this.gellishBaseService.getEntitiesMetadata(uids, visibleCollections),
-      this.graphService.execQuery(entityDefinitionsQuery, [
+      this.graphService.execQuery<DefinitionRow>(entityDefinitionsQuery, [
         uids,
         visibleCollections,
       ]),

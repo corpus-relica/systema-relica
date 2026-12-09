@@ -25,7 +25,7 @@ import {
   LOCATION_IN_TIME_UID,
   timeCascade,
 } from "./time-cascade";
-import { Uid } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 
 /** A fact an entity delete would take, as the unscoped enumeration answers it. */
 type InvolvedFact = TouchedFact &
@@ -52,10 +52,10 @@ export class EntityService {
    * generic denial (#898).
    */
   private async assertEntityDeletable(uid: Uid, scope: DeleteScope) {
-    const facts = await this.graphService.execQuery(allFactsInvolvingEntity, [
-      uid,
-      null,
-    ]);
+    const facts = await this.graphService.execQuery<Fact>(
+      allFactsInvolvingEntity,
+      [uid, null],
+    );
     const access = facts.map((fact) =>
       classifyDeleteAccess(fact.collection_uid, scope),
     );
@@ -78,10 +78,10 @@ export class EntityService {
    * only, so a fact the caller can't see means "no" and is never revealed.
    */
   async onlyUsedBy(uid: Uid, byUid: Uid, scope: DeleteScope) {
-    const facts = await this.graphService.execQuery(allFactsInvolvingEntity, [
-      uid,
-      null,
-    ]);
+    const facts = await this.graphService.execQuery<Fact>(
+      allFactsInvolvingEntity,
+      [uid, null],
+    );
     return facts.every((fact) => {
       const lh = fact.lh_object_uid;
       const ownQualification =
@@ -145,7 +145,10 @@ export class EntityService {
     return (
       await Promise.all(
         [...new Set(uids)].map((uid) =>
-          this.graphService.execQuery(allFactsInvolvingEntity, [uid, null]),
+          this.graphService.execQuery<InvolvedFact>(allFactsInvolvingEntity, [
+            uid,
+            null,
+          ]),
         ),
       )
     ).flat();

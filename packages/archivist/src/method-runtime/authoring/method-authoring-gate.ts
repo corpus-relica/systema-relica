@@ -384,7 +384,7 @@ export class MethodAuthoringGate {
 
   /** The kind's name, or undefined when `uid` isn't in the taxonomy. */
   private async kindName(uid: Uid): Promise<string | undefined> {
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<{ name: string }>(
       `(SELECT lh_object_name AS name FROM facts
          WHERE rel_type_uid = '1146' AND lh_object_uid = $1
          ORDER BY ${byFactUid()} LIMIT 1)

@@ -192,7 +192,7 @@ export class EmbeddingBackfillService {
         collectionUid: scope.collectionUid ?? null,
       };
 
-      const [{ total }] = await this.graphService.execQuery(
+      const [{ total }] = await this.graphService.execQuery<{ total: number }>(
         countEmbeddableThingsQuery,
         [filter.uids, filter.collectionUid, sources.temporal, sources.numbers],
       );

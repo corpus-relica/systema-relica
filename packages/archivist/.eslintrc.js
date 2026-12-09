@@ -9,9 +9,9 @@ module.exports = {
   extends: [
     "plugin:@typescript-eslint/recommended",
     "plugin:prettier/recommended",
-    // No size comparisons or arithmetic on UIDs (#27): a warning until
-    // the package's own text-UID issue converts its sites, then uid-rules.cjs.
-    require.resolve("../../eslint/uid-rules-warn.cjs"),
+    // No size comparisons or arithmetic on UIDs (#27). An error here since
+    // #30: Archivist holds UIDs as text.
+    require.resolve("../../eslint/uid-rules.cjs"),
   ],
   root: true,
   env: {

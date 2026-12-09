@@ -19,9 +19,43 @@ import {
 
 import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import type { StoredFactRow } from "../graph/fact-row";
 import { CacheService, TAXONOMY_REL_TYPES } from "../cache/cache.service";
 import { byFactUid, byUid } from "../graph/uid-order";
-import { compareUids, Uid } from "@relica/types";
+import { compareUids, Fact, Uid } from "@relica/types";
+
+/** A row of the entity metadata queries (`entity-metadata.query.ts`). */
+interface EntityMetadataRow {
+  uid: Uid;
+  nature: EntityMetadata["nature"];
+  /** 1-based place in the roots sent as $3; null when no root is reached. */
+  category_index: number | null;
+  /** Only the depth query answers it. */
+  depth?: number | null;
+}
+
+/** The columns the synonym query selects. */
+type SynonymRow = Pick<
+  Fact,
+  | "fact_uid"
+  | "lh_object_uid"
+  | "lh_object_name"
+  | "rel_type_uid"
+  | "rel_type_name"
+  | "rh_object_uid"
+  | "rh_object_name"
+  | "partial_definition"
+  | "full_definition"
+  | "collection_uid"
+  | "collection_name"
+>;
+
+/** The columns `getDefinitiveFactsBatch` selects. */
+type DefinitiveFactRow = SynonymRow &
+  Pick<
+    Fact,
+    "language_uid" | "language" | "approval_status" | "author" | "reference"
+  >;
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -77,7 +111,7 @@ export class GellishBaseService {
       "state",
       "relation",
     ];
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<EntityMetadataRow>(
       input.withDepth ? ENTITY_METADATA_DEPTH_QUERY : ENTITY_METADATA_QUERY,
       [uniqueUids, input.visibleCollections, roots],
     );
@@ -201,10 +235,10 @@ export class GellishBaseService {
       ) as entities
     `;
 
-    const result = await this.graphService.execQuery(query, [
-      uids,
-      visibleCollections,
-    ]);
+    const result = await this.graphService.execQuery<{
+      uid: Uid;
+      name: string;
+    }>(query, [uids, visibleCollections]);
 
     if (result.length === 0) {
       return null;
@@ -244,7 +278,7 @@ export class GellishBaseService {
     uid: Uid,
     visibleCollections: Uid[] | null,
   ) => {
-    return this.graphService.execQuery(
+    return this.graphService.execQuery<Fact>(
       `
       SELECT * FROM facts
       WHERE lh_object_uid = $1
@@ -266,7 +300,7 @@ export class GellishBaseService {
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<Fact>(query, [
       uid,
       visibleCollections,
     ]);
@@ -330,7 +364,7 @@ export class GellishBaseService {
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<Fact>(query, [
       uid,
       visibleCollections,
     ]);
@@ -351,7 +385,7 @@ export class GellishBaseService {
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<Fact>(query, [
       uid,
       visibleCollections,
     ]);
@@ -383,7 +417,7 @@ export class GellishBaseService {
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<Fact>(query, [
       uid,
       visibleCollections,
     ]);
@@ -422,7 +456,7 @@ export class GellishBaseService {
         AND rel_type_uid IN ('1146', '1225', '1726')
     `;
 
-    const result = await this.graphService.execQuery(query, [uids]);
+    const result = await this.graphService.execQuery<Fact>(query, [uids]);
     return result;
   };
 
@@ -448,11 +482,10 @@ export class GellishBaseService {
       LIMIT 1
     `;
 
-    const result = await this.graphService.execQuery(query, [
-      relationUid,
-      typeUid,
-      name,
-    ]);
+    const result = await this.graphService.execQuery<{ lh_object_uid: Uid }>(
+      query,
+      [relationUid, typeUid, name],
+    );
 
     if (result.length === 0) {
       return undefined;
@@ -568,7 +601,7 @@ export class GellishBaseService {
       ORDER BY ${byFactUid()}
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<SynonymRow>(query, [
       uid,
       visibleCollections,
     ]);
@@ -612,7 +645,7 @@ export class GellishBaseService {
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
 
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<Fact>(query, [
       uid,
       visibleCollections,
     ]);
@@ -636,7 +669,7 @@ export class GellishBaseService {
         AND rel_type_uid = '4714'
       `;
 
-      const res = await this.graphService.execQuery(query, [
+      const res = await this.graphService.execQuery<Fact>(query, [
         fact.lh_object_uid,
       ]);
 
@@ -703,7 +736,10 @@ export class GellishBaseService {
       ORDER BY level;
     `;
 
-    const result = await this.graphService.execQuery(query, [uid]);
+    const result = await this.graphService.execQuery<{
+      sourceUID: Uid;
+      partialDef: string;
+    }>(query, [uid]);
     return result;
   };
 
@@ -730,7 +766,7 @@ export class GellishBaseService {
     const synonymsNames = synonyms.map((x) => x.lh_object_name);
     // Also check qualification facts (1726) — entities like qualitative aspects
     // are only named via 1726 relations, not 1146/1225/1981
-    const qualFacts = await this.graphService.execQuery(
+    const qualFacts = await this.graphService.execQuery<Fact>(
       `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726'`,
       [uid],
     );
@@ -784,7 +820,7 @@ export class GellishBaseService {
         AND rel_type_uid = $2
       `;
 
-      result = await this.graphService.execQuery(query, [
+      result = await this.graphService.execQuery<Fact>(query, [
         fact.lh_object_uid,
         relTypeUid,
       ]);
@@ -881,7 +917,7 @@ export class GellishBaseService {
       const ancestorUid = fact.lh_object_uid;
 
       if (!role1Fact) {
-        const r1 = await this.graphService.execQuery(query, [
+        const r1 = await this.graphService.execQuery<Fact>(query, [
           ancestorUid,
           "4731",
         ]);
@@ -889,7 +925,7 @@ export class GellishBaseService {
       }
 
       if (!role2Fact) {
-        const r2 = await this.graphService.execQuery(query, [
+        const r2 = await this.graphService.execQuery<Fact>(query, [
           ancestorUid,
           "4733",
         ]);
@@ -926,7 +962,7 @@ export class GellishBaseService {
   ) => {
     const lineage = await this.cacheService.lineageOf(roleUID);
     const levels = lineage.length > 0 ? lineage : [roleUID];
-    const grants = await this.graphService.execQuery(
+    const grants = await this.graphService.execQuery<Fact>(
       `
       SELECT * FROM facts
       WHERE rel_type_uid = '4714'
@@ -960,7 +996,7 @@ export class GellishBaseService {
         AND rel_type_uid IN ('5343', '5344')
       `;
 
-      const res = await this.graphService.execQuery(query, [
+      const res = await this.graphService.execQuery<Fact>(query, [
         fact.lh_object_uid,
       ]);
       result = [...result, ...res];
@@ -992,7 +1028,7 @@ export class GellishBaseService {
       WHERE fact_uid = $1
         AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<StoredFactRow>(query, [
       factUID,
       visibleCollections,
     ]);
@@ -1011,7 +1047,7 @@ export class GellishBaseService {
       WHERE fact_uid = ANY($1::text[])
         AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `;
-    const result = await this.graphService.execQuery(query, [
+    const result = await this.graphService.execQuery<Fact>(query, [
       factUIDs,
       visibleCollections,
     ]);
@@ -1108,10 +1144,10 @@ export class GellishBaseService {
         ORDER BY ${byUid("lh_object_uid")}, rel_type_uid, ${byFactUid()}
       `;
 
-      const result = await this.graphService.execQuery(query, [
-        uids,
-        visibleCollections,
-      ]);
+      const result = await this.graphService.execQuery<DefinitiveFactRow>(
+        query,
+        [uids, visibleCollections],
+      );
 
       // Group facts by UID and apply priority logic
       const factsByUid = new Map<Uid, any[]>();

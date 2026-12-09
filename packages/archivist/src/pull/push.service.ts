@@ -211,7 +211,10 @@ export class PushService {
     }
 
     try {
-      const result = await this.graphService.execQuery("entity", [uid]);
+      const result = await this.graphService.execQuery<{
+        uid: Uid;
+        name: string;
+      }>("entity", [uid]);
       if (result && result.length > 0 && result[0].name) {
         return result[0].name;
       }
@@ -246,7 +249,10 @@ export class PushService {
     try {
       // Batch query all entity names at once
       for (const uid of existingUIDs) {
-        const result = await this.graphService.execQuery("entity", [uid]);
+        const result = await this.graphService.execQuery<{
+          uid: Uid;
+          name: string;
+        }>("entity", [uid]);
         if (result && result.length > 0 && result[0].name) {
           nameMap.set(uid, result[0].name);
         }

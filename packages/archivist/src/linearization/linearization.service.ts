@@ -9,7 +9,10 @@ import {
 
 import { linearize } from "c3-linearization";
 import { orderParents } from "./parent-order";
-import { Uid } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
+
+/** A row of `specializationHierarchyInline`: a taxonomy fact and where the walk met it. */
+type HierarchyRow = Fact & { level: number; path_facts: Uid[] };
 
 /** The entity's specialization hierarchy has no C3 linearization (#1047). */
 export class LineageC3Error extends Error {
@@ -50,7 +53,7 @@ export class LinearizationService {
     { strict = false }: LineageOptions = {},
   ) {
     try {
-      const result = await this.graphService.execQuery(
+      const result = await this.graphService.execQuery<HierarchyRow>(
         specializationHierarchyInline,
         [uid, ["1146", "1726"], visibleCollections], // PostgreSQL uses positional params
       );
@@ -85,9 +88,7 @@ export class LinearizationService {
       return [];
     }
 
-    const facts = result.map((record) =>
-      record.get ? record.get("r").properties : record,
-    );
+    const facts = result;
 
     // Build graph for C3 linearization. Parent order decides C3's ties, so it
     // comes from the taxonomy (longest route from the root, then fact UID),

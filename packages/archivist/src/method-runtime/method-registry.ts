@@ -7,7 +7,17 @@ import {
   STATIC_METHOD_WIRING_REL_UID,
 } from "./method-definition.constants";
 import { byFactUid, byUid } from "../graph/uid-order";
-import { Uid } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
+
+/** A row of `listAll`'s query: a method definition and one kind it is wired to. */
+interface WiredMethodRow {
+  entity_uid: Uid;
+  method_name: string;
+  full_definition: string;
+  kind_uid: Uid;
+  kind_name: string;
+  wiring_rel: Uid;
+}
 
 /** The wiring relations that count for a side; both when none is given. */
 export function wiringRelsFor(side?: MethodSide): Uid[] {
@@ -28,7 +38,7 @@ export class MethodRegistry {
 
     // Found by NAME: entity rename refuses this kind until #1077
     // (EntityRetrievalService.renameRefusal mirrors this predicate).
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<{ lh_object_uid: Uid }>(
       `SELECT lh_object_uid FROM facts
        WHERE rel_type_uid = '1146'
          AND rh_object_uid = $1
@@ -128,7 +138,9 @@ export class MethodRegistry {
   > {
     const defKindUid = await this.resolveMethodDefKindUid();
 
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<
+      Pick<Fact, "fact_uid" | "lh_object_name" | "full_definition">
+    >(
       `SELECT fact_uid, lh_object_name, full_definition
        FROM facts
        WHERE rel_type_uid = '1225'
@@ -212,7 +224,7 @@ export class MethodRegistry {
       ORDER BY f_def.lh_object_name
     `;
 
-    const rows = await this.graphService.execQuery(sql, [
+    const rows = await this.graphService.execQuery<WiredMethodRow>(sql, [
       defKindUid,
       INSTANCE_METHOD_WIRING_REL_UID,
       STATIC_METHOD_WIRING_REL_UID,

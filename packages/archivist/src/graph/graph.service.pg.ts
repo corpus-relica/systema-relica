@@ -82,7 +82,7 @@ export class GraphServicePg {
    * `settings` are Postgres settings that hold for this one statement only,
    * e.g. the trigram threshold `<%` reads (#953); see queryWithSettings.
    */
-  async execQuery<T = any>(
+  async execQuery<T = Record<string, unknown>>(
     queryNameOrString: string,
     params = null,
     settings?: Record<string, string>,
@@ -108,9 +108,12 @@ export class GraphServicePg {
     }
   }
 
-  async execWriteQuery(queryNameOrString: string, params = null) {
+  async execWriteQuery<T = Record<string, unknown>>(
+    queryNameOrString: string,
+    params = null,
+  ): Promise<T[]> {
     // For PostgreSQL, write queries are handled the same as read queries
-    return this.execQuery(queryNameOrString, params);
+    return this.execQuery<T>(queryNameOrString, params);
   }
 
   // Expose pool for transaction handling. Inside a rolled-back scope this is

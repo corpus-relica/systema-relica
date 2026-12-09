@@ -9,7 +9,7 @@ import {
   namedUpdateDeniedMessage,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
-import { isNumberUid, type Uid } from "@relica/types";
+import { isNumberUid, type Fact, type Uid } from "@relica/types";
 
 import { CacheService, taxonomyLhUids } from "../cache/cache.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
@@ -72,7 +72,7 @@ export class EntityRetrievalService {
       // Internal call: query classified instances unscoped to discover all collection entities.
       // Application-level filtering by visibleCollections happens below.
       const query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = '1225'`;
-      const rawResult = await this.graphService.execQuery(query, [uid]);
+      const rawResult = await this.graphService.execQuery<Fact>(query, [uid]);
       const individuals = rawResult;
       if (individuals.length > 0) {
         for (const f of individuals) {
@@ -117,7 +117,10 @@ export class EntityRetrievalService {
     `;
 
     try {
-      const result = await this.graphService.execQuery(query, [collectionUid]);
+      const result = await this.graphService.execQuery<{ factCount: number }>(
+        query,
+        [collectionUid],
+      );
       if (result && result.length > 0 && result[0]) {
         return result[0].factCount || 0;
       }
@@ -750,7 +753,9 @@ export class EntityRetrievalService {
     scope: DeleteScope | null,
     what: "drop" | "empty",
   ): Promise<Error | null> {
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<
+      Pick<Fact, "fact_uid" | "lh_object_uid" | "rel_type_uid">
+    >(
       what === "drop"
         ? `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
             WHERE collection_uid = $1
