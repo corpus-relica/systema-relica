@@ -55,7 +55,7 @@ describe("things cut off from anything, listed (#1397)", () => {
       [[MINE, LIBRARY]],
       CUT_OFF_SETTINGS,
     );
-    expect(list.breaks.map((b) => b.uid)).toEqual([9002, 9001]);
+    expect(list.breaks.map((b) => b.uid)).toEqual(["9002", "9001"]);
     expect(list).toEqual(
       expect.objectContaining({
         total: 2,
@@ -108,7 +108,7 @@ describe("things cut off from anything, listed (#1397)", () => {
     const asAdmin = new Map(
       (await service.list(scope(true))).breaks.map((b) => [b.uid, b]),
     );
-    expect([1, 2, 3].map((uid) => asAdmin.get(uid)?.canAttach)).toEqual([
+    expect(["1", "2", "3"].map((uid) => asAdmin.get(uid)?.canAttach)).toEqual([
       true,
       true,
       true,

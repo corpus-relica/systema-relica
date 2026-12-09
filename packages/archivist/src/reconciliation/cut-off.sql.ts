@@ -1,4 +1,4 @@
-import { byFactUid } from "../graph/uid-order";
+import { byFactUid, byUid } from "../graph/uid-order";
 /**
  * Things cut off from 730000 "anything" (#1397), listed by their BREAK.
  *
@@ -64,8 +64,9 @@ looped AS MATERIALIZED (
 cyclic AS MATERIALIZED (SELECT DISTINCT s FROM up WHERE u = s),
 loop_of AS MATERIALIZED (
   SELECT l.s AS x,
-    (SELECT min(up.u) FROM up WHERE up.s = l.s
-       AND up.u IN (SELECT s FROM cyclic)) AS rep
+    (SELECT up.u FROM up WHERE up.s = l.s
+       AND up.u IN (SELECT s FROM cyclic)
+      ORDER BY ${byUid("up.u")} LIMIT 1) AS rep
   FROM looped l
 ),
 breaks AS MATERIALIZED (
@@ -119,14 +120,14 @@ SELECT br.b AS uid, br.shape, p.name, p.collection_uid, p.collection_name,
   count(bl.u) FILTER (WHERE bl.visible AND NOT bl.member AND bl.class = 'individual')::int AS individuals,
   count(bl.u) FILTER (WHERE NOT bl.visible)::int AS hidden_below,
   COALESCE(json_agg(json_build_object('uid', bl.u, 'name', bl.name, 'class', bl.class)
-           ORDER BY bl.u) FILTER (WHERE bl.visible AND bl.member), '[]') AS members,
+           ORDER BY ${byUid("bl.u")}) FILTER (WHERE bl.visible AND bl.member), '[]') AS members,
   COALESCE(json_agg(json_build_object('uid', bl.u, 'name', bl.name, 'class', bl.class)
-           ORDER BY bl.u) FILTER (WHERE bl.visible AND bl.direct AND NOT bl.member), '[]') AS sample
+           ORDER BY ${byUid("bl.u")}) FILTER (WHERE bl.visible AND bl.direct AND NOT bl.member), '[]') AS sample
 FROM breaks br
 LEFT JOIN pointing p ON p.b = br.b
 LEFT JOIN below bl ON bl.b = br.b
 GROUP BY br.b, br.shape, p.b, p.name, p.collection_uid, p.collection_name
-ORDER BY br.b
+ORDER BY ${byUid("br.b")}
 `;
 
 /**

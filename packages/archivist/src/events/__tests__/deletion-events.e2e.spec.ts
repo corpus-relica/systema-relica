@@ -94,11 +94,11 @@ describe("deletion events — E2E (#1050)", () => {
     });
     const map = result.raw.returnMap;
     return {
-      a: Number(map.a),
-      b: Number(map.b),
-      classA: Number(map.classA),
-      classB: Number(map.classB),
-      link: Number(map.link),
+      a: map.a as Uid,
+      b: map.b as Uid,
+      classA: map.classA as Uid,
+      classB: map.classB as Uid,
+      link: map.link as Uid,
     };
   };
 
@@ -280,7 +280,7 @@ return:
       ]);
       return {
         collection,
-        memberFacts: facts.map((f) => Number(f.fact_uid)),
+        memberFacts: facts.map((f) => f.fact_uid),
       };
     };
 

@@ -20,7 +20,7 @@ import {
   type ThingChange,
 } from "../events/thing-change-bus.service";
 import { byFactUid } from "../graph/uid-order";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 const HOUR_PREFIX = "rlc:stats:counters:";
 export const LAST_WRITE_KEY = "rlc:stats:last-write";
@@ -40,9 +40,10 @@ const column = (row: Row | undefined, name: string): unknown =>
 export const hourKey = (at: Date) =>
   HOUR_PREFIX + at.toISOString().slice(0, 13).replace(/[-T]/g, "");
 
-const collectionOf = (row: Row): string => {
-  const uid = Number(column(row, "collection_uid"));
-  return Number.isFinite(uid) && uid > 0 ? String(uid) : GLOBAL;
+/** The row's collection UID, or `GLOBAL` for a fact with none. */
+const collectionOf = (row: Row): Uid | typeof GLOBAL => {
+  const uid = column(row, "collection_uid");
+  return typeof uid === "string" && isUid(uid) ? uid : GLOBAL;
 };
 
 const zero = (): StatsWriteCounts => ({ created: 0, updated: 0, deleted: 0 });
@@ -150,9 +151,9 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
    * write the caller can see.
    */
   async read(scope: DeleteScope): Promise<StatsCounters> {
-    const visible = new Set(scope.visibleCollections.map(Number));
+    const visible = new Set<string>(scope.visibleCollections);
     const sees = (collection: string) =>
-      collection === GLOBAL || visible.has(Number(collection));
+      collection === GLOBAL || visible.has(collection);
 
     const now = this.now();
     const starts = Array.from({ length: HOURS }, (_, i) => {
@@ -183,7 +184,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
     if (last && last.collection !== GLOBAL && sees(last.collection)) {
       shown.add(last.collection);
     }
-    const names = await this.collectionNames([...shown].map(Number));
+    const names = await this.collectionNames([...shown]);
 
     const hours: StatsHour[] = buckets.map((bucket, i) => {
       const total = zero();
@@ -214,7 +215,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
         hour: starts[i].toISOString(),
         total,
         collections: [...byCollection].map(([collection, counts]) => ({
-          uid: collection === GLOBAL ? null : Number(collection),
+          uid: collection === GLOBAL ? null : collection,
           name: collection === GLOBAL ? null : names.get(collection) ?? null,
           ...counts,
         })),
@@ -235,7 +236,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
               ? last.collection === GLOBAL
                 ? { uid: null, name: null }
                 : {
-                    uid: Number(last.collection),
+                    uid: last.collection as Uid,
                     name: names.get(last.collection) ?? null,
                   }
               : null,
@@ -247,17 +248,17 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
   /** Each collection's name, as its facts carry it. */
   private async collectionNames(uids: Uid[]): Promise<Map<Uid, string>> {
     if (uids.length === 0) return new Map();
-    const rows = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<{
+      collection_uid: Uid;
+      collection_name: string;
+    }>(
       `SELECT DISTINCT ON (collection_uid) collection_uid, collection_name
        FROM facts WHERE collection_uid = ANY($1::text[])
        ORDER BY collection_uid, ${byFactUid("fact_uid", true)}`,
       [uids],
     );
     return new Map(
-      rows.map((row: any) => [
-        row.collection_uid,
-        row.collection_name as string,
-      ]),
+      rows.map((row) => [row.collection_uid, row.collection_name]),
     );
   }
 }

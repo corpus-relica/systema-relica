@@ -48,12 +48,12 @@ export class FactsTouchedService {
     const rows: StoredFact[] = [];
     for (let i = 0; i < factUids.length; i += READ_CHUNK) {
       rows.push(
-        ...(await this.graphService.execQuery(factsByUidQuery, [
+        ...(await this.graphService.execQuery<StoredFact>(factsByUidQuery, [
           factUids.slice(i, i + READ_CHUNK),
         ])),
       );
     }
-    const found = new Set(rows.map((row) => Number(row.fact_uid)));
+    const found = new Set(rows.map((row) => row.fact_uid));
     const missing = factUids.filter((uid) => !found.has(uid));
 
     const reconcileUids = distinct([...taxonomyLhUids(rows), ...entityUids]);
@@ -86,5 +86,5 @@ export class FactsTouchedService {
 }
 
 function distinct(uids: Uid[]): Uid[] {
-  return [...new Set(uids.map(Number))];
+  return [...new Set(uids)];
 }

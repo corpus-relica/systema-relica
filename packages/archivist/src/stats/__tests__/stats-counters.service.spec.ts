@@ -67,7 +67,7 @@ const MARCS = "1000000000";
 const BENSONS = "1000006985";
 const PRIVATE = "1900000001";
 
-const scope = (visible: number[]) => ({
+const scope = (visible: Uid[]) => ({
   visibleCollections: visible,
   writableCollections: [],
   isAdmin: false,
@@ -95,9 +95,9 @@ describe("dashboard write counters (#1043)", () => {
     changes = new ThingChangeBus();
     deletions = new DeletionEventBus();
     const graph = {
-      execQuery: jest.fn(async (_sql: string, [uids]: [number[]]) =>
+      execQuery: jest.fn(async (_sql: string, [uids]: [Uid[]]) =>
         uids.map((uid) => ({
-          collection_uid: String(uid),
+          collection_uid: uid,
           collection_name: uid === MARCS ? "Marc's Facts" : "benson's Facts",
         })),
       ),
@@ -177,7 +177,7 @@ describe("dashboard write counters (#1043)", () => {
     // Two hours earlier: a private collection only, so only `other`.
     expect(read.hours[21].collections).toEqual([]);
     expect(read.hours[21].other.created).toBe(1);
-    expect(JSON.stringify(read)).not.toContain(String(PRIVATE));
+    expect(JSON.stringify(read)).not.toContain(PRIVATE);
   });
 
   it("names the last writer only for a write the caller can see", async () => {

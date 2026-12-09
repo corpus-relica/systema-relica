@@ -173,7 +173,7 @@ export const nameDriftSweepQuery = `
 `;
 
 /** For each found UID ($1): a name (from the lowest fact naming it) and the
- *  collections of the facts naming it, 0 for global facts. */
+ *  collections of the facts naming it, NULL for global facts. */
 export const sweepItemsContextQuery = `
   WITH naming AS (
     SELECT f.lh_object_uid AS uid, f.fact_uid, f.lh_object_name AS name, f.collection_uid
@@ -184,6 +184,6 @@ export const sweepItemsContextQuery = `
   )
   SELECT uid,
     (array_agg(name ORDER BY ${byFactUid()}) FILTER (WHERE name IS NOT NULL AND name <> ''))[1] AS name,
-    array_agg(DISTINCT coalesce(collection_uid, '0')) AS collections
+    array_agg(DISTINCT collection_uid) AS collections
   FROM naming GROUP BY uid
 `;

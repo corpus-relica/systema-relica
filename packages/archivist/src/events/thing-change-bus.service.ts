@@ -102,7 +102,7 @@ export class ThingChangeBus {
 
   factsResynced(rows: FactRow[], missing: Uid[]): void {
     const read = (rows ?? []).filter(Boolean);
-    const gone = (missing ?? []).map(Number);
+    const gone = [...(missing ?? [])];
     if (read.length === 0 && gone.length === 0) return;
     this.announce({ kind: "facts-resynced", rows: read, missing: gone });
   }

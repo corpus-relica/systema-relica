@@ -5,9 +5,14 @@ import { Uid } from "@relica/types";
 /** #1050: the bus services announce committed deletions on. */
 describe("DeletionEventBus (#1050)", () => {
   let bus: DeletionEventBus;
-  const row = (fact_uid: Uid, lh = 1, rel = 1146, rh = 2) => ({
+  const row = (
+    fact_uid: Uid,
+    lh: Uid = "1",
+    rel: Uid = "1146",
+    rh: Uid = "2",
+  ) => ({
     fact_uid,
-    lh_object_uid: String(lh),
+    lh_object_uid: lh,
     rel_type_uid: rel,
     rh_object_uid: rh,
     lh_object_name: "a",
@@ -18,11 +23,11 @@ describe("DeletionEventBus (#1050)", () => {
     bus = new DeletionEventBus();
   });
 
-  it("announces deleted facts with their UIDs and rows, the triple as numbers", () => {
+  it("announces deleted facts with their UIDs and rows, their UIDs text as stored", () => {
     const listener = jest.fn();
     bus.onFactsDeleted(listener);
 
-    bus.factsDeleted([row("10", 5, 1146, 6), row("11")]);
+    bus.factsDeleted([row("10", "5", "1146", "6"), row("11")]);
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith({
@@ -45,7 +50,7 @@ describe("DeletionEventBus (#1050)", () => {
     const listener = jest.fn();
     bus.onEntitiesDeleted(listener);
 
-    bus.entitiesDeleted(["7"], [row("20", 7), row("21", 3, 1225, 7)]);
+    bus.entitiesDeleted(["7"], [row("20", "7"), row("21", "3", "1225", "7")]);
 
     expect(listener).toHaveBeenCalledWith({
       uids: ["7"],
@@ -78,7 +83,7 @@ describe("DeletionEventBus (#1050)", () => {
 
     await runInScope({ query: jest.fn() } as any, async () => {
       bus.factsDeleted([row("10")]);
-      bus.entitiesDeleted(["7"], [row("20", 7)]);
+      bus.entitiesDeleted(["7"], [row("20", "7")]);
     }).result;
 
     expect(facts).not.toHaveBeenCalled();
@@ -95,7 +100,7 @@ describe("DeletionEventBus (#1050)", () => {
       { query: jest.fn() } as any,
       async () => {
         bus.factsDeleted([row("10")]);
-        bus.entitiesDeleted(["7"], [row("20", 7)]);
+        bus.entitiesDeleted(["7"], [row("20", "7")]);
       },
       "commit",
     );
@@ -105,7 +110,7 @@ describe("DeletionEventBus (#1050)", () => {
 
     for (const work of scope.afterCommit) await work();
     expect(facts).toHaveBeenCalledTimes(1);
-    expect(facts.mock.calls[0][0].fact_uids).toEqual([10]);
+    expect(facts.mock.calls[0][0].fact_uids).toEqual(["10"]);
     expect(entities).toHaveBeenCalledTimes(1);
   });
 

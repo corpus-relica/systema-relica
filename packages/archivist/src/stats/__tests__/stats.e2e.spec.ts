@@ -222,9 +222,9 @@ describe("dashboard stats — E2E (#1043)", () => {
       const everyone = {
         visibleCollections: (
           await pgPool.query(
-            "SELECT DISTINCT collection_uid FROM facts WHERE collection_uid > 0",
+            "SELECT DISTINCT collection_uid FROM facts WHERE collection_uid IS NOT NULL",
           )
-        ).rows.map((row) => Number(row.collection_uid)),
+        ).rows.map((row): Uid => row.collection_uid),
         writableCollections: [],
         isAdmin: true,
       };

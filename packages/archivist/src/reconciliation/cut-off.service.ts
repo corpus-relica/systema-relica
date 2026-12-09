@@ -11,7 +11,7 @@ import {
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { classifyDeleteAccess } from "../fact/delete-access";
 import { cutOffBreaksQuery } from "./cut-off.sql";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /** Like the dashboard sweeps: a slow list must not hold a connection long. */
 export const CUT_OFF_SETTINGS = { statement_timeout: "30s" };
@@ -59,7 +59,7 @@ export class CutOffService {
 
   async list(scope: DeleteScope, limit?: number): Promise<CutOffList> {
     const started = Date.now();
-    const rows: BreakRow[] = await this.graphService.execQuery(
+    const rows = await this.graphService.execQuery<BreakRow>(
       cutOffBreaksQuery,
       [scope.visibleCollections],
       CUT_OFF_SETTINGS,
@@ -67,7 +67,7 @@ export class CutOffService {
     const visible = rows
       .filter((row) => row.visible)
       .map((row) => this.toBreak(row, scope))
-      .sort((a, b) => size(b) - size(a) || a.uid - b.uid);
+      .sort((a, b) => size(b) - size(a) || compareUids(a.uid, b.uid));
     const max = Math.min(limit ?? DEFAULT_CUT_OFF_LIMIT, MAX_CUT_OFF_BREAKS);
     const ms = Date.now() - started;
     this.logger.debug(`Cut-off breaks: ${rows.length} in ${ms} ms`);

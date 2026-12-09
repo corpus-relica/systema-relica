@@ -2,11 +2,12 @@ import { ADMIN_REQUIRED_MESSAGE } from "@relica/websocket-contracts";
 import { StatsSweepsService, sweepKey } from "../stats-sweeps.service";
 import { StatsHandlers } from "../../websocket/handlers/stats.handlers";
 import { nameDriftSweepQuery, sweepItemsContextQuery } from "../checks.sql";
+import { Uid } from "@relica/types";
 
 const MARCS = "1000000000";
 const PRIVATE = "1900000001";
 
-const scope = (visible: number[], isAdmin = false) => ({
+const scope = (visible: Uid[], isAdmin = false) => ({
   visibleCollections: visible,
   writableCollections: [],
   isAdmin,
@@ -36,11 +37,12 @@ describe("dashboard sweeps (#1043)", () => {
         ];
       }
       if (sql === sweepItemsContextQuery) {
-        expect(params).toEqual([[11, 12, 13]]);
+        expect(params).toEqual([["11", "12", "13"]]);
         return [
-          { uid: "11", name: "car", collections: [String(MARCS)] },
-          { uid: "12", name: "boat", collections: [String(PRIVATE)] },
-          { uid: "13", name: "kite", collections: ["0", String(PRIVATE)] },
+          { uid: "11", name: "car", collections: [MARCS] },
+          { uid: "12", name: "boat", collections: [PRIVATE] },
+          // a global fact names it too: its collection is null
+          { uid: "13", name: "kite", collections: [null, PRIVATE] },
         ];
       }
       throw new Error("unknown query");
@@ -78,7 +80,8 @@ describe("dashboard sweeps (#1043)", () => {
 
     const other = await sweeps.read(["name-drift"], scope([PRIVATE]));
     expect(other["name-drift"]?.items.map((item) => item.uid)).toEqual([
-      12, 13,
+      "12",
+      "13",
     ]);
     expect(other["name-drift"]?.hidden).toBe(1);
     expect(JSON.stringify(other)).not.toContain("car");

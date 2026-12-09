@@ -36,10 +36,10 @@ import { Uid } from "@relica/types";
 
 /** A fact defining the thing (1146/1225/1726, the thing on the left). */
 interface DefiningRow {
-  rel_type_uid: unknown;
-  rh_object_uid: unknown;
+  rel_type_uid: Uid;
+  rh_object_uid: Uid;
   lh_object_name: string;
-  collection_uid: unknown;
+  collection_uid: Uid | null;
   collection_name: string | null;
 }
 
@@ -153,7 +153,7 @@ export class LibraryEditService {
   ): Promise<Plan> {
     if (!scope.isAdmin) throw new Error(ADMIN_REQUIRED_MESSAGE);
 
-    const defining: DefiningRow[] = await this.graphService.execQuery(
+    const defining = await this.graphService.execQuery<DefiningRow>(
       definingQuery,
       [edit.uid],
     );
@@ -180,7 +180,7 @@ export class LibraryEditService {
     const replaced = replacedRow(edit, defining);
     const collection = replaced
       ? {
-          uid: Number(replaced.collection_uid ?? 0) || null,
+          uid: replaced.collection_uid ?? null,
           name: replaced.collection_name ?? null,
         }
       : null;
@@ -192,10 +192,11 @@ export class LibraryEditService {
 
     let renamed: LibraryEditPreview["renamed"];
     if (edit.kind === "rename") {
-      const [{ n }] = await this.graphService.execQuery(namingFactsQuery, [
-        edit.uid,
-      ]);
-      renamed = { from: name, to: edit.name, facts: Number(n) };
+      const [{ n }] = await this.graphService.execQuery<{ n: number }>(
+        namingFactsQuery,
+        [edit.uid],
+      );
+      renamed = { from: name, to: edit.name, facts: n };
       if (edit.name === name) reasons.push(`It is already called "${name}".`);
     }
 
@@ -205,7 +206,7 @@ export class LibraryEditService {
       args: argsOf(edit),
     };
     const collectionUid =
-      collection?.uid ?? scope.defaultCollectionId ?? undefined ?? undefined;
+      collection?.uid ?? scope.defaultCollectionId ?? undefined;
 
     let wouldCreate: LibraryEditPreview["wouldCreate"] = [];
     let wouldDelete: LibraryEditPreview["wouldDelete"] = [];
@@ -256,7 +257,7 @@ function replacedRow(
 ): DefiningRow | undefined {
   if (edit.kind === "rename") return undefined;
   const [rel, from] =
-    edit.kind === "move" ? [1146, edit.fromUid] : [1225, edit.fromKindUid];
+    edit.kind === "move" ? ["1146", edit.fromUid] : ["1225", edit.fromKindUid];
   return defining.find(
     (row) => row.rel_type_uid === rel && row.rh_object_uid === from,
   );

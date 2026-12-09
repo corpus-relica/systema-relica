@@ -72,7 +72,7 @@ describe("LibraryEditService (#1340)", () => {
       outcome: "committed",
       steps: [],
       created: [{ fact_uid: "3" }],
-      deleted: [1],
+      deleted: ["1"],
       validation: { valid: true, validationErrors: [], checked: 1 },
     }));
     service = new LibraryEditService(
@@ -103,7 +103,13 @@ describe("LibraryEditService (#1340)", () => {
     const preview = await service.preview(rename, admin);
 
     expect(dryRunScript).toHaveBeenCalledWith(
-      [{ target: 730044, method: "rename", args: { name: "physical thing" } }],
+      [
+        {
+          target: "730044",
+          method: "rename",
+          args: { name: "physical thing" },
+        },
+      ],
       admin.visibleCollections,
       MINE,
       MINE,
@@ -125,7 +131,7 @@ describe("LibraryEditService (#1340)", () => {
     expect(dryRunScript).toHaveBeenCalledWith(
       [
         {
-          target: 730044,
+          target: "730044",
           method: "changeSupertype",
           args: { fromUid: "730067", toUid: "730000" },
         },
@@ -155,7 +161,7 @@ describe("LibraryEditService (#1340)", () => {
 
     expect(dryRunScript.mock.calls[0][0]).toEqual([
       {
-        target: 9,
+        target: "9",
         method: "reclassify",
         args: { fromKindUid: "40", newKindUid: "41" },
       },
@@ -180,7 +186,7 @@ describe("LibraryEditService (#1340)", () => {
       steps: [],
       failedStep: {
         index: 0,
-        target: 730044,
+        target: "730044",
         method: "changeSupertype",
         message: "changeSupertype: that would make a cycle",
       },
@@ -224,7 +230,7 @@ describe("LibraryEditService (#1340)", () => {
     expect(result).toEqual({
       outcome: "written",
       created: [{ fact_uid: "3" }],
-      deleted: [1],
+      deleted: ["1"],
     });
   });
 

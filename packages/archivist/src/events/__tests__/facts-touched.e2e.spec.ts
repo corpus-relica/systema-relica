@@ -174,16 +174,16 @@ describe("facts:touched — E2E (#951)", () => {
   }, 60000);
 
   it("announces nothing for facts it can't find, past dropping them", async () => {
-    const summary = await touched.touch({ factUids: [2_999_999_999] });
+    const summary = await touched.touch({ factUids: ["2999999999"] });
 
     expect(summary).toEqual({
       facts: 0,
-      missing: [2_999_999_999],
+      missing: ["2999999999"],
       entities: 0,
       taxonomy: null,
     });
     expect(emitted).toEqual([
-      [FactEvents.RESYNCED, { facts: [], missing: [2_999_999_999] }],
+      [FactEvents.RESYNCED, { facts: [], missing: ["2999999999"] }],
     ]);
   });
 });

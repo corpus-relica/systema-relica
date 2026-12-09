@@ -22,6 +22,7 @@ import {
   mintKind,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
+import { byUid } from "../../graph/uid-order";
 import { Uid } from "@relica/types";
 
 /**
@@ -68,10 +69,10 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
   async function stranded(collection = own) {
     const tag = `${++n}`;
     const link = (
-      lh: number,
+      lh: Uid,
       lhName: string,
       rel: Uid,
-      rh: number,
+      rh: Uid,
       rhName: string,
     ) => ({
       lh_object_uid: lh,
@@ -82,10 +83,10 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
       collection_uid: collection,
     });
     const facts = await insertFacts(factService, [
-      link(1, "Collected", SPECIALIZATION, 2, "Nowhere"),
-      link(3, "Leaf", SPECIALIZATION, 1, "Collected"),
-      link(4, "leafy", QUALIFICATION, 3, "Leaf"),
-      link(5, "Fido", CLASSIFICATION, 3, "Leaf"),
+      link("1", "Collected", SPECIALIZATION, "2", "Nowhere"),
+      link("3", "Leaf", SPECIALIZATION, "1", "Collected"),
+      link("4", "leafy", QUALIFICATION, "3", "Leaf"),
+      link("5", "Fido", CLASSIFICATION, "3", "Leaf"),
     ]);
     return {
       tag,
@@ -118,11 +119,12 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
 
     const collections = (
       await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts
-         WHERE collection_uid IS NOT NULL AND collection_uid > 0
-         ORDER BY collection_uid`,
+        `SELECT collection_uid FROM facts
+         WHERE collection_uid IS NOT NULL
+         GROUP BY collection_uid
+         ORDER BY ${byUid("collection_uid")}`,
       )
-    ).rows.map((row) => Number(row.collection_uid));
+    ).rows.map((row): Uid => row.collection_uid);
     [own, shared, hidden] = collections;
     scope = {
       visibleCollections: collections.filter((uid) => uid !== hidden),
@@ -185,8 +187,8 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
     const [written] = await factsAbout(nowhere);
     expect(written).toEqual(
       expect.objectContaining({
-        rh_object_uid: String(PHYSICAL_OBJECT),
-        collection_uid: String(own),
+        rh_object_uid: PHYSICAL_OBJECT,
+        collection_uid: own,
         author: "benson",
       }),
     );
@@ -199,7 +201,7 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
     ]);
     expect([...grounding.values()].every((g) => g.grounded)).toBe(true);
     expect((await cacheService.lineageOf(leaf)).map(Number)).toEqual(
-      expect.arrayContaining([nowhere, PHYSICAL_OBJECT, 730000]),
+      expect.arrayContaining([nowhere, PHYSICAL_OBJECT, "730000"]),
     );
     stop();
     expect(announced).toContain("facts-created");

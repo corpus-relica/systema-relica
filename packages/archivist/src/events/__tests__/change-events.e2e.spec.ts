@@ -44,21 +44,19 @@ describe("change events — E2E (#1377)", () => {
   const individual = (name: string) =>
     mintIndividual(s.factService, { name, kindUid, collectionUid });
 
-  const link = async (lh: Uid, rh: Uid) =>
-    Number(
-      (
-        await insertFacts(s.factService, [
-          {
-            lh_object_uid: lh,
-            rel_type_uid: LINK_REL,
-            rh_object_uid: rh,
-            collection_uid: collectionUid,
-          },
-        ])
-      )[0].fact_uid,
-    );
+  const link = async (lh: Uid, rh: Uid): Promise<Uid> =>
+    (
+      await insertFacts(s.factService, [
+        {
+          lh_object_uid: lh,
+          rel_type_uid: LINK_REL,
+          rh_object_uid: rh,
+          collection_uid: collectionUid,
+        },
+      ])
+    )[0].fact_uid;
 
-  const isNumber = (value: unknown) => typeof value === "number";
+  const isText = (value: unknown) => typeof value === "string";
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -168,11 +166,11 @@ describe("change events — E2E (#1377)", () => {
              OR (rh_object_uid = $1 AND rh_object_name = $2)`,
         [dick.uid, "fx Richard"],
       )
-    ).rows.map((r) => Number(r.fact_uid));
-    expect(Object.keys(bySet).map(Number).sort()).toEqual(named.sort());
+    ).rows.map((r) => r.fact_uid as Uid);
+    expect(Object.keys(bySet).sort()).toEqual(named.sort());
   }, 30000);
 
-  it("a fact edit announces the row as it now reads, its UIDs as numbers", async () => {
+  it("a fact edit announces the row as it now reads, its UIDs as text", async () => {
     const a = (await individual("fx Ann")).uid;
     const b = (await individual("fx Bob")).uid;
     const factUid = await link(a, b);
@@ -196,7 +194,7 @@ describe("change events — E2E (#1377)", () => {
       partial_definition: "fx edited",
     });
     for (const column of ["fact_uid", "collection_uid", "language_uid"]) {
-      expect(isNumber(payload.fact[column])).toBe(true);
+      expect(isText(payload.fact[column])).toBe(true);
     }
   }, 30000);
 

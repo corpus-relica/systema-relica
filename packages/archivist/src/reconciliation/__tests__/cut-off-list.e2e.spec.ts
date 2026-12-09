@@ -12,7 +12,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * #1397 on the file's clone: things cut off from "anything" are listed by
@@ -59,8 +59,8 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
   let collected: Uid;
   let leaf: Uid;
   let secretBreak: Uid;
-  let loopA: number;
-  let loopB: number;
+  let loopA: Uid;
+  let loopB: Uid;
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -71,7 +71,7 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
     service = new CutOffService(graphService);
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [own, hidden] = collections.rows.map((row) => Number(row.collection_uid));
+    [own, hidden] = collections.rows.map((row) => row.collection_uid);
     scope = {
       visibleCollections: [own],
       writableCollections: [own],
@@ -135,7 +135,7 @@ describe("things cut off from anything, listed — E2E (#1397)", () => {
 
   it("lists a loop once, by its lowest member, and offers no attach", async () => {
     const list = await service.list(scope, 200);
-    const [low, high] = [loopA, loopB].sort((a, b) => a - b);
+    const [low, high] = [loopA, loopB].sort(compareUids);
     expect(find(list.breaks, low)).toEqual(
       expect.objectContaining({
         shape: "loop",

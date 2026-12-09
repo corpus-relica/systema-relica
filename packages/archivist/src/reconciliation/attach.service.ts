@@ -127,7 +127,7 @@ export class AttachService {
     }
   }
 
-  private async end(uid: Uid, visible: number[]): Promise<End> {
+  private async end(uid: Uid, visible: Uid[]): Promise<End> {
     const [row] = await this.run(attachEndQuery, [uid, visible]);
     return row as unknown as End;
   }
@@ -136,7 +136,7 @@ export class AttachService {
     { breakUid, targetUid, definition }: Attach,
     scope: DeleteScope,
   ): Promise<Judgement> {
-    const visible = scope.visibleCollections.map(Number);
+    const visible = scope.visibleCollections;
     const brk = await this.end(breakUid, visible);
     // Opaque, like any write the caller can't see (#898).
     if (!brk.pointed) throw new CreateDeniedError();
@@ -159,9 +159,9 @@ export class AttachService {
     const t = `"${targetName}"`;
     const reasons: string[] = [];
 
-    const below = (
+    const below: Uid[] = (
       await this.run(belowQuery, [[breakUid], [], [], [], []])
-    ).map((row) => Number(row.uid));
+    ).map((row) => row.uid as Uid);
     const grounding = await groundingOf(this.run, below);
     const cut = below.filter((uid) => !grounding.get(uid)?.grounded);
 
@@ -246,7 +246,7 @@ export class AttachService {
     };
   }
 
-  private async classesOf(uids: Uid[], visible: number[]) {
+  private async classesOf(uids: Uid[], visible: Uid[]) {
     if (!uids.length) return [];
     const rows = await this.run(thingClassesQuery, [uids, visible]);
     return rows.map((row) => ({
@@ -259,6 +259,6 @@ export class AttachService {
   private async underCorrelation(uid: Uid) {
     if (uid === CORRELATION) return true;
     const lineage = await this.cacheService.lineageOf(uid);
-    return (lineage ?? []).map(Number).includes(CORRELATION);
+    return (lineage ?? []).includes(CORRELATION);
   }
 }

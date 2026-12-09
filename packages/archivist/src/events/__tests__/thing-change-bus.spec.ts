@@ -1,10 +1,11 @@
 import { ThingChangeBus } from "../thing-change-bus.service";
 import { runInScope } from "../../graph/transaction-scope";
+import type { Uid } from "@relica/types";
 
 /** #964: the bus services announce committed fact creations and edits on. */
 describe("ThingChangeBus (#964)", () => {
   let bus: ThingChangeBus;
-  const row = (lh = 1, rel = 1146, rh = 2) => ({
+  const row = (lh: Uid = "1", rel: Uid = "1146", rh: Uid = "2") => ({
     lh_object_uid: lh,
     rel_type_uid: rel,
     rh_object_uid: rh,
@@ -18,17 +19,17 @@ describe("ThingChangeBus (#964)", () => {
     const listener = jest.fn();
     bus.onChange(listener);
 
-    bus.factsCreated([row(1), row(2)]);
-    bus.factChanged(row(1), row(3));
-    bus.entityRenamed("7" as any, "Richard Jones", [
-      { fact_uid: "11" as any, set: { lh_object_name: "Richard Jones" } },
+    bus.factsCreated([row("1"), row("2")]);
+    bus.factChanged(row("1"), row("3"));
+    bus.entityRenamed("7", "Richard Jones", [
+      { fact_uid: "11", set: { lh_object_name: "Richard Jones" } },
     ]);
-    bus.collectionUpdated("9" as any, "Field notes", [row(9, 1225, 970178)]);
+    bus.collectionUpdated("9", "Field notes", [row("9", "1225", "970178")]);
     bus.thingChanged("8");
 
     expect(listener.mock.calls.map(([change]) => change)).toEqual([
-      { kind: "facts-created", rows: [row(1), row(2)] },
-      { kind: "fact-changed", before: row(1), after: row(3) },
+      { kind: "facts-created", rows: [row("1"), row("2")] },
+      { kind: "fact-changed", before: row("1"), after: row("3") },
       {
         kind: "entity-renamed",
         uid: "7",
@@ -39,7 +40,7 @@ describe("ThingChangeBus (#964)", () => {
         kind: "collection-updated",
         uid: "9",
         name: "Field notes",
-        rows: [row(9, 1225, 970178)],
+        rows: [row("9", "1225", "970178")],
       },
       { kind: "thing-changed", uid: "8" },
     ]);
@@ -63,7 +64,7 @@ describe("ThingChangeBus (#964)", () => {
 
     await runInScope({ query: jest.fn() } as any, async () => {
       bus.factsCreated([row()]);
-      bus.factChanged(row(1), row(2));
+      bus.factChanged(row("1"), row("2"));
       bus.entityRenamed("7", "Richard Jones", []);
       bus.collectionUpdated("9", "Field notes", []);
       bus.thingChanged("8");

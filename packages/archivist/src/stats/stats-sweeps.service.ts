@@ -29,8 +29,8 @@ interface StoredItem {
   uid: Uid;
   name: string | null;
   detail: string | null;
-  /** 0 for global facts. */
-  collections: Uid[];
+  /** Each naming fact's collection; null for a global fact. */
+  collections: (Uid | null)[];
 }
 
 interface StoredSweep extends Omit<StatsSweepResult, "items" | "hidden"> {
@@ -95,9 +95,9 @@ export class StatsSweepsService {
     names: StatsSweepName[],
     scope: DeleteScope,
   ): Promise<Partial<Record<StatsSweepName, StatsSweepResult | null>>> {
-    const visible = new Set(scope.visibleCollections.map(Number));
+    const visible = new Set(scope.visibleCollections);
     const sees = (item: StoredItem) =>
-      item.collections.some((uid) => uid === "0" || visible.has(uid));
+      item.collections.some((uid) => uid === null || visible.has(uid));
     const answers = await Promise.all(
       names.map(async (name) => {
         const raw = await this.redis.get(sweepKey(name));
@@ -125,19 +125,17 @@ export class StatsSweepsService {
 
   private async sweep(name: StatsSweepName): Promise<void> {
     const started = Date.now();
-    const found: { uid: string; detail: string | null }[] =
-      await this.graphService.execQuery(SWEEPS[name].query, [], SWEEP_SETTINGS);
-    const uids = found.map((row) => Number(row.uid));
-    const context: {
-      uid: string;
-      name: string | null;
-      collections: string[];
-    }[] = uids.length
-      ? await this.graphService.execQuery(
-          sweepItemsContextQuery,
-          [uids],
-          SWEEP_SETTINGS,
-        )
+    const found = await this.graphService.execQuery<{
+      uid: Uid;
+      detail: string | null;
+    }>(SWEEPS[name].query, [], SWEEP_SETTINGS);
+    const uids = found.map((row) => row.uid);
+    const context = uids.length
+      ? await this.graphService.execQuery<{
+          uid: Uid;
+          name: string | null;
+          collections: (Uid | null)[];
+        }>(sweepItemsContextQuery, [uids], SWEEP_SETTINGS)
       : [];
     const byUid = new Map(context.map((row) => [row.uid, row]));
     const items: StoredItem[] = found.map((row) => {
@@ -147,7 +145,7 @@ export class StatsSweepsService {
         uid,
         name: about?.name ?? null,
         detail: row.detail ?? null,
-        collections: (about?.collections ?? []).map(Number),
+        collections: about?.collections ?? [],
       };
     });
     const result: StoredSweep = {

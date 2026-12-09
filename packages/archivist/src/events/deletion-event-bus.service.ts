@@ -48,7 +48,7 @@ export class DeletionEventBus {
     if (deletedFacts.length === 0) return;
     this.whenCommitted(() =>
       this.notify(this.entityListeners, {
-        uids: uids.map(Number),
+        uids: [...uids],
         deletedFacts,
       }),
     );
@@ -79,15 +79,9 @@ export class DeletionEventBus {
   }
 }
 
-/** Rows as Postgres returned them, with the triple as numbers (bigints come back as strings). */
+/** Rows as Postgres returned them: their UIDs are text, as the contract says (#30). */
 function normalize(rows: any[]): DeletedFactRow[] {
   return (rows ?? [])
     .filter((row) => row?.fact_uid != null)
-    .map((row) => ({
-      ...row,
-      fact_uid: row.fact_uid,
-      lh_object_uid: row.lh_object_uid,
-      rel_type_uid: row.rel_type_uid,
-      rh_object_uid: row.rh_object_uid,
-    }));
+    .map((row) => ({ ...row }));
 }
