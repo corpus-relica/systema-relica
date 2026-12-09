@@ -150,8 +150,8 @@ describe("edgesBelow + buildPullQuery anchors (#1344)", () => {
       "WHERE (ae.reverse = false AND f.lh_object_uid = $1)\n       OR (ae.reverse = true AND f.rh_object_uid = $1)",
     );
     expect(many).toContain(
-      "WHERE (ae.reverse = false AND f.lh_object_uid = ANY($1::bigint[]))\n       OR (ae.reverse = true AND f.rh_object_uid = ANY($1::bigint[]))",
+      "WHERE (ae.reverse = false AND f.lh_object_uid = ANY($1::text[]))\n       OR (ae.reverse = true AND f.rh_object_uid = ANY($1::text[]))",
     );
-    expect(many.replace(/= ANY\(\$1::bigint\[\]\)/g, "= $1")).toEqual(one);
+    expect(many.replace(/= ANY\(\$1::text\[\]\)/g, "= $1")).toEqual(one);
   });
 });

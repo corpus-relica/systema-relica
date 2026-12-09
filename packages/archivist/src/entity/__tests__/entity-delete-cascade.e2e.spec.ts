@@ -183,7 +183,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
       await pgPool.query(
         `SELECT lh_object_uid FROM facts
           WHERE lh_object_name = 'time in milliseconds'
-            AND rel_type_uid = 1146 AND rh_object_uid = 4690
+            AND rel_type_uid = '1146' AND rh_object_uid = '4690'
           ORDER BY fact_uid LIMIT 1`,
       )
     ).rows;
@@ -249,11 +249,11 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
 
     const { rows } = await pgPool.query(
       `WITH RECURSIVE fam(uid) AS (
-         SELECT 4800::bigint
+         SELECT '4800'
          UNION SELECT f.lh_object_uid FROM facts f
-           JOIN fam ON f.rh_object_uid = fam.uid AND f.rel_type_uid = 1146)
+           JOIN fam ON f.rh_object_uid = fam.uid AND f.rel_type_uid = '1146')
        SELECT DISTINCT p.lh_object_uid FROM facts p
-        WHERE p.rel_type_uid = 1225 AND p.rh_object_uid = 2064
+        WHERE p.rel_type_uid = '1225' AND p.rh_object_uid = '2064'
           AND p.lh_object_uid = $1
           AND NOT EXISTS (SELECT 1 FROM facts x
                  WHERE (x.lh_object_uid = p.lh_object_uid OR x.rh_object_uid = p.lh_object_uid)

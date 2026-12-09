@@ -180,7 +180,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     parentUid: number,
   ): Promise<number | null> => {
     const rows = await queryFacts(
-      "rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2",
+      "rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2",
       [name, parentUid],
     );
     return rows.length ? Number(rows[0].lh_object_uid) : null;
@@ -772,7 +772,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
 
     // classified as driving, performer self, participant vehicle
     const classRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [occUid, DRIVING_KIND_UID],
     );
     expect(classRows.length).toBe(1);
@@ -789,12 +789,12 @@ describe("Tort evidentiary methods — content check (#979)", () => {
 
     // 4872 period on the occurrence, CLOSED: both 1384 begin and 1281 end points
     const periodRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4872 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '4872' AND rh_object_uid = $2",
       [occUid, periodUid],
     );
     expect(periodRows.length).toBe(1);
     const bounds = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid IN (1384, 1281)",
+      "lh_object_uid = $1 AND rel_type_uid IN ('1384', '1281')",
       [periodUid],
     );
     expect(bounds.map((r) => Number(r.rel_type_uid)).sort()).toEqual([
@@ -809,7 +809,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(raw.returnMap?.period).toBeUndefined();
 
     const periodRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4872",
+      "lh_object_uid = $1 AND rel_type_uid = '4872'",
       [occUid],
     );
     expect(periodRows.length).toBe(0);
@@ -890,7 +890,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(declared.length).toBe(4);
 
     const names = await queryFacts(
-      "rel_type_uid = 1146 AND lh_object_uid = ANY($1::bigint[])",
+      "rel_type_uid = '1146' AND lh_object_uid = ANY($1::text[])",
       [declared.map(Number)],
     );
     const elementNames = names.map((r) => r.lh_object_name).sort();

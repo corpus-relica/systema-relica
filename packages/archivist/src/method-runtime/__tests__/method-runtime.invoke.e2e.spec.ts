@@ -229,7 +229,7 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
       `SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rh_object_uid, collection_uid
          FROM facts
          WHERE lh_object_name = $1
-           AND rel_type_uid = 1225
+           AND rel_type_uid = '1225'
            AND rh_object_uid = $2
          ORDER BY fact_uid DESC
          LIMIT 1`,
@@ -370,7 +370,7 @@ $captured > 1981 > $self`,
     // Assert the inner's classification fact exists
     const classRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid FROM facts
-         WHERE lh_object_name = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2
+         WHERE lh_object_name = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2
          ORDER BY fact_uid DESC LIMIT 1`,
       [newName, PHYSICAL_OBJECT_UID],
     );
@@ -380,7 +380,7 @@ $captured > 1981 > $self`,
     // Assert the outer's follow-up fact uses the captured UID (the real one)
     const followupRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid, rh_object_uid, rel_type_uid FROM facts
-         WHERE lh_object_uid = $1 AND rel_type_uid = 1981
+         WHERE lh_object_uid = $1 AND rel_type_uid = '1981'
          ORDER BY fact_uid DESC LIMIT 1`,
       [newEntityUid],
     );

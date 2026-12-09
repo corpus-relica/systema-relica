@@ -209,7 +209,7 @@ describe("entity rename authorization — E2E (#1074)", () => {
       (
         await pgPool.query(
           `SELECT lh_object_uid FROM facts
-           WHERE rel_type_uid = 1146 AND rh_object_uid = 911621
+           WHERE rel_type_uid = '1146' AND rh_object_uid = '911621'
              AND lh_object_name = 'Relica method definition' LIMIT 1`,
         )
       ).rows[0].lh_object_uid,

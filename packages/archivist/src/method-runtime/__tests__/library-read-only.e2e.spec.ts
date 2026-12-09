@@ -87,7 +87,7 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
     const [row] = (
       await pgPool.query(
         `SELECT fact_uid, collection_uid FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
           ORDER BY fact_uid LIMIT 1`,
         [PHYSICAL_OBJECT],
       )

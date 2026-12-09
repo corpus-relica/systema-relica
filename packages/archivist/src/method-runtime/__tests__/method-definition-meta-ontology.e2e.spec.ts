@@ -72,7 +72,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
 
       const kindResult = await pgPool.query(
         `SELECT lh_object_uid FROM facts
-         WHERE rel_type_uid = 1146
+         WHERE rel_type_uid = '1146'
            AND rh_object_uid = $1
            AND lh_object_name = 'Relica method definition'
          LIMIT 1`,
@@ -117,7 +117,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
     const result = await pgPool.query(
       `SELECT lh_object_uid, rel_type_uid, rh_object_uid, lh_object_name
        FROM facts
-       WHERE lh_object_uid = $1 AND rel_type_uid = 1146`,
+       WHERE lh_object_uid = $1 AND rel_type_uid = '1146'`,
       [methodDefKindUid],
     );
 
@@ -155,7 +155,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
 
     for (let i = 0; i < 10; i++) {
       const result = await pgPool.query(
-        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
         [currentUid],
       );
       if (result.rows.length === 0) break;

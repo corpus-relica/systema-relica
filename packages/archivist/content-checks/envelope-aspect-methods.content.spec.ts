@@ -500,7 +500,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     // The aspect entity itself is untouched (no delete-recreate)
     const classFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225",
+      "lh_object_uid = $1 AND rel_type_uid = '1225'",
       [qualifiedAspectUid],
     );
     expect(classFacts.length).toBe(1);

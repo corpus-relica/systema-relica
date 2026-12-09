@@ -294,13 +294,13 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     const INTENTION = 790700;
     const value = await pgPool.query(
       `SELECT lh_object_uid, collection_uid FROM facts
-        WHERE rel_type_uid = 1726 AND rh_object_uid = $1 AND lh_object_name = 'active'
+        WHERE rel_type_uid = '1726' AND rh_object_uid = $1 AND lh_object_name = 'active'
         ORDER BY fact_uid LIMIT 1`,
       [INTENTION],
     );
     const relation = await pgPool.query(
       `SELECT lh_object_uid FROM facts
-        WHERE rel_type_uid = 1146 AND lh_object_name = 'intended being in state'
+        WHERE rel_type_uid = '1146' AND lh_object_name = 'intended being in state'
         ORDER BY fact_uid LIMIT 1`,
     );
     if (value.rows.length === 0 || relation.rows.length === 0) {

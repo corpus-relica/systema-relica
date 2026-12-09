@@ -366,8 +366,8 @@ describe("Role-side readers — content check (#871)", () => {
         `SELECT f_wiring.rel_type_uid FROM facts f_wiring
          JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
          WHERE f_wiring.lh_object_uid = $1
-           AND f_wiring.rel_type_uid IN (1727, 2069)
-           AND f_def.rel_type_uid = 1225
+           AND f_wiring.rel_type_uid IN ('1727', '2069')
+           AND f_def.rel_type_uid = '1225'
            AND f_def.lh_object_name = $2`,
         [kindUid, name],
       );

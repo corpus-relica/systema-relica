@@ -69,7 +69,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       expect(values).toEqual(["benson"]);
       const [[sql, params]] = lastDataQuery();
       expect(sql).toContain(
-        "(collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)",
+        "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
       );
       expect(params).toEqual([[11, 22]]);
     });
@@ -85,7 +85,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       expect(values).toEqual([{ uid: 1146, name: "is a specialization of" }]);
       const [[sql, params]] = lastDataQuery();
       expect(sql).toContain(
-        "(collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)",
+        "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
       );
       expect(params).toEqual([[11]]);
     });
@@ -124,7 +124,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       const [[sql, params]] = execQuery.mock.calls;
       // Global facts count too, as the export itself reads them.
       expect(sql).toContain(
-        "(collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)",
+        "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
       );
       expect(params[0]).toEqual([11, 22]);
     });

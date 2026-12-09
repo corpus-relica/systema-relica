@@ -105,7 +105,7 @@ function makeCtx(
         ? [{}]
         : [];
     }
-    if (sql.includes("$3::bigint IS NULL")) {
+    if (sql.includes("$3::text IS NULL")) {
       const [lh, rel, rh, coll] = params as [
         number,
         number,

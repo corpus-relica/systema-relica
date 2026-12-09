@@ -102,7 +102,7 @@ describe("library edits — content check (#1340)", () => {
       (
         await pgPool.query(
           `SELECT collection_uid FROM facts
-            WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+            WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
             ORDER BY fact_uid LIMIT 1`,
           [PHYSICAL_OBJECT],
         )

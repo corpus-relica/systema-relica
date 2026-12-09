@@ -427,7 +427,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
 
       // Point should be classified as point-in-time
       const pointClass = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225",
+        "lh_object_uid = $1 AND rel_type_uid = '1225'",
         [pointUid],
       );
       expect(Number(pointClass[0].rh_object_uid)).toBe(POINT_IN_TIME_UID);

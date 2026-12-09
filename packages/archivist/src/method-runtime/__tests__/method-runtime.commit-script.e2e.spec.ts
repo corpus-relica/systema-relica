@@ -99,7 +99,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
   const rowsOf = async (factUids: number[]) =>
     (
       await pgPool.query(
-        "SELECT * FROM facts WHERE fact_uid = ANY($1::bigint[])",
+        "SELECT * FROM facts WHERE fact_uid = ANY($1::text[])",
         [factUids],
       )
     ).rows;

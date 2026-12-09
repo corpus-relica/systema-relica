@@ -57,7 +57,7 @@ describe("collection delete authorization — E2E (#1061)", () => {
   const classificationExists = async (collectionUid: number) =>
     (
       await pgPool.query(
-        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225",
+        "SELECT 1 FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'",
         [collectionUid],
       )
     ).rows.length > 0;

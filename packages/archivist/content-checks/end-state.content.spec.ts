@@ -225,12 +225,12 @@ describe("endState compound method — content check (#739)", () => {
     expect(periodRows).toHaveLength(1);
     const periodUid = Number(periodRows[0].rh_object_uid);
     const beginRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1384",
+      "lh_object_uid = $1 AND rel_type_uid = '1384'",
       [periodUid],
     );
     expect(beginRows).toHaveLength(0);
     const endValues = await queryFacts(
-      `rel_type_uid = 5025 AND lh_object_uid IN
+      `rel_type_uid = '5025' AND lh_object_uid IN
          (SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2)`,
       [periodUid, TERMINATES_AT_REL],
     );

@@ -175,7 +175,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
   /** The relation kind, looked up by name + parent (1146 → 4658). */
   const resolveIntendedRel = async (): Promise<number> => {
     const res = await pgPool.query(
-      "SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1",
+      "SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1",
       [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
     );
     if (res.rows.length === 0) {
@@ -363,7 +363,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
 
       // 1146 → 4658 (sibling of 5448, NOT a subtype of it)
       const spec = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1146",
+        "lh_object_uid = $1 AND rel_type_uid = '1146'",
         [intendedRel],
       );
       expect(spec.length).toBe(1);
@@ -380,7 +380,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
 
       // role-1 4731 → 5450 adopter of state (reused verbatim from 5448)
       const r1 = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4731",
+        "lh_object_uid = $1 AND rel_type_uid = '4731'",
         [intendedRel],
       );
       expect(r1.length).toBe(1);
@@ -388,7 +388,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
 
       // role-2 4733 → 5114 objective (NOT 5451 adopted state)
       const r2 = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4733",
+        "lh_object_uid = $1 AND rel_type_uid = '4733'",
         [intendedRel],
       );
       expect(r2.length).toBe(1);
@@ -408,7 +408,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     "defines `intended being in state` ⊂ 4658 exactly once",
     async () => {
       const rows = await queryFacts(
-        "rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2",
+        "rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2",
         [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
       );
       expect(rows.length).toBe(1);
@@ -426,12 +426,12 @@ describe("Intended-subject methods — content check (#1016)", () => {
         const def = await registry.lookup(STATE_KIND_UID, name);
         expect(def).toBeTruthy();
         const rows = await queryFacts(
-          `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
+          `rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
           [name],
         );
         expect(rows.length).toBe(1);
         const wiring = await queryFacts(
-          "rel_type_uid = 2069 AND lh_object_uid = $1 AND rh_object_name = $2",
+          "rel_type_uid = '2069' AND lh_object_uid = $1 AND rh_object_name = $2",
           [STATE_KIND_UID, name],
         );
         expect(wiring.length).toBe(1);

@@ -49,7 +49,7 @@ describe("entity metadata depth — E2E (#1401)", () => {
     // are visible too, and another one the caller won't see.
     const library = await pgPool.query(
       `SELECT collection_uid FROM facts
-       WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+       WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
          AND collection_uid IS NOT NULL LIMIT 1`,
       [PHYSICAL_OBJECT_UID],
     );

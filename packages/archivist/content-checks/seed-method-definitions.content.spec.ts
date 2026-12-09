@@ -25,7 +25,7 @@ describe("Seed method definitions — content check", () => {
 
     const kindResult = await pgPool.query(
       `SELECT lh_object_uid FROM facts
-       WHERE rel_type_uid = 1146
+       WHERE rel_type_uid = '1146'
          AND rh_object_uid = $1
          AND lh_object_name = 'Relica method definition'
        LIMIT 1`,
@@ -47,7 +47,7 @@ describe("Seed method definitions — content check", () => {
     const result = await pgPool.query(
       `SELECT DISTINCT lh_object_name
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1`,
       [methodDefKindUid],
     );
@@ -59,7 +59,7 @@ describe("Seed method definitions — content check", () => {
     const result = await pgPool.query(
       `SELECT lh_object_uid, full_definition
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'addQualifiedAspect'`,
       [methodDefKindUid],
@@ -80,7 +80,7 @@ describe("Seed method definitions — content check", () => {
     const entityResult = await pgPool.query(
       `SELECT lh_object_uid
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'addQualifiedAspect'`,
       [methodDefKindUid],
@@ -107,7 +107,7 @@ describe("Seed method definitions — content check", () => {
     const entityResult = await pgPool.query(
       `SELECT lh_object_uid
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'createKind'`,
       [methodDefKindUid],
@@ -138,7 +138,7 @@ describe("Seed method definitions — content check", () => {
     const entityResult = await pgPool.query(
       `SELECT lh_object_uid
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'create'`,
       [methodDefKindUid],
@@ -166,7 +166,7 @@ describe("Seed method definitions — content check", () => {
     const result = await pgPool.query(
       `SELECT full_definition
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'enterState'`,
       [methodDefKindUid],
@@ -186,7 +186,7 @@ describe("Seed method definitions — content check", () => {
     const result = await pgPool.query(
       `SELECT full_definition
        FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'subjectTo'`,
       [methodDefKindUid],
@@ -219,7 +219,7 @@ describe("Seed method definitions — content check", () => {
       const result = await pgPool.query(
         `SELECT full_definition
          FROM facts
-         WHERE rel_type_uid = 1225
+         WHERE rel_type_uid = '1225'
            AND rh_object_uid = $1
            AND lh_object_name = $2`,
         [methodDefKindUid, name],
@@ -246,7 +246,7 @@ describe("Seed method definitions — content check", () => {
     const kindUidByName = async (name: string): Promise<number> => {
       const result = await pgPool.query(
         `SELECT lh_object_uid FROM facts
-         WHERE rel_type_uid = 1146 AND lh_object_name = $1`,
+         WHERE rel_type_uid = '1146' AND lh_object_name = $1`,
         [name],
       );
       expect(result.rows.length).toBe(1);
@@ -259,7 +259,7 @@ describe("Seed method definitions — content check", () => {
     const wiredKindFor = async (methodName: string): Promise<number[]> => {
       const entityResult = await pgPool.query(
         `SELECT lh_object_uid FROM facts
-         WHERE rel_type_uid = 1225
+         WHERE rel_type_uid = '1225'
            AND rh_object_uid = $1
            AND lh_object_name = $2`,
         [methodDefKindUid, methodName],
@@ -282,7 +282,7 @@ describe("Seed method definitions — content check", () => {
   it("burger-world: eat DSL transitions to the eaten state via an eating occurrence", async () => {
     const result = await pgPool.query(
       `SELECT full_definition FROM facts
-       WHERE rel_type_uid = 1225
+       WHERE rel_type_uid = '1225'
          AND rh_object_uid = $1
          AND lh_object_name = 'eat'`,
       [methodDefKindUid],

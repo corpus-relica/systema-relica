@@ -149,7 +149,7 @@ describe("Remove methods delete their exact relation only — content check (#12
   const remaining = async (factUids: number[]): Promise<number[]> =>
     (
       await pgPool.query(
-        `SELECT fact_uid FROM facts WHERE fact_uid = ANY($1::bigint[]) ORDER BY fact_uid`,
+        `SELECT fact_uid FROM facts WHERE fact_uid = ANY($1::text[]) ORDER BY fact_uid`,
         [factUids],
       )
     ).rows.map((r) => Number(r.fact_uid));
@@ -523,7 +523,7 @@ describe("Remove methods delete their exact relation only — content check (#12
       const number = String(
         (
           await pgPool.query(
-            `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 5025`,
+            `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '5025'`,
             [aspect],
           )
         ).rows[0].rh_object_uid,

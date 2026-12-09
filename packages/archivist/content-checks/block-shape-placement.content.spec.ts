@@ -124,7 +124,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
     (
       await pgPool.query(
         `SELECT lh_object_uid FROM facts
-          WHERE rel_type_uid = 1726 AND rh_object_uid = $1 AND lh_object_name = $2`,
+          WHERE rel_type_uid = '1726' AND rh_object_uid = $1 AND lh_object_name = $2`,
         [kind, name],
       )
     ).rows.map((r) => Number(r.lh_object_uid));

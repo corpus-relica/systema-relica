@@ -70,7 +70,7 @@ describe("information stored as values — content check (#1186)", () => {
   const libraryValue = async (name: string, kindName: string) => {
     const { rows } = await pgPool.query(
       `SELECT lh_object_uid, rh_object_uid, collection_uid FROM facts
-        WHERE rel_type_uid = 1726 AND lh_object_name = $1 AND rh_object_name = $2
+        WHERE rel_type_uid = '1726' AND lh_object_name = $1 AND rh_object_name = $2
         ORDER BY fact_uid LIMIT 1`,
       [name, kindName],
     );
@@ -139,7 +139,7 @@ describe("information stored as values — content check (#1186)", () => {
     const rows = (
       await pgPool.query(
         `SELECT lh_object_uid, rel_type_uid FROM facts
-          WHERE rh_object_uid = $1 AND rel_type_uid IN (5046, 4996) ORDER BY rel_type_uid`,
+          WHERE rh_object_uid = $1 AND rel_type_uid IN ('5046', '4996') ORDER BY rel_type_uid`,
         [note],
       )
     ).rows.map((r) => [Number(r.lh_object_uid), Number(r.rel_type_uid)]);

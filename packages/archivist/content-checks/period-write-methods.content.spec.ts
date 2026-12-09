@@ -91,14 +91,14 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // Period classification: periodUid → 1225 → 2064 (period-in-time)
       const classFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
         [periodUid, PERIOD_IN_TIME_UID],
       );
       expect(classFacts.length).toBeGreaterThanOrEqual(1);
 
       // Begin-point fact: periodUid → 1384 → some point entity
       const beginFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
         [periodUid],
       );
       expect(beginFacts).toHaveLength(1);
@@ -106,14 +106,14 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // Begin point classification: → 1225 → 550023 (point-in-time)
       const pointClass = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
         [beginPointUid, POINT_IN_TIME_UID],
       );
       expect(pointClass.length).toBeGreaterThanOrEqual(1);
 
       // Begin point scale-value (5025) with the timestamp name
       const scaleFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 5025",
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
         [beginPointUid],
       );
       expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
@@ -121,7 +121,7 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // No end-point fact yet (period is open)
       const endFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endFacts).toHaveLength(0);
@@ -147,7 +147,7 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // A period in time, named for its end
       const classFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
         [periodUid, PERIOD_IN_TIME_UID],
       );
       expect(classFacts).toHaveLength(1);
@@ -155,25 +155,25 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // End point: 1281 → a point in time whose value is endMs
       const endFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endFacts).toHaveLength(1);
       const endPointUid = Number(endFacts[0].rh_object_uid);
       const pointClass = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
         [endPointUid, POINT_IN_TIME_UID],
       );
       expect(pointClass.length).toBeGreaterThanOrEqual(1);
       const scaleFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 5025",
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
         [endPointUid],
       );
       expect(scaleFacts[0].rh_object_name).toBe(String(endMs));
 
       // No begin: it isn't known
       const beginFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
         [periodUid],
       );
       expect(beginFacts).toHaveLength(0);
@@ -219,7 +219,7 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // End-point fact: periodUid → 1281 → some point entity
       const endFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [openPeriodUid],
       );
       expect(endFacts).toHaveLength(1);
@@ -227,14 +227,14 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // End point classification: → 1225 → 550023 (point-in-time)
       const pointClass = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
         [endPointUid, POINT_IN_TIME_UID],
       );
       expect(pointClass.length).toBeGreaterThanOrEqual(1);
 
       // End point scale-value (5025) with the timestamp name
       const scaleFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 5025",
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
         [endPointUid],
       );
       expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
@@ -260,7 +260,7 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // Still only one 1281 fact (from the first close)
       const endFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [openPeriodUid],
       );
       expect(endFacts).toHaveLength(1);

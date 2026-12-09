@@ -127,7 +127,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition, collection_uid
-           FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146
+           FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
           ORDER BY fact_uid`,
         [uid],
       )
@@ -142,7 +142,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition
-           FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+           FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
           ORDER BY fact_uid`,
         [uid],
       )

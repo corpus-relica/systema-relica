@@ -115,7 +115,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     entityUid: number,
   ): Promise<any | null> => {
     const rows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225",
+      "lh_object_uid = $1 AND rel_type_uid = '1225'",
       [entityUid],
     );
     return rows[0] ?? null;
@@ -293,7 +293,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   // resolve the occurrence's period uid (4872 rh)
   const periodOf = async (occUid: number): Promise<number> => {
     const rows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4872",
+      "lh_object_uid = $1 AND rel_type_uid = '4872'",
       [occUid],
     );
     return Number(rows[0].rh_object_uid);
@@ -323,7 +323,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
 
     // exactly one begin fact remains (old was deprecated/deleted)
     const begins = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1384",
+      "lh_object_uid = $1 AND rel_type_uid = '1384'",
       [periodUid],
     );
     expect(begins).toHaveLength(1);
@@ -355,7 +355,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     expect(Number(res.returnMap.point)).toBe(after!.pointUid);
 
     const ends = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1281",
+      "lh_object_uid = $1 AND rel_type_uid = '1281'",
       [periodUid],
     );
     expect(ends).toHaveLength(1);
@@ -383,12 +383,12 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
 
     // exactly one 4800 fact; NO period lifecycle introduced
     const points = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4800",
+      "lh_object_uid = $1 AND rel_type_uid = '4800'",
       [occUid],
     );
     expect(points).toHaveLength(1);
     const periodFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)",
+      "lh_object_uid = $1 AND rel_type_uid IN ('4872', '1384', '1281')",
       [occUid],
     );
     expect(periodFacts).toHaveLength(0);
@@ -486,7 +486,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const after = await anchorOf(occUid, 4800);
     expect(after!.pointUid).toBe(point); // same interned point
     const points = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4800",
+      "lh_object_uid = $1 AND rel_type_uid = '4800'",
       [occUid],
     );
     expect(points).toHaveLength(1); // exactly one active anchor
@@ -532,7 +532,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     expect(beginAfter!.factUid).toBe(beginBefore!.factUid);
     // and no spurious direct 4800 anchor was written
     const points = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4800",
+      "lh_object_uid = $1 AND rel_type_uid = '4800'",
       [occUid],
     );
     expect(points).toHaveLength(0);
@@ -561,7 +561,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     expect(pointAfter!.pointUid).not.toBe(pointBefore!.pointUid);
     expect(Number(res.returnMap.point)).toBe(pointAfter!.pointUid);
     const points = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 4800",
+      "lh_object_uid = $1 AND rel_type_uid = '4800'",
       [occUid],
     );
     expect(points).toHaveLength(1);
@@ -642,7 +642,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     expect(ownBeginAfter!.factUid).not.toBe(ownBeginBefore!.factUid);
     expect(Number(res.returnMap.point)).toBe(ownBeginAfter!.pointUid);
     const ownBegins = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1384",
+      "lh_object_uid = $1 AND rel_type_uid = '1384'",
       [ownPeriod],
     );
     expect(ownBegins).toHaveLength(1);
@@ -696,7 +696,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     expect(ownEndAfter!.factUid).not.toBe(ownEndBefore!.factUid);
     expect(Number(res.returnMap.point)).toBe(ownEndAfter!.pointUid);
     const ownEnds = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1281",
+      "lh_object_uid = $1 AND rel_type_uid = '1281'",
       [ownPeriod],
     );
     expect(ownEnds).toHaveLength(1);

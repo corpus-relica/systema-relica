@@ -207,7 +207,7 @@ describe("Involvement methods — content check (#691)", () => {
 
       // All three facts coexist on the same occurrence
       const allRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])",
+        "lh_object_uid = $1 AND rel_type_uid = ANY($2::text[])",
         [occUid, [HAS_PARTICIPANT_REL, HAS_FOCAL_POINT_REL, HAS_INPUT_REL]],
       );
       expect(allRows).toHaveLength(3);

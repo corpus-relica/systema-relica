@@ -225,7 +225,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
     parentUid: number,
   ): Promise<number> => {
     const res = await pgPool.query(
-      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
+      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, parentUid],
     );
     if (res.rows.length === 0)
@@ -240,7 +240,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
     aspectKindUid: number,
   ): Promise<number> => {
     const res = await pgPool.query(
-      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1726 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
+      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1726' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, aspectKindUid],
     );
     if (res.rows.length === 0)
@@ -522,7 +522,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         expect(def).toBeTruthy();
         // exactly one definition row per name (defineMethod has no dedupe)
         const rows = await queryFacts(
-          `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
+          `rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
           [name],
         );
         expect(rows.length).toBe(1);
@@ -555,7 +555,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
       ];
       for (const city of SEEDED) {
         const rows = await queryFacts(
-          "rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_uid = $2",
+          "rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_uid = $2",
           [city.name, CITY_KIND_UID],
         );
         expect(rows.length).toBe(1); // seeded city individual (#928)
@@ -772,7 +772,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
       const anchors = (hist.returnMap?.anchors ?? []).map(Number);
       expect(possessions.length).toBe(2);
       expect(anchors.length).toBe(2);
-      const possRows = await queryFacts("fact_uid = ANY($1::bigint[])", [
+      const possRows = await queryFacts("fact_uid = ANY($1::text[])", [
         possessions,
       ]);
       const possMap = new Map(
@@ -780,7 +780,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
       );
       expect(possMap.get(popState1)).toBe(popAspect1);
       expect(possMap.get(popState2)).toBe(popAspect2);
-      const anchorRows = await queryFacts("fact_uid = ANY($1::bigint[])", [
+      const anchorRows = await queryFacts("fact_uid = ANY($1::text[])", [
         anchors,
       ]);
       const anchorMap = new Map(

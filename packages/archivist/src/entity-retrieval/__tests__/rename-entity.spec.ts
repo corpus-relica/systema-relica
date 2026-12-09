@@ -131,7 +131,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
       expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith(1980);
       expect(lh!.params).toEqual([42, "new name", NAME_FAMILY]);
       expect(lh!.sql).toMatch(
-        /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = ANY\(\$3::bigint\[\]\)/,
+        /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = ANY\(\$3::text\[\]\)/,
       );
       expect(lh!.sql).not.toMatch(/IN \(1981, 1986\)/);
 

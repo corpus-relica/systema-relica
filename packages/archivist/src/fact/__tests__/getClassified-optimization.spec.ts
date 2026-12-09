@@ -85,7 +85,7 @@ describe("FactService.getClassified optimization", () => {
 
       // Verify the query was called with an array of all type UIDs + visibleCollections
       expect(graphService.execQuery).toHaveBeenCalledWith(
-        expect.stringContaining("ANY($1::bigint[])"), // The optimized query uses ANY
+        expect.stringContaining("ANY($1::text[])"), // The optimized query uses ANY
         expect.arrayContaining([[parentTypeUid, ...subtypeUids]]),
       );
     });

@@ -12,11 +12,11 @@ describe("vectorSearchQuery (#965)", () => {
   it("applies the scope and every thing rule before the limit", () => {
     expect(rest).toBeDefined();
     expect(near).toContain("e.model_id = $2");
-    expect(near).toContain("d.collection_uid = ANY($4::bigint[])");
+    expect(near).toContain("d.collection_uid = ANY($4::text[])");
     expect(near).toContain(
-      "($11::bigint[] IS NULL OR d.collection_uid = ANY($11::bigint[]))",
+      "($11::text[] IS NULL OR d.collection_uid = ANY($11::text[]))",
     );
-    expect(near).toContain("e.uid = ANY($5::bigint[])");
+    expect(near).toContain("e.uid = ANY($5::text[])");
     for (const param of ["$6", "$7", "$8", "$9", "$10"]) {
       expect(near).toContain(param);
     }
@@ -30,18 +30,18 @@ describe("vectorSearchQuery (#965)", () => {
 
   it("names a thing only from a defining fact in the caller's collections", () => {
     expect(rest).toContain("o.rel_type_uid IN (1146, 1225, 1726)");
-    expect(rest).toContain("o.collection_uid = ANY($4::bigint[])");
+    expect(rest).toContain("o.collection_uid = ANY($4::text[])");
   });
 
   it("shares the thing rules with the name search", () => {
     for (const rule of [
       "NOT BETWEEN 15000000 AND 29999999",
-      "WHEN $9::bigint[] IS NULL THEN NOT", // name search: valuesOf is $9
+      "WHEN $9::text[] IS NULL THEN NOT", // name search: valuesOf is $9
     ]) {
       expect(hybridSearchQuery).toContain(rule);
     }
     expect(vectorSearchQuery).toContain("NOT BETWEEN 15000000 AND 29999999");
-    expect(vectorSearchQuery).toContain("WHEN $8::bigint[] IS NULL THEN NOT");
+    expect(vectorSearchQuery).toContain("WHEN $8::text[] IS NULL THEN NOT");
   });
 
   it("keeps scanning when filters drop candidates", () => {

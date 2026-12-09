@@ -42,7 +42,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     (
       await pgPool.query(
         `SELECT fact_uid, author, author_uid FROM facts
-          WHERE fact_uid = ANY($1::bigint[]) ORDER BY fact_uid`,
+          WHERE fact_uid = ANY($1::text[]) ORDER BY fact_uid`,
         [factUids],
       )
     ).rows.map((r) => ({

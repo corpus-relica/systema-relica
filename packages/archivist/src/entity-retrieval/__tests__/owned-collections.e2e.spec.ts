@@ -48,7 +48,7 @@ describe("owned collections — E2E (#1288)", () => {
   const classification = async (collectionUid: number) =>
     (
       await pgPool.query(
-        "SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225",
+        "SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'",
         [collectionUid],
       )
     ).rows;
@@ -207,7 +207,7 @@ describe("owned collections — E2E (#1288)", () => {
     const uid = await create();
     const publicEntity = await pgPool.query(
       `SELECT lh_object_uid FROM facts
-        WHERE lh_object_name = 'public fact collections' AND rel_type_uid = 1225
+        WHERE lh_object_name = 'public fact collections' AND rel_type_uid = '1225'
         LIMIT 1`,
     );
     await insertFacts(factService, [

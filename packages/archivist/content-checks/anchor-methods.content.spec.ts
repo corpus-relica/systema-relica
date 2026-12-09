@@ -55,7 +55,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
     entityUid: number,
   ): Promise<any | null> => {
     const rows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225",
+      "lh_object_uid = $1 AND rel_type_uid = '1225'",
       [entityUid],
     );
     return rows[0] ?? null;
@@ -132,7 +132,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // 4800 fact: occurrence → point
       const locRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4800",
+        "lh_object_uid = $1 AND rel_type_uid = '4800'",
         [occUid],
       );
       expect(locRows).toHaveLength(1);
@@ -147,7 +147,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // No period facts (4872, 1384, 1281) on the occurrence
       const periodRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid IN (4872, 1384, 1281)",
+        "lh_object_uid = $1 AND rel_type_uid IN ('4872', '1384', '1281')",
         [occUid],
       );
       expect(periodRows).toHaveLength(0);
@@ -173,7 +173,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // 4872 fact: occurrence → period
       const duringRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4872",
+        "lh_object_uid = $1 AND rel_type_uid = '4872'",
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
@@ -185,14 +185,14 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // Period has begin (1384) and end (1281)
       const beginRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
       const beginPointUid = Number(beginRows[0].rh_object_uid);
 
       const endRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
@@ -219,7 +219,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // 4872 fact exists
       const duringRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4872",
+        "lh_object_uid = $1 AND rel_type_uid = '4872'",
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
@@ -227,13 +227,13 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // Period has begin (1384) but no end (1281)
       const beginRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
         [periodUid],
       );
       expect(beginRows).toHaveLength(1);
 
       const endRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endRows).toHaveLength(0);
@@ -255,7 +255,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
       );
 
       const duringRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4872",
+        "lh_object_uid = $1 AND rel_type_uid = '4872'",
         [occUid],
       );
       const periodUid = Number(duringRows[0].rh_object_uid);
@@ -275,7 +275,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
 
       // Period now has both 1384 and 1281
       const endRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);
@@ -296,18 +296,18 @@ describe("Anchor wrapper methods — content check (#737)", () => {
       // periodUntil: period 1225 + new point (3) + 1281, then 4872 = 6
       expect(raw.createdFacts).toHaveLength(6);
       const duringRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 4872",
+        "lh_object_uid = $1 AND rel_type_uid = '4872'",
         [occUid],
       );
       expect(duringRows).toHaveLength(1);
       const periodUid = Number(duringRows[0].rh_object_uid);
       const beginRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1384",
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
         [periodUid],
       );
       expect(beginRows).toHaveLength(0);
       const endRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1281",
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
         [periodUid],
       );
       expect(endRows).toHaveLength(1);

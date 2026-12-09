@@ -58,7 +58,7 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
   const factsAbout = async (uid: number) =>
     (
       await pgPool.query(
-        "SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146",
+        "SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146'",
         [uid],
       )
     ).rows;

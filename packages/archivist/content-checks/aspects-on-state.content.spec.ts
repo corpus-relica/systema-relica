@@ -78,9 +78,9 @@ describe("Aspect methods on State entities — content check (#689)", () => {
               f2.rh_object_uid AS aspect_kind_uid,
               f3.rh_object_uid AS qualification_uid
          FROM facts f1
-         JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = 1225
-         JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = 5020
-         WHERE f1.rel_type_uid = 1727
+         JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = '1225'
+         JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = '5020'
+         WHERE f1.rel_type_uid = '1727'
          ORDER BY f1.fact_uid
          LIMIT 1`,
     );
@@ -128,7 +128,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
       const posRows = await pgPool.query(
         `SELECT fact_uid, lh_object_uid, rh_object_uid, rel_type_uid
            FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = 1727
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1727'
           ORDER BY fact_uid DESC
           LIMIT 1`,
         [stateInstanceUid],
@@ -221,7 +221,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
       const posRows = await pgPool.query(
         `SELECT fact_uid, rh_object_uid
            FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = 1727
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1727'
           ORDER BY fact_uid DESC
           LIMIT 1`,
         [stateInstanceUid],
@@ -233,7 +233,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
       // The quantitative aspect should have a 5025 (scale-value) fact pointing
       // at the number as written (#28, MDR-003)
       const valueRows = await pgPool.query(
-        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 5025 LIMIT 1`,
+        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '5025' LIMIT 1`,
         [aspectUid],
       );
       expect(valueRows.rows).toHaveLength(1);

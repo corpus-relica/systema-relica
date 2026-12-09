@@ -457,7 +457,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
 
     // cooking occurrence is classified under the cooking occ kind
     const occClassFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [cookOccUid, cookingOccKindUid],
     );
     expect(occClassFacts.length).toBe(1);
@@ -485,7 +485,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
 
     // and the person is NEVER classified as a cook (the whole point of the re-model)
     const misclassified = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [personUid, cookRoleUid],
     );
     expect(misclassified.length).toBe(0);
@@ -499,7 +499,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
     const stateUid = Number(stateFacts[0].rh_object_uid);
 
     const stateClassFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [stateUid, cookedStateKindUid],
     );
     expect(stateClassFacts.length).toBe(1);
@@ -560,7 +560,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
     const stateUid = Number(stateFacts[0].rh_object_uid);
 
     const stateClassFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [stateUid, assembledStateKindUid],
     );
     expect(stateClassFacts.length).toBe(1);
@@ -583,7 +583,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
 
     // serving occurrence is classified under the serving occ kind
     const occClassFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [servOccUid, servingOccKindUid],
     );
     expect(occClassFacts.length).toBe(1);
@@ -633,7 +633,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
     expect(causeEndFacts.length).toBe(1);
     const endedStateUid = Number(causeEndFacts[0].rh_object_uid);
     const endedClass = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [endedStateUid, assembledStateKindUid],
     );
     expect(endedClass.length).toBe(1);
@@ -647,7 +647,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
     const eatenStateUid = Number(causeBeginFacts[0].rh_object_uid);
 
     const eatenClass = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
       [eatenStateUid, eatenStateKindUid],
     );
     expect(eatenClass.length).toBe(1);

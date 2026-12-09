@@ -129,7 +129,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     parentUid: number,
   ): Promise<number> => {
     const res = await pgPool.query(
-      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = 1146 AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
+      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, parentUid],
     );
     if (res.rows.length === 0)
@@ -314,7 +314,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
         const def = await registry.lookup(ANYTHING_UID, name);
         expect(def).toBeTruthy();
         const rows = await queryFacts(
-          `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
+          `rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
           [name],
         );
         expect(rows.length).toBe(1);

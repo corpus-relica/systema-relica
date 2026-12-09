@@ -42,7 +42,7 @@ describe("fact names at write time — platform E2E (#1109)", () => {
     const [phrase] = (
       await pgPool.query(
         `SELECT lh_object_name, collection_uid FROM facts
-          WHERE rel_type_uid = 1981 AND lh_object_uid = $1 AND rh_object_uid = $1
+          WHERE rel_type_uid = '1981' AND lh_object_uid = $1 AND rh_object_uid = $1
           ORDER BY fact_uid LIMIT 1`,
         [relation],
       )
@@ -50,7 +50,7 @@ describe("fact names at write time — platform E2E (#1109)", () => {
     const [formal] = (
       await pgPool.query(
         `SELECT lh_object_name FROM facts
-          WHERE rel_type_uid = 1146 AND lh_object_uid = $1
+          WHERE rel_type_uid = '1146' AND lh_object_uid = $1
           ORDER BY fact_uid LIMIT 1`,
         [relation],
       )
@@ -139,7 +139,7 @@ describe("fact names at write time — platform E2E (#1109)", () => {
     const [inverse] = (
       await pgPool.query(
         `SELECT lh_object_name FROM facts
-          WHERE rel_type_uid = 1986 AND lh_object_uid = $1 AND rh_object_uid = $1
+          WHERE rel_type_uid = '1986' AND lh_object_uid = $1 AND rh_object_uid = $1
           ORDER BY fact_uid LIMIT 1`,
         [CLASSIFICATION],
       )

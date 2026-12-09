@@ -250,7 +250,7 @@ describe("Intended-deadline methods — content check (#1015)", () => {
 
     // Library activity kind (the PKM task model) — resolve its display name
     const actRows = await pgPool.query(
-      `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+      `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
       [ACTIVITY_KIND_UID],
     );
     if (actRows.rows.length === 0) {
@@ -297,7 +297,7 @@ describe("Intended-deadline methods — content check (#1015)", () => {
         const def = await registry.lookup(STATE_KIND_UID, name);
         expect(def).toBeTruthy();
         const rows = await queryFacts(
-          `rel_type_uid = 1225 AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
+          `rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
           [name],
         );
         expect(rows.length).toBe(1);

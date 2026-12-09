@@ -70,7 +70,7 @@ describe("kind-category asserts — platform E2E (#1268)", () => {
     Number(
       (
         await pgPool.query(
-          `SELECT count(*) FROM facts WHERE lh_object_name = $1 AND rel_type_uid = 1225`,
+          `SELECT count(*) FROM facts WHERE lh_object_name = $1 AND rel_type_uid = '1225'`,
           [name],
         )
       ).rows[0].count,

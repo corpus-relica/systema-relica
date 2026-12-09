@@ -64,7 +64,7 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
   /** The fact that makes `lh` a subtype of `rh`. */
   const taxonomyFact = async (lh: number, rh: number): Promise<number> => {
     const { rows } = await pgPool.query(
-      "SELECT fact_uid FROM facts WHERE lh_object_uid = $1 AND rh_object_uid = $2 AND rel_type_uid IN (1146, 1726)",
+      "SELECT fact_uid FROM facts WHERE lh_object_uid = $1 AND rh_object_uid = $2 AND rel_type_uid IN ('1146', '1726')",
       [lh, rh],
     );
     return Number(rows[0].fact_uid);
@@ -284,9 +284,9 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
       const { rows } = await pgPool.query(`
         SELECT k.lh_object_uid AS uid
         FROM facts k
-        WHERE k.rel_type_uid = 1146
-          AND EXISTS (SELECT 1 FROM facts c WHERE c.rel_type_uid = 1146 AND c.rh_object_uid = k.lh_object_uid)
-          AND NOT EXISTS (SELECT 1 FROM facts i WHERE i.rel_type_uid = 1225 AND i.rh_object_uid = k.lh_object_uid)
+        WHERE k.rel_type_uid = '1146'
+          AND EXISTS (SELECT 1 FROM facts c WHERE c.rel_type_uid = '1146' AND c.rh_object_uid = k.lh_object_uid)
+          AND NOT EXISTS (SELECT 1 FROM facts i WHERE i.rel_type_uid = '1225' AND i.rh_object_uid = k.lh_object_uid)
         ORDER BY k.fact_uid
         LIMIT 1`);
       return Number(rows[0].uid);

@@ -93,9 +93,9 @@ describe("removeAspect — content check", () => {
     const aspectRows = await pgPool.query(
       `SELECT f2.rh_object_uid AS aspect_kind_uid, f3.rh_object_uid AS qualification_uid
          FROM facts f1
-         JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = 1225
-         JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = 5020
-        WHERE f1.rel_type_uid = 1727
+         JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = '1225'
+         JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = '5020'
+        WHERE f1.rel_type_uid = '1727'
         ORDER BY f1.fact_uid
         LIMIT 1`,
     );

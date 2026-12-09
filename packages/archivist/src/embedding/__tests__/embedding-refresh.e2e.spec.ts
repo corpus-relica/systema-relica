@@ -235,7 +235,7 @@ return:
         await pgPool.query(
           `SELECT lh_object_uid FROM facts
            WHERE lh_object_name = 'public fact collections'
-             AND rel_type_uid = 1225 AND rh_object_uid = 1330 LIMIT 1`,
+             AND rel_type_uid = '1225' AND rh_object_uid = '1330' LIMIT 1`,
         )
       ).rows[0].lh_object_uid,
     );

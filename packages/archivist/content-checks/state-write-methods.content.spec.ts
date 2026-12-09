@@ -70,7 +70,7 @@ describe("State write methods — content check (#692)", () => {
   /** The ms a period's end points stand for (1281 → point, 5025 → value named "<ms>"). */
   const endMsOf = async (periodUid: number): Promise<number[]> => {
     const rows = await queryFacts(
-      `rel_type_uid = 5025 AND lh_object_uid IN
+      `rel_type_uid = '5025' AND lh_object_uid IN
          (SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2)`,
       [periodUid, TERMINATES_AT_REL],
     );
@@ -169,7 +169,7 @@ describe("State write methods — content check (#692)", () => {
 
       // Classification fact under stateKindUid
       const classRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225",
+        "lh_object_uid = $1 AND rel_type_uid = '1225'",
         [stateUid],
       );
       expect(classRows).toHaveLength(1);
@@ -178,13 +178,13 @@ describe("State write methods — content check (#692)", () => {
       // #975: state name carries the classifying kind (not generic "- state")
       const poName = (
         await pgPool.query(
-          `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 LIMIT 1`,
+          `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225' LIMIT 1`,
           [poUid],
         )
       ).rows[0].lh_object_name;
       const skName = (
         await pgPool.query(
-          `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1146 LIMIT 1`,
+          `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
           [stateKindUid],
         )
       ).rows[0].lh_object_name;
@@ -359,7 +359,7 @@ describe("State write methods — content check (#692)", () => {
 
       // A period in time, named for its end: the begin isn't known
       const classRows = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225",
+        "lh_object_uid = $1 AND rel_type_uid = '1225'",
         [periodUid],
       );
       expect(classRows).toHaveLength(1);
@@ -402,7 +402,7 @@ describe("State write methods — content check (#692)", () => {
       );
       expect(periodRows).toHaveLength(1);
       const periodUid = Number(periodRows[0].rh_object_uid);
-      const before = await queryFacts("lh_object_uid = ANY($1::bigint[])", [
+      const before = await queryFacts("lh_object_uid = ANY($1::text[])", [
         [stateUid, periodUid],
       ]);
 
@@ -419,7 +419,7 @@ describe("State write methods — content check (#692)", () => {
       );
 
       // Nothing written: the period keeps its one end, at t1
-      const after = await queryFacts("lh_object_uid = ANY($1::bigint[])", [
+      const after = await queryFacts("lh_object_uid = ANY($1::text[])", [
         [stateUid, periodUid],
       ]);
       expect(after).toHaveLength(before.length);

@@ -66,8 +66,8 @@ describe("findOrCreatePoint — content check", () => {
     collectionUid = await pickCollection(pgPool);
     // Relica-made (its UID differs per environment), so found by name.
     const [unit] = await queryFacts(
-      `lh_object_name = 'time in milliseconds' AND rel_type_uid = 1146
-         AND rh_object_uid = 4690 ORDER BY fact_uid LIMIT 1`,
+      `lh_object_name = 'time in milliseconds' AND rel_type_uid = '1146'
+         AND rh_object_uid = '4690' ORDER BY fact_uid LIMIT 1`,
       [],
     );
     if (!unit) {
@@ -95,14 +95,14 @@ describe("findOrCreatePoint — content check", () => {
 
     // point → 1225 → point-in-time (550023)
     const classifyFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1225 AND rh_object_uid = 550023",
+      "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = '550023'",
       [pointUid],
     );
     expect(classifyFacts).toHaveLength(1);
 
     // point → 5025 → value entity
     const scaleFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 5025",
+      "lh_object_uid = $1 AND rel_type_uid = '5025'",
       [pointUid],
     );
     expect(scaleFacts).toHaveLength(1);
@@ -110,7 +110,7 @@ describe("findOrCreatePoint — content check", () => {
 
     // value → 1726 → time in milliseconds
     const qualFacts = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = 1726 AND rh_object_uid = $2",
+      "lh_object_uid = $1 AND rel_type_uid = '1726' AND rh_object_uid = $2",
       [valueEntityUid, timeInMs],
     );
     expect(qualFacts).toHaveLength(1);

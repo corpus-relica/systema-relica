@@ -100,7 +100,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
     (
       await pgPool.query(
         `SELECT rh_object_uid FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = 1281 ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1281' ORDER BY fact_uid`,
         [uid],
       )
     ).rows.map((row) => Number(row.rh_object_uid));
@@ -115,7 +115,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
       await pgPool.query(
         `SELECT lh_object_uid FROM facts
           WHERE lh_object_name = 'time in milliseconds'
-            AND rel_type_uid = 1146 AND rh_object_uid = 4690
+            AND rel_type_uid = '1146' AND rh_object_uid = '4690'
           ORDER BY fact_uid LIMIT 1`,
       )
     ).rows;

@@ -79,7 +79,7 @@ function makeCtx(
     if (sql.includes("rel_type_uid = 1146 LIMIT 1")) {
       return KINDS.has(uid) ? [{ "?column?": 1 }] : [];
     }
-    if (sql.includes("rel_type_uid = 1726 AND rh_object_uid")) {
+    if (sql.includes("rel_type_uid = '1726' AND rh_object_uid")) {
       return LANGUAGES.has(uid) ? [{ "?column?": 1 }] : [];
     }
     throw new Error(`unexpected query: ${sql}`);

@@ -70,7 +70,7 @@ describe("methods on information values — platform E2E (#1186)", () => {
     (
       await pgPool.query(
         `SELECT lh_object_name FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = 1981 AND rh_object_uid = $1`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1981' AND rh_object_uid = $1`,
         [uid],
       )
     ).rows.map((r) => r.lh_object_name);

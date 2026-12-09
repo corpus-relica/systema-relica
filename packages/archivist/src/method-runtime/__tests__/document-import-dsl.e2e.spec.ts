@@ -77,7 +77,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
       (
         await pgPool.query(
           `SELECT lh_object_uid FROM facts
-            WHERE rel_type_uid = 1726 AND rh_object_uid = 910035 AND lh_object_name = 'French'
+            WHERE rel_type_uid = '1726' AND rh_object_uid = '910035' AND lh_object_name = 'French'
             LIMIT 1`,
         )
       ).rows[0].lh_object_uid,
@@ -231,7 +231,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
       const row = (
         await pgPool.query(
           `SELECT lh_object_name, rh_object_uid, language_uid, language FROM facts
-            WHERE rel_type_uid = 1983 AND lh_object_uid = $1`,
+            WHERE rel_type_uid = '1983' AND lh_object_uid = $1`,
           [trinity],
         )
       ).rows[0];
@@ -265,7 +265,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
       const row = (
         await pgPool.query(
           `SELECT lh_object_name FROM facts
-            WHERE lh_object_uid = 19960219 AND rel_type_uid = 1225 AND rh_object_uid = 550571
+            WHERE lh_object_uid = '19960219' AND rel_type_uid = '1225' AND rh_object_uid = '550571'
               AND collection_uid = $1`,
           [collectionUid],
         )

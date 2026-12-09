@@ -48,7 +48,7 @@ describe("collection update authorization — E2E (#1072)", () => {
   const classifiedName = async (collectionUid: number) =>
     (
       await pgPool.query(
-        "SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225",
+        "SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'",
         [collectionUid],
       )
     ).rows[0]?.lh_object_name;

@@ -139,7 +139,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
     const vdu = await pgPool.query(
       `SELECT 1 FROM facts
         WHERE lh_object_uid = $1 AND lh_object_name = 'visual display unit'
-          AND rel_type_uid = 1146 AND rh_object_uid = 70107`,
+          AND rel_type_uid = '1146' AND rh_object_uid = '70107'`,
       [VISUAL_DISPLAY_UNIT],
     );
     if (vdu.rows.length === 0) {
@@ -159,7 +159,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
     collectionUid = await pickCollection(pgPool);
     const lang = await pgPool.query(
       `SELECT lh_object_uid FROM facts
-        WHERE rel_type_uid = 1726 AND rh_object_uid = 910035 AND lh_object_name = 'French'
+        WHERE rel_type_uid = '1726' AND rh_object_uid = '910035' AND lh_object_name = 'French'
         ORDER BY fact_uid LIMIT 1`,
     );
     if (lang.rows.length === 0) {
@@ -212,7 +212,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       const opening = "Yeah. Is everything in place? You…";
 
       const [lineFact] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1225`,
+        `lh_object_uid = $1 AND rel_type_uid = '1225'`,
         [line],
       );
       expect(lineFact).toMatchObject({
@@ -220,7 +220,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         rh_object_uid: String(EXPRESSION),
       });
       const [wordsFact] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1225`,
+        `lh_object_uid = $1 AND rel_type_uid = '1225'`,
         [words],
       );
       expect(wordsFact).toMatchObject({
@@ -228,7 +228,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         rh_object_uid: String(SPEECH),
       });
       const [contentFact] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1726`,
+        `lh_object_uid = $1 AND rel_type_uid = '1726'`,
         [content],
       );
       expect(contentFact).toMatchObject({
@@ -239,7 +239,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       });
 
       const lineFacts = await facts(
-        `lh_object_uid = $1 AND rel_type_uid <> 1225`,
+        `lh_object_uid = $1 AND rel_type_uid <> '1225'`,
         [line],
       );
       expect(
@@ -251,7 +251,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         [4786, Number(words)],
       ]);
       const presents = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 4996`,
+        `lh_object_uid = $1 AND rel_type_uid = '4996'`,
         [words],
       );
       expect(presents.map((f) => Number(f.rh_object_uid))).toEqual([
@@ -270,7 +270,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       });
       expect(second.returnMap.content).not.toEqual(first.returnMap.content);
       const participants = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 5644`,
+        `lh_object_uid = $1 AND rel_type_uid = '5644'`,
         [first.returnMap.line],
       );
       expect(participants).toHaveLength(0);
@@ -294,7 +294,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       const opening = "Call trans opt: received. 2-19-96 13:24:18…";
 
       const [showingFact] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1225`,
+        `lh_object_uid = $1 AND rel_type_uid = '1225'`,
         [showing],
       );
       expect(showingFact).toMatchObject({
@@ -302,7 +302,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         rh_object_uid: String(DISPLAY),
       });
       const [shownFact] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1225`,
+        `lh_object_uid = $1 AND rel_type_uid = '1225'`,
         [shown],
       );
       expect(shownFact).toMatchObject({
@@ -310,7 +310,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         rh_object_uid: String(TEXT),
       });
       const [contentFact] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1726`,
+        `lh_object_uid = $1 AND rel_type_uid = '1726'`,
         [content],
       );
       expect(contentFact).toMatchObject({
@@ -321,7 +321,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       });
 
       const showingFacts = await facts(
-        `lh_object_uid = $1 AND rel_type_uid <> 1225`,
+        `lh_object_uid = $1 AND rel_type_uid <> '1225'`,
         [showing],
       );
       expect(
@@ -334,7 +334,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         [4786, Number(shown)],
       ]);
       const presents = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 4996`,
+        `lh_object_uid = $1 AND rel_type_uid = '4996'`,
         [shown],
       );
       expect(presents.map((f) => Number(f.rh_object_uid))).toEqual([
@@ -372,7 +372,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         description: "a phone call",
       });
       const [withWord] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1225`,
+        `lh_object_uid = $1 AND rel_type_uid = '1225'`,
         [described.returnMap.newEntity],
       );
       expect(withWord).toMatchObject({
@@ -385,7 +385,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         kindUid: CONVERSATION,
       });
       const [without] = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 1225`,
+        `lh_object_uid = $1 AND rel_type_uid = '1225'`,
         [bare.returnMap.newEntity],
       );
       expect(without.partial_definition || null).toBeNull();
@@ -395,7 +395,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
   describe("setPlace", () => {
     it("writes the place once", async () => {
       await invoke(call, "setPlace", { placeUid: place });
-      const rows = await facts(`lh_object_uid = $1 AND rel_type_uid = 5083`, [
+      const rows = await facts(`lh_object_uid = $1 AND rel_type_uid = '5083'`, [
         call,
       ]);
       expect(rows.map((f) => Number(f.rh_object_uid))).toEqual([place]);
@@ -408,7 +408,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       await invoke(DATE, "findOrCreateDate", { year: 1999, month: 3, day: 31 });
       await noOp(DATE, "findOrCreateDate", { year: 1999, month: 3, day: 31 });
       const rows = await facts(
-        `lh_object_uid = 19990331 AND rel_type_uid = 1225 AND collection_uid = $1`,
+        `lh_object_uid = '19990331' AND rel_type_uid = '1225' AND collection_uid = $1`,
         [collectionUid],
       );
       expect(rows).toHaveLength(1);
@@ -420,7 +420,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
     it("dates the occurrence once", async () => {
       await invoke(call, "setDate", { year: 1999, month: 3, day: 31 });
-      const rows = await facts(`lh_object_uid = $1 AND rel_type_uid = 5198`, [
+      const rows = await facts(`lh_object_uid = $1 AND rel_type_uid = '5198'`, [
         call,
       ]);
       expect(
@@ -443,7 +443,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
     it("writes one fact, and refuses it again either way round", async () => {
       await invoke(call, "relateTo", { relationUid: 5644, targetUid: cypher });
       const rows = await facts(
-        `lh_object_uid = $1 AND rel_type_uid = 5644 AND rh_object_uid = $2`,
+        `lh_object_uid = $1 AND rel_type_uid = '5644' AND rh_object_uid = $2`,
         [call, cypher],
       );
       expect(rows).toHaveLength(1);
@@ -481,7 +481,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         languageUid: french,
       });
       const rows = await facts(
-        `lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid IN (1981, 1982)`,
+        `lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid IN ('1981', '1982')`,
         [trinity],
       );
       expect(
@@ -505,7 +505,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       await invoke(program, "addSynonym", { phrase: "sentient program" });
       await noOp(program, "addSynonym", { phrase: "sentient program" });
       const rows = await facts(
-        `lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = 1981`,
+        `lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = '1981'`,
         [program],
       );
       expect(rows.map((f) => f.lh_object_name)).toEqual(["sentient program"]);

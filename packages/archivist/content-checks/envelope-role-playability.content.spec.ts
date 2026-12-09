@@ -260,8 +260,8 @@ describe("Envelope role playability methods — content check (#850)", () => {
       `SELECT f_wiring.rel_type_uid, f_wiring.lh_object_uid, f_wiring.rh_object_name
        FROM facts f_wiring
        JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
-       WHERE f_wiring.rel_type_uid IN (1727, 2069)
-         AND f_def.rel_type_uid = 1225
+       WHERE f_wiring.rel_type_uid IN ('1727', '2069')
+         AND f_def.rel_type_uid = '1225'
          AND f_def.rh_object_name = 'Relica method definition'
          AND f_def.lh_object_name = ANY($1::text[])`,
       [["canPlayRole", "removeRolePlayability", "getPlayableRoles"]],

@@ -66,7 +66,7 @@ describe("FactService.getFactInstancesOfRelation", () => {
     expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith(4800);
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining("rel_type_uid = ANY($1::bigint[])"),
+      expect.stringContaining("rel_type_uid = ANY($1::text[])"),
       [[4872, 4871, 4800], [500001], 0, 25],
     );
     expect(result.facts).toHaveLength(1);

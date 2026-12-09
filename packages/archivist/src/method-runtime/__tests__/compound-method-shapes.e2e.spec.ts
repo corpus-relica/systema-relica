@@ -256,7 +256,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       (
         await pgPool.query(
           `SELECT count(*) AS n FROM facts
-            WHERE lh_object_uid = $1 AND rel_type_uid = 1225`,
+            WHERE lh_object_uid = $1 AND rel_type_uid = '1225'`,
           [uid],
         )
       ).rows[0].n,

@@ -207,14 +207,14 @@ describe("Method resolution — E2E", () => {
       expect(entity.model._uid).toBeDefined();
 
       const classFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1225",
+        "lh_object_uid = $1 AND rel_type_uid = '1225'",
         [entity.uid],
       );
       expect(classFacts).toHaveLength(1);
       expect(Number(classFacts[0].rh_object_uid)).toBe(aspectKindUid);
 
       const valueFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 5025",
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
         [entity.uid],
       );
       expect(valueFacts).toHaveLength(1);
@@ -242,7 +242,7 @@ describe("Method resolution — E2E", () => {
       expect(entity.quintType).toBe(QuintessentialType.PHYSICAL_OBJECT);
 
       const specFacts = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = 1146",
+        "lh_object_uid = $1 AND rel_type_uid = '1146'",
         [entity.uid],
       );
       expect(specFacts).toHaveLength(1);
@@ -303,7 +303,7 @@ describe("Method resolution — E2E", () => {
       const aspectUid = Number(created.returnMap.aspect);
       expect(
         await queryFacts(
-          "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
+          "lh_object_uid = $1 AND rel_type_uid = '1727' AND rh_object_uid = $2",
           [instanceUid, aspectUid],
         ),
       ).toHaveLength(1);

@@ -418,7 +418,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
 
     // No role wiring facts on the new kind
     const roleRows = await queryFacts(
-      "lh_object_uid = $1 AND rel_type_uid = ANY($2::bigint[])",
+      "lh_object_uid = $1 AND rel_type_uid = ANY($2::text[])",
       [newKindUid, [REQUIRED_ROLE1_REL, REQUIRED_ROLE2_REL]],
     );
     expect(roleRows).toHaveLength(0);

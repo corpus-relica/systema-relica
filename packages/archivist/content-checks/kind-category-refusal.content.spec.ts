@@ -195,7 +195,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     // Oakland, the city recordWeather is run on, looked up by name and kind.
     const city = await pgPool.query(
       `SELECT lh_object_uid FROM facts
-        WHERE rel_type_uid = 1225 AND lh_object_name = 'Oakland' AND rh_object_uid = $1
+        WHERE rel_type_uid = '1225' AND lh_object_name = 'Oakland' AND rh_object_uid = $1
         ORDER BY fact_uid LIMIT 1`,
       [CITY],
     );
@@ -497,7 +497,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     it("writes the wind direction as an angle", async () => {
       const sky = await pgPool.query(
         `SELECT f.lh_object_uid FROM facts f
-          WHERE f.rel_type_uid = 1726 AND f.rh_object_name = 'sky condition'
+          WHERE f.rel_type_uid = '1726' AND f.rh_object_name = 'sky condition'
           ORDER BY f.fact_uid LIMIT 1`,
       );
       expect(sky.rows).toHaveLength(1);
@@ -518,7 +518,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
       const kinds = (
         await pgPool.query(
           `SELECT rh_object_uid FROM facts
-            WHERE fact_uid = ANY($1::bigint[]) AND rel_type_uid = 1225`,
+            WHERE fact_uid = ANY($1::text[]) AND rel_type_uid = '1225'`,
           [result.createdFacts],
         )
       ).rows.map((r) => Number(r.rh_object_uid));

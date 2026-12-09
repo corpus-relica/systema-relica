@@ -160,7 +160,7 @@ describe("Document versions — content check (#863, #1186)", () => {
     expect(v1).toBeGreaterThan(0);
 
     const defining = await factsWhere(
-      "lh_object_uid = $1 AND rel_type_uid IN (1225, 1726)",
+      "lh_object_uid = $1 AND rel_type_uid IN ('1225', '1726')",
       [v1],
     );
     expect(defining).toEqual([
@@ -191,7 +191,7 @@ describe("Document versions — content check (#863, #1186)", () => {
     expect(v1Status).toBeGreaterThan(0);
     expect(
       await factsWhere(
-        "lh_object_uid = $1 AND rel_type_uid = 1727 AND rh_object_uid = $2",
+        "lh_object_uid = $1 AND rel_type_uid = '1727' AND rh_object_uid = $2",
         [v1, v1Status],
       ),
     ).toHaveLength(1);

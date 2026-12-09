@@ -98,7 +98,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = 1146 ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1146' ORDER BY fact_uid`,
         [uid],
       )
     ).rows.map((r) => ({
