@@ -29,7 +29,10 @@ Every failure is a rejected request with a reason.
 
 Each step's fields fill the procedure's #1106 payload at their `payloadPath`:
 
-- an entity becomes its UID (a draft's is negative until commit);
+- a picked entity becomes its UID; a draft becomes a `{draft: id}` marker, its id
+  negative text ("-1", "-2", …, `isDraftId` in `@relica/types`), never told apart
+  by its sign or by looking like one (#31); a typed value stays text;
+- an empty pick is `null`, never 0;
 - text is trimmed text;
 - a list is an array; a row field is an array of objects keyed by each column's
   `payloadPath`;
@@ -103,7 +106,8 @@ The preview writes every payload (completed children first, each after the draft
 refers to and otherwise in the order they finished, then the stack from the innermost
 frame out; a reopened draft counts once, as its frame) through the forms' writers:
 
-- each draft gets a temporary UID (1–99) in one batch; a writer numbers its own new
+- each draft gets a temporary UID ("1" to "99") in one batch, every marker replaced by
+  it; a writer numbers its own new
   entities after its payload's, so each payload starts where the last one ended;
   when a payload refers to a draft written after it (a child picking its parent), a
   first pass measures each payload's numbers and a second writes with all known;
@@ -123,6 +127,7 @@ with Archivist's reasons.
 A session is plain data in a `SessionStore`: a JSON file per session in
 `RELICA_CLARITY2_SESSION_DIR` (default `<tmpdir>/relica-clarity2-sessions`), so a
 Clarity2 restart keeps it, until the store moves to Aperture (#1178); 24 h without a
-change and it is gone. Session ids name the files, so only UUID-shaped ids are read. The statechart is restored from its SCION snapshot for each request, and
+change and it is gone. A file stored before text UIDs (#31) has no current
+`schemaVersion` and is dropped and deleted when read. Session ids name the files, so only UUID-shaped ids are read. The statechart is restored from its SCION snapshot for each request, and
 requests to one session run one at a time. Each change records its actor and, for an
 accepted agent proposal, the proposal's id.

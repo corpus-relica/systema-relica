@@ -219,10 +219,10 @@ Each package reports unused disable directives, so a stale excuse shows up.
 **Where it runs.** Every package extends one of two shared files:
 
 - **`uid-rules.cjs` (error):** types, contracts, clients, constants, shutter,
-  binary-fact-ui and archivist (since #30).
+  binary-fact-ui, archivist (since #30) and clarity2 (since #31).
 - **`uid-rules-warn.cjs` (warn):** packages whose sites are still to convert. Each one's
   text-UID issue converts the sites and then switches the package to `uid-rules.cjs`:
-  clarity2 (#31), portal and aperture (#32), viewfinder, fact-search-ui and 3d-graph-ui
+  portal and aperture (#32), viewfinder, fact-search-ui and 3d-graph-ui
   (#33), prism (#34).
 
 Test files are exempt for now, through an override inside the shared files. A package
