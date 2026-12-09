@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
 import {
   ModellingMetaSchema,
   NewValueSchema,
   NonRelationAltNamesSchema,
+  PickSchema,
 } from "./common";
 
 /**
@@ -17,12 +19,12 @@ import {
  */
 export const KindOfAspectPayloadSchema = z.strictObject({
   modelType: z.literal("kind-of-aspect"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("kind"),
   category: z.literal("aspect"),
   definitions: z.array(z.string()),
-  supertypes: z.array(z.number()),
+  supertypes: z.array(PickSchema),
   values: z.array(NewValueSchema),
   alt_names: NonRelationAltNamesSchema,
   meta: ModellingMetaSchema,

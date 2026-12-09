@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { AspectValueSchema, ModellingMetaSchema } from "./common";
+import { uidSchema } from "../uid";
+import { AspectValueSchema, ModellingMetaSchema, PickSchema } from "./common";
 
 /**
  * Individual Aspect (Viewfinder `IndividualAspectForm`, #1118): one aspect
@@ -13,12 +14,12 @@ import { AspectValueSchema, ModellingMetaSchema } from "./common";
  */
 export const IndividualAspectPayloadSchema = z.strictObject({
   modelType: z.literal("individual-aspect"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("individual"),
   category: z.literal("aspect"),
-  kind: z.number(),
-  possessor: z.number(),
+  kind: PickSchema,
+  possessor: PickSchema,
   value: AspectValueSchema,
   meta: ModellingMetaSchema,
 });

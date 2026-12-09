@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
 import {
   ModellingMetaSchema,
   NonRelationAltNamesSchema,
   PeriodChoiceSchema,
+  PickSchema,
 } from "./common";
 
 /**
@@ -24,27 +26,27 @@ import {
  *   that it is a part of; both written part first, `part > 1254 > whole`.
  * - `previous` / `next`: individual occurrences before and after it; both
  *   written earlier first, `earlier > 1388 > later`.
- * - A UID of 0 is a pick that is still empty. `uid` is the occurrence's
+ * - A null UID is a pick that is still empty. `uid` is the occurrence's
  *   temporary UID; a new period and its points take the next ones.
  */
 export const IndividualOccurrencePayloadSchema = z.strictObject({
   modelType: z.literal("individual-occurrence"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("individual"),
   category: z.literal("occurrence"),
-  kinds: z.array(z.number()),
+  kinds: z.array(PickSchema),
   description: z.string(),
   alt_names: NonRelationAltNamesSchema,
   period: PeriodChoiceSchema,
-  place: z.number(),
+  place: PickSchema,
   involvements: z.array(
-    z.strictObject({ entity: z.number(), relation: z.number() }),
+    z.strictObject({ entity: PickSchema, relation: PickSchema }),
   ),
-  parts: z.array(z.number()),
-  wholes: z.array(z.number()),
-  previous: z.array(z.number()),
-  next: z.array(z.number()),
+  parts: z.array(PickSchema),
+  wholes: z.array(PickSchema),
+  previous: z.array(PickSchema),
+  next: z.array(PickSchema),
   meta: ModellingMetaSchema,
 });
 

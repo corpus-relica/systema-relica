@@ -8,15 +8,15 @@ import type { ModellingPayload, PayloadOf } from "..";
 
 const valid: PayloadOf<"kind-of-aspect"> = {
   modelType: "kind-of-aspect",
-  uid: 1,
+  uid: "1",
   name: "hue",
   nature: "kind",
   category: "aspect",
   definitions: ["that is a colour attribute"],
-  supertypes: [790229],
+  supertypes: ["790229"],
   values: [{ name: "reddish", definition: "" }],
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 const { definitions: _definitions, ...withoutDefinitions } = valid;
@@ -35,8 +35,8 @@ export const unknownKey: PayloadOf<"kind-of-aspect"> = {
 // A mapper that sends the wrong type:
 export const wrongType: PayloadOf<"kind-of-aspect"> = {
   ...valid,
-  // @ts-expect-error `supertypes` holds UIDs, not strings
-  supertypes: ["790229"],
+  // @ts-expect-error `supertypes` holds UIDs as text, not numbers (#26)
+  supertypes: [790229],
 };
 
 // A writer that reads a field the payload doesn't have:
@@ -90,31 +90,31 @@ export const definitionsOf = (p: ModellingPayload): string[] =>
 // Kind of Physical Object (#1110):
 const kpo: PayloadOf<"kind-of-physical-object"> = {
   modelType: "kind-of-physical-object",
-  uid: 1,
+  uid: "1",
   name: "red car",
   nature: "kind",
   category: "physical-object",
   definitions: ["of which its colour is red"],
-  supertypes: [670024],
+  supertypes: ["670024"],
   defining_aspects: [
     {
       name: "colour of a red car",
-      aspect: 550003,
-      value: 551759,
+      aspect: "550003",
+      value: "551759",
       newValue: null,
     },
   ],
   defining_components: [
     {
-      part: 1000006814,
+      part: "1000006814",
       perWhole: { min: 1, max: 1 },
       perPart: { min: 0, max: "n" },
     },
   ],
-  intended_functions: [193426],
+  intended_functions: ["193426"],
   defining_roles: [],
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // A kind of physical object has no inverses either (#1147):
@@ -135,8 +135,8 @@ export const rowUnknownKey: PayloadOf<"kind-of-physical-object"> = {
   defining_aspects: [
     {
       name: "colour of a red car",
-      aspect: 550003,
-      value: 551759,
+      aspect: "550003",
+      value: "551759",
       newValue: null,
       // @ts-expect-error a row names its entities by UID only
       valueName: "red",
@@ -149,7 +149,7 @@ export const wrongMax: PayloadOf<"kind-of-physical-object"> = {
   ...kpo,
   defining_components: [
     {
-      part: 1000006814,
+      part: "1000006814",
       perWhole: null,
       // @ts-expect-error "many" is not a maximum
       perPart: { min: 0, max: "many" },
@@ -161,7 +161,7 @@ export const wrongMax: PayloadOf<"kind-of-physical-object"> = {
 export const countLeftOut: PayloadOf<"kind-of-physical-object"> = {
   ...kpo,
   // @ts-expect-error `perPart` is missing
-  defining_components: [{ part: 1000006814, perWhole: null }],
+  defining_components: [{ part: "1000006814", perWhole: null }],
 };
 
 // The possible (knowledge) fields are gone:
@@ -177,8 +177,8 @@ export const newValueWithoutDefinition: PayloadOf<"kind-of-physical-object"> = {
   defining_aspects: [
     {
       name: "colour of a teal car",
-      aspect: 550003,
-      value: 0,
+      aspect: "550003",
+      value: null,
       // @ts-expect-error `definition` is missing
       newValue: { name: "teal" },
     },
@@ -188,24 +188,24 @@ export const newValueWithoutDefinition: PayloadOf<"kind-of-physical-object"> = {
 // Kind of Role (#1112):
 const kor: PayloadOf<"kind-of-role"> = {
   modelType: "kind-of-role",
-  uid: 1,
+  uid: "1",
   name: "welding inspector",
   nature: "kind",
   category: "role",
   definitions: ["that checks welds against their specification"],
-  supertypes: [990202],
-  player: 990010,
-  possessor: 0,
-  requiring_relations: [{ relation: 4761, position: "role-2" }],
+  supertypes: ["990202"],
+  player: "990010",
+  possessor: null,
+  requiring_relations: [{ relation: "4761", position: "role-2" }],
   alt_names: { synonyms: ["weld inspector"], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // One player, not a list (#1112 D2):
 export const rolePlayers: PayloadOf<"kind-of-role"> = {
   ...kor,
   // @ts-expect-error `player` is one UID
-  player: [990010],
+  player: ["990010"],
 };
 
 // The possible (knowledge) players are gone (#1112 D1):
@@ -219,7 +219,7 @@ export const rolePossiblePlayers: PayloadOf<"kind-of-role"> = {
 export const roleSide: PayloadOf<"kind-of-role"> = {
   ...kor,
   // @ts-expect-error "second" is not a side
-  requiring_relations: [{ relation: 4761, position: "second" }],
+  requiring_relations: [{ relation: "4761", position: "second" }],
 };
 
 // Inverse phrases belong to relations:
@@ -237,25 +237,25 @@ export const roleInverses: PayloadOf<"kind-of-role"> = {
 // Kind of Relation (#1113):
 const korel: PayloadOf<"kind-of-relation"> = {
   modelType: "kind-of-relation",
-  uid: 1,
+  uid: "1",
   name: "involvement as inspector",
   nature: "kind",
   category: "relation",
   definitions: [
     "that indicates that the performer checks the result against a specification",
   ],
-  supertypes: [4761],
-  role1: 0,
-  role2: 640043,
+  supertypes: ["4761"],
+  role1: null,
+  role2: "640043",
   phrases: { forward: ["has as inspector"], inverse: ["is inspector in"] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // One role per side (#1113 D2):
 export const relationRoles: PayloadOf<"kind-of-relation"> = {
   ...korel,
   // @ts-expect-error `role2` is one UID
-  role2: [640043],
+  role2: ["640043"],
 };
 
 // A relation's alternative names are its phrases (#1113 D6):
@@ -285,14 +285,14 @@ export const relationPhraseSides: PayloadOf<"kind-of-relation"> = {
 // Kind of Occurrence (#1114):
 const koo: PayloadOf<"kind-of-occurrence"> = {
   modelType: "kind-of-occurrence",
-  uid: 1,
+  uid: "1",
   name: "car washing",
   nature: "kind",
   category: "occurrence",
   definitions: ["that removes dirt from a car"],
-  supertypes: [194407],
+  supertypes: ["194407"],
   defining_aspects: [],
-  defining_involvements: [{ relation: 5530, kind: 670024 }],
+  defining_involvements: [{ relation: "5530", kind: "670024" }],
   alt_names: {
     synonyms: [],
     abbrevs: [],
@@ -300,7 +300,7 @@ const koo: PayloadOf<"kind-of-occurrence"> = {
     noun_forms: ["car wash"],
     active_forms: [],
   },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // An involvement is a row, not the legacy [entity, relation, names] tuple:
@@ -342,22 +342,22 @@ export const occurrenceInverses: PayloadOf<"kind-of-occurrence"> = {
 // Kind of State (#1115):
 const kos: PayloadOf<"kind-of-state"> = {
   modelType: "kind-of-state",
-  uid: 1,
+  uid: "1",
   name: "overheated state",
   nature: "kind",
   category: "state",
   definitions: ["in which a thing is hotter than it is designed to be"],
-  supertypes: [790552],
+  supertypes: ["790552"],
   defining_aspects: [
     {
       name: "temperature of an overheated state",
-      aspect: 550038,
-      value: 589197,
+      aspect: "550038",
+      value: "589197",
       newValue: null,
     },
   ],
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // A state kind's values are defining aspects, not a values list (#1115 D2):
@@ -387,23 +387,23 @@ export const stateCategory: PayloadOf<"kind-of-state"> = {
 // Kind of Information (#1116):
 const koi: PayloadOf<"kind-of-information"> = {
   modelType: "kind-of-information",
-  uid: 1,
+  uid: "1",
   name: "confidential report",
   nature: "kind",
   category: "information",
   definitions: ["that may be read only by the people it is addressed to"],
-  supertypes: [490220],
-  about: [191535],
+  supertypes: ["490220"],
+  about: ["191535"],
   defining_aspects: [
     {
       name: "confidentiality of a confidential report",
-      aspect: 790826,
-      value: 0,
+      aspect: "790826",
+      value: null,
       newValue: { name: "confidential", definition: "" },
     },
   ],
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // Values of an information kind are Qualify Information's (#1123):
@@ -423,67 +423,67 @@ export const informationInverses: PayloadOf<"kind-of-information"> = {
   },
 };
 
-// The subjects are UIDs; their names aren't sent:
+// The subjects are UIDs, as text (#26):
 export const informationAboutNames: PayloadOf<"kind-of-information"> = {
   ...koi,
-  // @ts-expect-error `about` holds UIDs
-  about: ["incident"],
+  // @ts-expect-error `about` holds UIDs as text, not numbers
+  about: [670024],
 };
 
 const qualify: PayloadOf<"qualify-aspect"> = {
   modelType: "qualify-aspect",
-  uid: 1,
-  aspect: 550003,
+  uid: "1",
+  aspect: "550003",
   values: [{ name: "teal", definition: "between green and blue" }],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
-// The aspect is a UID; its name isn't sent:
+// The aspect is a UID, as text (#26):
 export const qualifyAspectName: PayloadOf<"qualify-aspect"> = {
   ...qualify,
-  // @ts-expect-error `aspect` holds a UID
-  aspect: "colour",
+  // @ts-expect-error `aspect` holds a UID as text, not a number
+  aspect: 550003,
 };
 
 // A value is a name and a definition clause, nothing else:
 export const qualifyValueUid: PayloadOf<"qualify-aspect"> = {
   ...qualify,
   // @ts-expect-error a new value has no UID of its own
-  values: [{ name: "teal", definition: "", uid: 2 }],
+  values: [{ name: "teal", definition: "", uid: "2" }],
 };
 
 const qualifyInformation: PayloadOf<"qualify-information"> = {
   modelType: "qualify-information",
-  uid: 1,
-  information: 970035,
+  uid: "1",
+  information: "970035",
   values: [{ name: "API 9999", definition: "for the testing of widget pumps" }],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
-// The kind is a UID; its name isn't sent:
+// The kind is a UID, as text (#26):
 export const qualifyInformationName: PayloadOf<"qualify-information"> = {
   ...qualifyInformation,
-  // @ts-expect-error `information` holds a UID
-  information: "API standard",
+  // @ts-expect-error `information` holds a UID as text, not a number
+  information: 970002,
 };
 
 // The kind is `information`, not Qualify Aspect's `aspect`:
 export const qualifyInformationAspect: PayloadOf<"qualify-information"> = {
   ...qualifyInformation,
   // @ts-expect-error no `aspect` on Qualify Information
-  aspect: 970035,
+  aspect: "970035",
 };
 
 const individualAspect: PayloadOf<"individual-aspect"> = {
   modelType: "individual-aspect",
-  uid: 1,
+  uid: "1",
   name: "Marc's phone-mass",
   nature: "individual",
   category: "aspect",
-  kind: 550020,
-  possessor: 1000000099,
-  value: { mode: "number", number: "0.21", unit: 570039 },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  kind: "550020",
+  possessor: "1000000099",
+  value: { mode: "number", number: "0.21", unit: "570039" },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // A quality is an existing value or a new one, and the mode says which kind
@@ -492,7 +492,7 @@ export const individualAspectQuality: PayloadOf<"individual-aspect"> = {
   ...individualAspect,
   value: {
     mode: "quality",
-    quality: 0,
+    quality: null,
     newQuality: { name: "teal", definition: "between green and blue" },
   },
 };
@@ -504,7 +504,7 @@ export const individualAspectNumber: PayloadOf<"individual-aspect"> = {
     mode: "number",
     // @ts-expect-error the number is sent as typed text
     number: 0.21,
-    unit: 570039,
+    unit: "570039",
   },
 };
 
@@ -514,9 +514,9 @@ export const individualAspectMixed: PayloadOf<"individual-aspect"> = {
   value: {
     mode: "number",
     number: "0.21",
-    unit: 570039,
+    unit: "570039",
     // @ts-expect-error `quality` belongs to the quality mode
-    quality: 550004,
+    quality: "550004",
   },
 };
 
@@ -524,33 +524,33 @@ export const individualAspectMixed: PayloadOf<"individual-aspect"> = {
 export const individualAspectOwners: PayloadOf<"individual-aspect"> = {
   ...individualAspect,
   // @ts-expect-error one possessor
-  possessor: [1000000099],
+  possessor: ["1000000099"],
 };
 
 const individualPhysicalObject: PayloadOf<"individual-physical-object"> = {
   modelType: "individual-physical-object",
-  uid: 1,
+  uid: "1",
   name: "Zephyr's phone",
   nature: "individual",
   category: "physical-object",
-  kinds: [1000000001],
+  kinds: ["1000000001"],
   description: "Zephyr's everyday phone",
   alt_names: { synonyms: ["Z-phone"], abbrevs: [], codes: [] },
   aspects: [
     {
       name: "Zephyr's phone-colour",
-      kind: 550003,
-      value: { mode: "quality", quality: 551599, newQuality: null },
+      kind: "550003",
+      value: { mode: "quality", quality: "551599", newQuality: null },
     },
     {
       name: "Zephyr's phone-mass",
-      kind: 550020,
-      value: { mode: "number", number: "0.19", unit: 570039 },
+      kind: "550020",
+      value: { mode: "number", number: "0.19", unit: "570039" },
     },
   ],
-  involvements: [{ occurrence: 1000000086, relation: 5644 }],
+  involvements: [{ occurrence: "1000000086", relation: "5644" }],
   wholes: [],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // An individual has no inverse phrases; they belong to relations:
@@ -592,21 +592,21 @@ export const individualPhysicalObjectRoles: PayloadOf<"individual-physical-objec
 
 const individualOccurrence: PayloadOf<"individual-occurrence"> = {
   modelType: "individual-occurrence",
-  uid: 1,
+  uid: "1",
   name: "Tuesday jam session",
   nature: "individual",
   category: "occurrence",
-  kinds: [1000000022],
+  kinds: ["1000000022"],
   description: "An evening of music at the square",
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
   period: { mode: "new", start: 1791309600000, end: 1791320400000 },
-  place: 1000004360,
-  involvements: [{ entity: 1000000081, relation: 5644 }],
+  place: "1000004360",
+  involvements: [{ entity: "1000000081", relation: "5644" }],
   parts: [],
-  wholes: [1000003807],
-  previous: [1000003812],
+  wholes: ["1000003807"],
+  previous: ["1000003812"],
   next: [],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // A period is a choice, never a bare period UID:
@@ -614,7 +614,7 @@ export const individualOccurrencePeriodUid: PayloadOf<"individual-occurrence"> =
   {
     ...individualOccurrence,
     // @ts-expect-error period is {mode, ...}
-    period: 1000006388,
+    period: "1000006388",
   };
 
 // A picked period is `existing`; times belong to a new one:
@@ -623,7 +623,7 @@ export const individualOccurrenceExistingTimes: PayloadOf<"individual-occurrence
     ...individualOccurrence,
     period: {
       mode: "existing",
-      period: 1000006388,
+      period: "1000006388",
       // @ts-expect-error no times on a picked period
       start: 1791309600000,
     },
@@ -658,20 +658,20 @@ export const individualOccurrenceComponents: PayloadOf<"individual-occurrence"> 
 
 const pieceOfInformation: PayloadOf<"piece-of-information"> = {
   modelType: "piece-of-information",
-  uid: 1,
+  uid: "1",
   name: "Kitchen leak note",
-  kinds: [490217],
+  kinds: ["490217"],
   text: "Water comes through over the kitchen when it rains.",
-  about: [{ subject: 1000006815, relation: 5046 }],
-  carriers: [1000006748],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  about: [{ subject: "1000006815", relation: "5046" }],
+  carriers: ["1000006748"],
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // What it is about names its relation:
 export const pieceOfInformationAbout: PayloadOf<"piece-of-information"> = {
   ...pieceOfInformation,
   // @ts-expect-error an about row is {subject, relation}
-  about: [1000006815],
+  about: ["1000006815"],
 };
 
 // A kind of information, never an individual: no classification fields,
@@ -695,9 +695,9 @@ export const pieceOfInformationVersions: PayloadOf<"piece-of-information"> = {
 
 const temporalPeriod: PayloadOf<"temporal-entity"> = {
   modelType: "temporal-entity",
-  uid: 1,
+  uid: "1",
   times: { type: "period", start: 1791309600000, end: 1791511200000 },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // No name: points and periods are named the methods' way:
@@ -718,33 +718,33 @@ export const temporalEntityPointStart: PayloadOf<"temporal-entity"> = {
 export const temporalEntityOccurrence: PayloadOf<"temporal-entity"> = {
   ...temporalPeriod,
   // @ts-expect-error Individual Occurrence makes an occurrence's period
-  occurrence: 1000006976,
+  occurrence: "1000006976",
 };
 
 const individualState: PayloadOf<"individual-state"> = {
   modelType: "individual-state",
-  uid: 1,
+  uid: "1",
   name: "demoKettle - Hot State",
   nature: "individual",
   category: "state",
-  object: 1000006617,
-  kind: 1000006615,
+  object: "1000006617",
+  kind: "1000006615",
   description: "",
   aspects: [
     {
       name: "demoKettle - Hot State-temperature",
-      kind: 550038,
-      value: { mode: "number", number: "100", unit: 570117 },
+      kind: "550038",
+      value: { mode: "number", number: "100", unit: "570117" },
     },
   ],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // One object, not a list:
 export const individualStateObjects: PayloadOf<"individual-state"> = {
   ...individualState,
   // @ts-expect-error one object
-  object: [1000006617],
+  object: ["1000006617"],
 };
 
 // No time: how states are timed and ordered is #1191:
@@ -758,20 +758,20 @@ export const individualStateStart: PayloadOf<"individual-state"> = {
 export const individualStatePrevious: PayloadOf<"individual-state"> = {
   ...individualState,
   // @ts-expect-error no previous state
-  previous: 1000006616,
+  previous: "1000006616",
 };
 
 const date: PayloadOf<"date"> = {
   modelType: "date",
   date: "2026-10-01",
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // The UID is the date itself (20261001):
 export const dateUid: PayloadOf<"date"> = {
   ...date,
   // @ts-expect-error no uid
-  uid: 20261001,
+  uid: "20261001",
 };
 
 // No name: a date is named MM/DD/YYYY:
@@ -790,11 +790,11 @@ export const dateValue: PayloadOf<"date"> = {
 
 const binaryFact: PayloadOf<"binary-fact"> = {
   modelType: "binary-fact",
-  left: 1000000110,
-  relation: 1190,
+  left: "1000000110",
+  relation: "1190",
   expression: "is a part of",
-  right: 2700848,
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  right: "2700848",
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // The old form's nested picks:
@@ -820,11 +820,11 @@ export const binaryFactDefinition: PayloadOf<"binary-fact"> = {
 
 const name: PayloadOf<"name"> = {
   modelType: "name",
-  thing: 190142,
-  relation: 1982,
+  thing: "190142",
+  relation: "1982",
   name: "R&D",
-  language: 0,
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  language: null,
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 // The thing is picked, not typed:
@@ -838,7 +838,7 @@ export const nameThingName: PayloadOf<"name"> = {
 export const nameUid: PayloadOf<"name"> = {
   ...name,
   // @ts-expect-error no uid
-  uid: 190142,
+  uid: "190142",
 };
 
 // Names leave both definition columns empty:
@@ -848,9 +848,20 @@ export const nameDefinition: PayloadOf<"name"> = {
   definition: "R&D is an abbreviation of research and development",
 };
 
-// The language is a UID:
+// The language is a UID, as text (#26):
 export const nameLanguage: PayloadOf<"name"> = {
   ...name,
-  // @ts-expect-error a language UID, not its name
-  language: "French",
+  // @ts-expect-error a language UID as text, not a number
+  language: 910037,
+};
+
+// An empty pick is null, never 0 (#26):
+export const emptyPick: PayloadOf<"binary-fact"> = {
+  ...binaryFact,
+  relation: null,
+};
+export const zeroPick: PayloadOf<"binary-fact"> = {
+  ...binaryFact,
+  // @ts-expect-error 0 isn't a UID; an empty pick is null
+  relation: 0,
 };

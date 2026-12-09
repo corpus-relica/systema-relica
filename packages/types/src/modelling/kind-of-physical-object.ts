@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
 import {
   CardinalitySchema,
   DefiningAspectSchema,
   ModellingMetaSchema,
   NonRelationAltNamesSchema,
+  PickSchema,
 } from "./common";
 
 /**
@@ -19,27 +21,27 @@ import {
  *   optional definition clause ("that …").
  * - A part's `perWhole` is how many such parts one whole has; `perPart` how
  *   many wholes one part belongs to (both at the same time).
- * - A UID of 0 is a row whose pick is still empty.
+ * - A null UID is a row whose pick is still empty.
  * - No inverses: inverse phrases name relations (#1147).
  */
 export const KindOfPhysicalObjectPayloadSchema = z.strictObject({
   modelType: z.literal("kind-of-physical-object"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("kind"),
   category: z.literal("physical-object"),
   definitions: z.array(z.string()),
-  supertypes: z.array(z.number()),
+  supertypes: z.array(PickSchema),
   defining_aspects: z.array(DefiningAspectSchema),
   defining_components: z.array(
     z.strictObject({
-      part: z.number(),
+      part: PickSchema,
       perWhole: CardinalitySchema.nullable(),
       perPart: CardinalitySchema.nullable(),
     }),
   ),
-  intended_functions: z.array(z.number()),
-  defining_roles: z.array(z.number()),
+  intended_functions: z.array(PickSchema),
+  defining_roles: z.array(PickSchema),
   alt_names: NonRelationAltNamesSchema,
   meta: ModellingMetaSchema,
 });

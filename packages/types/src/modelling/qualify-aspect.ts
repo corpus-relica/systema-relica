@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ModellingMetaSchema, NewValueSchema } from "./common";
+import { uidSchema } from "../uid";
+import { ModellingMetaSchema, NewValueSchema, PickSchema } from "./common";
 
 /**
  * Qualify Aspect (Viewfinder `QualifyAspect`, #1122): new values of an
@@ -12,8 +13,8 @@ import { ModellingMetaSchema, NewValueSchema } from "./common";
  */
 export const QualifyAspectPayloadSchema = z.strictObject({
   modelType: z.literal("qualify-aspect"),
-  uid: z.number(),
-  aspect: z.number(),
+  uid: uidSchema,
+  aspect: PickSchema,
   values: z.array(NewValueSchema),
   meta: ModellingMetaSchema,
 });

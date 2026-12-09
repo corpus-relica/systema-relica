@@ -1,8 +1,11 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
+import type { Uid } from "../uid";
 import {
   DefiningAspectSchema,
   ModellingMetaSchema,
   OccurrenceAltNamesSchema,
+  PickSchema,
 } from "./common";
 
 /**
@@ -16,21 +19,21 @@ import {
  * - Each defining involvement is what every occurrence of the kind involves,
  *   by definition: `relation` is one of the "by definition being involved as
  *   …" relations (Clarity2 checks which), `kind` the kind involved.
- * - A UID of 0 is a row whose pick is still empty.
+ * - A null UID is a row whose pick is still empty.
  */
 export const KindOfOccurrencePayloadSchema = z.strictObject({
   modelType: z.literal("kind-of-occurrence"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("kind"),
   category: z.literal("occurrence"),
   definitions: z.array(z.string()),
-  supertypes: z.array(z.number()),
+  supertypes: z.array(PickSchema),
   defining_aspects: z.array(DefiningAspectSchema),
   defining_involvements: z.array(
     z.strictObject({
-      relation: z.number(),
-      kind: z.number(),
+      relation: PickSchema,
+      kind: PickSchema,
     }),
   ),
   alt_names: OccurrenceAltNamesSchema,
@@ -51,27 +54,27 @@ export type KindOfOccurrencePayload = z.infer<
  */
 export const DEFINING_INVOLVEMENTS = [
   {
-    relation: 5530,
+    relation: "5530",
     involvedAs: "concerned",
     phrase: "is by definition concerning a",
   },
   {
-    relation: 5531,
+    relation: "5531",
     involvedAs: "performer",
     phrase: "has by definition as possible performer a",
   },
   {
-    relation: 5750,
+    relation: "5750",
     involvedAs: "facilitator",
     phrase: "has by definition as possible facilitator a",
   },
   {
-    relation: 5758,
+    relation: "5758",
     involvedAs: "mechanism",
     phrase: "has by definition as possible mechanism a",
   },
   {
-    relation: 5795,
+    relation: "5795",
     involvedAs: "output",
     phrase: "has by definition as output a",
   },
@@ -81,6 +84,6 @@ export type DefiningInvolvement = (typeof DEFINING_INVOLVEMENTS)[number];
 
 /** The offered involvement with this relation UID, if it is one. */
 export const definingInvolvement = (
-  relation: number,
+  relation: Uid,
 ): DefiningInvolvement | undefined =>
   DEFINING_INVOLVEMENTS.find((i) => i.relation === relation);

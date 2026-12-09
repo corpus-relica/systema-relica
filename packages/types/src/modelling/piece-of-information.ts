@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ModellingMetaSchema } from "./common";
+import { uidSchema } from "../uid";
+import { ModellingMetaSchema, PickSchema } from "./common";
 
 /**
  * Information (Viewfinder `InformationForm`, #1121): one piece of
@@ -16,17 +17,17 @@ import { ModellingMetaSchema } from "./common";
  *   about an individual thing" (5046 "is described in" by default).
  * - `carriers`: individual physical objects it is presented on, written
  *   carrier first, `carrier > 4996 > info`.
- * - A UID of 0 is a pick that is still empty. `uid` is the information's
+ * - A null UID is a pick that is still empty. `uid` is the information's
  *   temporary UID.
  */
 export const PieceOfInformationPayloadSchema = z.strictObject({
   modelType: z.literal("piece-of-information"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
-  kinds: z.array(z.number()),
+  kinds: z.array(PickSchema),
   text: z.string(),
-  about: z.array(z.strictObject({ subject: z.number(), relation: z.number() })),
-  carriers: z.array(z.number()),
+  about: z.array(z.strictObject({ subject: PickSchema, relation: PickSchema })),
+  carriers: z.array(PickSchema),
   meta: ModellingMetaSchema,
 });
 

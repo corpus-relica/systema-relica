@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
 
 /**
  * Building blocks shared by the Modelling form payloads (#1106).
@@ -8,9 +9,19 @@ import { z } from "zod";
  * is decided by Clarity2's per-kind validators, not here (#1100).
  */
 
-/** A collection the facts are written to, as the Modelling page picks it. */
+/**
+ * A UID the person picks on a form, or null while the pick is still empty
+ * (#26: it was 0, which isn't a UID). The payload's own `uid`, the new
+ * thing's temporary UID, is always set and is a plain uidSchema.
+ */
+export const PickSchema = uidSchema.nullable();
+
+/**
+ * A collection the facts are written to, as the Modelling page picks it
+ * (null until the page has loaded the person's collections).
+ */
 export const CollectionRefSchema = z.strictObject({
-  uid: z.number(),
+  uid: PickSchema,
   name: z.string(),
 });
 
@@ -78,8 +89,8 @@ export const NewValueSchema = z.strictObject({
  */
 export const DefiningAspectSchema = z.strictObject({
   name: z.string(),
-  aspect: z.number(),
-  value: z.number(),
+  aspect: PickSchema,
+  value: PickSchema,
   newValue: NewValueSchema.nullable(),
 });
 
@@ -87,22 +98,22 @@ export const DefiningAspectSchema = z.strictObject({
  * The value of an individual aspect (#1118), one of three:
  * - `none`: no value yet.
  * - `quality`: a named quality (`aspect > 5020 > quality`), either an
- *   existing value of the aspect kind (`quality`, 0 for none) or a new one
+ *   existing value of the aspect kind (`quality`, null for none) or a new one
  *   the form adds (`newQuality`, which also becomes `new > 1726 > kind`).
  * - `number`: a number as typed (`aspect > 5025 > value`), with the unit of
- *   measure on that fact (`unit`, 0 for none).
+ *   measure on that fact (`unit`, null for none).
  */
 export const AspectValueSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("none") }),
   z.strictObject({
     mode: z.literal("quality"),
-    quality: z.number(),
+    quality: PickSchema,
     newQuality: NewValueSchema.nullable(),
   }),
   z.strictObject({
     mode: z.literal("number"),
     number: z.string(),
-    unit: z.number(),
+    unit: PickSchema,
   }),
 ]);
 
@@ -112,11 +123,11 @@ export const AspectValueSchema = z.discriminatedUnion("mode", [
  * individual called `name`, classified under the aspect `kind`, possessed
  * by the form's individual and valued by `value`, as Individual Aspect
  * (#1118) writes it.
- * A `kind` of 0 is a row whose pick is still empty.
+ * A null `kind` is a row whose pick is still empty.
  */
 export const AspectRowSchema = z.strictObject({
   name: z.string(),
-  kind: z.number(),
+  kind: PickSchema,
   value: AspectValueSchema,
 });
 
@@ -124,7 +135,7 @@ export const AspectRowSchema = z.strictObject({
  * The period an individual form puts an individual in (Individual
  * Occurrence, #1119; Individual State reuses it, #1120):
  * - `none`;
- * - `existing`: a period in time already in the graph (`period`, 0 for none
+ * - `existing`: a period in time already in the graph (`period`, null for none
  *   picked yet);
  * - `new`: a new period from a start and an optional end, each a time in
  *   milliseconds since 1970 (`null` while not filled in). It is written as
@@ -134,7 +145,7 @@ export const AspectRowSchema = z.strictObject({
  */
 export const PeriodChoiceSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("none") }),
-  z.strictObject({ mode: z.literal("existing"), period: z.number() }),
+  z.strictObject({ mode: z.literal("existing"), period: PickSchema }),
   z.strictObject({
     mode: z.literal("new"),
     start: z.number().nullable(),

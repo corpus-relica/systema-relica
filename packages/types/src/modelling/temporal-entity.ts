@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
 import { ModellingMetaSchema } from "./common";
 
 /**
@@ -30,7 +31,7 @@ export const TemporalEntityTimesSchema = z.discriminatedUnion("type", [
  */
 export const TemporalEntityPayloadSchema = z.strictObject({
   modelType: z.literal("temporal-entity"),
-  uid: z.number(),
+  uid: uidSchema,
   times: TemporalEntityTimesSchema,
   meta: ModellingMetaSchema,
 });

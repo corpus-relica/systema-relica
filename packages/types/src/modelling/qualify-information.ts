@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ModellingMetaSchema, NewValueSchema } from "./common";
+import { uidSchema } from "../uid";
+import { ModellingMetaSchema, NewValueSchema, PickSchema } from "./common";
 
 /**
  * Qualify Information (Viewfinder `QualifyInformation`, #1123): new values
@@ -14,8 +15,8 @@ import { ModellingMetaSchema, NewValueSchema } from "./common";
  */
 export const QualifyInformationPayloadSchema = z.strictObject({
   modelType: z.literal("qualify-information"),
-  uid: z.number(),
-  information: z.number(),
+  uid: uidSchema,
+  information: PickSchema,
   values: z.array(NewValueSchema),
   meta: ModellingMetaSchema,
 });

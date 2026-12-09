@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { AspectRowSchema, ModellingMetaSchema } from "./common";
+import { uidSchema } from "../uid";
+import { AspectRowSchema, ModellingMetaSchema, PickSchema } from "./common";
 
 /**
  * Individual State (Viewfinder `IndividualStateForm`, #1120): one physical
@@ -18,12 +19,12 @@ import { AspectRowSchema, ModellingMetaSchema } from "./common";
  */
 export const IndividualStatePayloadSchema = z.strictObject({
   modelType: z.literal("individual-state"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("individual"),
   category: z.literal("state"),
-  object: z.number(),
-  kind: z.number(),
+  object: PickSchema,
+  kind: PickSchema,
   description: z.string(),
   aspects: z.array(AspectRowSchema),
   meta: ModellingMetaSchema,

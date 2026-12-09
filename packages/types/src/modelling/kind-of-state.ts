@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { uidSchema } from "../uid";
 import {
   DefiningAspectSchema,
   ModellingMetaSchema,
   NonRelationAltNamesSchema,
+  PickSchema,
 } from "./common";
 
 /**
@@ -14,16 +16,16 @@ import {
  *   specialization of `supertypes[i]`.
  * - `defining_aspects` are as on Kind of Physical Object (#1110): "every
  *   overheated state's temperature is hot".
- * - A UID of 0 is a row whose pick is still empty.
+ * - A null UID is a row whose pick is still empty.
  */
 export const KindOfStatePayloadSchema = z.strictObject({
   modelType: z.literal("kind-of-state"),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: z.literal("kind"),
   category: z.literal("state"),
   definitions: z.array(z.string()),
-  supertypes: z.array(z.number()),
+  supertypes: z.array(PickSchema),
   defining_aspects: z.array(DefiningAspectSchema),
   alt_names: NonRelationAltNamesSchema,
   meta: ModellingMetaSchema,
