@@ -5,7 +5,7 @@ import { SessionHandlers } from "../session.handlers";
 // from Portal with every request; #1102: commit hands Archivist the caller.
 
 const actor = { userId: "7", kind: "user" };
-const readContext = { visibleCollections: [1000000000] };
+const readContext = { visibleCollections: ["1000000000"] };
 
 function setup() {
   const runtime = {
@@ -16,13 +16,13 @@ function setup() {
     listProcedures: jest.fn(() => [{ id: "DNKPO" }]),
     commit: jest.fn(
       async (_id: string, _input: any, _caller: any, persist: any) =>
-        persist([{ lh_object_uid: 1 }]),
+        persist([{ lh_object_uid: "1" }]),
     ),
     abort: jest.fn(async () => undefined),
   };
   const archivist = {
     createFactBatch: jest.fn(async (facts: any[]) => ({
-      facts: facts.map((f) => ({ ...f, fact_uid: 9 })),
+      facts: facts.map((f) => ({ ...f, fact_uid: "9" })),
     })),
   };
   const handlers = new SessionHandlers(runtime as any, archivist as any);
@@ -80,8 +80,8 @@ describe("SessionHandlers", () => {
   it("commits through Archivist with the author and the caller Portal described", async () => {
     const { handlers, archivist } = setup();
     const callerScope = {
-      visibleCollections: [1000000000],
-      writableCollections: [1000000000],
+      visibleCollections: ["1000000000"],
+      writableCollections: ["1000000000"],
       isAdmin: false,
     };
     const response: any = await handlers.handleSessionCommit(null as any, {
@@ -89,7 +89,7 @@ describe("SessionHandlers", () => {
       payload: {
         sessionId: "s",
         previewKey: "k",
-        collectionUid: 1000000000,
+        collectionUid: "1000000000",
         callerScope,
         author: "marc",
         actor,
@@ -98,10 +98,10 @@ describe("SessionHandlers", () => {
     });
     expect(response.success).toBe(true);
     expect(response.data.persistedFacts).toEqual([
-      { lh_object_uid: 1, author: "marc", fact_uid: 9 },
+      { lh_object_uid: "1", author: "marc", fact_uid: "9" },
     ]);
     expect(archivist.createFactBatch).toHaveBeenCalledWith(
-      [{ lh_object_uid: 1, author: "marc" }],
+      [{ lh_object_uid: "1", author: "marc" }],
       callerScope,
     );
   });

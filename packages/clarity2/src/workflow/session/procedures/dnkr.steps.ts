@@ -119,14 +119,14 @@ export const DNKR: ProcedureDefinition = {
   ],
   emptyPayload: () => ({
     modelType: "kind-of-role",
-    uid: 0,
+    uid: null,
     name: "",
     nature: "kind",
     category: "role",
     definitions: [],
     supertypes: [],
-    player: 0,
-    possessor: 0,
+    player: null,
+    possessor: null,
     requiring_relations: [],
     alt_names: { synonyms: [], abbrevs: [], codes: [] },
     meta: emptyMeta(),
@@ -135,7 +135,7 @@ export const DNKR: ProcedureDefinition = {
     ...payload,
     requiring_relations: (payload.requiring_relations ?? []).map(
       (row: any) => ({
-        relation: row.relation ?? 0,
+        relation: row.relation ?? null,
         position: row.position === "role-1" ? "role-1" : "role-2",
       }),
     ),

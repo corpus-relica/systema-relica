@@ -10,6 +10,7 @@ import type { ProcedureFrame } from "../types/session-model.types";
 import type { DraftModelSession } from "./draft-model-session";
 import type { SemanticQueryService } from "./semantic-query.service";
 import { emptyValue, getFieldValue, isEntityRef } from "./frame-state";
+import { type Uid, isUid } from "@relica/types";
 
 /**
  * The current step's fields, ready to render or reason about (#1169): each
@@ -105,7 +106,7 @@ export class StepContextResolver {
         );
       }
     }
-    const seen = new Set<number>();
+    const seen = new Set<Uid>();
     return options.filter((option) =>
       seen.has(option.uid) ? false : (seen.add(option.uid), true),
     );
@@ -163,7 +164,7 @@ function supertypesOf(frame: ProcedureFrame, steps: StepSpec[]): EntityRef[] {
       const value = getFieldValue(frame, field.id, step.id);
       const refs = Array.isArray(value) ? value : [value];
       for (const ref of refs) {
-        if (isEntityRef(ref) && ref.uid > 0) out.push(ref);
+        if (isEntityRef(ref) && !ref.isDraft && isUid(ref.uid)) out.push(ref);
       }
     }
   }

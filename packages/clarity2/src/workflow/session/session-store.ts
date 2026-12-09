@@ -23,6 +23,13 @@ export interface SessionStore {
 export const DEFAULT_IDLE_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * The stored session's shape. 2 (#31): UIDs are text and a draft's id is
+ * "-1", "-2", …; a file written before (numbers, negative drafts) is no
+ * session and is deleted when found, as an expired one is.
+ */
+export const SESSION_SCHEMA_VERSION = 2;
+
+/**
  * Sessions in this process's memory. A record is copied in and out, so what
  * is kept is exactly what a persistent store would keep, and a session that
  * isn't plain data fails here first. A session nobody has changed for
@@ -70,6 +77,10 @@ export class InMemorySessionStore implements SessionStore {
 const copy = (record: SessionRecord): SessionRecord =>
   JSON.parse(JSON.stringify(record));
 
+/** Stored in this version's shape (never a session from before #31). */
+const current = (record: SessionRecord): boolean =>
+  record.schemaVersion === SESSION_SCHEMA_VERSION;
+
 /** A session id as the runtime makes them (randomUUID); anything else is no session. */
 const SESSION_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,7 +105,7 @@ export class FileSessionStore implements SessionStore {
   async get(sessionId: string): Promise<SessionRecord | undefined> {
     if (!SESSION_ID.test(sessionId)) return undefined;
     const record = await this.read(sessionId);
-    if (record && this.expired(record)) {
+    if (record && (this.expired(record) || !current(record))) {
       await this.delete(sessionId);
       return undefined;
     }
@@ -107,7 +118,11 @@ export class FileSessionStore implements SessionStore {
     }
     const file = this.file(record.sessionId);
     const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(temporary, JSON.stringify(record), { mode: 0o600 });
+    await writeFile(
+      temporary,
+      JSON.stringify({ ...record, schemaVersion: SESSION_SCHEMA_VERSION }),
+      { mode: 0o600 },
+    );
     await rename(temporary, file);
   }
 
@@ -124,7 +139,7 @@ export class FileSessionStore implements SessionStore {
       if (!SESSION_ID.test(id)) continue;
       const record = await this.read(id);
       if (!record) continue;
-      if (this.expired(record)) {
+      if (this.expired(record) || !current(record)) {
         await this.delete(id);
       } else if (record.ownerUserId === ownerUserId) {
         records.push(record);

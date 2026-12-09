@@ -21,6 +21,7 @@ import type {
   StepSpec,
   ValidationIssue,
 } from "@relica/types";
+import { Uid } from "@relica/types";
 
 // ---------------------------------------------------------------------------
 // Procedures
@@ -43,7 +44,7 @@ export interface ProcedureDefinition extends ProcedureSummary {
 export interface FinalizeContext {
   subjectName: string;
   /** The name of an entity a field of the frame refers to. */
-  nameOf(uid: number): string;
+  nameOf(uid: Uid | null): string;
 }
 
 // ---------------------------------------------------------------------------
@@ -91,7 +92,7 @@ export interface ProcedureFrame {
 
 /** A draft entity with the payload its procedure produced (#1163). */
 export interface DraftRecord extends DraftEntity {
-  /** The payload, once its procedure is done; draft UIDs still negative. */
+  /** The payload, once its procedure is done; other drafts as `{draft: id}`. */
   payload?: ModellingPayload;
   payloadType: ModellingModelType;
   /** Order in which drafts completed: ties broken this way after references. */
@@ -101,6 +102,7 @@ export interface DraftRecord extends DraftEntity {
 }
 
 export interface DraftModelState {
+  /** How many draft ids were handed out; the last is `draftId(uidCounter)`. */
   uidCounter: number;
   completedCounter: number;
   records: DraftRecord[];
@@ -122,6 +124,8 @@ export interface SessionHistoryEntry {
 
 /** A whole session as plain data (#1160). */
 export interface SessionRecord {
+  /** The stored shape's version (`SESSION_SCHEMA_VERSION`); the file store sets it. */
+  schemaVersion?: number;
   sessionId: string;
   ownerUserId: string;
   procedureId: string;

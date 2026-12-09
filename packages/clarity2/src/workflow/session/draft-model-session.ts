@@ -8,12 +8,15 @@ import type {
   DraftRecord,
   ProcedureFrame,
 } from "../types/session-model.types";
+import { Uid, draftId, isDraftId } from "@relica/types";
 
 /**
  * The entities a session is defining (#1163): the root frame's subject and
- * each child procedure's new entity. A draft has a negative UID of the
- * session's own; its payload is kept once its procedure is done, and it
- * becomes a real entity only at commit.
+ * each child procedure's new entity. A draft has an id of the session's own,
+ * negative text ("-1", "-2", …, #31: `draftId`, never a UID); its payload
+ * refers to another draft with a `{draft: id}` marker (`DraftMarker`). Its
+ * payload is kept once its procedure is done, and it becomes a real entity
+ * only at commit.
  *
  * A draft lives while something refers to it: a frame on the stack defining
  * it, a field value, or another live draft's payload. `prune` drops the rest,
@@ -33,10 +36,10 @@ export class DraftModelSession {
     return this.state.records;
   }
 
-  /** Allocate a draft UID: -1, -2, … never a real (positive) one. */
-  allocateUid(): number {
-    this.state.uidCounter -= 1;
-    return this.state.uidCounter;
+  /** Allocate a draft's id: "-1", "-2", … never a UID, never reused. */
+  allocateUid(): Uid {
+    this.state.uidCounter += 1;
+    return draftId(this.state.uidCounter);
   }
 
   /** Start a draft for a frame that is about to define it. */
@@ -56,11 +59,11 @@ export class DraftModelSession {
     return record;
   }
 
-  get(uid: number): DraftRecord | undefined {
+  get(uid: Uid): DraftRecord | undefined {
     return this.state.records.find((record) => record.uid === uid);
   }
 
-  rename(uid: number, name: string): void {
+  rename(uid: Uid, name: string): void {
     const record = this.get(uid);
     if (record) record.name = name;
   }
@@ -70,7 +73,7 @@ export class DraftModelSession {
    * can be reopened. Done again after an edit, it keeps its first place.
    */
   complete(
-    uid: number,
+    uid: Uid,
     payload: ModellingPayload,
     frameValues?: Pick<ProcedureFrame, "fieldValues" | "skippedStepIds">,
   ): void {
@@ -90,7 +93,7 @@ export class DraftModelSession {
    * draft can come to use one that finished after it), otherwise in the
    * order they finished. `except`: drafts whose payload is being redone.
    */
-  completed(except: ReadonlySet<number> = new Set()): DraftRecord[] {
+  completed(except: ReadonlySet<Uid> = new Set()): DraftRecord[] {
     const done = this.state.records
       .filter(
         (record) =>
@@ -99,8 +102,8 @@ export class DraftModelSession {
       .sort((a, b) => (a.completedSeq ?? 0) - (b.completedSeq ?? 0));
     const byUid = new Map(done.map((record) => [record.uid, record]));
     const ordered: DraftRecord[] = [];
-    const placed = new Set<number>();
-    const visiting = new Set<number>();
+    const placed = new Set<Uid>();
+    const visiting = new Set<Uid>();
     const place = (record: DraftRecord) => {
       if (placed.has(record.uid) || visiting.has(record.uid)) return;
       visiting.add(record.uid);
@@ -121,9 +124,9 @@ export class DraftModelSession {
    * the frames refer to (their subjects and field values); a kept draft keeps
    * the drafts its own payload refers to. Returns the UIDs dropped.
    */
-  prune(roots: Iterable<number>): number[] {
-    const live = new Set<number>();
-    const visit = (uid: number) => {
+  prune(roots: Iterable<Uid>): Uid[] {
+    const live = new Set<Uid>();
+    const visit = (uid: Uid) => {
       if (live.has(uid)) return;
       const record = this.get(uid);
       if (!record) return;
@@ -155,9 +158,25 @@ export class DraftModelSession {
   }
 }
 
-/** Every negative number in a value: the draft UIDs it refers to. */
-export function draftUidsIn(value: unknown): number[] {
-  if (typeof value === "number") return value < 0 ? [value] : [];
+/**
+ * A draft referred to in a payload the session keeps (never on the wire):
+ * `{draft: "-1"}`. A marker rather than the bare id, so a typed value that
+ * looks like one ("-1" as a number's text) is never taken for a draft (#31).
+ */
+export interface DraftMarker {
+  draft: Uid;
+}
+
+export const isDraftMarker = (value: unknown): value is DraftMarker =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === 1 &&
+  isDraftId((value as DraftMarker).draft);
+
+/** Every draft marker in a value: the ids of the drafts it refers to. */
+export function draftUidsIn(value: unknown): Uid[] {
+  if (isDraftMarker(value)) return [value.draft];
   if (Array.isArray(value)) return value.flatMap(draftUidsIn);
   if (value && typeof value === "object") {
     return Object.values(value).flatMap(draftUidsIn);

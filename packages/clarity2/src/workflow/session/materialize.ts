@@ -4,17 +4,24 @@ import {
   type CollectionRef,
   type ModellingPayload,
   type PreviewFact,
+  Uid,
 } from "@relica/types";
 import { DraftRef, withDrafts } from "../../foundation/core/drafts/draft-scope";
-import { MAX_TEMP_UID, isTempUid } from "@relica/types";
-import { draftUidsIn } from "./draft-model-session";
+import {
+  MAX_TEMP_UID,
+  isStoredUid,
+  isTempUid,
+  isUid,
+  tempUid,
+} from "@relica/types";
+import { draftUidsIn, isDraftMarker } from "./draft-model-session";
 
 /**
  * A session's payloads as one batch of facts (#1163): THE commit boundary.
  *
- * Each payload is a draft's (the root's or a completed child's), with draft
- * UIDs (negative) wherever it refers to another draft. Here every draft gets
- * a temporary UID in Archivist's range (1–99), each payload goes through its
+ * Each payload is a draft's (the root's or a completed child's), with a
+ * `{draft: id}` marker wherever it refers to another draft (#31). Here every
+ * draft gets a temporary UID ("1" to "99"), each payload goes through its
  * writer with the drafts it refers to known by name and category
  * (`withDrafts`), and the facts join one batch, so Archivist allocates the
  * real UIDs for all of them together at submit.
@@ -37,12 +44,12 @@ export interface WrittenModel {
 }
 
 export interface PayloadWriter {
-  writeModel(model: any, visibleCollections: number[]): Promise<WrittenModel>;
+  writeModel(model: any, visibleCollections: Uid[]): Promise<WrittenModel>;
 }
 
 export interface SessionModel {
-  /** The draft UID the payload defines (its `uid`, still negative). */
-  draftUid: number;
+  /** The id of the draft the payload defines ("-1", …; its `uid` too). */
+  draftUid: Uid;
   name: string;
   category: string;
   /** What it is, for messages: "Kind of Aspect". */
@@ -56,8 +63,8 @@ export interface MaterializedSession {
   facts: PreviewFact[];
   errors: string[];
   warnings: string[];
-  /** Draft UID → temp UID. */
-  temps: Map<number, number>;
+  /** Draft id → the temporary UID it was written with. */
+  temps: Map<Uid, Uid>;
 }
 
 /**
@@ -75,7 +82,7 @@ export function previewKey(models: SessionModel[]): string {
 export async function materializeSession(
   models: SessionModel[],
   writer: PayloadWriter,
-  options: { visibleCollections: number[]; collection?: CollectionRef },
+  options: { visibleCollections: Uid[]; collection?: CollectionRef },
 ): Promise<MaterializedSession> {
   let pass = await writeInOrder(models, writer, options, null);
   if (!refersForward(models)) return pass.session;
@@ -93,6 +100,7 @@ export async function materializeSession(
   );
 }
 
+/** A payload's temporary UIDs, as counts: its own, and the last it used. */
 interface Block {
   base: number;
   used: number;
@@ -100,7 +108,7 @@ interface Block {
 
 /** Does a payload refer to a draft written after it? */
 function refersForward(models: SessionModel[]): boolean {
-  const written = new Set<number>();
+  const written = new Set<Uid>();
   for (const model of models) {
     written.add(model.draftUid);
     if (draftUidsIn(model.payload).some((uid) => !written.has(uid)))
@@ -112,9 +120,9 @@ function refersForward(models: SessionModel[]): boolean {
 /** Each payload's first number, the payloads one after another. */
 function planFrom(
   models: SessionModel[],
-  blocks: Map<number, Block>,
-): Map<number, number> {
-  const plan = new Map<number, number>();
+  blocks: Map<Uid, Block>,
+): Map<Uid, number> {
+  const plan = new Map<Uid, number>();
   let next = 1;
   for (const model of models) {
     const block = blocks.get(model.draftUid)!;
@@ -126,8 +134,8 @@ function planFrom(
 
 function sameSizes(
   models: SessionModel[],
-  a: Map<number, Block>,
-  b: Map<number, Block>,
+  a: Map<Uid, Block>,
+  b: Map<Uid, Block>,
 ): boolean {
   return models.every((model) => {
     const x = a.get(model.draftUid)!;
@@ -143,27 +151,30 @@ function sameSizes(
 async function writeInOrder(
   models: SessionModel[],
   writer: PayloadWriter,
-  options: { visibleCollections: number[]; collection?: CollectionRef },
-  plan: Map<number, number> | null,
-): Promise<{ session: MaterializedSession; blocks: Map<number, Block> }> {
-  const temps = new Map<number, number>();
-  const drafts = new Map<number, DraftRef>();
+  options: { visibleCollections: Uid[]; collection?: CollectionRef },
+  plan: Map<Uid, number> | null,
+): Promise<{ session: MaterializedSession; blocks: Map<Uid, Block> }> {
+  /** Draft id → its temporary UID's count. */
+  const temps = new Map<Uid, number>();
+  /** Temporary UID → the draft it stands for, for the writers' names. */
+  const drafts = new Map<Uid, DraftRef>();
   const payloads: ModellingPayload[] = [];
   const facts: PreviewFact[] = [];
   const errors: string[] = [];
   const warnings: string[] = [];
   const several = models.length > 1;
-  /** Aspect temp → its new values by lower-case name → value temp. */
-  const valuesOf = new Map<number, Map<string, number>>();
+  /** Aspect → its new values by lower-case name → the value's temp UID. */
+  const valuesOf = new Map<Uid, Map<string, Uid>>();
   let next = 1;
-  const blocks = new Map<number, Block>();
+  const blocks = new Map<Uid, Block>();
 
   const draftRef = (model: SessionModel): DraftRef => ({
     name: model.name,
     category: model.category,
     nature: "kind",
+    // only stored kinds: a draft supertype isn't one yet
     supertypes: ((model.payload as any).supertypes ?? []).filter(
-      (uid: number) => uid > MAX_TEMP_UID,
+      (uid: unknown) => typeof uid === "string" && isStoredUid(uid),
     ),
   });
   // With a plan, every draft is known before the first payload is written.
@@ -172,7 +183,7 @@ async function writeInOrder(
     for (const model of models) {
       const base = plan.get(model.draftUid)!;
       temps.set(model.draftUid, base);
-      drafts.set(base, draftRef(model));
+      drafts.set(tempUid(base), draftRef(model));
       otherBases.add(base);
     }
   }
@@ -185,21 +196,21 @@ async function writeInOrder(
     // only measures how many numbers each payload uses.
     const payload: any = mapDraftUids(model.payload, (uid) => {
       const temp = temps.get(uid);
-      if (temp !== undefined) return temp;
+      if (temp !== undefined) return tempUid(temp);
       if (plan) {
         throw new Error(
           `${model.name || model.label} refers to something not in this session`,
         );
       }
-      return base;
+      return tempUid(base);
     });
-    payload.uid = base;
+    payload.uid = tempUid(base);
     payload.meta = {
       ...(payload.meta ?? {}),
-      collection: options.collection ?? { uid: 0, name: "" },
+      collection: options.collection ?? { uid: null, name: "" },
     };
     reuseDraftValues(payload, valuesOf);
-    drafts.set(base, draftRef(model));
+    drafts.set(tempUid(base), draftRef(model));
 
     // The writers read the payload as typed: its shape is checked first,
     // as the form preview does (#1106).
@@ -248,14 +259,20 @@ async function writeInOrder(
   }
 
   return {
-    session: { payloads, facts: dedupe(facts), errors, warnings, temps },
+    session: {
+      payloads,
+      facts: dedupe(facts),
+      errors,
+      warnings,
+      temps: new Map([...temps].map(([draft, n]) => [draft, tempUid(n)])),
+    },
     blocks,
   };
 }
 
-/** Every number in the payload that is a draft UID, mapped. */
-function mapDraftUids(value: unknown, map: (uid: number) => number): unknown {
-  if (typeof value === "number") return value < 0 ? map(value) : value;
+/** Every draft marker in the payload, mapped to a temporary UID. */
+function mapDraftUids(value: unknown, map: (draft: Uid) => Uid): unknown {
+  if (isDraftMarker(value)) return map(value.draft);
   if (Array.isArray(value)) return value.map((item) => mapDraftUids(item, map));
   if (value && typeof value === "object") {
     return Object.fromEntries(
@@ -268,10 +285,11 @@ function mapDraftUids(value: unknown, map: (uid: number) => number): unknown {
   return value;
 }
 
+/** The temporary UIDs a fact names, as counts. */
 const tempsIn = (fact: any): number[] =>
-  [fact.lh_object_uid, fact.rh_object_uid].filter(
-    (uid) => typeof uid === "number" && isTempUid(uid),
-  );
+  [fact.lh_object_uid, fact.rh_object_uid]
+    .filter((uid) => typeof uid === "string" && isTempUid(uid))
+    .map(Number);
 
 /**
  * The same triple from two payloads (e.g. a supertype's discriminating
@@ -294,22 +312,18 @@ function dedupe(facts: PreviewFact[]): PreviewFact[] {
  */
 function harvestValues(
   facts: any[],
-  drafts: Map<number, DraftRef>,
-  valuesOf: Map<number, Map<string, number>>,
+  drafts: Map<Uid, DraftRef>,
+  valuesOf: Map<Uid, Map<string, Uid>>,
 ): void {
   for (const fact of facts) {
     const lh = fact.lh_object_uid;
     const rh = fact.rh_object_uid;
-    if (
-      fact.rel_type_uid !== 1726 ||
-      !isTempUid(lh) ||
-      !(typeof rh === "number" && rh > 0)
-    ) {
+    if (fact.rel_type_uid !== "1726" || !isTempUid(lh) || !isUid(rh)) {
       continue;
     }
     const name = String(fact.lh_object_name ?? "").trim();
     drafts.set(lh, { name, category: "aspect", nature: "qualification" });
-    const byName = valuesOf.get(rh) ?? new Map<string, number>();
+    const byName = valuesOf.get(rh) ?? new Map<string, Uid>();
     byName.set(name.toLowerCase(), lh);
     valuesOf.set(rh, byName);
   }
@@ -322,7 +336,7 @@ function harvestValues(
  */
 function reuseDraftValues(
   payload: any,
-  valuesOf: Map<number, Map<string, number>>,
+  valuesOf: Map<Uid, Map<string, Uid>>,
 ): void {
   for (const row of payload.defining_aspects ?? []) {
     const existing = row.newValue

@@ -6,8 +6,8 @@ import { caller, fakeWriter, kg, setup, SCOPE } from "./session-fixtures";
 // The modelling session runtime (#1157): a person defines one concept step by
 // step, with nested "define new"; the payloads go through the forms' writers.
 
-const BICYCLE = kg(1000000500, "bicycle");
-const BATTERY = kg(1000000600, "battery");
+const BICYCLE = kg("1000000500", "bicycle");
+const BATTERY = kg("1000000600", "battery");
 
 /** Walk DNKPO from "What it is" to the last step without filling anything else. */
 async function toLastStep(runtime: any, sessionId: string, who = caller()) {
@@ -96,7 +96,7 @@ describe("ModellingRuntime", () => {
       const { viewModel } = await startEbike(runtime);
       expect(viewModel.preview?.key).toBeTruthy();
       expect(viewModel.preview?.facts[0]).toMatchObject({
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: "e-bike",
         rh_object_uid: BICYCLE.uid,
       });
@@ -121,7 +121,7 @@ describe("ModellingRuntime", () => {
       await expect(
         runtime.commit(
           sessionId,
-          { previewKey: "x", collection: { uid: 1, name: "" } },
+          { previewKey: "x", collection: { uid: "1", name: "" } },
           other,
           async () => [],
         ),
@@ -301,7 +301,7 @@ describe("ModellingRuntime", () => {
         {
           type: "SET_FIELD",
           fieldId: "supertype",
-          value: kg(1000000700, "electric motor"),
+          value: kg("1000000700", "electric motor"),
         },
         caller(),
       );
@@ -352,7 +352,7 @@ describe("ModellingRuntime", () => {
         {
           type: "SET_FIELD",
           fieldId: "supertype",
-          value: kg(1000000700, "electric motor"),
+          value: kg("1000000700", "electric motor"),
         },
         caller(),
       );
@@ -376,12 +376,12 @@ describe("ModellingRuntime", () => {
       }
       const facts = vm.preview!.facts;
       const child = facts.find(
-        (f) => f.lh_object_name === "hub motor" && f.rel_type_uid === 1146,
+        (f) => f.lh_object_name === "hub motor" && f.rel_type_uid === "1146",
       )!;
       const parent = facts.find((f) => f.lh_object_name === "e-bike")!;
-      const part = facts.find((f) => f.rel_type_uid === 5519)!;
-      expect(child.lh_object_uid).toBe(1);
-      expect(parent.lh_object_uid).toBeGreaterThan(1);
+      const part = facts.find((f) => f.rel_type_uid === "5519")!;
+      expect(child.lh_object_uid).toBe("1");
+      expect(parent.lh_object_uid).toBe("2"); // the next temp after the child
       expect(part.lh_object_uid).toBe(child.lh_object_uid);
       expect(part.rh_object_uid).toBe(parent.lh_object_uid);
     });
@@ -424,7 +424,7 @@ describe("ModellingRuntime", () => {
         {
           type: "SET_FIELD",
           fieldId: "supertype",
-          value: kg(1000000700, "electric motor"),
+          value: kg("1000000700", "electric motor"),
         },
         caller(),
       );
@@ -494,7 +494,7 @@ describe("ModellingRuntime", () => {
         {
           type: "SET_FIELD",
           fieldId: "supertype",
-          value: kg(1000000700, "electric motor"),
+          value: kg("1000000700", "electric motor"),
         },
         caller(),
       );
@@ -541,18 +541,18 @@ describe("ModellingRuntime", () => {
         sessionId,
         {
           previewKey: pending.preview!.key,
-          collection: { uid: 1000000000, name: "" },
+          collection: { uid: "1000000000", name: "" },
         },
         caller(),
         async (facts) => {
           written = facts;
-          return facts.map((f, i) => ({ ...f, fact_uid: 2000000000 + i }));
+          return facts.map((f, i) => ({ ...f, fact_uid: `${2000000000 + i}` }));
         },
       );
       expect(persisted).toHaveLength(1);
       expect(written[0]).toMatchObject({
         lh_object_name: "e-bike",
-        collection_uid: 1000000000,
+        collection_uid: "1000000000",
       });
       expect(await store.get(sessionId)).toBeUndefined();
     });
@@ -565,7 +565,7 @@ describe("ModellingRuntime", () => {
       await expect(
         runtime.commit(
           sessionId,
-          { previewKey: "stale", collection: { uid: 1, name: "" } },
+          { previewKey: "stale", collection: { uid: "1", name: "" } },
           caller(),
           async () => [],
         ),
@@ -583,7 +583,7 @@ describe("ModellingRuntime", () => {
           sessionId,
           {
             previewKey: viewModel.preview!.key,
-            collection: { uid: 1, name: "" },
+            collection: { uid: "1", name: "" },
           },
           caller(),
           async () => [],
@@ -607,7 +607,7 @@ describe("ModellingRuntime", () => {
           sessionId,
           {
             previewKey: pending.preview!.key,
-            collection: { uid: 1, name: "" },
+            collection: { uid: "1", name: "" },
           },
           caller(),
           async () => [],
@@ -644,7 +644,7 @@ describe("ModellingRuntime", () => {
           sessionId,
           {
             previewKey: pending.preview!.key,
-            collection: { uid: 1, name: "" },
+            collection: { uid: "1", name: "" },
           },
           caller(),
           persist,
@@ -676,7 +676,7 @@ describe("ModellingRuntime", () => {
         sessionId,
         {
           previewKey: pending.preview!.key,
-          collection: { uid: 1, name: "" },
+          collection: { uid: "1", name: "" },
         },
         caller(),
         async (facts) => facts,
@@ -698,7 +698,7 @@ describe("ModellingRuntime", () => {
           sessionId,
           {
             previewKey: pending.preview!.key,
-            collection: { uid: 1, name: "" },
+            collection: { uid: "1", name: "" },
           },
           caller(),
           async () => {
@@ -763,7 +763,7 @@ describe("ModellingRuntime", () => {
     expect(supertype.candidates).toEqual([]);
     expect(supertype.spec.sources[0]).toMatchObject({
       kind: "search",
-      search: { type: "constraint", uid: 730044 },
+      search: { type: "constraint", uid: "730044" },
     });
     expect(graph.executeGEL).not.toHaveBeenCalled();
   });
@@ -771,7 +771,7 @@ describe("ModellingRuntime", () => {
   it("offers the supertype's discriminating aspects as suggestions, scoped", async () => {
     const { runtime, graph } = setup();
     graph.executeGEL.mockImplementation(async (patterns: string[]) =>
-      patterns[0].includes("5652") ? [kg(550010, "drive")] : [],
+      patterns[0].includes("5652") ? [kg("550010", "drive")] : [],
     );
     const { sessionId } = await startEbike(runtime);
     await runtime.apply(sessionId, { type: "NEXT" }, caller());
@@ -826,7 +826,9 @@ describe("ModellingRuntime", () => {
         runtime.init(
           "DNKPO",
           {
-            "dnkpo-what": { supertype: { uid: -5, name: "x", isDraft: true } },
+            "dnkpo-what": {
+              supertype: { uid: "-5", name: "x", isDraft: true },
+            },
           },
           caller(),
         ),
@@ -859,7 +861,7 @@ describe("ModellingRuntime", () => {
     const pending = await runtime.apply(sessionId, { type: "SKIP" }, caller());
     const input = {
       previewKey: pending.preview!.key,
-      collection: { uid: 1, name: "" },
+      collection: { uid: "1", name: "" },
     };
     await expect(
       runtime.commit(sessionId, input, caller(), async () => {
@@ -910,7 +912,7 @@ describe("ModellingRuntime", () => {
         {
           type: "SET_FIELD",
           fieldId: "supertype",
-          value: kg(1000000700, "electric motor"),
+          value: kg("1000000700", "electric motor"),
         },
         caller(),
       );
@@ -1072,7 +1074,7 @@ describe("ModellingRuntime", () => {
         ),
       ).rejects.toThrow("e-bike is already open");
       await expect(
-        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: -99 }, caller()),
+        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: "-99" }, caller()),
       ).rejects.toThrow("No such draft");
       await runtime.apply(
         sessionId,
@@ -1118,7 +1120,7 @@ describe("ModellingRuntime", () => {
         {
           type: "SET_FIELD",
           fieldId: "supertype",
-          value: kg(193437, "activity"),
+          value: kg("193437", "activity"),
         },
         caller(),
       );
@@ -1174,7 +1176,7 @@ describe("ModellingRuntime", () => {
         {
           "dnko-what": {
             name: "riding",
-            supertype: kg(193437, "activity"),
+            supertype: kg("193437", "activity"),
             definition: "that moves you",
           },
         },

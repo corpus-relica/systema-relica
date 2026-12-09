@@ -8,6 +8,7 @@ import { AspectWriter } from "../../domains/aspect/definition/aspect.writer";
 import { AspectValidator } from "../../domains/aspect/shared/aspect.validator";
 import type { PayloadWriter } from "../session/materialize";
 import { caller, kg, setup } from "./session-fixtures";
+import { Uid } from "@relica/types";
 
 // #1162/#1163: a session's facts come from the Modelling forms' own writers.
 // A DNKPO session writes exactly what the Kind of Physical Object form writes
@@ -15,30 +16,42 @@ import { caller, kg, setup } from "./session-fixtures";
 // by the parent through the batch's temporary UIDs, with its name and
 // category known to the writers' checks.
 
-const COLLECTION = { uid: 1000000000, name: "" };
+const COLLECTION = { uid: "1000000000", name: "" };
 
 const ENTITIES: Record<
   number,
   { name: string; nature: string; category: string }
 > = {
-  1000000500: { name: "bicycle", nature: "kind", category: "physical-object" },
-  1000000600: { name: "battery", nature: "kind", category: "physical-object" },
-  193426: { name: "transport", nature: "kind", category: "occurrence" },
-  550003: { name: "colour", nature: "kind", category: "aspect" },
-  551759: { name: "black", nature: "qualification", category: "aspect" },
-  1000000800: { name: "physical property", nature: "kind", category: "aspect" },
-  4289: { name: "intrinsic aspect", nature: "kind", category: "role" },
+  "1000000500": {
+    name: "bicycle",
+    nature: "kind",
+    category: "physical-object",
+  },
+  "1000000600": {
+    name: "battery",
+    nature: "kind",
+    category: "physical-object",
+  },
+  "193426": { name: "transport", nature: "kind", category: "occurrence" },
+  "550003": { name: "colour", nature: "kind", category: "aspect" },
+  "551759": { name: "black", nature: "qualification", category: "aspect" },
+  "1000000800": {
+    name: "physical property",
+    nature: "kind",
+    category: "aspect",
+  },
+  "4289": { name: "intrinsic aspect", nature: "kind", category: "role" },
 };
 
 function realWriters(): PayloadWriter {
   const client = {
-    getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+    getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
       uids.map((uid) => ({
         uid,
         facts: ENTITIES[uid] ? [{ lh_object_name: ENTITIES[uid].name }] : [],
       })),
     ),
-    getEntitiesMetadata: jest.fn(async (uids: number[]) => ({
+    getEntitiesMetadata: jest.fn(async (uids: Uid[]) => ({
       entities: uids
         .filter((uid) => ENTITIES[uid])
         .map((uid) => ({ uid, ...ENTITIES[uid] })),
@@ -71,24 +84,24 @@ function realWriters(): PayloadWriter {
 
 const E_BIKE_FORM: PayloadOf<"kind-of-physical-object"> = {
   modelType: "kind-of-physical-object",
-  uid: 1,
+  uid: "1",
   name: "e-bike",
   nature: "kind",
   category: "physical-object",
   definitions: ["that has an electric motor to assist pedalling"],
-  supertypes: [1000000500],
+  supertypes: ["1000000500"],
   defining_aspects: [
     {
       name: "colour of an e-bike",
-      aspect: 550003,
-      value: 551759,
+      aspect: "550003",
+      value: "551759",
       newValue: null,
     },
   ],
   defining_components: [
-    { part: 1000000600, perWhole: { min: 1, max: 1 }, perPart: null },
+    { part: "1000000600", perWhole: { min: 1, max: 1 }, perPart: null },
   ],
-  intended_functions: [193426],
+  intended_functions: ["193426"],
   defining_roles: [],
   alt_names: { synonyms: ["pedelec"], abbrevs: [], codes: [] },
   meta: { collection: COLLECTION },
@@ -113,24 +126,26 @@ describe("sessions write with the forms' writers", () => {
       {
         "dnkpo-what": {
           name: "e-bike",
-          supertype: kg(1000000500, "bicycle"),
+          supertype: kg("1000000500", "bicycle"),
           definition: "that has an electric motor to assist pedalling",
         },
         "dnkpo-names": { synonyms: ["pedelec"] },
         "dnkpo-aspects": {
           "defining-aspects": [
-            { aspect: kg(550003, "colour"), value: kg(551759, "black") },
+            { aspect: kg("550003", "colour"), value: kg("551759", "black") },
           ],
         },
         "dnkpo-parts": {
           "defining-components": [
             {
-              part: kg(1000000600, "battery"),
+              part: kg("1000000600", "battery"),
               "per-whole": { min: 1, max: 1 },
             },
           ],
         },
-        "dnkpo-functions": { "intended-functions": [kg(193426, "transport")] },
+        "dnkpo-functions": {
+          "intended-functions": [kg("193426", "transport")],
+        },
       },
       caller(),
     );
@@ -151,7 +166,7 @@ describe("sessions write with the forms' writers", () => {
       {
         "dnkpo-what": {
           name: "e-bike",
-          supertype: kg(1000000500, "bicycle"),
+          supertype: kg("1000000500", "bicycle"),
           definition: "that has an electric motor",
         },
       },
@@ -176,7 +191,7 @@ describe("sessions write with the forms' writers", () => {
       {
         type: "SET_FIELD",
         fieldId: "supertype",
-        value: kg(1000000800, "physical property"),
+        value: kg("1000000800", "physical property"),
       },
       caller(),
     );

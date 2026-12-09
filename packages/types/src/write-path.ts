@@ -45,7 +45,9 @@ export interface SessionActor {
 /**
  * A reference to an entity in the graph or in the session's draft.
  * `isDraft` marks an entity a child procedure is defining; its UID is the
- * session's own (negative) and becomes a real one only at commit.
+ * session's own draft id, negative text ("-1", "-2", …, `isDraftId`), which
+ * a built payload carries as a `{draft: id}` marker (#31). It becomes a
+ * temporary UID at preview and a real one only at commit.
  */
 export interface EntityRef {
   uid: Uid;
@@ -291,7 +293,7 @@ export interface FrameSummary {
   label: string;
   /** What the frame is defining, once it has a name. */
   subjectName?: string;
-  /** The draft UID of what it is defining. */
+  /** The draft id of what it is defining ("-1", …). */
   subjectUid?: Uid;
   /** A finished draft reopened to change it (EDIT_DRAFT): Back leaves it as it was. */
   editing?: boolean;

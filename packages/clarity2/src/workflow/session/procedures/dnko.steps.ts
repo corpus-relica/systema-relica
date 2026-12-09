@@ -123,7 +123,7 @@ export const DNKO: ProcedureDefinition = {
   ],
   emptyPayload: () => ({
     modelType: "kind-of-occurrence",
-    uid: 0,
+    uid: null,
     name: "",
     nature: "kind",
     category: "occurrence",
@@ -147,7 +147,10 @@ export const DNKO: ProcedureDefinition = {
       context,
     ),
     defining_involvements: (payload.defining_involvements ?? []).map(
-      (row: any) => ({ relation: row.relation ?? 0, kind: row.kind ?? 0 }),
+      (row: any) => ({
+        relation: row.relation ?? null,
+        kind: row.kind ?? null,
+      }),
     ),
   }),
 };

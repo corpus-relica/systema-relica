@@ -3,7 +3,10 @@ import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { randomUUID } from "crypto";
-import { FileSessionStore } from "../session/session-store";
+import {
+  FileSessionStore,
+  SESSION_SCHEMA_VERSION,
+} from "../session/session-store";
 import type { SessionRecord } from "../types/session-model.types";
 
 // The file store (#1157 live check): sessions survive a Clarity2 restart.
@@ -31,7 +34,23 @@ describe("FileSessionStore", () => {
     const a = record("7", "2026-09-30T11:00:00.000Z");
     await new FileSessionStore(dir, undefined, () => now).save(a);
     const again = new FileSessionStore(dir, undefined, () => now);
-    expect(await again.get(a.sessionId)).toEqual(a);
+    expect(await again.get(a.sessionId)).toEqual({
+      ...a,
+      schemaVersion: SESSION_SCHEMA_VERSION,
+    });
+  });
+
+  it("drops a session stored before text UIDs (#31), and deletes its file", async () => {
+    const store = new FileSessionStore(dir, undefined, () => now);
+    const old = record("7", "2026-09-30T11:00:00.000Z");
+    // stored by the code before #31: numeric draft UIDs, no version
+    writeFileSync(
+      join(dir, `${old.sessionId}.json`),
+      JSON.stringify({ ...old, drafts: { ...old.drafts, uidCounter: -1 } }),
+    );
+    expect(await store.get(old.sessionId)).toBeUndefined();
+    expect(await store.listByOwner("7")).toEqual([]);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it("lists only the owner's sessions, most recently changed first", async () => {

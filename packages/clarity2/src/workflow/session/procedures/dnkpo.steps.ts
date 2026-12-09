@@ -149,7 +149,7 @@ export const DNKPO: ProcedureDefinition = {
   ],
   emptyPayload: () => ({
     modelType: "kind-of-physical-object",
-    uid: 0,
+    uid: null,
     name: "",
     nature: "kind",
     category: "physical-object",
@@ -170,7 +170,7 @@ export const DNKPO: ProcedureDefinition = {
     ),
     defining_components: (payload.defining_components ?? []).map(
       (row: any) => ({
-        part: row.part ?? 0,
+        part: row.part ?? null,
         perWhole: row.perWhole ?? null,
         perPart: row.perPart ?? null,
       }),

@@ -2,6 +2,7 @@ import { Injectable, Inject } from "@nestjs/common";
 import type { EntityRef, ReadContext } from "@relica/types";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import type { KGQueryDelegate } from "./semantic-query.service";
+import { Uid } from "@relica/types";
 
 /**
  * Runs a session's GEL lookups on Archivist, in the caller's collections
@@ -18,7 +19,8 @@ export class ArchivistKGDelegate implements KGQueryDelegate {
 
   async executeGEL(
     patterns: string[],
-    matchVar: number,
+    /** The GEL placeholder's number (the N of ?N): not a UID. */
+    placeholder: number,
     readContext: ReadContext,
   ): Promise<EntityRef[]> {
     const visibleCollections = readContext?.visibleCollections ?? [];
@@ -29,19 +31,20 @@ export class ArchivistKGDelegate implements KGQueryDelegate {
       visibleCollections as any,
     );
     const resolvedVar = result?.vars?.find(
-      (v: { uid: number }) => v.uid === matchVar,
+      (v: { uid: number }) => v.uid === placeholder,
     );
     if (!resolvedVar?.possibleValues) return [];
 
-    // possibleValues are UIDs or {uid, name}; name the bare UIDs from the facts.
-    const names = new Map<number, string>();
+    // possibleValues are UIDs (text, #31) or {uid, name}; name the bare UIDs
+    // from the facts.
+    const names = new Map<Uid, string>();
     for (const f of result.facts ?? []) {
       names.set(f.lh_object_uid, f.lh_object_name);
       names.set(f.rh_object_uid, f.rh_object_name);
     }
     return resolvedVar.possibleValues.map(
-      (pv: number | { uid: number; name: string }) =>
-        typeof pv === "number"
+      (pv: Uid | { uid: Uid; name: string }) =>
+        typeof pv === "string"
           ? { uid: pv, name: names.get(pv) ?? `entity-${pv}`, isDraft: false }
           : { uid: pv.uid, name: pv.name, isDraft: false },
     );

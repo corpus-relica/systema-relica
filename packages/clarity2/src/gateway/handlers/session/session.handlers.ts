@@ -1,5 +1,6 @@
 import { Injectable, Inject, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
+import { isStoredUid, isUid } from "@relica/types";
 import { MODELLING_RUNTIME } from "../../../workflow/session/modelling-runtime.provider";
 import {
   ModellingRuntime,
@@ -76,8 +77,9 @@ export class SessionHandlers {
    */
   handleSessionCommit(_client: Socket, message: any) {
     return this.respond(message, "commit", async (payload) => {
-      const collectionUid = Number(payload.collectionUid);
-      if (!Number.isFinite(collectionUid) || collectionUid <= 0) {
+      const collectionUid = payload.collectionUid;
+      // a collection UID is text (#31); a number or "0" is refused
+      if (!isStoredUid(collectionUid)) {
         throw new Error("Pick a collection to write to");
       }
       const { author, callerScope } = payload;
@@ -136,12 +138,16 @@ function callerOf(payload: any): SessionCaller {
   if (!actor?.userId || !["user", "agent"].includes(actor.kind)) {
     throw new Error("A session request needs the caller Portal describes");
   }
+  const scope = readContext?.visibleCollections;
+  // UIDs are text (#31): a collection that isn't one is refused, never
+  // converted or dropped
+  if (Array.isArray(scope) && !scope.every(isUid)) {
+    throw new Error(
+      "A session request's visible collections must be UIDs (text: digits)",
+    );
+  }
   return {
     actor: { userId: String(actor.userId), kind: actor.kind },
-    readContext: {
-      visibleCollections: Array.isArray(readContext?.visibleCollections)
-        ? readContext.visibleCollections.map(Number).filter(Number.isFinite)
-        : [],
-    },
+    readContext: { visibleCollections: Array.isArray(scope) ? scope : [] },
   };
 }

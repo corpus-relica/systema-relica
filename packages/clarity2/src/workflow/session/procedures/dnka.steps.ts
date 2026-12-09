@@ -68,7 +68,7 @@ export const DNKA: ProcedureDefinition = {
   ],
   emptyPayload: () => ({
     modelType: "kind-of-aspect",
-    uid: 0,
+    uid: null,
     name: "",
     nature: "kind",
     category: "aspect",

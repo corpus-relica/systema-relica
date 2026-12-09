@@ -4,19 +4,21 @@ import type {
   ReadContext,
   SuggestionQueryId,
 } from "@relica/types";
+import { Uid } from "@relica/types";
 
 /** Runs GEL on the graph, in the caller's collections (#990). */
 export interface KGQueryDelegate {
   executeGEL(
     patterns: string[],
-    matchVar: number,
+    /** The GEL placeholder's number (the N of ?N): not a UID. */
+    placeholder: number,
     readContext: ReadContext,
   ): Promise<EntityRef[]>;
 }
 
 /** A kind's ancestors on the taxonomy spine, nearest first. */
 export interface AncestorSource {
-  getAncestors(uid: number, visibleCollections: number[]): Promise<number[]>;
+  getAncestors(uid: Uid, visibleCollections: Uid[]): Promise<Uid[]>;
 }
 
 /** What a suggestion query knows about the frame asking. */
@@ -32,9 +34,9 @@ export const MAX_SUGGESTIONS = 25;
 const MAX_ANCESTORS = 6;
 
 /** has subtypes that have as discriminating aspect a */
-const DISCRIMINATING_ASPECT = 5652;
+const DISCRIMINATING_ASPECT = "5652";
 /** can by definition have a role as a (player first; the library stores it role first) */
-const ROLE_BY_DEFINITION = 5343;
+const ROLE_BY_DEFINITION = "5343";
 
 /**
  * The named queries whose results a step offers first (#1169): small,
@@ -89,10 +91,10 @@ export class SemanticQueryService {
   private async alongTheSpine(
     context: SuggestionContext,
     readContext: ReadContext,
-    queries: (uid: number) => string[][],
+    queries: (uid: Uid) => string[][],
     rationale: (kind: EntityRef) => string,
   ): Promise<OptionRef[]> {
-    const found = new Map<number, OptionRef>();
+    const found = new Map<Uid, OptionRef>();
     const kinds = await this.kindsAbove(context.supertypes, readContext);
     for (const kind of kinds) {
       for (const patterns of queries(kind.uid)) {

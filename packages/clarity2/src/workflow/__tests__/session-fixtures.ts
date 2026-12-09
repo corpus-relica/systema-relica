@@ -8,10 +8,13 @@ import { StepContextResolver } from "../session/step-context-resolver";
 import { SessionPreviewer } from "../session/session-previewer";
 import { SemanticQueryService } from "../session/semantic-query.service";
 import type { PayloadWriter } from "../session/materialize";
+import { Uid } from "@relica/types";
 
 /** Shared fakes for the modelling session specs (#1157). */
 
-export const SCOPE: ReadContext = { visibleCollections: [1000000000, 132042] };
+export const SCOPE: ReadContext = {
+  visibleCollections: ["1000000000", "132042"],
+};
 
 export const caller = (
   userId = "7",
@@ -21,7 +24,7 @@ export const caller = (
   readContext: SCOPE,
 });
 
-export const kg = (uid: number, name: string): EntityRef => ({
+export const kg = (uid: Uid, name: string): EntityRef => ({
   uid,
   name,
   isDraft: false,
@@ -41,7 +44,7 @@ export function fakeWriter(errors: string[] = []) {
         {
           lh_object_uid: model.uid,
           lh_object_name: model.name,
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rel_type_name: "is a specialization of",
           rh_object_uid: model.supertypes?.[0] ?? 0,
           rh_object_name: "supertype",
@@ -52,7 +55,7 @@ export function fakeWriter(errors: string[] = []) {
         facts.push({
           lh_object_uid: row.part,
           lh_object_name: `part ${row.part}`,
-          rel_type_uid: 5519,
+          rel_type_uid: "5519",
           rel_type_name: "is by definition a possible part of a",
           rh_object_uid: model.uid,
           rh_object_name: model.name,
@@ -92,7 +95,7 @@ export function setup(
   const writer = options.writer ?? fakeWriter();
   const checker = fakeChecker();
   const graph = fakeKg();
-  const ancestors = { getAncestors: jest.fn(async () => [] as number[]) };
+  const ancestors = { getAncestors: jest.fn(async () => [] as Uid[]) };
   const store = new InMemorySessionStore();
   const runtime = new ModellingRuntime(
     registry,

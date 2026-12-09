@@ -4,6 +4,7 @@
  * session writes is what the matching form writes
  * (docs/dev/modelling-expressions.md).
  */
+import { markedUid } from "../payload-builder";
 import type {
   CollectionRef,
   FieldSourceSpec,
@@ -12,24 +13,25 @@ import type {
 } from "@relica/types";
 import { article } from "../../../domains/kind-definition";
 import type { FinalizeContext } from "../../types/session-model.types";
+import { Uid } from "@relica/types";
 
 /** The quintessential roots a search starts from. */
 export const ROOTS = {
-  anything: 730000,
-  physicalObject: 730044,
-  aspect: 790229,
-  role: 160170,
-  relation: 2850,
-  occurrence: 193671,
+  anything: "730000",
+  physicalObject: "730044",
+  aspect: "790229",
+  role: "160170",
+  relation: "2850",
+  occurrence: "193671",
 } as const;
 
-/** Where facts go until the person picks a collection at commit. */
-export const NO_COLLECTION: CollectionRef = { uid: 0, name: "" };
+/** Where facts go until the person picks a collection at commit (null: none, #31). */
+export const NO_COLLECTION: CollectionRef = { uid: null, name: "" };
 
 export const emptyMeta = () => ({ collection: { ...NO_COLLECTION } });
 
 /** Search for kinds under a root, the root itself included. */
-export const searchKinds = (uid: number, label: string): FieldSourceSpec => ({
+export const searchKinds = (uid: Uid, label: string): FieldSourceSpec => ({
   kind: "search",
   search: { type: "constraint", uid, label },
 });
@@ -66,7 +68,7 @@ const typed: FieldSourceSpec = { kind: "context" };
 export function whatItIsStep(input: {
   id: string;
   kindLabel: string;
-  root: number;
+  root: Uid;
   rootLabel: string;
   example: string;
 }): StepSpec {
@@ -252,7 +254,9 @@ export function definingAspectsStep(id: string, terminal = false): StepSpec {
 /**
  * The defining aspects as the payload has them (#1110): a typed value is a
  * new value (`newValue`), and an empty name is the suggested one ("colour of
- * a red car"), as on the forms.
+ * a red car"), as on the forms. A picked aspect or value comes as a marker
+ * (`{pick}` or `{draft}`), typed text as a string (#31: on text UIDs the
+ * two can't be told apart by `typeof`).
  */
 export function finalizeDefiningAspects(
   rows: any[],
@@ -260,7 +264,7 @@ export function finalizeDefiningAspects(
 ): any[] {
   return (rows ?? []).map((row) => {
     const typedValue = typeof row.value === "string" ? row.value.trim() : "";
-    const aspectName = context.nameOf(row.aspect);
+    const aspectName = context.nameOf(markedUid(row.aspect));
     const kindName = context.subjectName;
     const suggested =
       aspectName && kindName
@@ -268,8 +272,8 @@ export function finalizeDefiningAspects(
         : "";
     return {
       name: (typeof row.name === "string" && row.name.trim()) || suggested,
-      aspect: typeof row.aspect === "number" ? row.aspect : 0,
-      value: typedValue ? 0 : typeof row.value === "number" ? row.value : 0,
+      aspect: markedUid(row.aspect) ? row.aspect : null,
+      value: !typedValue && markedUid(row.value) ? row.value : null,
       newValue: typedValue
         ? {
             name: typedValue,

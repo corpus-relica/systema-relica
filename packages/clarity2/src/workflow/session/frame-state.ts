@@ -48,7 +48,7 @@ export const isEntityRef = (value: unknown): value is EntityRef =>
   !!value &&
   typeof value === "object" &&
   !Array.isArray(value) &&
-  typeof (value as EntityRef).uid === "number" &&
+  typeof (value as EntityRef).uid === "string" &&
   typeof (value as EntityRef).name === "string";
 
 /** Is this value empty for a required-field check? */

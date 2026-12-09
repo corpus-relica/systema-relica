@@ -24,6 +24,7 @@ import {
   isEntityRef,
   setFieldValue,
 } from "./frame-state";
+import { Uid, isDraftId, isUid } from "@relica/types";
 
 /**
  * The modelling session statechart (SCION), and the frame logic its
@@ -231,7 +232,7 @@ export function checkEvent(
 export function checkFieldValue(
   field: FieldSpec,
   value: FieldValueData,
-  draftAllowed: (uid: number, field: FieldSpec) => string | null,
+  draftAllowed: (uid: Uid, field: FieldSpec) => string | null,
 ): void {
   if (value === null || value === undefined) return;
   const list = !!(field.many || field.columns);
@@ -269,7 +270,7 @@ export function checkFieldValue(
 function checkCell(
   field: FieldSpec,
   cell: unknown,
-  draftAllowed: (uid: number, field: FieldSpec) => string | null,
+  draftAllowed: (uid: Uid, field: FieldSpec) => string | null,
 ): void {
   if (cell === null || cell === undefined || cell === "") return;
   const refuse = (what: string): never => {
@@ -310,8 +311,10 @@ function checkCell(
   if (!isEntityRef(cell) || !cell.uid || typeof cell.isDraft !== "boolean") {
     refuse("an entity");
   }
-  const ref = cell as { uid: number; isDraft: boolean };
-  if (ref.isDraft || ref.uid < 0) {
+  const ref = cell as { uid: Uid; isDraft: boolean };
+  // a draft's id is negative text, anything else a UID (#31)
+  if (ref.isDraft ? !isDraftId(ref.uid) : !isUid(ref.uid)) refuse("an entity");
+  if (ref.isDraft) {
     const reason = draftAllowed(ref.uid, field);
     if (reason) throw new SessionEventError(reason);
   }
@@ -335,7 +338,7 @@ function draftCategories(ctx: SessionContext, field: FieldSpec): string[] {
  * #1157); never the frame's own subject.
  */
 export function draftCheck(ctx: SessionContext) {
-  return (uid: number, field: FieldSpec): string | null => {
+  return (uid: Uid, field: FieldSpec): string | null => {
     const draft = ctx.drafts.get(uid);
     if (!draft) return `"${field.label}": no such draft in this session`;
     const ancestor = ctx.record.frameStack
@@ -450,7 +453,9 @@ function back(ctx: SessionContext): void {
 
 /** Why a draft can't be reopened, or null when it can. */
 function editDraftRefusal(ctx: SessionContext, uid: unknown): string | null {
-  const draft = typeof uid === "number" ? ctx.drafts.get(uid) : undefined;
+  const draft = isDraftId(uid as string)
+    ? ctx.drafts.get(uid as Uid)
+    : undefined;
   if (!draft) return "No such draft in this session";
   if (ctx.record.frameStack.some((frame) => frame.subject.uid === draft.uid)) {
     return `${draft.name || "This draft"} is already open`;
@@ -651,7 +656,7 @@ export function prefillName(
 
 /** Drop drafts nothing live refers to (#1163). */
 function prune(ctx: SessionContext): void {
-  const roots = new Set<number>();
+  const roots = new Set<Uid>();
   for (const frame of ctx.record.frameStack) {
     roots.add(frame.subject.uid);
     for (const { value } of Object.values(frame.fieldValues)) {

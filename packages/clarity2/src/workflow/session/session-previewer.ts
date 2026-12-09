@@ -11,12 +11,13 @@ import {
   materializeSession,
   previewKey,
 } from "./materialize";
+import { Uid } from "@relica/types";
 
 /** Archivist's dry run of a batch (#1105): never throws. */
 export interface FactChecker {
   checkFacts(
     facts: any[],
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ): Promise<SessionFactCheck>;
 }
 

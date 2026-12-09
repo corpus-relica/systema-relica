@@ -1,6 +1,10 @@
 import { describe, it, expect } from "@jest/globals";
 import { DraftModelSession, draftUidsIn } from "../session/draft-model-session";
 
+// A draft's id is negative text ("-1", …), and a payload refers to a draft
+// by a `{draft: id}` marker, never by the bare id (#31).
+const ref = (uid: string) => ({ draft: uid });
+
 const draft = (model: DraftModelSession, name: string, frame = "f") =>
   model.create({
     name,
@@ -11,9 +15,12 @@ const draft = (model: DraftModelSession, name: string, frame = "f") =>
   });
 
 describe("DraftModelSession (#1163)", () => {
-  it("allocates negative UIDs, never a real one", () => {
+  it("allocates negative text ids, never a real UID", () => {
     const model = new DraftModelSession(DraftModelSession.empty());
-    expect([draft(model, "a").uid, draft(model, "b").uid]).toEqual([-1, -2]);
+    expect([draft(model, "a").uid, draft(model, "b").uid]).toEqual([
+      "-1",
+      "-2",
+    ]);
   });
 
   it("lists completed drafts in the order they completed", () => {
@@ -21,7 +28,7 @@ describe("DraftModelSession (#1163)", () => {
     const a = draft(model, "a");
     const b = draft(model, "b");
     model.complete(b.uid, { uid: b.uid } as any);
-    model.complete(a.uid, { uid: a.uid, parts: [b.uid] } as any);
+    model.complete(a.uid, { uid: a.uid, parts: [ref(b.uid)] } as any);
     expect(model.completed().map((d) => d.name)).toEqual(["b", "a"]);
   });
 
@@ -33,7 +40,7 @@ describe("DraftModelSession (#1163)", () => {
     model.complete(a.uid, { uid: a.uid } as any, values);
     // a is reopened and now uses b, which finishes after it.
     model.complete(b.uid, { uid: b.uid } as any);
-    model.complete(a.uid, { uid: a.uid, parts: [b.uid] } as any, values);
+    model.complete(a.uid, { uid: a.uid, parts: [ref(b.uid)] } as any, values);
     expect(model.completed().map((d) => d.name)).toEqual(["b", "a"]);
     expect(model.completed(new Set([a.uid])).map((d) => d.name)).toEqual(["b"]);
     expect(model.get(a.uid)?.frameValues).toEqual(values);
@@ -49,7 +56,7 @@ describe("DraftModelSession (#1163)", () => {
     model.complete(partOfPart.uid, { uid: partOfPart.uid } as any);
     model.complete(part.uid, {
       uid: part.uid,
-      defining_components: [{ part: partOfPart.uid }],
+      defining_components: [{ part: ref(partOfPart.uid) }],
     } as any);
     model.complete(orphan.uid, { uid: orphan.uid } as any);
     const dropped = model.prune([root.uid, part.uid]);
@@ -61,7 +68,16 @@ describe("DraftModelSession (#1163)", () => {
     ]);
   });
 
-  it("finds draft UIDs anywhere in a payload", () => {
-    expect(draftUidsIn({ a: [1, -2], b: { c: -3, d: 4 } })).toEqual([-2, -3]);
+  it("finds draft markers anywhere in a payload, and nothing that only looks like one", () => {
+    expect(
+      draftUidsIn({
+        a: ["1", ref("-2")],
+        b: { c: ref("-3"), d: "4" },
+        // a typed value or a bare id is never a draft
+        e: "-5",
+        f: { draft: "-6", name: "x" },
+        g: { draft: "6" },
+      }),
+    ).toEqual(["-2", "-3"]);
   });
 });

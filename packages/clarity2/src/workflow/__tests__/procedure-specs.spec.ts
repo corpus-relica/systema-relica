@@ -13,7 +13,7 @@ import type { ProcedureFrame } from "../types/session-model.types";
 // building the payload must give exactly the shape the payload schema
 // accepts (strict: an unknown key, i.e. a wrong payloadPath, fails).
 
-let nextUid = 1000000100;
+let nextUid = 1000000100; // a counter: each sample entity gets `${nextUid++}`
 
 function sample(field: FieldSpec): unknown {
   if (field.options?.length) return field.options[0].value;
@@ -23,7 +23,11 @@ function sample(field: FieldSpec): unknown {
     case "cardinality":
       return { min: 1, max: "n" };
     default:
-      return { uid: nextUid++, name: `${field.id} entity`, isDraft: false };
+      return {
+        uid: `${nextUid++}`,
+        name: `${field.id} entity`,
+        isDraft: false,
+      };
   }
 }
 
@@ -47,7 +51,7 @@ function filledFrame(
     fieldValues: {},
     skippedStepIds: [],
     validationIssues: [],
-    subject: { uid: -1, name: "sample", isDraft: true },
+    subject: { uid: "-1", name: "sample", isDraft: true },
   };
   for (const step of procedure.steps) {
     for (const field of step.fields) {
@@ -64,7 +68,7 @@ describe("the procedures (#1164–#1168)", () => {
     "%s builds a payload its schema accepts, every field filled",
     (_id, procedure) => {
       const payload: any = buildPayload(procedure, filledFrame(procedure));
-      payload.uid = 1;
+      payload.uid = "1"; // materialize gives the draft its temp UID
       const result =
         MODELLING_PAYLOAD_SCHEMAS[procedure.payloadType].safeParse(payload);
       expect(result.success ? [] : result.error.issues).toEqual([]);
@@ -80,7 +84,7 @@ describe("the procedures (#1164–#1168)", () => {
       const frame = filledFrame(procedure);
       frame.skippedStepIds = procedure.steps.slice(1).map((s) => s.id);
       const payload: any = buildPayload(procedure, frame);
-      payload.uid = 1;
+      payload.uid = "1"; // materialize gives the draft its temp UID
       const result =
         MODELLING_PAYLOAD_SCHEMAS[procedure.payloadType].safeParse(payload);
       expect(result.success ? [] : result.error.issues).toEqual([]);
