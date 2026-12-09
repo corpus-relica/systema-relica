@@ -101,7 +101,7 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
     const { entities } = await gellishBase.getSpecializationHierarchy(uid.V, [
       visible,
     ]);
-    expect(entities.map((c: { uid: unknown }) => Number(c.uid))).toEqual(
+    expect(entities.map((c: { uid: Uid }) => c.uid)).toEqual(
       expect.arrayContaining([uid.V, uid.K, PHYSICAL_OBJECT_UID]),
     );
   });

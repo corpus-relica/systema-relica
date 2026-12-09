@@ -93,7 +93,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
       expect(callArgs[0]).toContain("collection_uid");
-      expect(callArgs[1]).toEqual([[1001], [500001, 500002]]);
+      expect(callArgs[1]).toEqual([["1001"], ["500001", "500002"]]);
     });
 
     it("should bypass filtering when visibleCollections is null (internal)", async () => {
@@ -101,14 +101,14 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
-      expect(callArgs[1]).toEqual([[1001], null]);
+      expect(callArgs[1]).toEqual([["1001"], null]);
     });
   });
 
   describe("getSpecializationFacts", () => {
     it("should return empty array when visibleCollections is empty (default-deny)", async () => {
       const result = await gellishBaseService.getSpecializationFacts(
-        [1001],
+        ["1001"],
         [],
       );
 
@@ -117,15 +117,15 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
     });
 
     it("should pass visibleCollections to SQL query when populated", async () => {
-      await gellishBaseService.getSpecializationFacts([1001], ["500001"]);
+      await gellishBaseService.getSpecializationFacts(["1001"], ["500001"]);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
-      expect(callArgs[1]).toEqual(expect.arrayContaining([[500001]]));
+      expect(callArgs[1]).toEqual(expect.arrayContaining([["500001"]]));
     });
 
     it("should bypass filtering when visibleCollections is null (internal)", async () => {
-      await gellishBaseService.getSpecializationFacts([1001], null);
+      await gellishBaseService.getSpecializationFacts(["1001"], null);
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
@@ -171,7 +171,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
       // For a test entity, model which roots it descends from. allDescendantsOf(root)
       // returns [uid] iff the entity is under that root.
-      const mockDescendants = (uid: Uid, underRoots: number[]) => {
+      const mockDescendants = (uid: Uid, underRoots: Uid[]) => {
         (cacheService.allDescendantsOf as jest.Mock).mockImplementation(
           (rootUid: Uid) =>
             Promise.resolve(underRoots.includes(rootUid) ? [uid] : []),
@@ -332,10 +332,10 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
       // Main query params: [pageSize, skip, visibleCollections]
       const mainCallArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
       expect(mainCallArgs[0]).toContain("collection_uid");
-      expect(mainCallArgs[1]).toEqual([10, 0, [500001]]);
+      expect(mainCallArgs[1]).toEqual([10, 0, ["500001"]]);
       // Count query params: [visibleCollections]
       const countCallArgs = (graphService.execQuery as jest.Mock).mock.calls[1];
-      expect(countCallArgs[1]).toEqual([[500001]]);
+      expect(countCallArgs[1]).toEqual([["500001"]]);
     });
   });
 
@@ -354,7 +354,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
       // Params: [uid, relTypes, visibleCollections]
-      expect(callArgs[1]).toEqual([1001, [1146, 1726], [500001]]);
+      expect(callArgs[1]).toEqual(["1001", ["1146", "1726"], ["500001"]]);
     });
 
     it("should bypass filtering when visibleCollections is null (internal)", async () => {
@@ -363,7 +363,7 @@ describe("Collection scoping — unguarded WS handler methods (#629)", () => {
 
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
-      expect(callArgs[1]).toEqual([1001, [1146, 1726], null]);
+      expect(callArgs[1]).toEqual(["1001", ["1146", "1726"], null]);
     });
   });
 });

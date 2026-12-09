@@ -20,8 +20,8 @@ import {
 import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { CacheService, TAXONOMY_REL_TYPES } from "../cache/cache.service";
-import { byFactUid } from "../graph/uid-order";
-import { Uid } from "@relica/types";
+import { byFactUid, byUid } from "../graph/uid-order";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -199,7 +199,6 @@ export class GellishBaseService {
         WHERE rh_object_uid = ANY($1::text[])
         AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
       ) as entities
-      ORDER BY uid
     `;
 
     const result = await this.graphService.execQuery(query, [
@@ -280,7 +279,7 @@ export class GellishBaseService {
   };
 
   getSpecializationFacts = async (
-    uids: number | number[],
+    uids: Uid | Uid[],
     visibleCollections: Uid[] | null = null,
   ) => {
     if (visibleCollections !== null && visibleCollections.length === 0)
@@ -298,7 +297,7 @@ export class GellishBaseService {
       await Promise.all(
         uids.map(async (uid) => {
           const result = await this._getSpecializationFactImpl(
-            uid as any,
+            uid,
             visibleCollections,
           );
           return result;
@@ -440,7 +439,7 @@ export class GellishBaseService {
     relationUid: Uid,
     typeUid: Uid,
     name: string,
-  ): Promise<number | undefined> => {
+  ): Promise<Uid | undefined> => {
     const query = `
       SELECT lh_object_uid FROM facts
       WHERE rel_type_uid = $1
@@ -768,7 +767,7 @@ export class GellishBaseService {
     const specH = await this._getSpecializationHierarchyInternal(relationUID);
 
     // Query for required role1 (4731) or role2 (4733)
-    const relTypeUid = roleIndex === 1 ? 4731 : 4733;
+    const relTypeUid: Uid = roleIndex === 1 ? "4731" : "4733";
 
     let i = 0;
     let result = [];
@@ -824,8 +823,8 @@ export class GellishBaseService {
   getRequiredRoles = async (
     relationUID: Uid,
   ): Promise<{
-    role1: { uid: Uid; name: string; definedOn: number } | null;
-    role2: { uid: Uid; name: string; definedOn: number } | null;
+    role1: { uid: Uid; name: string; definedOn: Uid } | null;
+    role2: { uid: Uid; name: string; definedOn: Uid } | null;
   }> => {
     const { role1Fact, role2Fact } =
       await this.getEffectiveRequiredRoleFacts(relationUID);
@@ -884,7 +883,7 @@ export class GellishBaseService {
       if (!role1Fact) {
         const r1 = await this.graphService.execQuery(query, [
           ancestorUid,
-          4731,
+          "4731",
         ]);
         if (r1.length > 0) role1Fact = r1[0];
       }
@@ -892,7 +891,7 @@ export class GellishBaseService {
       if (!role2Fact) {
         const r2 = await this.graphService.execQuery(query, [
           ancestorUid,
-          4733,
+          "4733",
         ]);
         if (r2.length > 0) role2Fact = r2[0];
       }
@@ -937,11 +936,9 @@ export class GellishBaseService {
       [levels, visibleCollections],
     );
     for (const level of levels) {
-      const atLevel = grants.filter(
-        (fact) => Number(fact.rh_object_uid) === Number(level),
-      );
+      const atLevel = grants.filter((fact) => fact.rh_object_uid === level);
       if (atLevel.length > 0) {
-        return atLevel.sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+        return atLevel.sort((a, b) => compareUids(a.fact_uid, b.fact_uid));
       }
     }
     return [];
@@ -1108,7 +1105,7 @@ export class GellishBaseService {
         WHERE lh_object_uid = ANY($1::text[])
           AND rel_type_uid IN ('1146', '1225', '1726')
           AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-        ORDER BY lh_object_uid, rel_type_uid
+        ORDER BY ${byUid("lh_object_uid")}, rel_type_uid, ${byFactUid()}
       `;
 
       const result = await this.graphService.execQuery(query, [

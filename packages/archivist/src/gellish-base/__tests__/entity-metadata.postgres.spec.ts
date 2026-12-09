@@ -217,9 +217,9 @@ postgresDescribe("entity metadata PostgreSQL semantics", () => {
     ] as const)
       for (const size of [1, 500]) {
         query.mockClear();
-        const uids = Array.from({ length: size }, (_, i) => i + 10000);
+        const uids = Array.from({ length: size }, (_, i) => String(i + 10000));
         const start = performance.now();
-        const result = await service.getEntitiesMetadata(uids, [10], {
+        const result = await service.getEntitiesMetadata(uids, ["10"], {
           depth,
         });
         const elapsed = performance.now() - start;

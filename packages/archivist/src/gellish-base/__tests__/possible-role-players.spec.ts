@@ -84,28 +84,28 @@ describe("getPossibleRolePlayers (#1246)", () => {
 
   it("participant: validation sees every grant, so its own private one wins", async () => {
     const rows = await service._getPossibleRolePlayersInternal("640118");
-    expect(players(rows)).toEqual([[730044, 640118]]);
+    expect(players(rows)).toEqual([["730044", "640118"]]);
   });
 
   it("participant, scoped to the library: the private grant is left out, so 'involved' grants it", async () => {
     const rows = await service.getPossibleRolePlayers("640118", [LIBRARY]);
-    expect(players(rows)).toEqual([[730067, 4546]]);
+    expect(players(rows)).toEqual([["730067", "4546"]]);
     expect(rows[0].rh_object_name).toBe("involved");
   });
 
   it("relator: anything, through the root grant on relator itself", async () => {
     expect(
       players(await service._getPossibleRolePlayersInternal("4729")),
-    ).toEqual([[730000, 4729]]);
+    ).toEqual([["730000", "4729"]]);
     expect(
       players(await service.getPossibleRolePlayers("4729", [LIBRARY])),
-    ).toEqual([[730000, 4729]]);
+    ).toEqual([["730000", "4729"]]);
   });
 
   it("reads all levels in one query", async () => {
     await service.getPossibleRolePlayers("640118", [LIBRARY]);
     expect(execQuery).toHaveBeenCalledTimes(1);
-    expect(execQuery.mock.calls[0][1]).toEqual([LINEAGES[640118], [LIBRARY]]);
+    expect(execQuery.mock.calls[0][1]).toEqual([LINEAGES["640118"], [LIBRARY]]);
   });
 
   it("an empty scope reads nothing", async () => {
@@ -126,14 +126,14 @@ describe("getPossibleRolePlayers (#1246)", () => {
     try {
       expect(
         players(await service._getPossibleRolePlayersInternal("4729")),
-      ).toEqual([[730000, 4729]]);
-      LINEAGES[1] = ["1", "730000"];
+      ).toEqual([["730000", "4729"]]);
+      LINEAGES["1"] = ["1", "730000"];
       expect(
         players(await service._getPossibleRolePlayersInternal("1")),
-      ).toEqual([[730044, 730000]]);
+      ).toEqual([["730044", "730000"]]);
     } finally {
       GRANTS.pop();
-      delete LINEAGES[1];
+      delete LINEAGES["1"];
     }
   });
 });

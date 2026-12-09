@@ -27,7 +27,7 @@ describe("entity metadata service and WebSocket route", () => {
       ],
     });
     expect(query).toHaveBeenCalledTimes(1);
-    expect(query.mock.calls[0][1].slice(0, 2)).toEqual([[1, 2], [10]]);
+    expect(query.mock.calls[0][1].slice(0, 2)).toEqual([["1", "2"], ["10"]]);
     expect(cache.allDescendantsOf).not.toHaveBeenCalled();
   });
   it("answers depth only when asked, from the counting query (#1401)", async () => {
