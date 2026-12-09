@@ -7,13 +7,14 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import type { Uid } from "@relica/types";
 import { UserSettings } from "../entities/user-settings.entity";
 
 export interface UserSettingsData {
-  default_collection_id?: number | null;
+  default_collection_id?: Uid | null;
   active_environment_id?: string;
-  person_uid?: number | null;
-  owned_collection_ids?: number[];
+  person_uid?: Uid | null;
+  owned_collection_ids?: Uid[];
 }
 
 @Injectable()
@@ -60,26 +61,26 @@ export class UserSettingsService implements OnApplicationBootstrap {
     }
   }
 
-  async getDefaultCollectionId(userId: number): Promise<number | null> {
+  async getDefaultCollectionId(userId: number): Promise<Uid | null> {
     const settings = await this.getUserSettings(userId);
     return settings?.default_collection_id || null;
   }
 
   async setDefaultCollectionId(
     userId: number,
-    collectionId: number | null,
+    collectionId: Uid | null,
   ): Promise<void> {
     await this.updateUserSettings(userId, {
       default_collection_id: collectionId,
     });
   }
 
-  async getPersonUid(userId: number): Promise<number | null> {
+  async getPersonUid(userId: number): Promise<Uid | null> {
     const settings = await this.getUserSettings(userId);
     return settings?.person_uid ?? null;
   }
 
-  async setPersonUid(userId: number, personUid: number | null): Promise<void> {
+  async setPersonUid(userId: number, personUid: Uid | null): Promise<void> {
     await this.updateUserSettings(userId, {
       person_uid: personUid,
     });
@@ -122,15 +123,12 @@ export class UserSettingsService implements OnApplicationBootstrap {
     }
   }
 
-  async getOwnedCollectionIds(userId: number): Promise<number[]> {
+  async getOwnedCollectionIds(userId: number): Promise<Uid[]> {
     const settings = await this.getUserSettings(userId);
     return ownedOf(settings);
   }
 
-  async ownsCollection(
-    userId: number,
-    collectionUid: number,
-  ): Promise<boolean> {
+  async ownsCollection(userId: number, collectionUid: Uid): Promise<boolean> {
     return (await this.getOwnedCollectionIds(userId)).includes(collectionUid);
   }
 
@@ -138,10 +136,7 @@ export class UserSettingsService implements OnApplicationBootstrap {
    * Record that `userId` owns `collectionUid`. A collection has one owner:
    * a collection someone else owns is refused.
    */
-  async addOwnedCollection(
-    userId: number,
-    collectionUid: number,
-  ): Promise<number[]> {
+  async addOwnedCollection(userId: number, collectionUid: Uid): Promise<Uid[]> {
     const others: { user_id: number }[] =
       await this.userSettingsRepository.query(
         `SELECT user_id FROM user_settings
@@ -166,8 +161,8 @@ export class UserSettingsService implements OnApplicationBootstrap {
   /** Forget that `userId` owns `collectionUid` (after it was deleted). */
   async removeOwnedCollection(
     userId: number,
-    collectionUid: number,
-  ): Promise<number[]> {
+    collectionUid: Uid,
+  ): Promise<Uid[]> {
     const settings = await this.getUserSettings(userId);
     if (!settings) return [];
     const owned = ownedOf(settings);
@@ -181,6 +176,7 @@ export class UserSettingsService implements OnApplicationBootstrap {
   }
 }
 
-function ownedOf(settings: UserSettings | null): number[] {
-  return (settings?.owned_collection_ids ?? []).map(Number);
+/** The collections a user owns: UIDs as stored, text (#29). */
+function ownedOf(settings: UserSettings | null): Uid[] {
+  return [...(settings?.owned_collection_ids ?? [])];
 }

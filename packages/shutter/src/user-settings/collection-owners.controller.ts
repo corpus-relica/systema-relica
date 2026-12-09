@@ -8,13 +8,16 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
+import type { Uid } from "@relica/types";
 import { Public } from "../auth/auth.decorator";
 import { InternalServiceGuard } from "../auth/internal-service.guard";
 import { UserSettingsService } from "./user-settings.service";
+import { parseCollectionUid } from "./collection-uid";
 
 interface OwnershipDto {
   user_id: number;
-  collection_uid: number;
+  /** A collection's UID, as text (#29): "1000003753", never a number */
+  collection_uid: Uid;
 }
 
 /**
@@ -43,7 +46,10 @@ export class CollectionOwnersController {
   @Post()
   async add(@Body() body: OwnershipDto) {
     const userId = parseId(body?.user_id, "user_id");
-    const collectionUid = parseId(body?.collection_uid, "collection_uid");
+    const collectionUid = parseCollectionUid(
+      body?.collection_uid,
+      "collection_uid",
+    );
     return {
       user_id: userId,
       owned_collection_ids: await this.userSettingsService.addOwnedCollection(
@@ -64,12 +70,13 @@ export class CollectionOwnersController {
       owned_collection_ids:
         await this.userSettingsService.removeOwnedCollection(
           id,
-          parseId(collectionUid, "collectionUid"),
+          parseCollectionUid(collectionUid, "collectionUid"),
         ),
     };
   }
 }
 
+/** A user's id: Shutter's own row number, not a UID. */
 function parseId(value: unknown, field: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) {

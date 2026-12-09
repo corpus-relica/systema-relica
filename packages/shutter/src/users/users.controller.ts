@@ -15,6 +15,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
+import type { Uid } from "@relica/types";
 import { UsersService } from "./users.service";
 import { UserSettingsService } from "../user-settings/user-settings.service";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
@@ -82,10 +83,10 @@ export class UsersController {
     const defaultCollectionId = settings?.default_collection_id ?? null;
     // Every collection the account owns goes with it (#1288), the default
     // last, so a failure part-way leaves the account and its default.
-    const owned = (settings?.owned_collection_ids ?? []).map(Number);
-    const toDelete = [
-      ...owned.filter((uid) => uid !== Number(defaultCollectionId)),
-      ...(defaultCollectionId != null ? [Number(defaultCollectionId)] : []),
+    const owned = settings?.owned_collection_ids ?? [];
+    const toDelete: Uid[] = [
+      ...owned.filter((uid) => uid !== defaultCollectionId),
+      ...(defaultCollectionId != null ? [defaultCollectionId] : []),
     ];
 
     if (toDelete.length > 0 && !this.archivistClient.isConnected()) {
@@ -94,7 +95,7 @@ export class UsersController {
       );
     }
 
-    const deleted: number[] = [];
+    const deleted: Uid[] = [];
     for (const collectionUid of toDelete) {
       try {
         await this.archivistClient.deleteCollection(

@@ -9,10 +9,13 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 import { AuthGuard } from "../auth/auth.guard";
+import type { Uid } from "@relica/types";
 import { UserSettingsService, UserSettingsData } from "./user-settings.service";
+import { parseCollectionUid } from "./collection-uid";
 
 export interface UpdateUserSettingsDto {
-  default_collection_id?: number;
+  /** A collection's UID as text (#29), or null for none */
+  default_collection_id?: Uid | null;
   active_environment_id?: string;
 }
 
@@ -48,7 +51,7 @@ export class UserSettingsController {
       person_uid: settings?.person_uid ?? null,
       // Deliberately NOT accepted on PUT either: only Portal's internal calls
       // change ownership (#1288).
-      owned_collection_ids: (settings?.owned_collection_ids ?? []).map(Number),
+      owned_collection_ids: [...(settings?.owned_collection_ids ?? [])],
     };
   }
 
@@ -68,10 +71,16 @@ export class UserSettingsController {
     if (updateDto.default_collection_id !== undefined) {
       // Your default is visible and writable to you, so it can only be a
       // collection you own (#1288); before, any collection could be named.
-      const wanted = updateDto.default_collection_id;
+      const wanted =
+        updateDto.default_collection_id == null
+          ? null
+          : parseCollectionUid(
+              updateDto.default_collection_id,
+              "default_collection_id",
+            );
       if (
         wanted != null &&
-        !(await this.userSettingsService.ownsCollection(userId, Number(wanted)))
+        !(await this.userSettingsService.ownsCollection(userId, wanted))
       ) {
         throw new ForbiddenException(
           "Only a collection you own can be your default",

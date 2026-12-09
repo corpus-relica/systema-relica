@@ -23,8 +23,8 @@ describe("FirstAdminController", () => {
   let userSettingsService: jest.Mocked<Partial<UserSettingsService>>;
   let archivistClient: jest.Mocked<Partial<ArchivistSocketClient>>;
 
-  const COLLECTION_UID = 5001;
-  const PERSON_UID = 1000007777;
+  const COLLECTION_UID = "5001";
+  const PERSON_UID = "1000007777";
   const ENV_ID = "11111111-2222-3333-4444-555555555555";
 
   const dto = { email: "root@example.com", username: "root", password: "pw" };
@@ -83,7 +83,7 @@ describe("FirstAdminController", () => {
     });
     // No first or last name in setup: the person is named after the username.
     expect(archivistClient.createIndividual).toHaveBeenCalledWith(
-      990010,
+      "990010",
       "person",
       "root",
       "person; holder of platform account root",

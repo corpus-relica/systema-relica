@@ -9,6 +9,7 @@ import {
   ArchivistSocketClient,
   ApertureSocketClient,
 } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 import { UsersService } from "./users.service";
 import { UserSettingsService } from "../user-settings/user-settings.service";
 import { CreateUserDto } from "./create-user.dto";
@@ -16,6 +17,9 @@ import {
   accountProvisioningScope,
   accountTeardownScope,
 } from "./account-scopes";
+
+/** 990010 person: the kind of every account's person (#1019). */
+const PERSON_KIND: Uid = "990010";
 
 /**
  * Makes an account: the user, its personal collection, its person (#1019),
@@ -57,7 +61,7 @@ export class AccountProvisioningService {
     const user = await this.usersService.create(createUserDto);
 
     // Step 2: Create personal fact collection via Archivist (required)
-    let defaultCollectionId: number | null = null;
+    let defaultCollectionId: Uid | null = null;
     let activeEnvironmentId: string | null = null;
     try {
       if (!this.archivistClient.isConnected()) {
@@ -89,14 +93,14 @@ export class AccountProvisioningService {
         `${createUserDto.first_name ?? ""} ${createUserDto.last_name ?? ""}`.trim() ||
         createUserDto.username;
       const mintResult = await this.archivistClient.createIndividual(
-        990010,
+        PERSON_KIND,
         "person",
         displayName,
         `person; holder of platform account ${createUserDto.username}`,
         defaultCollectionId,
         accountProvisioningScope(defaultCollectionId),
       );
-      const personUid: number | null =
+      const personUid: Uid | null =
         mintResult?.lh_object_uid ?? mintResult?.fact?.lh_object_uid ?? null;
       if (personUid == null) {
         throw new Error(

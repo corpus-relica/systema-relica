@@ -25,14 +25,14 @@ describe("UsersController", () => {
   let archivistClient: jest.Mocked<Partial<ArchivistSocketClient>>;
   let apertureClient: jest.Mocked<Partial<ApertureSocketClient>>;
 
-  const COLLECTION_UID = 5001;
+  const COLLECTION_UID = "5001";
   // #1061: teardown describes itself as an admin that sees only this collection
   const teardownScope = {
     visibleCollections: [COLLECTION_UID],
     writableCollections: [],
     isAdmin: true,
   };
-  const PERSON_UID = 1000007777;
+  const PERSON_UID = "1000007777";
   const ENV_ID = "11111111-2222-3333-4444-555555555555";
 
   const dto: CreateUserDto = {
@@ -100,7 +100,7 @@ describe("UsersController", () => {
       // The mint describes itself as the new account writing into its own
       // collection, so Archivist's create rule allows it (#1102).
       expect(archivistClient.createIndividual).toHaveBeenCalledWith(
-        990010,
+        "990010",
         "person",
         "Ada Lovelace",
         "person; holder of platform account ada",
@@ -192,7 +192,7 @@ describe("UsersController", () => {
       (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
       (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
         default_collection_id: COLLECTION_UID,
-        owned_collection_ids: [COLLECTION_UID, 7001, 7002],
+        owned_collection_ids: [COLLECTION_UID, "7001", "7002"],
       });
 
       const result = await controller.delete(req, "42");
@@ -200,10 +200,10 @@ describe("UsersController", () => {
       const deleted = (
         archivistClient.deleteCollection as jest.Mock
       ).mock.calls.map(([uid]) => uid);
-      expect(deleted).toEqual([7001, 7002, COLLECTION_UID]);
+      expect(deleted).toEqual(["7001", "7002", COLLECTION_UID]);
       expect(result.deleted_collection_ids).toEqual([
-        7001,
-        7002,
+        "7001",
+        "7002",
         COLLECTION_UID,
       ]);
       expect(usersService.delete).toHaveBeenCalledWith(42);
@@ -256,7 +256,7 @@ describe("UsersController", () => {
       (usersService.findById as jest.Mock).mockResolvedValue(createdUser);
       (userSettingsService.getUserSettings as jest.Mock).mockResolvedValue({
         default_collection_id: COLLECTION_UID,
-        owned_collection_ids: [COLLECTION_UID, 7001],
+        owned_collection_ids: [COLLECTION_UID, "7001"],
       });
       (archivistClient.deleteCollection as jest.Mock)
         .mockResolvedValueOnce({ success: true })

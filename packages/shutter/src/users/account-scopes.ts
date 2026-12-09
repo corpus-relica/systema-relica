@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import type { DeleteScope } from "@relica/websocket-contracts";
 
 /**
@@ -7,7 +8,7 @@ import type { DeleteScope } from "@relica/websocket-contracts";
  * collection the account owns, one at a time. Archivist applies its
  * collection-delete rules to this like any other caller.
  */
-export function accountTeardownScope(collectionUid: number): DeleteScope {
+export function accountTeardownScope(collectionUid: Uid): DeleteScope {
   return {
     visibleCollections: [collectionUid],
     writableCollections: [],
@@ -21,7 +22,7 @@ export function accountTeardownScope(collectionUid: number): DeleteScope {
  * see and write, no admin authority. Archivist applies its create rules to
  * this like any other caller.
  */
-export function accountProvisioningScope(collectionUid: number): DeleteScope {
+export function accountProvisioningScope(collectionUid: Uid): DeleteScope {
   return {
     visibleCollections: [collectionUid],
     writableCollections: [collectionUid],

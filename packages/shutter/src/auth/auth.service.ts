@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException, Logger } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, LessThan, IsNull } from "typeorm";
+import type { Uid } from "@relica/types";
 import { UsersService } from "../users/users.service";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
@@ -21,10 +22,12 @@ export interface MintScopedTokenDto {
   username?: string;
   email: string;
   admin: boolean;
-  defaultCollectionId: number;
-  visibleCollections: number[];
+  // UIDs are text (#29, `Uid`): Portal sends them and the token carries
+  // them as given.
+  defaultCollectionId: Uid;
+  visibleCollections: Uid[];
   environmentId?: number;
-  personUid?: number;
+  personUid?: Uid;
 }
 
 export interface AuthTokenResponse {

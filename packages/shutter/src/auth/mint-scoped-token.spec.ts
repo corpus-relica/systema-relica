@@ -40,8 +40,8 @@ describe("AuthService.mintScopedToken", () => {
     userId: 42,
     email: "alice@example.com",
     admin: false,
-    defaultCollectionId: 100,
-    visibleCollections: [100, 200],
+    defaultCollectionId: "100",
+    visibleCollections: ["100", "200"],
   };
 
   it("signs a token with the correct scope claims", async () => {
@@ -54,8 +54,8 @@ describe("AuthService.mintScopedToken", () => {
         userId: 42,
         email: "alice@example.com",
         admin: false,
-        defaultCollectionId: 100,
-        visibleCollections: [100, 200],
+        defaultCollectionId: "100",
+        visibleCollections: ["100", "200"],
       }),
       expect.objectContaining({ expiresIn: expect.any(String) }),
     );
@@ -100,12 +100,12 @@ describe("AuthService.mintScopedToken", () => {
   });
 
   it("includes personUid when provided", async () => {
-    const payload = { ...basePayload, personUid: 1000000081 };
+    const payload = { ...basePayload, personUid: "1000000081" };
 
     await authService.mintScopedToken(payload);
 
     const [claims] = jwtService.signAsync.mock.calls[0];
-    expect(claims.personUid).toBe(1000000081);
+    expect(claims.personUid).toBe("1000000081");
   });
 
   it("omits personUid when not provided", async () => {
