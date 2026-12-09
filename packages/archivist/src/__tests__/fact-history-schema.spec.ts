@@ -125,6 +125,53 @@ describe("fact history schema sources (#1453)", () => {
     expect(squeeze(index!)).toContain("rel_type_uid = '5523' AND");
   });
 
+  it("the template's conversion gives a bigint dump what db/init.sql gives a fresh install (#29)", () => {
+    const init = read("db/init.sql");
+    const conversion = read("packages/archivist/test/e2e/dev-to-text-uids.sql");
+    const squeeze = (sql: string) => normalise(sql);
+    // every UID column of facts, on both tables
+    const uids = factsColumns(init)
+      .filter((c) => /_uid$/.test(c.name))
+      .map((c) => c.name);
+    expect(uids).toHaveLength(14);
+    for (const table of ["facts", "fact_history"]) {
+      const alter = squeeze(conversion).match(
+        new RegExp(`ALTER TABLE ${table} ((?:ALTER COLUMN [^;]*))`),
+      )?.[1];
+      expect([table, alter !== undefined]).toEqual([table, true]);
+      for (const name of uids) {
+        expect([table, name, alter]).toEqual([
+          table,
+          name,
+          expect.stringContaining(
+            `ALTER COLUMN ${name} TYPE text COLLATE "C" USING ${name}::text`,
+          ),
+        ]);
+      }
+    }
+    // the same indexes and view, word for word
+    const statement = (sql: string, start: string) => {
+      const text = squeeze(sql);
+      const from = text.indexOf(start);
+      return from < 0 ? undefined : text.slice(from, text.indexOf(";", from));
+    };
+    for (const start of [
+      "CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm",
+      "CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order",
+      "CREATE VIEW fact_rows",
+    ]) {
+      expect([start, statement(init, start) !== undefined]).toEqual([
+        start,
+        true,
+      ]);
+      expect(statement(conversion, start)).toBe(statement(init, start));
+    }
+    // it is the template's own, never a migration
+    expect(
+      fs.readdirSync(migrationsDir).some((f) => /text.?uid/i.test(f)),
+    ).toBe(false);
+  });
+
   it("db/init.sql indexes facts in UID order for paging (#29)", () => {
     expect(normalise(read("db/init.sql"))).toContain(
       'CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order ON facts ((length(fact_uid)), fact_uid COLLATE "C");',
@@ -195,28 +242,30 @@ describe("fact history schema sources (#1453)", () => {
     }
   });
 
-  it("the E2E template dumps fact_history with its rows and applies 036 to 039 to a database that lacks them", () => {
+  it("the E2E template dumps fact_history with its rows, turns a bigint dump's UIDs to text and has no pending migration (#29)", () => {
     const template = read("packages/archivist/test/e2e/template.ts");
     const skipped = template.match(
       /export const SKIP_TABLE_DATA = \[([^\]]*)\]/,
     )?.[1];
     expect(skipped).toBeDefined();
     expect(skipped).not.toContain("fact_history");
-    const pending = template
-      .match(/export const PENDING_ON_DEV = \[([^\]]*)\]/)?.[1]
-      ?.match(/"([^"]+)"/g)
-      ?.map((name) => name.replace(/"/g, ""));
-    const files = fs.readdirSync(migrationsDir);
-    expect(pending).toEqual(
-      HISTORY.map((n) => files.find((f) => f.startsWith(`${n}_`))),
-    );
-    // applied to the build database after the dump, before it is counted
+    // 036 to 039 were written for bigint UIDs: none is applied to the template
+    expect(template).toMatch(/export const PENDING_ON_DEV: string\[\] = \[\];/);
+    // after the restore: the conversion, then any pending migration, then the count
     const restore = template.indexOf("pg_restore");
+    const convert = template.indexOf("await convertToTextUids(client)");
     const apply = template.indexOf("for (const file of PENDING_ON_DEV)");
-    const counted = template.indexOf("SELECT count(*)::int AS facts");
+    const counted = template.indexOf(
+      "SELECT (SELECT count(*)::int FROM facts)",
+    );
     expect(restore).toBeGreaterThan(0);
-    expect(apply).toBeGreaterThan(restore);
+    expect(convert).toBeGreaterThan(restore);
+    expect(apply).toBeGreaterThan(convert);
     expect(counted).toBeGreaterThan(apply);
+    // a change to the conversion rebuilds the template
+    expect(template).toMatch(
+      /join\(SCHEMA_DIR, "init\.sql"\),\s+TEXT_UIDS_SQL,/,
+    );
     // every dump script keeps the whole database (no table left out)
     for (const script of [
       "scripts/backup-postgres.sh",

@@ -7,7 +7,10 @@
  * - Postgres: `relica_seeded`, a pg_dump/pg_restore of the dev database. The
  *   dev database always has open connections, so it can't be used as a
  *   CREATE DATABASE template directly. The template is locked against
- *   connections (ALLOW_CONNECTIONS false) and cloned per spec file.
+ *   connections (ALLOW_CONNECTIONS false) and cloned per spec file. While dev
+ *   still holds bigint UIDs, the build turns the restored copy's UID columns
+ *   to text (#29, `dev-to-text-uids.sql`), so the clones have db/init.sql's
+ *   schema; dev itself is only read.
  * - Redis: index TEMPLATE_REDIS_DB, a copy of the dev index taken at the same
  *   time. It's copied into RUN_REDIS_DB for each spec file.
  *
@@ -38,12 +41,20 @@ const SOURCE_REDIS_DB = Number(process.env.E2E_SOURCE_REDIS_DB || 0);
 
 const SCHEMA_DIR = resolve(__dirname, "../../../../db");
 
+/**
+ * Turns a restored bigint dump's UID columns to text (#29). Template only:
+ * dev, stage and prod become text installs by being reinstalled, never by
+ * this. Deleted, with `convertToTextUids`, once dev is a text install.
+ */
+export const TEXT_UIDS_SQL = join(__dirname, "dev-to-text-uids.sql");
+
 export interface TemplateMarker {
   migrationsHash: string;
   builtAt: string;
   source: string;
   facts: number;
-  maxFactUid: number;
+  /** The highest fact UID, as text (#29); null when there is no fact */
+  maxFactUid: string | null;
   redisKeys: number;
 }
 
@@ -104,6 +115,7 @@ export async function withAdmin<T>(
 export function migrationsHash(): string {
   const files = [
     join(SCHEMA_DIR, "init.sql"),
+    TEXT_UIDS_SQL,
     ...readdirSync(join(SCHEMA_DIR, "migrations"))
       .filter((file) => file.endsWith(".sql"))
       .sort()
@@ -196,16 +208,28 @@ export const SKIP_TABLE_DATA = ["public.entity_embeddings"];
 /**
  * Migrations applied to the template after the dump (#1453). The template is
  * a dump of dev and applies no migration itself, so a schema migration dev
- * hasn't had yet would never reach the clones. These are idempotent: once the
- * operator has applied them on dev they change nothing, and the list can be
- * emptied. fact_history is dumped with its rows (it is not in SKIP_TABLE_DATA).
+ * hasn't had yet would never reach the clones. Empty since #29: dev has every
+ * migration up to 039, and those were written for bigint UIDs (036 fails on
+ * text). A later one listed here is written for text and runs after the
+ * conversion below. fact_history is dumped with its rows (it is not in
+ * SKIP_TABLE_DATA).
  */
-export const PENDING_ON_DEV = [
-  "036_fact_dates_become_timestamps.sql",
-  "037_intention_blanked.sql",
-  "038_successor_cleared.sql",
-  "039_fact_history_table.sql",
-];
+export const PENDING_ON_DEV: string[] = [];
+
+/**
+ * Turn the build database's UID columns to text when the dump came from a
+ * bigint database (#29). Answers whether it had to.
+ */
+export async function convertToTextUids(client: Client): Promise<boolean> {
+  const { rows } = await client.query(
+    `SELECT data_type FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'facts'
+        AND column_name = 'fact_uid'`,
+  );
+  if (rows[0]?.data_type === "text") return false;
+  await client.query(readFileSync(TEXT_UIDS_SQL, "utf8"));
+  return true;
+}
 
 /**
  * Rebuild the template from the dev database and dev Redis index. The old
@@ -229,19 +253,26 @@ export async function buildTemplate(): Promise<TemplateMarker> {
     { PGPASSWORD: server.password },
   );
 
-  await withClient(BUILD_DB, async (client) => {
+  const converted = await withClient(BUILD_DB, async (client) => {
+    const wasBigint = await convertToTextUids(client);
     for (const file of PENDING_ON_DEV) {
       await client.query(
         readFileSync(join(SCHEMA_DIR, "migrations", file), "utf8"),
       );
     }
+    return wasBigint;
   });
 
   const { facts, maxFactUid } = await withClient(BUILD_DB, async (client) => {
+    // UID order is length, then character (`uidOrderSql`); MAX() on a text
+    // UID would answer '999' over '1000'.
     const { rows } = await client.query(
-      "SELECT count(*)::int AS facts, coalesce(max(fact_uid), 0)::bigint AS max FROM facts",
+      `SELECT (SELECT count(*)::int FROM facts) AS facts,
+              (SELECT fact_uid FROM facts
+                ORDER BY length(fact_uid) DESC, fact_uid COLLATE "C" DESC
+                LIMIT 1) AS max`,
     );
-    return { facts: rows[0].facts, maxFactUid: Number(rows[0].max) };
+    return { facts: rows[0].facts, maxFactUid: rows[0].max ?? null };
   });
 
   const redisKeys = await copyRedisDb(SOURCE_REDIS_DB, BUILD_REDIS_DB);
@@ -298,7 +329,8 @@ export async function buildTemplate(): Promise<TemplateMarker> {
 
   console.log(
     `[e2e] template ${TEMPLATE_DB} built in ${((Date.now() - started) / 1000).toFixed(1)}s ` +
-      `(${facts} facts, ${redisKeys} redis keys)`,
+      `(${facts} facts, ${redisKeys} redis keys` +
+      `${converted ? ", UID columns turned to text" : ""})`,
   );
   return marker;
 }
