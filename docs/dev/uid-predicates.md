@@ -74,8 +74,9 @@ value order yet; nothing needs one.
 Each twin takes a column expression or a parameter and returns a boolean fragment built
 from the predicate's own regular expression, so TypeScript and SQL can't drift. They live
 in `@relica/types` so Prism, which doesn't depend on Archivist, can use them too.
-`db/init.sql` gets no functions. They need text columns (#29): `~` and `length()` don't
-apply to `bigint`.
+`db/init.sql` gets no functions. They need text columns: `~` and `length()` don't
+apply to `bigint`. Since #29 every UID column is `text COLLATE "C"` (see "The columns"
+below), so they apply to a fresh install as it is.
 
 ```ts
 import { isTempUidSql, isLibraryCollectionSql, uidOrderSql, uidAfterSql } from "@relica/types";
@@ -132,7 +133,44 @@ stable but not numeric: for value order use `compareNumberUids` (TypeScript only
 - **Paging needs an index.** Paging through a column in this order (`ORDER BY fact_uid
   LIMIT 500` after a key) sorts the whole table without an index: 5–9 ms at 57k facts,
   growing with the table. It is index-only with `(length(fact_uid), fact_uid COLLATE
-  "C")`, about 0.3 ms. That index belongs with the text columns (#29).
+  "C")`, about 0.3 ms. `db/init.sql` has that index since #29
+  (`idx_facts_fact_uid_order`).
+
+## The columns (`db/init.sql`, #29)
+
+Every graph UID column is `text COLLATE "C"`: the 14 on `facts` (and so on
+`fact_history`, which is made `LIKE facts`, and the `fact_rows` view), `entities.uid` and
+`type_uid`, `entity_embeddings.uid`, `modelling_session.uid`, and Shutter's
+`user_settings.default_collection_id`, `person_uid` and `owned_collection_ids`
+(`text[]`). The collation is on the column, so a comparison, a join or an `ORDER BY`
+between two UID columns needs no `COLLATE` of its own, and two UID columns always compare
+the same way. The sequences (`fact_uid_seq`, `entity_uid_seq`) stay `bigint`; a writer
+takes `nextval(...)::text`.
+
+- **A UID literal in SQL is quoted**: `rel_type_uid = '1146'`. An unquoted one fails on a
+  text column (`operator does not exist: text = integer`), which is the loud case. The
+  quiet one is an **expression index**: Postgres uses it only for the same expression, and
+  `rel_type_uid = '5523'` and `rel_type_uid = 5523` are not the same. The name-search
+  index is built with `'5523'`, as Archivist's `nameTextOf` writes it; on a `bigint`
+  database the old index (built with `5523`) is not used by the new query, which then
+  scans every fact with no error. So this code runs on a text install only.
+- **`MAX(fact_uid)` is the wrong highest**: on text it answers `'999'` over `'1000'`.
+  Order by `uidOrderSql` and take the last row.
+- **The check**: `docs/dev/text-uid-schema.check.sql` lists every whole-number column that
+  isn't a known row id, every UID column that isn't text with collation "C", any
+  difference between `facts` and `fact_history`, and the two indexes when missing or
+  built on another expression. It prints only problems, so 0 rows is a pass:
+
+  ```bash
+  docker exec -i postgres psql -U postgres -d postgres < docs/dev/text-uid-schema.check.sql
+  ```
+
+  A new whole-number column that isn't a UID (a row id, a count) is added to the check's
+  `not_a_uid` list, or the check reports it.
+- **No migration turns a database to text.** A text database is installed from
+  `db/init.sql` and loaded from the seeds; migrations 001–039 were written for `bigint`
+  and are never run on one (`db/migrations/README.md`, "A text install"). Shutter refuses
+  to start on a database whose `user_settings` UID columns are still whole numbers.
 
 ## The lint rule (`eslint/uid-rules.cjs`)
 

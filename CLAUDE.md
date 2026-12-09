@@ -56,7 +56,7 @@ For comprehensive service architecture including dependency diagrams, data flow 
 | `fact-search-ui` | UI components for fact search |
 | `3d-graph-ui` | 3D graph visualization components |
 
-The shared Postgres schema is not a package: `db/init.sql` bootstraps an empty database (local `docker-compose.yml` only), and `db/migrations/` holds the migrations, applied by hand on every environment (see its README).
+The shared Postgres schema is not a package: `db/init.sql` bootstraps an empty database (local `docker-compose.yml` only), and `db/migrations/` holds the migrations, applied by hand on every environment (see its README). Every UID column is `text COLLATE "C"` (#29); `docs/dev/text-uid-schema.check.sql` prints 0 rows when the schema is right, and migrations 001–039 are never run on a text install.
 
 ### Technology Zones
 
