@@ -19,7 +19,10 @@ const withArticle = (word: string) =>
  * A kind's name for a refusal message: from a defining fact the caller can
  * see, else just its UID (a hidden kind's name is not given away, #898).
  */
-async function kindLabel(ctx: MethodContext, uid: number): Promise<string> {
+async function kindLabel(
+  ctx: MethodContext,
+  uid: Uid | number,
+): Promise<string> {
   if (ctx.visibleCollections.length > 0) {
     const rows = await ctx.graphService.execQuery(
       `SELECT lh_object_name FROM facts
@@ -35,7 +38,10 @@ async function kindLabel(ctx: MethodContext, uid: number): Promise<string> {
 }
 
 /** A thing's name for a message, as `kindLabel`, else "thing <uid>". */
-async function thingLabel(ctx: MethodContext, uid: number): Promise<string> {
+async function thingLabel(
+  ctx: MethodContext,
+  uid: Uid | number,
+): Promise<string> {
   const label = await kindLabel(ctx, uid);
   return label === `kind ${uid}` ? `thing ${uid}` : label;
 }
