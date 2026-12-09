@@ -12,7 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isLibraryCollection } from "@relica/types";
 
 /**
  * Platform: inside a method call the library is read-only, admins included
@@ -89,7 +89,7 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
       await pgPool.query(
         `SELECT fact_uid, collection_uid FROM facts
           WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
-          ORDER BY fact_uid LIMIT 1`,
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
         [PHYSICAL_OBJECT],
       )
     ).rows;
@@ -133,8 +133,8 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
   }, 15000);
 
   it("starts from a library definition of physical object", () => {
-    expect(definingFact.collection_uid).toBeGreaterThan(0);
-    expect(definingFact.collection_uid).toBeLessThan(1_000_000_000);
+    expect(definingFact.collection_uid).not.toBeNull();
+    expect(isLibraryCollection(definingFact.collection_uid)).toBe(true);
   });
 
   it.each([

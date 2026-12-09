@@ -1,4 +1,5 @@
 import { SCRIPT_REF, type MethodScriptStep } from "@relica/websocket-contracts";
+import { isUid, Uid } from "@relica/types";
 import { MethodResult } from "../method-runtime.types";
 
 /**
@@ -9,11 +10,11 @@ import { MethodResult } from "../method-runtime.types";
  * reference, so "$5 fee" stays text; `$$` at the start is a literal `$`.
  */
 
-export type StepValues = Record<string, number | number[]>;
+export type StepValues = Record<string, Uid | Uid[]>;
 
 export interface StepBinding {
   /** The step's first return value, or the entity it made. */
-  primary?: number;
+  primary?: Uid;
   values: StepValues;
 }
 
@@ -72,7 +73,7 @@ export function bindingOf(raw: MethodResult): StepBinding {
   const first = Object.values(values)[0];
   const primary =
     first === undefined
-      ? typeof raw.entityUid === "number"
+      ? isUid(raw.entityUid)
         ? raw.entityUid
         : undefined
       : Array.isArray(first)
@@ -84,7 +85,7 @@ export function bindingOf(raw: MethodResult): StepBinding {
 function resolveRef(
   ref: string,
   bindings: Map<string, StepBinding>,
-): number | number[] {
+): Uid | Uid[] {
   const [, name, key] = SCRIPT_REF.exec(ref)!;
   const binding = bindings.get(name);
   if (!binding) {
@@ -132,8 +133,9 @@ export function fillRefs(
 export function fillTarget(
   target: MethodScriptStep["target"],
   bindings: Map<string, StepBinding>,
-): number {
-  if (typeof target === "number") return target;
+): Uid {
+  // A reference starts with `$`, which no UID does
+  if (!SCRIPT_REF.test(target)) return target;
   const filled = resolveRef(target, bindings);
   if (Array.isArray(filled)) {
     throw new ScriptRefError(

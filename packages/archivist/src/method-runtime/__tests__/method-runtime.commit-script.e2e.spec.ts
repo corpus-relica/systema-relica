@@ -65,7 +65,7 @@ describe("MethodRuntimeService.commitScript — E2E (#1276)", () => {
       definition,
     } as MethodDefinition);
 
-  const caller = (): [number[], number, number] => [
+  const caller = (): [Uid[], Uid, Uid] => [
     [collectionUid],
     collectionUid,
     collectionUid,
@@ -275,10 +275,10 @@ return $link`,
     if (result.outcome !== "committed") return;
     expect(result.created).toHaveLength(first.wouldCreate.length);
     expect(
-      await rowsOf(result.created.map((r) => Number(r.fact_uid))),
+      await rowsOf(result.created.map((r) => r.fact_uid as Uid)),
     ).toHaveLength(first.wouldCreate.length);
     expect(await factsNamed(names.a)).toBe(2); // classified, then linked
-    const kind = result.steps[0].values!.k as number;
+    const kind = result.steps[0].values!.k as Uid;
     expect(await cacheService.lineageOf(kind)).toEqual([
       kind,
       ...(await cacheService.lineageOf(PHYSICAL_OBJECT_UID)),
@@ -297,8 +297,8 @@ return $link`,
     const steps = sceneScript(names);
 
     // One by one, as four real invokes, each committing on its own
-    let made: { kind?: number; a?: Uid; b?: number } = {};
-    const oneByOne: { facts: Uid[]; minted: number[] } = {
+    let made: { kind?: Uid; a?: Uid; b?: Uid } = {};
+    const oneByOne: { facts: Uid[]; minted: Uid[] } = {
       facts: [],
       minted: [],
     };
@@ -313,13 +313,13 @@ return $link`,
         name: names.b,
       });
       made = {
-        kind: Number(k.raw.returnMap.k),
+        kind: k.raw.returnMap.k,
         a: a.raw.returnMap.x,
-        b: Number(b.raw.returnMap.x),
+        b: b.raw.returnMap.x,
       };
       const link = await invoke(made.a!, "fx_link", { otherUid: made.b });
       for (const r of [k, a, b, link]) {
-        oneByOne.facts.push(...r.raw.createdFacts.map(Number));
+        oneByOne.facts.push(...r.raw.createdFacts);
       }
       oneByOne.minted = [made.kind!, made.a!, made.b!];
     });
@@ -331,18 +331,18 @@ return $link`,
       committed = await commit(steps, key!);
     });
     expect(committed.outcome).toBe("committed");
-    const scriptKind = committed.steps[0].values.k as number;
+    const scriptKind = committed.steps[0].values.k as Uid;
     const scriptMinted = [
       scriptKind,
-      committed.steps[1].values.x as number,
-      committed.steps[2].values.x as number,
+      committed.steps[1].values.x as Uid,
+      committed.steps[2].values.x as Uid,
     ];
 
     expect(
       normalisedRows(
         committed.created,
         scriptMinted,
-        committed.created.map((r: any) => Number(r.fact_uid)),
+        committed.created.map((r: any) => r.fact_uid),
       ),
     ).toEqual(
       normalisedRows(
@@ -374,7 +374,7 @@ return $link`,
       name: uniqueName("Q"),
     });
     const link = await invoke(p.raw.returnMap.x, "fx_link", {
-      otherUid: Number(q.raw.returnMap.x),
+      otherUid: q.raw.returnMap.x,
     });
     const linkUid = link.raw.returnMap.link;
 
@@ -395,7 +395,7 @@ return $link`,
       {
         target: PHYSICAL_OBJECT_UID,
         method: "fx_fail",
-        args: { missingFact: 1 },
+        args: { missingFact: "1" },
       },
     ];
     const before = Number(
@@ -441,7 +441,7 @@ return $link`,
     const e = await invoke(PHYSICAL_OBJECT_UID, "fx_make", {
       name: uniqueName("E"),
     });
-    const eUid = Number(e.raw.returnMap.x);
+    const eUid = e.raw.returnMap.x;
     const aName = uniqueName("A");
     const steps: MethodScriptStep[] = [
       {

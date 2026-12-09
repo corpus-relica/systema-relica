@@ -38,7 +38,7 @@ describe("MethodResolutionService — fact resolution", () => {
     });
 
     const result = await resolutionService.resolve(
-      { createdFacts: [928371], returnMap: { connection: 928371 } },
+      { createdFacts: ["928371"], returnMap: { connection: "928371" } },
       ["1"],
     );
 
@@ -50,7 +50,7 @@ describe("MethodResolutionService — fact resolution", () => {
     expect(result.returnMap.connection).toBeDefined();
 
     const fact = result.facts[0];
-    expect(fact._factUid).toBe(928371);
+    expect(fact._factUid).toBe("928371");
     expect(fact.lh).toEqual({ _uid: "50012", name: "Pump A" });
     expect(fact.rel).toEqual({ _uid: "1487", name: "is connected to" });
     expect(fact.rh).toEqual({ _uid: "50045", name: "Valve B" });
@@ -79,7 +79,10 @@ describe("MethodResolutionService — fact resolution", () => {
       });
 
     const result = await resolutionService.resolve(
-      { createdFacts: [999001], returnMap: { entity: 42, connection: 999001 } },
+      {
+        createdFacts: ["999001"],
+        returnMap: { entity: "42", connection: "999001" },
+      },
       ["1"],
     );
 
@@ -87,9 +90,9 @@ describe("MethodResolutionService — fact resolution", () => {
     if (result.type !== "resolved") return;
 
     expect(result.entities).toHaveLength(1);
-    expect(result.entities[0].uid).toBe(42);
+    expect(result.entities[0].uid).toBe("42");
     expect(result.facts).toHaveLength(1);
-    expect(result.facts[0]._factUid).toBe(999001);
+    expect(result.facts[0]._factUid).toBe("999001");
 
     expect(Object.keys(result.returnMap)).toEqual(["entity", "connection"]);
 
@@ -98,13 +101,13 @@ describe("MethodResolutionService — fact resolution", () => {
 
   it("should return passthrough when no returnMap", async () => {
     const result = await resolutionService.resolve(
-      { createdFacts: [123], deletedFacts: [] },
+      { createdFacts: ["123"], deletedFacts: [] },
       ["1"],
     );
 
     expect(result.type).toBe("passthrough");
     if (result.type !== "passthrough") return;
-    expect(result.raw.createdFacts).toEqual([123]);
+    expect(result.raw.createdFacts).toEqual(["123"]);
   });
 
   it("answers a returned fact the run deleted from the row the delete handed back (#1315)", async () => {
@@ -122,7 +125,7 @@ describe("MethodResolutionService — fact resolution", () => {
             rh_object_name: "room",
           },
         ],
-        returnMap: { removed: [2000000777] },
+        returnMap: { removed: ["2000000777"] },
       },
       ["1"],
     );

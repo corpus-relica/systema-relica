@@ -6,7 +6,7 @@ import {
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
 } from "./method-definition.constants";
-import { byFactUid } from "../graph/uid-order";
+import { byFactUid, byUid } from "../graph/uid-order";
 import { Uid } from "@relica/types";
 
 /** The wiring relations that count for a side; both when none is given. */
@@ -69,12 +69,12 @@ export class MethodRegistry {
       SELECT f_def.lh_object_uid, f_def.lh_object_name, f_def.full_definition
       FROM facts f_wiring
       JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
-      WHERE f_wiring.rel_type_uid = ANY($1)
+      WHERE f_wiring.rel_type_uid = ANY($1::text[])
         AND f_wiring.lh_object_uid = $2
         AND f_def.rel_type_uid = '1225'
         AND f_def.rh_object_uid = $3
         AND f_def.lh_object_name = $4
-      ORDER BY f_def.lh_object_uid, ${byFactUid("f_wiring.fact_uid")}
+      ORDER BY ${byUid("f_def.lh_object_uid")}, ${byFactUid("f_wiring.fact_uid")}
       LIMIT 1
     `;
 
@@ -101,7 +101,7 @@ export class MethodRegistry {
       SELECT f_def.lh_object_uid, f_def.lh_object_name, f_def.full_definition
       FROM facts f_wiring
       JOIN facts f_def ON f_def.lh_object_uid = f_wiring.rh_object_uid
-      WHERE f_wiring.rel_type_uid = ANY($1)
+      WHERE f_wiring.rel_type_uid = ANY($1::text[])
         AND f_wiring.lh_object_uid = $2
         AND f_def.rel_type_uid = '1225'
         AND f_def.rh_object_uid = $3

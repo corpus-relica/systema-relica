@@ -13,59 +13,59 @@ const CALLER = "1000";
 const HIDDEN = "2000";
 const ANYTHING = "730000";
 
-type Row = { lh: number; rel: number; rh: Uid; coll: Uid; name: string };
+type Row = { lh: Uid; rel: Uid; rh: Uid; coll: Uid; name: string };
 
 // lh > rel > rh in a collection; `name` is the lh's name on that fact.
 const FACTS: Row[] = [
   {
-    lh: 730044,
-    rel: 1146,
+    lh: "730044",
+    rel: "1146",
     rh: ANYTHING,
     coll: CALLER,
     name: "physical object",
   },
-  { lh: 30, rel: 1146, rh: "730044", coll: CALLER, name: "dog" },
-  { lh: 31, rel: 1146, rh: "30", coll: CALLER, name: "poodle" },
-  { lh: 32, rel: 1146, rh: "30", coll: CALLER, name: "toy dog" },
-  { lh: 33, rel: 1146, rh: "31", coll: CALLER, name: "miniature poodle" },
-  { lh: 34, rel: 1146, rh: "99", coll: CALLER, name: "orphan kind" },
-  { lh: 35, rel: 1146, rh: "160170", coll: CALLER, name: "barker" },
-  { lh: 36, rel: 1146, rh: "730044", coll: HIDDEN, name: "hidden kind" },
-  { lh: 37, rel: 1146, rh: ANYTHING, coll: CALLER, name: "gadget" },
-  { lh: 38, rel: 1146, rh: "37", coll: CALLER, name: "widget" },
-  { lh: 39, rel: 1146, rh: "790229", coll: CALLER, name: "priority" },
-  { lh: 40, rel: 1726, rh: "41", coll: CALLER, name: "blue" },
-  { lh: 50, rel: 1225, rh: "31", coll: CALLER, name: "Fido" },
-  { lh: 51, rel: 1225, rh: "31", coll: CALLER, name: "Rex" },
-  { lh: 51, rel: 1225, rh: "32", coll: CALLER, name: "Rex" },
-  { lh: 52, rel: 1225, rh: "31", coll: HIDDEN, name: "Hidden dog" },
-  { lh: 53, rel: 1225, rh: "34", coll: CALLER, name: "Stray" },
+  { lh: "30", rel: "1146", rh: "730044", coll: CALLER, name: "dog" },
+  { lh: "31", rel: "1146", rh: "30", coll: CALLER, name: "poodle" },
+  { lh: "32", rel: "1146", rh: "30", coll: CALLER, name: "toy dog" },
+  { lh: "33", rel: "1146", rh: "31", coll: CALLER, name: "miniature poodle" },
+  { lh: "34", rel: "1146", rh: "99", coll: CALLER, name: "orphan kind" },
+  { lh: "35", rel: "1146", rh: "160170", coll: CALLER, name: "barker" },
+  { lh: "36", rel: "1146", rh: "730044", coll: HIDDEN, name: "hidden kind" },
+  { lh: "37", rel: "1146", rh: ANYTHING, coll: CALLER, name: "gadget" },
+  { lh: "38", rel: "1146", rh: "37", coll: CALLER, name: "widget" },
+  { lh: "39", rel: "1146", rh: "790229", coll: CALLER, name: "priority" },
+  { lh: "40", rel: "1726", rh: "41", coll: CALLER, name: "blue" },
+  { lh: "50", rel: "1225", rh: "31", coll: CALLER, name: "Fido" },
+  { lh: "51", rel: "1225", rh: "31", coll: CALLER, name: "Rex" },
+  { lh: "51", rel: "1225", rh: "32", coll: CALLER, name: "Rex" },
+  { lh: "52", rel: "1225", rh: "31", coll: HIDDEN, name: "Hidden dog" },
+  { lh: "53", rel: "1225", rh: "34", coll: CALLER, name: "Stray" },
 ];
 
 const LINEAGES: Record<Uid, Uid[]> = {
-  30: ["30", "730044", ANYTHING],
-  31: ["31", "30", "730044", ANYTHING],
-  32: ["32", "30", "730044", ANYTHING],
-  33: ["33", "31", "30", "730044", ANYTHING],
-  34: ["34", "99"],
-  35: ["35", "160170", "790229", ANYTHING],
-  36: ["36", "730044", ANYTHING],
-  37: ["37", ANYTHING],
-  38: ["38", "37", ANYTHING],
-  39: ["39", "790229", ANYTHING],
-  730044: ["730044", ANYTHING],
+  "30": ["30", "730044", ANYTHING],
+  "31": ["31", "30", "730044", ANYTHING],
+  "32": ["32", "30", "730044", ANYTHING],
+  "33": ["33", "31", "30", "730044", ANYTHING],
+  "34": ["34", "99"],
+  "35": ["35", "160170", "790229", ANYTHING],
+  "36": ["36", "730044", ANYTHING],
+  "37": ["37", ANYTHING],
+  "38": ["38", "37", ANYTHING],
+  "39": ["39", "790229", ANYTHING],
+  "730044": ["730044", ANYTHING],
   [ANYTHING]: [ANYTHING],
 };
 
 const CATEGORIES: Record<Uid, string> = {
-  30: "physical object",
-  31: "physical object",
-  32: "physical object",
-  33: "physical object",
-  35: "role",
-  36: "physical object",
-  39: "aspect",
-  730044: "physical object",
+  "30": "physical object",
+  "31": "physical object",
+  "32": "physical object",
+  "33": "physical object",
+  "35": "role",
+  "36": "physical object",
+  "39": "aspect",
+  "730044": "physical object",
 };
 
 function makeCtx(
@@ -78,41 +78,36 @@ function makeCtx(
   const lineages = opts.lineages ?? LINEAGES;
   const reaches = (u: Uid) => (lineages[u] ?? []).includes(ANYTHING);
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
-    const uid = params[0] as number;
+    const uid = params[0] as Uid;
     if (sql.includes("AS grounded")) {
       // groundingQuery (#1073), with no change: from the mocked lineages.
-      return (params[0] as number[]).map((u) => ({
+      return (params[0] as Uid[]).map((u) => ({
         uid: u,
         exists: true,
         lineage: reaches(u),
         grounded:
           reaches(u) ||
-          FACTS.some((f) => f.lh === u && f.rel === 1225 && reaches(f.rh)),
+          FACTS.some((f) => f.lh === u && f.rel === "1225" && reaches(f.rh)),
       }));
     }
     if (sql.includes("SELECT lh_object_name")) {
-      const coll = params[1] as number[];
+      const coll = params[1] as Uid[];
       const row = FACTS.find(
         (f) =>
           f.lh === uid &&
-          [1146, 1726, 1225].includes(f.rel) &&
+          ["1146", "1726", "1225"].includes(f.rel) &&
           coll.includes(f.coll),
       );
       return row ? [{ lh_object_name: row.name }] : [];
     }
-    if (sql.includes("rel_type_uid IN (1146, 1225, 1726)")) {
-      const coll = params[1] as number[];
+    if (sql.includes("rel_type_uid IN ('1146', '1225', '1726')")) {
+      const coll = params[1] as Uid[];
       return FACTS.some((f) => f.lh === uid && coll.includes(f.coll))
         ? [{}]
         : [];
     }
     if (sql.includes("$3::text IS NULL")) {
-      const [lh, rel, rh, coll] = params as [
-        number,
-        number,
-        number | null,
-        number[],
-      ];
+      const [lh, rel, rh, coll] = params as [Uid, Uid, Uid | null, Uid[]];
       return FACTS.some(
         (f) =>
           f.lh === lh &&
@@ -123,11 +118,11 @@ function makeCtx(
         ? [{}]
         : [];
     }
-    if (sql.includes("rel_type_uid = 1146 LIMIT 1")) {
-      return FACTS.some((f) => f.lh === uid && f.rel === 1146) ? [{}] : [];
+    if (sql.includes("rel_type_uid = '1146' LIMIT 1")) {
+      return FACTS.some((f) => f.lh === uid && f.rel === "1146") ? [{}] : [];
     }
     if (sql.includes("SELECT DISTINCT rh_object_uid")) {
-      return FACTS.filter((f) => f.lh === uid && f.rel === 1225).map((f) => ({
+      return FACTS.filter((f) => f.lh === uid && f.rel === "1225").map((f) => ({
         rh_object_uid: String(f.rh),
       }));
     }
@@ -136,11 +131,11 @@ function makeCtx(
   const ctx = {
     graphService: { execQuery },
     cacheService: {
-      lineageOf: jest.fn(async (u: number) => lineages[u] ?? []),
+      lineageOf: jest.fn(async (u: Uid) => lineages[u] ?? []),
     },
     gellishBaseService: {
       _getCategoryInternal: jest.fn(
-        async (u: number) => CATEGORIES[u] ?? "anything",
+        async (u: Uid) => CATEGORIES[u] ?? "anything",
       ),
     },
     visibleCollections: scope,
@@ -349,7 +344,7 @@ describe("endsGrounded (#1262)", () => {
   });
 
   it("refuses a kind whose lineage no longer reaches anything", async () => {
-    const { ctx } = makeCtx({ lineages: { ...LINEAGES, 31: [] } });
+    const { ctx } = makeCtx({ lineages: { ...LINEAGES, "31": [] } });
     expect(await grounded(ctx, ["31"])).toEqual({
       valid: false,
       message:

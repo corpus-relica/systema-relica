@@ -49,7 +49,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
   let counter = 0;
   const unique = (label: string): string => `fx ${label} ${++counter}`;
 
-  const close = async (period: Uid, point: number): Promise<any> => {
+  const close = async (period: Uid, point: Uid): Promise<any> => {
     const resolved: any = await s.runtime.invoke(
       period,
       "fx_close",
@@ -62,7 +62,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
   };
 
   /** A point in time with its ms value, as findOrCreatePoint writes one. */
-  const point = async (ms: number): Promise<number> => {
+  const point = async (ms: number): Promise<Uid> => {
     const [classification] = await insertFacts(s.factService, [
       {
         lh_object_uid: "1",
@@ -97,14 +97,14 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
       })
     ).uid;
 
-  const endsOf = async (uid: Uid): Promise<number[]> =>
+  const endsOf = async (uid: Uid): Promise<Uid[]> =>
     (
       await pgPool.query(
         `SELECT rh_object_uid FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = '1281' ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1281' ORDER BY length(fact_uid), fact_uid`,
         [uid],
       )
-    ).rows.map((row) => Number(row.rh_object_uid));
+    ).rows.map((row) => row.rh_object_uid);
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -117,7 +117,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
         `SELECT lh_object_uid FROM facts
           WHERE lh_object_name = 'time in milliseconds'
             AND rel_type_uid = '1146' AND rh_object_uid = '4690'
-          ORDER BY fact_uid LIMIT 1`,
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
       )
     ).rows;
     if (!unit) throw new Error("No 'time in milliseconds' kind under 4690");

@@ -331,8 +331,7 @@ export class MethodAuthoringGate {
     requiredRoles: (relUid) => this.gellishBaseService.getRequiredRoles(relUid),
     canPlay: (kindUid, roleUid) =>
       this.validationService.canPlayRoleP(kindUid, roleUid),
-    lineageOf: async (uid) =>
-      (await this.cacheService.lineageOf(uid)).map(Number),
+    lineageOf: (uid) => this.cacheService.lineageOf(uid),
   };
 
   // --- helpers ---

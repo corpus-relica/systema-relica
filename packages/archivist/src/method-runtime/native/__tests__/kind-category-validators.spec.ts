@@ -9,39 +9,39 @@ import { Uid } from "@relica/types";
  */
 
 const CATEGORIES: Record<Uid, string> = {
-  730044: "physical object",
-  160170: "role",
-  970002: "information",
-  790229: "aspect",
-  193671: "occurrence",
-  790123: "state",
-  2850: "relation",
-  730000: "anything",
+  "730044": "physical object",
+  "160170": "role",
+  "970002": "information",
+  "790229": "aspect",
+  "193671": "occurrence",
+  "790123": "state",
+  "2850": "relation",
+  "730000": "anything",
   // kinds under them
-  40: "physical object", // car
-  41: "role", // automobile manufacturer
-  42: "relation", // positioning in a 3D space
-  43: "occurrence", // driving
-  44: "state", // being cold
-  45: "aspect", // angle
-  46: "information", // finding
-  47: "anything", // an orphan kind
+  "40": "physical object", // car
+  "41": "role", // automobile manufacturer
+  "42": "relation", // positioning in a 3D space
+  "43": "occurrence", // driving
+  "44": "state", // being cold
+  "45": "aspect", // angle
+  "46": "information", // finding
+  "47": "anything", // an orphan kind
 };
 
 const NAMES: Record<Uid, string> = {
-  40: "car",
-  41: "automobile manufacturer",
-  42: "positioning in a 3D space",
-  43: "driving",
-  44: "being cold",
-  45: "angle",
-  46: "finding",
+  "40": "car",
+  "41": "automobile manufacturer",
+  "42": "positioning in a 3D space",
+  "43": "driving",
+  "44": "being cold",
+  "45": "angle",
+  "46": "finding",
 };
 
 function makeCtx(visibleCollections: Uid[] = ["1000"]) {
   const getCategory = jest.fn(async (uid: Uid) => CATEGORIES[uid]);
   const execQuery = jest.fn(async (_sql: string, params: unknown[]) => {
-    const name = NAMES[params[0] as number];
+    const name = NAMES[params[0] as Uid];
     return name ? [{ lh_object_name: name }] : [];
   });
   const ctx = {
@@ -57,13 +57,13 @@ const inCategory = ASSERT_VALIDATORS.kindInCategoryOf;
 
 describe("kindMayBeInstantiated (#1268)", () => {
   it.each([
-    [40, "physical object"],
-    [43, "occurrence"],
-    [44, "state"],
-    [45, "aspect"],
-    [46, "information"],
-    [47, "anything (an orphan, the root, a cold cache)"],
-    [730000, "the root itself"],
+    ["40", "physical object"],
+    ["43", "occurrence"],
+    ["44", "state"],
+    ["45", "aspect"],
+    ["46", "information"],
+    ["47", "anything (an orphan, the root, a cold cache)"],
+    ["730000", "the root itself"],
   ])("accepts %s (%s)", async (uid) => {
     const { ctx } = makeCtx();
     await expect(mayBe(ctx, [uid])).resolves.toEqual({ valid: true });
@@ -88,7 +88,7 @@ describe("kindMayBeInstantiated (#1268)", () => {
   it("reads the category unscoped, so an empty scope can't let a role through", async () => {
     const { ctx, getCategory } = makeCtx([]);
     const verdict = await mayBe(ctx, ["41"]);
-    expect(getCategory).toHaveBeenCalledWith(41);
+    expect(getCategory).toHaveBeenCalledWith("41");
     expect(verdict.valid).toBe(false);
   });
 
@@ -102,7 +102,10 @@ describe("kindMayBeInstantiated (#1268)", () => {
   it("looks the name up in the caller's collections", async () => {
     const { ctx, execQuery } = makeCtx(["7", "8"]);
     await mayBe(ctx, ["41"]);
-    expect(execQuery).toHaveBeenCalledWith(expect.any(String), [41, [7, 8]]);
+    expect(execQuery).toHaveBeenCalledWith(expect.any(String), [
+      "41",
+      ["7", "8"],
+    ]);
   });
 
   it("needs exactly one argument", async () => {
@@ -116,13 +119,13 @@ describe("kindMayBeInstantiated (#1268)", () => {
 
 describe("kindInCategoryOf (#1268)", () => {
   it.each([
-    [40, 730044],
-    [43, 193671],
-    [44, 790123],
-    [45, 790229],
-    [46, 970002],
-    [42, 2850],
-    [193671, 193671],
+    ["40", "730044"],
+    ["43", "193671"],
+    ["44", "790123"],
+    ["45", "790229"],
+    ["46", "970002"],
+    ["42", "2850"],
+    ["193671", "193671"],
   ])("accepts kind %s in the category of root %s", async (kind, root) => {
     const { ctx } = makeCtx();
     await expect(inCategory(ctx, [kind, root])).resolves.toEqual({

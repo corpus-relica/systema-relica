@@ -7,6 +7,7 @@ import {
   EntityNature,
   TypeDetectionResult,
   ROOT_UID_TO_QUINT_TYPE,
+  FactRow,
 } from "./resolution.types";
 
 /**
@@ -42,12 +43,8 @@ export class TypeDetectorService {
    * upper-ontology kind) and its individuals could run no method, not even
    * those mounted on "anything". A fact UID is neither.
    */
-  async natureOf(given: Uid | number): Promise<EntityNature | undefined> {
-    if (typeof given === "string" && isNumberUid(given)) {
-      return EntityNature.INDIVIDUAL;
-    }
-    // Every other UID is still a number here until #30.
-    const uid = given as number;
+  async natureOf(uid: Uid): Promise<EntityNature | undefined> {
+    if (isNumberUid(uid)) return EntityNature.INDIVIDUAL;
     const has = async (sql: string) =>
       ((await this.graphService.execQuery(sql, [uid])) ?? []).length > 0;
     if (await has("SELECT 1 FROM facts WHERE fact_uid = $1 LIMIT 1")) {
@@ -73,19 +70,17 @@ export class TypeDetectorService {
   /**
    * Detect the quintessential type and nature of an entity, or identify a fact UID.
    */
-  async detect(given: Uid | Uid): Promise<TypeDetectionResult> {
+  async detect(uid: Uid): Promise<TypeDetectionResult> {
     // A number: a value, as step 3 answers a stored one.
-    if (typeof given === "string" && isNumberUid(given)) {
+    if (isNumberUid(uid)) {
       return {
         kind: "entity",
         nature: EntityNature.INDIVIDUAL,
         quintType: QuintessentialType.ASPECT,
       };
     }
-    // Every other UID is still a number here until #30.
-    const uid = given as number;
     // 0. Is this a fact UID? Check the facts table by primary key.
-    const factRow = await this.graphService.execQuery(
+    const factRow = await this.graphService.execQuery<FactRow>(
       "SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name FROM facts WHERE fact_uid = $1 LIMIT 1",
       [uid],
     );
@@ -123,7 +118,9 @@ export class TypeDetectorService {
     }
 
     // 2. Has classification (1225)? → it's an individual
-    const classFact = await this.graphService.execQuery(
+    const classFact = await this.graphService.execQuery<{
+      rh_object_uid: Uid;
+    }>(
       "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225' LIMIT 1",
       [uid],
     );
@@ -161,7 +158,7 @@ export class TypeDetectorService {
    * Scan a lineage chain for a known quintessential root UID.
    * Returns the first match, or undefined if none found.
    */
-  private matchLineage(chain: number[]): QuintessentialType | undefined {
+  private matchLineage(chain: Uid[]): QuintessentialType | undefined {
     for (const uid of chain) {
       const quintType = ROOT_UID_TO_QUINT_TYPE.get(uid);
       if (quintType !== undefined) {

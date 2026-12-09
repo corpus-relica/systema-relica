@@ -232,14 +232,14 @@ invoke: e2e_inv_inner($self, newName=$newName)`,
          WHERE lh_object_name = $1
            AND rel_type_uid = '1225'
            AND rh_object_uid = $2
-         ORDER BY fact_uid DESC
+         ORDER BY length(fact_uid) DESC, fact_uid DESC
          LIMIT 1`,
       [newName, PHYSICAL_OBJECT_UID],
     );
 
     expect(rows.rows).toHaveLength(1);
     const row = rows.rows[0];
-    expect(row.rel_type_uid).toBe(1225);
+    expect(row.rel_type_uid).toBe("1225");
     expect(row.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
     expect(row.collection_uid).toBe(collectionUid);
   }, 15000);
@@ -271,7 +271,7 @@ $newEntity > 1225 > $kindRef`,
     expect(result.createdFactRows).toHaveLength(1);
     const row = result.createdFactRows[0];
     expect(String(row.lh_object_name)).toBe(newName);
-    expect(row.rel_type_uid).toBe(1225);
+    expect(row.rel_type_uid).toBe("1225");
     expect(row.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
 
     // Unlike dry-run, the fact must still exist in the DB afterwards
@@ -322,7 +322,7 @@ $captured > 1981 > $self`,
         if (raw.returnMap && Object.keys(raw.returnMap).length > 0) {
           const allUids = Object.values(raw.returnMap)
             .flat()
-            .filter((v): v is number => typeof v === "number");
+            .filter((v): v is Uid => typeof v === "string");
           const returnMap: Record<string, any> = {};
           for (const [key, val] of Object.entries(raw.returnMap)) {
             if (Array.isArray(val)) {
@@ -372,7 +372,7 @@ $captured > 1981 > $self`,
     const classRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid FROM facts
          WHERE lh_object_name = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2
-         ORDER BY fact_uid DESC LIMIT 1`,
+         ORDER BY length(fact_uid) DESC, fact_uid DESC LIMIT 1`,
       [newName, PHYSICAL_OBJECT_UID],
     );
     expect(classRows.rows).toHaveLength(1);
@@ -382,7 +382,7 @@ $captured > 1981 > $self`,
     const followupRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid, rh_object_uid, rel_type_uid FROM facts
          WHERE lh_object_uid = $1 AND rel_type_uid = '1981'
-         ORDER BY fact_uid DESC LIMIT 1`,
+         ORDER BY length(fact_uid) DESC, fact_uid DESC LIMIT 1`,
       [newEntityUid],
     );
     expect(followupRows.rows).toHaveLength(1);

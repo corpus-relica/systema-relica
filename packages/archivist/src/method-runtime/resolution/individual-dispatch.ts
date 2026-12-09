@@ -10,7 +10,7 @@ import { byFactUid } from "../../graph/uid-order";
  * resolver hydrates with its own spec (#1360).
  */
 export type IndividualDispatch =
-  | { kindUid: Uid; chain: number[]; value?: true }
+  | { kindUid: Uid; chain: Uid[]; value?: true }
   | { refusal: string };
 
 /**
@@ -33,16 +33,14 @@ export type IndividualDispatch =
 export async function individualDispatchOf(
   graphService: GraphServicePg,
   cacheService: CacheService,
-  given: Uid | Uid,
+  uid: Uid,
 ): Promise<IndividualDispatch> {
-  if (typeof given === "string" && isNumberUid(given)) {
+  if (isNumberUid(uid)) {
     return {
-      refusal: `Entity "${writtenTextOf(given)}" (${given}) is a number, so it takes no methods: of the values, only pieces of information do`,
+      refusal: `Entity "${writtenTextOf(uid)}" (${uid}) is a number, so it takes no methods: of the values, only pieces of information do`,
     };
   }
-  // Every other UID is still a number here until #30.
-  const uid = given as number;
-  const classified = await graphService.execQuery(
+  const classified = await graphService.execQuery<{ rh_object_uid: Uid }>(
     `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225' ORDER BY ${byFactUid()} LIMIT 1`,
     [uid],
   );
@@ -52,7 +50,11 @@ export async function individualDispatchOf(
   }
 
   const qualified =
-    (await graphService.execQuery(
+    (await graphService.execQuery<{
+      lh_object_name: string;
+      rh_object_uid: Uid;
+      rh_object_name: string;
+    }>(
       `SELECT lh_object_name, rh_object_uid, rh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726' ORDER BY ${byFactUid()}`,
       [uid],
     )) ?? [];
@@ -77,7 +79,7 @@ export async function individualDispatchOf(
   }
 
   const [first] = qualified;
-  const named = (name: string, of: number) =>
+  const named = (name: string, of: Uid) =>
     name ? `"${name}" (${of})` : `${of}`;
   return {
     refusal: `Entity ${named(first.lh_object_name, uid)} is a value of ${named(first.rh_object_name, first.rh_object_uid)}, so it takes no methods: of the values, only pieces of information do`,

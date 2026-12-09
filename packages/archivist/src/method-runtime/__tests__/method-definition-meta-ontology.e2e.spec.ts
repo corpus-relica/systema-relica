@@ -146,13 +146,13 @@ describe("Relica method definition — meta-ontology E2E", () => {
 
     const expectedChain = [
       METHOD_KIND_UID, // 911621 method
-      910002, // procedure
-      970002, // information
-      790229, // aspect
+      "910002", // procedure
+      "970002", // information
+      "790229", // aspect
     ];
 
     let currentUid = methodDefKindUid;
-    const visited: number[] = [];
+    const visited: Uid[] = [];
 
     for (let i = 0; i < 10; i++) {
       const result = await pgPool.query(

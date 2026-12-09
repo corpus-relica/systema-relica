@@ -99,7 +99,7 @@ describe("[lhName=] on fact steps and queries — platform E2E (#1056)", () => {
 
     expect(result.createdFacts).toHaveLength(1);
     const [row] = await phraseRows("fx first phrase");
-    expect(row.fact_uid).toBe(Number(result.createdFacts[0]));
+    expect(row.fact_uid).toBe(result.createdFacts[0]);
     expect(row.rh_object_name).toBe(KIND_NAME);
   }, 20000);
 

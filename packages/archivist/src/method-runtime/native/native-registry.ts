@@ -1,4 +1,10 @@
-import { numberKindOf, numberUidOf, type Uid } from "@relica/types";
+import {
+  dayUidOf,
+  isUid,
+  numberKindOf,
+  numberUidOf,
+  type Uid,
+} from "@relica/types";
 import type { MethodContext } from "../method-runtime.types";
 import { callerScopeOf } from "../caller-scope";
 import { isGrounded } from "../../fact/grounding";
@@ -20,12 +26,9 @@ const withArticle = (word: string) =>
  * A kind's name for a refusal message: from a defining fact the caller can
  * see, else just its UID (a hidden kind's name is not given away, #898).
  */
-async function kindLabel(
-  ctx: MethodContext,
-  uid: Uid | number,
-): Promise<string> {
+async function kindLabel(ctx: MethodContext, uid: Uid): Promise<string> {
   if (ctx.visibleCollections.length > 0) {
-    const rows = await ctx.graphService.execQuery(
+    const rows = await ctx.graphService.execQuery<{ lh_object_name: string }>(
       `SELECT lh_object_name FROM facts
         WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1726', '1225')
           AND collection_uid = ANY($2::text[])
@@ -39,10 +42,7 @@ async function kindLabel(
 }
 
 /** A thing's name for a message, as `kindLabel`, else "thing <uid>". */
-async function thingLabel(
-  ctx: MethodContext,
-  uid: Uid | number,
-): Promise<string> {
+async function thingLabel(ctx: MethodContext, uid: Uid): Promise<string> {
   const label = await kindLabel(ctx, uid);
   return label === `kind ${uid}` ? `thing ${uid}` : label;
 }
@@ -89,19 +89,19 @@ const REFUSED_RELATIONS: { uid: Uid; message: string }[] = [
  * (Clarity2 `name.writer.ts` NAME_RELATIONS, #1194); change both together.
  */
 const NAME_RELATIONS = new Map<
-  number,
+  Uid,
   {
     label: string;
     names: "anything" | "kind of occurrence" | "kind of relation";
   }
 >([
-  [1981, { label: "A synonym", names: "anything" }],
-  [1982, { label: "An abbreviation", names: "anything" }],
-  [1983, { label: "A code", names: "anything" }],
-  [1984, { label: "A noun form", names: "kind of occurrence" }],
-  [1985, { label: "An active form", names: "kind of occurrence" }],
-  [1986, { label: "An inverse", names: "kind of relation" }],
-  [5523, { label: "A symbol", names: "anything" }],
+  ["1981", { label: "A synonym", names: "anything" }],
+  ["1982", { label: "An abbreviation", names: "anything" }],
+  ["1983", { label: "A code", names: "anything" }],
+  ["1984", { label: "A noun form", names: "kind of occurrence" }],
+  ["1985", { label: "An active form", names: "kind of occurrence" }],
+  ["1986", { label: "An inverse", names: "kind of relation" }],
+  ["5523", { label: "A symbol", names: "anything" }],
 ]);
 
 /** 910035 "natural language": its values are the languages. */
@@ -125,7 +125,7 @@ const reachesAnything = async (ctx: MethodContext, uid: Uid) =>
 async function hasFact(
   ctx: MethodContext,
   lh: Uid,
-  rel: number,
+  rel: Uid,
   rh?: Uid,
 ): Promise<boolean> {
   if (ctx.visibleCollections.length === 0) return false;
@@ -213,7 +213,7 @@ function expectArgs(name: string, argUids: Uid[], count: number) {
  */
 export type NativeReader = (
   ctx: MethodContext,
-) => Promise<Record<string, number | number[]>>;
+) => Promise<Record<string, Uid | Uid[]>>;
 
 /**
  * 1393 "is a next version of" (Gellish Part 4 §7.1.3): each version is its
@@ -240,7 +240,7 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
   getRequiredRoles: async (ctx) => {
     const { role1Fact, role2Fact } =
       await ctx.gellishBaseService.getEffectiveRequiredRoleFacts(ctx.entityUid);
-    const returnMap: Record<string, number> = {};
+    const returnMap: Record<string, Uid> = {};
     if (role1Fact) returnMap.role1 = role1Fact.fact_uid;
     if (role2Fact) returnMap.role2 = role2Fact.fact_uid;
     return returnMap;
@@ -296,12 +296,8 @@ export const NATIVE_READERS: Record<string, NativeReader> = {
  * `$uid.$name`), or a name alone (text, like `str()`).
  */
 export interface BindingValue {
-  /**
-   * Text from the number functions (#28: `numberOf` answers "#34E-1"). The
-   * older functions still answer numbers until this file moves to text UIDs
-   * with the rest of Archivist (#30); then this is `Uid` alone.
-   */
-  uid?: Uid | number;
+  /** Absent or null for text: a name with no entity behind it. */
+  uid?: Uid | null;
   name: string;
 }
 
@@ -336,7 +332,7 @@ const MONTHS = [
   "December",
 ];
 
-/** Archivist reads a UID from 15,000,000 to 30,000,000 as a date (validation.service.ts). */
+/** The years a date's UID can hold (`isDateUid`, `dayUidOf` in @relica/types). */
 const DATE_YEARS = { min: 1500, max: 2999 };
 
 function wholeNumber(fn: string, what: string, value: unknown): number {
@@ -358,19 +354,21 @@ function textOf(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
-/** A UID from a `$ref` (`{uid, name}`) or a param's raw value. */
+/**
+ * A UID from a `$ref` (`{uid, name}`) or a param's raw value. A UID is text
+ * (digits, or a `#` number); a JSON number is refused, never converted.
+ */
 function uidOf(fn: string, what: string, value: unknown): Uid {
   const raw =
     value && typeof value === "object" && "uid" in value
       ? (value as BindingValue).uid
       : value;
-  const n = Number(raw);
-  if (raw == null || raw === "" || !Number.isInteger(n) || n <= 0) {
+  if (!isUid(raw)) {
     throw new Error(
       `${fn}: the ${what} must be a UID; got ${JSON.stringify(value)}`,
     );
   }
-  return n;
+  return raw;
 }
 
 const escapeRegExp = (text: string) =>
@@ -501,9 +499,9 @@ const SOLID_BLOCK = "911239";
  * or coordinate systems are refused: which one is meant can't be told.
  */
 interface ShapeChain {
-  shape: number;
-  model?: number;
-  modelKinds: number[];
+  shape: Uid;
+  model?: Uid;
+  modelKinds: Uid[];
   space?: BindingValue;
 }
 
@@ -522,7 +520,7 @@ async function shapeChainOf(
     }
     return rows[0];
   };
-  const shapes = await ctx.graphService.execQuery(
+  const shapes = await ctx.graphService.execQuery<{ uid: Uid }>(
     `SELECT DISTINCT a.rh_object_uid AS uid
        FROM facts a
        JOIN facts k ON k.lh_object_uid = a.rh_object_uid
@@ -535,7 +533,7 @@ async function shapeChainOf(
   const shape = await one(shapes ?? [], "shapes");
   if (!shape) return null;
   const chain: ShapeChain = { shape: shape.uid, modelKinds: [] };
-  const models = await ctx.graphService.execQuery(
+  const models = await ctx.graphService.execQuery<{ uid: Uid }>(
     `SELECT DISTINCT lh_object_uid AS uid FROM facts
       WHERE rel_type_uid = '5714' AND rh_object_uid = $1
         AND collection_uid = ANY($2::text[])`,
@@ -544,14 +542,17 @@ async function shapeChainOf(
   const model = await one(models ?? [], "models of its shape");
   if (!model) return chain;
   chain.model = model.uid;
-  const kinds = await ctx.graphService.execQuery(
+  const kinds = await ctx.graphService.execQuery<{ uid: Uid }>(
     `SELECT DISTINCT rh_object_uid AS uid FROM facts
       WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
         AND collection_uid = ANY($2::text[])`,
     [chain.model, scope],
   );
-  chain.modelKinds = (kinds ?? []).map((row) => Number(row.uid));
-  const spaces = await ctx.graphService.execQuery(
+  chain.modelKinds = (kinds ?? []).map((row) => row.uid);
+  const spaces = await ctx.graphService.execQuery<{
+    uid: Uid;
+    name: string | null;
+  }>(
     `SELECT DISTINCT rh_object_uid AS uid, rh_object_name AS name FROM facts
       WHERE lh_object_uid = $1 AND rel_type_uid = '1876'
         AND collection_uid = ANY($2::text[])`,
@@ -572,10 +573,13 @@ async function shapeChainOf(
 async function unitOfSpaceIn(
   ctx: MethodContext,
   fn: string,
-  space: Uid | number,
+  space: Uid,
 ): Promise<BindingValue | null> {
   if (ctx.visibleCollections.length === 0) return null;
-  const rows = await ctx.graphService.execQuery(
+  const rows = await ctx.graphService.execQuery<{
+    uid: Uid;
+    name: string | null;
+  }>(
     `SELECT DISTINCT uom_uid AS uid, uom_name AS name FROM facts
       WHERE lh_object_uid = $1 AND rel_type_uid = '5716' AND uom_uid IS NOT NULL
         AND collection_uid = ANY($2::text[])`,
@@ -594,7 +598,7 @@ export const BINDING_FUNCTIONS = {
   /**
    * #1269, *Formal English* §7.5.3: a date is a one-day period whose UID is
    * the date itself, named MM/DD/YYYY (Clarity2 `dayDate`, the Create Date
-   * form). `dateOf(1996, 2, 19)` → 19960219 "02/19/1996". The caller gives
+   * form). `dateOf(1996, 2, 19)` → "19960219" named "02/19/1996". The caller gives
    * the date as numbers, so there is no written format to get wrong.
    */
   dateOf: (args) => {
@@ -616,9 +620,15 @@ export const BINDING_FUNCTIONS = {
         `dateOf: ${MONTHS[month - 1]} ${day}, ${year} isn't a date`,
       );
     }
+    const uid = dayUidOf(year, month, day);
+    if (uid === null) {
+      throw new Error(
+        `dateOf: ${MONTHS[month - 1]} ${day}, ${year} isn't a date`,
+      );
+    }
     const pad = (n: number) => String(n).padStart(2, "0");
     return {
-      uid: year * 10000 + month * 100 + day,
+      uid,
       name: `${pad(month)}/${pad(day)}/${year}`,
     };
   },
@@ -705,7 +715,10 @@ export const BINDING_FUNCTIONS = {
     const self = uidOf("unusedValueOf", "owner", args[0]);
     const aspect = uidOf("unusedValueOf", "aspect", args[1]);
     if (ctx.visibleCollections.length === 0) return null;
-    const rows = await ctx.graphService.execQuery(
+    const rows = await ctx.graphService.execQuery<{
+      value: Uid;
+      name: string | null;
+    }>(
       `SELECT v.rh_object_uid AS value, v.rh_object_name AS name
          FROM facts p
          JOIN facts v ON v.lh_object_uid = p.rh_object_uid AND v.rel_type_uid = '5025'
@@ -752,7 +765,6 @@ export const BINDING_FUNCTIONS = {
     expectFnArgs("numberKindOf", args, 1);
     const { uid } = writtenNumber("numberKindOf", args[0]);
     const kind = numberKindOf(uid)!;
-    // The kind's UID is text; getNames takes text with the rest of Archivist (#30).
     const names = await ctx.gellishBaseService.getNames(kind);
     return { uid: kind, name: names?.[0] ?? "" };
   },
@@ -1032,7 +1044,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     }
     const languageUid = ctx.params?.languageUid;
     if (languageUid != null && languageUid !== "") {
-      const lang = languageUid;
+      const lang = uidOf("addAlias", "language", languageUid);
       const isLanguage =
         lang === INTERNATIONAL ||
         (
@@ -1077,13 +1089,13 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     }
 
     const self = await kindLabel(ctx, selfUid);
-    if (!(await hasFact(ctx, selfUid, 1146))) {
+    if (!(await hasFact(ctx, selfUid, "1146"))) {
       return {
         valid: false,
         message: `${await thingLabel(ctx, selfUid)} isn't a kind: an individual is moved with reclassify`,
       };
     }
-    if (!(await hasFact(ctx, selfUid, 1146, fromUid))) {
+    if (!(await hasFact(ctx, selfUid, "1146", fromUid))) {
       return {
         valid: false,
         message: `${await kindLabel(ctx, fromUid)} isn't a supertype of ${self}`,
@@ -1103,7 +1115,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     if (problem) return { valid: false, message: problem };
 
     const to = await kindLabel(ctx, toUid);
-    if (await hasFact(ctx, selfUid, 1146, toUid)) {
+    if (await hasFact(ctx, selfUid, "1146", toUid)) {
       return { valid: false, message: `${self} is already a subtype of ${to}` };
     }
     if ((await ctx.cacheService.lineageOf(toUid)).includes(selfUid)) {
@@ -1147,13 +1159,13 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     }
 
     const self = await thingLabel(ctx, selfUid);
-    if (await hasFact(ctx, selfUid, 1146)) {
+    if (await hasFact(ctx, selfUid, "1146")) {
       return {
         valid: false,
         message: `${self} is a kind: a kind is moved with changeSupertype`,
       };
     }
-    if (!(await hasFact(ctx, selfUid, 1225, fromUid))) {
+    if (!(await hasFact(ctx, selfUid, "1225", fromUid))) {
       return {
         valid: false,
         message: `${self} isn't classified as ${await kindLabel(ctx, fromUid)}`,
@@ -1163,7 +1175,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     const problem = await notAGroundedKind(ctx, newUid);
     if (problem) return { valid: false, message: problem };
 
-    if (newUid === fromUid || (await hasFact(ctx, selfUid, 1225, newUid))) {
+    if (newUid === fromUid || (await hasFact(ctx, selfUid, "1225", newUid))) {
       return {
         valid: false,
         message: `${self} is already classified as ${await kindLabel(ctx, newUid)}`,
@@ -1230,7 +1242,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     );
     const end = ends?.[0];
     if (!end) return { valid: true };
-    const owners = await ctx.graphService.execQuery(
+    const owners = await ctx.graphService.execQuery<{ lh_object_uid: Uid }>(
       `SELECT lh_object_uid FROM facts
         WHERE rh_object_uid = $1 AND rel_type_uid = '4872'
           AND collection_uid = ANY($2::text[])
@@ -1291,15 +1303,15 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
         message: `${await thingLabel(ctx, selfUid)} is an assembly: its shape is modelled by ${await thingLabel(ctx, chain.model)}, not a solid block, so its parts get block shapes`,
       };
     }
-    const qualities = await ctx.graphService.execQuery(
+    const qualities = await ctx.graphService.execQuery<{ uid: Uid }>(
       `SELECT DISTINCT rh_object_uid AS uid FROM facts
         WHERE lh_object_uid = $1 AND rel_type_uid = '5020'
           AND collection_uid = ANY($2::text[])`,
       [chain.shape, ctx.visibleCollections],
     );
     const other = (qualities ?? [])
-      .map((row) => Number(row.uid))
-      .find((uid: Uid) => uid !== BLOCK_SHAPE);
+      .map((row) => row.uid)
+      .find((uid) => uid !== BLOCK_SHAPE);
     if (other == null) return { valid: true };
     return {
       valid: false,

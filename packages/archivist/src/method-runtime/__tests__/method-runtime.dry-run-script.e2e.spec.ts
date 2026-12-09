@@ -83,7 +83,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
     ).rows.length;
 
   const uids = (rows: Record<string, unknown>[]) =>
-    rows.map((row) => Number(row.fact_uid));
+    rows.map((row) => row.fact_uid as Uid);
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -255,13 +255,13 @@ return $link`,
       "fx_pair",
       "fx_link",
     ]);
-    const aUid = result.steps[0].values!.x as number;
-    const qUid = result.steps[1].values!.q as number;
+    const aUid = result.steps[0].values!.x as Uid;
+    const qUid = result.steps[1].values!.q as Uid;
     expect(result.steps[2].target).toBe(aUid);
     expect(
       result.steps[2].wouldCreate.map((row) =>
-        ["lh_object_uid", "rel_type_uid", "rh_object_uid"].map((col) =>
-          Number(row[col]),
+        ["lh_object_uid", "rel_type_uid", "rh_object_uid"].map(
+          (col) => row[col],
         ),
       ),
     ).toEqual([[aUid, LINK_REL, qUid]]);
@@ -294,7 +294,7 @@ return $link`,
       collectionUid,
       collectionUid,
     );
-    const beforeLink = before.raw.returnMap.link as number;
+    const beforeLink = before.raw.returnMap.link as Uid;
 
     // The existing link goes first: making the same link while it exists
     // would be a duplicate (#810).
@@ -309,7 +309,7 @@ return $link`,
       { target: sUid, method: "fx_unlink", args: { factUid: "$link" } },
     ]);
 
-    const madeLink = result.steps[1].values!.link as number;
+    const madeLink = result.steps[1].values!.link as Uid;
     expect(uids(result.steps[0].wouldDelete)).toEqual([beforeLink]);
     expect(uids(result.steps[1].wouldCreate)).toEqual([madeLink]);
     expect(uids(result.steps[2].wouldDelete)).toEqual([madeLink]);
@@ -332,7 +332,7 @@ return $link`,
         method: "fx_make",
         args: { name: a },
       },
-      { target: "$a", method: "fx_fail", args: { missingFact: 1 } },
+      { target: "$a", method: "fx_fail", args: { missingFact: "1" } },
       { target: PHYSICAL_OBJECT_UID, method: "fx_make", args: { name: b } },
     ]);
 

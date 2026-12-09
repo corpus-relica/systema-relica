@@ -23,7 +23,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
   let run: jest.SpyInstance;
 
   /** Fact rows by UID; a UID listed in `gone` has no row (deleted again). */
-  let gone: number[];
+  let gone: Uid[];
   const row = (uid: Uid) => ({
     fact_uid: uid,
     lh_object_uid: "1001",
@@ -58,7 +58,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
     gone = [];
     graphService = {
       runCommitted: committing,
-      execQuery: jest.fn(async (_sql: string, [uids]: number[][]) =>
+      execQuery: jest.fn(async (_sql: string, [uids]: Uid[][]) =>
         uids.filter((uid) => !gone.includes(uid)).map(row),
       ),
     };
@@ -79,7 +79,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
     );
     run = jest.spyOn(service as any, "_invoke").mockResolvedValue({
       type: "passthrough",
-      raw: { createdFacts: [30, 31, 30], deletedFacts: [] },
+      raw: { createdFacts: ["30", "31", "30"], deletedFacts: [] },
     });
   });
 
@@ -92,7 +92,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
     expect(factService.checkBatch).toHaveBeenCalledTimes(1);
     expect(
       factService.checkBatch.mock.calls[0][0].map((f: any) => f.fact_uid),
-    ).toEqual([30, 31]);
+    ).toEqual(["30", "31"]);
     expect(graphService.runCommitted.mock.calls[0][1]).toEqual({
       timeoutMs: INVOKE_TIME_LIMIT_MS,
       verify: expect.any(Function),
@@ -140,19 +140,19 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
   });
 
   it("doesn't check a fact the run created and deleted again", async () => {
-    gone = [31];
+    gone = ["31"];
 
     await invoke();
 
     expect(
       factService.checkBatch.mock.calls[0][0].map((f: any) => f.fact_uid),
-    ).toEqual([30]);
+    ).toEqual(["30"]);
   });
 
   it("has nothing to check when the method created nothing", async () => {
     run.mockResolvedValue({
       type: "passthrough",
-      raw: { createdFacts: [], deletedFacts: [77] },
+      raw: { createdFacts: [], deletedFacts: ["77"] },
     });
 
     await invoke();
@@ -165,7 +165,7 @@ describe("MethodRuntimeService.invoke passes Submit's check (#1266)", () => {
 describe("refusalMessage (#1266)", () => {
   const error = (n: number) => ({
     index: n,
-    fact_uid: 2000 + n,
+    fact_uid: String(2000 + n),
     lh_object_uid: "1",
     rel_type_uid: "5754",
     rh_object_uid: "2",

@@ -39,9 +39,9 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
   const stepsSucceed = (name = "Mr. Anderson") =>
     invoke.mockImplementation(async (_target, method) =>
       method === "create"
-        ? { raw: { createdFacts: [30], returnMap: { newEntity: 1001 } } }
+        ? { raw: { createdFacts: ["30"], returnMap: { newEntity: "1001" } } }
         : {
-            raw: { createdFacts: [31], deletedFacts: [10], name },
+            raw: { createdFacts: ["31"], deletedFacts: ["10"], name },
             returnMap: { hydrated: true },
           },
     );
@@ -64,7 +64,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     graphService = {
       runRolledBack: scope("dry run"),
       runCommitted: scope("commit"),
-      execQuery: jest.fn(async (_sql: string, [uids]: number[][]) =>
+      execQuery: jest.fn(async (_sql: string, [uids]: Uid[][]) =>
         uids.map((uid) => ({ fact_uid: uid, rel_type_uid: "1225" })),
       ),
     };
@@ -119,18 +119,18 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
         {
           index: 0,
           let: "neo",
-          target: 990013,
+          target: "990013",
           method: "create",
           created: [{ fact_uid: "30", rel_type_uid: "1225" }],
           deleted: [],
-          values: { newEntity: 1001 },
+          values: { newEntity: "1001" },
         },
         {
           index: 1,
-          target: 1001,
+          target: "1001",
           method: "addAlias",
           created: [{ fact_uid: "31", rel_type_uid: "1225" }],
-          deleted: [10],
+          deleted: ["10"],
           returnMap: { hydrated: true },
         },
       ],
@@ -138,7 +138,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
         { fact_uid: "30", rel_type_uid: "1225" },
         { fact_uid: "31", rel_type_uid: "1225" },
       ],
-      deleted: [10],
+      deleted: ["10"],
       validation: { valid: true, validationErrors: [], checked: 2 },
     });
     expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
@@ -149,14 +149,14 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     expect(events).toEqual(["begin commit", "end commit"]);
     // Every step runs as the caller, in the committing scope
     expect(invoke.mock.calls[0]).toEqual([
-      990013,
+      "990013",
       "create",
       { name: "Neo" },
-      [500],
-      500,
-      77,
+      ["500"],
+      "500",
+      "77",
       true,
-      [77],
+      ["77"],
       { libraryEdit: false },
     ]);
   });
@@ -166,7 +166,7 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     invoke.mockReset();
     invoke
       .mockResolvedValueOnce({
-        raw: { createdFacts: [30], returnMap: { newEntity: 1001 } },
+        raw: { createdFacts: ["30"], returnMap: { newEntity: "1001" } },
       })
       .mockRejectedValueOnce(new Error("No such method"));
 
@@ -188,14 +188,14 @@ describe("MethodRuntimeService.commitScript (#1276)", () => {
     // The second step now makes a different fact than the reviewed run did
     invoke.mockImplementation(async (_target, method) =>
       method === "create"
-        ? { raw: { createdFacts: [30], returnMap: { newEntity: 1001 } } }
-        : { raw: { createdFacts: [32] } },
+        ? { raw: { createdFacts: ["30"], returnMap: { newEntity: "1001" } } }
+        : { raw: { createdFacts: ["32"] } },
     );
     graphService.execQuery.mockImplementation(
-      async (_sql: string, [uids]: number[][]) =>
+      async (_sql: string, [uids]: Uid[][]) =>
         uids.map((uid) => ({
           fact_uid: uid,
-          rel_type_uid: uid === 32 ? 1981 : 1225,
+          rel_type_uid: uid === "32" ? "1981" : "1225",
         })),
     );
 

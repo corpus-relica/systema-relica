@@ -87,7 +87,7 @@ describe("native rename — platform E2E (#1262)", () => {
 
     const resolved: any = await rename(uid, "  fx Rex ");
 
-    expect(Number(resolved.raw.returnMap.entity)).toBe(uid);
+    expect(resolved.raw.returnMap.entity).toBe(uid);
     expect(await namesOf(uid)).toEqual(["fx Rex"]);
   }, 20000);
 

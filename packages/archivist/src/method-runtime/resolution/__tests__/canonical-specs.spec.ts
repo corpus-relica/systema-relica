@@ -37,13 +37,13 @@ describe("canonical specs", () => {
       const spec = INDIVIDUAL_PHYSICAL_OBJECT_SPEC;
       expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.connections).toBeDefined();
-      expect((spec.connections as any)._via).toBe(1487);
+      expect((spec.connections as any)._via).toBe("1487");
       expect((spec.connections as any)._array).toBe(true);
       expect(spec.parts).toBeDefined();
-      expect((spec.parts as any)._via).toBe(1190);
+      expect((spec.parts as any)._via).toBe("1190");
       expect(spec.whole).toBeDefined();
       expect(spec.aspects).toBeDefined();
-      expect((spec.aspects as any)._via).toBe(1727);
+      expect((spec.aspects as any)._via).toBe("1727");
       expect(spec.states).toBeDefined();
     });
 
@@ -51,22 +51,22 @@ describe("canonical specs", () => {
       const spec = INDIVIDUAL_ASPECT_SPEC;
       expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.value).toBeDefined();
-      expect((spec.value as any)._via).toBe(5025);
+      expect((spec.value as any)._via).toBe("5025");
       expect(spec.qualification).toBeDefined();
-      expect((spec.qualification as any)._via).toBe(5020);
+      expect((spec.qualification as any)._via).toBe("5020");
     });
 
     it("Occurrence: has period (4872) with start/end points, participants (5644)", () => {
       const spec = INDIVIDUAL_OCCURRENCE_SPEC;
       expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.period).toBeDefined();
-      expect((spec.period as any)._via).toBe(4872);
+      expect((spec.period as any)._via).toBe("4872");
       expect((spec.period as any).start_point).toBeDefined();
-      expect((spec.period as any).start_point._via).toBe(1384);
+      expect((spec.period as any).start_point._via).toBe("1384");
       expect((spec.period as any).end_point).toBeDefined();
-      expect((spec.period as any).end_point._via).toBe(1281);
+      expect((spec.period as any).end_point._via).toBe("1281");
       expect(spec.participants).toBeDefined();
-      expect((spec.participants as any)._via).toBe(5644);
+      expect((spec.participants as any)._via).toBe("5644");
       expect((spec.participants as any)._array).toBe(true);
     });
 
@@ -86,9 +86,9 @@ describe("canonical specs", () => {
       const spec = INDIVIDUAL_STATE_SPEC;
       expect(spec.name).toEqual({ _field: "lh_object_name" });
       expect(spec.aspects).toBeDefined();
-      expect((spec.aspects as any)._via).toBe(1727);
+      expect((spec.aspects as any)._via).toBe("1727");
       expect(spec.succession).toBeDefined();
-      expect((spec.succession as any)._via).toBe(1199);
+      expect((spec.succession as any)._via).toBe("1199");
     });
   });
 
@@ -116,7 +116,7 @@ describe("canonical specs", () => {
 
     it("answers each kind it is a value of", () => {
       expect(INFORMATION_SPEC.kinds).toEqual({
-        _via: 1726,
+        _via: "1726",
         _array: true,
         uid: { _field: "rh_object_uid" },
         name: { _field: "rh_object_name" },
@@ -125,7 +125,7 @@ describe("canonical specs", () => {
 
     it("answers what it is about, subject first, along the 1273 cone, with each relation", () => {
       expect(INFORMATION_SPEC.subjects).toEqual({
-        _via: 1273,
+        _via: "1273",
         _cone: true,
         _reverse: true,
         _array: true,
@@ -138,7 +138,7 @@ describe("canonical specs", () => {
 
     it("answers what presents it, carrier first (4996)", () => {
       expect(INFORMATION_SPEC.carriers).toEqual({
-        _via: 4996,
+        _via: "4996",
         _reverse: true,
         _array: true,
         uid: { _field: "lh_object_uid" },

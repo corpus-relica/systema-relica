@@ -17,13 +17,13 @@ export enum QuintessentialType {
 /**
  * Root UIDs for each quintessential type — used for lineage matching.
  */
-export const QUINTESSENTIAL_ROOT_UIDS: Record<QuintessentialType, number> = {
-  [QuintessentialType.PHYSICAL_OBJECT]: 730044,
-  [QuintessentialType.ASPECT]: 790229,
-  [QuintessentialType.OCCURRENCE]: 193671,
-  [QuintessentialType.ROLE]: 160170,
-  [QuintessentialType.RELATION]: 2850,
-  [QuintessentialType.STATE]: 790123,
+export const QUINTESSENTIAL_ROOT_UIDS: Record<QuintessentialType, Uid> = {
+  [QuintessentialType.PHYSICAL_OBJECT]: "730044",
+  [QuintessentialType.ASPECT]: "790229",
+  [QuintessentialType.OCCURRENCE]: "193671",
+  [QuintessentialType.ROLE]: "160170",
+  [QuintessentialType.RELATION]: "2850",
+  [QuintessentialType.STATE]: "790123",
 };
 
 /**

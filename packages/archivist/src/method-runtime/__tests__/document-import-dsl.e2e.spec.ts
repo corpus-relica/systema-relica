@@ -37,7 +37,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
   let trinity: Uid;
   let neo: Uid;
   let hidden: Uid;
-  let french: number;
+  let french: Uid;
 
   const invoke = (
     target: Uid,
@@ -70,15 +70,13 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     s = await buildMethodServices(redis);
     const collections = await pickCollections(pgPool, { limit: 2 });
     [collectionUid, otherCollectionUid] = collections;
-    french = Number(
-      (
-        await pgPool.query(
-          `SELECT lh_object_uid FROM facts
+    french = (
+      await pgPool.query(
+        `SELECT lh_object_uid FROM facts
             WHERE rel_type_uid = '1726' AND rh_object_uid = '910035' AND lh_object_name = 'French'
             LIMIT 1`,
-        )
-      ).rows[0].lh_object_uid,
-    );
+      )
+    ).rows[0].lh_object_uid;
 
     host = await mintFixtureKind(s.factService, {
       name: "fx_Host",

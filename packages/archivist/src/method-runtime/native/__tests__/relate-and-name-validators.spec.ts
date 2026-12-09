@@ -13,48 +13,48 @@ const CALLER = "1000";
 const HIDDEN = "2000";
 
 // Who is defined where (a defining fact on the left, in that collection).
-const DEFINED_IN: Record<Uid, number> = {
-  10: CALLER, // Trinity
-  11: CALLER, // Neo
-  12: HIDDEN, // someone the caller can't see
-  20: CALLER, // a kind of relation
-  21: CALLER, // a kind of occurrence
-  22: CALLER, // a kind of physical object
+const DEFINED_IN: Record<Uid, Uid> = {
+  "10": CALLER, // Trinity
+  "11": CALLER, // Neo
+  "12": HIDDEN, // someone the caller can't see
+  "20": CALLER, // a kind of relation
+  "21": CALLER, // a kind of occurrence
+  "22": CALLER, // a kind of physical object
 };
 
 const NAMES: Record<Uid, string> = {
-  10: "Trinity",
-  11: "Neo",
-  20: "being in love with",
-  21: "driving",
-  22: "car",
-  5644: "involvement as participant",
-  1190: "assembly of a part in a whole",
-  5151: "is a subtype of",
-  1981: "synonym",
-  4691: "translation of a term",
-  910040: "French",
-  42: "blue",
+  "10": "Trinity",
+  "11": "Neo",
+  "20": "being in love with",
+  "21": "driving",
+  "22": "car",
+  "5644": "involvement as participant",
+  "1190": "assembly of a part in a whole",
+  "5151": "is a subtype of",
+  "1981": "synonym",
+  "4691": "translation of a term",
+  "910040": "French",
+  "42": "blue",
 };
 
 const LINEAGES: Record<Uid, Uid[]> = {
-  5644: ["4767", "2850", "730000"],
-  1190: ["4662", "2850", "730000"],
-  1146: ["2850", "730000"],
-  5151: ["1146", "2850", "730000"], // a subtype of specialization
-  1225: ["2850", "730000"],
-  1981: ["1980", "2850", "730000"],
-  1726: ["1146", "2850", "730000"],
+  "5644": ["4767", "2850", "730000"],
+  "1190": ["4662", "2850", "730000"],
+  "1146": ["2850", "730000"],
+  "5151": ["1146", "2850", "730000"], // a subtype of specialization
+  "1225": ["2850", "730000"],
+  "1981": ["1980", "2850", "730000"],
+  "1726": ["1146", "2850", "730000"],
 };
 
-const KINDS = new Set([20, 21, 22]);
+const KINDS = new Set(["20", "21", "22"]);
 const CATEGORIES: Record<Uid, string> = {
-  20: "relation",
-  21: "occurrence",
-  22: "physical object",
-  10: "physical object",
+  "20": "relation",
+  "21": "occurrence",
+  "22": "physical object",
+  "10": "physical object",
 };
-const LANGUAGES = new Set([910040]); // French > 1726 > natural language
+const LANGUAGES = new Set(["910040"]); // French > 1726 > natural language
 
 function makeCtx(
   opts: {
@@ -69,15 +69,15 @@ function makeCtx(
   } = {},
 ) {
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
-    const uid = params[0] as number;
+    const uid = params[0] as Uid;
     if (sql.includes("SELECT lh_object_name")) {
       return NAMES[uid] ? [{ lh_object_name: NAMES[uid] }] : [];
     }
-    if (sql.includes("rel_type_uid IN (1146, 1225, 1726)")) {
-      const scope = params[1] as number[];
+    if (sql.includes("rel_type_uid IN ('1146', '1225', '1726')")) {
+      const scope = params[1] as Uid[];
       return scope.includes(DEFINED_IN[uid]) ? [{ "?column?": 1 }] : [];
     }
-    if (sql.includes("rel_type_uid = 1146 LIMIT 1")) {
+    if (sql.includes("rel_type_uid = '1146' LIMIT 1")) {
       return KINDS.has(uid) ? [{ "?column?": 1 }] : [];
     }
     if (sql.includes("rel_type_uid = '1726' AND rh_object_uid")) {
@@ -130,14 +130,14 @@ describe("factMayBeWritten (#1269)", () => {
   });
 
   it.each([
-    [1146, "makes a kind: use createKind"],
-    [5151, "makes a kind: use createKind"],
+    ["1146", "makes a kind: use createKind"],
+    ["5151", "makes a kind: use createKind"],
     [
-      1225,
+      "1225",
       "classifies an individual: use create, createOccurrence or reclassify",
     ],
-    [1981, "gives a thing a name: use addAlias"],
-    [1726, "qualifies a kind with a value: use addQualification"],
+    ["1981", "gives a thing a name: use addAlias"],
+    ["1726", "qualifies a kind with a value: use addQualification"],
   ])(
     "refuses relation %s and its subtypes, pointing at their method",
     async (rel, msg) => {
@@ -202,7 +202,7 @@ describe("factMayBeWritten (#1269)", () => {
 });
 
 describe("nameMayBeGiven (#1269)", () => {
-  it.each([1981, 1982, 1983, 5523])(
+  it.each(["1981", "1982", "1983", "5523"])(
     "lets relation %s name anything",
     async (rel) => {
       const { ctx } = makeCtx();

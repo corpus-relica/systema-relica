@@ -113,7 +113,7 @@ describe("methods on information values — platform E2E (#1186)", () => {
 
     const resolved: any = await invoke(memo, "fx first memo");
 
-    expect(Number(resolved.raw.returnMap.self)).toBe(memo);
+    expect(resolved.raw.returnMap.self).toBe(memo);
     expect(await synonymsOf(memo)).toEqual(["fx first memo"]);
     const menu = await s.runtime.listMethods(memo, [collectionUid]);
     expect(menu).toContainEqual(

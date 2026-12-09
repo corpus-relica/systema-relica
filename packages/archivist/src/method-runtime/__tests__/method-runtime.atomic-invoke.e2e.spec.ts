@@ -96,7 +96,7 @@ describe("MethodRuntimeService.invoke is atomic — E2E (#1054)", () => {
       bName: uniqueName("B"),
     });
     const map = result.raw.returnMap;
-    return { a: Number(map.a), b: Number(map.b), link: map.link };
+    return { a: map.a as Uid, b: map.b as Uid, link: map.link as Uid };
   };
 
   beforeAll(async () => {
@@ -248,7 +248,7 @@ return $self`,
       const xName = uniqueName("X");
 
       await expect(
-        invoke("fx_write_then_throw", { xName, missingFact: 1 }),
+        invoke("fx_write_then_throw", { xName, missingFact: "1" }),
       ).rejects.toThrow("not found for deprecation");
 
       expect(await factsNamed(xName)).toBe(0);
@@ -262,7 +262,7 @@ return $self`,
         invoke("fx_write_delete_then_throw", {
           xName,
           factUid: pair.link,
-          missingFact: 1,
+          missingFact: "1",
         }),
       ).rejects.toThrow("not found for deprecation");
 
@@ -275,7 +275,11 @@ return $self`,
       const yName = uniqueName("Y");
 
       await expect(
-        invoke("fx_write_then_nested_throw", { xName, yName, missingFact: 1 }),
+        invoke("fx_write_then_nested_throw", {
+          xName,
+          yName,
+          missingFact: "1",
+        }),
       ).rejects.toThrow("not found for deprecation");
 
       expect(await factsNamed(yName)).toBe(0);
@@ -290,7 +294,7 @@ return $self`,
       );
 
       await expect(
-        invoke("fx_create_kind_then_throw", { kindName, missingFact: 1 }),
+        invoke("fx_create_kind_then_throw", { kindName, missingFact: "1" }),
       ).rejects.toThrow("not found for deprecation");
 
       expect(await factsNamed(kindName)).toBe(0);
@@ -321,7 +325,7 @@ return $self`,
           invoke("fx_write_delete_then_throw", {
             xName: uniqueName("X"),
             factUid: pair.link,
-            missingFact: 1,
+            missingFact: "1",
           }),
         ).rejects.toThrow("not found for deprecation");
       } finally {

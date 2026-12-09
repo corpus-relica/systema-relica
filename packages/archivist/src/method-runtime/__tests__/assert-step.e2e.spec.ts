@@ -79,7 +79,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     rel: Uid,
     rh: Uid,
     coll?: Uid | null,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(s.factService, [
       {
         lh_object_uid: lh,
@@ -128,13 +128,13 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
     return resolved.raw ?? resolved;
   };
 
-  const classifiersOf = async (uid: Uid): Promise<number[]> =>
+  const classifiersOf = async (uid: Uid): Promise<Uid[]> =>
     (
       await pgPool.query(
-        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
+        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY length(fact_uid), fact_uid`,
         [uid, CLASSIFICATION],
       )
-    ).rows.map((row) => Number(row.rh_object_uid));
+    ).rows.map((row) => row.rh_object_uid);
 
   /** A fresh fx_KindA individual in `ind > fx_relR > other`. */
   const participant = async (label: string): Promise<Uid> => {

@@ -31,7 +31,7 @@ describe("individualDispatchOf: # numbers (#28)", () => {
         .mockResolvedValueOnce([{ rh_object_uid: "1000000500" }]),
     };
     const cacheService = {
-      lineageOf: jest.fn().mockResolvedValue([1000000500, 730044]),
+      lineageOf: jest.fn().mockResolvedValue(["1000000500", "730044"]),
     };
 
     expect(
@@ -40,6 +40,6 @@ describe("individualDispatchOf: # numbers (#28)", () => {
         cacheService as any,
         "1000000600",
       ),
-    ).toEqual({ kindUid: "1000000500", chain: [1000000500, 730044] });
+    ).toEqual({ kindUid: "1000000500", chain: ["1000000500", "730044"] });
   });
 });

@@ -301,7 +301,7 @@ describe("Method resolution — E2E", () => {
           valueStr: "99",
         }),
       );
-      const aspectUid = Number(created.returnMap.aspect);
+      const aspectUid = created.returnMap.aspect;
       expect(
         await queryFacts(
           "lh_object_uid = $1 AND rel_type_uid = '1727' AND rh_object_uid = $2",

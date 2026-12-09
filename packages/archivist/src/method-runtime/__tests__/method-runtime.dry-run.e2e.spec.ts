@@ -110,9 +110,9 @@ describe("MethodRuntimeService.dryRunInvoke — E2E (#1046)", () => {
     const result: any = await invokeFor("e2e_dry_seed", { aName, bName });
     const map = result.raw.returnMap;
     return {
-      a: Number(map.a),
-      b: Number(map.b),
-      classB: Number(map.classB),
+      a: map.a as Uid,
+      b: map.b as Uid,
+      classB: map.classB as Uid,
       link: map.link,
     };
   };
@@ -292,9 +292,9 @@ return $self`,
 
     expect(await factExists(classBFact)).toBe(true);
     expect(await factExists(linkFact)).toBe(true);
-    expect(
-      result.wouldDelete.map((row) => Number(row.fact_uid)).sort(),
-    ).toEqual([classBFact, linkFact].sort());
+    expect(result.wouldDelete.map((row) => row.fact_uid as Uid).sort()).toEqual(
+      [classBFact, linkFact].sort(),
+    );
   }, 15000);
 
   it("a deprecate: reached through a nested invoke: leaves the fact", async () => {
@@ -319,7 +319,7 @@ return $self`,
 
     expect(result.wouldCreate).toHaveLength(1);
     const newKind = result.wouldCreate[0].lh_object_uid;
-    expect(result.wouldCreate[0].rel_type_uid).toBe(1146);
+    expect(result.wouldCreate[0].rel_type_uid).toBe("1146");
 
     expect(await factsNamed(kindName)).toBe(0);
     expect(await redis.exists(`rlc:entity:${newKind}:lineage`)).toBe(0);
@@ -338,7 +338,7 @@ return $self`,
     const xName = uniqueName("X");
 
     await expect(
-      dryRun("e2e_dry_write_then_throw", { xName, missingFact: 1 }),
+      dryRun("e2e_dry_write_then_throw", { xName, missingFact: "1" }),
     ).rejects.toThrow("not found for deprecation");
 
     expect(await factsNamed(xName)).toBe(0);

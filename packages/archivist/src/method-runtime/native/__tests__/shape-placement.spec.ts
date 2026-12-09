@@ -35,31 +35,31 @@ const SHAPES: Record<Uid, Uid[]> = {
   [UNITLESS]: ["801"],
 };
 const MODELS: Record<Uid, Uid[]> = {
-  101: ["102"],
-  201: ["202"],
-  701: ["702"],
-  801: ["802"],
+  "101": ["102"],
+  "201": ["202"],
+  "701": ["702"],
+  "801": ["802"],
 };
 const MODEL_KINDS: Record<Uid, Uid[]> = {
-  102: [SOLID_BLOCK],
-  202: [GEOMETRIC_MODEL],
-  702: [SOLID_BLOCK],
-  802: [SOLID_BLOCK],
+  "102": [SOLID_BLOCK],
+  "202": [GEOMETRIC_MODEL],
+  "702": [SOLID_BLOCK],
+  "802": [SOLID_BLOCK],
 };
 const SPACES: Record<Uid, { uid: Uid; name: string }[]> = {
-  102: [{ uid: "103", name: "living room - coordinate system" }],
-  202: [{ uid: "203", name: "Apt 302 - coordinate system" }],
-  702: [{ uid: "103", name: "living room - coordinate system" }],
-  802: [{ uid: "803", name: "hall - coordinate system" }],
+  "102": [{ uid: "103", name: "living room - coordinate system" }],
+  "202": [{ uid: "203", name: "Apt 302 - coordinate system" }],
+  "702": [{ uid: "103", name: "living room - coordinate system" }],
+  "802": [{ uid: "803", name: "hall - coordinate system" }],
 };
 const UNITS: Record<Uid, { uid: Uid; name: string }[]> = {
-  103: [{ uid: INCH, name: "in" }],
-  203: [{ uid: INCH, name: "in" }],
+  "103": [{ uid: INCH, name: "in" }],
+  "203": [{ uid: INCH, name: "in" }],
 };
 const QUALITIES: Record<Uid, Uid[]> = {
-  101: [BLOCK_SHAPE],
-  501: [BLOCK_SHAPE],
-  601: [CYLINDER_SHAPE],
+  "101": [BLOCK_SHAPE],
+  "501": [BLOCK_SHAPE],
+  "601": [CYLINDER_SHAPE],
 };
 const NAMES: Record<Uid, string> = {
   [ROOM]: "living room",
@@ -67,26 +67,26 @@ const NAMES: Record<Uid, string> = {
   [BARE]: "closet",
   [TWO]: "hall",
   [ROUND]: "column",
-  202: "Apt 302 - geometric model",
-  803: "hall - coordinate system",
+  "202": "Apt 302 - geometric model",
+  "803": "hall - coordinate system",
   [MM]: "mm",
   [CYLINDER_SHAPE]: "cylinder shape",
 };
 
 function makeCtx(visibleCollections: Uid[] = ["1000"]) {
   const execQuery = jest.fn(async (sql: string, params: unknown[]) => {
-    const uid = params[0] as number;
+    const uid = params[0] as Uid;
     const uids = (list: Uid[] | undefined) =>
       (list ?? []).map((u) => ({ uid: u }));
-    if (sql.includes("rel_type_uid = 1727")) return uids(SHAPES[uid]);
-    if (sql.includes("rel_type_uid = 5714")) return uids(MODELS[uid]);
-    if (sql.includes("rel_type_uid = 1876")) return SPACES[uid] ?? [];
-    if (sql.includes("rel_type_uid = 5716")) return UNITS[uid] ?? [];
-    if (sql.includes("rel_type_uid = 5020")) return uids(QUALITIES[uid]);
+    if (sql.includes("rel_type_uid = '1727'")) return uids(SHAPES[uid]);
+    if (sql.includes("rel_type_uid = '5714'")) return uids(MODELS[uid]);
+    if (sql.includes("rel_type_uid = '1876'")) return SPACES[uid] ?? [];
+    if (sql.includes("rel_type_uid = '5716'")) return UNITS[uid] ?? [];
+    if (sql.includes("rel_type_uid = '5020'")) return uids(QUALITIES[uid]);
     if (sql.includes("SELECT lh_object_name")) {
       return NAMES[uid] ? [{ lh_object_name: NAMES[uid] }] : [];
     }
-    if (sql.includes("rel_type_uid = 1225")) return uids(MODEL_KINDS[uid]);
+    if (sql.includes("rel_type_uid = '1225'")) return uids(MODEL_KINDS[uid]);
     throw new Error(`unexpected query: ${sql}`);
   });
   const ctx = {
@@ -143,8 +143,8 @@ describe("coordinateSystemOf (#1395)", () => {
     const { ctx, execQuery } = makeCtx();
     await coordinateSystemOf([ROOM], ctx);
     expect(execQuery).toHaveBeenCalledWith(
-      expect.stringContaining("a.rel_type_uid = 1727"),
-      [ROOM, [1000], 550256],
+      expect.stringContaining("a.rel_type_uid = '1727'"),
+      [ROOM, ["1000"], "550256"],
     );
   });
 });
@@ -175,7 +175,7 @@ describe("unitOfSpace (#1395)", () => {
 
   it("answers the unit of the coordinate system's axes", async () => {
     const { ctx } = makeCtx();
-    expect(await unitOfSpace([103], ctx)).toEqual({ uid: INCH, name: "in" });
+    expect(await unitOfSpace(["103"], ctx)).toEqual({ uid: INCH, name: "in" });
   });
 
   it("refuses a coordinate system with no unit", async () => {

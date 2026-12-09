@@ -46,7 +46,7 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
   const MM = "570423";
 
   let room: Uid;
-  let space: number;
+  let space: Uid;
   let closet: Uid;
 
   const invoke = (
@@ -79,9 +79,9 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
       collectionUid,
     });
     const fact = (
-      lh: number,
+      lh: Uid,
       lhName: string,
-      rel: number,
+      rel: Uid,
       rh: Uid,
       extra: Record<string, unknown> = {},
     ) => ({
@@ -93,19 +93,24 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
       ...extra,
     });
     const rows = await insertFacts(s.factService, [
-      fact(1, "fx_living room", 1225, roomKind),
-      fact(2, "fx_living room - shape", 1225, SHAPE),
-      fact(1, "fx_living room", 1727, "2"),
-      fact(2, "fx_living room - shape", 5020, BLOCK_SHAPE),
-      fact(3, "fx_living room - solid block", 1225, SOLID_BLOCK),
-      fact(3, "fx_living room - solid block", 5714, "2"),
-      fact(4, "fx_living room - coordinate system", 1225, PROPERTY_SPACE_3D),
-      fact(3, "fx_living room - solid block", 1876, "4"),
-      fact(4, "fx_living room - coordinate system", 5716, DISTANCE_X, {
+      fact("1", "fx_living room", "1225", roomKind),
+      fact("2", "fx_living room - shape", "1225", SHAPE),
+      fact("1", "fx_living room", "1727", "2"),
+      fact("2", "fx_living room - shape", "5020", BLOCK_SHAPE),
+      fact("3", "fx_living room - solid block", "1225", SOLID_BLOCK),
+      fact("3", "fx_living room - solid block", "5714", "2"),
+      fact(
+        "4",
+        "fx_living room - coordinate system",
+        "1225",
+        PROPERTY_SPACE_3D,
+      ),
+      fact("3", "fx_living room - solid block", "1876", "4"),
+      fact("4", "fx_living room - coordinate system", "5716", DISTANCE_X, {
         uom_uid: INCH,
         uom_name: "in",
       }),
-      fact(5, "fx_closet", 1225, roomKind),
+      fact("5", "fx_closet", "1225", roomKind),
     ]);
     room = rows[0].lh_object_uid;
     space = rows[6].lh_object_uid;
@@ -165,7 +170,11 @@ describe("shape-chain reads — platform E2E (#1395)", () => {
   }, 20000);
 
   it("sees nothing outside the caller's collections", async () => {
-    const elsewhere = { ...ctx, visibleCollections: [-1] } as MethodContext;
+    // A collection that isn't there
+    const elsewhere = {
+      ...ctx,
+      visibleCollections: ["999999999999999"],
+    } as MethodContext;
     expect(
       await BINDING_FUNCTIONS.findCoordinateSystem([room], elsewhere),
     ).toBe(null);

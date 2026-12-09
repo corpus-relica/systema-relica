@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import type { MethodScriptStep } from "@relica/websocket-contracts";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * The key of a method script's run (#1276): what a reviewer saw in the dry
@@ -78,12 +78,12 @@ export function normalisedRows(
   mintedEntityUids: Iterable<Uid>,
   createdFactUids: Iterable<Uid>,
 ): Record<string, unknown>[] {
-  const minted = new Set([...mintedEntityUids].map(Number));
-  const made = new Set([...createdFactUids].map(Number));
+  const minted = new Set<Uid>(mintedEntityUids);
+  const made = new Set<Uid>(createdFactUids);
   const names = new Map<Uid, string>();
   let entities = 0;
   let facts = 0;
-  const nameOf = (uid: Uid): string | number => {
+  const nameOf = (uid: Uid): string => {
     const known = names.get(uid);
     if (known) return known;
     let name: string | undefined;
@@ -95,7 +95,7 @@ export function normalisedRows(
   };
 
   return [...created]
-    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))
+    .sort((a, b) => compareUids(a.fact_uid as Uid, b.fact_uid as Uid))
     .map((row) => {
       const out: Record<string, unknown> = {};
       for (const column of Object.keys(row).sort()) {
@@ -103,7 +103,7 @@ export function normalisedRows(
         const value = row[column];
         out[column] =
           UID_COLUMNS.has(column) && value !== null && value !== undefined
-            ? nameOf(value)
+            ? nameOf(value as Uid)
             : value;
       }
       return out;
@@ -119,7 +119,7 @@ export function scriptKey(input: ScriptKeyInput): string {
       input.mintedEntityUids,
       input.createdFactUids,
     ),
-    deleted: [...input.deletedFactUids].map(Number).sort((a, b) => a - b),
+    deleted: [...input.deletedFactUids].sort(compareUids),
   });
   return createHash("sha256").update(text).digest("hex");
 }

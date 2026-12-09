@@ -120,8 +120,8 @@ describe("native method dispatch — platform E2E (#1056)", () => {
   it("dispatches to the native reader, which returns fact UIDs as currency", async () => {
     const raw = await invoke(relR);
 
-    expect(Number(raw.returnMap?.role1)).toBe(role1FactUid);
-    expect(Number(raw.returnMap?.role2)).toBe(role2FactUid);
+    expect(raw.returnMap?.role1).toBe(role1FactUid);
+    expect(raw.returnMap?.role2).toBe(role2FactUid);
   }, 20000);
 
   it("hydrates through the real resolver into genuine ResolvedFacts", async () => {
@@ -145,8 +145,8 @@ describe("native method dispatch — platform E2E (#1056)", () => {
 
   it("walks closest-first: a subtype that declares nothing gets its ancestor’s facts", async () => {
     const raw = await invoke(relRsub);
-    expect(Number(raw.returnMap?.role1)).toBe(role1FactUid);
-    expect(Number(raw.returnMap?.role2)).toBe(role2FactUid);
+    expect(raw.returnMap?.role1).toBe(role1FactUid);
+    expect(raw.returnMap?.role2).toBe(role2FactUid);
 
     const resolved = await resolve(raw);
     expect(resolved.returnMap.role1.lh._uid).toBe(relR);

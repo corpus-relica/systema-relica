@@ -9,9 +9,9 @@ import type { MethodContext } from "../../method-runtime.types";
  */
 describe("the native version readers (#1186, #1358)", () => {
   const relationTree = jest.fn(async () => ({
-    members: [61, 62, 63],
+    members: ["61", "62", "63"],
     links: [],
-    ends: [62, 63],
+    ends: ["62", "63"],
     truncated: false,
   }));
   const ctx = {
@@ -25,15 +25,15 @@ describe("the native version readers (#1186, #1358)", () => {
 
   it("getVersions answers the tree's members, read along 1393 in the caller's scope", async () => {
     expect(await NATIVE_READERS.getVersions(ctx)).toEqual({
-      versions: [61, 62, 63],
+      versions: ["61", "62", "63"],
     });
-    expect(relationTree).toHaveBeenCalledWith(62, NEXT_VERSION_OF, [1000]);
+    expect(relationTree).toHaveBeenCalledWith("62", NEXT_VERSION_OF, ["1000"]);
   });
 
   it("getCurrentVersions answers the tree's ends", async () => {
     expect(await NATIVE_READERS.getCurrentVersions(ctx)).toEqual({
-      current: [62, 63],
+      current: ["62", "63"],
     });
-    expect(relationTree).toHaveBeenCalledWith(62, NEXT_VERSION_OF, [1000]);
+    expect(relationTree).toHaveBeenCalledWith("62", NEXT_VERSION_OF, ["1000"]);
   });
 });

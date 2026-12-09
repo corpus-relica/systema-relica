@@ -13,7 +13,7 @@ describe("MethodAuthoringGate", () => {
   const admin = {
     visibleCollections: ["1"],
     writableCollections: ["1"],
-    defaultCollectionId: 1,
+    defaultCollectionId: "1",
     isAdmin: true,
   };
 
@@ -21,7 +21,7 @@ describe("MethodAuthoringGate", () => {
   let listed: Listed[];
   let stored: Record<Uid, { name: string; fd: any; system?: boolean }>;
   let wiring: Record<
-    number,
+    Uid,
     {
       kindUid: Uid;
       kindName: string;
@@ -56,7 +56,7 @@ describe("MethodAuthoringGate", () => {
       removeDefinition: jest.fn(async () => ({ removed: true })),
     };
     const graph = {
-      execQuery: jest.fn(async (_sql: string, [uid]: number[]) =>
+      execQuery: jest.fn(async (_sql: string, [uid]: Uid[]) =>
         uid === "404" ? [] : [{ name: uid === CHAIR ? "chair" : "person" }],
       ),
     };
@@ -67,11 +67,11 @@ describe("MethodAuthoringGate", () => {
       })),
     };
     const validation = {
-      canPlayRoleP: jest.fn(async (kind: Uid, role: number) =>
-        role === 1 ? kind === PERSON : true,
+      canPlayRoleP: jest.fn(async (kind: Uid, role: Uid) =>
+        role === "1" ? kind === PERSON : true,
       ),
     };
-    const cache = { lineageOf: jest.fn(async (uid: Uid) => [uid, 2850]) };
+    const cache = { lineageOf: jest.fn(async (uid: Uid) => [uid, "2850"]) };
     gate = new MethodAuthoringGate(
       registry,
       author,
@@ -236,7 +236,7 @@ $self > ${DRIVES} > $other`,
         outcome: "written",
         op: "update",
       });
-      expect(author.updateDefinition).toHaveBeenCalledWith(60, {
+      expect(author.updateDefinition).toHaveBeenCalledWith("60", {
         dsl: undefined,
         params: undefined,
         returns: undefined,
@@ -315,7 +315,7 @@ $self > ${DRIVES} > $other`,
         outcome: "written",
         op: "remove",
       });
-      expect(author.removeDefinition).toHaveBeenCalledWith(70, admin);
+      expect(author.removeDefinition).toHaveBeenCalledWith("70", admin);
     });
   });
 

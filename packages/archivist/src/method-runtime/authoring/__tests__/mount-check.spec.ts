@@ -37,7 +37,7 @@ describe("mount check", () => {
     canPlay: async (kind, role) =>
       role === "1" ? kind === PERSON : kind === CHAIR || kind === PERSON,
     lineageOf: async (uid) =>
-      uid === LOCATED_IN ? [LOCATED_IN, 5138, 4668, 2850] : [uid, 2850],
+      uid === LOCATED_IN ? [LOCATED_IN, "5138", "4668", "2850"] : [uid, "2850"],
   };
 
   const body = (lines: string) =>

@@ -43,7 +43,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     (
       await pgPool.query(
         `SELECT fact_uid, author, author_uid FROM facts
-          WHERE fact_uid = ANY($1::text[]) ORDER BY fact_uid`,
+          WHERE fact_uid = ANY($1::text[]) ORDER BY length(fact_uid), fact_uid`,
         [factUids],
       )
     ).rows.map((r) => ({
@@ -52,8 +52,8 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
       author_uid: r.author_uid === null ? null : r.author_uid,
     }));
   const createdOf = (resolved: any): Uid[] =>
-    ((resolved.raw ?? resolved).createdFacts ?? []).map(Number);
-  const scope = (): [number[], number, number] => [
+    (resolved.raw ?? resolved).createdFacts ?? [];
+  const scope = (): [Uid[], Uid, Uid] => [
     [collectionUid],
     collectionUid,
     collectionUid,
@@ -160,7 +160,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
         });
       }
       for (const row of detailed.createdFactRows) {
-        expect([row.author, row.author_uid]).toEqual(["benson", 1000006983]);
+        expect([row.author, row.author_uid]).toEqual(["benson", "1000006983"]);
       }
       // the inner invoke's fact names the inner thing
       const inner = await pgPool.query(
@@ -194,7 +194,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
       );
       expect(ours.length).toBe(created.length + createdOf(plain).length);
       for (const row of ours) {
-        expect([row.author, row.author_uid]).toEqual(["benson", 1000006983]);
+        expect([row.author, row.author_uid]).toEqual(["benson", "1000006983"]);
       }
     } finally {
       off();
@@ -237,7 +237,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
         expect([name, row.author, row.author_uid]).toEqual([
           name,
           "benson",
-          1000006983,
+          "1000006983",
         ]);
       }
     }
@@ -333,7 +333,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
       { author: BENSON },
     );
     expect(committed.outcome).toBe("committed");
-    const uids = (committed.created ?? []).map((f: any) => Number(f.fact_uid));
+    const uids = (committed.created ?? []).map((f: any) => f.fact_uid);
     expect(uids.length).toBeGreaterThan(0);
     for (const row of await people(uids)) {
       expect(row).toMatchObject({ author: "benson", author_uid: "1000006983" });

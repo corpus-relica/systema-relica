@@ -210,14 +210,14 @@ $newEntity > $relUid > $kindRef`,
          FROM facts
          WHERE lh_object_name = $1
            AND rh_object_uid = $2
-         ORDER BY fact_uid DESC
+         ORDER BY length(fact_uid) DESC, fact_uid DESC
          LIMIT 1`,
       [newName, PHYSICAL_OBJECT_UID],
     );
 
     expect(rows.rows).toHaveLength(1);
     const row = rows.rows[0];
-    expect(row.rel_type_uid).toBe(1225);
+    expect(row.rel_type_uid).toBe("1225");
     expect(row.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
     expect(row.collection_uid).toBe(collectionUid);
   }, 15000);
@@ -264,20 +264,20 @@ $newEntity > $relUid > $kindRef`,
     const firstRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
          WHERE lh_object_name = $1 AND rh_object_uid = $2
-         ORDER BY fact_uid DESC LIMIT 1`,
+         ORDER BY length(fact_uid) DESC, fact_uid DESC LIMIT 1`,
       [nameA, PHYSICAL_OBJECT_UID],
     );
     expect(firstRows.rows).toHaveLength(1);
-    expect(firstRows.rows[0].rel_type_uid).toBe(1225);
+    expect(firstRows.rows[0].rel_type_uid).toBe("1225");
 
     const secondRows = await pgPool.query(
       `SELECT fact_uid, lh_object_uid, rel_type_uid FROM facts
          WHERE lh_object_name = $1 AND rh_object_uid = $2
-         ORDER BY fact_uid DESC LIMIT 1`,
+         ORDER BY length(fact_uid) DESC, fact_uid DESC LIMIT 1`,
       [nameB, PHYSICAL_OBJECT_UID],
     );
     expect(secondRows.rows).toHaveLength(1);
-    expect(secondRows.rows[0].rel_type_uid).toBe(1146);
+    expect(secondRows.rows[0].rel_type_uid).toBe("1146");
 
     // Explicitly assert they're different rel UIDs on real DB rows
     expect(firstRows.rows[0].rel_type_uid).not.toBe(

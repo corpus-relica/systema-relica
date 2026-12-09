@@ -126,7 +126,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition, collection_uid
            FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
-          ORDER BY fact_uid`,
+          ORDER BY length(fact_uid), fact_uid`,
         [uid],
       )
     ).rows.map((r) => ({
@@ -141,7 +141,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition
            FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
-          ORDER BY fact_uid`,
+          ORDER BY length(fact_uid), fact_uid`,
         [uid],
       )
     ).rows.map((r) => ({
@@ -415,8 +415,8 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
       const onKind: any = await invoke(gadget, "fx_whoAmI", {});
       const onThing: any = await invoke(thing, "fx_whoIsIt", {});
 
-      expect(Number(onKind.raw.returnMap.self)).toBe(gadget);
-      expect(Number(onThing.raw.returnMap.self)).toBe(thing);
+      expect(onKind.raw.returnMap.self).toBe(gadget);
+      expect(onThing.raw.returnMap.self).toBe(thing);
     }, 30000);
 
     it("lets a kind move out of no category into a real one", async () => {

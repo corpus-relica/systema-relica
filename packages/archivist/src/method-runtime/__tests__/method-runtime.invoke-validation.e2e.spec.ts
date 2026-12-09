@@ -81,7 +81,7 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
       },
     ]);
 
-  const caller = (): [number[], number, number] => [
+  const caller = (): [Uid[], Uid, Uid] => [
     [collectionUid],
     collectionUid,
     collectionUid,

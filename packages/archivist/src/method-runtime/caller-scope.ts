@@ -17,9 +17,9 @@ import type { MethodContext } from "./method-runtime.types";
 export function callerScopeOf(ctx: MethodContext): DeleteScope {
   const defaultCollectionId =
     ctx.defaultCollectionId != null ? ctx.defaultCollectionId : null;
-  const owned = (ctx.ownedCollections ?? [])
-    .map(Number)
-    .filter((uid) => ctx.visibleCollections.includes(uid));
+  const owned = (ctx.ownedCollections ?? []).filter((uid) =>
+    ctx.visibleCollections.includes(uid),
+  );
   return {
     visibleCollections: ctx.visibleCollections,
     writableCollections: Array.from(

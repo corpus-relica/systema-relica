@@ -22,22 +22,22 @@ const CAR = "40001"; // ⊂ … ⊂ physical object
 
 interface Thing {
   classifiedAs?: Uid;
-  valueOfKinds?: number[];
+  valueOfKinds?: Uid[];
 }
 
 const THINGS: Record<Uid, Thing> = {
-  101: { valueOfKinds: [NOTE] }, // a note
-  102: { valueOfKinds: [COLOUR] }, // teal
-  103: { classifiedAs: CAR }, // Zephyr's car
-  104: { classifiedAs: NOTE }, // an information individual (deprecated)
+  "101": { valueOfKinds: [NOTE] }, // a note
+  "102": { valueOfKinds: [COLOUR] }, // teal
+  "103": { classifiedAs: CAR }, // Zephyr's car
+  "104": { classifiedAs: NOTE }, // an information individual (deprecated)
 };
 
 const LINEAGE: Record<Uid, Uid[]> = {
   [NOTE]: [NOTE, "910003", INFORMATION, "790229", "730067"],
   [COLOUR]: [COLOUR, "790229", "730067"],
   [CAR]: [CAR, "730044", "730067"],
-  101: ["101", NOTE, "910003", INFORMATION, "790229", "730067"],
-  102: ["102", COLOUR, "790229", "730067"],
+  "101": ["101", NOTE, "910003", INFORMATION, "790229", "730067"],
+  "102": ["102", COLOUR, "790229", "730067"],
 };
 
 const individual = (quintType: QuintessentialType) => ({
@@ -47,10 +47,10 @@ const individual = (quintType: QuintessentialType) => ({
 });
 
 const DETECTED: Record<Uid, any> = {
-  101: individual(QuintessentialType.ASPECT),
-  102: individual(QuintessentialType.ASPECT),
-  103: individual(QuintessentialType.PHYSICAL_OBJECT),
-  104: individual(QuintessentialType.ASPECT),
+  "101": individual(QuintessentialType.ASPECT),
+  "102": individual(QuintessentialType.ASPECT),
+  "103": individual(QuintessentialType.PHYSICAL_OBJECT),
+  "104": individual(QuintessentialType.ASPECT),
   [COLOUR]: {
     kind: "entity",
     nature: EntityNature.KIND,
@@ -65,17 +65,17 @@ describe("resolving a piece of information (#1360)", () => {
 
   beforeEach(() => {
     pull = jest.fn(async (uid: Uid) => ({ _uid: uid }));
-    execQuery = jest.fn(async (sql: string, [uid]: number[]) => {
+    execQuery = jest.fn(async (sql: string, [uid]: Uid[]) => {
       const thing: Thing = THINGS[uid] ?? {};
-      if (sql.includes("rel_type_uid = 1225")) {
+      if (sql.includes("rel_type_uid = '1225'")) {
         return thing.classifiedAs
-          ? [{ rh_object_uid: String(thing.classifiedAs) }]
+          ? [{ rh_object_uid: thing.classifiedAs }]
           : [];
       }
-      if (sql.includes("rel_type_uid = 1726")) {
+      if (sql.includes("rel_type_uid = '1726'")) {
         return (thing.valueOfKinds ?? []).map((kind) => ({
           lh_object_name: `thing ${uid}`,
-          rh_object_uid: String(kind),
+          rh_object_uid: kind,
           rh_object_name: `kind ${kind}`,
         }));
       }
@@ -90,11 +90,11 @@ describe("resolving a piece of information (#1360)", () => {
   });
 
   const resolve = (uid: Uid) =>
-    resolution.resolve({ returnMap: { entityUid: uid } }, [1000]);
+    resolution.resolve({ returnMap: { entityUid: uid } }, ["1000"]);
 
   const specPulledFor = async (uid: Uid) => {
     await resolve(uid);
-    expect(pull).toHaveBeenCalledWith(uid, expect.anything(), [1000]);
+    expect(pull).toHaveBeenCalledWith(uid, expect.anything(), ["1000"]);
     return pull.mock.calls[0][1];
   };
 
@@ -149,16 +149,16 @@ describe("resolving a piece of information (#1360)", () => {
     };
 
     it("an individual: its kind, then the kind's lineage, which starts with the kind", async () => {
-      expect(await taxonomyOf("103")).toEqual([CAR, 730044, 730067]);
+      expect(await taxonomyOf("103")).toEqual([CAR, "730044", "730067"]);
     });
 
     it("a piece of information: its information kind, then its own lineage without itself", async () => {
       expect(await taxonomyOf("101")).toEqual([
         NOTE,
-        910003,
+        "910003",
         INFORMATION,
-        790229,
-        730067,
+        "790229",
+        "730067",
       ]);
     });
 

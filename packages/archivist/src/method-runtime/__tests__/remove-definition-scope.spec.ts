@@ -28,7 +28,7 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
   const withFacts = (...collections: any[]) =>
     execQuery.mockResolvedValue(
       collections.map((collection_uid, i) => ({
-        fact_uid: 100 + i,
+        fact_uid: String(100 + i),
         collection_uid,
       })),
     );
@@ -54,7 +54,7 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
       methodEntityUid: "9",
       removed: true,
     });
-    expect(deleteFacts).toHaveBeenCalledWith([100, 101, 102], userScope);
+    expect(deleteFacts).toHaveBeenCalledWith(["100", "101", "102"], userScope);
   });
 
   it("denies a method in a public collection to a non-admin, deleting nothing", async () => {
@@ -88,6 +88,6 @@ describe("MethodAuthorService.removeDefinition — caller scope (#1045)", () => 
     withFacts(HIDDEN);
 
     await expect(service.removeDefinition("9", null)).resolves.toBeDefined();
-    expect(deleteFacts).toHaveBeenCalledWith([100], null);
+    expect(deleteFacts).toHaveBeenCalledWith(["100"], null);
   });
 });

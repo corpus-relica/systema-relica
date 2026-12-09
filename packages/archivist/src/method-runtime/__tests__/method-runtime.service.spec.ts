@@ -41,7 +41,7 @@ beforeEach(() => {
 function createMockRegistry() {
   // Like TestMethodRegistry: a method is for one side (#1304) or both.
   const store = new Map<
-    number,
+    Uid,
     Map<string, { method: MethodDefinition; sides: MethodSide[] }>
   >();
 
@@ -479,12 +479,12 @@ describe("MethodRuntimeService values (#1186)", () => {
   });
 
   // A value: no 1225, the given 1726 rows (lowest fact UID first).
-  const asValue = (...kinds: [number, string][]) => {
+  const asValue = (...kinds: [Uid, string][]) => {
     graphService.execQuery.mockImplementation(async (sql: string) =>
-      sql.includes("rel_type_uid = 1726")
+      sql.includes("rel_type_uid = '1726'")
         ? kinds.map(([uid, name]) => ({
             lh_object_name: "the value",
-            rh_object_uid: String(uid),
+            rh_object_uid: uid,
             rh_object_name: name,
           }))
         : [],
@@ -690,9 +690,9 @@ describe("MethodRuntimeService call step dispatch", () => {
       }
       if (ctx.entityUid === PERIOD_KIND_UID) {
         return {
-          createdFacts: [5001],
+          createdFacts: ["5001"],
           deletedFacts: [],
-          returnMap: { result: 999999 },
+          returnMap: { result: "999999" },
         };
       }
       return { createdFacts: [], deletedFacts: [] };
@@ -711,7 +711,7 @@ describe("MethodRuntimeService call step dispatch", () => {
     expect(innerCall![1].params).toEqual({ fromOuter: true });
 
     expect(innerResult).toBeDefined();
-    expect(innerResult.raw.returnMap).toEqual({ result: 999999 });
+    expect(innerResult.raw.returnMap).toEqual({ result: "999999" });
 
     // One transaction for the whole invoke; the nested call joins it (#1054)
     expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
@@ -988,9 +988,9 @@ $occ > $involvementRelUid > $obj`,
     expect(factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
     const firstBatch = factService.submitBinaryFacts.mock.calls[0][0];
     expect(firstBatch).toHaveLength(1);
-    expect(firstBatch[0].rel_type_uid).toBe(5644);
+    expect(firstBatch[0].rel_type_uid).toBe("5644");
     expect(firstBatch[0].lh_object_uid).toBe(OUTER_KIND_UID);
-    expect(firstBatch[0].rh_object_uid).toBe(200);
+    expect(firstBatch[0].rh_object_uid).toBe("200");
 
     factService.submitBinaryFacts.mockClear();
 
@@ -1009,8 +1009,8 @@ $occ > $involvementRelUid > $obj`,
     expect(factService.submitBinaryFacts).toHaveBeenCalledTimes(1);
     const secondBatch = factService.submitBinaryFacts.mock.calls[0][0];
     expect(secondBatch).toHaveLength(1);
-    expect(secondBatch[0].rel_type_uid).toBe(5478);
-    expect(secondBatch[0].rh_object_uid).toBe(300);
+    expect(secondBatch[0].rel_type_uid).toBe("5478");
+    expect(secondBatch[0].rh_object_uid).toBe("300");
   });
 
   it("throws when a parameterized $relUid references a missing param through the runtime cycle", async () => {

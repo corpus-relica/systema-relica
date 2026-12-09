@@ -105,7 +105,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
   const relRFacts = (rows: Record<string, unknown>[]) =>
     rows
       .filter((row) => row.rel_type_uid === relR)
-      .map((row) => Number(row.fact_uid));
+      .map((row) => row.fact_uid as Uid);
 
   const tokenFacts = async () =>
     Number(
@@ -211,8 +211,8 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
     expect(result.ok).toBe(true);
     expect(result.validation?.checked).toBe(4);
     expect(result.validation?.valid).toBe(false);
-    const aToB = result.steps[2].values!.f as number;
-    const bToA = result.steps[3].values!.f as number;
+    const aToB = result.steps[2].values!.f as Uid;
+    const bToA = result.steps[3].values!.f as Uid;
     expect(
       result.validation?.validationErrors.map((e) => [e.fact_uid, e.field]),
     ).toEqual([
@@ -221,9 +221,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
     ]);
     // Each error points at its row in wouldCreate.
     for (const error of result.validation!.validationErrors) {
-      expect(Number(result.wouldCreate[error.index].fact_uid)).toBe(
-        error.fact_uid,
-      );
+      expect(result.wouldCreate[error.index].fact_uid).toBe(error.fact_uid);
     }
     expect(await tokenFacts()).toBe(0);
   }, 30000);
@@ -242,7 +240,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
     expect(result.ok).toBe(true);
     expect(result.validation?.checked).toBe(7);
     // The new kind under fx_KindA plays role 1; the one under fx_KindB doesn't.
-    const jToOther = result.steps[6].values!.f as number;
+    const jToOther = result.steps[6].values!.f as Uid;
     expect(
       result.validation?.validationErrors.map((e) => [e.fact_uid, e.field]),
     ).toEqual([[jToOther, "role1"]]);

@@ -13,24 +13,24 @@ describe("scriptKey (#1276)", () => {
   ];
 
   /** One run's facts: a new thing classified, then named. */
-  const run = (thing: number, f1: number, f2: number, name = "Neo") => ({
+  const run = (thing: Uid, f1: Uid, f2: Uid, name = "Neo") => ({
     steps,
     collectionUid: "500",
     created: [
       {
-        fact_uid: String(f2),
-        lh_object_uid: String(thing),
+        fact_uid: f2,
+        lh_object_uid: thing,
         lh_object_name: "Mr. Anderson",
         rel_type_uid: "1981",
-        rh_object_uid: String(thing),
+        rh_object_uid: thing,
         rh_object_name: name,
         collection_uid: "500",
         created_at: new Date(),
         effective_from: "2026-10-08T10:00:00Z",
       },
       {
-        fact_uid: String(f1),
-        lh_object_uid: String(thing),
+        fact_uid: f1,
+        lh_object_uid: thing,
         lh_object_name: name,
         rel_type_uid: "1225",
         rh_object_uid: "730044",
@@ -46,19 +46,21 @@ describe("scriptKey (#1276)", () => {
   });
 
   it("is the same for two runs that mint different UIDs at different times", () => {
-    const dryRun = scriptKey(run(1000000500, 2000000600, 2000000601));
+    const dryRun = scriptKey(run("1000000500", "2000000600", "2000000601"));
     const commit = scriptKey({
-      ...run(1000000900, 2000000950, 2000000951),
-      created: run(1000000900, 2000000950, 2000000951).created.map((row) => ({
-        ...row,
-        effective_from: "2026-10-09T08:00:00Z",
-      })),
+      ...run("1000000900", "2000000950", "2000000951"),
+      created: run("1000000900", "2000000950", "2000000951").created.map(
+        (row) => ({
+          ...row,
+          effective_from: "2026-10-09T08:00:00Z",
+        }),
+      ),
     });
     expect(commit).toBe(dryRun);
   });
 
   it("differs when the script differs", () => {
-    const base = run(1000000500, 2000000600, 2000000601);
+    const base = run("1000000500", "2000000600", "2000000601");
     const edited = {
       ...base,
       steps: [steps[0], { ...steps[1], args: { name: "Thomas" } }],
@@ -67,26 +69,28 @@ describe("scriptKey (#1276)", () => {
   });
 
   it("differs when the facts differ, e.g. a name changed since", () => {
-    expect(scriptKey(run(1000000500, 2000000600, 2000000601, "Neo"))).not.toBe(
-      scriptKey(run(1000000900, 2000000950, 2000000951, "The One")),
+    expect(
+      scriptKey(run("1000000500", "2000000600", "2000000601", "Neo")),
+    ).not.toBe(
+      scriptKey(run("1000000900", "2000000950", "2000000951", "The One")),
     );
   });
 
   it("differs when a thing the script found is now a different thing", () => {
     // Same facts, but the "thing" was found, not minted: its UID counts.
     const found = {
-      ...run(1000000500, 2000000600, 2000000601),
+      ...run("1000000500", "2000000600", "2000000601"),
       mintedEntityUids: [],
     };
     const other = {
-      ...run(1000000501, 2000000600, 2000000601),
+      ...run("1000000501", "2000000600", "2000000601"),
       mintedEntityUids: [],
     };
     expect(scriptKey(found)).not.toBe(scriptKey(other));
   });
 
   it("differs when the run deletes different facts, or writes elsewhere", () => {
-    const base = run(1000000500, 2000000600, 2000000601);
+    const base = run("1000000500", "2000000600", "2000000601");
     expect(scriptKey({ ...base, deletedFactUids: [] })).not.toBe(
       scriptKey(base),
     );
@@ -111,8 +115,8 @@ describe("scriptKey (#1276)", () => {
           rh_object_uid: "40",
         },
       ],
-      [7],
-      [11, 12],
+      ["7"],
+      ["11", "12"],
     );
     expect(rows).toEqual([
       { lh_object_uid: "new#1", rel_type_uid: "1225", rh_object_uid: "40" },
@@ -138,7 +142,7 @@ describe("scriptKey caller (#1454)", () => {
     { target: "730044", method: "create", args: { name: "Neo" } },
   ];
   const run = (
-    thing: number,
+    thing: Uid,
     factUid: Uid,
     author: string,
     authorUid: string | null,
@@ -147,8 +151,8 @@ describe("scriptKey caller (#1454)", () => {
     collectionUid: "500",
     created: [
       {
-        fact_uid: String(factUid),
-        lh_object_uid: String(thing),
+        fact_uid: factUid,
+        lh_object_uid: thing,
         lh_object_name: "Neo",
         rel_type_uid: "1225",
         rh_object_uid: "730044",
@@ -166,29 +170,29 @@ describe("scriptKey caller (#1454)", () => {
 
   it("the same caller gives the same key and another caller another", () => {
     const benson = scriptKey(
-      run(1000000500, "2000000600", "benson", "1000006983"),
+      run("1000000500", "2000000600", "benson", "1000006983"),
     );
     // the same caller, other new UIDs: the same key
     expect(
-      scriptKey(run(1000000900, "2000000950", "benson", "1000006983")),
+      scriptKey(run("1000000900", "2000000950", "benson", "1000006983")),
     ).toBe(benson);
     // only the author differs
     expect(
-      scriptKey(run(1000000500, "2000000600", "HugoEbris", "1000006983")),
+      scriptKey(run("1000000500", "2000000600", "HugoEbris", "1000006983")),
     ).not.toBe(benson);
     // only the person UID differs (and none at all)
     expect(
-      scriptKey(run(1000000500, "2000000600", "benson", "1000000081")),
+      scriptKey(run("1000000500", "2000000600", "benson", "1000000081")),
     ).not.toBe(benson);
-    expect(scriptKey(run(1000000500, "2000000600", "benson", null))).not.toBe(
+    expect(scriptKey(run("1000000500", "2000000600", "benson", null))).not.toBe(
       benson,
     );
     // the normalised rows say why: both columns are kept
     const [row] = normalisedRows(
-      run(1000000500, "2000000600", "benson", "1000006983").created,
+      run("1000000500", "2000000600", "benson", "1000006983").created,
       [],
       [],
     ) as any[];
-    expect([row.author, row.author_uid]).toEqual(["benson", 1000006983]);
+    expect([row.author, row.author_uid]).toEqual(["benson", "1000006983"]);
   });
 });

@@ -1,5 +1,6 @@
 import { BINDING_FUNCTIONS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
+import type { Uid } from "@relica/types";
 
 /** #1269: binding functions give a `let` a value the DSL can't compute. */
 describe("BINDING_FUNCTIONS", () => {
@@ -25,7 +26,7 @@ describe("BINDING_FUNCTIONS", () => {
     });
 
     it("knows leap years", () => {
-      expect(dateOf([2024, 2, 29]).uid).toBe(20240229);
+      expect(dateOf([2024, 2, 29]).uid).toBe("20240229");
       expect(() => dateOf([2023, 2, 29])).toThrow(
         "February 29, 2023 isn't a date",
       );
@@ -52,8 +53,8 @@ describe("BINDING_FUNCTIONS", () => {
         "1499 is outside the years a date can have (1500–2999)",
       );
       expect(() => dateOf([3000, 1, 1])).toThrow(/outside the years/);
-      expect(dateOf([1500, 1, 1]).uid).toBe(15000101);
-      expect(dateOf([2999, 12, 31]).uid).toBe(29991231);
+      expect(dateOf([1500, 1, 1]).uid).toBe("15000101");
+      expect(dateOf([2999, 12, 31]).uid).toBe("29991231");
     });
 
     it("refuses anything that isn't a whole number", () => {
@@ -91,7 +92,7 @@ describe("BINDING_FUNCTIONS", () => {
     });
 
     it("reads a ref's name as its text", () => {
-      expect(firstWords([{ uid: 0, name: "a b c" }, 2])).toEqual({
+      expect(firstWords([{ uid: null, name: "a b c" }, 2])).toEqual({
         name: "a b…",
       });
     });
@@ -109,7 +110,7 @@ describe("BINDING_FUNCTIONS", () => {
 
     function ctxWith(
       rows: Record<string, unknown>[],
-      visibleCollections = [7],
+      visibleCollections = ["7"],
     ) {
       const execQuery = jest.fn(async () => rows);
       const ctx = {
@@ -142,8 +143,8 @@ describe("BINDING_FUNCTIONS", () => {
         },
       );
       expect(execQuery).toHaveBeenCalledWith(
-        expect.stringContaining("rel_type_uid = 1146"),
-        [31, 30, [7]],
+        expect.stringContaining("rel_type_uid = '1146'"),
+        ["31", "30", ["7"]],
       );
     });
 
@@ -183,8 +184,16 @@ describe("BINDING_FUNCTIONS", () => {
 
     it("takes UIDs as params too, and refuses a non-UID", async () => {
       const { ctx, execQuery } = ctxWith([]);
-      await definitionOr([undefined, "31", 30], ctx);
-      expect(execQuery).toHaveBeenCalledWith(expect.any(String), [31, 30, [7]]);
+      await definitionOr([undefined, "31", "30"], ctx);
+      expect(execQuery).toHaveBeenCalledWith(expect.any(String), [
+        "31",
+        "30",
+        ["7"],
+      ]);
+      // A UID is text: a JSON number is refused, never converted
+      await expect(definitionOr([undefined, "31", 30], ctx)).rejects.toThrow(
+        "definitionOr: the old supertype must be a UID",
+      );
       await expect(
         definitionOr([undefined, "poodle", from], ctx),
       ).rejects.toThrow("definitionOr: the thing must be a UID");
@@ -197,7 +206,7 @@ describe("BINDING_FUNCTIONS", () => {
 
     function ctxWith(
       rows: Record<string, unknown>[],
-      visibleCollections = [7],
+      visibleCollections = ["7"],
     ) {
       const execQuery = jest.fn(async () => rows);
       const ctx = {
@@ -220,12 +229,12 @@ describe("BINDING_FUNCTIONS", () => {
       });
       expect(execQuery).toHaveBeenCalledWith(
         expect.stringContaining("partial_definition AS text"),
-        [50, 31, [7]],
+        ["50", "31", ["7"]],
       );
       await full([fido, poodle, toy], ctx);
       expect(execQuery).toHaveBeenLastCalledWith(
         expect.stringContaining("full_definition AS text"),
-        [50, 31, [7]],
+        ["50", "31", ["7"]],
       );
     });
 
@@ -260,16 +269,16 @@ describe("BINDING_FUNCTIONS", () => {
 
     function ctxWith(
       rows: Record<string, unknown>[],
-      onlyUsed: (value: number) => boolean,
-      visibleCollections = [7],
+      onlyUsed: (value: Uid) => boolean,
+      visibleCollections = ["7"],
     ) {
       const execQuery = jest.fn(async () => rows);
-      const onlyUsedBy = jest.fn(async (value: number) => onlyUsed(value));
+      const onlyUsedBy = jest.fn(async (value: Uid) => onlyUsed(value));
       const ctx = {
         graphService: { execQuery },
         entityService: { onlyUsedBy },
         visibleCollections,
-        defaultCollectionId: 7,
+        defaultCollectionId: "7",
         params: {},
       } as unknown as MethodContext;
       return { ctx, execQuery, onlyUsedBy };
@@ -286,18 +295,18 @@ describe("BINDING_FUNCTIONS", () => {
         name: "1250",
       });
       expect(execQuery).toHaveBeenCalledWith(
-        expect.stringContaining("p.rel_type_uid = 1727"),
-        [40, 41, [7]],
+        expect.stringContaining("p.rel_type_uid = '1727'"),
+        ["40", "41", ["7"]],
       );
       expect(onlyUsedBy).toHaveBeenCalledWith(
-        1000000267,
-        41,
+        "1000000267",
+        "41",
         expect.objectContaining({ writableCollections: ["7"] }),
       );
     });
 
     it("gives nothing when the number is used elsewhere", async () => {
-      const { ctx } = ctxWith([{ value: 267, name: "1250" }], () => false);
+      const { ctx } = ctxWith([{ value: "267", name: "1250" }], () => false);
       await expect(unusedValueOf([car, aspect], ctx)).resolves.toBeNull();
     });
 
@@ -312,9 +321,13 @@ describe("BINDING_FUNCTIONS", () => {
 
     it("takes UIDs given as params", async () => {
       const { ctx, execQuery } = ctxWith([], () => true);
-      await unusedValueOf(["40", 41], ctx);
-      expect(execQuery).toHaveBeenCalledWith(expect.any(String), [40, 41, [7]]);
-      await expect(unusedValueOf(["car", 41], ctx)).rejects.toThrow(
+      await unusedValueOf(["40", "41"], ctx);
+      expect(execQuery).toHaveBeenCalledWith(expect.any(String), [
+        "40",
+        "41",
+        ["7"],
+      ]);
+      await expect(unusedValueOf(["car", "41"], ctx)).rejects.toThrow(
         "unusedValueOf: the owner must be a UID",
       );
     });
@@ -354,7 +367,7 @@ describe("BINDING_FUNCTIONS", () => {
     });
 
     it("takes a ref's name", () => {
-      expect(numberOf({ uid: 0, name: "72.4" })).toEqual({
+      expect(numberOf({ uid: null, name: "72.4" })).toEqual({
         uid: "#724E-1",
         name: "72.4",
       });

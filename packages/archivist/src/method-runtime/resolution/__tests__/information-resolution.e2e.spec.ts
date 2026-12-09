@@ -95,12 +95,7 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
     Object.fromEntries(
       Object.entries(node)
         .filter(([key]) => !key.startsWith("_"))
-        .map(([key, scalar]: [string, any]) => [
-          key,
-          key === "uid" || key === "relationUid"
-            ? Number(scalar.value)
-            : scalar.value,
-        ]),
+        .map(([key, scalar]: [string, any]) => [key, scalar.value]),
     );
 
   beforeAll(async () => {
@@ -201,8 +196,8 @@ describe("resolving a piece of information — platform E2E (#1360)", () => {
     const memo = await valueOf("fx listed memo", memoKind, "once");
     const gizmo = await gadget("fx gizmo");
 
-    const memoTaxonomy: number[] = (await modelOf(memo))._taxonomy;
-    const gizmoTaxonomy: number[] = (await modelOf(gizmo))._taxonomy;
+    const memoTaxonomy: Uid[] = (await modelOf(memo))._taxonomy;
+    const gizmoTaxonomy: Uid[] = (await modelOf(gizmo))._taxonomy;
 
     expect(memoTaxonomy[0]).toBe(memoKind);
     expect(memoTaxonomy).toContain(INFORMATION);

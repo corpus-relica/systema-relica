@@ -264,7 +264,7 @@ export class MethodAuthorService {
       throw new DeleteDeniedError();
     }
 
-    const factUids = rows.map((r: any) => Number(r.fact_uid));
+    const factUids: Uid[] = rows.map((r: any) => r.fact_uid);
 
     if (factUids.length > 0) {
       await this.factService.deleteFacts(factUids, scope);

@@ -59,8 +59,8 @@ export class MethodResolutionService {
     const facts: ResolvedFact[] = [];
     // A fact the run deleted is gone from the table: it is answered from the
     // row the delete handed back (#1315), so a remove can say what it removed.
-    const deleted = new Map(
-      (result.deletedRows ?? []).map((row) => [row.fact_uid, row]),
+    const deleted = new Map<Uid, Record<string, unknown>>(
+      (result.deletedRows ?? []).map((row) => [row.fact_uid as Uid, row]),
     );
     const returnMap: Record<
       string,
@@ -106,17 +106,17 @@ export class MethodResolutionService {
     const gone = deleted.get(uid);
     if (gone) {
       const fact: ResolvedFact = {
-        _factUid: gone.fact_uid,
+        _factUid: gone.fact_uid as Uid,
         lh: {
-          _uid: gone.lh_object_uid,
+          _uid: gone.lh_object_uid as Uid,
           name: String(gone.lh_object_name ?? ""),
         },
         rel: {
-          _uid: gone.rel_type_uid,
+          _uid: gone.rel_type_uid as Uid,
           name: String(gone.rel_type_name ?? ""),
         },
         rh: {
-          _uid: gone.rh_object_uid,
+          _uid: gone.rh_object_uid as Uid,
           name: String(gone.rh_object_name ?? ""),
         },
       };

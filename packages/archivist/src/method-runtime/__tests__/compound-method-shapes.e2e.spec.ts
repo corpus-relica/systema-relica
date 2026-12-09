@@ -239,14 +239,14 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       })
     ).uid;
 
-  const linksFrom = async (uid: Uid): Promise<number[]> =>
+  const linksFrom = async (uid: Uid): Promise<Uid[]> =>
     (
       await pgPool.query(
         `SELECT rh_object_uid FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY length(fact_uid), fact_uid`,
         [uid, LINK],
       )
-    ).rows.map((row) => Number(row.rh_object_uid));
+    ).rows.map((row) => row.rh_object_uid as Uid);
 
   const factRow = async (factUid: Uid): Promise<any> =>
     (await pgPool.query(`SELECT * FROM facts WHERE fact_uid = $1`, [factUid]))
@@ -355,7 +355,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         "linkFact",
         "thing",
       ]);
-      const thing = Number(result.returnMap.thing);
+      const thing = result.returnMap.thing;
       const link = await factRow(result.returnMap.linkFact);
       expect(link.lh_object_uid).toBe(self);
       expect(link.rh_object_uid).toBe(thing);
@@ -389,7 +389,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         ofKindUid: kindUid,
       });
 
-      expect(Number(result.returnMap.partner)).toBe(given);
+      expect(result.returnMap.partner).toBe(given);
       expect(result.createdFacts).toHaveLength(1);
       expect(await linksFrom(self)).toEqual([given]);
     }, 20000);
@@ -402,7 +402,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         ofKindUid: kindUid,
       });
 
-      const partner = Number(result.returnMap.partner);
+      const partner = result.returnMap.partner;
       expect(result.createdFacts).toHaveLength(2);
       expect(await linksFrom(self)).toEqual([partner]);
     }, 20000);
@@ -417,7 +417,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         ofKindUid: kindUid,
       });
 
-      expect(Number(result.returnMap.partner)).toBe(given);
+      expect(result.returnMap.partner).toBe(given);
       expect(result.createdFacts).toHaveLength(1);
     }, 20000);
   });
@@ -461,7 +461,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
       const thing = first.returnMap.thing;
       expect(first.createdFacts).toHaveLength(1);
       expect(second.createdFacts).toHaveLength(0);
-      expect(Number(second.returnMap.thing)).toBe(thing);
+      expect(second.returnMap.thing).toBe(thing);
       expect(await classificationsOf(thing)).toBe(1);
     }, 20000);
 
@@ -473,7 +473,7 @@ describe("compound method shapes — platform E2E (#1081)", () => {
         label: unique("two"),
       });
 
-      expect(Number(one.returnMap.thing)).not.toBe(Number(two.returnMap.thing));
+      expect(one.returnMap.thing).not.toBe(two.returnMap.thing);
       expect(two.createdFacts).toHaveLength(1);
     }, 20000);
   });

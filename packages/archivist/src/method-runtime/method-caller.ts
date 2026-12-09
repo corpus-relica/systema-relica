@@ -1,3 +1,4 @@
+import { isUid } from "@relica/types";
 import { MethodAuthor } from "./method-runtime.types";
 
 /**
@@ -12,8 +13,8 @@ export const METHOD_CALLER_REQUIRED_MESSAGE =
 /**
  * The caller a wire payload names, or an error (#1454, decision P2): the
  * same rule as `requireCallerScope` for creates, so no wire call falls back
- * to "system". `author` must be a non-empty string and `authorUid` a finite
- * number, null or absent (absent reads as null).
+ * to "system". `author` must be a non-empty string and `authorUid` a UID
+ * (text), null or absent (absent reads as null).
  */
 export function callerOf(data: unknown): MethodAuthor {
   const payload = (data ?? {}) as { author?: unknown; authorUid?: unknown };
@@ -24,9 +25,8 @@ export function callerOf(data: unknown): MethodAuthor {
   if (authorUid === undefined || authorUid === null) {
     return { username: author, personUid: null };
   }
-  const personUid = authorUid;
-  if (!Number.isFinite(personUid)) {
+  if (!isUid(authorUid)) {
     throw new Error(METHOD_CALLER_REQUIRED_MESSAGE);
   }
-  return { username: author, personUid };
+  return { username: author, personUid: authorUid };
 }

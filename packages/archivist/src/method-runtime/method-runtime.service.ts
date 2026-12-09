@@ -101,8 +101,8 @@ class ScriptCommitRefused extends Error {
 export interface ResolveResult {
   entityUid: Uid;
   methodName: string;
-  resolvedFrom: number;
-  chain: number[];
+  resolvedFrom: Uid;
+  chain: Uid[];
   params: {
     name: string;
     type: string;
@@ -111,9 +111,7 @@ export interface ResolveResult {
   }[];
 }
 
-const unique = (uids: unknown[]): Uid[] => [
-  ...new Set(uids.map((uid) => Number(uid))),
-];
+const unique = (uids: Uid[]): Uid[] => [...new Set(uids)];
 
 /** Who runs a script: the caller description Portal sends. */
 interface ScriptCaller {
@@ -953,7 +951,7 @@ export class MethodRuntimeService {
         ...check,
         validationErrors: check.validationErrors.map((error) => ({
           ...error,
-          fact_uid: Number(rows[error.index]?.fact_uid),
+          fact_uid: rows[error.index]?.fact_uid as Uid,
         })),
         checked: rows.length,
       };
@@ -978,17 +976,16 @@ export class MethodRuntimeService {
   ): Promise<Map<Uid, Record<string, unknown>>> {
     const rows = new Map<Uid, Record<string, unknown>>();
     if (uids.length === 0) return rows;
-    const result = await this.graphService.execQuery(
-      "SELECT * FROM facts WHERE fact_uid = ANY($1::text[])",
-      [uids] as any,
-    );
+    const result = await this.graphService.execQuery<
+      Record<string, unknown> & { fact_uid: Uid }
+    >("SELECT * FROM facts WHERE fact_uid = ANY($1::text[])", [uids] as any);
     for (const row of result) rows.set(row.fact_uid, row);
     return rows;
   }
 
   /** The nearest method of that name and side along a dispatch chain. */
   private async findOnChain(
-    chain: number[],
+    chain: Uid[],
     methodName: string,
     side: MethodSide,
   ): Promise<{ method: MethodDefinition; ancestorUid: Uid } | undefined> {
@@ -1007,7 +1004,7 @@ export class MethodRuntimeService {
     entityUid: Uid,
     methodName: string,
     kindUid: Uid,
-    chain: number[],
+    chain: Uid[],
     side: MethodSide,
   ): Promise<Error> {
     const other: MethodSide = side === "kind" ? "individual" : "kind";
@@ -1054,7 +1051,7 @@ export class MethodRuntimeService {
    */
   private async resolveDispatchChain(
     entityUid: Uid,
-  ): Promise<{ kindUid: Uid; chain: number[]; side: MethodSide }> {
+  ): Promise<{ kindUid: Uid; chain: Uid[]; side: MethodSide }> {
     const nature = await this.dispatchNatureOf(entityUid);
 
     if (nature !== undefined) {

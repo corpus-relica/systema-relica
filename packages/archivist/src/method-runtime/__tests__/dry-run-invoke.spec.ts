@@ -17,8 +17,8 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
 
   // Rows that exist in the database the caller would see after the run:
   // pre-existing facts only. Fact 30 was created by the run.
-  const committed = new Set([10, 11]);
-  const created = new Set([30]);
+  const committed = new Set(["10", "11"]);
+  const created = new Set(["30"]);
 
   const rowFor = (uid: Uid) => ({
     fact_uid: uid,
@@ -41,7 +41,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
           events.push("rollback");
         }
       }),
-      execQuery: jest.fn(async (_sql: string, [uid]: number[]) => {
+      execQuery: jest.fn(async (_sql: string, [uid]: Uid[]) => {
         events.push(`read ${uid} ${phase}`);
         // Inside the scope the run's own writes are visible and its deletes
         // are gone; after the rollback it is the other way round.
@@ -83,8 +83,8 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
     jest.spyOn(service, "invoke").mockImplementation(async () => {
       events.push(`invoke ${phase}`);
       return resolvedWith({
-        createdFacts: [30, 30],
-        deletedFacts: [10, 11, 10],
+        createdFacts: ["30", "30"],
+        deletedFacts: ["10", "11", "10"],
       }) as any;
     });
 
@@ -119,7 +119,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
     jest
       .spyOn(service, "invoke")
       .mockResolvedValue(
-        resolvedWith({ createdFacts: [], deletedFacts: [30] }) as any,
+        resolvedWith({ createdFacts: [], deletedFacts: ["30"] }) as any,
       );
 
     const result = await service.dryRunInvoke("5", "m", {}, ["500"], "500");
@@ -148,10 +148,10 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       expect(ctx).toMatchObject({
         entityUid: "5",
         kindUid: "40",
-        defaultCollectionId: 500,
+        defaultCollectionId: "500",
         isAdmin: true,
       });
-      return { createdFacts: [30], deletedFacts: [] };
+      return { createdFacts: ["30"], deletedFacts: [] };
     });
     resolutionService.resolve.mockImplementation(async (raw) => {
       events.push(`resolve ${phase}`);
@@ -182,7 +182,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       jest
         .spyOn(service, "invoke")
         .mockResolvedValue(
-          resolvedWith({ createdFacts: [30], deletedFacts: [] }) as any,
+          resolvedWith({ createdFacts: ["30"], deletedFacts: [] }) as any,
         );
     });
 
@@ -221,7 +221,7 @@ describe("MethodRuntimeService.dryRunInvoke (#1046)", () => {
       jest
         .spyOn(service, "invoke")
         .mockResolvedValue(
-          resolvedWith({ createdFacts: [], deletedFacts: [10] }) as any,
+          resolvedWith({ createdFacts: [], deletedFacts: ["10"] }) as any,
         );
 
       const result = await service.dryRunInvoke("5", "m", {}, ["500"], "500");

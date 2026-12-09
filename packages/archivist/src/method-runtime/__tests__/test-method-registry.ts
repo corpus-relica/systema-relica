@@ -10,7 +10,7 @@ import { Uid } from "@relica/types";
  */
 export class TestMethodRegistry {
   private readonly store = new Map<
-    number,
+    Uid,
     Map<string, { method: MethodDefinition; sides: MethodSide[] }>
   >();
 

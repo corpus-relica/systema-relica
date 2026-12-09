@@ -54,7 +54,7 @@ export interface MountCheckResult {
 export const RELATION_ROOT = "2850";
 
 /** The spine and the naming relations aren't about what a thing can do. */
-const NOT_CHECKED = [1146, 1225, 1726];
+const NOT_CHECKED: Uid[] = ["1146", "1225", "1726"];
 const NAME_RELATIONS = "1980";
 
 function* allSteps(steps: DSLExecutableStep[]): Generator<DSLExecutableStep> {
@@ -80,7 +80,8 @@ export function selfRelations(parsed: ParsedMethodDSL): SelfRelation[] {
   const found = new Map<string, SelfRelation>();
   for (const step of allSteps(parsed.steps)) {
     if (step.type !== "fact" && step.type !== "factCapture") continue;
-    if (typeof step.relUid !== "number") continue;
+    // A relation given by a parameter (`$relationUid`) isn't known here.
+    if (step.relUid.startsWith("$")) continue;
     const relUid = step.relUid;
     if (self.has(step.lhRef)) found.set(`${relUid}|lh`, { relUid, side: "lh" });
     // A name fact relates a thing to itself; one side says it all.

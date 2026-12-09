@@ -12,7 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Dual-branch same-varname composite write — #925 capability probe.
@@ -187,7 +187,7 @@ describe("dual-branch same-varname composite write — content check probe (#925
 
   const factRows = async (relUid: Uid, lhUid?: Uid, rhUid?: Uid) => {
     const conditions = ["rel_type_uid = $1"];
-    const params: number[] = [relUid];
+    const params: Uid[] = [relUid];
     if (lhUid !== undefined) {
       params.push(lhUid);
       conditions.push(`lh_object_uid = $${params.length}`);
@@ -269,7 +269,7 @@ describe("dual-branch same-varname composite write — content check probe (#925
       returns: PROBE_RETURNS,
       dsl: PROBE_DSL,
     });
-    expect(probeUid).toBeGreaterThan(0);
+    expect(isUid(probeUid)).toBe(true);
 
     // One PO individual shared by the sequential first/second write tests
     poUid = await createIndividual(
@@ -304,8 +304,8 @@ describe("dual-branch same-varname composite write — content check probe (#925
 
     const newState = raw.returnMap?.newState;
     const aspect = raw.returnMap?.aspect;
-    expect(typeof newState).toBe("number");
-    expect(typeof aspect).toBe("number");
+    expect(typeof newState).toBe("string");
+    expect(typeof aspect).toBe("string");
     firstStateUid = newState;
 
     // Mint branch ran: PO occupies the new state, and nothing has ended it
@@ -324,7 +324,7 @@ describe("dual-branch same-varname composite write — content check probe (#925
   }, 30000);
 
   it("second write takes the TRANSITION branch — destructured binding is visible to the post-branch aspect invoke", async () => {
-    expect(typeof firstStateUid).toBe("number");
+    expect(typeof firstStateUid).toBe("string");
 
     const raw = await invokeRaw(poUid, METHOD_NAME, {
       stateKindUid,
@@ -335,8 +335,8 @@ describe("dual-branch same-varname composite write — content check probe (#925
 
     const newState = raw.returnMap?.newState;
     const aspect = raw.returnMap?.aspect;
-    expect(typeof newState).toBe("number");
-    expect(typeof aspect).toBe("number");
+    expect(typeof newState).toBe("string");
+    expect(typeof aspect).toBe("string");
     expect(newState).not.toBe(firstStateUid);
 
     // Transition branch ran: 1199 succession + 4672 end-cause against state 1

@@ -124,7 +124,7 @@ describe("Method authoring — E2E", () => {
 
     expect(result.methodEntityUid).toBeGreaterThanOrEqual(1_000_000_000);
     expect(result.name).toBe("testAuthorMethod");
-    expect(result.kindUid).toBe(730044);
+    expect(result.kindUid).toBe("730044");
 
     const found = await registry.lookup("730044", "testAuthorMethod");
     expect(found).toBeDefined();

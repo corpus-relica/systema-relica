@@ -63,14 +63,14 @@ describe("nested invoke with a guard-skipping callee — platform E2E (#1056)", 
     return resolved.raw ?? resolved;
   };
 
-  const relsOf = async (): Promise<number[]> =>
+  const relsOf = async (): Promise<Uid[]> =>
     (
       await pgPool.query(
         `SELECT rel_type_uid FROM facts
-         WHERE lh_object_uid = $1 AND rh_object_uid = $1 ORDER BY fact_uid`,
+         WHERE lh_object_uid = $1 AND rh_object_uid = $1 ORDER BY length(fact_uid), fact_uid`,
         [individual],
       )
-    ).rows.map((row) => Number(row.rel_type_uid));
+    ).rows.map((row) => row.rel_type_uid as Uid);
 
   beforeAll(async () => {
     pgPool = e2ePool();
