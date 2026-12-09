@@ -15,6 +15,13 @@
  */
 import { Pool, PoolConfig } from "pg";
 import Redis, { RedisOptions } from "ioredis";
+import {
+  compareUids,
+  isLibraryCollectionSql,
+  tempUid,
+  Uid,
+  uidOrderSql,
+} from "@relica/types";
 import { CLONE_PREFIX, RUN_REDIS_DB, pgServer, redisUrl } from "./template";
 
 /** The spec file's clone. Throws unless the clone environment set it up. */
@@ -48,11 +55,73 @@ export function e2eRedis(options: RedisOptions = {}): Redis {
   return new Redis(redisUrl(), { ...options, db: e2eRedisDb() });
 }
 
-/** Anything FactService.submitBinaryFacts accepts. UIDs 1–99 are temp UIDs (#1263). */
+/**
+ * SQL: `collection_uid` is not one of the library's collections (#27: a
+ * digit UID of ten digits or more). UIDs are text, so a spec never compares
+ * one by size: `>=` against a number is an error on a text column.
+ */
+export const NOT_LIBRARY_COLLECTION = `NOT ${isLibraryCollectionSql("collection_uid")}`;
+
+/**
+ * SQL for the clone's collections that aren't the library's, lowest UID
+ * first, one row `{ collection_uid }` each. `except` is a parameter
+ * (`"$1"`) naming a collection to leave out.
+ */
+export function nonLibraryCollectionsSql(limit = 1, except?: string): string {
+  return `SELECT collection_uid FROM facts
+           WHERE ${NOT_LIBRARY_COLLECTION}${except ? ` AND collection_uid <> ${except}` : ""}
+           GROUP BY collection_uid
+           ORDER BY ${uidOrderSql("collection_uid", { digitsOnly: true })}
+           LIMIT ${Number(limit)}`;
+}
+
+interface Queryable {
+  query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }>;
+}
+
+/** The clone's first `limit` collections that aren't the library's, lowest UID first. */
+export async function pickCollections(
+  pool: Queryable,
+  { limit = 1, except }: { limit?: number; except?: Uid } = {},
+): Promise<Uid[]> {
+  const { rows } = await pool.query(
+    nonLibraryCollectionsSql(limit, except === undefined ? undefined : "$1"),
+    except === undefined ? [] : [except],
+  );
+  return rows.map((row) => row.collection_uid as Uid);
+}
+
+/**
+ * A collection a spec may write to: one that isn't the library's (methods
+ * can't write there, #1340). Throws when the clone has none.
+ */
+export async function pickCollection(
+  pool: Queryable,
+  options: { except?: Uid } = {},
+): Promise<Uid> {
+  const [uid] = await pickCollections(pool, { ...options, limit: 1 });
+  if (uid === undefined) {
+    throw new Error("The clone has no collection outside the library");
+  }
+  return uid;
+}
+
+/** The clone's library collections (#1340: the ones methods can't write to). */
+export async function libraryCollections(pool: Queryable): Promise<Uid[]> {
+  const { rows } = await pool.query(
+    `SELECT collection_uid FROM facts
+      WHERE collection_uid IS NOT NULL
+        AND ${isLibraryCollectionSql("collection_uid")}
+      GROUP BY collection_uid`,
+  );
+  return rows.map((row) => row.collection_uid as Uid);
+}
+
+/** Anything FactService.submitBinaryFacts accepts. UIDs "1"–"99" are temp UIDs (#1263). */
 export interface FactDraft {
-  lh_object_uid: number;
-  rel_type_uid: number;
-  rh_object_uid: number;
+  lh_object_uid: Uid;
+  rel_type_uid: Uid;
+  rh_object_uid: Uid;
   [column: string]: unknown;
 }
 
@@ -66,7 +135,7 @@ interface FactWriter {
 
 /**
  * Insert facts through FactService and return the stored rows in draft
- * order. Temp UIDs (1–99) are replaced by freshly reserved entity UIDs, the
+ * order. Temp UIDs ("1"–"99") are replaced by freshly reserved entity UIDs, the
  * same UID across the batch for the same temp UID.
  */
 export async function insertFacts(
@@ -75,17 +144,17 @@ export async function insertFacts(
 ): Promise<any[]> {
   const { facts } = await factService.submitBinaryFacts(drafts, null);
   // Fact UIDs are reserved in draft order from one ascending sequence.
-  return [...facts].sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+  return [...facts].sort((a, b) => compareUids(a.fact_uid, b.fact_uid));
 }
 
 export interface Minted {
-  uid: number;
-  factUid: number;
+  uid: Uid;
+  factUid: Uid;
 }
 
 const minted = (row: any): Minted => ({
-  uid: Number(row.lh_object_uid),
-  factUid: Number(row.fact_uid),
+  uid: row.lh_object_uid,
+  factUid: row.fact_uid,
 });
 
 /** A new kind: `name > 1146 > parent` (or another taxonomic relation). */
@@ -93,10 +162,10 @@ export async function mintKind(
   factService: FactWriter,
   kind: {
     name: string;
-    parentUid: number;
+    parentUid: Uid;
     parentName?: string;
-    collectionUid?: number;
-    relTypeUid?: number;
+    collectionUid?: Uid;
+    relTypeUid?: Uid;
     relTypeName?: string;
     [column: string]: unknown;
   },
@@ -105,7 +174,7 @@ export async function mintKind(
     name,
     parentUid,
     parentName = "",
-    relTypeUid = 1146,
+    relTypeUid = "1146",
     relTypeName = "is a specialization of",
     collectionUid,
     ...columns
@@ -113,7 +182,7 @@ export async function mintKind(
   const [row] = await insertFacts(factService, [
     {
       ...columns,
-      lh_object_uid: 1,
+      lh_object_uid: tempUid(1),
       lh_object_name: name,
       rel_type_uid: relTypeUid,
       rel_type_name: relTypeName,
@@ -130,9 +199,9 @@ export async function mintIndividual(
   factService: FactWriter,
   individual: {
     name: string;
-    kindUid: number;
+    kindUid: Uid;
     kindName?: string;
-    collectionUid?: number;
+    collectionUid?: Uid;
     [column: string]: unknown;
   },
 ): Promise<Minted> {
@@ -146,9 +215,9 @@ export async function mintIndividual(
   const [row] = await insertFacts(factService, [
     {
       ...columns,
-      lh_object_uid: 1,
+      lh_object_uid: tempUid(1),
       lh_object_name: name,
-      rel_type_uid: 1225,
+      rel_type_uid: "1225",
       rel_type_name: "is classified as a",
       rh_object_uid: kindUid,
       rh_object_name: kindName,
@@ -188,19 +257,19 @@ export async function mintFixtureKind(
   factService: FactWriter,
   kind: {
     name: string;
-    parentUid: number;
+    parentUid: Uid;
     parentName?: string;
-    collectionUid?: number;
+    collectionUid?: Uid;
   },
-): Promise<number> {
+): Promise<Uid> {
   requireFixtureName(kind.name);
   const { uid } = await mintKind(factService, kind);
   return uid;
 }
 
 interface FixtureAuthor {
-  defineMethod: (...args: any[]) => Promise<{ methodEntityUid: number }>;
-  defineNativeMethod: (...args: any[]) => Promise<{ methodEntityUid: number }>;
+  defineMethod: (...args: any[]) => Promise<{ methodEntityUid: Uid }>;
+  defineNativeMethod: (...args: any[]) => Promise<{ methodEntityUid: Uid }>;
 }
 
 /**
@@ -212,14 +281,14 @@ export async function defineFixtureMethod(
   author: FixtureAuthor,
   method: {
     name: string;
-    kindUid: number;
+    kindUid: Uid;
     params?: unknown[];
     returns?: unknown[];
     dsl?: string;
     native?: string;
     isStatic?: boolean;
   },
-): Promise<number> {
+): Promise<Uid> {
   requireFixtureName(method.name);
   const { name, kindUid, params = [], returns, dsl, native, isStatic } = method;
   if ((dsl === undefined) === (native === undefined)) {
