@@ -18,7 +18,7 @@ describe("creator and author UID columns (#1453)", () => {
         },
       ],
       [MINTED],
-      [2000009999],
+      ["2000009999"],
     );
     // a UID the run minted is renamed by its order, in every UID column
     expect(row.lh_object_uid).toBe("new#1");

@@ -39,7 +39,7 @@ describe("the library is read-only in a method call (#1340)", () => {
   it("forbids the library and global facts to admins in a method call", () => {
     expect(classifyDeleteAccess(LIBRARY, inMethod(admin))).toBe("forbidden");
     expect(classifyDeleteAccess(null, inMethod(admin))).toBe("forbidden");
-    expect(classifyDeleteAccess("0", inMethod(admin))).toBe("forbidden");
+    expect(classifyDeleteAccess(undefined, inMethod(admin))).toBe("forbidden");
   });
 
   it("leaves a library collection the caller can't see unseen", () => {

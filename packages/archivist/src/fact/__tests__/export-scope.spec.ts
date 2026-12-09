@@ -74,7 +74,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       expect(sql).toContain(
         "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
       );
-      expect(params).toEqual([[11, 22]]);
+      expect(params).toEqual([["11", "22"]]);
     });
 
     it("reads uid/name pairs from the caller's collections and global facts", async () => {
@@ -90,7 +90,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       expect(sql).toContain(
         "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
       );
-      expect(params).toEqual([[11]]);
+      expect(params).toEqual([["11"]]);
     });
   });
 
@@ -129,7 +129,7 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
       expect(sql).toContain(
         "(collection_uid = ANY($1::text[]) OR collection_uid IS NULL)",
       );
-      expect(params[0]).toEqual([11, 22]);
+      expect(params[0]).toEqual(["11", "22"]);
     });
   });
 
@@ -149,12 +149,12 @@ describe("Export lists and preview — caller's collections only (#1381)", () =>
 
       await expect(
         handlers.handleGetUniqueFactValues(
-          { field: "author", visibleCollections: ["11", 22] },
+          { field: "author", visibleCollections: ["11", "22"] },
           {} as any,
         ),
       ).resolves.toEqual(["benson"]);
       const [[, params]] = lastDataQuery();
-      expect(params).toEqual([[11, 22]]);
+      expect(params).toEqual([["11", "22"]]);
     });
   });
 });

@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import {
   DeleteScope,
   isLibraryCollection,
@@ -23,7 +24,10 @@ export class LibraryReadOnlyError extends Error {
   }
 }
 
-type StoredRow = { collection_uid?: unknown; collection_name?: unknown };
+type StoredRow = {
+  collection_uid?: Uid | null;
+  collection_name?: unknown;
+};
 
 /**
  * The refusal for changing `row` when the library is read-only for this
@@ -37,8 +41,8 @@ export function libraryDenial(
 ): LibraryReadOnlyError | null {
   if (!row || !scope?.libraryReadOnly) return null;
   if (!isLibraryCollection(row.collection_uid)) return null;
-  const uid = row.collection_uid ?? 0;
-  if (uid > 0 && !scope.visibleCollections.includes(uid)) return null;
+  const uid = row.collection_uid ?? null;
+  if (uid !== null && !scope.visibleCollections.includes(uid)) return null;
   const name =
     typeof row.collection_name === "string" && row.collection_name
       ? row.collection_name

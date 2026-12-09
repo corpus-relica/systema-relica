@@ -151,7 +151,7 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
     );
     for (const row of rows) {
       const fact = {
-        lh_object_uid: 1000000000 + Number(row.fact_uid),
+        lh_object_uid: String(1000000000 + Number(row.fact_uid)),
         rel_type_uid: "1225",
         rh_object_uid: "730044",
         lh_object_name: `thing ${row.fact_uid}`,

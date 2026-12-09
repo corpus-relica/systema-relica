@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import {
   CREATE_DENIED_MESSAGE,
   DeleteScope,
@@ -11,7 +12,7 @@ import { libraryDenial } from "./library";
  * Portal describes the caller from the session (the DeleteScope shape) and
  * the rule is decided here, at the mutation, for every create path. It is
  * the delete rule unchanged: a user writes only to their own default
- * collection; an admin to any collection they can see, and global (0/NULL).
+ * collection; an admin to any collection they can see, and global (NULL).
  * A collection the caller cannot see is refused like one they may not write
  * to, with one opaque message.
  *
@@ -29,7 +30,7 @@ export class CreateDeniedError extends Error {
 
 /** Throws unless the caller may write every fact into its collection. */
 export function assertCreateAccess(
-  facts: Array<{ collection_uid?: unknown }>,
+  facts: Array<{ collection_uid?: Uid | null }>,
   scope: DeleteScope | null,
 ): void {
   for (const fact of facts) {

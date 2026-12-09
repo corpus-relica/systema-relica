@@ -100,7 +100,7 @@ describe("FactService.checkBatch", () => {
   });
 
   describe("duplicates (#810)", () => {
-    const stored = (lh: number, rh: number) => ({
+    const stored = (lh: Uid, rh: Uid) => ({
       lh_object_uid: lh,
       lh_object_name: "Marc's living room",
       rel_type_uid: "1190",
@@ -133,7 +133,7 @@ describe("FactService.checkBatch", () => {
       (service as any).graphService = { execQuery };
 
       const result = await service.checkBatch(
-        [stored(2001, 2002), draft(), draft()],
+        [stored("2001", "2002"), draft(), draft()],
         ["500"],
         ["500", "600"],
       );
@@ -160,8 +160,8 @@ describe("FactService.checkBatch", () => {
       const [, params] = (
         execQuery.mock.calls as unknown as [string, unknown[]][]
       ).find(([sql]) => sql === storedFactsQuery)!;
-      expect(params[0]).toEqual([2001]);
-      expect(params[5]).toEqual([500, 600]);
+      expect(params[0]).toEqual(["2001"]);
+      expect(params[5]).toEqual(["500", "600"]);
     });
   });
 });

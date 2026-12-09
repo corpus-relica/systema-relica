@@ -56,10 +56,18 @@ describe("assertCreateAccess", () => {
   });
 
   it("lets an admin write to what they can see, and global", () => {
-    for (const collection of [OWN, PUBLIC, 0, null]) {
+    for (const collection of [OWN, PUBLIC, null, undefined]) {
       expect(() =>
         assertCreateAccess([draft(collection)], adminScope),
       ).not.toThrow();
+    }
+  });
+
+  it("never reads 0 as global: it is no collection, even for admins (#30)", () => {
+    for (const collection of [0, "0"]) {
+      expect(() => assertCreateAccess([draft(collection)], adminScope)).toThrow(
+        CREATE_DENIED_MESSAGE,
+      );
     }
   });
 
@@ -103,10 +111,10 @@ describe("FactService creates — caller scope (#1102)", () => {
     };
     uidService = {
       reserveEntityUID: jest.fn(async (n: number) =>
-        Array.from({ length: n }, (_, i) => 1900000000 + i),
+        Array.from({ length: n }, (_, i) => String(1900000000 + i)),
       ),
       reserveFactUID: jest.fn(async (n: number) =>
-        Array.from({ length: n }, (_, i) => 2000000001 + i),
+        Array.from({ length: n }, (_, i) => String(2000000001 + i)),
       ),
     };
 
@@ -150,7 +158,7 @@ describe("FactService creates — caller scope (#1102)", () => {
 
   it("refuses a single global fact for a user before reserving", async () => {
     await expect(
-      factService.submitBinaryFact(draft(0), userScope),
+      factService.submitBinaryFact(draft(null), userScope),
     ).rejects.toThrow(CREATE_DENIED_MESSAGE);
 
     expect(uidService.reserveFactUID).not.toHaveBeenCalled();
@@ -199,7 +207,7 @@ describe("FactService creates — caller scope (#1102)", () => {
   it("writes English when the fact names no language", async () => {
     await factService.submitBinaryFacts([draft(OWN)], userScope);
 
-    expect(insertParams().slice(11, 13)).toEqual([910036, "English"]);
+    expect(insertParams().slice(11, 13)).toEqual(["910036", "English"]);
   });
 
   it("keeps a language the fact names", async () => {
@@ -208,7 +216,7 @@ describe("FactService creates — caller scope (#1102)", () => {
       userScope,
     );
 
-    expect(insertParams().slice(11, 13)).toEqual([910037, "Dutch"]);
+    expect(insertParams().slice(11, 13)).toEqual(["910037", "Dutch"]);
   });
 
   it("gives temporary UIDs 1–99 new UIDs and keeps 100 as it is (#1263)", async () => {
@@ -217,19 +225,19 @@ describe("FactService creates — caller scope (#1102)", () => {
       userScope,
     );
 
-    expect(insertParams().slice(1, 3)).toEqual([1900000000, 100]);
+    expect(insertParams().slice(1, 3)).toEqual(["1900000000", "100"]);
   });
 
   it("keeps a single fact's 0 and 100: only 1–99 are new things (#1263)", async () => {
     await factService.submitBinaryFact(
-      draft(OWN, { lh_object_uid: 0, rh_object_uid: "100" }),
+      draft(OWN, { lh_object_uid: "0", rh_object_uid: "100" }),
       userScope,
     );
 
     const [, params] = graphService.execWriteQuery.mock.calls.find(
       ([, p]) => Array.isArray(p) && p.length > 20,
     );
-    expect(params.slice(1, 3)).toEqual([0, 100]);
+    expect(params.slice(1, 3)).toEqual(["0", "100"]);
   });
 
   it("writes anywhere for an internal (null) caller", async () => {

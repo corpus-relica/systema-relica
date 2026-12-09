@@ -14,7 +14,7 @@ import { Uid } from "@relica/types";
  * Exactly 1146 and 1726: the relations the taxonomy caches read
  * (`TAXONOMY_REL_TYPES`, cache/cache.service.ts); their subtypes get no start.
  */
-export const STARTS_WHEN_WRITTEN = [1146, 1726] as const;
+export const STARTS_WHEN_WRITTEN: readonly Uid[] = ["1146", "1726"];
 
 export function startOfValidity(
   fact: { rel_type_uid?: Uid | null; effective_from?: unknown },
@@ -24,9 +24,7 @@ export function startOfValidity(
   // timestamptz, which would refuse free text.
   const stated = statedTimestamp(fact.effective_from);
   if (stated) return stated;
-  return (STARTS_WHEN_WRITTEN as readonly number[]).includes(fact.rel_type_uid)
-    ? now
-    : null;
+  return STARTS_WHEN_WRITTEN.includes(fact.rel_type_uid) ? now : null;
 }
 
 /**

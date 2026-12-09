@@ -3,8 +3,10 @@ import {
   FORWARD_PHRASE,
   ORIENTATION_EXCEPTIONS,
   exceptionKindOf,
+  isNumberUid,
   isTempUid,
   relationReadings,
+  writtenTextOf,
   type OrientationExceptionKind,
   type RelationReadings,
   Uid,
@@ -39,7 +41,7 @@ export const SYMBOL_RELATION = "5523";
  * one ("is an active form of", 451 of the library's 452 facts). Unlike them
  * it takes that phrase: a name row skips validation's role checks.
  */
-export const NAME_TAGS_SWAPPED = new Set([1985]);
+export const NAME_TAGS_SWAPPED = new Set<Uid>(["1985"]);
 const SPECIALIZATION = "1146";
 
 /** A batch's temporary UIDs (1–99, `@relica/types` `isTempUid`, #1263). */
@@ -95,10 +97,10 @@ export const anyStoredNameQuery = `
 `;
 
 type Row = {
-  uid: unknown;
-  rel_type_uid?: unknown;
+  uid: Uid;
+  rel_type_uid?: Uid;
   name: unknown;
-  collection_uid?: unknown;
+  collection_uid?: Uid | null;
 };
 
 const text = (value: unknown) => String(value ?? "").trim();
@@ -145,10 +147,10 @@ export class FactNames {
     facts: any[],
     visible: Uid[] | null,
   ): Promise<Map<Uid, RelationWording>> {
-    const relations = [
+    const relations: Uid[] = [
       ...new Set(
         facts
-          .map((f) => Number(f.rel_type_uid))
+          .map((f) => f.rel_type_uid as Uid)
           .filter((uid) => uid && !isTemp(uid)),
       ),
     ];
@@ -171,7 +173,7 @@ export class FactNames {
         name: f.lh_object_name,
         collection_uid: f.collection_uid,
       }));
-    const seen = new Set((visible ?? []).map(Number));
+    const seen = new Set<Uid>(visible ?? []);
     const publicOnes: Row[] = await this.graph.execQuery(
       publicCollectionsQuery,
       [],
@@ -186,7 +188,7 @@ export class FactNames {
     const wordings = new Map<Uid, RelationWording>();
     for (const relation of relations) {
       const rows = [...stored, ...batch].filter(
-        (row) => Number(row.uid) === relation && counts(row) && text(row.name),
+        (row) => row.uid === relation && counts(row) && text(row.name),
       );
       const of = (rel: Uid) =>
         rows.filter((r) => r.rel_type_uid === rel).map((r) => text(r.name));
@@ -224,7 +226,7 @@ export class FactNames {
 
   /** Each relation's exception kind, its listed supertype's for a subtype. */
   private async exceptionKinds(
-    relations: number[],
+    relations: Uid[],
   ): Promise<Map<Uid, OrientationExceptionKind>> {
     const kinds = new Map<Uid, OrientationExceptionKind>();
     for (const relation of relations) {
@@ -232,9 +234,7 @@ export class FactNames {
       if (own) kinds.set(relation, own);
     }
     for (const e of ORIENTATION_EXCEPTIONS.filter((e) => e.subtypes)) {
-      const below = new Set(
-        (await this.cache.allDescendantsOf(e.relation)).map(Number),
-      );
+      const below = new Set(await this.cache.allDescendantsOf(e.relation));
       for (const relation of relations) {
         if (!kinds.has(relation) && below.has(relation)) {
           kinds.set(relation, e.kind);
@@ -247,9 +247,10 @@ export class FactNames {
   /**
    * Empty left- and right-hand names get the thing's name: from another
    * fact of the batch, else its defining names (`getNames`), else any name
-   * it carries on a stored fact. A name row (both ends the same thing)
-   * keeps its left-hand name, which is the name itself, and a symbol row
-   * (5523) its right-hand name, the symbol.
+   * it carries on a stored fact, else, for a `#` number that no fact names
+   * yet, its written text ("3.4" for `#34E-1`, #28). A name row (both ends
+   * the same thing) keeps its left-hand name, which is the name itself, and
+   * a symbol row (5523) its right-hand name, the symbol.
    */
   private async fillThingNames(facts: any[]): Promise<void> {
     const missing = new Set<Uid>();
@@ -299,6 +300,12 @@ export class FactNames {
         const uid = row.uid;
         if (!found.has(uid) && text(row.name)) found.set(uid, text(row.name));
       }
+    }
+    // A number is named by what it is: its UID is its written value.
+    for (const uid of missing) {
+      if (found.has(uid) || !isNumberUid(uid)) continue;
+      const written = writtenTextOf(uid);
+      if (written) found.set(uid, written);
     }
 
     for (const fact of facts) {

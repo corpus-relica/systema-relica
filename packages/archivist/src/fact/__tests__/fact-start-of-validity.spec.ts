@@ -120,10 +120,10 @@ describe("FactService creates — start of validity (#1451)", () => {
           provide: UIDService,
           useValue: {
             reserveEntityUID: jest.fn(async (n: number) =>
-              Array.from({ length: n }, (_, i) => 1900000000 + i),
+              Array.from({ length: n }, (_, i) => String(1900000000 + i)),
             ),
             reserveFactUID: jest.fn(async (n: number) =>
-              Array.from({ length: n }, (_, i) => 2000000001 + i),
+              Array.from({ length: n }, (_, i) => String(2000000001 + i)),
             ),
           },
         },
@@ -158,7 +158,7 @@ describe("FactService creates — start of validity (#1451)", () => {
   it.each(paths)(
     "%s stamps effective_from for 1146 and 1726 when none is stated",
     async (path) => {
-      for (const rel of [1146, 1726]) {
+      for (const rel of ["1146", "1726"]) {
         const params = await createVia[path](draft(rel));
         expect(params[EFFECTIVE_FROM]).toMatch(ISO);
       }
@@ -167,7 +167,7 @@ describe("FactService creates — start of validity (#1451)", () => {
 
   it("keeps a start the caller states on every create path", async () => {
     for (const path of paths) {
-      for (const rel of [1225, 1146]) {
+      for (const rel of ["1225", "1146"]) {
         const params = await createVia[path](
           draft(rel, { effective_from: STATED }),
         );

@@ -97,7 +97,7 @@ describe("Collection scoping — default-deny behavior", () => {
       expect(graphService.execQuery).toHaveBeenCalledTimes(1);
       expect(graphService.execQuery).toHaveBeenCalledWith(
         expect.any(String),
-        expect.arrayContaining([[500001, 500002]]),
+        expect.arrayContaining([["500001", "500002"]]),
       );
     });
   });
@@ -134,7 +134,7 @@ describe("Collection scoping — default-deny behavior", () => {
       // Query params: [uid, visibleCollections]
       const callArgs = (graphService.execQuery as jest.Mock).mock.calls[0];
       expect(callArgs[0]).toContain("collection_uid");
-      expect(callArgs[1]).toEqual([730044, [500001]]);
+      expect(callArgs[1]).toEqual(["730044", ["500001"]]);
     });
   });
 });

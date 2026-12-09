@@ -57,7 +57,7 @@ describe("FactService.getFactInstancesOfRelation", () => {
   });
 
   it("expands the subtype cone and prepends the root uid by default", async () => {
-    mockCacheService.allDescendantsOf.mockResolvedValue([4872, 4871]);
+    mockCacheService.allDescendantsOf.mockResolvedValue(["4872", "4871"]);
     mockGraphService.execQuery
       .mockResolvedValueOnce([makeFact("1", "4872")])
       .mockResolvedValueOnce([{ total: "1" }]);
@@ -66,11 +66,11 @@ describe("FactService.getFactInstancesOfRelation", () => {
       "500001",
     ]);
 
-    expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith(4800);
+    expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith("4800");
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       1,
       expect.stringContaining("rel_type_uid = ANY($1::text[])"),
-      [[4872, 4871, 4800], [500001], 0, 25],
+      [["4872", "4871", "4800"], ["500001"], 0, 25],
     );
     expect(result.facts).toHaveLength(1);
     expect(result.totalCount).toBe(1);
@@ -89,7 +89,7 @@ describe("FactService.getFactInstancesOfRelation", () => {
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       1,
       expect.any(String),
-      [[1190], [500001], 0, 25],
+      [["1190"], ["500001"], 0, 25],
     );
   });
 
@@ -107,7 +107,7 @@ describe("FactService.getFactInstancesOfRelation", () => {
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       1,
       expect.any(String),
-      [[1190], [500001], 100, 50],
+      [["1190"], ["500001"], 100, 50],
     );
     expect(result.totalCount).toBe(120);
   });
@@ -125,7 +125,7 @@ describe("FactService.getFactInstancesOfRelation", () => {
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       1,
       expect.any(String),
-      [[1190], [500001], 0, 25],
+      [["1190"], ["500001"], 0, 25],
     );
   });
 
@@ -141,7 +141,7 @@ describe("FactService.getFactInstancesOfRelation", () => {
     expect(mockGraphService.execQuery).toHaveBeenNthCalledWith(
       2,
       expect.stringContaining("COUNT(*)"),
-      [[1190], [500001, 500002]],
+      [["1190"], ["500001", "500002"]],
     );
   });
 });

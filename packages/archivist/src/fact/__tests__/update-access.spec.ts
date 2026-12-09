@@ -24,7 +24,7 @@ const userScope: DeleteScope = {
 };
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 
-/** A stored row as pg returns it: bigint columns as strings. */
+/** A stored row as pg returns it: UIDs are text, no collection is NULL. */
 const stored = (collection_uid: unknown) => ({
   fact_uid: "2000000001",
   lh_object_uid: "1000000001",
@@ -40,15 +40,15 @@ const edit = { full_definition: "a new definition" };
 
 describe("classifyUpdateAccess: the stored collection (#1051)", () => {
   it("lets a user edit facts in the collections they may write", () => {
-    for (const collection of [OWN, String(OWN), OTHER_OWN]) {
+    for (const collection of [OWN, OTHER_OWN]) {
       expect(classifyUpdateAccess(stored(collection), edit, userScope)).toBe(
         "allowed",
       );
     }
   });
 
-  it("refuses a user a global fact, however it is stored", () => {
-    for (const collection of [0, "0", null, undefined]) {
+  it("refuses a user a global fact", () => {
+    for (const collection of [null, undefined]) {
       expect(classifyUpdateAccess(stored(collection), edit, userScope)).toBe(
         "forbidden",
       );
@@ -62,7 +62,7 @@ describe("classifyUpdateAccess: the stored collection (#1051)", () => {
   });
 
   it("lets an admin edit what they can see, and global facts", () => {
-    for (const collection of [OWN, PUBLIC, 0, null]) {
+    for (const collection of [OWN, PUBLIC, null]) {
       expect(classifyUpdateAccess(stored(collection), edit, adminScope)).toBe(
         "allowed",
       );
@@ -81,7 +81,7 @@ describe("classifyUpdateAccess: the stored collection (#1051)", () => {
   it("allows anything for an internal (null) scope", () => {
     expect(classifyUpdateAccess(stored(HIDDEN), edit, null)).toBe("allowed");
     expect(
-      classifyUpdateAccess(stored(HIDDEN), { collection_uid: 0 }, null),
+      classifyUpdateAccess(stored(HIDDEN), { collection_uid: null }, null),
     ).toBe("allowed");
   });
 });
@@ -116,12 +116,23 @@ describe("classifyUpdateAccess: moving a fact (#1051)", () => {
   });
 
   it("lets an admin make a fact global, or move it anywhere they can see", () => {
-    expect(classifyUpdateAccess(stored(OWN), move(0), adminScope)).toBe(
+    expect(classifyUpdateAccess(stored(OWN), move(null), adminScope)).toBe(
       "allowed",
     );
-    expect(classifyUpdateAccess(stored(0), move(PUBLIC), adminScope)).toBe(
+    expect(classifyUpdateAccess(stored(null), move(PUBLIC), adminScope)).toBe(
       "allowed",
     );
+  });
+
+  it("never reads 0 as global: it is no collection, for anyone (#30)", () => {
+    for (const target of [0, "0"]) {
+      expect(classifyUpdateAccess(stored(OWN), move(target), adminScope)).toBe(
+        "forbidden",
+      );
+      expect(classifyUpdateAccess(stored(OWN), move(target), null)).toBe(
+        "forbidden",
+      );
+    }
   });
 
   it("refuses a target that isn't a collection UID", () => {
@@ -142,8 +153,9 @@ describe("classifyUpdateAccess: moving a fact (#1051)", () => {
   });
 
   it("treats naming the stored collection again as no move", () => {
-    expect(movesCollection(stored(String(OWN)), move(OWN))).toBe(false);
-    expect(movesCollection(stored(null), move(0))).toBe(false);
+    expect(movesCollection(stored(OWN), move(OWN))).toBe(false);
+    expect(movesCollection(stored(null), move(null))).toBe(false);
+    expect(movesCollection(stored(undefined), move(null))).toBe(false);
     expect(movesCollection(stored(OWN), {})).toBe(false);
     // a round trip sends the stored collection back: no target check
     expect(classifyUpdateAccess(stored(OWN), move(OWN), userScope)).toBe(
@@ -175,13 +187,11 @@ describe("columnsToWrite (#1051)", () => {
   });
 
   it("writes collection_uid only on a move, global as NULL", () => {
-    expect(
-      columnsToWrite(stored(String(OWN)), { collection_uid: OWN }),
-    ).toEqual({});
+    expect(columnsToWrite(stored(OWN), { collection_uid: OWN })).toEqual({});
     expect(columnsToWrite(stored(OWN), { collection_uid: OTHER_OWN })).toEqual({
       collection_uid: OTHER_OWN,
     });
-    expect(columnsToWrite(stored(OWN), { collection_uid: 0 })).toEqual({
+    expect(columnsToWrite(stored(OWN), { collection_uid: null })).toEqual({
       collection_uid: null,
     });
   });

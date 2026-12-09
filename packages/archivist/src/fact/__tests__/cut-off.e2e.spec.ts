@@ -46,7 +46,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   let entityService: EntityService;
   let entityRetrieval: EntityRetrievalService;
   let own: Uid;
-  let hidden: number;
+  let hidden: Uid;
   let scope: DeleteScope;
   let n = 0;
 
@@ -61,7 +61,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
    * a Leaf (in `fidoIn`). With `classified`, Collected is also classified
    * as a Root.
    */
-  async function tree(opts: { classified?: boolean; fidoIn?: number } = {}) {
+  async function tree(opts: { classified?: boolean; fidoIn?: Uid } = {}) {
     const tag = `${++n}`;
     const root = await mintKind(factService, {
       name: name(`root ${tag}`),
@@ -114,7 +114,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
     entityRetrieval = services.entityRetrieval;
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [own, hidden] = collections.rows.map((row) => Number(row.collection_uid));
+    [own, hidden] = collections.rows.map((row) => row.collection_uid as Uid);
     scope = {
       visibleCollections: [own],
       writableCollections: [own],
@@ -367,7 +367,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
 
       await expect(refusal).rejects.toBeInstanceOf(CutOffError);
       await expect(refusal).rejects.toThrow(name(`leaf ${tag}`));
-      expect(Number((await factRow(collected.factUid)).rel_type_uid)).toBe(
+      expect((await factRow(collected.factUid)).rel_type_uid).toBe(
         SPECIALIZATION,
       );
     });
@@ -393,7 +393,7 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
         scope,
       );
 
-      expect(Number((await factRow(collected.factUid)).rh_object_uid)).toBe(
+      expect((await factRow(collected.factUid)).rh_object_uid).toBe(
         PHYSICAL_OBJECT,
       );
       expect(await factRow(leaf.factUid)).toBeDefined();

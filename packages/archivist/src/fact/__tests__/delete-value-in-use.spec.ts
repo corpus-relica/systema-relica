@@ -38,7 +38,7 @@ const userScope: DeleteScope = {
   isAdmin: false,
 };
 
-const tealLink = (fact_uid = 1) => ({
+const tealLink = (fact_uid: Uid = "1") => ({
   fact_uid,
   lh_object_uid: TEAL,
   lh_object_name: "teal",
@@ -158,10 +158,10 @@ describe("FactService deletes — a value in use (#1122)", () => {
     it("deletes a value link nothing else uses", async () => {
       getFactInternal.mockResolvedValue(tealLink());
 
-      await expect(factService.deleteFact(1, userScope)).resolves.toMatchObject(
-        { result: "success" },
-      );
-      expect(usesQueries()[0][1]).toEqual([TEAL, [1]]);
+      await expect(
+        factService.deleteFact("1", userScope),
+      ).resolves.toMatchObject({ result: "success" });
+      expect(usesQueries()[0][1]).toEqual([TEAL, ["1"]]);
       expect(deleteQueries()).toHaveLength(1);
     });
 
@@ -169,7 +169,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
       getFactInternal.mockResolvedValue(tealLink());
       uses = [use("9")];
 
-      await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
+      await expect(factService.deleteFact("1", userScope)).rejects.toThrow(
         ValueInUseError,
       );
       expect(deleteQueries()).toHaveLength(0);
@@ -181,7 +181,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
       getFactInternal.mockResolvedValue(tealLink());
       uses = [use("9", HIDDEN)];
 
-      await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
+      await expect(factService.deleteFact("1", userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
       );
       expect(deleteQueries()).toHaveLength(0);
@@ -194,7 +194,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
       });
       uses = [use("9")];
 
-      await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
+      await expect(factService.deleteFact("1", userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
       );
       expect(usesQueries()).toHaveLength(0);
@@ -207,7 +207,7 @@ describe("FactService deletes — a value in use (#1122)", () => {
       });
       uses = [use("9")];
 
-      await factService.deleteFact(1, userScope);
+      await factService.deleteFact("1", userScope);
 
       expect(usesQueries()).toHaveLength(0);
       expect(deleteQueries()).toHaveLength(1);
@@ -217,29 +217,33 @@ describe("FactService deletes — a value in use (#1122)", () => {
   describe("deleteFacts", () => {
     it("refuses the whole batch before deleting anything", async () => {
       getFactInternal.mockImplementation(async (uid: Uid) =>
-        uid === "1" ? tealLink(1) : { ...tealLink(uid), rel_type_uid: "5020" },
+        uid === "1"
+          ? tealLink("1")
+          : { ...tealLink(uid), rel_type_uid: "5020" },
       );
       uses = [use("9")];
 
-      await expect(factService.deleteFacts([2, 1], userScope)).rejects.toThrow(
-        ValueInUseError,
-      );
+      await expect(
+        factService.deleteFacts(["2", "1"], userScope),
+      ).rejects.toThrow(ValueInUseError);
       expect(deleteQueries()).toHaveLength(0);
       expect(graphService.execQuery).toHaveBeenCalledWith(valueUsesQuery, [
         TEAL,
-        [2, 1],
+        ["2", "1"],
       ]);
     });
 
     it("lets uses in the same batch go with the value link", async () => {
       getFactInternal.mockImplementation(async (uid: Uid) =>
-        uid === "1" ? tealLink(1) : { ...tealLink(uid), rel_type_uid: "5020" },
+        uid === "1"
+          ? tealLink("1")
+          : { ...tealLink(uid), rel_type_uid: "5020" },
       );
 
-      await factService.deleteFacts([9, 1], userScope);
+      await factService.deleteFacts(["9", "1"], userScope);
 
       expect(usesQueries().map(([, params]) => params)).toEqual([
-        [TEAL, [1, 9, 1]],
+        [TEAL, ["1", "9", "1"]],
       ]);
       expect(deleteQueries()).toHaveLength(2);
     });

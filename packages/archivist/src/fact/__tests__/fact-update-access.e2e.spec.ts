@@ -156,10 +156,10 @@ describe("fact updates — caller scope, E2E (#1051)", () => {
     const factUid = await fact("kept", own);
 
     await expect(
-      s.factService.upsertFact(factUid, { collection_uid: 0 }, userScope),
+      s.factService.upsertFact(factUid, { collection_uid: null }, userScope),
     ).rejects.toThrow(UPDATE_DENIED_MESSAGE);
 
-    expect(Number((await stored(factUid)).collection_uid)).toBe(own);
+    expect((await stored(factUid)).collection_uid).toBe(own);
   }, 30000);
 
   it("lets an admin edit a global fact", async () => {
@@ -178,7 +178,11 @@ describe("fact updates — caller scope, E2E (#1051)", () => {
   it("lets an admin make a fact global: no collection, no collection name", async () => {
     const factUid = await fact("published", own);
 
-    await s.factService.upsertFact(factUid, { collection_uid: 0 }, adminScope);
+    await s.factService.upsertFact(
+      factUid,
+      { collection_uid: null },
+      adminScope,
+    );
 
     expect(await stored(factUid)).toMatchObject({
       collection_uid: null,

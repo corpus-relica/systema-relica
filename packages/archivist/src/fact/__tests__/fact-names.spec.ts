@@ -4,7 +4,7 @@ import {
   publicCollectionsQuery,
   relationWordingQuery,
 } from "../fact-names";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * #1109: every written fact carries its names, and its relation is named by
@@ -19,10 +19,10 @@ type Row = Record<string, any>;
 const fact = (
   lh: Uid,
   lhName: string,
-  rel: number,
+  rel: Uid,
   rh: Uid,
   rhName: string,
-  fact_uid: Uid,
+  fact_uid: Uid | null,
   collection_uid: Uid | null = null,
 ): Row => ({
   fact_uid,
@@ -34,11 +34,15 @@ const fact = (
   collection_uid,
 });
 const kind = (uid: Uid, name: string, fu: Uid) =>
-  fact(uid, name, 1146, "2850", "relation", fu);
-const phrase = (rel: Uid, text: string, fu: Uid, coll: Uid | null = null) =>
-  fact(rel, text, 1981, rel, "", fu, coll);
+  fact(uid, name, "1146", "2850", "relation", fu);
+const phrase = (
+  rel: Uid,
+  text: string,
+  fu: Uid | null,
+  coll: Uid | null = null,
+) => fact(rel, text, "1981", rel, "", fu, coll);
 const inverse = (rel: Uid, text: string, fu: Uid) =>
-  fact(rel, text, 1986, rel, "", fu);
+  fact(rel, text, "1986", rel, "", fu);
 
 const GRAPH: Row[] = [
   kind("1225", "classification of an individual thing", "10"),
@@ -58,23 +62,23 @@ const GRAPH: Row[] = [
   phrase("5644", "is involved as participant in", "2000000051", HIDDEN),
   phrase("5644", "has as participant", "2000000052", PUBLIC),
   inverse("5644", "is participant in", "53"),
-  fact("1000000001", "teapot", 1225, "730044", "physical object", "60"),
-  fact("730000", "anything", 1146, "730000", "", "70"), // no defining name
-  fact("42", "", 1, "730000", "anything", "71"),
+  fact("1000000001", "teapot", "1225", "730044", "physical object", "60"),
+  fact("730000", "anything", "1146", "730000", "", "70"), // no defining name
+  fact("42", "", "1", "730000", "anything", "71"),
 ];
 
 function harness() {
   const execQuery = jest.fn(async (query: string, params: any[]) => {
-    const uids: Uid[] = (params[0] ?? []).map(Number);
+    const uids: Uid[] = params[0] ?? [];
     if (query === relationWordingQuery) {
       return GRAPH.filter(
         (f) =>
           uids.includes(f.lh_object_uid) &&
           (f.rel_type_uid === "1146" ||
-            ([1981, 1986].includes(f.rel_type_uid) &&
+            (["1981", "1986"].includes(f.rel_type_uid) &&
               f.rh_object_uid === f.lh_object_uid)),
       )
-        .sort((a, b) => a.fact_uid - b.fact_uid)
+        .sort((a, b) => compareUids(a.fact_uid, b.fact_uid))
         .map((f) => ({
           uid: f.lh_object_uid,
           rel_type_uid: f.rel_type_uid,
@@ -99,13 +103,13 @@ function harness() {
     const named = GRAPH.find(
       (f) =>
         f.lh_object_uid === uid &&
-        [1146, 1225, 1726].includes(f.rel_type_uid) &&
+        ["1146", "1225", "1726"].includes(f.rel_type_uid) &&
         f.lh_object_uid !== f.rh_object_uid,
     );
     return named ? [named.lh_object_name] : [];
   });
   const allDescendantsOf = jest.fn(async (uid: Uid) =>
-    uid === "5138" ? [5139] : [],
+    uid === "5138" ? ["5139"] : [],
   );
   return {
     names: new FactNames(
@@ -118,7 +122,7 @@ function harness() {
   };
 }
 
-const write = (rel: number, relName = "", extra: Row = {}) => ({
+const write = (rel: Uid, relName = "", extra: Row = {}) => ({
   lh_object_uid: "1000000001",
   lh_object_name: "teapot",
   rel_type_uid: rel,
@@ -131,15 +135,15 @@ const write = (rel: number, relName = "", extra: Row = {}) => ({
 
 describe("FactNames.complete: the relation's name (#1109)", () => {
   it("names an unnamed relation by its forward phrase", async () => {
-    const facts = [write(1225)];
+    const facts = [write("1225")];
     await harness().names.complete(facts, [OWN, PUBLIC]);
     expect(facts[0].rel_type_name).toBe("is classified as a");
   });
 
   it("turns the formal name into the phrase, and keeps any other phrase", async () => {
     const facts = [
-      write(1225, "classification of an individual thing"),
-      write(5644, "is participant in"),
+      write("1225", "classification of an individual thing"),
+      write("5644", "is participant in"),
     ];
     await harness().names.complete(facts, [OWN, PUBLIC]);
     expect(facts.map((f) => f.rel_type_name)).toEqual([
@@ -149,31 +153,31 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
   });
 
   it("uses the relation's name when it has no phrase", async () => {
-    const facts = [write(1254)];
+    const facts = [write("1254")];
     await harness().names.complete(facts, null);
     expect(facts[0].rel_type_name).toBe("composition of an occurrence");
   });
 
   it("counts global and public phrases, and those in the writer's collections", async () => {
-    const own = [write(5644)];
+    const own = [write("5644")];
     await harness().names.complete(own, [OWN]);
     expect(own[0].rel_type_name).toBe("has as participant");
 
-    const hidden = [write(5644)];
+    const hidden = [write("5644")];
     await harness().names.complete(hidden, [OWN, HIDDEN]);
     expect(hidden[0].rel_type_name).toBe("is involved as participant in");
 
     // Internal writers and the scope-less dry run: global and public only.
-    const internal = [write(5644)];
+    const internal = [write("5644")];
     await harness().names.complete(internal, null);
     expect(internal[0].rel_type_name).toBe("has as participant");
   });
 
   it("keeps the formal name for a swapped-tag relation (until #1146)", async () => {
     const facts = [
-      write(5530),
-      write(5530, "by definition being involved as concerned"),
-      write(5530, "is by definition concerning a"),
+      write("5530"),
+      write("5530", "by definition being involved as concerned"),
+      write("5530", "is by definition concerning a"),
     ];
     await harness().names.complete(facts, null);
     expect(facts.map((f) => f.rel_type_name)).toEqual([
@@ -185,8 +189,8 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 
   it("names 5138 and its subtypes in the stored order, located first", async () => {
     const facts = [
-      write(5138, "being located in a physical object"),
-      write(5139),
+      write("5138", "being located in a physical object"),
+      write("5139"),
     ];
     await harness().names.complete(facts, null);
     expect(facts.map((f) => f.rel_type_name)).toEqual([
@@ -197,8 +201,8 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 
   it("names an active form by its role-1-first phrase, tagged inverse", async () => {
     const facts = [
-      fact("1000000001", "brewing", 1985, "1000000001", "teapot", "0"),
-      fact("1000000001", "brews", 1985, "1000000001", "teapot", "0"),
+      fact("1000000001", "brewing", "1985", "1000000001", "teapot", null),
+      fact("1000000001", "brews", "1985", "1000000001", "teapot", null),
     ];
     facts[1].rel_type_name = "active name for a term for a kind of occurrence";
     await harness().names.complete(facts, null);
@@ -210,16 +214,16 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 
   it("names a relation made in the same batch from the batch", async () => {
     const facts = [
-      fact("1000000077", "is a teacup of", 1146, "2850", "relation", "0"),
-      phrase("1000000077", "holds tea for", "0"),
-      write(1000000077, "is a teacup of"),
+      fact("1000000077", "is a teacup of", "1146", "2850", "relation", null),
+      phrase("1000000077", "holds tea for", null),
+      write("1000000077", "is a teacup of"),
     ];
     await harness().names.complete(facts, [OWN]);
     expect(facts[2].rel_type_name).toBe("holds tea for");
   });
 
   it("leaves temporary relations to the writer", async () => {
-    const facts = [write(7)];
+    const facts = [write("7")];
     const { names, execQuery } = harness();
     await names.complete(facts, null);
     expect(facts[0].rel_type_name).toBe("");
@@ -233,8 +237,8 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
 describe("FactNames.complete: the things' names (#1109)", () => {
   it("fills an empty name from the batch, then from the thing's defining names", async () => {
     const facts = [
-      write(1225, "", { lh_object_uid: "1000000009", lh_object_name: "cup" }),
-      write(1225, "", {
+      write("1225", "", { lh_object_uid: "1000000009", lh_object_name: "cup" }),
+      write("1225", "", {
         lh_object_uid: "1000000009",
         lh_object_name: "",
         rh_object_name: "",
@@ -249,7 +253,7 @@ describe("FactNames.complete: the things' names (#1109)", () => {
 
   it("falls back to a stored name for a thing with no defining fact", async () => {
     const facts = [
-      write(1225, "", {
+      write("1225", "", {
         lh_object_uid: "1000000001",
         lh_object_name: "",
         rh_object_uid: "730000",
@@ -264,8 +268,8 @@ describe("FactNames.complete: the things' names (#1109)", () => {
   });
 
   it("never fills a name row's left side or a symbol's right side", async () => {
-    const synonym = fact("1000000001", "", 1981, "1000000001", "", "0");
-    const symbol = fact("1000000001", "", 5523, "1000000001", "", "0");
+    const synonym = fact("1000000001", "", "1981", "1000000001", "", null);
+    const symbol = fact("1000000001", "", "5523", "1000000001", "", null);
     await harness().names.complete([synonym, symbol], null);
     expect(synonym).toMatchObject({
       lh_object_name: "",
@@ -276,13 +280,38 @@ describe("FactNames.complete: the things' names (#1109)", () => {
 
   it("leaves temporary things and sent names alone", async () => {
     const facts = [
-      write(1225, "", { lh_object_uid: "3", lh_object_name: "" }),
-      write(1225, "", { rh_object_name: "kettle" }),
+      write("1225", "", { lh_object_uid: "3", lh_object_name: "" }),
+      write("1225", "", { rh_object_name: "kettle" }),
     ];
     const { names, getNames } = harness();
     await names.complete(facts, null);
     expect(facts[0].lh_object_name).toBe("");
     expect(facts[1].rh_object_name).toBe("kettle");
-    expect(getNames).not.toHaveBeenCalledWith(3);
+    expect(getNames).not.toHaveBeenCalledWith("3");
+  });
+
+  it("names a # number no fact names yet by its written text, and keeps a stored name (#28, #30)", async () => {
+    const facts = [
+      // 3.40 has no fact yet: named by what its UID says.
+      write("5025", "has on scale a value equal to", {
+        rh_object_uid: "#340E-2",
+        rh_object_name: "",
+      }),
+      // A sent name is kept as sent.
+      write("5025", "has on scale a value equal to", {
+        rh_object_uid: "#1000000",
+        rh_object_name: "1,000,000",
+      }),
+      write("1726", "is a qualification of", {
+        lh_object_uid: "#-5",
+        lh_object_name: "",
+        rh_object_uid: "730000",
+        rh_object_name: "anything",
+      }),
+    ];
+    await harness().names.complete(facts, null);
+    expect(facts[0].rh_object_name).toBe("3.40");
+    expect(facts[1].rh_object_name).toBe("1,000,000");
+    expect(facts[2].lh_object_name).toBe("-5");
   });
 });

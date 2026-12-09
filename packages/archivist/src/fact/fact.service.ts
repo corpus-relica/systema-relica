@@ -76,7 +76,7 @@ export interface ExportFilterCriteria {
     end?: string;
   };
   creators?: string[];
-  factTypes?: number[];
+  factTypes?: Uid[];
   maxRecords?: number;
 }
 
@@ -508,7 +508,7 @@ export class FactService {
       throw (
         libraryDenial(before, scope, `Fact ${factUid}`) ??
         libraryDenial(
-          { collection_uid: changes.collection_uid },
+          { collection_uid: changes.collection_uid as Uid | null },
           scope,
           `Moving fact ${factUid}: its target`,
         ) ??
@@ -531,7 +531,9 @@ export class FactService {
       }
     }
     if ("collection_uid" in set) {
-      set.collection_name = await this.collectionNameOf(set.collection_uid);
+      set.collection_name = await this.collectionNameOf(
+        set.collection_uid as Uid | null,
+      );
     }
     const columns = Object.keys(set);
     if (columns.length === 0) {
@@ -891,9 +893,9 @@ export class FactService {
    * count.
    */
   deleteFact = async (
-    uid,
+    uid: Uid,
     scope: DeleteScope | null,
-    alsoDeleting: number[] = [],
+    alsoDeleting: Uid[] = [],
   ) => {
     const client = await this.graphService.getClient();
     let fact;
@@ -982,7 +984,7 @@ export class FactService {
    * link (1726) still used by a fact outside the batch refuses it (#1122),
    * as does leaving a thing undefined (#810) or cut off from the root (#1073).
    */
-  deleteFacts = async (uids, scope: DeleteScope | null) => {
+  deleteFacts = async (uids: Uid[], scope: DeleteScope | null) => {
     const facts = await Promise.all(
       uids.map((uid) => this.gellishBaseService._getFactInternal(uid)),
     );
@@ -999,7 +1001,7 @@ export class FactService {
         );
       }
     }
-    const batch = uids.map(Number);
+    const batch: Uid[] = [...uids];
     for (const fact of facts) {
       if (!fact || !isQualification(fact)) continue;
       if (classifyDeleteAccess(fact.collection_uid, scope) === "unseen") {
@@ -1077,11 +1079,8 @@ export class FactService {
       });
     }
 
-    // Handle date UIDs (15,000,000 - 30,000,000)
-    const lhUidInt = fact.lh_object_uid;
-    if (lhUidInt >= 15000000 && lhUidInt <= 30000000) {
-      // For date UIDs, use the provided UID as-is
-    }
+    // A date's UID is the date itself (`isDateUid`, #1125): never a
+    // temporary UID, so it is written as given.
 
     if (isTempUid(fact.rh_object_uid)) {
       finalFact = Object.assign({}, finalFact, {
@@ -1165,18 +1164,18 @@ export class FactService {
           if (isTempUid(fact.rh_object_uid)) acc.add(fact.rh_object_uid);
           if (isTempUid(fact.rel_type_uid)) acc.add(fact.rel_type_uid);
           return acc;
-        }, new Set())
+        }, new Set<Uid>())
         .values(),
     );
 
     // Allocate entity UIDs for temp UIDs (one batch round trip)
-    const newUIDMap: { [key: number]: number } = {};
+    const newUIDMap = new Map<Uid, Uid>();
     if (tempUIDs.length > 0) {
       const entityUids = await this.uidService.reserveEntityUID(
         tempUIDs.length,
       );
-      (tempUIDs as number[]).forEach((tempUID, i) => {
-        newUIDMap[tempUID] = entityUids[i];
+      (tempUIDs as Uid[]).forEach((tempUID, i) => {
+        newUIDMap.set(tempUID, entityUids[i]);
       });
     }
 
@@ -1195,13 +1194,13 @@ export class FactService {
         Object.assign({}, fact, {
           fact_uid,
           lh_object_uid: isTempUid(lh_object_uid)
-            ? newUIDMap[lh_object_uid]
+            ? newUIDMap.get(lh_object_uid)
             : lh_object_uid,
           rh_object_uid: isTempUid(rh_object_uid)
-            ? newUIDMap[rh_object_uid]
+            ? newUIDMap.get(rh_object_uid)
             : rh_object_uid,
           rel_type_uid: isTempUid(rel_type_uid)
-            ? newUIDMap[rel_type_uid]
+            ? newUIDMap.get(rel_type_uid)
             : rel_type_uid,
         }),
       );
@@ -1219,15 +1218,16 @@ export class FactService {
     console.log("$$$$$$$$$$$$$$$$$ -- Updating cache with new facts...");
     console.log(resolvedFacts);
 
-    const collectionNames = new Map<Uid, string>();
-    for (const uid of new Set(
-      resolvedFacts.map((fact) => Number(fact.collection_uid ?? 0)),
+    // Keyed by collection UID (text); null is a global fact, with no name.
+    const collectionNames = new Map<Uid | null, string>();
+    for (const uid of new Set<Uid | null>(
+      resolvedFacts.map((fact) => fact.collection_uid || null),
     )) {
       collectionNames.set(uid, await this.collectionNameOf(uid));
     }
     const factsWithCollectionNames = resolvedFacts.map((fact) =>
       Object.assign({}, fact, this.languageOf(fact), {
-        collection_name: collectionNames.get(fact.collection_uid ?? 0),
+        collection_name: collectionNames.get(fact.collection_uid || null),
       }),
     );
 
@@ -1339,8 +1339,10 @@ export class FactService {
    * A new fact's collection name always comes from its uid; a name the
    * caller sent is ignored (#1102).
    */
-  private async collectionNameOf(collectionUid: unknown): Promise<string> {
-    const uid = collectionUid ?? 0;
+  private async collectionNameOf(
+    collectionUid: Uid | null | undefined,
+  ): Promise<string> {
+    const uid = collectionUid;
     if (!uid) return "";
     try {
       const names = await this.gellishBaseService.getNames(uid);
@@ -1592,7 +1594,7 @@ export class FactService {
       message?: string;
     }>;
   }> => {
-    const EXCLUDED_REL_TYPES = new Set([1146, 1225, 1726]);
+    const EXCLUDED_REL_TYPES = new Set<Uid>(["1146", "1225", "1726"]);
 
     // Fail CLOSED on a cold relation cone: getAllRelatedFacts keeps only facts
     // whose rel_type_uid is in allDescendantsOf(2850), so an empty cone would
@@ -1614,7 +1616,7 @@ export class FactService {
       (f: any) => !EXCLUDED_REL_TYPES.has(f.rel_type_uid),
     );
 
-    const kindOverride = new Map<Uid, number>([[individualUid, newKindUid]]);
+    const kindOverride = new Map<Uid, Uid>([[individualUid, newKindUid]]);
 
     const violations = [];
     let restricted = false;
@@ -2099,8 +2101,8 @@ export class FactService {
       validity_context_name: "",
       intention: "",
       // Gellish columns 13 and 6 (#1453): only when stated
-      creator_uid: null as number | null,
-      author_uid: null as number | null,
+      creator_uid: null as Uid | null,
+      author_uid: null as Uid | null,
       ...additionalFields, // Client-provided values override defaults
     };
 
@@ -2279,12 +2281,13 @@ function movedTriple(
   set: Record<string, unknown>,
 ): AddedTriple | null {
   const columns = ["lh_object_uid", "rel_type_uid", "rh_object_uid"] as const;
+  // UIDs are text and compare as text (a `#` number's included).
   const changed = columns.some(
-    (column) => column in set && Number(set[column]) !== Number(before[column]),
+    (column) => column in set && set[column] !== before[column],
   );
   if (!changed) return null;
   const value = (column: (typeof columns)[number]) =>
-    Number(column in set ? set[column] : before[column]);
+    (column in set ? set[column] : before[column]) as Uid;
   return {
     lh_object_uid: value("lh_object_uid"),
     rel_type_uid: value("rel_type_uid"),

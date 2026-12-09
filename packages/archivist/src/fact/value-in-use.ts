@@ -50,13 +50,14 @@ export const isQualification = (fact: { rel_type_uid: unknown }) =>
   fact.rel_type_uid === QUALIFICATION_UID;
 
 const isVisible = (
-  collectionUid: unknown,
+  collectionUid: Uid | null | undefined,
   scope: DeleteScope | null,
 ): boolean => {
   if (scope === null) return true;
-  // pg returns bigint columns as strings; 0/NULL is global, readable by all.
-  const collection = collectionUid ?? 0;
-  return !collection || scope.visibleCollections.includes(collection);
+  // NULL is global, readable by all.
+  return (
+    collectionUid == null || scope.visibleCollections.includes(collectionUid)
+  );
 };
 
 const describe = (use: ValueUse) =>

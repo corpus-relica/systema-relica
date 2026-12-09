@@ -82,7 +82,7 @@ describe("fact date columns — E2E (#1453)", () => {
   }, 15000);
 
   it("no create path stores an empty string in either date column", async () => {
-    const written: number[] = [];
+    const written: Uid[] = [];
     for (const blank of ["", null]) {
       const { a, b } = await pair();
       const [viaBatch] = await insertFacts(s.factService, [
@@ -109,7 +109,7 @@ describe("fact date columns — E2E (#1453)", () => {
         } as any,
         null,
       );
-      written.push(Number((single as any).fact_uid));
+      written.push((single as any).fact_uid);
 
       const third = await pair();
       const related = await s.factService.relateByTriple(

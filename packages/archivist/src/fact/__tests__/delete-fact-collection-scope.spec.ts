@@ -32,7 +32,7 @@ const userScope: DeleteScope = {
 };
 const adminScope: DeleteScope = { ...userScope, isAdmin: true };
 
-const factIn = (fact_uid: Uid, collection_uid: any) => ({
+const factIn = (fact_uid: Uid, collection_uid: Uid | null) => ({
   fact_uid,
   lh_object_uid: "1001",
   rel_type_uid: "5935",
@@ -45,9 +45,8 @@ describe("classifyDeleteAccess", () => {
     expect(classifyDeleteAccess(HIDDEN, null)).toBe("allowed");
   });
 
-  it("allows the caller’s own collection, and handles bigint strings", () => {
+  it("allows the caller’s own collection", () => {
     expect(classifyDeleteAccess(OWN, userScope)).toBe("allowed");
-    expect(classifyDeleteAccess(String(OWN), userScope)).toBe("allowed");
   });
 
   it("forbids a visible collection the caller can’t write", () => {
@@ -63,11 +62,16 @@ describe("classifyDeleteAccess", () => {
     expect(classifyDeleteAccess(HIDDEN, adminScope)).toBe("unseen");
   });
 
-  it("keeps global (0/NULL) facts admin-only", () => {
-    for (const global of [0, "0", null, undefined]) {
+  it("keeps global (NULL) facts admin-only", () => {
+    for (const global of [null, undefined]) {
       expect(classifyDeleteAccess(global, userScope)).toBe("forbidden");
       expect(classifyDeleteAccess(global, adminScope)).toBe("allowed");
     }
+  });
+
+  it('never reads "0" as global: it is no collection, so nobody sees it (#30)', () => {
+    expect(classifyDeleteAccess("0", userScope)).toBe("unseen");
+    expect(classifyDeleteAccess("0", adminScope)).toBe("unseen");
   });
 });
 
@@ -133,7 +137,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
     it("deletes a fact in the caller’s own collection", async () => {
       getFactInternal.mockResolvedValue(factIn("1", OWN));
 
-      const result = await factService.deleteFact(1, userScope);
+      const result = await factService.deleteFact("1", userScope);
 
       expect(result).toMatchObject({ result: "success", uid: "1" });
       expect(deleteQueries()).toHaveLength(1);
@@ -141,10 +145,10 @@ describe("FactService deletes — caller scope (#1045)", () => {
 
     it("answers an unseen fact exactly like a missing one", async () => {
       getFactInternal.mockResolvedValue(factIn("1", HIDDEN));
-      const unseen = await factService.deleteFact(1, userScope);
+      const unseen = await factService.deleteFact("1", userScope);
 
       getFactInternal.mockResolvedValue(null);
-      const missing = await factService.deleteFact(2, userScope);
+      const missing = await factService.deleteFact("2", userScope);
 
       expect(unseen).toBe(false);
       expect(missing).toBe(false);
@@ -154,7 +158,7 @@ describe("FactService deletes — caller scope (#1045)", () => {
     it("denies a visible fact the caller can’t write, without deleting", async () => {
       getFactInternal.mockResolvedValue(factIn("1", PUBLIC));
 
-      await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
+      await expect(factService.deleteFact("1", userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
       );
       expect(deleteQueries()).toHaveLength(0);
@@ -164,13 +168,13 @@ describe("FactService deletes — caller scope (#1045)", () => {
 
     it("denies a global fact to a non-admin, allows it for an admin", async () => {
       getFactInternal.mockResolvedValue(factIn("1", null));
-      await expect(factService.deleteFact(1, userScope)).rejects.toThrow(
+      await expect(factService.deleteFact("1", userScope)).rejects.toThrow(
         DELETE_DENIED_MESSAGE,
       );
 
-      getFactInternal.mockResolvedValue(factIn("1", 0));
+      getFactInternal.mockResolvedValue(factIn("1", null));
       await expect(
-        factService.deleteFact(1, adminScope),
+        factService.deleteFact("1", adminScope),
       ).resolves.toMatchObject({ result: "success" });
       expect(deleteQueries()).toHaveLength(1);
     });
@@ -179,14 +183,14 @@ describe("FactService deletes — caller scope (#1045)", () => {
       getFactInternal.mockResolvedValue(factIn("1", PUBLIC));
 
       await expect(
-        factService.deleteFact(1, adminScope),
+        factService.deleteFact("1", adminScope),
       ).resolves.toMatchObject({ result: "success" });
     });
 
     it("does not check scope for internal (null) callers", async () => {
       getFactInternal.mockResolvedValue(factIn("1", HIDDEN));
 
-      await expect(factService.deleteFact(1, null)).resolves.toMatchObject({
+      await expect(factService.deleteFact("1", null)).resolves.toMatchObject({
         result: "success",
       });
     });
@@ -195,21 +199,21 @@ describe("FactService deletes — caller scope (#1045)", () => {
   describe("deleteFacts", () => {
     it("denies the whole batch when any fact is unwritable, deleting none", async () => {
       getFactInternal.mockImplementation(async (uid) =>
-        uid === 2 ? factIn("2", PUBLIC) : factIn(uid, OWN),
+        uid === "2" ? factIn("2", PUBLIC) : factIn(uid, OWN),
       );
 
       await expect(
-        factService.deleteFacts([1, 2, 3], userScope),
+        factService.deleteFacts(["1", "2", "3"], userScope),
       ).rejects.toThrow(DELETE_DENIED_MESSAGE);
       expect(graphService.getClient).not.toHaveBeenCalled();
     });
 
     it("skips unseen facts like missing ones and deletes the rest", async () => {
       getFactInternal.mockImplementation(async (uid) =>
-        uid === 2 ? factIn("2", HIDDEN) : factIn(uid, OWN),
+        uid === "2" ? factIn("2", HIDDEN) : factIn(uid, OWN),
       );
 
-      const results = await factService.deleteFacts([1, 2], userScope);
+      const results = await factService.deleteFacts(["1", "2"], userScope);
 
       expect(results[0]).toMatchObject({ result: "success" });
       expect(results[1]).toBe(false);
@@ -224,9 +228,9 @@ describe("FactService deletes — caller scope (#1045)", () => {
       await factService.unrelateByTriple("1001", "5935", "1002", userScope);
 
       expect(graphService.execQuery).toHaveBeenCalledWith(expect.any(String), [
-        1001,
-        5935,
-        1002,
+        "1001",
+        "5935",
+        "1002",
         [OWN, PUBLIC],
       ]);
     });

@@ -4,7 +4,7 @@ import type {
 } from "@relica/websocket-contracts";
 import { Readings, roleOneOnLeft } from "./duplicates";
 import { byFactUid } from "../graph/uid-order";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /** At most this many things in one tree. */
 export const MAX_TREE_MEMBERS = 100;
@@ -55,7 +55,7 @@ export async function relationTreeOf(
         [relationUid, frontier, visibleCollections],
       )) ?? [];
     const readings = await readingsOf(rows, visibleCollections);
-    const next: number[] = [];
+    const next: Uid[] = [];
     for (const row of rows) {
       const lh = {
         uid: row.lh_object_uid,
@@ -88,13 +88,13 @@ export async function relationTreeOf(
   const all = [...read.values()];
   const links = all
     .filter((l) => seen.has(l.role1.uid) && seen.has(l.role2.uid))
-    .sort((a, b) => a.factUid - b.factUid);
+    .sort((a, b) => compareUids(a.factUid, b.factUid));
 
   // Steps from the members that are role 1 of no link, role 2 → role 1.
   const steps = new Map<Uid, number>();
   let level = [...seen]
     .filter((m) => !links.some((l) => l.role1.uid === m))
-    .sort((a, b) => a - b);
+    .sort(compareUids);
   for (let step = 0; level.length > 0; step++) {
     level.forEach((m) => steps.set(m, step));
     level = [
@@ -106,7 +106,9 @@ export async function relationTreeOf(
     ].filter((m) => !steps.has(m));
   }
   const members = [...seen].sort(
-    (a, b) => (steps.get(a) ?? Infinity) - (steps.get(b) ?? Infinity) || a - b,
+    (a, b) =>
+      (steps.get(a) ?? Infinity) - (steps.get(b) ?? Infinity) ||
+      compareUids(a, b),
   );
   // An end is role 2 of no fact at all, even one reaching past the cap.
   const ends = members.filter((m) => !all.some((l) => l.role2.uid === m));

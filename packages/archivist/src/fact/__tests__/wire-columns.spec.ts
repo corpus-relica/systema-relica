@@ -59,8 +59,8 @@ describe("wire columns (#1452)", () => {
       author_uid: "1000006983",
     });
     expect(cleaned).not.toHaveProperty("reason");
-    expect(cleaned.creator_uid).toBe(1000000081);
-    expect(cleaned.author_uid).toBe(1000006983);
+    expect(cleaned.creator_uid).toBe("1000000081");
+    expect(cleaned.author_uid).toBe("1000006983");
   });
 
   it("forWireEdit drops reason, creator_uid and author_uid (#1453)", () => {

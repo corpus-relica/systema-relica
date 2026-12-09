@@ -61,7 +61,7 @@ describe("FactService.getClassified optimization", () => {
   describe("recursive mode optimization", () => {
     it("should make single query for multiple subtypes instead of N queries", async () => {
       const parentTypeUid = "730044"; // Physical object
-      const subtypeUids = [730045, 730046, 730047]; // Mock subtypes
+      const subtypeUids = ["730045", "730046", "730047"]; // Mock subtypes
 
       const mockFacts = [
         {
@@ -104,7 +104,7 @@ describe("FactService.getClassified optimization", () => {
 
     it("should return empty array when no classified entities found", async () => {
       const parentTypeUid = "730044";
-      const subtypeUids = [730045, 730046];
+      const subtypeUids = ["730045", "730046"];
 
       (cacheService.allDescendantsOf as jest.Mock).mockResolvedValue(
         subtypeUids,

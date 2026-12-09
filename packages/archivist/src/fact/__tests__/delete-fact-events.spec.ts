@@ -1,6 +1,7 @@
 import { FactService } from "../fact.service";
 import { deleteFactQuery } from "../../graph/queries.pg";
 import { DeletionEventBus } from "../../events/deletion-event-bus.service";
+import type { Uid } from "@relica/types";
 
 /**
  * #1050: deleteFact announces the committed deletion, with the deleted row, so
@@ -20,7 +21,7 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
     rh_object_uid: "202",
     collection_uid: "500",
   };
-  const scope = (writable: number[], visible = [500]) => ({
+  const scope = (writable: Uid[], visible: Uid[] = ["500"]) => ({
     visibleCollections: visible,
     writableCollections: writable,
     isAdmin: false,
@@ -58,7 +59,7 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
     const events: any[] = [];
     bus.onFactsDeleted((event) => events.push(event));
 
-    await serviceFor(fact).deleteFact(9, scope([500]));
+    await serviceFor(fact).deleteFact("9", scope(["500"]));
 
     expect(log).toEqual(["BEGIN", "DELETE", "COMMIT", "reconcile", "event 9"]);
     expect(events).toEqual([
@@ -81,22 +82,26 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
       return { rows: [] };
     });
 
-    await expect(serviceFor(fact).deleteFact(9, null)).rejects.toThrow("boom");
+    await expect(serviceFor(fact).deleteFact("9", null)).rejects.toThrow(
+      "boom",
+    );
     expect(log).not.toContainEqual(expect.stringMatching(/^event/));
   });
 
   it("announces nothing for a missing fact", async () => {
-    expect(await serviceFor(null).deleteFact(9, null)).toBe(false);
+    expect(await serviceFor(null).deleteFact("9", null)).toBe(false);
     expect(log).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
   it("announces nothing for a fact the caller cannot see", async () => {
-    expect(await serviceFor(fact).deleteFact(9, scope([], [600]))).toBe(false);
+    expect(await serviceFor(fact).deleteFact("9", scope([], ["600"]))).toBe(
+      false,
+    );
     expect(log).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
   it("announces nothing when the caller may not delete the fact", async () => {
-    await expect(serviceFor(fact).deleteFact(9, scope([]))).rejects.toThrow();
+    await expect(serviceFor(fact).deleteFact("9", scope([]))).rejects.toThrow();
     expect(log).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
@@ -104,8 +109,8 @@ describe("FactService.deleteFact deletion event (#1050)", () => {
     const events: any[] = [];
     bus.onFactsDeleted((event) => events.push(event.fact_uids));
 
-    await serviceFor(fact).deleteFacts([9, 9], scope([500]));
+    await serviceFor(fact).deleteFacts(["9", "9"], scope(["500"]));
 
-    expect(events).toEqual([[9], [9]]);
+    expect(events).toEqual([["9"], ["9"]]);
   });
 });

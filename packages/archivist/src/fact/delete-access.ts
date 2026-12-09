@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import {
   DELETE_DENIED_MESSAGE,
   DeleteScope,
@@ -30,7 +31,7 @@ export class DeleteDeniedError extends Error {
 /**
  * Classify one fact's STORED collection against the caller's scope.
  *
- * - global (0/NULL): admins only
+ * - global (NULL): admins only
  * - not visible: 'unseen' (admins get no visibility bypass)
  * - visible: admins, or the caller's writable collections
  * - the library (a collection below 1B, or global) when the caller is a
@@ -38,19 +39,19 @@ export class DeleteDeniedError extends Error {
  *   included ('unseen' still wins); `libraryDenial` says why
  */
 export function classifyDeleteAccess(
-  collectionUid: unknown,
+  collectionUid: Uid | null | undefined,
   scope: DeleteScope | null,
 ): DeleteAccess {
   if (scope === null) return "allowed";
 
-  // pg returns bigint columns as strings
-  const collection = collectionUid ?? 0;
+  // A UID is text; a fact with no collection (NULL) is global.
+  const collection = collectionUid ?? null;
   if (scope.libraryReadOnly && isLibraryCollection(collection)) {
-    return collection && !scope.visibleCollections.includes(collection)
+    return collection !== null && !scope.visibleCollections.includes(collection)
       ? "unseen"
       : "forbidden";
   }
-  if (!collection) return scope.isAdmin ? "allowed" : "forbidden";
+  if (collection === null) return scope.isAdmin ? "allowed" : "forbidden";
 
   if (!scope.visibleCollections.includes(collection)) return "unseen";
   if (scope.isAdmin || scope.writableCollections.includes(collection)) {

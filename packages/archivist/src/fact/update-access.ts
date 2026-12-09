@@ -1,3 +1,4 @@
+import { isDigitUid, Uid } from "@relica/types";
 import {
   DeleteScope,
   UPDATE_DENIED_MESSAGE,
@@ -11,7 +12,7 @@ import { classifyDeleteAccess, DeleteAccess } from "./delete-access";
  * at the mutation, for every update path. It is the delete rule (#1045)
  * applied to the fact's STORED collection: a user edits facts only in the
  * collections they may write to (their default and the ones they own,
- * #1288); an admin in any collection they can see, and global (0/NULL) facts.
+ * #1288); an admin in any collection they can see, and global (NULL) facts.
  * An update that MOVES the fact must also be allowed to write the target
  * collection, so only admins make a fact global.
  *
@@ -39,20 +40,17 @@ const has = (object: Row, key: string) =>
 
 /**
  * Whether `changes` puts the fact in another collection. A change that names
- * the stored collection again (a draft round trip, 0 for a NULL) is no move.
+ * the stored collection again (a draft round trip, null for a global fact)
+ * is no move. UIDs are text and compare as text; "no collection" is null.
  */
 export function movesCollection(before: Row, changes: Row): boolean {
   if (!has(changes, "collection_uid")) return false;
-  // pg returns bigint columns as strings
-  return (
-    Number(changes.collection_uid ?? 0) !== Number(before.collection_uid ?? 0)
-  );
+  return (changes.collection_uid ?? null) !== (before.collection_uid ?? null);
 }
 
-/** A collection an update may name: none (0/NULL) or a positive integer. */
-function isCollectionUid(value: unknown): boolean {
-  const uid = Number(value ?? 0);
-  return Number.isInteger(uid) && uid >= 0;
+/** A collection an update may name: none (null) or a digit UID. */
+function isCollectionUid(value: unknown): value is Uid | null | undefined {
+  return value == null || (typeof value === "string" && isDigitUid(value));
 }
 
 /**
@@ -65,11 +63,15 @@ export function classifyUpdateAccess(
   changes: Row,
   scope: DeleteScope | null,
 ): DeleteAccess {
-  const stored = classifyDeleteAccess(before.collection_uid, scope);
+  const stored = classifyDeleteAccess(
+    before.collection_uid as Uid | null,
+    scope,
+  );
   if (stored !== "allowed") return stored;
   if (!movesCollection(before, changes)) return "allowed";
-  if (!isCollectionUid(changes.collection_uid)) return "forbidden";
-  return classifyDeleteAccess(changes.collection_uid, scope) === "allowed"
+  const target = changes.collection_uid;
+  if (!isCollectionUid(target)) return "forbidden";
+  return classifyDeleteAccess(target, scope) === "allowed"
     ? "allowed"
     : "forbidden";
 }
@@ -95,7 +97,7 @@ export function columnsToWrite(before: Row, changes: Row): Row {
     set[key] = changes[key];
   }
   if (movesCollection(before, changes)) {
-    set.collection_uid = Number(changes.collection_uid ?? 0) || null;
+    set.collection_uid = changes.collection_uid ?? null;
   }
   return set;
 }

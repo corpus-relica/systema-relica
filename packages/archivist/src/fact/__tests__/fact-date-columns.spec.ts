@@ -155,7 +155,7 @@ describe("fact date columns (#1453)", () => {
     );
     let [sql, params] = updateCall();
     expect(sql).toContain("effective_from = $2, latest_update = $3");
-    expect(params).toEqual([555, null, null]);
+    expect(params).toEqual(["555", null, null]);
 
     execQuery.mockClear();
     await factService.upsertFact(
@@ -165,7 +165,7 @@ describe("fact date columns (#1453)", () => {
     );
     [sql, params] = updateCall();
     expect(params).toEqual([
-      555,
+      "555",
       "1999-05-04T00:00:00.000Z",
       "2026-11-29T09:00:00.000Z",
     ]);
@@ -178,7 +178,7 @@ describe("fact date columns (#1453)", () => {
     );
     [sql, params] = updateCall();
     expect(sql).not.toContain("effective_from");
-    expect(params).toEqual([555, "New"]);
+    expect(params).toEqual(["555", "New"]);
 
     // Only unreadable text: nothing to write, the stored row answers
     execQuery.mockClear();
@@ -205,6 +205,9 @@ describe("fact date columns (#1453)", () => {
     expect(order("latest_update", "ASC")).toBe(
       "ORDER BY latest_update ASC NULLS LAST",
     );
-    expect(order("fact_uid", "ASC")).toBe("ORDER BY fact_uid ASC");
+    // A UID column sorts by length, then text (#29): 999 before 1000.
+    expect(order("fact_uid", "ASC")).toBe(
+      'ORDER BY length(fact_uid), fact_uid COLLATE "C"',
+    );
   });
 });

@@ -61,7 +61,7 @@ describe("deleting a last defining fact — E2E (#810)", () => {
     entityService = services.entityService;
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [own, hidden] = collections.rows.map((row) => Number(row.collection_uid));
+    [own, hidden] = collections.rows.map((row) => row.collection_uid as Uid);
     scope = {
       visibleCollections: [own],
       writableCollections: [own],

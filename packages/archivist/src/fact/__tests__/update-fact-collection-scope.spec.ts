@@ -64,7 +64,7 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
       );
 
       expect(factService.upsertFact).toHaveBeenCalledWith(
-        111,
+        "111",
         { remarks: "x" },
         userScope,
       );
@@ -91,8 +91,8 @@ describe("FactHandlers updates — caller scope on the wire (#1051)", () => {
 
 describe("push:persist updates — caller scope (#1051)", () => {
   const stored: Record<Uid, any> = {
-    2000000011: { fact_uid: "2000000011", collection_uid: String(OWN) },
-    2000000012: { fact_uid: "2000000012", collection_uid: String(PUBLIC) },
+    "2000000011": { fact_uid: "2000000011", collection_uid: OWN },
+    "2000000012": { fact_uid: "2000000012", collection_uid: PUBLIC },
   };
   const draft = (fact_uid: Uid, collection_uid: Uid, isNew = false) => ({
     fact_uid,
@@ -146,7 +146,7 @@ describe("push:persist updates — caller scope (#1051)", () => {
 
     const { fact_uid, isNew, ...updates } = draft("2000000011", OWN);
     expect(factService.upsertFact).toHaveBeenCalledWith(
-      2000000011,
+      "2000000011",
       updates,
       userScope,
       { removing: [], adding: [] },

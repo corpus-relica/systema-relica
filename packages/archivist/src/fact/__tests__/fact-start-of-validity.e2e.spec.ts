@@ -211,7 +211,7 @@ describe("start of validity at write time — E2E (#1451)", () => {
         collectionUid,
       );
       const [created] = (resolved.raw ?? resolved).createdFacts;
-      return Number(created);
+      return created as Uid;
     };
 
     const before = Date.now();

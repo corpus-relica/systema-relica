@@ -60,23 +60,21 @@ describe("deleting a value in use — E2E (#1122)", () => {
     valueUid: Uid,
     collection = own,
     columns: Record<string, unknown> = {},
-  ) =>
-    Number(
-      (
-        await insertFacts(factService, [
-          {
-            lh_object_uid: thing,
-            lh_object_name: name("thing"),
-            rel_type_uid: "5020",
-            rel_type_name: "is qualified as",
-            rh_object_uid: valueUid,
-            rh_object_name: "",
-            collection_uid: collection,
-            ...columns,
-          },
-        ])
-      )[0].fact_uid,
-    );
+  ): Promise<Uid> =>
+    (
+      await insertFacts(factService, [
+        {
+          lh_object_uid: thing,
+          lh_object_name: name("thing"),
+          rel_type_uid: "5020",
+          rel_type_name: "is qualified as",
+          rh_object_uid: valueUid,
+          rh_object_name: "",
+          collection_uid: collection,
+          ...columns,
+        },
+      ])
+    )[0].fact_uid;
 
   const exists = async (factUid: Uid) =>
     (await pgPool.query("SELECT 1 FROM facts WHERE fact_uid = $1", [factUid]))
@@ -90,7 +88,7 @@ describe("deleting a value in use — E2E (#1122)", () => {
     factService = services.factService;
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [own, hidden] = collections.rows.map((row) => Number(row.collection_uid));
+    [own, hidden] = collections.rows.map((row) => row.collection_uid as Uid);
     scope = {
       visibleCollections: [own],
       writableCollections: [own],

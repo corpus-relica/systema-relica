@@ -148,7 +148,7 @@ describe("the grounding rule — E2E (#1073)", () => {
 
   it("finds everything below a thing: subtypes, values and individuals", async () => {
     const rows = await run(belowQuery, [[collected.uid], [], [], [], []]);
-    expect(rows.map((row) => Number(row.uid)).sort()).toEqual(
+    expect(rows.map((row) => row.uid as Uid).sort()).toEqual(
       [collected.uid, leaf.uid, tag.uid, fido.uid].sort(),
     );
   });

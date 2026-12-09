@@ -1,4 +1,9 @@
-import { isTempUid, type RelationReadings, Uid } from "@relica/types";
+import {
+  isStoredUid,
+  isTempUid,
+  type RelationReadings,
+  Uid,
+} from "@relica/types";
 import { byFactUid } from "../graph/uid-order";
 
 /**
@@ -31,10 +36,10 @@ export class DuplicateFactError extends Error {
 }
 
 export interface FactKey {
-  fact_uid?: unknown;
-  lh_object_uid: unknown;
-  rel_type_uid: unknown;
-  rh_object_uid: unknown;
+  fact_uid?: Uid | null;
+  lh_object_uid: Uid;
+  rel_type_uid: Uid;
+  rh_object_uid: Uid;
   lh_object_name?: unknown;
   rh_object_name?: unknown;
   rel_type_name?: unknown;
@@ -145,7 +150,7 @@ export async function findDuplicates(
   query: Query,
   readings: Readings,
 ): Promise<Duplicate[]> {
-  const duplicates = new Map<Uid, string>();
+  const duplicates = new Map<number, string>();
   const keys = facts.map((fact) => keyOf(fact, readings));
 
   const first = new Map<string, number>();
@@ -170,13 +175,14 @@ export async function findDuplicates(
         !isTemp(fact.rel_type_uid),
     );
   if (stored.length) {
+    // The checked facts' own UIDs, where they have one already (text).
     const own = facts
-      .map((fact) => Number(fact.fact_uid))
-      .filter((uid) => Number.isFinite(uid) && uid > 0);
+      .map((fact) => fact.fact_uid)
+      .filter((uid): uid is Uid => isStoredUid(uid));
     const rows = await query(storedFactsQuery, [
-      stored.map(({ fact }) => Number(fact.lh_object_uid)),
-      stored.map(({ fact }) => Number(fact.rel_type_uid)),
-      stored.map(({ fact }) => Number(fact.rh_object_uid)),
+      stored.map(({ fact }) => fact.lh_object_uid),
+      stored.map(({ fact }) => fact.rel_type_uid),
+      stored.map(({ fact }) => fact.rh_object_uid),
       stored.map(({ fact }) => text(fact.lh_object_name)),
       stored.map(({ fact }) => text(fact.rh_object_name)),
       visible,

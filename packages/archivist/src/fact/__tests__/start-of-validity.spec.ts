@@ -18,7 +18,16 @@ describe("startOfValidity (#1451)", () => {
 
   it("leaves a subtype of 1146 or 1726 and every other relation without a start", () => {
     // 5277 is a subtype of 1146 and 5020 of 1225; neither starts now.
-    for (const rel of [1225, 1981, 1986, 5020, 5277, 5025, 1190, 4714]) {
+    for (const rel of [
+      "1225",
+      "1981",
+      "1986",
+      "5020",
+      "5277",
+      "5025",
+      "1190",
+      "4714",
+    ]) {
       expect({
         rel,
         start: startOfValidity({ rel_type_uid: rel }, now),
@@ -30,7 +39,7 @@ describe("startOfValidity (#1451)", () => {
 
   it("keeps a stated start", () => {
     const stated = "1994-01-01";
-    for (const rel of [1146, 1726, 1225, 5025]) {
+    for (const rel of ["1146", "1726", "1225", "5025"]) {
       // Kept as the same day, written as UTC midnight ISO text since #1453
       // (the column is a timestamptz, which would read a bare date in the
       // session's time zone)

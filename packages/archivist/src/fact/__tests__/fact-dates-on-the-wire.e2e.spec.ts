@@ -1,5 +1,6 @@
 import Redis from "ioredis";
 import { Pool } from "pg";
+import { isMintedFactUidSql, type Uid } from "@relica/types";
 import { FactSchema } from "@relica/websocket-contracts";
 import {
   e2ePool,
@@ -13,6 +14,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { byFactUid } from "../../graph/uid-order";
 
 /**
  * #1453: what a fact's dates look like on the way out, against the file's
@@ -62,14 +64,12 @@ describe("fact dates on the wire — E2E (#1453)", () => {
       },
     ]);
     // a library fact whose start migration 036 converted, and two new ones
-    const library = Number(
-      (
-        await pgPool.query(
-          `SELECT fact_uid FROM facts WHERE fact_uid < 2000000000
-             AND effective_from IS NOT NULL ORDER BY fact_uid LIMIT 1`,
-        )
-      ).rows[0].fact_uid,
-    );
+    const library: Uid = (
+      await pgPool.query(
+        `SELECT fact_uid FROM facts WHERE NOT ${isMintedFactUidSql("fact_uid")}
+           AND effective_from IS NOT NULL ORDER BY ${byFactUid()} LIMIT 1`,
+      )
+    ).rows[0].fact_uid;
     // submitBinaryFact's own answer: what a wire create (fact:create,
     // fact:submitFact) sends back
     const other = await mintIndividual(s.factService, {

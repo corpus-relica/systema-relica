@@ -16,7 +16,7 @@ import { Uid } from "@relica/types";
  * hidden is revealed.
  */
 
-export const DEFINING_RELATIONS = [1146, 1225, 1726];
+export const DEFINING_RELATIONS: readonly Uid[] = ["1146", "1225", "1726"];
 
 export class LastDefinitionError extends Error {
   constructor(message: string) {
@@ -73,7 +73,7 @@ export async function definingRelations(cache: {
   const cones = await Promise.all(
     DEFINING_RELATIONS.map(async (uid) => [
       uid,
-      ...(await cache.allDescendantsOf(uid)).map(Number),
+      ...(await cache.allDescendantsOf(uid)),
     ]),
   );
   return [...new Set(cones.flat())];
@@ -100,7 +100,7 @@ export async function definingRelations(cache: {
 export const ANYTHING = "730000";
 
 /** The relations that make a thing's chain: what the taxonomy reads, and classification. */
-export const GROUNDING_RELATIONS = [1146, 1726, 1225];
+export const GROUNDING_RELATIONS: readonly Uid[] = ["1146", "1726", "1225"];
 
 /** Runs one SQL statement and answers its rows: a pg client or `execQuery`. */
 export type RunQuery = (
@@ -120,17 +120,18 @@ export interface AddedTriple {
  * triples it would add (an update removes its old row and adds its new one).
  */
 export interface GraphChange {
-  removing: number[];
+  removing: Uid[];
   adding: AddedTriple[];
 }
 
 export const NO_CHANGE: GraphChange = { removing: [], adding: [] };
 
+// UIDs go to SQL as text, as they are (a `#` number's included).
 const changeParams = (change: GraphChange) => [
-  change.removing.map(Number),
-  change.adding.map((t) => Number(t.lh_object_uid)),
-  change.adding.map((t) => Number(t.rel_type_uid)),
-  change.adding.map((t) => Number(t.rh_object_uid)),
+  change.removing,
+  change.adding.map((t) => t.lh_object_uid),
+  change.adding.map((t) => t.rel_type_uid),
+  change.adding.map((t) => t.rh_object_uid),
 ];
 
 /**
@@ -243,12 +244,9 @@ export async function groundingOf(
 ): Promise<Map<Uid, Grounding>> {
   const result = new Map<Uid, Grounding>();
   if (!uids.length) return result;
-  const rows = await run(groundingQuery, [
-    uids.map(Number),
-    ...changeParams(change),
-  ]);
+  const rows = await run(groundingQuery, [uids, ...changeParams(change)]);
   for (const row of rows ?? []) {
-    result.set(row.uid, {
+    result.set(row.uid as Uid, {
       exists: Boolean(row.exists),
       lineage: Boolean(row.lineage),
       grounded: Boolean(row.grounded),
@@ -304,7 +302,7 @@ export async function cutOffBy(
     ...new Set(
       touched
         .filter((fact) => GROUNDING_RELATIONS.includes(fact.rel_type_uid))
-        .map((fact) => Number(fact.lh_object_uid)),
+        .map((fact) => fact.lh_object_uid),
     ),
   ].filter((uid) => uid !== ANYTHING);
   if (!sides.length) return [];
@@ -319,7 +317,7 @@ export async function cutOffBy(
   if (!unhooked.length) return [];
 
   const below = (await run(belowQuery, [unhooked, ...changeParams(change)]))
-    .map((row) => Number(row.uid))
+    .map((row) => row.uid as Uid)
     .filter((uid) => !sides.includes(uid));
   if (!below.length) return [];
   return lostAmong(below, await beforeAndAfter(run, below, change));
@@ -370,10 +368,10 @@ export async function assertNoneCutOff(
 
   const rows = await run(visibleNamesQuery, [
     cut,
-    scope === null ? null : scope.visibleCollections.map(Number),
+    scope === null ? null : scope.visibleCollections,
   ]);
   const names = new Map<Uid, string>(
-    (rows ?? []).map((row) => [row.uid, String(row.name)]),
+    (rows ?? []).map((row) => [row.uid as Uid, String(row.name)]),
   );
   if (scope !== null && cut.some((uid) => !names.has(uid))) throw deny();
 

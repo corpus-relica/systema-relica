@@ -24,10 +24,11 @@ interface Row {
   collection_uid: Uid | null;
 }
 
-let factUid = 0;
+// The counter stays a number; a row's fact UID is text.
+let factNumber = 0;
 /** `newer` is a next version of `older`, stored role 1 first. */
 const next = (newer: Uid, older: Uid, collection: Uid | null = MINE): Row => ({
-  fact_uid: ++factUid,
+  fact_uid: String(++factNumber),
   lh_object_uid: newer,
   lh_object_name: `v${newer}`,
   rel_type_uid: NEXT_VERSION_OF,
@@ -39,11 +40,7 @@ const next = (newer: Uid, older: Uid, collection: Uid | null = MINE): Row => ({
 
 function makeTree(rows: Row[], visibleCollections: Uid[] = [MINE]) {
   const query = jest.fn(async (_sql: string, params: unknown[]) => {
-    const [relation, frontier, visible] = params as [
-      number,
-      number[],
-      number[],
-    ];
+    const [relation, frontier, visible] = params as [Uid, Uid[], Uid[]];
     return rows.filter(
       (r) =>
         r.rel_type_uid === relation &&
@@ -82,10 +79,10 @@ describe("relationTreeOf (#1358)", () => {
   it("a chain: every member from the first, the last an end, from any member", async () => {
     const { treeOf } = makeTree([next("12", "11"), next("13", "12")]);
 
-    for (const from of [11, 12, 13]) {
+    for (const from of ["11", "12", "13"]) {
       expect(shape(await treeOf(from))).toEqual({
-        members: [11, 12, 13],
-        ends: [13],
+        members: ["11", "12", "13"],
+        ends: ["13"],
       });
     }
   });
@@ -98,8 +95,8 @@ describe("relationTreeOf (#1358)", () => {
     ]);
 
     expect(shape(await treeOf("13"))).toEqual({
-      members: [11, 12, 13, 14],
-      ends: [13, 14],
+      members: ["11", "12", "13", "14"],
+      ends: ["13", "14"],
     });
   });
 
@@ -110,12 +107,12 @@ describe("relationTreeOf (#1358)", () => {
 
     expect(tree.links).toEqual([
       {
-        factUid: expect.any(Number),
+        factUid: expect.any(String),
         role1: { uid: "12", name: "v12" },
         role2: { uid: "11", name: "v11" },
       },
       {
-        factUid: expect.any(Number),
+        factUid: expect.any(String),
         role1: { uid: "13", name: "v13" },
         role2: { uid: "12", name: "v12" },
       },
@@ -127,9 +124,9 @@ describe("relationTreeOf (#1358)", () => {
     const { treeOf } = makeTree([]);
 
     expect(await treeOf("21")).toEqual({
-      members: [21],
+      members: ["21"],
       links: [],
-      ends: [21],
+      ends: ["21"],
       truncated: false,
     });
   });
@@ -143,7 +140,10 @@ describe("relationTreeOf (#1358)", () => {
 
     const tree = await treeOf("11");
 
-    expect(shape(tree)).toEqual({ members: [11, 12, 13], ends: [12, 13] });
+    expect(shape(tree)).toEqual({
+      members: ["11", "12", "13"],
+      ends: ["12", "13"],
+    });
     expect(tree.links[1]).toEqual(
       expect.objectContaining({
         role1: { uid: "13", name: "v13" },
@@ -155,7 +155,10 @@ describe("relationTreeOf (#1358)", () => {
   it("walks a loop once: its members come last, and none is an end", async () => {
     const { treeOf } = makeTree([next("32", "31"), next("31", "32")]);
 
-    expect(shape(await treeOf("31"))).toEqual({ members: [31, 32], ends: [] });
+    expect(shape(await treeOf("31"))).toEqual({
+      members: ["31", "32"],
+      ends: [],
+    });
   });
 
   it("reads only the caller's collections and global facts", async () => {
@@ -166,8 +169,8 @@ describe("relationTreeOf (#1358)", () => {
     ]);
 
     expect(shape(await treeOf("41"))).toEqual({
-      members: [41, 42, 44],
-      ends: [42, 44],
+      members: ["41", "42", "44"],
+      ends: ["42", "44"],
     });
   });
 
@@ -185,14 +188,14 @@ describe("relationTreeOf (#1358)", () => {
 
   it(`stops at ${MAX_TREE_MEMBERS} members, and a member with a link past the cap isn't an end`, async () => {
     const chain = Array.from({ length: MAX_TREE_MEMBERS + 20 }, (_, i) =>
-      next(10_001 + i, 10_000 + i),
+      next(String(10_001 + i), String(10_000 + i)),
     );
     const { treeOf } = makeTree(chain);
 
-    const tree = await treeOf(10_000);
+    const tree = await treeOf("10000");
 
     expect(tree.members).toHaveLength(MAX_TREE_MEMBERS);
-    expect(tree.members[0]).toBe(10_000);
+    expect(tree.members[0]).toBe("10000");
     expect(tree.links).toHaveLength(MAX_TREE_MEMBERS - 1);
     expect(tree.ends).toEqual([]);
     expect(tree.truncated).toBe(true);
