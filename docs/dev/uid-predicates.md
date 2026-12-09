@@ -1,0 +1,159 @@
+# UID predicates, their SQL twins, and the UID lint rule
+
+Since #26 a UID is text: digits (`"730000"`) or a Gellish 2020 number (`"#34E-1"`, the
+number 3.4). Before that, several rules read meaning off a UID's size: temporary UIDs
+were 1 to 99, library collections were below 1,000,000,000, dates were 15,000,000 to
+30,000,000, "lowest UID wins" was `ORDER BY uid`. On text such a rule doesn't fail. It
+quietly answers wrong:
+
+- `"1000000000" < "730000"` is true, so "library first" flips;
+- `Number("#34E-1")` is NaN, and NaN compares false either way round;
+- `isNaN("#34E-1")` is true;
+- the database's default collation ignores `#` when it sorts.
+
+So every such rule goes through one named predicate in `@relica/types`, or its SQL twin,
+and nothing else compares UIDs by size (#27). A lint rule keeps it that way.
+
+## The predicates (`packages/types/src/uid-predicates.ts`)
+
+Each tests the UID's shape first. Each takes text only (`Uid | null | undefined`), so a
+caller still holding a number gets a compile error, and a number at run time answers
+false.
+
+| predicate | true for | replaces |
+|---|---|---|
+| `isTempUid(uid)` | `"1"` to `"99"` | `n >= 1 && n <= 99`, `isTempUid(5)` |
+| `isStoredUid(uid)` | a UID that isn't temporary | `uid > MAX_TEMP_UID` |
+| `tempUid(n)` | the text of counter value `n` (1–99); throws outside | `String(next++)` |
+| `isNumberUid(uid)` | the shape of a `#` number (its canonical form is #28's) | — |
+| `isDateUid(uid)` | `15000000` to `29999999`: a day, or a library month or year | `uid >= 15000000 && uid <= 30000000` |
+| `isDayUid(uid)`, `dayOfUid(uid)` | a real calendar day; `{year, month, day}` or null | the calendar half of `dateOf`, `dayDate` |
+| `dayUidOf(y, m, d)` | the UID of a day, `YYYYMMDD`, or null | `year * 10000 + month * 100 + day` |
+| `isLibraryCollection(uid)` | null (a global fact), or a digit UID under ten digits; anything that isn't a digit UID too, which refuses more, never less | `Number(uid) < 1e9` |
+| `isMintedEntityUid(uid)` | `1000000000` to `1999999999` (Relica's entity sequence) | `uid >= 1e9 && uid < 2e9` |
+| `isMintedFactUid(uid)` | `2000000000` to `2999999999` (Relica's fact sequence) | `uid >= 2e9 && uid < 3e9` |
+| `uidClassOf(uid)` | `"temp"`, `"number"`, `"minted-fact"`, `"minted-entity"`, `"other"`, or null (not a UID) | TypeDetector's range ladder |
+| `compareUids(a, b)`, `lowestUid(uids)` | "lowest UID first": digit UIDs in numeric order, then `#` numbers | `a.uid - b.uid`, `Math.min(...uids)` |
+
+The "minted" names say which sequence handed a UID out. A library thing such as
+`730000` is an entity too.
+
+`"#5"` (the number 5) is not temporary UID 5. It isn't a date or a minted thing either.
+`30000000` is not a date: the three old copies of the rule disagreed there, and dev has
+no fact at that UID.
+
+The edge cases every predicate is pinned on are in one table,
+`packages/types/src/uid-edge-cases.ts`. It is used by both the jest test and the
+Postgres check below.
+
+## The SQL twins (`packages/types/src/uid-sql.ts`)
+
+Each twin takes a column expression or a parameter and returns a boolean fragment built
+from the predicate's own regular expression, so TypeScript and SQL can't drift. They live
+in `@relica/types` so Prism, which doesn't depend on Archivist, can use them too.
+`db/init.sql` gets no functions. They need text columns (#29): `~` and `length()` don't
+apply to `bigint`.
+
+```ts
+import { isTempUidSql, isLibraryCollectionSql, uidOrderSql, uidAfterSql } from "@relica/types";
+
+`... WHERE ${isLibraryCollectionSql("f.collection_uid")}`
+// (f.collection_uid IS NULL OR NOT (<digit UID> AND f.collection_uid ~ '^[1-9][0-9]{9,15}$'))
+
+`... ORDER BY ${uidOrderSql("fact_uid", { digitsOnly: true })} LIMIT 1`
+// length(fact_uid), fact_uid COLLATE "C"
+
+`... WHERE ${uidAfterSql("fact_uid", "$1")} ORDER BY ${uidOrderSql("fact_uid", { digitsOnly: true })} LIMIT 500`
+```
+
+There are twins for every predicate except the calendar check: `isTempUidSql`,
+`isStoredUidSql`, `isNumberUidSql`, `isDateUidSql`, `isLibraryCollectionSql`,
+`isMintedEntityUidSql`, `isMintedFactUidSql`, `isDigitUidSql` and `isUidSql`. `isDayUid`
+is TypeScript only.
+
+The column argument is code, never user input. A value goes in a parameter, and a column
+containing a quote, `;` or a comment marker is refused.
+
+To check that Postgres answers like TypeScript on the edge table, including the order,
+run the following. No output means they agree. The query reads no table, so it works
+whatever the columns' types.
+
+```bash
+yarn workspace @relica/types build
+node scripts/uid-predicates.check.js | docker exec -i postgres psql -U postgres -d postgres -At
+```
+
+## "Lowest UID wins"
+
+`uidOrderSql(col)` is `(left(col, 1) = '#'), length(col), col COLLATE "C"`. Its
+TypeScript twin is `compareUids`. It sorts:
+
+- digit UIDs shorter first, then character by character, which is numeric order since a
+  digit UID has no leading zero;
+- `#` numbers after every digit UID, so a library or minted thing always wins "lowest".
+  `#` numbers are never fact, collection or relation UIDs.
+
+Among themselves, `#` numbers sort in the same length-then-character order. That order is
+stable but not numeric: value order is #28's. For columns that never hold a `#` number
+(fact, collection, relation UIDs), `{ digitsOnly: true }` drops the first term.
+
+**Why this option** (measured in #27 on dev's facts, bigint against text; details in ctx
+`27-uid-predicates-and-lint-rule/ordering-measurement/`):
+
+- **Speed.** The three options cost about the same: 0.04–0.14 ms for one thing's lowest
+  fact, 3–7 ms for the lowest per individual over all 1225 facts.
+- **`::bigint` casts** fail on `#5`, so every entity column would need a shape guard.
+- **An ICU numeric collation** puts `#` numbers first. It needs a `CREATE COLLATION` and
+  a matching `Intl.Collator`, and costs ~3 ms the first time each connection uses it.
+- **`COLLATE "C"`** is required: the default `en_US.utf8` sorts `#5` beside `5`.
+- **Paging needs an index.** Paging through a column in this order (`ORDER BY fact_uid
+  LIMIT 500` after a key) sorts the whole table without an index: 5–9 ms at 57k facts,
+  growing with the table. It is index-only with `(length(fact_uid), fact_uid COLLATE
+  "C")`, about 0.3 ms. That index belongs with the text columns (#29).
+
+## The lint rule (`eslint/uid-rules.cjs`)
+
+ESLint's built-in `no-restricted-syntax`, with the selectors in `eslint/uid-selectors.cjs`.
+It flags these on a UID:
+
+- `Number()`, `parseInt()`, `parseFloat()`, `isNaN()`, `isFinite()`, `BigInt()`;
+- `Number.isInteger()` and the like;
+- unary `+` and `-`;
+- `<`, `>`, `<=`, `>=`, `-`, `*`, `/`, `%`;
+- `===` or `==` with a number literal;
+- `Math.min` / `Math.max`;
+- `sort()` with no comparator.
+
+Each message starts `UID:` and names what to use instead.
+
+`Uid` is a plain string, so the rule recognises a UID **by its name**:
+
+- `uid`, `uids`, or a name ending in `_uid`, `_UID`, `Uid` or `UID` (`fact_uid`,
+  `kindUid`, `collectionUID`, `METHOD_KIND_UID`; not `fluid`);
+- the properties `members`, `ends`, `definedOn`, `via`, `found`, `excluded` and `under`,
+  which hold UIDs under other names.
+
+A UID under any other name is missed: add the name in `uid-selectors.cjs`. A number with a
+UID-like name (a counter called `nextUid`) is flagged: rename it, or excuse the line.
+Comparing two UIDs (`uidA < uidB`) compiles, so this rule is the only guard there.
+
+**Excusing a site.** A line that is right as it is says why:
+
+```ts
+// eslint-disable-next-line no-restricted-syntax -- uid: n is a counter (a number), checked against the counter's bounds
+```
+
+Each package reports unused disable directives, so a stale excuse shows up.
+
+**Where it runs.** Every package extends one of two shared files:
+
+- **`uid-rules.cjs` (error):** types, contracts, clients, constants, shutter and
+  binary-fact-ui.
+- **`uid-rules-warn.cjs` (warn):** packages whose sites are still to convert. Each one's
+  text-UID issue converts the sites and then switches the package to `uid-rules.cjs`:
+  archivist (#30), clarity2 (#31), portal and aperture (#32), viewfinder, fact-search-ui
+  and 3d-graph-ui (#33), prism (#34).
+
+Test files are exempt for now, through an override inside the shared files. A package
+must not set the rule's severity in its own `rules`: in eslintrc that comes after the
+override and switches the rule back on in tests.
