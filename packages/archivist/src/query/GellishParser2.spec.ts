@@ -892,4 +892,79 @@ describe("GEL Parser", () => {
       expect(atoms[0].rh).toEqual({ kind: "entity", uid: "550023" });
     });
   });
+
+  describe("UIDs are text, # numbers included (#30)", () => {
+    const one = (input: string): GELAtom =>
+      (parser.parse(input).content as GELAtom[])[0];
+
+    it("reads a digit UID as written, never as a number", () => {
+      const atom = one("101 > 1190 > 201");
+      expect(atom.lh).toEqual({ kind: "entity", uid: "101" });
+      expect(typeof (atom.rel as { uid: unknown }).uid).toBe("string");
+    });
+
+    it("reads a # number in the left-hand slot", () => {
+      const atom = one("#34E-1 > 1726 > 928233");
+      expect(atom.lh).toEqual({ kind: "entity", uid: "#34E-1" });
+      expect(atom.rh).toEqual({ kind: "entity", uid: "928233" });
+    });
+
+    it("reads a # number in the right-hand slot, with a placeholder beside it", () => {
+      const atom = one("?1 > 5025 > #340E-2");
+      expect(atom.lh).toEqual({ kind: "variable", id: 1, anonymous: false });
+      expect(atom.rh).toEqual({ kind: "entity", uid: "#340E-2" });
+      expect(atom.intention).toBe("question");
+    });
+
+    it("reads a # number between two wildcards' relation and with a name", () => {
+      const atom = one("#12000.twelve thousand > ? > ?");
+      expect(atom.lh).toEqual({
+        kind: "entity",
+        uid: "#12000",
+        name: "twelve thousand",
+      });
+    });
+
+    it("reads a whole, a negative and a zero # number", () => {
+      expect(one("#12000 > 1726 > ?").lh).toEqual({
+        kind: "entity",
+        uid: "#12000",
+      });
+      expect(one("#-5 > 1726 > ?").lh).toEqual({ kind: "entity", uid: "#-5" });
+      expect(one("#0 > 1726 > ?").lh).toEqual({ kind: "entity", uid: "#0" });
+    });
+
+    it("takes the = exact modifier on a # number", () => {
+      const atom = one("? > =5025 > =#34E-1");
+      expect(atom.rel).toEqual({
+        kind: "entity",
+        uid: "5025",
+        matchMode: "exact",
+      });
+      expect(atom.rh).toEqual({
+        kind: "entity",
+        uid: "#34E-1",
+        matchMode: "exact",
+      });
+    });
+
+    it("keeps 3.4 and 3.40 apart", () => {
+      expect(one("#34E-1 > 1726 > ?").lh).not.toEqual(
+        one("#340E-2 > 1726 > ?").lh,
+      );
+    });
+
+    it("refuses what is not a UID instead of tidying it", () => {
+      for (const bad of ["007", "0", "#007", "#-0", "#1E+6", "#34E-0"]) {
+        expect(() => parser.parse(`${bad} > 1726 > ?`)).toThrow(
+          /Parsing failed/,
+        );
+      }
+    });
+
+    it("leaves a placeholder's number a number", () => {
+      const atom = one("?12 > 1146 > 730000");
+      expect(atom.lh).toEqual({ kind: "variable", id: 12, anonymous: false });
+    });
+  });
 });

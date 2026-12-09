@@ -12,7 +12,7 @@ import {
   isOrBlocksIRResult,
 } from "./gel-ir";
 import { ExportFilterOptions } from "./query.service";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 interface PlaceholderCTE {
   varName: string;
@@ -23,6 +23,16 @@ interface PlaceholderCTE {
 interface PlaceholderPosition {
   placeholderNum: number;
   position: "lh" | "rel" | "rh";
+}
+
+/**
+ * A UID as a SQL text literal ('4800', '#34E-1'). UID columns are text, so an
+ * unquoted UID is an error ("text = integer"). Refuses anything that isn't a
+ * UID, so nothing else can reach the SQL text.
+ */
+function sqlUid(uid: Uid): string {
+  if (!isUid(uid)) throw new Error(`Not a UID: ${String(uid)}`);
+  return `'${uid}'`;
 }
 
 @Injectable()
@@ -1034,11 +1044,13 @@ export class GellishToSQLConverter {
     // reference works unchanged — no cone, this UID only.
     if (exact) {
       return `${paramName}_descendants AS (
-      SELECT ${uid}::text as uid
+      SELECT ${sqlUid(uid)} COLLATE "C" as uid
     )`;
     }
+    // The seed of a recursive query carries the UID columns' collation ("C",
+    // #29): a bare literal has the database default and Postgres refuses the mix.
     return `${paramName}_descendants AS (
-      SELECT ${uid}::text as uid
+      SELECT ${sqlUid(uid)} COLLATE "C" as uid
       UNION ALL
       SELECT f.lh_object_uid
       FROM facts f
@@ -1060,7 +1072,7 @@ export class GellishToSQLConverter {
           1 as depth,
           ARRAY[f.fact_uid] as path
         FROM facts f
-        WHERE f.lh_object_uid = ${uid}
+        WHERE f.lh_object_uid = ${sqlUid(uid)}
           AND f.rel_type_uid = '1146'
 
         UNION ALL
@@ -1097,7 +1109,7 @@ export class GellishToSQLConverter {
           f.lh_object_uid as descendant_uid,
           1 as depth
         FROM facts f
-        WHERE f.rh_object_uid = ${uid}
+        WHERE f.rh_object_uid = ${sqlUid(uid)}
           AND f.rel_type_uid = '1146'
 
         UNION ALL

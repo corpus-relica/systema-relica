@@ -75,8 +75,9 @@ export class QueryResultProcessor {
           row[key] !== null &&
           row[key] !== undefined
         ) {
-          const s: Set<number> = variables.get(key) || new Set<number>();
-          s.add(Number(row[key]));
+          // A variable's values are UIDs as stored: text (`#34E-1` is one)
+          const s: Set<Uid> = variables.get(key) || new Set<Uid>();
+          s.add(row[key]);
           variables.set(key, s);
         }
       });
@@ -103,9 +104,10 @@ export class QueryResultProcessor {
     const result: Record<
       number,
       {
-        uid: Uid;
+        /** The placeholder's number (the N of ?N), not a UID. */
+        uid: number;
         name: string;
-        possibleValues: number[];
+        possibleValues: Uid[];
         isResolved: boolean;
       }
     > = {};
@@ -121,7 +123,7 @@ export class QueryResultProcessor {
         const pos: Position = atom[key];
         if (isVariableRef(pos) && !pos.anonymous) {
           const varName = `var_${pos.id}`;
-          const matchingVar: Set<number> | undefined = variables.get(varName);
+          const matchingVar: Set<Uid> | undefined = variables.get(varName);
           const resolvedValues = matchingVar ? Array.from(matchingVar) : [];
 
           if (!result[pos.id]) {

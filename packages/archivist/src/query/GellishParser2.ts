@@ -1,4 +1,5 @@
 import * as ohm from "ohm-js";
+import { isUid, Uid } from "@relica/types";
 import {
   GELAtom,
   GELIRResult,
@@ -29,18 +30,26 @@ Gellish {
   NumberedPlaceholder = "?" number Role?
   AnonymousPlaceholder = "?" Role?
 
-  RegularEntity = "="? number ("." (identifier | stringLiteral))? Role?
+  RegularEntity = "="? uid ("." (identifier | stringLiteral))? Role?
 
   StringEntity = stringLiteral
 
   Role = ":" RoleSpec
 
   RoleSpec = ComplexRole | SimpleRole
-  ComplexRole = number "." identifier
+  ComplexRole = uid "." identifier
   SimpleRole = identifier
 
   key = identifier
   value = stringLiteral
+  // A UID is text (#30): digits ("730000"), or a number written as # and
+  // its value ("#34E-1" is 3.4, "#-5", "#0"). The grammar reads the shape;
+  // uidOf then refuses what isn't a UID (@relica/types isUid: a leading
+  // zero, "#007", too many digits). A placeholder's number (?1) is a plain
+  // number, never a UID.
+  uid = numberUid | digitUid
+  numberUid = "#" "-"? digit+ ("E-" digit+)?
+  digitUid = digit+
   number = digit+
   identifier = alnum (alnum | "_" | " ")*
   stringLiteral = "\"" (~"\"" any)* "\""
@@ -57,6 +66,16 @@ const placeholderContext = {
   counter: 0,
   nextAnonymousId: () => -++placeholderContext.counter,
 };
+
+/** A parsed UID as written, refused unless it is one (length, bounds). */
+function uidOf(source: string): Uid {
+  if (!isUid(source)) {
+    throw new Error(
+      `Parsing failed: ${source} is not a UID (digits such as 730000, or # and a number such as #34E-1)`,
+    );
+  }
+  return source;
+}
 
 const s = myGrammar.createSemantics();
 
@@ -173,10 +192,10 @@ s.addOperation("interpret", {
     };
   },
 
-  RegularEntity(optEq, num, _dot, optName, optRole): EntityRef {
+  RegularEntity(optEq, uid, _dot, optName, optRole): EntityRef {
     const entity: EntityRef = {
       kind: "entity",
-      uid: parseInt(num.sourceString, 10),
+      uid: uidOf(uid.sourceString),
     };
 
     // `=UID` — exact match, no descendant-cone expansion (#891)
@@ -212,9 +231,9 @@ s.addOperation("interpret", {
     return role.interpret();
   },
 
-  ComplexRole(num, _dot, ident) {
+  ComplexRole(uid, _dot, ident) {
     return {
-      uid: parseInt(num.sourceString, 10),
+      uid: uidOf(uid.sourceString),
       name: ident.sourceString.trim(),
     };
   },

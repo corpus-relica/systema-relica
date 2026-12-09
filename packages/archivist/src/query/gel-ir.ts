@@ -33,8 +33,11 @@ export interface EntityRef {
 
 export interface VariableRef {
   kind: "variable";
-  /** Numeric ID: the explicit N from `?N`, or an internal negative ID for anonymous `?`. */
-  id: Uid;
+  /**
+   * The placeholder's number, never a UID: the explicit N from `?N`, or an
+   * internal negative number for an anonymous `?`.
+   */
+  id: number;
   /** True for anonymous `?` placeholders (no explicit number). */
   anonymous: boolean;
   /** Optional display label from `?N.label` syntax. */

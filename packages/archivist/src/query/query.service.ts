@@ -16,7 +16,7 @@ export interface ExportFilterOptions {
     end?: string;
   };
   creators?: string[];
-  factTypes?: number[];
+  factTypes?: Uid[];
   maxRecords?: number;
   /** Text search filter for name fields */
   search?: {

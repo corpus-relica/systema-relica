@@ -154,7 +154,7 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
     if (!servicesReady) return;
     const { facts } = await queryService.execute(`${occUid} > 4800 > ?`);
     expect(facts).toHaveLength(1);
-    expect(facts[0].rel_type_uid).toBe(4872);
+    expect(facts[0].rel_type_uid).toBe("4872");
     expect(facts[0].rh_object_uid).toBe(periodUid);
   });
 
@@ -168,7 +168,7 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
     if (!servicesReady) return;
     const { facts } = await queryService.execute(`${occUid} > =4872 > ?`);
     expect(facts).toHaveLength(1);
-    expect(facts[0].rel_type_uid).toBe(4872);
+    expect(facts[0].rel_type_uid).toBe("4872");
   });
 
   it("exact modifier works in a multi-statement query (the #890 fix shape)", async () => {

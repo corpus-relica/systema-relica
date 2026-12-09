@@ -44,7 +44,7 @@ describe("export date range — E2E (#1451)", () => {
     end: "2000-12-31T23:59:59.000Z",
   };
 
-  const uidsOf = (facts: any[]) => facts.map((f) => Number(f.fact_uid));
+  const uidsOf = (facts: any[]) => facts.map((f) => f.fact_uid);
 
   beforeAll(async () => {
     pgPool = e2ePool();
