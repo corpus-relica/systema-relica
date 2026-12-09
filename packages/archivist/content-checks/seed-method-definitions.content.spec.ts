@@ -99,9 +99,9 @@ describe("Seed method definitions — content check", () => {
       [INSTANCE_METHOD_WIRING_REL_UID, methodUid],
     );
 
-    const wiredKinds = wiringResult.rows.map((r) => Number(r.lh_object_uid));
-    expect(wiredKinds).toContain(730044); // Physical Object
-    expect(wiredKinds).toContain(790123); // State
+    const wiredKinds = wiringResult.rows.map((r) => r.lh_object_uid);
+    expect(wiredKinds).toContain("730044"); // Physical Object
+    expect(wiredKinds).toContain("790123"); // State
   });
 
   it("createKind has 5 kind-side (1727) wiring facts, one per quintessential type (#1304)", async () => {
@@ -126,12 +126,12 @@ describe("Seed method definitions — content check", () => {
       [STATIC_METHOD_WIRING_REL_UID, methodUid],
     );
 
-    const wiredKinds = wiringResult.rows.map((r) => Number(r.lh_object_uid));
-    expect(wiredKinds).toContain(730044); // Physical Object
-    expect(wiredKinds).toContain(790229); // Aspect
-    expect(wiredKinds).toContain(193671); // Occurrence
-    expect(wiredKinds).toContain(160170); // Role
-    expect(wiredKinds).toContain(2850); // Relation
+    const wiredKinds = wiringResult.rows.map((r) => r.lh_object_uid);
+    expect(wiredKinds).toContain("730044"); // Physical Object
+    expect(wiredKinds).toContain("790229"); // Aspect
+    expect(wiredKinds).toContain("193671"); // Occurrence
+    expect(wiredKinds).toContain("160170"); // Role
+    expect(wiredKinds).toContain("2850"); // Relation
     expect(wiredKinds.length).toBe(5);
   });
 
@@ -159,8 +159,8 @@ describe("Seed method definitions — content check", () => {
 
     // Since #1338 create makes physical objects only; every other category
     // has its own maker (createOccurrence, enterState, ...).
-    const wiredKinds = wiringResult.rows.map((r) => Number(r.lh_object_uid));
-    expect(wiredKinds).toEqual([730044]); // Physical Object
+    const wiredKinds = wiringResult.rows.map((r) => r.lh_object_uid);
+    expect(wiredKinds).toEqual(["730044"]); // Physical Object
   });
 
   it("enterState method entity has valid DSL in full_definition", async () => {
@@ -244,7 +244,7 @@ describe("Seed method definitions — content check", () => {
   });
 
   it("burger-world: methods are wired to their domain kinds via 2069", async () => {
-    const kindUidByName = async (name: string): Promise<number> => {
+    const kindUidByName = async (name: string): Promise<Uid> => {
       const result = await pgPool.query(
         `SELECT lh_object_uid FROM facts
          WHERE rel_type_uid = '1146' AND lh_object_name = $1`,
@@ -271,7 +271,7 @@ describe("Seed method definitions — content check", () => {
          WHERE rel_type_uid = $1 AND rh_object_uid = $2`,
         [INSTANCE_METHOD_WIRING_REL_UID, methodUid],
       );
-      return wiringResult.rows.map((r) => Number(r.lh_object_uid));
+      return wiringResult.rows.map((r) => r.lh_object_uid);
     };
 
     expect(await wiredKindFor("cook")).toEqual([burgerPattyUid]);

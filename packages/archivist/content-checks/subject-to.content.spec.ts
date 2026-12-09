@@ -11,7 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * End-to-end tests for subjectTo compound method (#732).
@@ -129,10 +129,10 @@ describe("subjectTo compound method — content check (#732)", () => {
     // The return should include occurrence and involvementFact
     const occUid = raw.returnMap?.occurrence;
     expect(occUid).toBeDefined();
-    expect(typeof occUid).toBe("number");
+    expect(isUid(occUid)).toBe(true);
 
     expect(raw.returnMap?.involvementFact).toBeDefined();
-    expect(typeof raw.returnMap?.involvementFact).toBe("number");
+    expect(isUid(raw.returnMap?.involvementFact)).toBe(true);
 
     // Verify classification fact: occurrence → 1225 → occurrenceKindUid
     const classRows = await queryFacts(
@@ -155,7 +155,7 @@ describe("subjectTo compound method — content check (#732)", () => {
       "physical object",
       uniqueName("Person"),
     );
-    const customInvolvementRelUid = 4785; // involvement as input — any real involvement subtype
+    const customInvolvementRelUid = "4785"; // involvement as input — any real involvement subtype
 
     const result: any = await s.runtime.invoke(
       poUid,

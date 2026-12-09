@@ -11,9 +11,9 @@ export interface SearchRequest {
   query: string;
   filter?: SearchFilter;
   /** Search only this kind's values (resolved UID). */
-  valuesOf?: number;
+  valuesOf?: Uid;
   /** How many fact rows (or hits) to ask for; a rank beyond it is a miss. */
-  limit: Uid;
+  limit: number;
 }
 
 export interface SearchAdapter {

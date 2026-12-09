@@ -11,7 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Document versions — recordInformation, newVersion and the version readers
@@ -100,8 +100,8 @@ describe("Document versions — content check (#863, #1186)", () => {
     return result?.raw ?? result;
   };
 
-  const uidsOf = (values: unknown): number[] =>
-    (Array.isArray(values) ? values : [values]).map(Number);
+  const uidsOf = (values: unknown): Uid[] =>
+    Array.isArray(values) ? values : [values as Uid];
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -157,8 +157,8 @@ describe("Document versions — content check (#863, #1186)", () => {
       name: named("The proposal"),
       text: "that proposes a plan",
     });
-    v1 = Number(raw.returnMap?.information);
-    expect(v1).toBeGreaterThan(0);
+    v1 = raw.returnMap?.information;
+    expect(isUid(v1)).toBe(true);
 
     const defining = await factsWhere(
       "lh_object_uid = $1 AND rel_type_uid IN ('1225', '1726')",
@@ -178,8 +178,8 @@ describe("Document versions — content check (#863, #1186)", () => {
     const again = await invokeOn(DOCUMENT_UID, "recordInformation", {
       name: named("The proposal"),
     });
-    const other = Number(again.returnMap?.information);
-    expect(other).toBeGreaterThan(0);
+    const other = again.returnMap?.information;
+    expect(isUid(other)).toBe(true);
     expect(other).not.toBe(v1);
   }, 30000);
 
@@ -188,8 +188,8 @@ describe("Document versions — content check (#863, #1186)", () => {
       aspectKindUid: reviewStatusKindUid,
       qualificationUid: inProgressUid,
     });
-    v1Status = Number(raw.returnMap?.aspect);
-    expect(v1Status).toBeGreaterThan(0);
+    v1Status = raw.returnMap?.aspect;
+    expect(isUid(v1Status)).toBe(true);
     expect(
       await factsWhere(
         "lh_object_uid = $1 AND rel_type_uid = '1727' AND rh_object_uid = $2",
@@ -203,8 +203,8 @@ describe("Document versions — content check (#863, #1186)", () => {
       name: named("The proposal v2"),
       text: "that proposes a better plan",
     });
-    v2 = Number(raw.returnMap?.version);
-    expect(v2).toBeGreaterThan(0);
+    v2 = raw.returnMap?.version;
+    expect(isUid(v2)).toBe(true);
     // version is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe("version");
 
@@ -228,15 +228,15 @@ describe("Document versions — content check (#863, #1186)", () => {
       [v2, SUCCESSION_REL, v1],
     );
     expect(succession).toHaveLength(1);
-    expect(Number(raw.returnMap.succession)).toBe(succession[0].fact_uid);
+    expect(raw.returnMap.succession).toBe(succession[0].fact_uid);
   }, 30000);
 
   it("newVersion on a version that already has one starts a branch", async () => {
     const raw = await invokeOn(v1, "newVersion", {
       name: named("The proposal v2-alt"),
     });
-    v3 = Number(raw.returnMap?.version);
-    expect(v3).toBeGreaterThan(0);
+    v3 = raw.returnMap?.version;
+    expect(isUid(v3)).toBe(true);
     expect(
       await factsWhere(
         "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
@@ -259,7 +259,7 @@ describe("Document versions — content check (#863, #1186)", () => {
     const next = await invokeOn(v2, "newVersion", {
       name: named("The proposal v3"),
     });
-    v4 = Number(next.returnMap?.version);
+    v4 = next.returnMap?.version;
     const after = await invokeOn(v3, "getCurrentVersions");
     expect(uidsOf(after.returnMap?.current)).toEqual([v3, v4]);
   }, 30000);
@@ -269,12 +269,12 @@ describe("Document versions — content check (#863, #1186)", () => {
       aspectKindUid: reviewStatusKindUid,
       qualificationUid: underReviewUid,
     });
-    v2Status = Number(raw.returnMap?.aspect);
+    v2Status = raw.returnMap?.aspect;
 
     const s1 = await invokeOn(v1Status, "getQualification");
-    expect(Number(s1.returnMap?.qualification)).toBe(inProgressUid);
+    expect(s1.returnMap?.qualification).toBe(inProgressUid);
     const s2 = await invokeOn(v2Status, "getQualification");
-    expect(Number(s2.returnMap?.qualification)).toBe(underReviewUid);
+    expect(s2.returnMap?.qualification).toBe(underReviewUid);
     expect(
       await factsWhere("rel_type_uid = $1 AND rh_object_uid = $2", [
         QUALIFICATION_REL,

@@ -165,7 +165,7 @@ async function main(): Promise<number> {
         `written ${f.fact_uid}: ${f.lh_object_uid} ${f.lh_object_name} [${f.collection_uid}]`,
       );
     const wrong = body.facts.filter(
-      (f) => Number(f.collection_uid) !== BENSON.defaultCollectionId,
+      (f) => f.collection_uid !== BENSON.defaultCollectionId,
     );
     if (wrong.length) {
       console.error(`${wrong.length} facts landed outside benson's collection`);

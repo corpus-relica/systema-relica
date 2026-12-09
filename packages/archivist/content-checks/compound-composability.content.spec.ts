@@ -11,7 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 describe("Compound method composability — content check (#770)", () => {
   let pgPool: Pool;
@@ -250,11 +250,11 @@ describe("Compound method composability — content check (#770)", () => {
     const addPartRaw = unwrap(addPartResult);
     const partUid = addPartRaw.returnMap?.part;
     expect(partUid).toBeDefined();
-    expect(typeof partUid).toBe("number");
+    expect(isUid(partUid)).toBe(true);
 
     // addPart also returns compositionFact
     expect(addPartRaw.returnMap?.compositionFact).toBeDefined();
-    expect(typeof addPartRaw.returnMap?.compositionFact).toBe("number");
+    expect(isUid(addPartRaw.returnMap?.compositionFact)).toBe(true);
 
     // Step 2: transitionTo — reuse the part occurrence as viaOccurrenceUid
     const transResult: any = await s.runtime.invoke(

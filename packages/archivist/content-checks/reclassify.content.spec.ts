@@ -130,7 +130,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: lhUid,
@@ -416,7 +416,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY length(fact_uid), fact_uid`,
         [ind, CLASSIFICATION],
       )
     ).rows.map((r) => ({

@@ -10,7 +10,7 @@
  */
 import { EvalCase, Ref, isRelicaRef } from "./types";
 import { ResolvedCase } from "./metrics";
-import { Uid } from "@relica/types";
+import { Uid, uidOrderSql } from "@relica/types";
 
 /** What resolving and verifying need from the graph. */
 export interface GraphLookup {
@@ -19,9 +19,9 @@ export interface GraphLookup {
   /** Every name the entity carries on the left of a fact. */
   namesOf(uid: Uid): Promise<string[]>;
   /** Whether a fact of the entity (on the left) is in `scope` or global. */
-  visibleIn(uid: Uid, scope: number[]): Promise<boolean>;
+  visibleIn(uid: Uid, scope: Uid[]): Promise<boolean>;
   /** The members of 'public fact collections'. */
-  publicCollections(): Promise<number[]>;
+  publicCollections(): Promise<Uid[]>;
 }
 
 export interface RefProblem {
@@ -61,7 +61,7 @@ export async function resolveRef(
 export interface CaseResolution {
   resolved: ResolvedCase;
   /** The filter to send, with `valuesOf` resolved to its kind's UID. */
-  valuesOf?: number;
+  valuesOf?: Uid;
   problems: RefProblem[];
   drift: string[];
 }
@@ -100,8 +100,8 @@ export async function resolveCase(
 /** Benson's scope as Portal builds it: his own collection plus the public ones. */
 export async function scopeOf(
   lookup: GraphLookup,
-  ownCollection: number,
-): Promise<number[]> {
+  ownCollection: Uid,
+): Promise<Uid[]> {
   return [ownCollection, ...(await lookup.publicCollections())];
 }
 
@@ -114,7 +114,7 @@ export async function scopeOf(
 export async function verifyCases(
   lookup: GraphLookup,
   cases: EvalCase[],
-  scope: number[],
+  scope: Uid[],
 ): Promise<{ problems: RefProblem[]; drift: string[] }> {
   const problems: RefProblem[] = [];
   const drift: string[] = [];
@@ -169,20 +169,24 @@ export async function verifyCases(
   return { problems, drift };
 }
 
-/** The GraphLookup over the dev DB (read-only queries). */
+/**
+ * The GraphLookup over the database (read-only queries). UID columns are
+ * text: rows carry UIDs as stored, and every UID in the SQL is quoted.
+ */
 type Row = Record<string, unknown>;
 
 export function pgLookup(pool: {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
 }): GraphLookup {
-  const uids = (rows: Row[]) => rows.map((r) => Number(r.uid));
+  const uids = (rows: Row[]) => rows.map((r) => r.uid as Uid);
   return {
     async findRelica(name, kind) {
       const { rows } = await pool.query(
-        `SELECT DISTINCT lh_object_uid AS uid FROM facts
+        `SELECT lh_object_uid AS uid FROM facts
           WHERE lh_object_name = $1 AND rh_object_name = $2
-            AND rel_type_uid IN (1146, 1225, 1726)
-          ORDER BY 1`,
+            AND rel_type_uid IN ('1146', '1225', '1726')
+          GROUP BY lh_object_uid
+          ORDER BY ${uidOrderSql("lh_object_uid")}`,
         [name, kind],
       );
       return uids(rows);
@@ -207,10 +211,10 @@ export function pgLookup(pool: {
       // Found by name, as Archivist's getPublicCollectionUids does.
       const { rows } = await pool.query(
         `SELECT f.lh_object_uid AS uid FROM facts f
-          WHERE f.rel_type_uid = 1227 AND f.rh_object_uid = (
+          WHERE f.rel_type_uid = '1227' AND f.rh_object_uid = (
             SELECT lh_object_uid FROM facts
              WHERE lh_object_name = 'public fact collections'
-               AND rel_type_uid = 1225 AND rh_object_uid = 1330
+               AND rel_type_uid = '1225' AND rh_object_uid = '1330'
              LIMIT 1)`,
       );
       return uids(rows);

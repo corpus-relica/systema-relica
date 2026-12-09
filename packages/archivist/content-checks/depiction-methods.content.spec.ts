@@ -23,7 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Graph-borne depiction methods — content check (#937, Capability B)
@@ -72,9 +72,9 @@ const PRESENTATION_REL = "4996"; // carrier-first: file > 4996 > image (library)
 
 /** #928 mint UIDs are dev-DB allocations — resolved by (name, parent). */
 interface MintUids {
-  isDepictedIn: number; // "is depicted in" ⊂ 5046
-  urlAddressOf: number; // "URL address of a physical object" ⊂ 5070
-  urlString: number; // "URL string" ⊂ 910827
+  isDepictedIn: Uid; // "is depicted in" ⊂ 5046
+  urlAddressOf: Uid; // "URL address of a physical object" ⊂ 5070
+  urlString: Uid; // "URL string" ⊂ 910827
 }
 
 /** The three depiction methods under check (2069-wired on 730000). */
@@ -125,7 +125,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     return res.rows;
   };
 
-  const resolveKind = async (name: string, parentUid: Uid): Promise<number> => {
+  const resolveKind = async (name: string, parentUid: Uid): Promise<Uid> => {
     const res = await pgPool.query(
       `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, parentUid],
@@ -332,10 +332,10 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     async () => {
       const r = await invokeOn(entityA, "addDepiction", { url: TEST_URL });
 
-      imageUid = Number(r.returnMap?.image);
-      urlEntityUid = Number(r.returnMap?.url);
-      expect(imageUid).toBeGreaterThan(0);
-      expect(urlEntityUid).toBeGreaterThan(0);
+      imageUid = r.returnMap?.image;
+      urlEntityUid = r.returnMap?.url;
+      expect(isUid(imageUid)).toBe(true);
+      expect(isUid(urlEntityUid)).toBe(true);
       expect(r.createdFacts?.length).toBe(6);
 
       // URL-string entity: classified 1225 → urlString kind, NAME IS the URL
@@ -352,7 +352,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [imageUid, CLASSIFICATION_REL],
       );
-      expect(imgCls.map((f) => Number(f.rh_object_uid))).toContain(IMAGE_KIND);
+      expect(imgCls.map((f) => f.rh_object_uid)).toContain(IMAGE_KIND);
 
       // carrier-first: file > 4996 > image — exactly one carrier file
       const carrier = await queryFacts(
@@ -367,7 +367,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [fileUid, CLASSIFICATION_REL],
       );
-      expect(fileCls.map((f) => Number(f.rh_object_uid))).toContain(FILE_KIND);
+      expect(fileCls.map((f) => f.rh_object_uid)).toContain(FILE_KIND);
 
       // file-first: file > 1000004333 > urlString
       const addr = await queryFacts(
@@ -395,8 +395,8 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     async () => {
       const r = await invokeOn(entityA, "addDepiction", { url: TEST_URL });
       expect(r.createdFacts?.length ?? 0).toBe(0);
-      expect(Number(r.returnMap?.image)).toBe(imageUid);
-      expect(Number(r.returnMap?.url)).toBe(urlEntityUid);
+      expect(r.returnMap?.image).toBe(imageUid);
+      expect(r.returnMap?.url).toBe(urlEntityUid);
 
       // still exactly one stack + one link in the DB
       const links = await queryFacts(
@@ -417,8 +417,8 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
     async () => {
       const r = await invokeOn(entityB, "addDepiction", { url: TEST_URL });
       expect(r.createdFacts?.length).toBe(1);
-      expect(Number(r.returnMap?.image)).toBe(imageUid); // SHARED image
-      expect(Number(r.returnMap?.url)).toBe(urlEntityUid); // SHARED url entity
+      expect(r.returnMap?.image).toBe(imageUid); // SHARED image
+      expect(r.returnMap?.url).toBe(urlEntityUid); // SHARED url entity
 
       const link = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
@@ -446,7 +446,7 @@ describe("Graph-borne depiction methods — content check (#937)", () => {
       // re-linking an already-linked pair: no-op
       const rDup = await invokeOn(entityB, "linkDepiction", { imageUid });
       expect(rDup.createdFacts?.length ?? 0).toBe(0);
-      expect(Number(rDup.returnMap?.image)).toBe(imageUid);
+      expect(rDup.returnMap?.image).toBe(imageUid);
 
       // linking a fresh pair writes exactly the one fact
       const rNew = await invokeOn(bareEntity, "linkDepiction", { imageUid });

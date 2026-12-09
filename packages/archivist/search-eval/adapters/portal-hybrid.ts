@@ -17,7 +17,7 @@ interface HybridHit {
   uid: Uid;
   name: string;
   matchedName: string;
-  matchedVia: number;
+  matchedVia: Uid;
 }
 
 export function hybridHits(hits: HybridHit[]): Hit[] {
@@ -25,7 +25,7 @@ export function hybridHits(hits: HybridHit[]): Hit[] {
     uid: hit.uid,
     name: hit.name,
     matchedName: hit.matchedName,
-    matchedVia: Number(hit.matchedVia),
+    matchedVia: hit.matchedVia,
     rank: index + 1,
   }));
 }
@@ -60,7 +60,7 @@ function hybridAdapter(
         query,
         limit: String(limit),
         ...(filter ? { filter: JSON.stringify(filter) } : {}),
-        ...(valuesOf !== undefined ? { valuesOf: String(valuesOf) } : {}),
+        ...(valuesOf !== undefined ? { valuesOf } : {}),
         ...(vectors ? {} : { vectors: "false" }),
       });
       const url = `${portalUrl}/generalSearch/hybrid?${params}`;

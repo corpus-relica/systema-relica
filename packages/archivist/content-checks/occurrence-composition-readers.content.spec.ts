@@ -103,7 +103,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: lhUid,

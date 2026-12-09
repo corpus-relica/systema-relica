@@ -127,7 +127,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
   const facts = async (where: string, params: unknown[]) =>
     (
       await pgPool.query(
-        `SELECT * FROM facts WHERE ${where} ORDER BY fact_uid`,
+        `SELECT * FROM facts WHERE ${where} ORDER BY length(fact_uid), fact_uid`,
         params,
       )
     ).rows;
@@ -161,7 +161,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
     const lang = await pgPool.query(
       `SELECT lh_object_uid FROM facts
         WHERE rel_type_uid = '1726' AND rh_object_uid = '910035' AND lh_object_name = 'French'
-        ORDER BY fact_uid LIMIT 1`,
+        ORDER BY length(fact_uid), fact_uid LIMIT 1`,
     );
     if (lang.rows.length === 0) {
       throw new Error(
@@ -244,18 +244,16 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         [line],
       );
       expect(lineFacts.map((f) => [f.rel_type_uid, f.rh_object_uid])).toEqual([
-        [1254, call],
-        [4761, cypher],
-        [5644, trinity],
-        [4786, Number(words)],
+        ["1254", call],
+        ["4761", cypher],
+        ["5644", trinity],
+        ["4786", words],
       ]);
       const presents = await facts(
         `lh_object_uid = $1 AND rel_type_uid = '4996'`,
         [words],
       );
-      expect(presents.map((f) => Number(f.rh_object_uid))).toEqual([
-        Number(content),
-      ]);
+      expect(presents.map((f) => f.rh_object_uid)).toEqual([content]);
     }, 30000);
 
     it("leaves the listener out when none is given, and makes a new content each time", async () => {
@@ -326,16 +324,14 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       expect(
         showingFacts.map((f) => [f.rel_type_uid, f.rh_object_uid]),
       ).toEqual([
-        [5644, screen],
-        [4786, Number(shown)],
+        ["5644", screen],
+        ["4786", shown],
       ]);
       const presents = await facts(
         `lh_object_uid = $1 AND rel_type_uid = '4996'`,
         [shown],
       );
-      expect(presents.map((f) => Number(f.rh_object_uid))).toEqual([
-        Number(content),
-      ]);
+      expect(presents.map((f) => f.rh_object_uid)).toEqual([content]);
     }, 30000);
 
     it("makes a new content each time", async () => {
@@ -394,7 +390,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       const rows = await facts(`lh_object_uid = $1 AND rel_type_uid = '5083'`, [
         call,
       ]);
-      expect(rows.map((f) => Number(f.rh_object_uid))).toEqual([place]);
+      expect(rows.map((f) => f.rh_object_uid)).toEqual([place]);
       await noOp(call, "setPlace", { placeUid: place });
     }, 20000);
   });
@@ -420,7 +416,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
         call,
       ]);
       expect(rows.map((f) => [f.rh_object_uid, f.rh_object_name])).toEqual([
-        [19990331, "03/31/1999"],
+        ["19990331", "03/31/1999"],
       ]);
       await noOp(call, "setDate", { year: 1999, month: 3, day: 31 });
     }, 20000);
@@ -489,8 +485,8 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       expect(
         rows.map((f) => [f.rel_type_uid, f.lh_object_name, f.language]),
       ).toEqual([
-        [1982, "Trin", "English"],
-        [1981, "Trinité", "French"],
+        ["1982", "Trin", "English"],
+        ["1981", "Trinité", "French"],
       ]);
     }, 20000);
 

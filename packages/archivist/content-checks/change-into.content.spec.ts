@@ -12,7 +12,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 describe("changeInto compound method — content check (#733)", () => {
   let pgPool: Pool;
@@ -169,7 +169,7 @@ describe("changeInto compound method — content check (#733)", () => {
     // returnMap includes fromState and viaOccurrence
     expect(raw.returnMap?.fromState).toBe(fromStateUid);
     expect(raw.returnMap?.viaOccurrence).toBeDefined();
-    expect(typeof raw.returnMap?.viaOccurrence).toBe("number");
+    expect(isUid(raw.returnMap?.viaOccurrence)).toBe(true);
 
     // New state is classified under toStateKindUid
     const classRows = await queryFacts(

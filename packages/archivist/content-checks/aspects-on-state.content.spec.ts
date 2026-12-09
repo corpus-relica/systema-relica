@@ -82,7 +82,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
          JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = '1225'
          JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = '5020'
          WHERE f1.rel_type_uid = '1727'
-         ORDER BY f1.fact_uid
+         ORDER BY length(f1.fact_uid), f1.fact_uid
          LIMIT 1`,
     );
     if (aspectRows.rows.length === 0) {
@@ -130,7 +130,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
         `SELECT fact_uid, lh_object_uid, rh_object_uid, rel_type_uid
            FROM facts
           WHERE lh_object_uid = $1 AND rel_type_uid = '1727'
-          ORDER BY fact_uid DESC
+          ORDER BY length(fact_uid) DESC, fact_uid DESC
           LIMIT 1`,
         [stateInstanceUid],
       );
@@ -144,21 +144,17 @@ describe("Aspect methods on State entities — content check (#689)", () => {
         `SELECT fact_uid, rel_type_uid, rh_object_uid
            FROM facts
           WHERE lh_object_uid = $1
-          ORDER BY fact_uid ASC`,
+          ORDER BY length(fact_uid) ASC, fact_uid ASC`,
         [createdAspectUid],
       );
-      const relUids = aspectFacts.rows.map((r) => Number(r.rel_type_uid));
-      expect(relUids).toEqual(expect.arrayContaining([1225, 5020]));
+      const relUids = aspectFacts.rows.map((r) => r.rel_type_uid);
+      expect(relUids).toEqual(expect.arrayContaining(["1225", "5020"]));
 
-      const classRow = aspectFacts.rows.find(
-        (r) => Number(r.rel_type_uid) === 1225,
-      );
+      const classRow = aspectFacts.rows.find((r) => r.rel_type_uid === "1225");
       expect(classRow).toBeDefined();
       expect(classRow.rh_object_uid).toBe(aspectKindUid);
 
-      const qualRow = aspectFacts.rows.find(
-        (r) => Number(r.rel_type_uid) === 5020,
-      );
+      const qualRow = aspectFacts.rows.find((r) => r.rel_type_uid === "5020");
       expect(qualRow).toBeDefined();
       expect(qualRow.rh_object_uid).toBe(qualificationUid);
     }, 15000);
@@ -174,9 +170,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
 
       // Passthrough resolver wraps the raw MethodResult in { type: 'passthrough', raw }
       const raw = result?.raw ?? result;
-      const results: number[] = (
-        (raw?.returnMap?.results as number[]) ?? []
-      ).map(Number);
+      const results: Uid[] = (raw?.returnMap?.results as Uid[]) ?? [];
 
       expect(results).toContain(createdAspectUid);
     }, 15000);
@@ -223,7 +217,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
         `SELECT fact_uid, rh_object_uid
            FROM facts
           WHERE lh_object_uid = $1 AND rel_type_uid = '1727'
-          ORDER BY fact_uid DESC
+          ORDER BY length(fact_uid) DESC, fact_uid DESC
           LIMIT 1`,
         [stateInstanceUid],
       );

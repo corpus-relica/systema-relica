@@ -276,7 +276,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
       "removeRolePlayability",
     ]);
     for (const row of rows.rows) {
-      expect(row.rel_type_uid).toBe(1727);
+      expect(row.rel_type_uid).toBe("1727");
       expect(row.lh_object_uid).toBe(ANYTHING_UID);
     }
   });

@@ -203,7 +203,7 @@ describe("Causal write methods — content check (#693)", () => {
         collectionUid,
       );
       const createRaw = unwrap(createResult);
-      const factUid = Number(createRaw.createdFacts[0]);
+      const factUid = createRaw.createdFacts[0];
 
       const beforeRows = await queryFacts("fact_uid = $1", [factUid]);
       expect(beforeRows).toHaveLength(1);

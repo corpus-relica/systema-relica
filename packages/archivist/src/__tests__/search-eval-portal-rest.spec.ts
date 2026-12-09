@@ -4,19 +4,20 @@ import {
   portalRestAdapter,
   rowsToHits,
 } from "../../search-eval/adapters/portal-rest";
+import { Uid } from "@relica/types";
 
 /** #960: the portal-rest adapter and benson's sign-in (search-eval/adapters). */
 const answer = (status: number, body: unknown) =>
   Promise.resolve({ ok: status < 300, status, json: async () => body });
 
 const row = (
-  lh: number,
+  lh: Uid,
   lhName: string,
-  rel: number,
-  rh = 1,
+  rel: Uid,
+  rh: Uid = "1",
   rhName = "x",
 ) => ({
-  lh_object_uid: String(lh),
+  lh_object_uid: lh,
   lh_object_name: lhName,
   rel_type_uid: rel,
   rh_object_uid: rh,
@@ -26,39 +27,41 @@ const row = (
 describe("search eval portal-rest adapter", () => {
   it("turns fact rows into one hit per entity, in order", () => {
     const hits = rowsToHits([
-      row(670189, "automobile", 1146, 670024, "car"),
-      row(670024, "car", 1146, 670122, "vehicle"),
-      row(670189, "automobile", 1981, 670189, "automobile"),
-      row(670024, "motorcar", 1981, 670024, "car"),
+      row("670189", "automobile", "1146", "670024", "car"),
+      row("670024", "car", "1146", "670122", "vehicle"),
+      row("670189", "automobile", "1981", "670189", "automobile"),
+      row("670024", "motorcar", "1981", "670024", "car"),
     ]);
     expect(hits).toEqual([
       {
         uid: "670189",
         name: "automobile",
         matchedName: "automobile",
-        matchedVia: 1146,
+        matchedVia: "1146",
         rank: 1,
       },
       {
         uid: "670024",
         name: "car",
         matchedName: "car",
-        matchedVia: 1146,
+        matchedVia: "1146",
         rank: 2,
       },
     ]);
   });
 
   it("names a synonym hit by the entity's own name", () => {
-    const [hit] = rowsToHits([row(790262, "locality", 1981, 790262, "place")]);
+    const [hit] = rowsToHits([
+      row("790262", "locality", "1981", "790262", "place"),
+    ]);
     expect(hit).toMatchObject({ name: "place", matchedName: "locality" });
   });
 
   it("names an abbreviation or symbol hit by its own name (#959)", () => {
     const [abbreviation, symbol] = rowsToHits([
-      row(192077, "RSW", 1982, 192077, "raw sea water"),
+      row("192077", "RSW", "1982", "192077", "raw sea water"),
       {
-        ...row(570200, "megaohm", 5523, 570200, "Mohm"),
+        ...row("570200", "megaohm", "5523", "570200", "Mohm"),
         rel_type_name: "is symbolised by",
       },
     ]);
@@ -79,9 +82,9 @@ describe("search eval portal-rest adapter", () => {
     await adapter.search({
       query: "heat exch",
       filter: { type: "constraint", uid: "730044", withoutValues: true },
-      limit: "100",
+      limit: 100,
     });
-    await adapter.search({ query: "green", valuesOf: 550003, limit: "100" });
+    await adapter.search({ query: "green", valuesOf: "550003", limit: 100 });
     const first = new URL(calls[0].url);
     expect(first.pathname).toBe("/generalSearch/text");
     expect(first.searchParams.get("searchTerm")).toBe("heat exch");
@@ -102,7 +105,7 @@ describe("search eval portal-rest adapter", () => {
       () => answer(200, { success: false, error: "Archivist down" }),
       "t",
     );
-    await expect(adapter.search({ query: "car", limit: "10" })).rejects.toThrow(
+    await expect(adapter.search({ query: "car", limit: 10 })).rejects.toThrow(
       new AdapterError("Portal: Archivist down"),
     );
   });
@@ -111,13 +114,13 @@ describe("search eval portal-rest adapter", () => {
     await expect(
       portalRestAdapter(() => answer(401, {}), "t").search({
         query: "car",
-        limit: "10",
+        limit: 10,
       }),
     ).rejects.toThrow(/HTTP 401/);
     await expect(
       portalRestAdapter(() => answer(200, {}), "t").search({
         query: "car",
-        limit: "10",
+        limit: 10,
       }),
     ).rejects.toThrow(/without a facts list/);
   });
@@ -128,7 +131,7 @@ describe("search eval portal-rest adapter", () => {
       "SECRET-TOKEN",
     );
     const error = await adapter
-      .search({ query: "car", limit: "10" })
+      .search({ query: "car", limit: 10 })
       .catch((e) => e);
     expect(error).toBeInstanceOf(AdapterError);
     expect(String(error.message)).not.toContain("SECRET-TOKEN");
@@ -154,7 +157,7 @@ describe("search eval benson's sign-in", () => {
     expect(sent).toMatchObject({
       userId: 36,
       admin: false,
-      defaultCollectionId: 1000006985,
+      defaultCollectionId: "1000006985",
     });
   });
 

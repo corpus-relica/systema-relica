@@ -24,7 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Intended-subject methods — content check (#1016)
@@ -143,7 +143,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: lhUid,
@@ -164,7 +164,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
    * facts collection (#1010 precedent); its UID is seed-allocated, so resolve
    * by name (both apostrophe spellings are live).
    */
-  const resolveMintCollection = async (): Promise<number> => {
+  const resolveMintCollection = async (): Promise<Uid> => {
     const res = await pgPool.query(
       `SELECT collection_uid FROM facts
        WHERE collection_name IN ('Marc''s Facts', 'Marc’s Facts') AND collection_uid > 0
@@ -174,7 +174,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
   };
 
   /** The relation kind, looked up by name + parent (1146 → 4658). */
-  const resolveIntendedRel = async (): Promise<number> => {
+  const resolveIntendedRel = async (): Promise<Uid> => {
     const res = await pgPool.query(
       "SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1",
       [INTENDED_REL_NAME, BINARY_INDIVIDUAL_REL],
@@ -206,9 +206,9 @@ describe("Intended-subject methods — content check (#1016)", () => {
   const intendedFactsOf = async (goal: Uid): Promise<any[]> =>
     queryFacts("rh_object_uid = $1 AND rel_type_uid = $2", [goal, intendedRel]);
 
-  const subjectsOf = async (goal: Uid): Promise<number[]> => {
+  const subjectsOf = async (goal: Uid): Promise<Uid[]> => {
     const r = await invokeOn(goal, "getIntendedSubject");
-    return (r.returnMap?.subjects ?? []).map(Number).sort();
+    return (r.returnMap?.subjects ?? []).sort();
   };
 
   beforeAll(async () => {
@@ -360,7 +360,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
   itWithTimeout(
     "defines `intended being in state` ⊂ 4658 with 4731→5450 / 4733→5114 and the definition on the 1146 fact",
     async () => {
-      expect(intendedRel).toBeGreaterThan(0);
+      expect(isUid(intendedRel)).toBe(true);
 
       // 1146 → 4658 (sibling of 5448, NOT a subtype of it)
       const spec = await queryFacts(
@@ -399,9 +399,9 @@ describe("Intended-subject methods — content check (#1016)", () => {
       // the #841 closest-first walk resolves both roles ON the new kind
       const roles = await gellishBaseService.getRequiredRoles(intendedRel);
       expect(roles.role1?.uid).toBe(ADOPTER_OF_STATE_ROLE);
-      expect(Number(roles.role1?.definedOn)).toBe(intendedRel);
+      expect(roles.role1?.definedOn).toBe(intendedRel);
       expect(roles.role2?.uid).toBe(OBJECTIVE_ROLE);
-      expect(Number(roles.role2?.definedOn)).toBe(intendedRel);
+      expect(roles.role2?.definedOn).toBe(intendedRel);
     },
   );
 
@@ -461,7 +461,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
       const r = await invokeOn(goalUid, "setIntendedSubject", {
         subjectUid,
       });
-      expect(Number(r.returnMap?.subject)).toBe(subjectUid);
+      expect(r.returnMap?.subject).toBe(subjectUid);
       expect((r.createdFacts ?? []).length).toBe(1);
 
       const rows = await intendedFactsOf(goalUid);
@@ -495,7 +495,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
       const r = await invokeOn(goalUid, "setIntendedSubject", {
         subjectUid,
       });
-      expect(Number(r.returnMap?.subject)).toBe(subjectUid);
+      expect(r.returnMap?.subject).toBe(subjectUid);
       expect(r.createdFacts ?? []).toEqual([]);
 
       const rows = await intendedFactsOf(goalUid);
@@ -510,11 +510,11 @@ describe("Intended-subject methods — content check (#1016)", () => {
       const r = await invokeOn(goalUid, "setIntendedSubject", {
         subjectUid: subject2Uid,
       });
-      expect(Number(r.returnMap?.subject)).toBe(subject2Uid);
+      expect(r.returnMap?.subject).toBe(subject2Uid);
       expect((r.createdFacts ?? []).length).toBe(1);
 
       const rows = await intendedFactsOf(goalUid);
-      expect(rows.map((x) => Number(x.lh_object_uid)).sort()).toEqual(
+      expect(rows.map((x) => x.lh_object_uid).sort()).toEqual(
         [subjectUid, subject2Uid].sort(),
       );
       expect(await subjectsOf(goalUid)).toEqual(
@@ -592,7 +592,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
       const r = await invokeOn(occGoalUid, "setIntendedSubject", {
         subjectUid,
       });
-      expect(Number(r.returnMap?.subject)).toBe(subjectUid);
+      expect(r.returnMap?.subject).toBe(subjectUid);
       expect((r.createdFacts ?? []).length).toBe(1);
 
       expect(await subjectsOf(occGoalUid)).toEqual([subjectUid]);

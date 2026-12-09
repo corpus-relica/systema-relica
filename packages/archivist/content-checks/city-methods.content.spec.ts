@@ -24,7 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Graph-borne City methods — content check (#929 + #938 + #943, city/media tranche)
@@ -166,11 +166,11 @@ describe("Graph-borne City methods — content check (#929)", () => {
   let weatherState1: Uid;
   let weatherState2: Uid;
   let popState1: Uid;
-  let popState2: number;
-  let popState3: number;
-  let popAspect1: number;
-  let popAspect2: number;
-  let popAspect3: number;
+  let popState2: Uid;
+  let popState3: Uid;
+  let popAspect1: Uid;
+  let popAspect2: Uid;
+  let popAspect3: Uid;
 
   const T1 = Date.UTC(2026, 6, 1, 12, 0, 0);
   const T2 = Date.UTC(2026, 6, 1, 18, 30, 0);
@@ -236,7 +236,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
   const resolveQualification = async (
     name: string,
     aspectKindUid: Uid,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const res = await pgPool.query(
       `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1726' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
       [name, aspectKindUid],
@@ -255,7 +255,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: lhUid,
@@ -582,9 +582,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
           "lh_object_uid = $1 AND rel_type_uid = $2",
           [latRow.lh_object_uid, CLASSIFICATION_REL],
         );
-        expect(latCls.map((f) => Number(f.rh_object_uid))).toContain(
-          LATITUDE_UID,
-        );
+        expect(latCls.map((f) => f.rh_object_uid)).toContain(LATITUDE_UID);
 
         const [lonRow] = await queryFacts("fact_uid = $1", [lonFacts[0]]);
         expect(lonRow.rel_type_uid).toBe(VALUE_REL);
@@ -594,9 +592,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
           "lh_object_uid = $1 AND rel_type_uid = $2",
           [lonRow.lh_object_uid, CLASSIFICATION_REL],
         );
-        expect(lonCls.map((f) => Number(f.rh_object_uid))).toContain(
-          LONGITUDE_UID,
-        );
+        expect(lonCls.map((f) => f.rh_object_uid)).toContain(LONGITUDE_UID);
       }
     },
     60000,
@@ -631,10 +627,10 @@ describe("Graph-borne City methods — content check (#929)", () => {
         value: POP1,
         atMs: P1_MS,
       });
-      popState1 = Number(r.returnMap?.demographicState);
-      popAspect1 = Number(r.returnMap?.population);
-      expect(popState1).toBeGreaterThan(0);
-      expect(popAspect1).toBeGreaterThan(0);
+      popState1 = r.returnMap?.demographicState;
+      popAspect1 = r.returnMap?.population;
+      expect(isUid(popState1)).toBe(true);
+      expect(isUid(popAspect1)).toBe(true);
 
       // occupancy + classification
       const occ = await queryFacts(
@@ -646,9 +642,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         popState1,
         CLASSIFICATION_REL,
       ]);
-      expect(cls.map((f) => Number(f.rh_object_uid))).toContain(
-        uids.demographicState,
-      );
+      expect(cls.map((f) => f.rh_object_uid)).toContain(uids.demographicState);
 
       // the quantified aspect hangs on the STATE, not the city (#938)
       const aspects = await aspectsOf(popState1);
@@ -696,9 +690,9 @@ describe("Graph-borne City methods — content check (#929)", () => {
         value: POP2,
         atMs: P2_MS,
       });
-      popState2 = Number(r.returnMap?.demographicState);
-      popAspect2 = Number(r.returnMap?.population);
-      expect(popState2).toBeGreaterThan(0);
+      popState2 = r.returnMap?.demographicState;
+      popAspect2 = r.returnMap?.population;
+      expect(isUid(popState2)).toBe(true);
       expect(popState2).not.toBe(popState1);
 
       // transition wiring: old > 1199 > new; ONE census occurrence 4672-ends old, 4671-begins new
@@ -723,7 +717,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [occUid, CLASSIFICATION_REL],
       );
-      expect(occCls.map((f) => Number(f.rh_object_uid))).toContain(uids.census);
+      expect(occCls.map((f) => f.rh_object_uid)).toContain(uids.census);
 
       // prior period closed at P2_MS on the SAME interned point the new period begins on
       const anchor1 = await queryFacts(
@@ -809,8 +803,8 @@ describe("Graph-borne City methods — content check (#929)", () => {
         atMs: T1,
         ...OBS1,
       });
-      weatherState1 = Number(r.returnMap?.weatherState);
-      expect(weatherState1).toBeGreaterThan(0);
+      weatherState1 = r.returnMap?.weatherState;
+      expect(isUid(weatherState1)).toBe(true);
 
       // occupancy + classification
       const occ = await queryFacts(
@@ -822,9 +816,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         weatherState1,
         CLASSIFICATION_REL,
       ]);
-      expect(cls.map((f) => Number(f.rh_object_uid))).toContain(
-        uids.weatherState,
-      );
+      expect(cls.map((f) => f.rh_object_uid)).toContain(uids.weatherState);
 
       // complete snapshot: 1 sky + 0 phenomena + 7 quantified = 8 aspects
       const aspects = await aspectsOf(weatherState1);
@@ -894,8 +886,8 @@ describe("Graph-borne City methods — content check (#929)", () => {
         atMs: T2,
         ...OBS2,
       });
-      weatherState2 = Number(r.returnMap?.weatherState);
-      expect(weatherState2).toBeGreaterThan(0);
+      weatherState2 = r.returnMap?.weatherState;
+      expect(isUid(weatherState2)).toBe(true);
       expect(weatherState2).not.toBe(weatherState1);
 
       // transition wiring: old > 1199 > new
@@ -922,9 +914,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [occUid, CLASSIFICATION_REL],
       );
-      expect(occCls.map((f) => Number(f.rh_object_uid))).toContain(
-        uids.weatherChange,
-      );
+      expect(occCls.map((f) => f.rh_object_uid)).toContain(uids.weatherChange);
 
       // full snapshot on the NEW state: 1 sky + 2 phenomena + 7 quantified = 10
       const aspects = await aspectsOf(weatherState2);
@@ -933,7 +923,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         (a) => a.kindUid === uids.weatherPhenomenon,
       );
       expect(phenomAspects.length).toBe(2);
-      const phenomTargets: number[] = [];
+      const phenomTargets: Uid[] = [];
       for (const pa of phenomAspects) {
         const q = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
           pa.aspectUid,
@@ -966,9 +956,7 @@ describe("Graph-borne City methods — content check (#929)", () => {
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [weatherState1, STATE_CHANGE_REL],
       );
-      expect(chain.map((f) => Number(f.rh_object_uid))).toEqual([
-        weatherState2,
-      ]);
+      expect(chain.map((f) => f.rh_object_uid)).toEqual([weatherState2]);
     },
   );
 
@@ -985,9 +973,9 @@ describe("Graph-borne City methods — content check (#929)", () => {
         value: POP3,
         atMs: P3_MS,
       });
-      popState3 = Number(r.returnMap?.demographicState);
-      popAspect3 = Number(r.returnMap?.population);
-      expect(popState3).toBeGreaterThan(0);
+      popState3 = r.returnMap?.demographicState;
+      popAspect3 = r.returnMap?.population;
+      expect(isUid(popState3)).toBe(true);
 
       // the population chain extended from popState2 — NOT from a weather state
       const chain = await queryFacts(

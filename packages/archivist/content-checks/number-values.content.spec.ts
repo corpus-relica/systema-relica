@@ -70,14 +70,14 @@ describe("numbers as values — content check (#28)", () => {
   /** The number's own `1726` facts, everywhere on the clone. */
   const kindFactsOf = (numberUid: string) =>
     rows(
-      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726' ORDER BY fact_uid`,
+      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726' ORDER BY length(fact_uid), fact_uid`,
       [numberUid],
     );
 
   /** The aspect's value facts (`aspect > 5025 > number`). */
   const valueFactsOf = (aspectUid: string) =>
     rows(
-      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '5025' ORDER BY fact_uid`,
+      `SELECT * FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '5025' ORDER BY length(fact_uid), fact_uid`,
       [aspectUid],
     );
 
@@ -142,7 +142,7 @@ describe("numbers as values — content check (#28)", () => {
          JOIN facts k ON k.lh_object_uid = p.rh_object_uid AND k.rel_type_uid = '1225'
          JOIN facts v ON v.lh_object_uid = p.rh_object_uid AND v.rel_type_uid = '5025'
         WHERE p.rel_type_uid = '1727'
-        ORDER BY p.fact_uid
+        ORDER BY length(p.fact_uid), p.fact_uid
         LIMIT 1`,
       [],
     );

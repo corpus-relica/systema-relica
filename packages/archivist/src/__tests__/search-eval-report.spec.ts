@@ -22,7 +22,7 @@ const report = (cases: CaseResult[]): Report => ({
   commit: "abc1234",
   date: "2026-10-02T00:00:00.000Z",
   split: "tune",
-  window: "100",
+  window: 100,
   scopeSize: 57,
   overall: summarize(cases),
   buckets: summarizeBy(cases),

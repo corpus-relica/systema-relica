@@ -6,7 +6,12 @@ import {
   summarize,
   summarizeBy,
 } from "../../search-eval/metrics";
-import { EvalCase, caseErrors, holdoutIds } from "../../search-eval/types";
+import {
+  EvalCase,
+  caseErrors,
+  caseFromFile,
+  holdoutIds,
+} from "../../search-eval/types";
 import { Uid } from "@relica/types";
 
 /** #960: scoring for the search eval set (search-eval/metrics.ts). */
@@ -27,7 +32,7 @@ const resolved = (
   c: EvalCase,
   expect: Uid[],
   acceptable: Uid[] = [],
-  forbid: number[] = [],
+  forbid: Uid[] = [],
 ): ResolvedCase => ({ case: c, expect, acceptable, forbid });
 
 describe("search eval metrics", () => {
@@ -48,7 +53,7 @@ describe("search eval metrics", () => {
 
   it("reports how many senses of a homonym are in the top 10", () => {
     const c = evalCase({ mode: "all" });
-    const many = hits(...Array.from({ length: 12 }, (_, i) => 100 + i));
+    const many = hits(...Array.from({ length: 12 }, (_, i) => String(100 + i)));
     const r = scoreCase(resolved(c, ["101", "111", "999"]), many, "substring");
     expect(r.rank).toBe(2);
     expect(r.senses).toEqual({ found: 1, of: 3 });
@@ -57,11 +62,11 @@ describe("search eval metrics", () => {
   it("reports forbidden entities that came back", () => {
     const c = evalCase({ bucket: "scope-controls", expect: [], forbid: [] });
     const r = scoreCase(
-      resolved(c, [], [], [7, 8]),
+      resolved(c, [], [], ["7", "8"]),
       hits("5", "7"),
       "substring",
     );
-    expect(r.leaked).toEqual([7]);
+    expect(r.leaked).toEqual(["7"]);
     expect(r.expected).toBe(0);
   });
 
@@ -87,7 +92,12 @@ describe("search eval metrics", () => {
       ), // rank 4
       scoreCase(resolved(evalCase({ id: "c" }), ["9"]), hits("1"), "substring"), // miss
       scoreCase(
-        resolved(evalCase({ id: "d", bucket: "scope-controls" }), [], [], [1]),
+        resolved(
+          evalCase({ id: "d", bucket: "scope-controls" }),
+          [],
+          [],
+          ["1"],
+        ),
         hits("1"),
         "substring",
       ), // leak only, not scored
@@ -127,7 +137,7 @@ describe("search eval cases", () => {
 
   it("needs a Relica ref to carry its kind and pin", () => {
     const c = evalCase({
-      expect: [{ name: "car", kind: "vehicle", pin: 12 } as never],
+      expect: [{ name: "car", kind: "vehicle", pin: "12" }],
     });
     expect(caseErrors(c).join()).toMatch(/pin/);
   });
@@ -135,6 +145,49 @@ describe("search eval cases", () => {
   it("refuses a filter that search:general would refuse", () => {
     const c = evalCase({ filter: { type: "nope", uid: "1" } as never });
     expect(caseErrors(c).join()).toMatch(/SearchFilterSchema/);
+  });
+
+  // Set 1 was frozen with UIDs as JSON numbers, and a frozen set is never
+  // edited: its numbers are read as UID text at the one place a file is read.
+  it("reads a frozen file's number UIDs as text, once", () => {
+    const onFile = {
+      ...evalCase(),
+      expect: [{ uid: 670024, name: "car" }],
+      acceptable: [{ name: "car", kind: "vehicle", pin: 1000006647 }],
+      forbid: [{ uid: 1000003760, name: "vase" }],
+      valuesOf: { uid: 550003, name: "colour" },
+      filter: { type: "constraint", uid: 730044, exclude: [970002] },
+    };
+    const c = caseFromFile(onFile);
+    expect(c.expect).toEqual([{ uid: "670024", name: "car" }]);
+    expect(c.acceptable).toEqual([
+      { name: "car", kind: "vehicle", pin: "1000006647" },
+    ]);
+    expect(c.forbid).toEqual([{ uid: "1000003760", name: "vase" }]);
+    expect(c.valuesOf).toEqual({ uid: "550003", name: "colour" });
+    expect(c.filter).toEqual({
+      type: "constraint",
+      uid: "730044",
+      exclude: ["970002"],
+    });
+    // the file's own object is left as it was (the manifest hashes the file)
+    expect(onFile.expect[0].uid).toBe(670024);
+  });
+
+  it("leaves a case already written with text UIDs as it is", () => {
+    const c = evalCase({
+      expect: [{ uid: "#34E-1", name: "3.4" }],
+      valuesOf: { name: "car", kind: "vehicle", pin: "1000006647" },
+    });
+    expect(caseFromFile(c)).toEqual(c);
+    expect(caseErrors(caseFromFile(c))).toEqual([]);
+  });
+
+  it("still refuses a file whose uid is no UID", () => {
+    for (const uid of [0, -5, 1.5, "007", "car", null]) {
+      const c = caseFromFile({ ...evalCase(), expect: [{ uid, name: "x" }] });
+      expect(caseErrors(c).join()).toMatch(/a library ref needs a uid/);
+    }
   });
 
   it("refuses a case in the wrong bucket file", () => {

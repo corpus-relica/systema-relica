@@ -64,11 +64,11 @@ describe("library edits — content check (#1340)", () => {
       })
     ).uid;
 
-  const definingOf = async (uid: Uid, rel: number) =>
+  const definingOf = async (uid: Uid, rel: Uid) =>
     (
       await pgPool.query(
         `SELECT rh_object_uid, collection_uid FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY length(fact_uid), fact_uid`,
         [uid, rel],
       )
     ).rows.map((r) => ({
@@ -99,16 +99,14 @@ describe("library edits — content check (#1340)", () => {
     library = new LibraryEditService(s.runtime, s.graphService);
 
     mine = await pickCollection(pgPool);
-    libraryCollection = Number(
-      (
-        await pgPool.query(
-          `SELECT collection_uid FROM facts
-            WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
-            ORDER BY fact_uid LIMIT 1`,
-          [PHYSICAL_OBJECT],
-        )
-      ).rows[0].collection_uid,
-    );
+    libraryCollection = (
+      await pgPool.query(
+        `SELECT collection_uid FROM facts
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1146'
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
+        [PHYSICAL_OBJECT],
+      )
+    ).rows[0].collection_uid;
     const libraryCollections = await libraryCollectionsOf(pgPool);
     admin = {
       visibleCollections: [mine, ...libraryCollections],
@@ -209,7 +207,7 @@ describe("library edits — content check (#1340)", () => {
     expect((await library.commit(edit, preview.key!, admin)).outcome).toBe(
       "written",
     );
-    expect(await definingOf(piston, 1146)).toEqual([
+    expect(await definingOf(piston, "1146")).toEqual([
       { to, collection: libraryCollection },
     ]);
   }, 30000);
@@ -235,7 +233,7 @@ describe("library edits — content check (#1340)", () => {
     expect((await library.commit(edit, preview.key!, admin)).outcome).toBe(
       "written",
     );
-    expect(await definingOf(item, 1225)).toEqual([
+    expect(await definingOf(item, "1225")).toEqual([
       { to, collection: libraryCollection },
     ]);
   }, 30000);
@@ -251,7 +249,7 @@ describe("library edits — content check (#1340)", () => {
 
     expect(preview.reasons).toHaveLength(1);
     expect(preview.key).toBeUndefined();
-    expect(await definingOf(parent, 1146)).toEqual([
+    expect(await definingOf(parent, "1146")).toEqual([
       { to: PHYSICAL_OBJECT, collection: libraryCollection },
     ]);
   }, 30000);

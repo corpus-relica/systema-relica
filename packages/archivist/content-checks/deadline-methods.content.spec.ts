@@ -23,7 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Intended-deadline methods — content check (#1015)
@@ -333,10 +333,10 @@ describe("Intended-deadline methods — content check (#1015)", () => {
         dueMs: DUE1,
       });
       expect(r.guardSkipped).toBeUndefined();
-      period1 = Number(r.returnMap?.period);
-      duePoint1 = Number(r.returnMap?.duePoint);
-      expect(period1).toBeGreaterThan(0);
-      expect(duePoint1).toBeGreaterThan(0);
+      period1 = r.returnMap?.period;
+      duePoint1 = r.returnMap?.duePoint;
+      expect(isUid(period1)).toBe(true);
+      expect(isUid(duePoint1)).toBe(true);
 
       // exactly one 4871 fact, pointing at the returned period
       const anchors = await deadlineFactsOf(taskUid);
@@ -399,9 +399,9 @@ describe("Intended-deadline methods — content check (#1015)", () => {
         dueMs: DUE2,
       });
       expect(r.guardSkipped).toBeUndefined();
-      const period2 = Number(r.returnMap?.period);
-      const duePoint2 = Number(r.returnMap?.duePoint);
-      expect(period2).toBeGreaterThan(0);
+      const period2 = r.returnMap?.period;
+      const duePoint2 = r.returnMap?.duePoint;
+      expect(isUid(period2)).toBe(true);
       expect(period2).not.toBe(period1);
       expect(duePoint2).not.toBe(duePoint1);
 
@@ -468,10 +468,9 @@ describe("Intended-deadline methods — content check (#1015)", () => {
         beginMs: OCC_BEGIN,
         endMs: OCC_END,
       });
-      const occPeriod = Number(
-        r.returnMap?.period ?? Object.values(r.returnMap ?? {})[0],
-      );
-      expect(occPeriod).toBeGreaterThan(0);
+      const occPeriod =
+        r.returnMap?.period ?? Object.values(r.returnMap ?? {})[0];
+      expect(isUid(occPeriod)).toBe(true);
 
       const deadlineAnchors = await deadlineFactsOf(taskUid);
       expect(deadlineAnchors.length).toBe(1);
@@ -506,10 +505,9 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       const s = await invokeOn(taskUid, "setOccurrencePoint", {
         atMs: POINT_MS,
       });
-      const pointUid = Number(
-        s.returnMap?.point ?? Object.values(s.returnMap ?? {})[0],
-      );
-      expect(pointUid).toBeGreaterThan(0);
+      const pointUid =
+        s.returnMap?.point ?? Object.values(s.returnMap ?? {})[0];
+      expect(isUid(pointUid)).toBe(true);
 
       const deadlineAnchors = await deadlineFactsOf(taskUid);
       const deadlinePeriod = deadlineAnchors[0].rh_object_uid;
@@ -540,9 +538,9 @@ describe("Intended-deadline methods — content check (#1015)", () => {
         dueMs: DUE_B,
       });
       expect(r.guardSkipped).toBeUndefined();
-      const period = Number(r.returnMap?.period);
-      const duePoint = Number(r.returnMap?.duePoint);
-      expect(period).toBeGreaterThan(0);
+      const period = r.returnMap?.period;
+      const duePoint = r.returnMap?.duePoint;
+      expect(isUid(period)).toBe(true);
 
       const g = await invokeOn(stateEntityUid, "getDeadline");
       expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period]);

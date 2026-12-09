@@ -7,7 +7,13 @@
 import { createHash } from "crypto";
 import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
-import { Bucket, EvalCase, caseErrors, holdoutIds } from "./types";
+import {
+  Bucket,
+  EvalCase,
+  caseErrors,
+  caseFromFile,
+  holdoutIds,
+} from "./types";
 
 export const MANIFEST = "MANIFEST.json";
 
@@ -100,15 +106,17 @@ export function loadCases(dir: string): EvalCase[] {
   const cases: EvalCase[] = [];
   const errors: string[] = [];
   for (const f of bucketFiles(dir)) {
-    const list = JSON.parse(readFileSync(join(dir, f), "utf8"));
-    if (!Array.isArray(list)) {
+    const onFile = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    if (!Array.isArray(onFile)) {
       errors.push(`${f}: not a list of cases`);
       continue;
     }
+    // The one place a set's UIDs are read: numbers on file become UID text.
+    const list: EvalCase[] = onFile.map(caseFromFile);
     const bucket = f.replace(/\.json$/, "") as Bucket;
     for (const c of list) errors.push(...caseErrors(c, bucket));
     const held = holdoutIds(list.map((c: EvalCase) => c.id));
-    for (const c of list as EvalCase[])
+    for (const c of list)
       if ((c.split === "holdout") !== held.has(c.id))
         errors.push(
           `${c.id}: split should be ${held.has(c.id) ? "holdout" : "tune"} (holdoutIds)`,

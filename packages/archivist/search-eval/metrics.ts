@@ -23,7 +23,7 @@ export interface ResolvedCase {
   case: EvalCase;
   expect: Uid[];
   acceptable: Uid[];
-  forbid: number[];
+  forbid: Uid[];
 }
 
 export interface CaseResult {
@@ -39,7 +39,7 @@ export interface CaseResult {
   /** `mode: all`: how many expected entities are in the top 10. */
   senses?: { found: number; of: number };
   /** Forbidden entities that came back. */
-  leaked: number[];
+  leaked: Uid[];
   expectedToFail: boolean;
   error?: string;
 }

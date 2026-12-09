@@ -365,7 +365,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
         collectionUid,
       );
       const periodRaw = unwrap(periodRes);
-      const periodUid = Number(periodRaw.returnMap?.period);
+      const periodUid = periodRaw.returnMap?.period;
 
       const readRes: any = await s.runtime.invoke(
         occUid,
@@ -424,7 +424,7 @@ describe("Temporal/causal read methods — content check (#694)", () => {
         collectionUid,
       );
       const pointRaw = unwrap(pointRes);
-      const pointUid = Number(pointRaw.returnMap?.point);
+      const pointUid = pointRaw.returnMap?.point;
 
       // Point should be classified as point-in-time
       const pointClass = await queryFacts(

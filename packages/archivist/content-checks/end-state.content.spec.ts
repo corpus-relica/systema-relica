@@ -11,7 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 describe("endState compound method — content check (#739)", () => {
   let pgPool: Pool;
@@ -121,7 +121,7 @@ describe("endState compound method — content check (#739)", () => {
     const returnedUid = raw.returnMap?.state;
     expect(returnedUid).toBe(stateUid);
     expect(raw.returnMap?.viaOccurrence).toBeDefined();
-    expect(typeof raw.returnMap?.viaOccurrence).toBe("number");
+    expect(isUid(raw.returnMap?.viaOccurrence)).toBe(true);
 
     // Find the via-occurrence: look for 4672 fact with stateUid on RH
     const causalRows = await queryFacts(

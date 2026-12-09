@@ -1,7 +1,13 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
 import { ConfigService } from "@nestjs/config";
-import { numberKindOf, numberUidOf, NUMBER_KINDS, Uid } from "@relica/types";
+import {
+  numberKindOf,
+  numberUidOf,
+  NUMBER_KINDS,
+  Uid,
+  isUid,
+} from "@relica/types";
 import { MethodRegistry } from "../src/method-runtime/method-registry";
 import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
 import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
@@ -141,7 +147,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: lhUid,
@@ -350,7 +356,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       aspectKindUid: priorityKindUid,
       qualificationUid: highUid,
     });
-    qualifiedAspectUid = Number(qualResult.returnMap?.aspect);
+    qualifiedAspectUid = qualResult.returnMap?.aspect;
     if (!qualifiedAspectUid) {
       throw new Error("Content check: addQualifiedAspect returned no aspect");
     }
@@ -366,7 +372,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       unit: unitUid,
       unitName,
     });
-    quantAspectUid = Number(quantResult.returnMap?.aspect);
+    quantAspectUid = quantResult.returnMap?.aspect;
     if (!quantAspectUid) {
       throw new Error(
         "Content check: addQuantitativeAspect returned no aspect",
@@ -408,7 +414,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     // classified under a dynamically created kind ⊂ 790229.
     const raw = await invokeOn(qualifiedAspectUid, "getPossessor");
     expect(raw.returnMap).toBeDefined();
-    expect(Number(raw.returnMap.possessor)).toBe(widgetUid);
+    expect(raw.returnMap.possessor).toBe(widgetUid);
   }, 30000);
 
   it("lists the five methods for an aspect individual (inherited from 790229)", async () => {
@@ -427,7 +433,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
   it("getQualification returns the current 5020 target", async () => {
     const raw = await invokeOn(qualifiedAspectUid, "getQualification");
-    expect(Number(raw.returnMap?.qualification)).toBe(highUid);
+    expect(raw.returnMap?.qualification).toBe(highUid);
   }, 30000);
 
   it("getValue returns the value entity and the 5025 fact (value + UoM)", async () => {
@@ -436,9 +442,9 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     // The value is the number as written, by its # UID (#28, MDR-003).
     const valueUid = String(raw.returnMap.value);
-    const valueFactUid = Number(raw.returnMap.valueFact);
+    const valueFactUid = raw.returnMap.valueFact;
     expect(valueUid).toBe(numberUidOf(initialValueStr));
-    expect(valueFactUid).toBeGreaterThan(0);
+    expect(isUid(valueFactUid)).toBe(true);
 
     // The value entity's name is the value string
     const valueClassFacts = await queryFacts(
@@ -463,7 +469,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
   it("getPossessor works for the quantified aspect too", async () => {
     const raw = await invokeOn(quantAspectUid, "getPossessor");
-    expect(Number(raw.returnMap?.possessor)).toBe(widgetUid);
+    expect(raw.returnMap?.possessor).toBe(widgetUid);
   }, 30000);
 
   it("getQualification on an unqualified aspect returns no qualification key", async () => {
@@ -489,8 +495,8 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     // Old fact deprecated, one new fact written
     expect(raw.deletedFacts).toContain(oldFactUid);
     expect(raw.createdFacts.length).toBe(1);
-    expect(Number(raw.returnMap?.qualification)).toBe(lowUid);
-    expect(Number(raw.returnMap?.aspect)).toBe(qualifiedAspectUid);
+    expect(raw.returnMap?.qualification).toBe(lowUid);
+    expect(raw.returnMap?.aspect).toBe(qualifiedAspectUid);
 
     // Exactly one active 5020 fact remains, pointing at the new target
     const after = await activeFacts(qualifiedAspectUid, QUALIFICATION_REL);
@@ -508,7 +514,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
 
     // Reader agrees
     const readBack = await invokeOn(qualifiedAspectUid, "getQualification");
-    expect(Number(readBack.returnMap?.qualification)).toBe(lowUid);
+    expect(readBack.returnMap?.qualification).toBe(lowUid);
   }, 30000);
 
   it("requalify is idempotent-safe: requalifying to the same target still leaves exactly one fact", async () => {
@@ -545,7 +551,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     const newValueUid = String(raw.returnMap?.value);
     expect(newValueUid).toBe(numberUidOf(newValueStr));
     expect(newValueUid).not.toBe(oldValueUid);
-    expect(Number(raw.returnMap?.aspect)).toBe(quantAspectUid);
+    expect(raw.returnMap?.aspect).toBe(quantAspectUid);
 
     // Exactly one active 5025 fact remains — new value, UoM stamped
     const after = await activeFacts(quantAspectUid, VALUE_REL);

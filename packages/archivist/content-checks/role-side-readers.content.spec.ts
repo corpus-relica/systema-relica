@@ -116,7 +116,7 @@ describe("Role-side readers — content check (#871)", () => {
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: lhUid,
@@ -373,7 +373,7 @@ describe("Role-side readers — content check (#871)", () => {
         [kindUid, name],
       );
       expect(rows.rows.length).toBeGreaterThan(0);
-      expect(rows.rows[0].rel_type_uid).toBe(1727);
+      expect(rows.rows[0].rel_type_uid).toBe("1727");
     };
 
     await check(RELATION_ROOT_UID, "getRequiredRoles");

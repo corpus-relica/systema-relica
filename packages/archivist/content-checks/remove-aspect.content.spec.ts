@@ -97,7 +97,7 @@ describe("removeAspect — content check", () => {
          JOIN facts f2 ON f2.lh_object_uid = f1.rh_object_uid AND f2.rel_type_uid = '1225'
          JOIN facts f3 ON f3.lh_object_uid = f1.rh_object_uid AND f3.rel_type_uid = '5020'
         WHERE f1.rel_type_uid = '1727'
-        ORDER BY f1.fact_uid
+        ORDER BY length(f1.fact_uid), f1.fact_uid
         LIMIT 1`,
     );
     if (aspectRows.rows.length === 0) {

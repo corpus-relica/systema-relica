@@ -72,7 +72,7 @@ describe("Anchor wrapper methods — content check (#737)", () => {
       collectionUid,
     );
     const raw = unwrap(res);
-    return Number(raw.returnMap?.newEntity);
+    return raw.returnMap?.newEntity;
   };
 
   const REQUIRED_METHODS = [

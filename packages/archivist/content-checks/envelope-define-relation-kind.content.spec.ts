@@ -23,7 +23,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Content check for the defineRelationKind envelope method (#851).
@@ -82,7 +82,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
   let collectionUid: Uid;
   let roleKind1Uid: Uid;
   let roleKind2Uid: Uid;
-  let relationRootLineage: number[] = [];
+  let relationRootLineage: Uid[] = [];
 
   // Kind created by the both-roles test, reused by the no-roles test to
   // prove inherited kind-targeted dispatch from a dynamic relation kind.
@@ -293,7 +293,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     expect(raw.returnMap).toBeDefined();
     expect(Object.keys(raw.returnMap)[0]).toBe("newKind");
     const newKindUid = raw.returnMap.newKind;
-    expect(typeof newKindUid).toBe("number");
+    expect(isUid(newKindUid)).toBe(true);
     bothRolesKindUid = newKindUid;
 
     // 1146 specialization with createKind-style definition text
@@ -325,11 +325,11 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     // #841 resolution sees roles declared via this method
     const roles = await gellishBaseService.getRequiredRoles(newKindUid);
     expect(roles.role1).toBeDefined();
-    expect(Number(roles.role1!.uid)).toBe(roleKind1Uid);
-    expect(Number(roles.role1!.definedOn)).toBe(newKindUid);
+    expect(roles.role1!.uid).toBe(roleKind1Uid);
+    expect(roles.role1!.definedOn).toBe(newKindUid);
     expect(roles.role2).toBeDefined();
-    expect(Number(roles.role2!.uid)).toBe(roleKind2Uid);
-    expect(Number(roles.role2!.definedOn)).toBe(newKindUid);
+    expect(roles.role2!.uid).toBe(roleKind2Uid);
+    expect(roles.role2!.definedOn).toBe(newKindUid);
   });
 
   it("role2-only variant (involvement-subtype shape, #821): only 4733 created, role-1 inherited from 4767", async () => {
@@ -352,7 +352,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     expect(raw.createdFacts).toHaveLength(2);
 
     const newKindUid = raw.returnMap.newKind;
-    expect(typeof newKindUid).toBe("number");
+    expect(isUid(newKindUid)).toBe(true);
 
     // Skipped role slot: no 4731 fact, no role1Fact key in returnMap
     const role1Rows = await queryFacts(
@@ -374,11 +374,11 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     // role-1 inherited from the parent involvement relation (4767 → 4773 'involver')
     const roles = await gellishBaseService.getRequiredRoles(newKindUid);
     expect(roles.role2).toBeDefined();
-    expect(Number(roles.role2!.uid)).toBe(roleKind2Uid);
-    expect(Number(roles.role2!.definedOn)).toBe(newKindUid);
+    expect(roles.role2!.uid).toBe(roleKind2Uid);
+    expect(roles.role2!.definedOn).toBe(newKindUid);
     expect(roles.role1).toBeDefined();
-    expect(Number(roles.role1!.uid)).toBe(INVOLVER_ROLE_UID);
-    expect(Number(roles.role1!.definedOn)).toBe(INVOLVEMENT_REL_UID);
+    expect(roles.role1!.uid).toBe(INVOLVER_ROLE_UID);
+    expect(roles.role1!.definedOn).toBe(INVOLVEMENT_REL_UID);
   });
 
   it("no-roles variant: plain createKind equivalence, dispatched from a dynamic relation kind entity", async () => {
@@ -406,7 +406,7 @@ describe("defineRelationKind envelope method — content check (#851)", () => {
     // returnMap contains ONLY newKind — no role fact keys
     expect(Object.keys(raw.returnMap)).toEqual(["newKind"]);
     const newKindUid = raw.returnMap.newKind;
-    expect(typeof newKindUid).toBe("number");
+    expect(isUid(newKindUid)).toBe(true);
 
     const specRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",

@@ -19,7 +19,7 @@
  */
 import { io, Socket } from "socket.io-client";
 import { randomUUID } from "crypto";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
 
@@ -63,16 +63,17 @@ function backfillPayload(args: string[]) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--force") payload.force = true;
-    else if (arg === "--collection") payload.collectionUid = Number(args[++i]);
+    else if (arg === "--collection") payload.collectionUid = args[++i];
     else if (arg === "--uids") {
-      payload.uids = (args[++i] ?? "").split(",").filter(Boolean).map(Number);
+      payload.uids = (args[++i] ?? "").split(",").filter(Boolean);
     } else throw new Error(usage);
   }
   const ids = [
     ...(payload.uids ?? []),
     ...(payload.collectionUid !== undefined ? [payload.collectionUid] : []),
   ];
-  if (ids.some((u) => !Number.isSafeInteger(u) || u <= 0)) {
+  // A UID is text as typed ("730000", "#34E-1"); anything else is refused
+  if (ids.some((u) => !isUid(u))) {
     throw new Error(usage);
   }
   return payload;

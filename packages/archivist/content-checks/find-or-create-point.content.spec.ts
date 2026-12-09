@@ -68,7 +68,7 @@ describe("findOrCreatePoint — content check", () => {
     // Relica-made (its UID differs per environment), so found by name.
     const [unit] = await queryFacts(
       `lh_object_name = 'time in milliseconds' AND rel_type_uid = '1146'
-         AND rh_object_uid = '4690' ORDER BY fact_uid LIMIT 1`,
+         AND rh_object_uid = '4690' ORDER BY length(fact_uid), fact_uid LIMIT 1`,
       [],
     );
     if (!unit) {
@@ -92,7 +92,7 @@ describe("findOrCreatePoint — content check", () => {
     const result = await findOrCreatePoint(uniqueValueMs());
 
     expect(result.createdFacts).toHaveLength(3);
-    const pointUid = Number(result.returnMap.point);
+    const pointUid = result.returnMap.point;
 
     // point → 1225 → point-in-time (550023)
     const classifyFacts = await queryFacts(
@@ -122,11 +122,11 @@ describe("findOrCreatePoint — content check", () => {
 
     const first = await findOrCreatePoint(valueMs);
     expect(first.createdFacts).toHaveLength(3);
-    const pointUid = Number(first.returnMap.point);
+    const pointUid = first.returnMap.point;
 
     const second = await findOrCreatePoint(valueMs);
 
-    expect(Number(second.returnMap.point)).toBe(pointUid);
+    expect(second.returnMap.point).toBe(pointUid);
     expect(second.createdFacts ?? []).toHaveLength(0);
   }, 20000);
 
@@ -137,9 +137,7 @@ describe("findOrCreatePoint — content check", () => {
     const resultA = await findOrCreatePoint(valueA);
     const resultB = await findOrCreatePoint(valueB);
 
-    expect(Number(resultA.returnMap.point)).not.toBe(
-      Number(resultB.returnMap.point),
-    );
+    expect(resultA.returnMap.point).not.toBe(resultB.returnMap.point);
     expect(resultA.createdFacts).toHaveLength(3);
     expect(resultB.createdFacts).toHaveLength(3);
   }, 20000);

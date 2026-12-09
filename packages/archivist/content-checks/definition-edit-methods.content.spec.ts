@@ -99,7 +99,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
     (
       await pgPool.query(
         `SELECT rh_object_uid, partial_definition, full_definition FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = '1146' ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = '1146' ORDER BY length(fact_uid), fact_uid`,
         [uid],
       )
     ).rows.map((r) => ({
@@ -256,7 +256,7 @@ describe("changeSupertype and rename — content check (#1262)", () => {
       const result = await invoke(beagle, "rename", { name: named("harrier") });
       await invoke(snoopy, "rename", { name: named("Snoopy II") });
 
-      expect(Number(result.returnMap.entity)).toBe(beagle);
+      expect(result.returnMap.entity).toBe(beagle);
       expect(await namesOf(beagle)).toEqual([named("harrier")]);
       expect(await namesOf(snoopy)).toEqual([named("Snoopy II")]);
     }, 30000);

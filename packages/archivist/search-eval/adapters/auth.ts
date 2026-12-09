@@ -10,7 +10,7 @@ export const BENSON = {
   userId: 36,
   username: "benson",
   email: "benson@example.invalid",
-  defaultCollectionId: 1000006985,
+  defaultCollectionId: "1000006985",
 };
 
 export async function bensonToken(

@@ -15,6 +15,7 @@
  */
 import { io, Socket } from "socket.io-client";
 import { randomUUID } from "crypto";
+import { isUid } from "@relica/types";
 
 const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
 
@@ -60,11 +61,9 @@ async function main() {
 
   try {
     if (command === "reconcile") {
-      const uids = args.map(Number);
-      if (
-        uids.length === 0 ||
-        uids.some((u) => !Number.isSafeInteger(u) || u <= 0)
-      ) {
+      // UIDs are text as typed ("730000"); anything else is refused
+      const uids = args;
+      if (uids.length === 0 || uids.some((u) => !isUid(u))) {
         throw new Error("usage: taxonomy:reconcile <uid> [uid…]");
       }
       const summary: any = await request(socket, "taxonomy:reconcile", {

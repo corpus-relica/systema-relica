@@ -296,13 +296,13 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     const value = await pgPool.query(
       `SELECT lh_object_uid, collection_uid FROM facts
         WHERE rel_type_uid = '1726' AND rh_object_uid = $1 AND lh_object_name = 'active'
-        ORDER BY fact_uid LIMIT 1`,
+        ORDER BY length(fact_uid), fact_uid LIMIT 1`,
       [INTENTION],
     );
     const relation = await pgPool.query(
       `SELECT lh_object_uid FROM facts
         WHERE rel_type_uid = '1146' AND lh_object_name = 'intended being in state'
-        ORDER BY fact_uid LIMIT 1`,
+        ORDER BY length(fact_uid), fact_uid LIMIT 1`,
     );
     if (value.rows.length === 0 || relation.rows.length === 0) {
       throw new Error(
@@ -344,11 +344,17 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     expect(dry.failedStep).toBeUndefined();
     expect(dry.ok).toBe(true);
     expect(dry.validation?.valid).toBe(true);
-    const rels = dry.wouldCreate.map((f) => Number(f.rel_type_uid));
+    const rels = dry.wouldCreate.map((f) => f.rel_type_uid);
     expect(rels).toEqual(
-      expect.arrayContaining([1146, 1225, 1727, 5020, intendedBeingInState]),
+      expect.arrayContaining([
+        "1146",
+        "1225",
+        "1727",
+        "5020",
+        intendedBeingInState,
+      ]),
     );
-    expect(rels).not.toContain(5448);
+    expect(rels).not.toContain("5448");
   }, 120000);
 
   it("a method for both runs on a kind and on an individual", async () => {

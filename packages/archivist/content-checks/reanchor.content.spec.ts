@@ -132,7 +132,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       collectionUid,
     );
     const raw = unwrap(res);
-    return Number(raw.returnMap?.newEntity);
+    return raw.returnMap?.newEntity;
   };
 
   const invoke = async (
@@ -278,7 +278,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   // helper: the single anchor fact (rel) on owner; returns { factUid, pointUid }
   const anchorOf = async (
     ownerUid: Uid,
-    rel: number,
+    rel: Uid,
   ): Promise<{ factUid: Uid; pointUid: Uid } | null> => {
     const rows = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
       ownerUid,
@@ -309,7 +309,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
 
-    const before = await anchorOf(periodUid, 1384);
+    const before = await anchorOf(periodUid, "1384");
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
 
@@ -317,10 +317,10 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const res = await invoke(occUid, "reanchorBegin", { atMs: t2 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
-    const after = await anchorOf(periodUid, 1384);
+    const after = await anchorOf(periodUid, "1384");
     expect(after).not.toBeNull();
     expect(after!.pointUid).not.toBe(oldPoint); // repointed
-    expect(Number(res.returnMap.point)).toBe(after!.pointUid);
+    expect(res.returnMap.point).toBe(after!.pointUid);
 
     // exactly one begin fact remains (old was deprecated/deleted)
     const begins = await queryFacts(
@@ -341,9 +341,9 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const t1 = Date.now();
     await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
-    await invoke(occUid, "setOccurrenceEnd", { atMs: t1 + 1000 });
+    await invoke(occUid, "setOccurrenceEnd", { atMs: t1 + "1000" });
 
-    const before = await anchorOf(periodUid, 1281);
+    const before = await anchorOf(periodUid, "1281");
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
 
@@ -351,9 +351,9 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const res = await invoke(occUid, "reanchorEnd", { atMs: t3 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
-    const after = await anchorOf(periodUid, 1281);
+    const after = await anchorOf(periodUid, "1281");
     expect(after!.pointUid).not.toBe(oldPoint);
-    expect(Number(res.returnMap.point)).toBe(after!.pointUid);
+    expect(res.returnMap.point).toBe(after!.pointUid);
 
     const ends = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1281'",
@@ -370,7 +370,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const t1 = Date.now();
     await invoke(occUid, "setOccurrencePoint", { atMs: t1 });
 
-    const before = await anchorOf(occUid, 4800);
+    const before = await anchorOf(occUid, "4800");
     expect(before).not.toBeNull();
     const oldPoint = before!.pointUid;
 
@@ -378,9 +378,9 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const res = await invoke(occUid, "reanchorPoint", { atMs: t2 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
-    const after = await anchorOf(occUid, 4800);
+    const after = await anchorOf(occUid, "4800");
     expect(after!.pointUid).not.toBe(oldPoint);
-    expect(Number(res.returnMap.point)).toBe(after!.pointUid);
+    expect(res.returnMap.point).toBe(after!.pointUid);
 
     // exactly one 4800 fact; NO period lifecycle introduced
     const points = await queryFacts(
@@ -429,7 +429,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       })),
     );
 
-    const bBefore = await anchorOf(occB, 4800);
+    const bBefore = await anchorOf(occB, "4800");
     expect(bBefore!.pointUid).toBe(sharedPoint);
 
     // Reanchor ONLY A to a different time.
@@ -437,11 +437,11 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     await invoke(occA, "reanchorPoint", { atMs: t2 });
 
     // A moved off the shared point…
-    const aAfter = await anchorOf(occA, 4800);
+    const aAfter = await anchorOf(occA, "4800");
     expect(aAfter!.pointUid).not.toBe(sharedPoint);
 
     // …and B is COMPLETELY UNTOUCHED (same fact_uid, same point).
-    const bAfter = await anchorOf(occB, 4800);
+    const bAfter = await anchorOf(occB, "4800");
     expect(bAfter!.pointUid).toBe(sharedPoint);
     expect(bAfter!.factUid).toBe(bBefore!.factUid);
     // the shared point still exists (not mutated/deleted)
@@ -484,7 +484,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     // Reanchor to the SAME time → findOrCreatePoint returns the same point.
     await invoke(occUid, "reanchorPoint", { atMs: t });
 
-    const after = await anchorOf(occUid, 4800);
+    const after = await anchorOf(occUid, "4800");
     expect(after!.pointUid).toBe(point); // same interned point
     const points = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '4800'",
@@ -517,19 +517,19 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const periodUid = await periodOf(occUid);
 
-    const periodFactBefore = await anchorOf(occUid, 4872);
+    const periodFactBefore = await anchorOf(occUid, "4872");
     expect(periodFactBefore).not.toBeNull();
-    const beginBefore = await anchorOf(periodUid, 1384);
+    const beginBefore = await anchorOf(periodUid, "1384");
     expect(beginBefore).not.toBeNull();
 
     const res = await invoke(occUid, "reanchorPoint", { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
 
     // period linkage untouched (same fact_uid), begin anchor untouched
-    const periodFactAfter = await anchorOf(occUid, 4872);
+    const periodFactAfter = await anchorOf(occUid, "4872");
     expect(periodFactAfter).not.toBeNull();
     expect(periodFactAfter!.factUid).toBe(periodFactBefore!.factUid);
-    const beginAfter = await anchorOf(periodUid, 1384);
+    const beginAfter = await anchorOf(periodUid, "1384");
     expect(beginAfter!.factUid).toBe(beginBefore!.factUid);
     // and no spurious direct 4800 anchor was written
     const points = await queryFacts(
@@ -549,25 +549,25 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     await invoke(occUid, "setOccurrencePoint", { atMs: t1 });
 
-    const periodFactBefore = await anchorOf(occUid, 4872);
+    const periodFactBefore = await anchorOf(occUid, "4872");
     expect(periodFactBefore).not.toBeNull();
-    const pointBefore = await anchorOf(occUid, 4800);
+    const pointBefore = await anchorOf(occUid, "4800");
     expect(pointBefore).not.toBeNull();
 
     const res = await invoke(occUid, "reanchorPoint", { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     // the direct point anchor moved…
-    const pointAfter = await anchorOf(occUid, 4800);
+    const pointAfter = await anchorOf(occUid, "4800");
     expect(pointAfter!.pointUid).not.toBe(pointBefore!.pointUid);
-    expect(Number(res.returnMap.point)).toBe(pointAfter!.pointUid);
+    expect(res.returnMap.point).toBe(pointAfter!.pointUid);
     const points = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '4800'",
       [occUid],
     );
     expect(points).toHaveLength(1);
     // …and the period linkage is untouched (same fact_uid)
-    const periodFactAfter = await anchorOf(occUid, 4872);
+    const periodFactAfter = await anchorOf(occUid, "4872");
     expect(periodFactAfter!.factUid).toBe(periodFactBefore!.factUid);
   }, 45000);
 
@@ -582,7 +582,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   const plantExpectedPeriod = async (
     ownerUid: Uid,
     periodUid: Uid,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(factService, [
       {
         lh_object_uid: ownerUid,
@@ -619,7 +619,7 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     // meaningfulness guard: 5082 must be in the Redis 4872 cone, or the bare
     // pre-fix query would never have over-matched and this test is vacuous
     const cone = await cacheService.allDescendantsOf("4872");
-    expect(cone.map(Number)).toContain(5082);
+    expect(cone).toContain("5082");
 
     const occUid = await createOccurrence("MixedBegin");
     const t1 = Date.now();
@@ -629,26 +629,26 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const otherPeriod = await donorPeriod("DonorBegin", t1 + 1000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
-    const ownBeginBefore = await anchorOf(ownPeriod, 1384);
+    const ownBeginBefore = await anchorOf(ownPeriod, "1384");
     expect(ownBeginBefore).not.toBeNull();
-    const otherBeginBefore = await anchorOf(otherPeriod, 1384);
+    const otherBeginBefore = await anchorOf(otherPeriod, "1384");
     expect(otherBeginBefore).not.toBeNull();
 
     const res = await invoke(occUid, "reanchorBegin", { atMs: t1 + 3600_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     // own period's begin moved…
-    const ownBeginAfter = await anchorOf(ownPeriod, 1384);
+    const ownBeginAfter = await anchorOf(ownPeriod, "1384");
     expect(ownBeginAfter).not.toBeNull();
     expect(ownBeginAfter!.factUid).not.toBe(ownBeginBefore!.factUid);
-    expect(Number(res.returnMap.point)).toBe(ownBeginAfter!.pointUid);
+    expect(res.returnMap.point).toBe(ownBeginAfter!.pointUid);
     const ownBegins = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1384'",
       [ownPeriod],
     );
     expect(ownBegins).toHaveLength(1);
     // …and the 5082 period's begin SURVIVES untouched (the #899 regression)
-    const otherBeginAfter = await anchorOf(otherPeriod, 1384);
+    const otherBeginAfter = await anchorOf(otherPeriod, "1384");
     expect(otherBeginAfter).not.toBeNull();
     expect(otherBeginAfter!.factUid).toBe(otherBeginBefore!.factUid);
   }, 45000);
@@ -661,13 +661,13 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const otherPeriod = await donorPeriod("DonorBeginSkip", t1);
     await plantExpectedPeriod(occUid, otherPeriod);
 
-    const beginBefore = await anchorOf(otherPeriod, 1384);
+    const beginBefore = await anchorOf(otherPeriod, "1384");
     expect(beginBefore).not.toBeNull();
 
     const res = await invoke(occUid, "reanchorBegin", { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
 
-    const beginAfter = await anchorOf(otherPeriod, 1384);
+    const beginAfter = await anchorOf(otherPeriod, "1384");
     expect(beginAfter).not.toBeNull();
     expect(beginAfter!.factUid).toBe(beginBefore!.factUid);
   }, 45000);
@@ -678,31 +678,31 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const t1 = Date.now();
     await invoke(occUid, "setOccurrenceBegin", { atMs: t1 });
     const ownPeriod = await periodOf(occUid);
-    await invoke(occUid, "setOccurrenceEnd", { atMs: t1 + 1000 });
+    await invoke(occUid, "setOccurrenceEnd", { atMs: t1 + "1000" });
 
     const otherPeriod = await donorPeriod("DonorEnd", t1 + 2000, t1 + 3000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
-    const ownEndBefore = await anchorOf(ownPeriod, 1281);
+    const ownEndBefore = await anchorOf(ownPeriod, "1281");
     expect(ownEndBefore).not.toBeNull();
-    const otherEndBefore = await anchorOf(otherPeriod, 1281);
+    const otherEndBefore = await anchorOf(otherPeriod, "1281");
     expect(otherEndBefore).not.toBeNull();
 
     const res = await invoke(occUid, "reanchorEnd", { atMs: t1 + 7200_000 });
     expect(res.createdFacts.length).toBeGreaterThanOrEqual(1);
 
     // own period's end moved…
-    const ownEndAfter = await anchorOf(ownPeriod, 1281);
+    const ownEndAfter = await anchorOf(ownPeriod, "1281");
     expect(ownEndAfter).not.toBeNull();
     expect(ownEndAfter!.factUid).not.toBe(ownEndBefore!.factUid);
-    expect(Number(res.returnMap.point)).toBe(ownEndAfter!.pointUid);
+    expect(res.returnMap.point).toBe(ownEndAfter!.pointUid);
     const ownEnds = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = '1281'",
       [ownPeriod],
     );
     expect(ownEnds).toHaveLength(1);
     // …and the 5082 period's end SURVIVES untouched
-    const otherEndAfter = await anchorOf(otherPeriod, 1281);
+    const otherEndAfter = await anchorOf(otherPeriod, "1281");
     expect(otherEndAfter).not.toBeNull();
     expect(otherEndAfter!.factUid).toBe(otherEndBefore!.factUid);
   }, 45000);
@@ -714,13 +714,13 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
     const otherPeriod = await donorPeriod("DonorEndSkip", t1, t1 + 1000);
     await plantExpectedPeriod(occUid, otherPeriod);
 
-    const endBefore = await anchorOf(otherPeriod, 1281);
+    const endBefore = await anchorOf(otherPeriod, "1281");
     expect(endBefore).not.toBeNull();
 
     const res = await invoke(occUid, "reanchorEnd", { atMs: t1 + 3600_000 });
     expect(res.createdFacts ?? []).toHaveLength(0); // guard-skip, not corruption
 
-    const endAfter = await anchorOf(otherPeriod, 1281);
+    const endAfter = await anchorOf(otherPeriod, "1281");
     expect(endAfter).not.toBeNull();
     expect(endAfter!.factUid).toBe(endBefore!.factUid);
   }, 45000);

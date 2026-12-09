@@ -14,23 +14,22 @@
  */
 import { io } from "socket.io-client";
 import { randomUUID } from "crypto";
-import { Uid } from "@relica/types";
+import { isUid, Uid } from "@relica/types";
 
 const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
 const USAGE =
   "usage: facts:touched --facts <uid…> [--entities <uid…>] (at least one UID)";
 
 function parse(args: string[]): { factUids: Uid[]; entityUids: Uid[] } {
-  const lists = { factUids: [] as number[], entityUids: [] as number[] };
-  let into: number[] | null = null;
+  const lists = { factUids: [] as Uid[], entityUids: [] as Uid[] };
+  let into: Uid[] | null = null;
   for (const arg of args) {
     if (arg === "--facts") into = lists.factUids;
     else if (arg === "--entities") into = lists.entityUids;
     else {
-      const uid = Number(arg);
-      if (!into || !Number.isSafeInteger(uid) || uid <= 0)
-        throw new Error(USAGE);
-      into.push(uid);
+      // A UID is text as typed ("2000000123", "#34E-1")
+      if (!into || !isUid(arg)) throw new Error(USAGE);
+      into.push(arg);
     }
   }
   if (lists.factUids.length + lists.entityUids.length === 0) {

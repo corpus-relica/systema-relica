@@ -11,16 +11,16 @@ import { Uid } from "@relica/types";
 /** #960: resolving and verifying the search eval set (search-eval/resolve.ts). */
 
 // A tiny graph: entity → names and the collection of its facts.
-const ENTITIES: Record<Uid, { names: string[]; collection: number | null }> = {
-  670024: { names: ["car"], collection: 100 }, // library, public
-  1000006647: { names: ["car"], collection: 100 }, // Relica, public
-  1000006648: { names: ["car"], collection: 100 }, // Relica homonym
-  1000003760: { names: ["marc's vase"], collection: 999 }, // someone's private
-  730000: { names: ["anything", "something"], collection: null }, // global
+const ENTITIES: Record<Uid, { names: string[]; collection: Uid | null }> = {
+  "670024": { names: ["car"], collection: "100" }, // library, public
+  "1000006647": { names: ["car"], collection: "100" }, // Relica, public
+  "1000006648": { names: ["car"], collection: "100" }, // Relica homonym
+  "1000003760": { names: ["marc's vase"], collection: "999" }, // someone's private
+  "730000": { names: ["anything", "something"], collection: null }, // global
 };
-const RELICA: Record<string, number[]> = {
-  "car|vehicle": [1000006647, 1000006648],
-  "my car|car": [1000009999],
+const RELICA: Record<string, Uid[]> = {
+  "car|vehicle": ["1000006647", "1000006648"],
+  "my car|car": ["1000009999"],
 };
 
 const lookup: GraphLookup = {
@@ -30,7 +30,7 @@ const lookup: GraphLookup = {
     const e = ENTITIES[uid];
     return !!e && (e.collection === null || scope.includes(e.collection));
   },
-  publicCollections: async () => [100],
+  publicCollections: async () => ["100"],
 };
 
 const evalCase = (over: Partial<EvalCase>): EvalCase => ({
@@ -51,7 +51,7 @@ describe("search eval refs", () => {
   });
 
   it("picks the pinned entity among Relica homonyms", async () => {
-    const ref = { name: "car", kind: "vehicle", pin: 1000006648 };
+    const ref = { name: "car", kind: "vehicle", pin: "1000006648" };
     expect(await resolveRef(lookup, ref)).toEqual({ uid: "1000006648" });
   });
 
@@ -61,7 +61,7 @@ describe("search eval refs", () => {
       kind: "car",
       pin: "1000001234",
     });
-    expect(r.uid).toBe(1000009999);
+    expect(r.uid).toBe("1000009999");
     expect(r.drift).toMatch(/1000009999 now, pinned 1000001234/);
   });
 
@@ -84,19 +84,19 @@ describe("search eval refs", () => {
         valuesOf: { name: "car", kind: "vehicle", pin: "1000006647" },
       }),
     );
-    expect(r.resolved.expect).toEqual([670024]);
-    expect(r.resolved.forbid).toEqual([1000003760]);
-    expect(r.valuesOf).toBe(1000006647);
+    expect(r.resolved.expect).toEqual(["670024"]);
+    expect(r.resolved.forbid).toEqual(["1000003760"]);
+    expect(r.valuesOf).toBe("1000006647");
     expect(r.problems).toEqual([]);
   });
 
   it("builds benson's scope from his collection and the public ones", async () => {
-    expect(await scopeOf(lookup, 7)).toEqual([7, 100]);
+    expect(await scopeOf(lookup, "7")).toEqual(["7", "100"]);
   });
 });
 
 describe("search eval verify", () => {
-  const scope = [7, 100];
+  const scope = ["7", "100"];
 
   it("passes a case whose answers benson can see, global included", async () => {
     const { problems } = await verifyCases(
@@ -121,7 +121,7 @@ describe("search eval verify", () => {
         evalCase({
           expect: [
             { uid: "670024", name: "automobile" },
-            { uid: 1000003760 - 0, name: "marc's vase" } as never,
+            { uid: "1000003760", name: "marc's vase" },
           ],
         }),
       ],

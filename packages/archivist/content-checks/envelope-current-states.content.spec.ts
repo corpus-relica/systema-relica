@@ -24,7 +24,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * getCurrentStates — envelope T1 gap (#849)
@@ -112,7 +112,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
   const enterState = async (poUid: Uid, stateKindUid: Uid): Promise<Uid> => {
     const raw = await invokeTracked(poUid, "enterState", { stateKindUid });
     const stateUid = raw.returnMap?.state;
-    expect(typeof stateUid).toBe("number");
+    expect(isUid(stateUid)).toBe(true);
     return stateUid;
   };
 
@@ -347,7 +347,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
       viaOccurrenceKindUid: occurrenceKindUid,
     });
     const newStateUid = transRaw.returnMap?.toState;
-    expect(typeof newStateUid).toBe("number");
+    expect(isUid(newStateUid)).toBe(true);
 
     // Sanity: the 4672 end-cause fact exists against the from-state
     const causeEndRows = await pgPool.query(

@@ -247,7 +247,7 @@ describe("Involvement methods — content check (#691)", () => {
       );
       const addRaw = unwrap(addResult);
       expect(addRaw.createdFacts).toHaveLength(1);
-      const addedFactUid = Number(addRaw.createdFacts[0]);
+      const addedFactUid = addRaw.createdFacts[0];
 
       // Fact exists before removal
       const before = await queryFacts("fact_uid = $1", [addedFactUid]);
@@ -323,7 +323,7 @@ describe("Involvement methods — content check (#691)", () => {
         [collectionUid],
         collectionUid,
       );
-      const addedFactUid = Number(unwrap(addRes).createdFacts[0]);
+      const addedFactUid = unwrap(addRes).createdFacts[0];
 
       // Remove via the new participantUid-param signature
       const rmRes: any = await s.runtime.invoke(

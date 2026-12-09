@@ -64,15 +64,15 @@ describe("information stored as values — content check (#1186)", () => {
       .invoke(target, method, params, visible, collectionUid, collectionUid)
       .then((r: any) => r.raw ?? r);
 
-  const uidsOf = (values: unknown): number[] =>
-    (Array.isArray(values) ? values : [values]).map(Number);
+  const uidsOf = (values: unknown): Uid[] =>
+    Array.isArray(values) ? values : [values as Uid];
 
   /** A library value by its name and its kind's name, with its collection. */
   const libraryValue = async (name: string, kindName: string) => {
     const { rows } = await pgPool.query(
       `SELECT lh_object_uid, rh_object_uid, collection_uid FROM facts
         WHERE rel_type_uid = '1726' AND lh_object_name = $1 AND rh_object_name = $2
-        ORDER BY fact_uid LIMIT 1`,
+        ORDER BY length(fact_uid), fact_uid LIMIT 1`,
       [name, kindName],
     );
     if (!rows.length) {
@@ -143,8 +143,8 @@ describe("information stored as values — content check (#1186)", () => {
       )
     ).rows.map((r) => [r.lh_object_uid, r.rel_type_uid]);
     expect(rows).toEqual([
-      [file, 4996],
-      [subject, 5046],
+      [file, "4996"],
+      [subject, "5046"],
     ]);
     const carriers = await invoke(note, "getCarriers");
     expect(uidsOf(carriers.returnMap?.carriers)).toEqual([file]);

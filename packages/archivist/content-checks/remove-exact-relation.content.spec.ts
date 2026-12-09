@@ -106,7 +106,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     ).uid;
 
   /** Writes lh > rel > rh for each rel, returns the fact UIDs in order. */
-  const relate = async (lh: Uid, rels: number[], rh: number) =>
+  const relate = async (lh: Uid, rels: Uid[], rh: Uid) =>
     (
       await insertFacts(
         s.factService,
@@ -117,7 +117,7 @@ describe("Remove methods delete their exact relation only — content check (#12
           collection_uid: collectionUid,
         })),
       )
-    ).map((row) => Number(row.fact_uid));
+    ).map((row) => row.fact_uid);
 
   const invoke = (
     target: Uid,
@@ -144,16 +144,16 @@ describe("Remove methods delete their exact relation only — content check (#12
     ]);
     return resolved.returnMap?.removed;
   };
-  const removedOf = async (result: any): Promise<number[]> =>
-    ((await answered(result)) ?? []).map((f: any) => Number(f._factUid));
+  const removedOf = async (result: any): Promise<Uid[]> =>
+    ((await answered(result)) ?? []).map((f: any) => f._factUid);
 
-  const remaining = async (factUids: Uid[]): Promise<number[]> =>
+  const remaining = async (factUids: Uid[]): Promise<Uid[]> =>
     (
       await pgPool.query(
-        `SELECT fact_uid FROM facts WHERE fact_uid = ANY($1::text[]) ORDER BY fact_uid`,
+        `SELECT fact_uid FROM facts WHERE fact_uid = ANY($1::text[]) ORDER BY length(fact_uid), fact_uid`,
         [factUids],
       )
-    ).rows.map((r) => Number(r.fact_uid));
+    ).rows.map((r) => r.fact_uid);
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -293,7 +293,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     const [contained] = await relate(thing, [CONTAINED_IN], place);
     const [stakeholder] = await relate(meeting, [STAKEHOLDER], thing);
 
-    const calls: [number, string, Record<string, unknown>][] = [
+    const calls: [Uid, string, Record<string, unknown>][] = [
       [thing, "removeFromLocation", { locationUid: place }],
       [
         meeting,

@@ -272,7 +272,7 @@ describe("addQualification — content check (#873)", () => {
     expect(fact.rh_object_uid).toBe(aspectA); // the aspect kind (nature)
     expect(fact.rh_object_name).toBe(aspectAName);
     // Q's uid is the fact's lh; returnMap carries it as graph currency (bare uid)
-    expect(Number(result.returnMap.qualification)).toBe(fact.lh_object_uid);
+    expect(result.returnMap.qualification).toBe(fact.lh_object_uid);
   }, 20000);
 
   // ---- idempotency: same name is a no-op, same Q returned ----
@@ -281,12 +281,12 @@ describe("addQualification — content check (#873)", () => {
     const name = uniqueName("crimson");
     const first = await invoke(aspectA, "addQualification", { name });
     expect(first.createdFacts).toHaveLength(1);
-    const firstQ = Number(first.returnMap.qualification);
+    const firstQ = first.returnMap.qualification;
 
     const second = await invoke(aspectA, "addQualification", { name });
     // guard skipped → no new fact, but the reused Q is still returned
     expect(second.createdFacts ?? []).toHaveLength(0);
-    expect(Number(second.returnMap.qualification)).toBe(firstQ);
+    expect(second.returnMap.qualification).toBe(firstQ);
 
     // exactly one 1726 fact for this name under aspectA
     const rows = await pgPool.query(
@@ -309,7 +309,7 @@ describe("addQualification — content check (#873)", () => {
     expect(result.createdFacts).toHaveLength(1);
     const rows = await pgPool.query(
       `SELECT partial_definition, full_definition FROM facts WHERE fact_uid = $1`,
-      [Number(result.createdFacts[0])],
+      [result.createdFacts[0]],
     );
     const article = /^[aeiou]/i.test(aspectAName) ? "an" : "a";
     expect(rows.rows[0]).toEqual({

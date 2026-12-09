@@ -93,7 +93,7 @@ describe("Entity creation methods — content check", () => {
       expect(facts).toHaveLength(1);
 
       const fact = facts[0];
-      expect(fact.rel_type_uid).toBe(1146);
+      expect(fact.rel_type_uid).toBe("1146");
       expect(fact.lh_object_name).toBe(kindName);
       expect(fact.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
     }, 20000);
@@ -120,7 +120,7 @@ describe("Entity creation methods — content check", () => {
         name: uniqueName("CacheTestKind"),
         supertypeUid: PHYSICAL_OBJECT_UID,
       });
-      const newKindUid = Number(result.returnMap.newKind);
+      const newKindUid = result.returnMap.newKind;
 
       const descendants =
         await s.cacheService.allDescendantsOf(PHYSICAL_OBJECT_UID);
@@ -142,7 +142,7 @@ describe("Entity creation methods — content check", () => {
       expect(facts).toHaveLength(1);
 
       const fact = facts[0];
-      expect(fact.rel_type_uid).toBe(1225);
+      expect(fact.rel_type_uid).toBe("1225");
       expect(fact.lh_object_name).toBe(entityName);
       expect(fact.rh_object_uid).toBe(PHYSICAL_OBJECT_UID);
 
@@ -163,7 +163,7 @@ describe("Entity creation methods — content check", () => {
 
       const facts = await queryFacts("fact_uid = $1", [result.createdFacts[0]]);
       expect(facts).toHaveLength(1);
-      expect(facts[0].rel_type_uid).toBe(1225);
+      expect(facts[0].rel_type_uid).toBe("1225");
       expect(facts[0].partial_definition).toBe(description);
       expect(facts[0].full_definition).toBe(description);
     }, 20000);

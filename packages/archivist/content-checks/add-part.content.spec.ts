@@ -11,7 +11,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 describe("addPart compound method — content check (#735)", () => {
   let pgPool: Pool;
@@ -113,11 +113,11 @@ describe("addPart compound method — content check (#735)", () => {
 
     const partUid = raw.returnMap?.part;
     expect(partUid).toBeDefined();
-    expect(typeof partUid).toBe("number");
+    expect(isUid(partUid)).toBe(true);
 
     // returnMap includes compositionFact
     expect(raw.returnMap?.compositionFact).toBeDefined();
-    expect(typeof raw.returnMap?.compositionFact).toBe("number");
+    expect(isUid(raw.returnMap?.compositionFact)).toBe(true);
 
     // Verify classification fact: part → 1225 → partKindUid
     const classRows = await queryFacts(

@@ -18,7 +18,7 @@ import { TypeDetectorService } from "../src/method-runtime/resolution/type-detec
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
 import { e2ePool, e2eRedis, mintIndividual } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * Tort / evidentiary methods — inclusion, evidence, assertion composites (#979)
@@ -107,13 +107,13 @@ const PERSON_UID = "990010";
 const TORT_COLLECTION_UID = "1000000000";
 
 interface EvidentiaryUids {
-  bearsOn: number;
-  supports: number;
-  contradicts: number;
+  bearsOn: Uid;
+  supports: Uid;
+  contradicts: Uid;
   findingKind: Uid;
   negligenceClaimKind: Uid;
-  breachKind: number;
-  drivership: number;
+  breachKind: Uid;
+  drivership: Uid;
 }
 
 /** Methods that must exist on dev, on the mount each is wired to. */
@@ -411,14 +411,12 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     // ----------------------------------------------------------------
     // Fixture individuals.
     // ----------------------------------------------------------------
-    reportUid = Number(
-      (
-        await invokeOn(policeReportKind, "recordInformation", {
-          name: uniqueName("TestReport"),
-        })
-      ).returnMap?.information,
-    );
-    if (!(reportUid > 0)) {
+    reportUid = (
+      await invokeOn(policeReportKind, "recordInformation", {
+        name: uniqueName("TestReport"),
+      })
+    ).returnMap?.information;
+    if (!isUid(reportUid)) {
       throw new Error("Content check: recordInformation made no police report");
     }
     collisionUid = await createIndividual(
@@ -470,8 +468,8 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       aboutUid: collisionUid,
     });
 
-    finding1Uid = Number(raw.returnMap?.finding);
-    expect(finding1Uid).toBeGreaterThan(0);
+    finding1Uid = raw.returnMap?.finding;
+    expect(isUid(finding1Uid)).toBe(true);
 
     // finding is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe("finding");
@@ -491,7 +489,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       [reportUid, INCLUDES_REL, finding1Uid],
     );
     expect(inclusionRows.length).toBe(1);
-    expect(Number(raw.returnMap.inclusion)).toBe(inclusionRows[0].fact_uid);
+    expect(raw.returnMap.inclusion).toBe(inclusionRows[0].fact_uid);
 
     // collision > 1273 > finding (subject-first)
     const aboutRows = await queryFacts(
@@ -507,8 +505,8 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       findingName: uniqueName("finding_speed"),
     });
 
-    finding2Uid = Number(raw.returnMap?.finding);
-    expect(finding2Uid).toBeGreaterThan(0);
+    finding2Uid = raw.returnMap?.finding;
+    expect(isUid(finding2Uid)).toBe(true);
     expect(raw.returnMap.aboutness).toBeUndefined();
 
     const aboutRows = await queryFacts(
@@ -523,18 +521,16 @@ describe("Tort evidentiary methods — content check (#979)", () => {
   // =====================================================================
 
   it("include writes the 5630 fact once and dup-guards the repeat call", async () => {
-    finding3Uid = Number(
-      (
-        await invokeOn(uids.findingKind, "recordInformation", {
-          name: uniqueName("finding_manual"),
-        })
-      ).returnMap?.information,
-    );
+    finding3Uid = (
+      await invokeOn(uids.findingKind, "recordInformation", {
+        name: uniqueName("finding_manual"),
+      })
+    ).returnMap?.information;
 
     const first = await invokeOn(reportUid, "include", {
       includedUid: finding3Uid,
     });
-    expect(Number(first.returnMap?.inclusion)).toBeGreaterThan(0);
+    expect(isUid(first.returnMap?.inclusion)).toBe(true);
 
     const repeat = await invokeOn(reportUid, "include", {
       includedUid: finding3Uid,
@@ -579,16 +575,16 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       aboutUid: collisionUid,
     });
 
-    claimUid = Number(raw.returnMap?.claim);
-    const actUid = Number(raw.returnMap?.act);
-    expect(claimUid).toBeGreaterThan(0);
-    expect(actUid).toBeGreaterThan(0);
+    claimUid = raw.returnMap?.claim;
+    const actUid = raw.returnMap?.act;
+    expect(isUid(claimUid)).toBe(true);
+    expect(isUid(actUid)).toBe(true);
 
     // claim is the first return key (non-destructured capture contract)
     expect(Object.keys(raw.returnMap)[0]).toBe("claim");
 
-    const wordsUid = Number(raw.returnMap?.words);
-    expect(wordsUid).toBeGreaterThan(0);
+    const wordsUid = raw.returnMap?.words;
+    expect(isUid(wordsUid)).toBe(true);
 
     // act classified as assertion; the words as an assertion expression,
     // named after the claim; the claim a value of negligence claim
@@ -629,19 +625,15 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [actUid, OUTPUT_REL],
     );
-    expect(productionRows.map((r) => Number(r.rh_object_uid))).toEqual([
-      wordsUid,
-    ]);
-    expect(Number(raw.returnMap.production)).toBe(productionRows[0].fact_uid);
+    expect(productionRows.map((r) => r.rh_object_uid)).toEqual([wordsUid]);
+    expect(raw.returnMap.production).toBe(productionRows[0].fact_uid);
 
     const presentationRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
       [wordsUid, PRESENTATION_REL, claimUid],
     );
     expect(presentationRows.length).toBe(1);
-    expect(Number(raw.returnMap.presentation)).toBe(
-      presentationRows[0].fact_uid,
-    );
+    expect(raw.returnMap.presentation).toBe(presentationRows[0].fact_uid);
 
     // collision > 1273 > claim (subject-first)
     const aboutRows = await queryFacts(
@@ -661,8 +653,8 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       elementName: uniqueName("ClaimA_breach"),
     });
 
-    elementUid = Number(raw.returnMap?.element);
-    expect(elementUid).toBeGreaterThan(0);
+    elementUid = raw.returnMap?.element;
+    expect(isUid(elementUid)).toBe(true);
 
     const classRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid IN ($2, $3)",
@@ -687,7 +679,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const sup = await invokeOn(finding1Uid, "supportProposition", {
       propositionUid: elementUid,
     });
-    expect(Number(sup.returnMap?.support)).toBeGreaterThan(0);
+    expect(isUid(sup.returnMap?.support)).toBe(true);
 
     const supRepeat = await invokeOn(finding1Uid, "supportProposition", {
       propositionUid: elementUid,
@@ -703,7 +695,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const con = await invokeOn(finding2Uid, "contradictProposition", {
       propositionUid: elementUid,
     });
-    expect(Number(con.returnMap?.contradiction)).toBeGreaterThan(0);
+    expect(isUid(con.returnMap?.contradiction)).toBe(true);
 
     const conRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
@@ -738,7 +730,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
 
   it("drives writes party-first, dup-guards, and both readers round-trip", async () => {
     const first = await invokeOn(personUid, "drives", { vehicleUid });
-    expect(Number(first.returnMap?.drivership)).toBeGreaterThan(0);
+    expect(isUid(first.returnMap?.drivership)).toBe(true);
 
     const repeat = await invokeOn(personUid, "drives", { vehicleUid });
     expect(repeat.returnMap?.drivership).toBeUndefined();
@@ -765,10 +757,10 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       endMs,
     });
 
-    const occUid = Number(raw.returnMap?.occurrence);
-    expect(occUid).toBeGreaterThan(0);
-    const periodUid = Number(raw.returnMap?.period);
-    expect(periodUid).toBeGreaterThan(0);
+    const occUid = raw.returnMap?.occurrence;
+    expect(isUid(occUid)).toBe(true);
+    const periodUid = raw.returnMap?.period;
+    expect(isUid(periodUid)).toBe(true);
 
     // classified as driving, performer self, participant vehicle
     const classRows = await queryFacts(
@@ -778,7 +770,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(classRows.length).toBe(1);
     const performerRows = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-      [occUid, 4761, personUid],
+      [occUid, "4761", personUid],
     );
     expect(performerRows.length).toBe(1);
     const usageRows = await queryFacts(
@@ -797,15 +789,13 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       "lh_object_uid = $1 AND rel_type_uid IN ('1384', '1281')",
       [periodUid],
     );
-    expect(bounds.map((r) => Number(r.rel_type_uid)).sort()).toEqual([
-      1281, 1384,
-    ]);
+    expect(bounds.map((r) => r.rel_type_uid).sort()).toEqual(["1281", "1384"]);
   }, 30000);
 
   it("drove without times records the episode with no period", async () => {
     const raw = await invokeOn(personUid, "drove", { vehicleUid });
-    const occUid = Number(raw.returnMap?.occurrence);
-    expect(occUid).toBeGreaterThan(0);
+    const occUid = raw.returnMap?.occurrence;
+    expect(isUid(occUid)).toBe(true);
     expect(raw.returnMap?.period).toBeUndefined();
 
     const periodRows = await queryFacts(
@@ -838,11 +828,11 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       "getDrivenVehicles",
       "removeDrivership",
     ];
-    const offered = async (uid: Uid): Promise<Map<string, number>> =>
+    const offered = async (uid: Uid): Promise<Map<string, Uid>> =>
       new Map(
         (await runtime.listMethods(uid, [collectionUid])).map((m) => [
           m.name,
-          Number(m.definedOn),
+          m.definedOn,
         ]),
       );
     const company = await createIndividual(

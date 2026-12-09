@@ -166,7 +166,7 @@ describe("State write methods — content check (#692)", () => {
 
       expect(raw.createdFacts).toHaveLength(2);
       expect(raw.returnMap).toBeDefined();
-      const stateUid = Number(raw.returnMap.state);
+      const stateUid = raw.returnMap.state;
 
       // Classification fact under stateKindUid
       const classRows = await queryFacts(
@@ -220,7 +220,7 @@ describe("State write methods — content check (#692)", () => {
 
       // Nested invoke chain: enterState (2 facts) + setOccurrenceBegin (6 facts) = 8
       expect(raw.createdFacts).toHaveLength(8);
-      const stateUid = Number(raw.returnMap.state);
+      const stateUid = raw.returnMap.state;
 
       // 5448 fact exists
       const isInStateRows = await queryFacts(
@@ -356,7 +356,7 @@ describe("State write methods — content check (#692)", () => {
       );
       expect(periodRows).toHaveLength(1);
       const periodUid = periodRows[0].rh_object_uid;
-      expect(Number(raw.returnMap.period)).toBe(periodUid);
+      expect(raw.returnMap.period).toBe(periodUid);
 
       // A period in time, named for its end: the begin isn't known
       const classRows = await queryFacts(
@@ -364,7 +364,7 @@ describe("State write methods — content check (#692)", () => {
         [periodUid],
       );
       expect(classRows).toHaveLength(1);
-      expect(classRows[0].rh_object_uid).toBe(2064);
+      expect(classRows[0].rh_object_uid).toBe("2064");
       expect(classRows[0].lh_object_name).toBe(`period·until ${atMs}`);
 
       const beginRows = await queryFacts(
@@ -669,7 +669,7 @@ describe("State write methods — content check (#692)", () => {
         collectionUid,
       );
       const enter2Raw = unwrap(enter2Res);
-      const s2Uid = Number(enter2Raw.returnMap.state);
+      const s2Uid = enter2Raw.returnMap.state;
 
       // Create an occurrence to cause the transition
       const viaOccurrenceUid = await createIndividual(
@@ -696,9 +696,7 @@ describe("State write methods — content check (#692)", () => {
         [poUid, IS_IN_STATE_REL],
       );
       expect(poStateLinks).toHaveLength(2);
-      const linkedStateUids = poStateLinks
-        .map((r) => Number(r.rh_object_uid))
-        .sort();
+      const linkedStateUids = poStateLinks.map((r) => r.rh_object_uid).sort();
       expect(linkedStateUids).toEqual([s1Uid, s2Uid].sort());
 
       // Verify: transition bundle complete

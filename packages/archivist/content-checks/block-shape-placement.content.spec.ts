@@ -48,7 +48,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
   const SOLID_BLOCK = "911239";
   const GEOMETRIC_MODEL = "911478";
   const PROPERTY_SPACE_3D = "5382";
-  const AXES = [551212, 551213, 551214];
+  const AXES = ["551212", "551213", "551214"];
   const LENGTH = "551353";
   const RATIONAL_NUMBER = "920008";
   const TRIPLE = "920263";
@@ -104,11 +104,11 @@ describe("Block shapes and placements — content check (#1395)", () => {
   const values = (result: any): Record<string, any> =>
     result.raw.returnMap ?? {};
 
-  const facts = async (lh: Uid, rel: number) =>
+  const facts = async (lh: Uid, rel: Uid) =>
     (
       await pgPool.query(
         `SELECT fact_uid, rh_object_uid, rh_object_name, uom_uid FROM facts
-          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY fact_uid`,
+          WHERE lh_object_uid = $1 AND rel_type_uid = $2 ORDER BY length(fact_uid), fact_uid`,
         [lh, rel],
       )
     ).rows.map((r) => ({
@@ -118,7 +118,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
       uom: r.uom_uid == null ? null : r.uom_uid,
     }));
 
-  const rhsOf = async (lh: Uid, rel: number) =>
+  const rhsOf = async (lh: Uid, rel: Uid) =>
     (await facts(lh, rel)).map((f) => f.rh);
 
   const valuesNamed = async (name: string, kind: Uid) =>
@@ -128,7 +128,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
           WHERE rel_type_uid = '1726' AND rh_object_uid = $1 AND lh_object_name = $2`,
         [kind, name],
       )
-    ).rows.map((r) => Number(r.lh_object_uid));
+    ).rows.map((r) => r.lh_object_uid);
 
   const sizes = (
     length: string,
@@ -201,30 +201,32 @@ describe("Block shapes and placements — content check (#1395)", () => {
           "setBlockShape",
           sizes("148.3750", "120", "96"),
         ),
-      ) as Record<string, number>;
+      ) as Record<string, Uid>;
       const { shape, correlation, coordinateSystem, length } = first;
 
-      expect(await rhsOf(livingRoom, 1727)).toEqual(
+      expect(await rhsOf(livingRoom, "1727")).toEqual(
         expect.arrayContaining([shape, length, first.width, first.height]),
       );
-      expect(await rhsOf(shape, 1225)).toEqual([SHAPE]);
-      expect(await rhsOf(shape, 5020)).toEqual([BLOCK_SHAPE]);
-      expect(await rhsOf(correlation, 1225)).toEqual([SOLID_BLOCK]);
-      expect(await rhsOf(correlation, 5714)).toEqual([shape]);
-      expect(await rhsOf(correlation, 1876)).toEqual([coordinateSystem]);
-      expect((await rhsOf(correlation, 4962)).sort()).toEqual(
+      expect(await rhsOf(shape, "1225")).toEqual([SHAPE]);
+      expect(await rhsOf(shape, "5020")).toEqual([BLOCK_SHAPE]);
+      expect(await rhsOf(correlation, "1225")).toEqual([SOLID_BLOCK]);
+      expect(await rhsOf(correlation, "5714")).toEqual([shape]);
+      expect(await rhsOf(correlation, "1876")).toEqual([coordinateSystem]);
+      expect((await rhsOf(correlation, "4962")).sort()).toEqual(
         [length, first.width, first.height].sort(),
       );
-      expect(await rhsOf(coordinateSystem, 1225)).toEqual([PROPERTY_SPACE_3D]);
-      const axes = await facts(coordinateSystem, 5716);
+      expect(await rhsOf(coordinateSystem, "1225")).toEqual([
+        PROPERTY_SPACE_3D,
+      ]);
+      const axes = await facts(coordinateSystem, "5716");
       expect(axes.map((f) => f.rh)).toEqual(AXES);
       expect(axes.map((f) => f.uom)).toEqual([INCH, INCH, INCH]);
-      expect(await rhsOf(length, 1225)).toEqual([LENGTH]);
+      expect(await rhsOf(length, "1225")).toEqual([LENGTH]);
 
-      const measure = await facts(length, 5025);
+      const measure = await facts(length, "5025");
       expect(measure).toHaveLength(1);
       expect(measure[0]).toMatchObject({ rhName: "148.375", uom: INCH });
-      expect(await rhsOf(measure[0].rh, 1726)).toEqual([RATIONAL_NUMBER]);
+      expect(await rhsOf(measure[0].rh, "1726")).toEqual([RATIONAL_NUMBER]);
     }, 60000);
 
     it("called again keeps the shape, block and coordinate system and replaces the numbers", async () => {
@@ -232,7 +234,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
         await invoke(livingRoom, "setBlockShape", sizes("150", "120", "96")),
       );
       expect(again).toEqual(first);
-      const measure = await facts(first.length, 5025);
+      const measure = await facts(first.length, "5025");
       expect(measure).toHaveLength(1);
       expect(measure[0].rhName).toBe("150");
     }, 60000);
@@ -241,7 +243,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
       await expect(
         invoke(livingRoom, "setBlockShape", sizes("4", "3", "2", MM)),
       ).rejects.toThrow(/is measured in in; a shape in .* would mix units/);
-      expect((await facts(first.length, 5025))[0].rhName).toBe("150");
+      expect((await facts(first.length, "5025"))[0].rhName).toBe("150");
     }, 60000);
 
     it("writes a number one way, so 148.3750 and 148.375 are one value", async () => {
@@ -249,7 +251,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
       const closetShape = values(
         await invoke(closet, "setBlockShape", sizes("148.375", "30", "80")),
       );
-      expect((await facts(closetShape.length, 5025))[0].rh).toBe(value);
+      expect((await facts(closetShape.length, "5025"))[0].rh).toBe(value);
     }, 60000);
 
     it("gives equal sides one new value, classified once", async () => {
@@ -260,8 +262,8 @@ describe("Block shapes and placements — content check (#1395)", () => {
           sizes("31.987654", "31.987654", "80"),
         ),
       );
-      const [length] = await facts(square.length, 5025);
-      const [width] = await facts(square.width, 5025);
+      const [length] = await facts(square.length, "5025");
+      const [width] = await facts(square.width, "5025");
       expect(length.rh).toBe(width.rh);
       expect(await valuesNamed("31.987654", RATIONAL_NUMBER)).toEqual([
         length.rh,
@@ -304,13 +306,13 @@ describe("Block shapes and placements — content check (#1395)", () => {
     it("gives an assembly a geometric model in a coordinate system, with no block", async () => {
       model = values(
         await invoke(apartment, "defineCoordinateSystem", { unitUid: INCH }),
-      ) as Record<string, number>;
-      expect(await rhsOf(model.correlation, 1225)).toEqual([GEOMETRIC_MODEL]);
-      expect(await rhsOf(model.correlation, 5714)).toEqual([model.shape]);
-      expect(await rhsOf(model.correlation, 1876)).toEqual([
+      ) as Record<string, Uid>;
+      expect(await rhsOf(model.correlation, "1225")).toEqual([GEOMETRIC_MODEL]);
+      expect(await rhsOf(model.correlation, "5714")).toEqual([model.shape]);
+      expect(await rhsOf(model.correlation, "1876")).toEqual([
         model.coordinateSystem,
       ]);
-      expect(await rhsOf(model.shape, 5020)).toEqual([]);
+      expect(await rhsOf(model.shape, "5020")).toEqual([]);
     }, 60000);
 
     it("called again answers the same, writing nothing", async () => {
@@ -333,21 +335,25 @@ describe("Block shapes and placements — content check (#1395)", () => {
       const placed = values(
         await invoke(livingRoom, "placeIn", at(apartment, ["0", "0", "0"])),
       );
-      expect(await rhsOf(placed.placement, 1225)).toEqual([POSITIONING]);
+      expect(await rhsOf(placed.placement, "1225")).toEqual([POSITIONING]);
       const apartmentSpace = values(
         await invoke(apartment, "defineCoordinateSystem", { unitUid: INCH }),
       ).coordinateSystem;
-      expect(await rhsOf(placed.placement, 5722)).toEqual([apartmentSpace]);
-      expect(await rhsOf(placed.placement, 4962)).toEqual([
+      expect(await rhsOf(placed.placement, "5722")).toEqual([apartmentSpace]);
+      expect(await rhsOf(placed.placement, "4962")).toEqual([
         placed.displacement,
       ]);
-      expect(await rhsOf(placed.placement, 5841)).toEqual([placed.orientation]);
-      expect(await rhsOf(placed.displacement, 1225)).toEqual([DISPLACEMENT]);
-      expect(await rhsOf(placed.orientation, 1225)).toEqual([ROTATION_ANGLES]);
-      expect(await facts(placed.displacement, 5025)).toEqual([
+      expect(await rhsOf(placed.placement, "5841")).toEqual([
+        placed.orientation,
+      ]);
+      expect(await rhsOf(placed.displacement, "1225")).toEqual([DISPLACEMENT]);
+      expect(await rhsOf(placed.orientation, "1225")).toEqual([
+        ROTATION_ANGLES,
+      ]);
+      expect(await facts(placed.displacement, "5025")).toEqual([
         expect.objectContaining({ rh: ORIGIN, uom: INCH }),
       ]);
-      expect(await facts(placed.orientation, 5025)).toEqual([
+      expect(await facts(placed.orientation, "5025")).toEqual([
         expect.objectContaining({ rh: ORIGIN, uom: DEGREE }),
       ]);
     }, 60000);
@@ -360,12 +366,12 @@ describe("Block shapes and placements — content check (#1395)", () => {
           at(livingRoom, ["10", "20.50", "0"], ["-90", "0", "0"]),
         ),
       );
-      expect((await facts(first.displacement, 5025))[0].rhName).toBe(
+      expect((await facts(first.displacement, "5025"))[0].rhName).toBe(
         "10, 20.5, 0",
       );
-      const [turned] = await facts(first.orientation, 5025);
+      const [turned] = await facts(first.orientation, "5025");
       expect(turned.rhName).toBe("270, 0, 0");
-      expect(await rhsOf(turned.rh, 1726)).toEqual([TRIPLE]);
+      expect(await rhsOf(turned.rh, "1726")).toEqual([TRIPLE]);
 
       const again = values(
         await invoke(
@@ -375,10 +381,10 @@ describe("Block shapes and placements — content check (#1395)", () => {
         ),
       );
       expect(again).toEqual(first);
-      expect(await facts(first.displacement, 5025)).toEqual([
+      expect(await facts(first.displacement, "5025")).toEqual([
         expect.objectContaining({ rhName: "12, 20.5, 0" }),
       ]);
-      expect(await facts(first.orientation, 5025)).toEqual([
+      expect(await facts(first.orientation, "5025")).toEqual([
         expect.objectContaining({ rh: QUARTER_TURN }),
       ]);
 
@@ -389,7 +395,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
           at(livingRoom, ["0", "0", "0"], ["270", "0", "0"]),
         ),
       );
-      expect((await facts(closetPlaced.orientation, 5025))[0].rh).toBe(
+      expect((await facts(closetPlaced.orientation, "5025"))[0].rh).toBe(
         turned.rh,
       );
     }, 60000);
@@ -414,7 +420,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
           at(livingRoom, ["12", "20.5", "0"], ["90", "0", "0"]),
         ),
       );
-      const [offset] = await facts(placed.displacement, 5025);
+      const [offset] = await facts(placed.displacement, "5025");
 
       const result = await invoke(door, "unplace", {
         referenceUid: livingRoom,
@@ -434,7 +440,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
         );
         expect(left.rowCount).toBe(0);
       }
-      expect(await rhsOf(offset.rh, 1726)).toEqual([TRIPLE]);
+      expect(await rhsOf(offset.rh, "1726")).toEqual([TRIPLE]);
 
       const nothing = await invoke(door, "unplace", {
         referenceUid: livingRoom,

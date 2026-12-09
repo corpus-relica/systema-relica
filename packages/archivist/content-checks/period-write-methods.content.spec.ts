@@ -88,7 +88,7 @@ describe("Canonical period write methods — content check (#726)", () => {
       expect(raw.returnMap).toBeDefined();
       expect(raw.returnMap.period).toBeDefined();
 
-      const periodUid = Number(raw.returnMap.period);
+      const periodUid = raw.returnMap.period;
 
       // Period classification: periodUid → 1225 → 2064 (period-in-time)
       const classFacts = await queryFacts(
@@ -144,7 +144,7 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       // period 1225 + findOrCreatePoint (3, a new point) + 1281
       expect(raw.createdFacts).toHaveLength(5);
-      const periodUid = Number(raw.returnMap.period);
+      const periodUid = raw.returnMap.period;
 
       // A period in time, named for its end
       const classFacts = await queryFacts(
@@ -196,7 +196,7 @@ describe("Canonical period write methods — content check (#726)", () => {
         collectionUid,
       );
       const raw = unwrap(result);
-      openPeriodUid = Number(raw.returnMap.period);
+      openPeriodUid = raw.returnMap.period;
       // The method's writes went through FactService, which maintains the
       // period's facts cache; dispatch reads the kind's lineage, not the
       // individual's.
@@ -216,7 +216,7 @@ describe("Canonical period write methods — content check (#726)", () => {
 
       expect(raw.createdFacts).toBeDefined();
       expect(raw.returnMap).toBeDefined();
-      expect(Number(raw.returnMap.periodRef)).toBe(openPeriodUid);
+      expect(raw.returnMap.periodRef).toBe(openPeriodUid);
 
       // End-point fact: periodUid → 1281 → some point entity
       const endFacts = await queryFacts(

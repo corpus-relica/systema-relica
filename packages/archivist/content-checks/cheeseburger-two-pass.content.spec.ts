@@ -123,7 +123,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
     relName: string,
     rhUid: Uid,
     rhName: string,
-  ): Promise<number> => {
+  ): Promise<Uid> => {
     const [row] = await insertFacts(s.factService, [
       {
         lh_object_uid: lhUid,
@@ -524,7 +524,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       [PART_OF, cheeseburgerUid],
     );
     expect(partFacts.length).toBe(3);
-    const partUids = partFacts.map((f: any) => Number(f.lh_object_uid)).sort();
+    const partUids = partFacts.map((f: any) => f.lh_object_uid).sort();
     expect(partUids).toEqual([pattyUid, cheeseUid, bunUid].sort());
 
     // the assembly occurrence: burger is OUTPUT, person is cook, ingredients are INPUTS
@@ -548,7 +548,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [asmOccUid, INPUT_REL],
     );
-    expect(inputFacts.map((f: any) => Number(f.rh_object_uid)).sort()).toEqual(
+    expect(inputFacts.map((f: any) => f.rh_object_uid).sort()).toEqual(
       [pattyUid, cheeseUid, bunUid].sort(),
     );
 

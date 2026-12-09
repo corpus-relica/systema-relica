@@ -4,7 +4,7 @@
  */
 import { createHash } from "crypto";
 import { SearchFilter, SearchFilterSchema } from "@relica/websocket-contracts";
-import { Uid } from "@relica/types";
+import { isMintedEntityUid, isUid, Uid } from "@relica/types";
 
 export const BUCKETS = [
   "exact",
@@ -38,9 +38,6 @@ export type Stage = (typeof STAGES)[number];
 /** Whether a case expected to fail until `until` still is at `stage`. */
 export const beforeStage = (stage: Stage, until: Stage) =>
   STAGES.indexOf(stage) < STAGES.indexOf(until);
-
-/** Library (Gellish) UIDs are below this; Relica mints entities from it. */
-export const RELICA_UID_FLOOR = 1_000_000_000;
 
 /** A library entity, by its stable UID; `name` catches drift. */
 export interface LibraryRef {
@@ -107,15 +104,53 @@ function refErrors(ref: unknown, where: string): string[] {
     const errors: string[] = [];
     if (typeof r.kind !== "string" || r.kind === "")
       errors.push(`${where}: a Relica ref needs its kind's name`);
-    if (typeof r.pin !== "number" || r.pin < RELICA_UID_FLOOR)
+    // A pin is a UID Relica's entity sequence handed out
+    if (!isMintedEntityUid(r.pin as Uid))
       errors.push(`${where}: a Relica ref needs its dev UID as pin`);
     return errors;
   }
-  if (typeof r.uid !== "number" || !Number.isInteger(r.uid) || r.uid <= 0)
-    return [`${where}: a library ref needs a uid`];
-  if (r.uid >= RELICA_UID_FLOOR)
+  if (!isUid(r.uid)) return [`${where}: a library ref needs a uid`];
+  if (isMintedEntityUid(r.uid))
     return [`${where}: ${r.uid} is Relica-minted; use {name, kind, pin}`];
   return [];
+}
+
+/**
+ * A case as its file holds it, read into the case the runner works with.
+ * This is the ONE place a set's UIDs are read (#30): set 1 was frozen with
+ * UIDs as JSON numbers (670024), and a frozen set is never edited, so a UID
+ * written as a number is read here as its digits ("670024"); a later set may
+ * write text. Everything after this compares text with text, as the search
+ * endpoints answer it. Anything that isn't a UID is left as it is, for
+ * `caseErrors` to report. The manifest hashes the files, not these cases.
+ */
+export function caseFromFile(raw: unknown): EvalCase {
+  if (!raw || typeof raw !== "object") return raw as EvalCase;
+  const uidOf = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value)
+      ? String(value)
+      : value;
+  const refOf = (ref: unknown) => {
+    if (!ref || typeof ref !== "object") return ref;
+    const r = { ...(ref as Record<string, unknown>) };
+    if ("uid" in r) r.uid = uidOf(r.uid);
+    if ("pin" in r) r.pin = uidOf(r.pin);
+    return r;
+  };
+  const refsOf = (refs: unknown) =>
+    Array.isArray(refs) ? refs.map(refOf) : refs;
+  const c = { ...(raw as Record<string, unknown>) };
+  for (const field of ["expect", "acceptable", "forbid"])
+    if (field in c) c[field] = refsOf(c[field]);
+  if ("valuesOf" in c) c.valuesOf = refOf(c.valuesOf);
+  if (c.filter && typeof c.filter === "object") {
+    const filter = { ...(c.filter as Record<string, unknown>) };
+    if ("uid" in filter) filter.uid = uidOf(filter.uid);
+    if (Array.isArray(filter.exclude))
+      filter.exclude = filter.exclude.map(uidOf);
+    c.filter = filter;
+  }
+  return c as unknown as EvalCase;
 }
 
 /** Every problem with a case; empty when it is valid. */
