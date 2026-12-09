@@ -243,3 +243,7 @@ export * from "./orientation";
 
 // Export the temporary-UID range (#1263)
 export * from "./temp-uids";
+
+// Export the UID type, its schema and the shared UID constants (#26)
+export * from "./uid";
+export * from "./uid-constants";
