@@ -45,18 +45,11 @@ export class ModelTypeDetectorService {
       "supertypes" in model &&
       ("intrinsicAspects" in model || "synonyms" in model || "codes" in model)
     ) {
-      // This is likely a physical object definition form
-      if (model.uid && typeof model.uid === "number" && model.uid > 1) {
-        this.logger.debug(
-          "Detected individual physical object from form structure",
-        );
-        return ModelType.INDIVIDUAL_PHYSICAL_OBJECT;
-      } else {
-        this.logger.debug(
-          "Detected kind of physical object from form structure",
-        );
-        return ModelType.KIND_OF_PHYSICAL_OBJECT;
-      }
+      // A kind of physical object's form (it has supertypes). #31: the old
+      // "uid > 1 means an individual" test went: a kind form's payload has
+      // the temporary UID "1", and on text UIDs the test was always false.
+      this.logger.debug("Detected kind of physical object from form structure");
+      return ModelType.KIND_OF_PHYSICAL_OBJECT;
     }
 
     // Check for relation form structure (Phase 4)
@@ -80,14 +73,9 @@ export class ModelTypeDetectorService {
       "involvements" in model &&
       Array.isArray(model.involvements)
     ) {
-      // This is likely an occurrence definition form
-      if (model.uid && typeof model.uid === "number" && model.uid > 1) {
-        this.logger.debug("Detected individual occurrence from form structure");
-        return ModelType.INDIVIDUAL_OCCURRENCE;
-      } else {
-        this.logger.debug("Detected kind of occurrence from form structure");
-        return ModelType.KIND_OF_OCCURRENCE;
-      }
+      // A kind of occurrence's form (it has supertypes); see above (#31).
+      this.logger.debug("Detected kind of occurrence from form structure");
+      return ModelType.KIND_OF_OCCURRENCE;
     }
 
     // Check nature/category combination

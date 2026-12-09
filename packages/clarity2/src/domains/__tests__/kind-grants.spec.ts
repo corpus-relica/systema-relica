@@ -2,22 +2,23 @@ import { describe, it, expect } from "@jest/globals";
 
 import { grantsOf } from "../kind-grants";
 import { devBook } from "../../foundation/core/entity/__tests__/dev-readings";
+import { Uid } from "@relica/types";
 
 // #1251: Archivist's core sample answers every fact touching a kind of the
 // hierarchy; a grant is the fact's role-2 end, granted by its role-1 end,
 // whichever side each is stored on (#1248).
 
-const SYSTEM = 730014;
-const NETWORK = 370641; // a kind of system
-const PHYSICAL_OBJECT = 730044;
-const ANYTHING = 730000;
+const SYSTEM = "730014";
+const NETWORK = "370641"; // a kind of system
+const PHYSICAL_OBJECT = "730044";
+const ANYTHING = "730000";
 const NEAREST_FIRST = [NETWORK, SYSTEM, PHYSICAL_OBJECT, ANYTHING];
 
 const fact = (
-  fact_uid: number,
-  lh: [number, string],
-  rel: [number, string],
-  rh: [number, string],
+  fact_uid: Uid,
+  lh: [Uid, string],
+  rel: [Uid, string],
+  rh: [Uid, string],
 ) => ({
   fact_uid,
   lh_object_uid: lh[0],
@@ -34,17 +35,17 @@ describe("grantsOf (#1251)", () => {
       [
         // the library's: aspect first, with the 1986 phrase
         fact(
-          1972071,
-          [490300, "system architecture"],
-          [5738, "is by definition an intrinsic aspect of a"],
+          "1972071",
+          ["490300", "system architecture"],
+          ["5738", "is by definition an intrinsic aspect of a"],
           [SYSTEM, "system"],
         ),
         // Relica's: kind first, with the 1981 phrase
         fact(
-          2000022027,
+          "2000022027",
           [NETWORK, "network"],
-          [5738, "has by definition as possible intrinsic aspect a"],
-          [501, "topology of a network"],
+          ["5738", "has by definition as possible intrinsic aspect a"],
+          ["501", "topology of a network"],
         ),
       ],
       NETWORK,
@@ -54,18 +55,18 @@ describe("grantsOf (#1251)", () => {
 
     expect(grants).toEqual([
       {
-        uid: 501,
+        uid: "501",
         name: "topology of a network",
         grantedBy: { uid: NETWORK, name: "network" },
         own: true,
-        factUid: 2000022027,
+        factUid: "2000022027",
       },
       {
-        uid: 490300,
+        uid: "490300",
         name: "system architecture",
         grantedBy: { uid: SYSTEM, name: "system" },
         own: false,
-        factUid: 1972071,
+        factUid: "1972071",
       },
     ]);
   });
@@ -73,20 +74,20 @@ describe("grantsOf (#1251)", () => {
   it("leaves out a fact in which the kind plays role 2", () => {
     // coal > "can have a role as a" > fuel, sampled for the kind fuel:
     // fuel is the role there, not a player of one.
-    const FUEL = 1900975806;
+    const FUEL = "1900975806";
     const grants = grantsOf(
       [
         fact(
-          2000017754,
-          [1900975805, "coal"],
-          [4714, "can have a role as a"],
+          "2000017754",
+          ["1900975805", "coal"],
+          ["4714", "can have a role as a"],
           [FUEL, "fuel"],
         ),
         fact(
-          7,
+          "7",
           [PHYSICAL_OBJECT, "physical object"],
-          [4714, "can have a role as a"],
-          [4291, "connected"],
+          ["4714", "can have a role as a"],
+          ["4291", "connected"],
         ),
       ],
       FUEL,
@@ -94,17 +95,17 @@ describe("grantsOf (#1251)", () => {
       devBook(),
     );
 
-    expect(grants.map((g) => g.uid)).toEqual([4291]);
+    expect(grants.map((g) => g.uid)).toEqual(["4291"]);
   });
 
   it("reads a phrase the relation never recorded as stored", () => {
     const grants = grantsOf(
       [
         fact(
-          9,
+          "9",
           [SYSTEM, "system"],
-          [5738, "has some aspect"],
-          [502, "size of a system"],
+          ["5738", "has some aspect"],
+          ["502", "size of a system"],
         ),
       ],
       NETWORK,
@@ -113,16 +114,16 @@ describe("grantsOf (#1251)", () => {
     );
 
     expect(grants).toMatchObject([
-      { uid: 502, grantedBy: { uid: SYSTEM }, own: false },
+      { uid: "502", grantedBy: { uid: SYSTEM }, own: false },
     ]);
   });
 
   it("counts a fact once when two kinds of the hierarchy sample it", () => {
     const shared = fact(
-      11,
+      "11",
       [SYSTEM, "system"],
-      [5738, "has by definition as possible intrinsic aspect a"],
-      [503, "purpose of a system"],
+      ["5738", "has by definition as possible intrinsic aspect a"],
+      ["503", "purpose of a system"],
     );
 
     expect(

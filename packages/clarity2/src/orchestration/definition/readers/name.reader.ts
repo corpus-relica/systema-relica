@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { resolveEntityNames } from "./entity-names";
 import { currentDrafts } from "../../../foundation/core/drafts/draft-scope";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * NameReader - Orchestrates name retrieval operations
@@ -23,8 +24,8 @@ export class NameReader {
    */
   async resolveNames(
     uids: unknown[],
-    visibleCollections: number[] | undefined,
-  ): Promise<Map<number, string>> {
+    visibleCollections: Uid[] | undefined,
+  ): Promise<Map<Uid, string>> {
     const names = await resolveEntityNames(
       this.archivistService,
       uids,
@@ -42,11 +43,13 @@ export class NameReader {
    * Get name for a single entity UID
    */
   async getName(
-    uid: number,
-    visibleCollections: number[],
-  ): Promise<{ uid: number; name: string }> {
-    if (!uid || typeof uid !== "number") {
-      throw new Error("Valid UID is required");
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<{ uid: Uid; name: string }> {
+    if (!isUid(uid)) {
+      throw new Error(
+        "Valid UID is required (a UID is text: digits, or # and a number)",
+      );
     }
 
     this.logger.debug(`Getting name for UID: ${uid}`);
@@ -82,19 +85,19 @@ export class NameReader {
    * Get names for multiple entity UIDs
    */
   async getNameBatch(
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<{ names: { uid: number; name: string }[] }> {
+    uids: Uid[],
+    visibleCollections: Uid[],
+  ): Promise<{ names: { uid: Uid; name: string }[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
       throw new Error("Valid UIDs array is required");
     }
 
-    // Validate all UIDs are numbers
-    const validUIDs = uids.filter(
-      (uid) => typeof uid === "number" && !isNaN(uid),
-    );
+    // Every UID must be UID text (#31); Archivist refuses anything else.
+    const validUIDs = uids.filter(isUid);
     if (validUIDs.length !== uids.length) {
-      throw new Error("All UIDs must be valid numbers");
+      throw new Error(
+        "All UIDs must be UIDs (text: digits, or # and a number)",
+      );
     }
 
     this.logger.debug(`Getting names for ${uids.length} UIDs`);
@@ -119,7 +122,7 @@ export class NameReader {
 
       // Process batch results - response is directly the array from archivist
       const batchResults = Array.isArray(response) ? response : [response];
-      const nameResults: { uid: number; name: string }[] = [];
+      const nameResults: { uid: Uid; name: string }[] = [];
 
       for (const uid of validUIDs) {
         const batchResult = batchResults.find((result) => result.uid === uid);

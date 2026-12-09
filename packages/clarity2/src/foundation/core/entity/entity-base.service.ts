@@ -7,6 +7,7 @@ import {
 import { namesOf } from "./entity-names";
 import { otherRelations } from "./other-relations";
 import { KindOfEntity, IndividualEntity } from "../../../types/base-entity";
+import { Uid } from "@relica/types";
 
 // Port from entity_model_service.clj
 @Injectable()
@@ -23,8 +24,8 @@ export class EntityBaseService {
    * first 25 and how many, and its names.
    */
   async retrieveKindOfEntityModel(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<KindOfEntity> {
     try {
       this.logger.debug(`Retrieving kind of entity model for UID: ${uid}`);
@@ -92,8 +93,8 @@ export class EntityBaseService {
    * classifiers (named, #1227, #1247) and its names (#1227).
    */
   async retrieveIndividualEntityModel(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<IndividualEntity> {
     try {
       this.logger.debug(`Retrieving individual entity model for UID: ${uid}`);

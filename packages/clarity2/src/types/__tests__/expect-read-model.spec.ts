@@ -6,12 +6,12 @@ import { expectReadModel } from "./expect-read-model";
 // schema. This pins that the check can fail.
 
 const kindOfPhysicalObject = {
-  uid: 40018,
+  uid: "40018",
   name: "car",
   nature: "kind",
   category: "physical-object",
   definitions: ["that is a road vehicle"],
-  supertypes: [{ uid: 730044, name: "kind 730044" }],
+  supertypes: [{ uid: "730044", name: "kind 730044" }],
 };
 
 describe("expectReadModel", () => {
@@ -29,18 +29,18 @@ describe("expectReadModel", () => {
     expect(() =>
       expectReadModel({
         ...kindOfPhysicalObject,
-        possible_kinds_of_roles: [4729],
+        possible_kinds_of_roles: ["4729"],
       }),
     ).toThrow("possible_kinds_of_roles");
   });
 
   it("picks the schema by nature, category and time type", () => {
     const point = {
-      uid: 1,
+      uid: "1",
       name: "a point",
       nature: "individual",
       category: "aspect",
-      classifiers: [{ uid: 550023, name: "kind 550023" }],
+      classifiers: [{ uid: "550023", name: "kind 550023" }],
       type: "point_in_time",
       timestamp_value: 0,
       unix_time_ms: 0,
@@ -53,7 +53,7 @@ describe("expectReadModel", () => {
     ).toThrow();
     expect(() =>
       expectReadModel({
-        uid: 2,
+        uid: "2",
         name: "overcast",
         nature: "qualification",
         category: "aspect",

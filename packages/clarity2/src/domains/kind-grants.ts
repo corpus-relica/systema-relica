@@ -23,6 +23,7 @@ import {
   loadReadings,
   relationsIn,
 } from "./one-step";
+import { Uid, compareUids } from "@relica/types";
 
 /**
  * The relations a kind has an aspect by definition with, the kind as role
@@ -35,7 +36,7 @@ export const DEFINING_ASPECT_REL_UIDS = [
 ] as const;
 
 /** "is by definition qualified as": the aspect (role 1) and its value. */
-export const QUALIFIED_BY_DEFINITION_UID = 5283;
+export const QUALIFIED_BY_DEFINITION_UID = "5283";
 
 /** "can have a role as a": the player kind (role 1) and the role. */
 const CAN_HAVE_ROLE = PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID;
@@ -47,9 +48,9 @@ const CAN_HAVE_ROLE = PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID;
  */
 export async function nearestFirstOf(
   archivistService: ArchivistService,
-  uid: number,
-  visibleCollections: number[],
-): Promise<number[]> {
+  uid: Uid,
+  visibleCollections: Uid[],
+): Promise<Uid[]> {
   return [
     uid,
     ...(await archivistService.getAncestors(uid, visibleCollections)),
@@ -66,20 +67,20 @@ export async function nearestFirstOf(
  */
 export function grantsOf(
   facts: any[],
-  kindUid: number,
-  nearestFirst: number[],
+  kindUid: Uid,
+  nearestFirst: Uid[],
   book: ReadingsBook,
 ): KindGrant[] {
-  const hierarchy = new Set(nearestFirst.map(Number));
-  const nearness = (grantor: number) => {
+  const hierarchy = new Set<Uid>(nearestFirst);
+  const nearness = (grantor: Uid) => {
     const rank = nearestFirst.indexOf(grantor);
     return rank === -1 ? nearestFirst.length : rank;
   };
 
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   const grants: KindGrant[] = [];
   for (const fact of facts) {
-    const factUid = Number(fact.fact_uid);
+    const factUid = fact.fact_uid;
     if (seen.has(factUid)) continue;
     seen.add(factUid);
 
@@ -91,7 +92,7 @@ export function grantsOf(
       uid: granted.uid,
       name: granted.name,
       grantedBy: endRef(fact, role1),
-      own: role1 === Number(kindUid),
+      own: role1 === kindUid,
       factUid,
     });
   }
@@ -105,9 +106,9 @@ export function grantsOf(
 /** A kind's possible roles (4714), its own and its supertypes'. */
 export async function possibleRolesOf(
   archivistService: ArchivistService,
-  uid: number,
-  nearestFirst: number[],
-  visibleCollections: number[],
+  uid: Uid,
+  nearestFirst: Uid[],
+  visibleCollections: Uid[],
 ): Promise<KindGrant[]> {
   const sample = await archivistService.getCoreSample(
     uid,
@@ -129,9 +130,9 @@ export async function possibleRolesOf(
  */
 export async function definingAspectsOf(
   archivistService: ArchivistService,
-  uid: number,
-  nearestFirst: number[],
-  visibleCollections: number[],
+  uid: Uid,
+  nearestFirst: Uid[],
+  visibleCollections: Uid[],
 ): Promise<DefiningAspectGrant[]> {
   const samples = (
     await Promise.all(
@@ -151,7 +152,7 @@ export async function definingAspectsOf(
   const aspects = grantsOf(samples, uid, nearestFirst, book);
 
   // Each aspect's value, read from the aspect's own facts on both sides.
-  const values = new Map<number, NamedRef | null>();
+  const values = new Map<Uid, NamedRef | null>();
   await Promise.all(
     [...new Set(aspects.map((aspect) => aspect.uid))].map(async (aspectUid) => {
       const facts = await archivistService.getAllRelatedFacts(
@@ -162,7 +163,7 @@ export async function definingAspectsOf(
         aspectUid,
         firstRelatedAs(
           aspectUid,
-          [...facts].sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid)),
+          [...facts].sort((a, b) => compareUids(a.fact_uid, b.fact_uid)),
           QUALIFIED_BY_DEFINITION_UID,
           1,
           book,

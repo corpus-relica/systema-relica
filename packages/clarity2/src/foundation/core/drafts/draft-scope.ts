@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "async_hooks";
+import { Uid } from "@relica/types";
 
 /**
  * Entities a writer may reference before they exist (#1163): a modelling
@@ -20,10 +21,10 @@ export interface DraftRef {
   /** kind (default), individual, or qualification for a new value. */
   nature?: string;
   /** Its supertypes, as its own payload names them (all stored entities). */
-  supertypes?: number[];
+  supertypes?: Uid[];
 }
 
-export type DraftRefs = ReadonlyMap<number, DraftRef>;
+export type DraftRefs = ReadonlyMap<Uid, DraftRef>;
 
 const storage = new AsyncLocalStorage<DraftRefs>();
 
@@ -41,12 +42,12 @@ export function currentDrafts(): DraftRefs | undefined {
 }
 
 /** The draft at `uid` in the current call, if it is one. */
-export function draftAt(uid: number): DraftRef | undefined {
+export function draftAt(uid: Uid): DraftRef | undefined {
   return storage.getStore()?.get(uid);
 }
 
 /** `uids` without the current call's drafts, for a lookup Archivist can answer. */
-export function withoutDrafts(uids: number[]): number[] {
+export function withoutDrafts(uids: Uid[]): Uid[] {
   const drafts = storage.getStore();
   return drafts ? uids.filter((uid) => !drafts.has(uid)) : uids;
 }

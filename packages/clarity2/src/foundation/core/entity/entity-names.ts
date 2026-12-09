@@ -1,4 +1,5 @@
 import type { EntityName } from "@relica/types";
+import { Uid, compareUids, isUid } from "@relica/types";
 
 /**
  * The name relations a panel lists (#1227), in the order it lists them.
@@ -6,22 +7,22 @@ import type { EntityName } from "@relica/types";
  * (the 1980 family lore), except the library's symbols (below).
  */
 export const NAME_RELATION_ORDER = [
-  1981, // synonym
-  1982, // abbreviation
-  1983, // code
-  5523, // symbol
-  1984, // noun form
-  1985, // active form
-  5668, // infinitive
-  1986, // inverse phrase
-] as const;
+  "1981", // synonym
+  "1982", // abbreviation
+  "1983", // code
+  "5523", // symbol
+  "1984", // noun form
+  "1985", // active form
+  "5668", // infinitive
+  "1986", // inverse phrase
+] as const satisfies readonly Uid[];
 
-const SYMBOL = 5523;
+const SYMBOL = "5523";
 /** The library's 1,785 symbol facts read "megaohm is symbolised by Mohm". */
 const SYMBOLISED_BY = "is symbolised by";
 
 /** English, and "international" (codes, units): no language shown. */
-const UNMARKED_LANGUAGES = new Set([910036, 589211]);
+const UNMARKED_LANGUAGES = new Set<Uid>(["910036", "589211"]);
 
 /**
  * A thing's names from its facts (#1227), in NAME_RELATION_ORDER, then by
@@ -36,38 +37,35 @@ const UNMARKED_LANGUAGES = new Set([910036, 589211]);
  * the term is a name the panel would otherwise never show. Add Name writes
  * "S is a symbol for x": the symbol on the left, like every other name.
  */
-export function namesOf(uid: number, facts: any[]): EntityName[] {
-  const order = new Map<number, number>(
+export function namesOf(uid: Uid, facts: any[]): EntityName[] {
+  const order = new Map<Uid, number>(
     NAME_RELATION_ORDER.map((rel, index) => [rel, index]),
   );
   const seen = new Set<string>();
   return facts
     .filter(
       (f) =>
-        order.has(Number(f.rel_type_uid)) &&
-        Number(f.lh_object_uid) === uid &&
-        Number(f.rh_object_uid) === uid,
+        order.has(f.rel_type_uid) &&
+        f.lh_object_uid === uid &&
+        f.rh_object_uid === uid,
     )
     .sort(
       (a, b) =>
-        order.get(Number(a.rel_type_uid))! -
-          order.get(Number(b.rel_type_uid))! ||
-        Number(a.fact_uid) - Number(b.fact_uid),
+        order.get(a.rel_type_uid)! - order.get(b.rel_type_uid)! ||
+        compareUids(a.fact_uid, b.fact_uid),
     )
     .map((f): EntityName => {
-      const rel = Number(f.rel_type_uid);
-      const languageUid = f.language_uid == null ? NaN : Number(f.language_uid);
+      const rel = f.rel_type_uid;
+      const languageUid: unknown = f.language_uid;
       const librarySymbol = rel === SYMBOL && f.rel_type_name === SYMBOLISED_BY;
       const name: EntityName = {
         name: (librarySymbol ? f.rh_object_name : f.lh_object_name) ?? "",
         relation: { uid: rel, name: f.rel_type_name ?? "" },
         language:
-          Number.isFinite(languageUid) &&
-          languageUid > 0 &&
-          !UNMARKED_LANGUAGES.has(languageUid)
+          isUid(languageUid) && !UNMARKED_LANGUAGES.has(languageUid)
             ? { uid: languageUid, name: f.language ?? "" }
             : null,
-        factUid: Number(f.fact_uid),
+        factUid: f.fact_uid,
       };
       if (rel === SYMBOL) {
         name.of = (librarySymbol ? f.lh_object_name : f.rh_object_name) ?? "";
@@ -79,7 +77,7 @@ export function namesOf(uid: number, facts: any[]): EntityName[] {
         name.relation.uid,
         name.name,
         name.of ?? "",
-        name.language?.uid ?? 0,
+        name.language?.uid ?? null,
       ]);
       if (seen.has(key)) return false;
       seen.add(key);

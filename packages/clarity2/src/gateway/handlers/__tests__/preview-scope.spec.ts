@@ -25,7 +25,7 @@ function handlers(previewModel: (...args: any[]) => Promise<any>) {
   };
 }
 
-const model = { nature: "kind", name: "sports car", supertypes: [40018] };
+const model = { nature: "kind", name: "sports car", supertypes: ["40018"] };
 
 describe("Clarity2 preview scope", () => {
   it("hands the caller's collections to the preview", async () => {
@@ -35,21 +35,23 @@ describe("Clarity2 preview scope", () => {
 
     const response: any = await h.handlePreviewModel({} as any, {
       id: "m1",
-      payload: { model, visibleCollections: [1000006985, 1049] },
+      payload: { model, visibleCollections: ["1000006985", "1049"] },
     });
 
     expect(response.success).toBe(true);
-    expect(orchestration.previewModel).toHaveBeenCalledWith(
-      model,
-      [1000006985, 1049],
-    );
+    expect(orchestration.previewModel).toHaveBeenCalledWith(model, [
+      "1000006985",
+      "1049",
+    ]);
   });
 
   it.each([
     ["missing", undefined],
     ["empty", []],
-    ["not numbers", ["1049"]],
-    ["not an array", 1049],
+    // a UID is text (#31): a number, "0" or a padded UID is refused
+    ["numbers", [1049]],
+    ["not UIDs", ["0", "007"]],
+    ["not an array", "1049"],
   ])(
     "refuses the preview when the scope is %s",
     async (_, visibleCollections) => {
@@ -82,7 +84,7 @@ describe("Clarity2 preview scope", () => {
     const response: any = await h.handlePreviewModel({} as any, {
       id: "m3",
       model,
-      visibleCollections: [1049],
+      visibleCollections: ["1049"],
     });
 
     expect(response.success).toBe(false);
@@ -91,12 +93,12 @@ describe("Clarity2 preview scope", () => {
 
   it("answers an unresolved reference with the generic message", async () => {
     const { handlers: h } = handlers(async () => {
-      throw new UnresolvedEntityError([1900000001]);
+      throw new UnresolvedEntityError(["1900000001"]);
     });
 
     const response: any = await h.handlePreviewModel({} as any, {
       id: "m4",
-      payload: { model, visibleCollections: [500] },
+      payload: { model, visibleCollections: ["500"] },
     });
 
     expect(response).toEqual({

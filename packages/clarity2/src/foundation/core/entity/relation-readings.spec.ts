@@ -26,18 +26,29 @@ describe("the orientation exceptions", () => {
   it("are the 13 swapped-tag relations checked in #1124, and 5138 with its subtypes", () => {
     expect([...SWAPPED_TAGS].sort()).toEqual(
       [
-        5017, 5019, 5171, 5418, 5530, 5531, 5536, 5651, 5670, 5750, 5758, 5759,
-        5795,
+        "5017",
+        "5019",
+        "5171",
+        "5418",
+        "5530",
+        "5531",
+        "5536",
+        "5651",
+        "5670",
+        "5750",
+        "5758",
+        "5759",
+        "5795",
       ].sort(),
     );
     expect(
       ORIENTATION_EXCEPTIONS.filter((e) => e.kind === "stored-role-2-first"),
-    ).toEqual([expect.objectContaining({ relation: 5138, subtypes: true })]);
+    ).toEqual([expect.objectContaining({ relation: "5138", subtypes: true })]);
   });
 
   it("leave out relations whose phrase already says which end is which", () => {
     const listed = new Set(ORIENTATION_EXCEPTIONS.map((e) => e.relation));
-    for (const relation of [5620, 5343, 5738]) {
+    for (const relation of ["5620", "5343", "5738"]) {
       expect(listed.has(relation)).toBe(false);
     }
   });
@@ -46,7 +57,7 @@ describe("the orientation exceptions", () => {
 describe("phraseFrom (#1248)", () => {
   it("reads a fact from either role, phrases before the name", () => {
     const participant = relationReadings(
-      5644,
+      "5644",
       "involvement as participant",
       ["has as participant"],
       ["is participant in", "is participant of"],
@@ -56,14 +67,14 @@ describe("phraseFrom (#1248)", () => {
   });
 
   it("falls back to the name when a role has no phrase", () => {
-    const composition = relationReadings(1254, "composition", [], []);
+    const composition = relationReadings("1254", "composition", [], []);
     expect(phraseFrom(composition, 1)).toBe("composition");
     expect(phraseFrom(composition, 2)).toBe("composition");
   });
 
   it("follows the swapped tags and 5138", () => {
     const concerning = relationReadings(
-      5530,
+      "5530",
       "by definition being involved as concerned",
       ["is by definition intended as indergoer of a"],
       ["is by definition concerning a"],
@@ -71,7 +82,7 @@ describe("phraseFrom (#1248)", () => {
     expect(phraseFrom(concerning, 1)).toBe("is by definition concerning a");
 
     const located = relationReadings(
-      5138,
+      "5138",
       "being located in a physical object",
       ["is located in"],
       ["is a location with in it"],

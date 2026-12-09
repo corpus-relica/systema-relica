@@ -7,15 +7,16 @@
 import type { NamedRef } from "@relica/types";
 import { type Rels, lhRef, rhRef, rowsOf } from "./fact-refs";
 import type { ReadingsBook } from "./readings-book";
+import { Uid } from "@relica/types";
 
 /**
  * The relations among `facts` that match any of `rels`: what a reader
  * needs readings for (relations it doesn't read are never asked).
  */
-export function relationsIn(facts: any[], ...rels: Rels[]): number[] {
+export function relationsIn(facts: any[], ...rels: Rels[]): Uid[] {
   return [
     ...new Set(
-      rels.flatMap((r) => rowsOf(facts, r)).map((f) => Number(f.rel_type_uid)),
+      rels.flatMap((r) => rowsOf(facts, r)).map((f): Uid => f.rel_type_uid),
     ),
   ];
 }
@@ -24,12 +25,12 @@ export function relationsIn(facts: any[], ...rels: Rels[]): number[] {
 export type Plays = 1 | 2 | "either";
 
 /** The named ref of `uid` at one end of `fact`. */
-export const endRef = (fact: any, uid: number): NamedRef =>
-  Number(fact.lh_object_uid) === uid ? lhRef(fact) : rhRef(fact);
+export const endRef = (fact: any, uid: Uid): NamedRef =>
+  fact.lh_object_uid === uid ? lhRef(fact) : rhRef(fact);
 
 /** Whether `uid` plays `plays` in `fact`. */
 export const playsIn = (
-  uid: number,
+  uid: Uid,
   fact: any,
   plays: Plays,
   book: ReadingsBook,
@@ -43,7 +44,7 @@ export const playsIn = (
  * lowest fact UID first.
  */
 export function factsPlaying(
-  uid: number,
+  uid: Uid,
   facts: any[],
   rels: Rels,
   plays: Plays,
@@ -53,8 +54,8 @@ export function factsPlaying(
 }
 
 /** The other end of a fact `uid` takes part in. */
-export function otherEnd(uid: number, fact: any): NamedRef {
-  return Number(fact.lh_object_uid) === uid ? rhRef(fact) : lhRef(fact);
+export function otherEnd(uid: Uid, fact: any): NamedRef {
+  return fact.lh_object_uid === uid ? rhRef(fact) : lhRef(fact);
 }
 
 /**
@@ -64,13 +65,13 @@ export function otherEnd(uid: number, fact: any): NamedRef {
  * what a person takes part in `relatedAs(person, facts, 5644, 2)`.
  */
 export function relatedAs(
-  uid: number,
+  uid: Uid,
   facts: any[],
   rels: Rels,
   plays: Plays,
   book: ReadingsBook,
 ): NamedRef[] {
-  const things = new Map<number, NamedRef>();
+  const things = new Map<Uid, NamedRef>();
   for (const fact of factsPlaying(uid, facts, rels, plays, book)) {
     const thing = otherEnd(uid, fact);
     if (!things.has(thing.uid)) things.set(thing.uid, thing);
@@ -80,7 +81,7 @@ export function relatedAs(
 
 /** The first of them, or null. */
 export function firstRelatedAs(
-  uid: number,
+  uid: Uid,
   facts: any[],
   rels: Rels,
   plays: Plays,
@@ -97,13 +98,13 @@ export function firstRelatedAs(
  * relation's name, else the stored text. A stored relation name counts as
  * no phrase.
  */
-export function phraseAs(uid: number, fact: any, book: ReadingsBook): string {
+export function phraseAs(uid: Uid, fact: any, book: ReadingsBook): string {
   const stored = String(fact.rel_type_name ?? "").trim();
   const role = book.roleOf(uid, fact);
   if (role === null) return stored;
-  const readings = book.readingsOf(Number(fact.rel_type_uid));
+  const readings = book.readingsOf(fact.rel_type_uid);
   const fromRole = role === 1 ? readings.role1First : readings.role2First;
   return fromRole.includes(stored) && stored !== readings.name
     ? stored
-    : book.phraseFrom(Number(fact.rel_type_uid), role, stored);
+    : book.phraseFrom(fact.rel_type_uid, role, stored);
 }

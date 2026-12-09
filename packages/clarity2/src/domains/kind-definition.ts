@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 /**
  * What the kind forms' writers share when they write a kind's definition
  * (#1110, #1111; docs/dev/modelling-expressions.md).
@@ -6,8 +7,8 @@
 /** Temporary UIDs run from 1 to 99 (#1263); Archivist allocates real ones at Submit. */
 export { MAX_TEMP_UID } from "@relica/types";
 
-export type Named = { uid: number; name: string };
-export type Relation = { uid: number; phrase: string };
+export type Named = { uid: Uid; name: string };
+export type Relation = { uid: Uid; phrase: string };
 
 /** "a" or "an" before a name, as the library's full definitions have it. */
 export const article = (name: string) => (/^[aeiou]/i.test(name) ? "an" : "a");

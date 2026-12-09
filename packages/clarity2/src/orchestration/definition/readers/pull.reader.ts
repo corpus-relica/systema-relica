@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { Uid } from "@relica/types";
 
 @Injectable()
 export class PullReader {
@@ -7,7 +8,7 @@ export class PullReader {
 
   constructor(private readonly archivistService: ArchivistService) {}
 
-  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
+  async fetchPull(rootUid: Uid, spec: any, visibleCollections: Uid[]) {
     this.logger.debug(`Fetching pull result for UID: ${rootUid}`);
     const response = await this.archivistService.executePull(
       rootUid,

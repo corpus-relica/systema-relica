@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
-import { checkModellingPayload } from "@relica/types";
+import { checkModellingPayload, Uid, isUid } from "@relica/types";
 import { ModelValidator } from "../../../orchestration/definition/validation/model.validator";
 import { FactOrchestrationService } from "../../../orchestration/fact-orchestration.service";
 import { refused } from "../../../orchestration/submit-gate";
@@ -13,12 +13,12 @@ import { refused } from "../../../orchestration/submit-gate";
 export function requirePreviewScope(
   payload: any,
   action = "PREVIEW_MODEL",
-): number[] {
+): Uid[] {
   const scope = payload?.visibleCollections;
   if (
     !Array.isArray(scope) ||
     scope.length === 0 ||
-    !scope.every((uid) => typeof uid === "number" && Number.isFinite(uid))
+    !scope.every((uid) => isUid(uid))
   ) {
     throw new Error(
       `${action} needs the caller's visible collections from Portal`,

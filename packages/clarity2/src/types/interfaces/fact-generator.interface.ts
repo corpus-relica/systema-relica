@@ -1,4 +1,5 @@
 import { Fact, FactGenerationOptions } from "../fact-generation.types";
+import { Uid } from "@relica/types";
 
 /**
  * Interface for fact generators following strategy pattern
@@ -35,7 +36,7 @@ export interface FactGenerator {
    */
   checkModel?(
     model: any,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<{
     valid: boolean;
     errors: string[];

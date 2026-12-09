@@ -2,30 +2,30 @@
  * Facts as named refs (#1225): the pure helpers the base models and the
  * domain readers share (`domains/one-step.ts` re-exports them).
  */
-import type { NamedRef } from "@relica/types";
+import { type NamedRef, type Uid, compareUids } from "@relica/types";
 
 /** Relations to match: one, a list, or a cone read from Archivist. */
-export type Rels = number | readonly number[] | ReadonlySet<number>;
+export type Rels = Uid | readonly Uid[] | ReadonlySet<Uid>;
 
 /** The facts of exactly these relations, lowest fact UID first. */
 export function rowsOf(facts: any[], rels: Rels) {
   const wanted =
-    typeof rels === "number"
-      ? new Set([rels])
+    typeof rels === "string"
+      ? new Set<Uid>([rels])
       : rels instanceof Set
         ? rels
-        : new Set(rels as readonly number[]);
+        : new Set<Uid>(rels as readonly Uid[]);
   return facts
-    .filter((f) => wanted.has(Number(f.rel_type_uid)))
-    .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid));
+    .filter((f) => wanted.has(f.rel_type_uid))
+    .sort((a, b) => compareUids(a.fact_uid, b.fact_uid));
 }
 
 export const lhRef = (fact: any): NamedRef => ({
-  uid: Number(fact.lh_object_uid),
+  uid: fact.lh_object_uid,
   name: fact.lh_object_name ?? "",
 });
 
 export const rhRef = (fact: any): NamedRef => ({
-  uid: Number(fact.rh_object_uid),
+  uid: fact.rh_object_uid,
   name: fact.rh_object_name ?? "",
 });

@@ -40,6 +40,7 @@ import {
   versionTree,
 } from "../../../domains/information/shared/information-reads";
 import { INFORMATION_RELATION_UIDS as INFO } from "../../../domains/information/shared/information.constants";
+import { Uid, compareUids, isUid } from "@relica/types";
 
 /** carrier > 4996 > information (#865). */
 const PRESENTED_ON = INFO.PRESENTATION;
@@ -49,7 +50,7 @@ const VERSION_OF = INFO.SUCCESSION;
 
 /** Things by UID. */
 const byUid = (refs: NamedRef[]): NamedRef[] =>
-  [...refs].sort((a, b) => a.uid - b.uid);
+  [...refs].sort((a, b) => compareUids(a.uid, b.uid));
 
 /** Archivist's category word as a model's category ("physical object" has a space). */
 function valueCategory(category: string): EntityCategory {
@@ -111,9 +112,9 @@ export class ModelReader {
    * Routes to the appropriate domain reader based on entity type and category
    */
   async readModel(
-    uid: number,
-    visibleCollections: number[] = [],
-  ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
+    uid: Uid,
+    visibleCollections: Uid[] = [],
+  ): Promise<SemanticModel | { valid: false; error: string; uid: Uid }> {
     try {
       this.logger.debug(`Reading semantic model for UID: ${uid}`);
 
@@ -165,9 +166,9 @@ export class ModelReader {
    * of (#1186).
    */
   private async readValueModel(
-    uid: number,
+    uid: Uid,
     category: string,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ValueModel> {
     const [name, definitions, { values, total, valueOf }, related, aboutRels] =
       await Promise.all([
@@ -262,10 +263,10 @@ export class ModelReader {
    * Route KIND entity models to appropriate domain reader
    */
   private async routeKindModel(
-    uid: number,
+    uid: Uid,
     category: string,
-    visibleCollections: number[],
-  ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
+    visibleCollections: Uid[],
+  ): Promise<SemanticModel | { valid: false; error: string; uid: Uid }> {
     switch (category) {
       case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
         return await this.physicalObjectReader.retrieveKindOfPhysicalObjectModel(
@@ -321,11 +322,11 @@ export class ModelReader {
    * Route INDIVIDUAL entity models to appropriate domain reader
    */
   private async routeIndividualModel(
-    uid: number,
+    uid: Uid,
     category: string,
-    visibleCollections: number[],
-  ): Promise<SemanticModel | { valid: false; error: string; uid: number }> {
-    let model: SemanticModel | { valid: false; error: string; uid: number };
+    visibleCollections: Uid[],
+  ): Promise<SemanticModel | { valid: false; error: string; uid: Uid }> {
+    let model: SemanticModel | { valid: false; error: string; uid: Uid };
 
     switch (category) {
       case ENTITY_CATEGORIES.PHYSICAL_OBJECT:
@@ -408,8 +409,8 @@ export class ModelReader {
    */
   private async enrichWithMethodDefinition(
     model: IndividualEntity,
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<IndividualEntity> {
     try {
       const methodDefKindUid =
@@ -440,7 +441,7 @@ export class ModelReader {
       if (!raw?.dsl) return model;
 
       const methodDefinition: MethodDefinitionInfo = {
-        factUid: Number(methodFact.fact_uid),
+        factUid: methodFact.fact_uid,
         name: methodFact.lh_object_name || model.name,
         description: raw.description,
         params: raw.params ?? [],
@@ -461,8 +462,8 @@ export class ModelReader {
    * Batch retrieval for multiple UIDs
    */
   async readModelBatch(
-    uids: number[],
-    visibleCollections: number[] = [],
+    uids: Uid[],
+    visibleCollections: Uid[] = [],
   ): Promise<SemanticModel[]> {
     this.logger.debug(`Reading semantic models for ${uids.length} UIDs`);
 
@@ -481,9 +482,9 @@ export class ModelReader {
    * Returns all models that are classified by the specified classifier and its subtypes
    */
   async readClassifiedModels(
-    classificationUid: number,
-    visibleCollections: number[] = [],
-    collectionUid?: number,
+    classificationUid: Uid,
+    visibleCollections: Uid[] = [],
+    collectionUid?: Uid,
   ): Promise<SemanticModel[]> {
     try {
       this.logger.debug(
@@ -508,13 +509,13 @@ export class ModelReader {
 
       // Extract UIDs from the fact objects
       // orientation-policy: 1225 (spine), the individual first.
-      // The facts have structure like: { lh_object_uid: number, ... }
+      // The facts have structure like: { lh_object_uid: Uid, ... }
       const targetUids = classifiedFacts
         .map((fact: any) => {
-          // Handle both direct UIDs and fact objects
-          if (typeof fact === "number") {
+          // Handle both direct UIDs and fact objects (UIDs are text, #31)
+          if (isUid(fact)) {
             return fact;
-          } else if (fact && typeof fact.lh_object_uid === "number") {
+          } else if (fact && isUid(fact.lh_object_uid)) {
             return fact.lh_object_uid;
           } else {
             this.logger.warn(
@@ -523,7 +524,7 @@ export class ModelReader {
             return null;
           }
         })
-        .filter((uid): uid is number => uid !== null);
+        .filter((uid): uid is Uid => uid !== null);
 
       if (targetUids.length === 0) {
         this.logger.debug("No valid UIDs extracted from classified facts");

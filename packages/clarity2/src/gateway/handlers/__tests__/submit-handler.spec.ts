@@ -6,8 +6,8 @@ import { DefinitionWriteHandlers } from "../definition/write.handlers";
 // and needs the caller Portal describes.
 
 const SCOPE = {
-  visibleCollections: [1000006985],
-  writableCollections: [1000006985],
+  visibleCollections: ["1000006985"],
+  writableCollections: ["1000006985"],
   isAdmin: false,
 };
 
@@ -25,7 +25,7 @@ function handlers(valid = true) {
       outcome: "written",
       preview: { modelType: "name", facts: [] },
       facts: [],
-      factIds: [2000000001],
+      factIds: ["2000000001"],
     })),
   };
   return {
@@ -41,7 +41,7 @@ function handlers(valid = true) {
 const model = { nature: "kind", category: "physical-object", name: "e-bike" };
 const payload = {
   model,
-  visibleCollections: [1000006985],
+  visibleCollections: ["1000006985"],
   callerScope: SCOPE,
   author: "benson",
 };
@@ -57,10 +57,10 @@ describe("Clarity2 submit handler", () => {
 
     expect(response).toMatchObject({
       success: true,
-      data: { outcome: "written", factIds: [2000000001] },
+      data: { outcome: "written", factIds: ["2000000001"] },
     });
     expect(orchestration.submitModel).toHaveBeenCalledWith(model, {
-      visibleCollections: [1000006985],
+      visibleCollections: ["1000006985"],
       callerScope: SCOPE,
       author: "benson",
       previewKey: "k",

@@ -6,10 +6,10 @@
  * that Archivist later rejects.
  */
 
-import { MAX_TEMP_UID } from "@relica/types";
+import { Uid, isStoredUid } from "@relica/types";
 
 export class UnresolvedEntityError extends Error {
-  constructor(readonly uids: number[]) {
+  constructor(readonly uids: Uid[]) {
     super(
       uids.length === 1
         ? `Can't use entity ${uids[0]}: it doesn't exist or isn't visible to you`
@@ -21,15 +21,16 @@ export class UnresolvedEntityError extends Error {
 
 interface DefinitiveFactsSource {
   getDefinitiveFactsBatch(
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<{ uid: number; facts: { lh_object_name?: string }[] }[]>;
+    uids: Uid[],
+    visibleCollections: Uid[],
+  ): Promise<{ uid: Uid; facts: { lh_object_name?: string }[] }[]>;
 }
 
-// Temporary UIDs (1–99, #1263) stand for entities the model itself is
-// creating; they have no stored name.
-const isStoredUid = (uid: unknown): uid is number =>
-  typeof uid === "number" && Number.isInteger(uid) && uid > MAX_TEMP_UID;
+// Temporary UIDs ("1"–"99", #1263) stand for entities the model itself is
+// creating; they have no stored name. Anything that isn't UID text (a
+// number, an empty pick) isn't looked up either (#31).
+const isStored = (uid: unknown): uid is Uid =>
+  typeof uid === "string" && isStoredUid(uid);
 
 /**
  * Names for the stored entities among `uids`, in the caller's collections.
@@ -39,14 +40,14 @@ const isStoredUid = (uid: unknown): uid is number =>
 export async function resolveEntityNames(
   archivist: DefinitiveFactsSource,
   uids: unknown[],
-  visibleCollections: number[] | undefined,
-): Promise<Map<number, string>> {
+  visibleCollections: Uid[] | undefined,
+): Promise<Map<Uid, string>> {
   if (!Array.isArray(visibleCollections) || visibleCollections.length === 0) {
     throw new Error("Name lookup needs the caller's visible collections");
   }
 
-  const lookup = [...new Set(uids.filter(isStoredUid))];
-  const names = new Map<number, string>();
+  const lookup = [...new Set(uids.filter(isStored))];
+  const names = new Map<Uid, string>();
   if (lookup.length === 0) {
     return names;
   }
@@ -60,7 +61,7 @@ export async function resolveEntityNames(
       ?.map((fact) => fact.lh_object_name?.trim())
       .find((candidate) => candidate);
     if (name) {
-      names.set(Number(result.uid), name);
+      names.set(result.uid, name);
     }
   }
 

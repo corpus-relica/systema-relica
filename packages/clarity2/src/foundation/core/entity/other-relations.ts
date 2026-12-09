@@ -3,8 +3,9 @@ import { NAME_RELATION_ORDER } from "./entity-names";
 import { type Plays, playsIn } from "./by-role";
 import { type Rels, lhRef, rhRef, rowsOf } from "./fact-refs";
 import { type ReadingsBook, asStoredBook } from "./readings-book";
+import { Uid, compareUids } from "@relica/types";
 
-const NAME_RELS = new Set<number>(NAME_RELATION_ORDER);
+const NAME_RELS = new Set<Uid>(NAME_RELATION_ORDER);
 
 /**
  * What a panel section reads: these relations, with the entity playing
@@ -21,14 +22,14 @@ export interface Covered {
  * names (a name relation with the thing on both sides) are left out too.
  */
 const COMMON_COVERED: Covered[] = [
-  { rels: [1146, 1225, 1726], plays: "either" },
+  { rels: ["1146", "1225", "1726"], plays: "either" },
 ];
 
 /** How many facts of one relation the list shows; the rest are counted. */
 export const OTHER_FACTS_SHOWN = 10;
 
 const isCovered = (
-  uid: number,
+  uid: Uid,
   fact: any,
   covered: Covered[],
   book: ReadingsBook,
@@ -51,41 +52,43 @@ const isCovered = (
  * OTHER_FACTS_SHOWN of each.
  */
 export function otherRelations(
-  uid: number,
+  uid: Uid,
   facts: any[],
   covered: Covered[] = [],
-  coveredFactUids: ReadonlySet<number> = new Set(),
+  coveredFactUids: ReadonlySet<Uid> = new Set(),
   book: ReadingsBook = asStoredBook(),
 ): OtherRelation[] {
   const all = [...COMMON_COVERED, ...covered];
-  const seen = new Set<number>();
-  const groups = new Map<number, any[]>();
-  for (const fact of [...facts].sort(
-    (a, b) => Number(a.fact_uid) - Number(b.fact_uid),
+  const seen = new Set<Uid>();
+  const groups = new Map<Uid, any[]>();
+  for (const fact of [...facts].sort((a, b) =>
+    compareUids(a.fact_uid, b.fact_uid),
   )) {
-    const factUid = Number(fact.fact_uid);
+    const factUid = fact.fact_uid;
     if (seen.has(factUid) || coveredFactUids.has(factUid)) continue;
     seen.add(factUid);
-    const lh = Number(fact.lh_object_uid);
-    const rh = Number(fact.rh_object_uid);
+    const lh = fact.lh_object_uid;
+    const rh = fact.rh_object_uid;
     if (lh !== uid && rh !== uid) continue;
     // a name: the thing related to itself by a name relation
-    if (lh === uid && rh === uid && NAME_RELS.has(Number(fact.rel_type_uid))) {
+    if (lh === uid && rh === uid && NAME_RELS.has(fact.rel_type_uid)) {
       continue;
     }
     if (isCovered(uid, fact, all, book)) continue;
-    const rel = Number(fact.rel_type_uid);
+    const rel = fact.rel_type_uid;
     if (!groups.has(rel)) groups.set(rel, []);
     groups.get(rel)!.push(fact);
   }
   return [...groups.entries()]
-    .sort(([relA, a], [relB, b]) => b.length - a.length || relA - relB)
+    .sort(
+      ([relA, a], [relB, b]) => b.length - a.length || compareUids(relA, relB),
+    )
     .map(([rel, group]) => ({
       relation: { uid: rel, name: group[0].rel_type_name ?? "" },
       total: group.length,
       facts: group.slice(0, OTHER_FACTS_SHOWN).map(
         (f): FactSentence => ({
-          factUid: Number(f.fact_uid),
+          factUid: f.fact_uid,
           lh: lhRef(f),
           phrase: f.rel_type_name ?? "",
           rh: rhRef(f),

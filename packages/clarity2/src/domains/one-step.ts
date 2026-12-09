@@ -25,6 +25,7 @@ import {
   ASPECT_VALUE_RELATIONS,
   aspectValue,
 } from "./aspect/individual/aspect-individual.reader";
+import { Uid } from "@relica/types";
 
 export { ASPECT_VALUE_RELATIONS };
 
@@ -51,15 +52,15 @@ export {
   otherRelations,
 } from "../foundation/core/entity/other-relations";
 
-const HAS_ASPECT = 1727;
-const CLASSIFICATION = 1225;
+const HAS_ASPECT = "1727";
+const CLASSIFICATION = "1225";
 
 /**
  * The aspects the entity has: 1727 with it as role 1, the possessor
  * (exactly 1727: its cone holds 4800/4872).
  */
 export function aspectRefsOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef[] {
@@ -77,7 +78,7 @@ export function possessedAspect(
 ): StateAspect {
   // orientation-policy: 1225 (spine) is stored individual first.
   const classification = rowsOf(facts, CLASSIFICATION).find(
-    (f) => Number(f.lh_object_uid) === aspect.uid,
+    (f) => f.lh_object_uid === aspect.uid,
   );
   return {
     ...aspect,
@@ -93,7 +94,7 @@ export function possessedAspect(
 export function readAspects(
   archivistService: Pick<ArchivistService, "getAllRelatedFacts">,
   refs: NamedRef[],
-  visibleCollections: number[],
+  visibleCollections: Uid[],
   book: ReadingsBook = asStoredBook(),
 ): Promise<StateAspect[]> {
   return Promise.all(
@@ -111,7 +112,7 @@ export function readAspects(
 export async function readTimedPeriod(
   periodInTimeReader: Pick<PeriodInTimeReader, "enrichPeriodInTimeAspect">,
   ref: NamedRef | null,
-  visibleCollections: number[],
+  visibleCollections: Uid[],
 ): Promise<StatePeriod | null> {
   if (!ref) return null;
   const period = await periodInTimeReader.enrichPeriodInTimeAspect(

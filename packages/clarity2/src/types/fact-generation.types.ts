@@ -2,20 +2,21 @@
 // Extracted from modelling.service.ts for better organization and reusability
 
 import type { PreviewFactCheck } from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 export interface Fact {
-  lh_object_uid: number;
+  lh_object_uid: Uid;
   lh_object_name?: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name?: string;
   fact_uid?: string | null;
-  collection_uid?: number;
+  collection_uid?: Uid;
   collection_name?: string;
   partial_definition: string;
   full_definition?: string;
-  uom_uid?: number;
+  uom_uid?: Uid;
   uom_name?: string;
   // Simultaneous cardinalities, "min,max" (max may be "n"): how many LH
   // members go with one RH member at the same time, and the reverse.
@@ -42,11 +43,11 @@ export interface ValidationResult {
 export interface FactGenerationOptions {
   preview: boolean;
   allowPartial: boolean;
-  collection?: { uid: number; name: string };
+  collection?: { uid?: Uid | null; name: string }; // null: none picked (#31)
   resolveNames?: boolean; // When true, resolve entity names from UIDs
   // The caller's collections, from Portal's session (#1103): the writers look
   // up entity names in them and refuse to look up without them
-  visibleCollections?: number[];
+  visibleCollections?: Uid[];
 }
 
 export interface ValidationOptions {

@@ -1,54 +1,53 @@
 import { describe, it, expect, jest } from "@jest/globals";
 
 import { asStoredBook, loadReadings } from "./readings-book";
+import { Uid } from "@relica/types";
 
 // #1248: one model read looks up the readings of the relations it meets
 // once, in the caller's collections, then asks which end plays which role.
 
-const SCOPE = [1000006985];
-const PART_OF = 1190;
-const LOCATED_IN = 5138;
-const RESIDING_IN = 1000006595;
-const CONCERNING = 5530;
+const SCOPE = ["1000006985"];
+const PART_OF = "1190";
+const LOCATED_IN = "5138";
+const RESIDING_IN = "1000006595";
+const CONCERNING = "5530";
 
-const phraseFact = (fact_uid: number, relation: number, phrase: string) => ({
+const phraseFact = (fact_uid: Uid, relation: Uid, phrase: string) => ({
   fact_uid,
   lh_object_uid: relation,
   lh_object_name: phrase,
-  rel_type_uid: 0,
+  rel_type_uid: "0",
   rh_object_uid: relation,
 });
 
-const PHRASES: Record<number, Record<number, any[]>> = {
+const PHRASES: Record<Uid, Record<Uid, any[]>> = {
   [PART_OF]: {
-    1981: [phraseFact(2, PART_OF, "is a part of")],
-    1986: [phraseFact(3, PART_OF, "has as part")],
+    "1981": [phraseFact("2", PART_OF, "is a part of")],
+    "1986": [phraseFact("3", PART_OF, "has as part")],
   },
   [RESIDING_IN]: {
-    1981: [],
-    1986: [phraseFact(4, RESIDING_IN, "is residence of")],
+    "1981": [],
+    "1986": [phraseFact("4", RESIDING_IN, "is residence of")],
   },
 };
 
 const archivist = () => ({
   getFactsWithExactRelation: jest.fn(
-    async (uid: number, rel: number, _scope: number[]) =>
-      PHRASES[uid]?.[rel] ?? [],
+    async (uid: Uid, rel: Uid, _scope: Uid[]) => PHRASES[uid]?.[rel] ?? [],
   ),
-  getDefinitiveFactsBatch: jest.fn(async (uids: number[], _scope: number[]) =>
+  getDefinitiveFactsBatch: jest.fn(async (uids: Uid[], _scope: Uid[]) =>
     uids.map((uid) => ({
       uid,
       facts: [{ lh_object_name: uid === PART_OF ? "assembly relation" : "" }],
     })),
   ),
   getConeUids: jest.fn(
-    async (_uid: number, _scope: number[]) =>
-      new Set([LOCATED_IN, RESIDING_IN]),
+    async (_uid: Uid, _scope: Uid[]) => new Set([LOCATED_IN, RESIDING_IN]),
   ),
 });
 
-const fact = (lh: number, rel: number, phrase: string, rh: number) => ({
-  fact_uid: 99,
+const fact = (lh: Uid, rel: Uid, phrase: string, rh: Uid) => ({
+  fact_uid: "99",
   lh_object_uid: lh,
   rel_type_uid: rel,
   rel_type_name: phrase,
@@ -64,7 +63,7 @@ describe("loadReadings (#1248)", () => {
     expect(a.getFactsWithExactRelation).toHaveBeenCalledTimes(2);
     expect(a.getFactsWithExactRelation).toHaveBeenCalledWith(
       PART_OF,
-      1981,
+      "1981",
       SCOPE,
     );
   });
@@ -72,15 +71,15 @@ describe("loadReadings (#1248)", () => {
   it("reads a fact by its stored phrase, the relation's name included", async () => {
     const book = await loadReadings(archivist() as any, [PART_OF], SCOPE);
 
-    expect(book.orientationOf(fact(1, PART_OF, "has as part", 2))).toEqual({
-      role1: 2,
-      role2: 1,
+    expect(book.orientationOf(fact("1", PART_OF, "has as part", "2"))).toEqual({
+      role1: "2",
+      role2: "1",
       basis: "role-2-first-phrase",
     });
     expect(
-      book.orientationOf(fact(1, PART_OF, "assembly relation", 2)).basis,
+      book.orientationOf(fact("1", PART_OF, "assembly relation", "2")).basis,
     ).toBe("role-1-first-phrase");
-    expect(book.roleOf(1, fact(1, PART_OF, "has as part", 2))).toBe(2);
+    expect(book.roleOf("1", fact("1", PART_OF, "has as part", "2"))).toBe(2);
   });
 
   it("treats a subtype of 5138 as 5138: role 2 on the left", async () => {
@@ -91,8 +90,8 @@ describe("loadReadings (#1248)", () => {
     );
 
     expect(
-      book.orientationOf(fact(1, RESIDING_IN, "is residence of", 2)),
-    ).toMatchObject({ role1: 2, role2: 1, basis: "stored-role-2-first" });
+      book.orientationOf(fact("1", RESIDING_IN, "is residence of", "2")),
+    ).toMatchObject({ role1: "2", role2: "1", basis: "stored-role-2-first" });
     expect(book.readingsOf(PART_OF).stored).toBe(1);
   });
 
@@ -119,21 +118,21 @@ describe("loadReadings (#1248)", () => {
     const book = await loadReadings(failing as any, [PART_OF], SCOPE);
 
     expect(
-      book.orientationOf(fact(1, PART_OF, "has as part", 2)),
-    ).toMatchObject({ role1: 1, role2: 2, basis: "unmatched" });
+      book.orientationOf(fact("1", PART_OF, "has as part", "2")),
+    ).toMatchObject({ role1: "1", role2: "2", basis: "unmatched" });
   });
 
   it("reads a relation it wasn't loaded with as stored, exceptions aside", () => {
     const book = asStoredBook();
 
     expect(
-      book.orientationOf(fact(1, PART_OF, "has as part", 2)),
-    ).toMatchObject({ role1: 1, role2: 2 });
+      book.orientationOf(fact("1", PART_OF, "has as part", "2")),
+    ).toMatchObject({ role1: "1", role2: "2" });
     expect(
       book.orientationOf(
-        fact(1, LOCATED_IN, "being located in a physical object", 2),
+        fact("1", LOCATED_IN, "being located in a physical object", "2"),
       ),
-    ).toMatchObject({ role1: 2, role2: 1 });
+    ).toMatchObject({ role1: "2", role2: "1" });
   });
 
   it("names a fact from either role, else the fallback", async () => {

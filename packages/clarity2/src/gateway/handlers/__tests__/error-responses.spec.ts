@@ -42,7 +42,7 @@ describe("Clarity2 error responses", () => {
 
     const response: any = await handlers.handlePreviewModel(client, {
       id: "m1",
-      payload: { model: { name: "widget" }, visibleCollections: [500] },
+      payload: { model: { name: "widget" }, visibleCollections: ["500"] },
     });
 
     expect(response.success).toBe(false);
@@ -63,7 +63,9 @@ describe("Clarity2 error responses", () => {
     const response: any = await handlers.handlePersistFacts(client, {
       id: "m2",
       payload: {
-        facts: [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 }],
+        facts: [
+          { lh_object_uid: "1", rel_type_uid: "1146", rh_object_uid: "2" },
+        ],
       },
     });
 
@@ -78,10 +80,14 @@ describe("Clarity2 error responses", () => {
   // Persisting answers the requester only: no event goes to other sockets
   // (#1317), so a client without `broadcast` is enough.
   it("persist-facts answers with what was written and emits nothing", async () => {
-    const fact = { lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 };
+    const fact = {
+      lh_object_uid: "1",
+      rel_type_uid: "1146",
+      rh_object_uid: "2",
+    };
     const handlers = writeHandlers({
       persistFacts: async () => ({
-        facts: [{ ...fact, fact_uid: 5 }],
+        facts: [{ ...fact, fact_uid: "5" }],
         factIds: [5],
         collection: "Benson's Facts",
       }),
@@ -97,7 +103,7 @@ describe("Clarity2 error responses", () => {
       type: "response",
       success: true,
       data: {
-        facts: [{ ...fact, fact_uid: 5 }],
+        facts: [{ ...fact, fact_uid: "5" }],
         factIds: [5],
         collection: "Benson's Facts",
       },
@@ -119,7 +125,9 @@ describe("Clarity2 error responses", () => {
     });
 
     expect(response.success).toBe(false);
-    expect(response.error).toBe("UID is required for MODEL_GET");
+    expect(response.error).toBe(
+      "A UID (text: digits, or # and a number) is required for MODEL_GET",
+    );
   });
 
   it("utility handlers send a string error", () => {

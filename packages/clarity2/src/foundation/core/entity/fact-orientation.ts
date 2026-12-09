@@ -1,4 +1,5 @@
 import type { RelationReadings } from "./relation-readings";
+import { Uid } from "@relica/types";
 
 /**
  * Which end of a stored fact plays which role (#1248), read from the
@@ -19,16 +20,16 @@ export type OrientationBasis =
 
 export interface FactOrientation {
   /** The UID at the role-1 end. */
-  role1: number;
+  role1: Uid;
   /** The UID at the role-2 end. */
-  role2: number;
+  role2: Uid;
   basis: OrientationBasis;
 }
 
 interface StoredFact {
-  lh_object_uid: unknown;
+  lh_object_uid: Uid;
   rel_type_name?: unknown;
-  rh_object_uid: unknown;
+  rh_object_uid: Uid;
 }
 
 /**
@@ -42,8 +43,8 @@ export function orientationOf(
   fact: StoredFact,
   readings: RelationReadings,
 ): FactOrientation {
-  const lh = Number(fact.lh_object_uid);
-  const rh = Number(fact.rh_object_uid);
+  const lh = fact.lh_object_uid;
+  const rh = fact.rh_object_uid;
   const asStored = (basis: OrientationBasis): FactOrientation => ({
     role1: lh,
     role2: rh,
@@ -66,7 +67,7 @@ export function orientationOf(
 
 /** The role `uid` plays in `fact` (1 or 2), or null when it is on neither end. */
 export function roleOf(
-  uid: number,
+  uid: Uid,
   fact: StoredFact,
   readings: RelationReadings,
 ): 1 | 2 | null {

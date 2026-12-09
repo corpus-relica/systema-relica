@@ -162,8 +162,9 @@ export interface NameGetBatchResponse extends BaseResponse {
   };
 }
 
-// Definition quad format: [target-entity-uid, parent-entity-uid, name, definition]
-export type DefinitionQuad = [number, number, string, string];
+// Definition quad format: [target-entity-uid, parent-entity-uid, name, definition];
+// the parent is null when none was found (#31: never 0).
+export type DefinitionQuad = [Uid, Uid | null, string, string];
 
 export interface ClarityDefinitionGetResponse extends BaseResponse {
   data?: {

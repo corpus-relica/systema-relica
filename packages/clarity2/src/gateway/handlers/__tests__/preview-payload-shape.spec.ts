@@ -30,21 +30,21 @@ function handlers() {
 
 const kindOfAspect: PayloadOf<"kind-of-aspect"> = {
   modelType: "kind-of-aspect",
-  uid: 1,
+  uid: "1",
   name: "hue",
   nature: "kind",
   category: "aspect",
   definitions: ["a colour attribute"],
-  supertypes: [790229],
+  supertypes: ["790229"],
   values: [],
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 const preview = (h: DefinitionWriteHandlers, model: unknown) =>
   h.handlePreviewModel({} as any, {
     id: "m1",
-    payload: { model, visibleCollections: [1000000000] },
+    payload: { model, visibleCollections: ["1000000000"] },
   }) as Promise<any>;
 
 describe("Clarity2 preview payload shape", () => {
@@ -55,7 +55,7 @@ describe("Clarity2 preview payload shape", () => {
 
     expect(response.success).toBe(true);
     expect(orchestration.previewModel).toHaveBeenCalledWith(kindOfAspect, [
-      1000000000,
+      "1000000000",
     ]);
   });
 
@@ -80,7 +80,7 @@ describe("Clarity2 preview payload shape", () => {
 
     const response = await preview(h, {
       ...kindOfAspect,
-      supertypes: ["790229"],
+      supertypes: [790229], // a number where a UID (text) is wanted
     });
 
     expect(response.success).toBe(false);
@@ -113,7 +113,7 @@ describe("Clarity2 preview payload shape", () => {
 
     expect(response.success).toBe(true);
     expect(orchestration.previewModel).toHaveBeenCalledWith(model, [
-      1000000000,
+      "1000000000",
     ]);
   });
 });

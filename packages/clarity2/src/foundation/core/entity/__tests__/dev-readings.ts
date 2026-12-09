@@ -7,60 +7,61 @@
  */
 import { type ReadingsBook, bookFrom } from "../readings-book";
 import { relationReadings } from "../relation-readings";
+import { Uid } from "@relica/types";
 
-export const DEV_PHRASES: [number, string, string[], string[]][] = [
+export const DEV_PHRASES: [Uid, string, string[], string[]][] = [
   [
-    1190,
+    "1190",
     "assembly relation of a part in a whole individual physical object",
     ["is a part of", "is part of"],
     ["is an assembly of", "is a whole of", "has as part"],
   ],
-  [1199, "change of a state", ["is changed into"], ["is changed from"]],
-  [1254, "composition of an occurrence", [], []],
+  ["1199", "change of a state", ["is changed into"], ["is changed from"]],
+  ["1254", "composition of an occurrence", [], []],
   [
-    1273,
+    "1273",
     "information about an individual thing",
     ["is described by information"],
     ["is information about"],
   ],
   [
-    1281,
+    "1281",
     "end point of period in time",
     ["terminates at"],
     ["is termination time of"],
   ],
   [
-    1384,
+    "1384",
     "start point of period in time",
     ["begins at"],
     ["is starting time of"],
   ],
   [
-    1388,
+    "1388",
     "temporal sequence of an occurrence",
     ["occurs before", "is a predecessor in time of"],
     ["is a successor in time of", "occurs after"],
   ],
   [
-    1393,
+    "1393",
     "version association between objects",
     ["is a next version of"],
     ["is a previous version of"],
   ],
   [
-    1487,
+    "1487",
     "connection relation",
     ["is connected with", "connection between physical objects"],
     ["is connected to"],
   ],
   [
-    1727,
+    "1727",
     "possession of an aspect by an individual thing",
     ["has aspect", "has as aspect"],
     ["is an aspect of"],
   ],
   [
-    1922,
+    "1922",
     "cause of begin or end by occurrence",
     [
       "cause of creation or termination of existence",
@@ -70,13 +71,13 @@ export const DEV_PHRASES: [number, string, string[], string[]][] = [
     ["is caused by", "has as cause"],
   ],
   [
-    2069,
+    "2069",
     "conceptual possession of an aspect by an individual thing",
     ["can have as aspect a", "can have a", "conceptually has a"],
     ["can be an aspect of a"],
   ],
   [
-    2070,
+    "2070",
     "by definition being a possessor of a qualitative aspect",
     [
       "is by definition qualified by",
@@ -87,37 +88,37 @@ export const DEV_PHRASES: [number, string, string[], string[]][] = [
     ["is a qualifying aspect of a", "is a qualitative aspect of a"],
   ],
   [
-    4648,
+    "4648",
     "conceptual involvement in an occurrence",
     ["can involve a"],
     ["can be involved in a", "can have a role in a"],
   ],
   [
-    4650,
+    "4650",
     "conceptual involvement as performer",
     ["can have as performer a", "can be performed by a"],
     ["can be a performer of a"],
   ],
   [
-    4652,
+    "4652",
     "conceptual involvement as tool",
     ["can involve as tool a"],
     ["can be a tool in a"],
   ],
   [
-    4671,
+    "4671",
     "cause of begin of state",
     ["is the cause of begin of"],
     ["has as cause of begin"],
   ],
   [
-    4672,
+    "4672",
     "cause of end of state",
     ["is the cause of end of"],
     ["is terminated by"],
   ],
   [
-    4714,
+    "4714",
     "conceptual playing of a role by an individual thing",
     [
       "can have a role as a",
@@ -127,93 +128,98 @@ export const DEV_PHRASES: [number, string, string[], string[]][] = [
     ["can be a role of a", "can be a role for a", "can be a usage of a"],
   ],
   [
-    4731,
+    "4731",
     "conceptual first required role for members of a subtype of relation",
     ["requires a role-1 as a", "requires as first role a"],
     ["is a first required role in a"],
   ],
   [
-    4733,
+    "4733",
     "conceptual second required role for members of a subtype of relation",
     ["requires a role-2 as a", "requires as second role a"],
     ["is a second required role in a"],
   ],
   [
-    4760,
+    "4760",
     "involvement as concerned",
     ["concerns"],
     ["is concerning", "is undergoing", "is subjected to"],
   ],
   [
-    4761,
+    "4761",
     "involvement as performer",
     ["is performed by", "is executed by", "has as performer"],
     ["is performer in", "is performer of"],
   ],
-  [4767, "involvement in an occurrence", ["is involving"], ["is involved in"]],
   [
-    4783,
+    "4767",
+    "involvement in an occurrence",
+    ["is involving"],
+    ["is involved in"],
+  ],
+  [
+    "4783",
     "conceptual involvement as input",
     ["can have as input a"],
     ["can be an input for a"],
   ],
   [
-    4784,
+    "4784",
     "conceptual involvement as output",
     ["can have as output a", "can have as result a"],
     ["can be an output of a", "can be a result of a"],
   ],
   [
-    4785,
+    "4785",
     "involvement as input",
     ["has as input"],
     ["is input in", "is input of", "is an input in", "is an input of"],
   ],
   [
-    4786,
+    "4786",
     "involvement as output",
     ["has as output", "has as result"],
     ["is output of", "is result of", "is an output of", "is a result of"],
   ],
-  [4800, "location in time", [], []],
+  ["4800", "location in time", [], []],
   [
-    4866,
+    "4866",
     "birth at a date",
     ["is born at", "has as birth date"],
     ["is birth date of"],
   ],
   [
-    4871,
+    "4871",
     "occurrence within period",
     ["happens within", "occurs within", "is happening within"],
     ["is time frame of"],
   ],
   [
-    4872,
+    "4872",
     "occurrence during period",
     ["occurs during", "happens during"],
     ["is occurrence period of"],
   ],
   [
-    4996,
+    "4996",
     "presentation of information on physical object",
     ["is presenter of"],
     ["is presented on"],
   ],
   [
-    5019,
+    "5019",
     "conceptual requirement for involvement as performer",
     ["shall be a performer of a"],
     ["shall have as performer a", "shall be performed by a"],
   ],
   [
-    5020,
+    "5020",
     "equality of an aspect to a qualitative aspect",
     ["is qualified as", "is equally high as"],
     ["is a qualitative value that qualifies", "is qualifier of"],
   ],
   [
-    5025,
+    "5025",
     "equality between magnitude of an aspect and number on scale",
     [
       "maps on scale to",
@@ -224,63 +230,63 @@ export const DEV_PHRASES: [number, string, string[], string[]][] = [
     ["is on a scale the value of"],
   ],
   [
-    5046,
+    "5046",
     "inclusion of information about an individual thing",
     ["is described in"],
     ["includes information about"],
   ],
   [
-    5083,
+    "5083",
     "involvement as place of occurrence",
     ["has as place of occurrence"],
     ["is place of occurrence of"],
   ],
   [
-    5091,
+    "5091",
     "conceptual realization of a fact",
     ["can be a realization of a"],
     ["can be realized by a"],
   ],
   [
-    5138,
+    "5138",
     "being located in a physical object",
     ["is located in"],
     ["is a location with in it"],
   ],
   [
-    5283,
+    "5283",
     "by definition being a qualification of an intrinsic aspect",
     ["is by definition qualified as"],
     ["is by definition a qualification of a"],
   ],
   [
-    5343,
+    "5343",
     "by definition being a role of an individual thing",
     ["can by definition have a role as a"],
     ["is by definition a role of a"],
   ],
   [
-    5418,
+    "5418",
     "conceptual requirement for an involvement as output in an occurrence",
     ["shall be an output of a", "shall have a role as output of a"],
     ["shall have as output a"],
   ],
-  [5444, "inclusion of information", ["includes"], ["is included in"]],
-  [5448, "being in state", ["is in state"], ["is a state of"]],
+  ["5444", "inclusion of information", ["includes"], ["is included in"]],
+  ["5448", "being in state", ["is in state"], ["is a state of"]],
   [
-    5530,
+    "5530",
     "by definition being involved as concerned",
     ["is by definition intended as indergoer of a"],
     ["is by definition concerning a"],
   ],
   [
-    5586,
+    "5586",
     "information related to an individual thing",
     ["is associated with information"],
     ["is information associated with"],
   ],
   [
-    5620,
+    "5620",
     "by definition being qualitative information about objects of a specified kind",
     ["can by definition be described by"],
     [
@@ -289,58 +295,58 @@ export const DEV_PHRASES: [number, string, string[], string[]][] = [
     ],
   ],
   [
-    5630,
+    "5630",
     "inclusion of qualitative information in larger information",
     ["includes as information"],
     ["is information that is included in"],
   ],
   [
-    5644,
+    "5644",
     "involvement as participant",
     ["has as participant"],
     ["is participant in", "is participant of"],
   ],
   [
-    5652,
+    "5652",
     "conceptual possession of a discriminating aspect",
     ["has subtypes that have as discriminating aspect a"],
     ["is a discriminating aspect for subtypes of"],
   ],
   [
-    5738,
+    "5738",
     "by definition being possessor of an intrinsic aspect",
     ["has by definition as possible intrinsic aspect a"],
     ["is by definition an intrinsic aspect of a"],
   ],
   [
-    5758,
+    "5758",
     "by definition being involved as mechanism",
     ["is by definition intended as mechanism in a"],
     ["has by definition as possible mechanism a"],
   ],
   [
-    5795,
+    "5795",
     "by definition being involved as output in an occurrence",
     ["is by definition an output of a"],
     ["has by definition as output a"],
   ],
   [
-    5848,
+    "5848",
     "by definition being possessor of a qualitative intrinsic aspect",
     ["has by definition as qualitative intrinsic aspect a"],
     ["is by definition a qualitative intrinsic aspect of a"],
   ],
-  [1000000257, "involvement as cook", [], []],
-  [1000000258, "involvement as server", [], []],
-  [1000000259, "involvement as diner", [], []],
-  [1000003806, "involvement as facilitator", [], []],
-  [1000004332, "is depicted in", [], ["is a depiction of"]],
-  [1000006591, "involvement as product", [], ["is product of"]],
-  [1000006592, "involvement as consumed", [], ["is consumed in"]],
-  [1000006675, "involvement as driver", [], ["is driver in"]],
-  [1000006676, "involvement as witness", [], ["is witness of"]],
-  [1000006677, "involvement as plaintiff", [], ["is plaintiff in"]],
-  [1000006678, "involvement as defendant", [], ["is defendant in"]],
+  ["1000000257", "involvement as cook", [], []],
+  ["1000000258", "involvement as server", [], []],
+  ["1000000259", "involvement as diner", [], []],
+  ["1000003806", "involvement as facilitator", [], []],
+  ["1000004332", "is depicted in", [], ["is a depiction of"]],
+  ["1000006591", "involvement as product", [], ["is product of"]],
+  ["1000006592", "involvement as consumed", [], ["is consumed in"]],
+  ["1000006675", "involvement as driver", [], ["is driver in"]],
+  ["1000006676", "involvement as witness", [], ["is witness of"]],
+  ["1000006677", "involvement as plaintiff", [], ["is plaintiff in"]],
+  ["1000006678", "involvement as defendant", [], ["is defendant in"]],
 ];
 
 const byUid = new Map(DEV_PHRASES.map((row) => [row[0], row]));
@@ -357,11 +363,11 @@ export function devBook(): ReadingsBook {
   );
 }
 
-const phraseFact = (relation: number, phrase: string, fact_uid: number) => ({
+const phraseFact = (relation: Uid, phrase: string, fact_uid: Uid) => ({
   fact_uid,
   lh_object_uid: relation,
   lh_object_name: phrase,
-  rel_type_uid: 0,
+  rel_type_uid: "0",
   rh_object_uid: relation,
 });
 
@@ -370,26 +376,25 @@ const phraseFact = (relation: number, phrase: string, fact_uid: number) => ({
  * spread into a reader spec's Archivist mock. `subtypesOf5138` are the
  * relations under 5138 (e.g. "residing in").
  */
-export function devReadings(subtypesOf5138: number[] = []) {
+export function devReadings(subtypesOf5138: Uid[] = []) {
   return {
     getFactsWithExactRelation: jest.fn(
-      async (uid: number, rel: number, _scope?: number[]) => {
-        const row = byUid.get(Number(uid));
-        if (!row || (rel !== 1981 && rel !== 1986)) return [];
-        const phrases = rel === 1981 ? row[2] : row[3];
-        return phrases.map((p, i) => phraseFact(row[0], p, rel * 100 + i));
+      async (uid: Uid, rel: Uid, _scope?: Uid[]) => {
+        const row = byUid.get(uid);
+        if (!row || (rel !== "1981" && rel !== "1986")) return [];
+        const phrases = rel === "1981" ? row[2] : row[3];
+        return phrases.map((p, i) => phraseFact(row[0], p, `${rel}0${i}`));
       },
     ),
-    getDefinitiveFactsBatch: jest.fn(
-      async (uids: number[], _scope?: number[]) =>
-        uids.map((uid) => ({
-          uid,
-          facts: [{ lh_object_name: byUid.get(Number(uid))?.[1] ?? "" }],
-        })),
+    getDefinitiveFactsBatch: jest.fn(async (uids: Uid[], _scope?: Uid[]) =>
+      uids.map((uid) => ({
+        uid,
+        facts: [{ lh_object_name: byUid.get(uid)?.[1] ?? "" }],
+      })),
     ),
     getConeUids: jest.fn(
-      async (uid: number, _scope?: number[]) =>
-        new Set([uid, ...(uid === 5138 ? subtypesOf5138 : [])]),
+      async (uid: Uid, _scope?: Uid[]) =>
+        new Set([uid, ...(uid === "5138" ? subtypesOf5138 : [])]),
     ),
   };
 }

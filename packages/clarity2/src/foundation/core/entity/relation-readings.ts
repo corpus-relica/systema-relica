@@ -5,6 +5,8 @@ import {
   relationReadings,
   type OrientationExceptionKind,
   type RelationReadings,
+  Uid,
+  compareUids,
 } from "@relica/types";
 import type { ArchivistService } from "../archivist/archivist.service";
 
@@ -30,15 +32,15 @@ export {
  */
 export async function readingsOf(
   archivistService: Pick<ArchivistService, "getFactsWithExactRelation">,
-  relation: number,
+  relation: Uid,
   name: string | undefined,
-  scope: number[],
+  scope: Uid[],
   kind?: OrientationExceptionKind,
 ): Promise<RelationReadings> {
-  const phrases = async (rel: number) =>
+  const phrases = async (rel: Uid) =>
     (await archivistService.getFactsWithExactRelation(relation, rel, scope))
-      .filter((f) => Number(f.rh_object_uid) === relation)
-      .sort((a, b) => Number(a.fact_uid) - Number(b.fact_uid))
+      .filter((f) => f.rh_object_uid === relation)
+      .sort((a, b) => compareUids(a.fact_uid, b.fact_uid))
       .map((f) => String(f.lh_object_name ?? "").trim())
       .filter((phrase) => !!phrase);
   return relationReadings(

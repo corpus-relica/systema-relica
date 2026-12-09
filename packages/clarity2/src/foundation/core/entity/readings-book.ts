@@ -2,6 +2,8 @@ import { Logger } from "@nestjs/common";
 import {
   ORIENTATION_EXCEPTIONS,
   type OrientationExceptionKind,
+  Uid,
+  isUid,
 } from "@relica/types";
 import type { ArchivistService } from "../archivist/archivist.service";
 import { type FactOrientation, orientationOf } from "./fact-orientation";
@@ -19,15 +21,15 @@ import {
  */
 export interface ReadingsBook {
   /** A relation's readings; one the book wasn't loaded with reads as stored. */
-  readingsOf(relation: number): RelationReadings;
+  readingsOf(relation: Uid): RelationReadings;
   orientationOf(fact: any): FactOrientation;
   /** The role `uid` plays in `fact` (1 or 2), or null when it plays none. */
-  roleOf(uid: number, fact: any): 1 | 2 | null;
+  roleOf(uid: Uid, fact: any): 1 | 2 | null;
   /**
    * How a fact of `relation` reads from the thing playing `role`, else
    * `fallback` (e.g. the phrase stored on the fact) when nothing is known.
    */
-  phraseFrom(relation: number, role: 1 | 2, fallback: string): string;
+  phraseFrom(relation: Uid, role: 1 | 2, fallback: string): string;
 }
 
 export type ReadingsSource = Pick<
@@ -37,7 +39,7 @@ export type ReadingsSource = Pick<
 
 const logger = new Logger("FactOrientation");
 /** Relations already reported for an unmatched phrase, once per process. */
-const reportedUnmatched = new Set<number>();
+const reportedUnmatched = new Set<Uid>();
 
 /** A book that knows no phrases: every fact reads as stored, exceptions aside. */
 export const asStoredBook = (): ReadingsBook => bookOf(new Map());
@@ -55,12 +57,10 @@ export const bookFrom = (readings: RelationReadings[]): ReadingsBook =>
 export async function loadReadings(
   archivist: ReadingsSource,
   relations: Iterable<unknown>,
-  scope: number[],
+  scope: Uid[],
 ): Promise<ReadingsBook> {
   const uids = [
-    ...new Set(
-      [...relations].map(Number).filter((uid) => Number.isFinite(uid) && uid),
-    ),
+    ...new Set([...relations].filter((uid): uid is Uid => isUid(uid))),
   ];
   if (uids.length === 0) return asStoredBook();
 
@@ -69,7 +69,7 @@ export async function loadReadings(
     kindsOf(archivist, uids, scope),
   ]);
   const entries = await Promise.all(
-    uids.map(async (uid): Promise<[number, RelationReadings]> => {
+    uids.map(async (uid): Promise<[Uid, RelationReadings]> => {
       const name = names.get(uid) ?? "";
       const kind = kinds.get(uid);
       try {
@@ -85,12 +85,12 @@ export async function loadReadings(
   return bookOf(new Map(entries));
 }
 
-function bookOf(known: Map<number, RelationReadings>): ReadingsBook {
-  const readings = (relation: number) =>
+function bookOf(known: Map<Uid, RelationReadings>): ReadingsBook {
+  const readings = (relation: Uid) =>
     known.get(relation) ??
     relationReadings(relation, "", [], [], exceptionKindOf(relation));
   const orientation = (fact: any) => {
-    const relation = Number(fact.rel_type_uid);
+    const relation = fact.rel_type_uid;
     const result = orientationOf(fact, readings(relation));
     if (
       result.basis === "unmatched" &&
@@ -121,17 +121,17 @@ function bookOf(known: Map<number, RelationReadings>): ReadingsBook {
 /** The relations' names, from their defining facts; none on failure. */
 async function namesOf(
   archivist: ReadingsSource,
-  uids: number[],
-  scope: number[],
-): Promise<Map<number, string>> {
-  const names = new Map<number, string>();
+  uids: Uid[],
+  scope: Uid[],
+): Promise<Map<Uid, string>> {
+  const names = new Map<Uid, string>();
   try {
     const results = await archivist.getDefinitiveFactsBatch(uids, scope);
     for (const result of Array.isArray(results) ? results : []) {
       const name = (result?.facts ?? [])
         .map((fact: any) => String(fact.lh_object_name ?? "").trim())
         .find((candidate: string) => candidate);
-      if (name) names.set(Number(result.uid), name);
+      if (name) names.set(result.uid, name);
     }
   } catch (error) {
     logger.warn(`No relation names: ${error?.message ?? error}`);
@@ -145,10 +145,10 @@ async function namesOf(
  */
 async function kindsOf(
   archivist: ReadingsSource,
-  uids: number[],
-  scope: number[],
-): Promise<Map<number, OrientationExceptionKind>> {
-  const kinds = new Map<number, OrientationExceptionKind>();
+  uids: Uid[],
+  scope: Uid[],
+): Promise<Map<Uid, OrientationExceptionKind>> {
+  const kinds = new Map<Uid, OrientationExceptionKind>();
   for (const uid of uids) {
     const own = exceptionKindOf(uid);
     if (own) kinds.set(uid, own);
