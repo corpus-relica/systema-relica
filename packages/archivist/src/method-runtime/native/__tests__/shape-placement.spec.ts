@@ -134,7 +134,7 @@ describe("coordinateSystemOf (#1395)", () => {
       "has no coordinate system",
     );
     expect(execQuery).not.toHaveBeenCalledWith(
-      expect.stringContaining("rel_type_uid = 1727"),
+      expect.stringContaining("rel_type_uid = '1727'"),
       expect.anything(),
     );
   });
