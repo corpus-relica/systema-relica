@@ -33,17 +33,17 @@ export const spineQuery = `
  * place-eval set 4's tune split leaving them out took 71 to 81 of 93
  * acceptable. Part of the calibrated setting: a change here is a re-run.
  */
-export const EXCLUDED_FROM_PLACEMENT = ["192806"];
+export const EXCLUDED_FROM_PLACEMENT: Uid[] = ["192806"];
 
 /** Most-specific first, as `_getCategoryImpl` (the roots nest). */
-const CATEGORY_ROOTS: Array<[SupertypeCard["category"], number]> = [
-  ["physical-object", 730044],
-  ["role", 160170],
-  ["information", 970002],
-  ["aspect", 790229],
-  ["occurrence", 193671],
-  ["state", 790123],
-  ["relation", 2850],
+const CATEGORY_ROOTS: Array<[SupertypeCard["category"], Uid]> = [
+  ["physical-object", "730044"],
+  ["role", "160170"],
+  ["information", "970002"],
+  ["aspect", "790229"],
+  ["occurrence", "193671"],
+  ["state", "790123"],
+  ["relation", "2850"],
 ];
 
 /** How many existing subtypes a card shows (place-eval's FINAL_SUBTYPES). */
@@ -52,7 +52,7 @@ const CARD_CHILDREN = 12;
 type Kind = {
   uid: Uid;
   name: string;
-  parents: number[];
+  parents: Uid[];
   defs: Array<{ parent: Uid; text: string }>;
 };
 
@@ -138,7 +138,7 @@ export class Spine {
     let frontier = [uid];
     let d = 1;
     while (frontier.length) {
-      const next: number[] = [];
+      const next: Uid[] = [];
       for (const u of frontier)
         for (const p of this.kinds.get(u)?.parents ?? [])
           if (!dist.has(p)) {

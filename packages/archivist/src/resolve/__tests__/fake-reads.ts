@@ -6,10 +6,10 @@ import { Uid } from "@relica/types";
 /** A tiny graph for resolve's unit specs. */
 export interface FakeGraph {
   things: Record<
-    number,
+    Uid,
     { name: string; meta: Metadata; definition?: string; collection?: string }
   >;
-  facts: Array<[number, number, string, number]>; // lh, rel, phrase, rh
+  facts: Array<[Uid, Uid, string, Uid]>; // lh, rel, phrase, rh
   /** query → uids, in rank order; a function sees the whole input. */
   search?: (
     input: HybridSearchInput,
@@ -18,7 +18,7 @@ export interface FakeGraph {
   chains?: Record<Uid, string[][]>;
   vectors?: "used" | "skipped" | "unavailable";
   roles?: Record<
-    number,
+    Uid,
     {
       role1: { uid: Uid; name: string } | null;
       role2: { uid: Uid; name: string } | null;
@@ -32,7 +32,7 @@ export const hitOf = (g: FakeGraph, uid: Uid, sources = {}): HybridHit => ({
   uid,
   name: g.things[uid].name,
   matchedName: g.things[uid].name,
-  matchedVia: 1225,
+  matchedVia: "1225",
   nature: g.things[uid].meta.nature,
   category: g.things[uid].meta.category,
   definition: g.things[uid].definition ?? "",
@@ -45,20 +45,18 @@ export function fakeReads(g: FakeGraph): ResolveReads & { calls: string[] } {
   const calls: string[] = [];
   let n = 1;
   // A name fact relates a thing to itself, the name on the left (#1124).
-  const naming = (lh: number, rel: number, rh: number) =>
-    lh === rh && [1981, 1982, 1983, 1986].includes(rel);
+  const naming = (lh: Uid, rel: Uid, rh: Uid) =>
+    lh === rh && ["1981", "1982", "1983", "1986"].includes(rel);
   const rows: FactRow[] = g.facts.map(([lh, rel, phrase, rh]) => ({
     fact_uid: String(2000000000 + n++),
-    lh_object_uid: String(lh),
-    lh_object_name: naming(lh, rel, rh)
-      ? phrase
-      : g.things[lh]?.name ?? String(lh),
+    lh_object_uid: lh,
+    lh_object_name: naming(lh, rel, rh) ? phrase : g.things[lh]?.name ?? lh,
     rel_type_uid: rel,
     rel_type_name: naming(lh, rel, rh) ? "is a name of" : phrase,
     rh_object_uid: rh,
-    rh_object_name: g.things[rh]?.name ?? String(rh),
-    partial_definition: rel === 1225 ? g.things[lh]?.definition ?? "" : "",
-    collection_name: rel === 1225 ? g.things[lh]?.collection ?? null : null,
+    rh_object_name: g.things[rh]?.name ?? rh,
+    partial_definition: rel === "1225" ? g.things[lh]?.definition ?? "" : "",
+    collection_name: rel === "1225" ? g.things[lh]?.collection ?? null : null,
   }));
   return {
     calls,
@@ -104,7 +102,7 @@ export function fakeReads(g: FakeGraph): ResolveReads & { calls: string[] } {
 const person = (
   name: string,
   definition?: string,
-): FakeGraph["things"][number] => ({
+): FakeGraph["things"][Uid] => ({
   name,
   meta: { nature: "individual", category: "physical-object" },
   definition,
@@ -136,14 +134,14 @@ export const twoTrinitys: FakeGraph = {
     },
   },
   facts: [
-    [1, 1225, "is classified as a", 990013],
-    [2, 1225, "is classified as a", 990013],
-    [1, 5138, "is located in", 4],
-    [3, 5138, "is located in", 4],
-    [2, 5138, "is located in", 5],
-    [6, 5644, "has as participant", 1],
-    [6, 5644, "has as participant", 3],
-    [6, 5644, "has as participant", 7],
+    ["1", "1225", "is classified as a", "990013"],
+    ["2", "1225", "is classified as a", "990013"],
+    ["1", "5138", "is located in", "4"],
+    ["3", "5138", "is located in", "4"],
+    ["2", "5138", "is located in", "5"],
+    ["6", "5644", "has as participant", "1"],
+    ["6", "5644", "has as participant", "3"],
+    ["6", "5644", "has as participant", "7"],
   ],
   search: (input) => {
     if (/hacker/i.test(input.query))

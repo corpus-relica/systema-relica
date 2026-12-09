@@ -6,7 +6,7 @@ import type {
 import type { HybridHit } from "../search/search.service";
 import { Uid } from "@relica/types";
 
-/** The columns resolve reads from a fact row. UIDs may arrive as text (bigint). */
+/** The columns resolve reads from a fact row. */
 export interface FactRow {
   fact_uid: Uid;
   lh_object_uid: Uid;
@@ -53,8 +53,6 @@ export interface Role {
   uid: Uid;
   name: string;
 }
-
-export const uidOf = (value: number | string) => Number(value);
 
 /**
  * The most reads one resolve call runs at once. A batch fans out (mentions ×

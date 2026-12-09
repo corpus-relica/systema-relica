@@ -36,7 +36,7 @@ describe("affected things (#964)", () => {
     ["a symbol stored with another UID on the right", fact("10", "5523", "99")],
     ["a synonym (a thing named by itself)", fact("10", "1981", "10")],
   ])("re-words the left side of %s", (_, row) => {
-    expect(thingOf(row)).toBe(10);
+    expect(thingOf(row)).toBe("10");
   });
 
   it.each([
@@ -49,18 +49,18 @@ describe("affected things (#964)", () => {
 
   it("never lists a date", () => {
     expect(thingOf(fact("20261001", "1225", "550571"))).toBeNull();
-    expect(thingOf(fact("14991231", "1225", "550571"))).toBe(14991231);
+    expect(thingOf(fact("14991231", "1225", "550571"))).toBe("14991231");
   });
 
-  it("takes bigints as strings, and lists each thing once", () => {
+  it("lists each thing once", () => {
     expect(
       thingsOf([
-        fact("10" as any, "1146" as any, "20"),
+        fact("10", "1146", "20"),
         fact("10", "1981", "10"),
         fact("11", "1190", "20"),
         fact("12", "1726", "20"),
       ]),
-    ).toEqual([10, 12]);
+    ).toEqual(["10", "12"]);
   });
 
   describe("an edit", () => {
@@ -69,30 +69,31 @@ describe("affected things (#964)", () => {
     it("re-words the left side when the text's columns changed", () => {
       expect(
         thingsOfEdit(before, { ...before, full_definition: "is a gadget" }),
-      ).toEqual([10]);
+      ).toEqual(["10"]);
       expect(
         thingsOfEdit(before, { ...before, lh_object_name: "widget" }),
-      ).toEqual([10]);
+      ).toEqual(["10"]);
       expect(thingsOfEdit(before, { ...before, rh_object_name: "x" })).toEqual([
-        10,
+        "10",
       ]);
     });
 
     it("re-words both left sides when the fact moves to another thing", () => {
       expect(thingsOfEdit(before, { ...before, lh_object_uid: "11" })).toEqual([
-        10, 11,
+        "10",
+        "11",
       ]);
     });
 
     it("re-words the thing when the fact moves collection (public text only)", () => {
       expect(thingsOfEdit(before, { ...before, collection_uid: "8" })).toEqual([
-        10,
+        "10",
       ]);
     });
 
     it("re-words the old left side when the fact stops shaping text", () => {
       expect(thingsOfEdit(before, { ...before, rel_type_uid: "1190" })).toEqual(
-        [10],
+        ["10"],
       );
     });
 
@@ -118,7 +119,7 @@ describe("affected things (#964)", () => {
           fact("23", "1190", "20"), // a part of it: no text change
         ],
       ),
-    ).toEqual([20, 21, 22]);
+    ).toEqual(["20", "21", "22"]);
   });
 
   describe("membership in a group", () => {
@@ -130,7 +131,7 @@ describe("affected things (#964)", () => {
           [joins, fact("6", "1227", "999"), fact("7", "1146", PUBLIC_GROUP)],
           PUBLIC_GROUP,
         ),
-      ).toEqual([5]);
+      ).toEqual(["5"]);
     });
 
     it("lists both collections when an edit moves the membership", () => {
@@ -140,14 +141,14 @@ describe("affected things (#964)", () => {
           { ...joins, lh_object_uid: "6" },
           PUBLIC_GROUP,
         ),
-      ).toEqual([5, 6]);
+      ).toEqual(["5", "6"]);
       expect(
         membershipsOfEdit(
           joins,
           { ...joins, rh_object_uid: "999" },
           PUBLIC_GROUP,
         ),
-      ).toEqual([5]);
+      ).toEqual(["5"]);
     });
 
     it("lists nothing when the membership stays", () => {

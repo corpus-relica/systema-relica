@@ -40,7 +40,7 @@ describe("general search over every name — E2E (#959)", () => {
   let kindUid: Uid;
 
   const find = (term: string, exact = false) =>
-    search.searchGeneral(term, "0", 1, 50, null, exact, [visible]);
+    search.searchGeneral(term, undefined, 1, 50, null, exact, [visible]);
 
   const rows = (result: {
     facts: { lh_object_uid: Uid; rel_type_uid: Uid }[];

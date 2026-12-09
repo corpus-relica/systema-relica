@@ -44,7 +44,7 @@ describe("search pickers restricted to a kind — E2E (#1104)", () => {
   ) =>
     search.searchGeneral(
       term,
-      "0",
+      undefined,
       page,
       pageSize,
       { type: "individuals-of", uid: kindUid },
@@ -52,10 +52,10 @@ describe("search pickers restricted to a kind — E2E (#1104)", () => {
       scope,
     );
 
-  const kindsOf = (kindUid: Uid, exclude?: number[], withoutValues?: boolean) =>
+  const kindsOf = (kindUid: Uid, exclude?: Uid[], withoutValues?: boolean) =>
     search.searchGeneral(
       token,
-      "0",
+      undefined,
       1,
       50,
       { type: "constraint", uid: kindUid, exclude, withoutValues },
@@ -64,7 +64,7 @@ describe("search pickers restricted to a kind — E2E (#1104)", () => {
     );
 
   const lhUids = (result: { facts: any[] }) =>
-    result.facts.map((fact) => Number(fact.lh_object_uid)).sort();
+    result.facts.map((fact): Uid => fact.lh_object_uid).sort();
 
   const sorted = (...names: string[]) => names.map((n) => uid[n]).sort();
 

@@ -29,7 +29,7 @@ import {
   readThingTexts,
   storeEmbeddings,
 } from "./embed-sync";
-import { Uid } from "@relica/types";
+import { Uid, compareUids } from "@relica/types";
 
 export { EMBEDDING_DIMENSIONS } from "./embed-sync";
 
@@ -260,11 +260,13 @@ export class EmbeddingBackfillService {
     model: string,
     force: boolean,
   ): Promise<Uid[]> {
-    const kept: number[] = [];
+    const kept: Uid[] = [];
     // '' sorts before every UID: the first page starts from no key
-    let after = "";
+    let after: Uid | "" = "";
     for (;;) {
-      const page = await this.graphService.execQuery(embeddableThingsQuery, [
+      const page = await this.graphService.execQuery<{
+        uid: Uid;
+      }>(embeddableThingsQuery, [
         after,
         PAGE_SIZE,
         filter.uids,
@@ -273,8 +275,8 @@ export class EmbeddingBackfillService {
         sources.numbers,
       ]);
       if (page.length === 0) break;
-      const uids = page.map((row) => Number(row.uid));
-      after = String(page[page.length - 1].uid);
+      const uids = page.map((row) => row.uid);
+      after = uids[uids.length - 1];
 
       const { texts, withoutText } = await readThingTexts(
         this.graphService,
@@ -389,7 +391,7 @@ function scopeOf(payload: EmbeddingBackfillPayload): EmbeddingBackfillScope {
 /** Two payloads with the same key run the same job. */
 function jobKey(payload: EmbeddingBackfillPayload): string {
   return JSON.stringify({
-    uids: payload.uids && [...new Set(payload.uids)].sort((a, b) => a - b),
+    uids: payload.uids && [...new Set(payload.uids)].sort(compareUids),
     collectionUid: payload.collectionUid ?? null,
     force: payload.force ?? false,
   });

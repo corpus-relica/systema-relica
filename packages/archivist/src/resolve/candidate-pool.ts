@@ -3,7 +3,7 @@ import type {
   ResolveNet,
 } from "@relica/websocket-contracts";
 import type { HybridHit } from "../search/search.service";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 export interface Found {
   net: ResolveNet;
@@ -11,9 +11,17 @@ export interface Found {
   sources: { trgm?: number; vector?: number };
 }
 
+/**
+ * A hit as resolve holds it: one a net found by walking the graph, not by a
+ * name, has no naming fact, so its `matchedVia` is null.
+ */
+export type PoolHit = Omit<HybridHit, "matchedVia"> & {
+  matchedVia: Uid | null;
+};
+
 export interface Candidate {
   uid: Uid;
-  hit: HybridHit;
+  hit: PoolHit;
   found: Found[];
 }
 
@@ -32,7 +40,7 @@ export class CandidatePool {
 
   add(
     net: ResolveNet,
-    hits: HybridHit[],
+    hits: PoolHit[],
     vectors?: HybridSearchRetrieval["vectors"],
   ) {
     if (vectors) this.vectors.add(vectors);
@@ -76,7 +84,12 @@ export class CandidatePool {
       .sort((a, b) => {
         const ka = key(a);
         const kb = key(b);
-        return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || a.uid - b.uid;
+        return (
+          ka[0] - kb[0] ||
+          ka[1] - kb[1] ||
+          ka[2] - kb[2] ||
+          compareUids(a.uid, b.uid)
+        );
       })
       .slice(0, limit)
       .map(({ uid, hit, found }) => ({ uid, hit, found }));

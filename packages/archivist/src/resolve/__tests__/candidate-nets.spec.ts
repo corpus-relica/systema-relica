@@ -30,9 +30,9 @@ describe("CandidatePool", () => {
     pool.add("cross", [hitOf(twoTrinitys, "3")]);
     // #1310: among name hits, those more nets also found come first, so a
     // name with many hits doesn't cut the one the context points at.
-    expect(pool.ranked(10).map((c) => c.uid)).toEqual([1, 2, 3, 7]);
+    expect(pool.ranked(10).map((c) => c.uid)).toEqual(["1", "2", "3", "7"]);
     expect(pool.nets("1").sort()).toEqual(["description", "name", "neighbour"]);
-    expect(pool.ranked(2).map((c) => c.uid)).toEqual([1, 2]);
+    expect(pool.ranked(2).map((c) => c.uid)).toEqual(["1", "2"]);
   });
 
   it("says unavailable if any of the mention's searches was", () => {
@@ -48,9 +48,11 @@ describe("neighbours", () => {
     const reads = fakeReads({ ...twoTrinitys, cones: { 4767: ["5644"] } });
     const kinds = await kindsOf(reads);
     const n = await neighbours(reads, kinds, "3");
-    expect([...n.keys()].sort()).toEqual([1, 4, 6, 7]);
+    expect([...n.keys()].sort()).toEqual(["1", "4", "6", "7"]);
     // Trinity the nurse shares a kind (woman) with Trinity, not a neighbourhood
-    expect([...(await neighbours(reads, kinds, "1")).keys()]).not.toContain(2);
+    expect([...(await neighbours(reads, kinds, "1")).keys()]).not.toContain(
+      "2",
+    );
   });
 });
 
@@ -58,7 +60,7 @@ describe("findCandidates", () => {
   const trinity = {
     mention: "Trinity",
     want: "individual" as const,
-    under: 990010,
+    under: "990010",
     context: {
       description: "a hacker in black leather who works with Morpheus",
       related: [{ name: "Morpheus" }],
@@ -71,7 +73,7 @@ describe("findCandidates", () => {
     );
     const [r] = await findCandidates(reads, [trinity]);
     // The right one first: more nets found it (#1310).
-    expect(r.candidates.map((c) => c.uid).slice(0, 2)).toEqual([1, 2]);
+    expect(r.candidates.map((c) => c.uid).slice(0, 2)).toEqual(["1", "2"]);
     expect(r.pool.nets("1").sort()).toEqual([
       "description",
       "name",
@@ -131,7 +133,7 @@ describe("findCandidates", () => {
       { mention: "Trinity", want: "individual" },
     ]);
     // Name search finds no Trinity here; Morpheus's neighbourhood does
-    expect(trinityR.candidates.map((c) => c.uid)).toEqual([1]);
+    expect(trinityR.candidates.map((c) => c.uid)).toEqual(["1"]);
     expect(trinityR.pool.nets("1")).toEqual(["cross"]);
   });
 

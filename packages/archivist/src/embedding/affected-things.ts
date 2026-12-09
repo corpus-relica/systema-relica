@@ -1,5 +1,4 @@
-import { DATE_UIDS } from "../search/never-fuzzy";
-import { Uid } from "@relica/types";
+import { isDateUid, isUid, Uid } from "@relica/types";
 
 /**
  * Which things a fact change can re-word (#964): the write-path refresh
@@ -13,7 +12,7 @@ import { Uid } from "@relica/types";
  * other shape changes no text.
  */
 
-export const DEFINING_RELS = [1146, 1225, 1726];
+export const DEFINING_RELS: readonly Uid[] = ["1146", "1225", "1726"];
 
 /** The library's symbols: "megaohm is symbolised by Mohm", the thing on the left. */
 export const SYMBOL_REL = "5523";
@@ -21,7 +20,7 @@ export const SYMBOL_REL = "5523";
 /** Membership of a collection in a group, e.g. in "public fact collections". */
 export const MEMBERSHIP_REL = "1227";
 
-/** A fact as the write paths hold it (bigints may come back as strings). */
+/** A fact as the write paths hold it: its UIDs are text. */
 export interface FactRow {
   lh_object_uid: Uid;
   rel_type_uid: Uid;
@@ -75,7 +74,7 @@ export function thingsOfEdit(before: FactRow, after: FactRow): Uid[] {
 
 /** The things a deleted entity leaves to re-word: itself, and every thing its facts named. */
 export function thingsOfEntityDeletion(uids: Uid[], rows: FactRow[]): Uid[] {
-  return distinct([...uids.map(Number).filter(embeddable), ...thingsOf(rows)]);
+  return distinct([...uids.filter(embeddable), ...thingsOf(rows)]);
 }
 
 /**
@@ -112,17 +111,13 @@ function textColumnsChanged(before: FactRow, after: FactRow): boolean {
 
 /** Date UIDs are never embedded (search/never-fuzzy). */
 function embeddable(uid: Uid): boolean {
-  return (
-    Number.isFinite(uid) &&
-    uid > 0 &&
-    (uid < DATE_UIDS.first || uid > DATE_UIDS.last)
-  );
+  return isUid(uid) && !isDateUid(uid);
 }
 
 function normalize(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
-function distinct(uids: (number | null)[]): Uid[] {
-  return [...new Set(uids.filter((uid): uid is number => uid != null))];
+function distinct(uids: (Uid | null)[]): Uid[] {
+  return [...new Set(uids.filter((uid): uid is Uid => uid != null))];
 }

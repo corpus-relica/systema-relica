@@ -26,21 +26,24 @@ describe("placement spine", () => {
   const spine = new Spine(ROWS);
 
   it("keeps the rows' order for children", () => {
-    expect(spine.childrenOf("102")).toEqual([103, 104]);
-    expect(spine.childrenOf("192806")).toEqual([501, 502, 504]);
+    expect(spine.childrenOf("102")).toEqual(["103", "104"]);
+    expect(spine.childrenOf("192806")).toEqual(["501", "502", "504"]);
   });
 
   it("leaves out the verb tree and what it orphans, as place-eval's gone_with", () => {
     expect([...spine.goneWith("192806")].sort()).toEqual([
-      192806, 501, 502, 503,
+      "192806",
+      "501",
+      "502",
+      "503",
     ]);
     const pruned = spine.withoutExcluded();
-    for (const uid of [192806, 501, 502, 503])
+    for (const uid of ["192806", "501", "502", "503"])
       expect(pruned.has(uid)).toBe(false);
     expect(pruned.has("504")).toBe(true);
-    expect(pruned.kinds.get("504")!.parents).toEqual([790123]);
+    expect(pruned.kinds.get("504")!.parents).toEqual(["790123"]);
     expect(pruned.kinds.get("504")!.defs).toEqual([
-      { parent: 790123, text: "that passes" },
+      { parent: "790123", text: "that passes" },
     ]);
     expect(pruned.rows).toHaveLength(ROWS.length - 5);
   });
@@ -69,12 +72,17 @@ describe("placement spine", () => {
 
 describe("mergeRanks", () => {
   it("merges by reciprocal rank, names first in ties", () => {
-    expect(mergeRanks(["1", "2", "3"], ["3", "4", "1"])).toEqual([1, 3, 2, 4]);
-    expect(mergeRanks(["5"], ["6"])).toEqual([5, 6]);
+    expect(mergeRanks(["1", "2", "3"], ["3", "4", "1"])).toEqual([
+      "1",
+      "3",
+      "2",
+      "4",
+    ]);
+    expect(mergeRanks(["5"], ["6"])).toEqual(["5", "6"]);
   });
 
   it("keeps 24", () => {
-    const many = Array.from({ length: 40 }, (_, i) => i + 1);
+    const many = Array.from({ length: 40 }, (_, i) => String(i + 1));
     expect(mergeRanks(many, [])).toEqual(many.slice(0, 24));
   });
 });

@@ -87,8 +87,8 @@ describe("evidenceCard", () => {
         [uid]: { name, meta: { nature: "kind", category: "relation" } },
       },
       facts: [
-        [uid, 1981, "is located in", uid],
-        [uid, 1986, "is the location of", uid],
+        [uid, "1981", "is located in", uid],
+        [uid, "1986", "is the location of", uid],
       ],
       cones: { 5138: ["5139"] },
     });

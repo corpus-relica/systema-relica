@@ -15,11 +15,11 @@ describe("limited reads", () => {
     };
     const reads = limited({ factsOf } as unknown as ResolveReads, 3);
     const got = await Promise.all(
-      Array.from({ length: 20 }, (_, i) => reads.factsOf(i)),
+      Array.from({ length: 20 }, (_, i) => reads.factsOf(String(i))),
     );
     expect(most).toBe(3);
     expect(got.map((r) => (r[0] as { fact_uid: Uid }).fact_uid)).toEqual(
-      Array.from({ length: 20 }, (_, i) => i),
+      Array.from({ length: 20 }, (_, i) => String(i)),
     );
   });
 

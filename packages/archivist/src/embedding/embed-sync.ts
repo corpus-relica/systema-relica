@@ -31,11 +31,11 @@ export interface QueryRunner {
 /** What decides which things are embedded and which facts their text reads. */
 export interface EmbedSources {
   /** Temporal kinds' cones: their individuals are never embedded. */
-  temporal: number[];
+  temporal: Uid[];
   /** Number kinds' cones: their values are never embedded. */
-  numbers: number[];
+  numbers: Uid[];
   /** The 1980 name relations. */
-  nameRels: number[];
+  nameRels: Uid[];
   /** The public collections: the text reads these and global facts only. */
   publicCollections: Uid[];
 }
@@ -75,7 +75,7 @@ export async function readThingTexts(
   graph: QueryRunner,
   uids: Uid[],
   sources: EmbedSources,
-): Promise<{ texts: ThingText[]; withoutText: number[] }> {
+): Promise<{ texts: ThingText[]; withoutText: Uid[] }> {
   const [parts, stored] = await Promise.all([
     graph.execQuery(embedTextPartsQuery, [
       uids,
@@ -84,11 +84,13 @@ export async function readThingTexts(
     ]),
     graph.execQuery(storedRowsQuery, [uids]),
   ]);
-  const rowOf = new Map(stored.map((row) => [row.uid, row]));
+  const rowOf = new Map<Uid, { source_text_hash: string; model_id: string }>(
+    stored.map((row) => [row.uid, row]),
+  );
 
   const texts: ThingText[] = [];
   for (const row of parts) {
-    const uid = row.uid;
+    const uid: Uid = row.uid;
     const text = composeEmbedText(row);
     if (!text) continue;
     const current = rowOf.get(uid);
@@ -189,5 +191,5 @@ export async function storeEmbeddings(
         things.map((t) => t.storedHash),
       ])
     : await graph.execQuery(upsertEmbeddingsQuery, params);
-  return written.map((row) => Number(row.uid));
+  return written.map((row) => row.uid as Uid);
 }

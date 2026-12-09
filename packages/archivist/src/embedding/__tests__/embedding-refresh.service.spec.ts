@@ -38,9 +38,9 @@ const thing = (name: string, over: Partial<Thing> = {}): Thing => ({
 class FakeGraph {
   rows = new Map<Uid, { hash: string; model: string }>();
   children = new Map<Uid, Uid[]>();
-  reads: number[][] = [];
+  reads: Uid[][] = [];
   /** Every thing the refresh looked at. */
-  asked: number[] = [];
+  asked: Uid[] = [];
 
   constructor(public things: Map<Uid, Thing>) {}
 
@@ -53,19 +53,19 @@ class FakeGraph {
           const t = this.things.get(uid);
           return t && t.embeddable !== false;
         })
-        .map((uid: Uid) => ({ uid: String(uid) }));
+        .map((uid: Uid) => ({ uid }));
     }
     if (sql === embedTextPartsQuery) {
       this.reads.push(params[0]);
       return params[0]
         .filter((uid: Uid) => this.things.has(uid))
-        .map((uid: Uid) => ({ uid: String(uid), ...this.things.get(uid) }));
+        .map((uid: Uid) => ({ uid, ...this.things.get(uid) }));
     }
     if (sql.includes("SELECT uid, source_text_hash")) {
       return params[0]
         .filter((uid: Uid) => this.rows.has(uid))
         .map((uid: Uid) => ({
-          uid: String(uid),
+          uid,
           source_text_hash: this.rows.get(uid)!.hash,
           model_id: this.rows.get(uid)!.model,
         }));
@@ -88,7 +88,7 @@ class FakeGraph {
       }));
     }
     if (sql.includes("public fact collections")) {
-      return [{ uid: String(PUBLIC_GROUP) }];
+      return [{ uid: PUBLIC_GROUP }];
     }
     throw new Error(`unexpected query: ${sql.slice(0, 60)}`);
   }
@@ -122,7 +122,7 @@ function setup(things: Map<Uid, Thing> = new Map()) {
   const refresh = new EmbeddingRefreshService(
     graph as any,
     { allDescendantsOf: async () => [] } as any,
-    { getPublicCollectionUids: async () => [1] } as any,
+    { getPublicCollectionUids: async () => ["1"] } as any,
     client as any,
     changes,
     deletions,
@@ -133,7 +133,7 @@ function setup(things: Map<Uid, Thing> = new Map()) {
   return { graph, client, changes, deletions, backfill, refresh };
 }
 
-const fact = (lh: number, rel: number, rh: Uid) => ({
+const fact = (lh: Uid, rel: Uid, rh: Uid) => ({
   lh_object_uid: lh,
   rel_type_uid: rel,
   rh_object_uid: rh,
@@ -142,10 +142,10 @@ const fact = (lh: number, rel: number, rh: Uid) => ({
 describe("EmbeddingRefreshService (#964)", () => {
   it("embeds a thing once its defining fact is written", async () => {
     const { graph, client, changes, refresh } = setup(
-      new Map([[10, thing("car", { definition: "is a vehicle" })]]),
+      new Map([["10", thing("car", { definition: "is a vehicle" })]]),
     );
 
-    changes.factsCreated([fact(10, 1146, "20")]);
+    changes.factsCreated([fact("10", "1146", "20")]);
     await refresh.idle();
 
     expect(client.calls).toEqual([["car: is a vehicle"]]);
@@ -156,10 +156,10 @@ describe("EmbeddingRefreshService (#964)", () => {
   });
 
   it("returns at once and embeds nothing until the debounce ends", async () => {
-    const { client, changes, refresh } = setup(new Map([[10, thing("car")]]));
+    const { client, changes, refresh } = setup(new Map([["10", thing("car")]]));
     refresh.debounceMs = 60_000;
 
-    changes.factsCreated([fact(10, 1146, "20")]);
+    changes.factsCreated([fact("10", "1146", "20")]);
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(client.calls).toEqual([]);
@@ -169,12 +169,15 @@ describe("EmbeddingRefreshService (#964)", () => {
 
   it("collects a burst into few NOUS calls, each thing once", async () => {
     const things = new Map(
-      Array.from({ length: 300 }, (_, i) => [1000 + i, thing(`thing ${i}`)]),
+      Array.from({ length: 300 }, (_, i) => [
+        String(1000 + i),
+        thing(`thing ${i}`),
+      ]),
     );
     const { client, changes, refresh } = setup(things);
 
     for (const uid of things.keys()) {
-      changes.factsCreated([fact(uid, 1146, "20"), fact(uid, 1981, uid)]);
+      changes.factsCreated([fact(uid, "1146", "20"), fact(uid, "1981", uid)]);
     }
     await refresh.idle();
 
@@ -183,23 +186,23 @@ describe("EmbeddingRefreshService (#964)", () => {
 
   it("skips things whose text didn't change", async () => {
     const { graph, client, changes, refresh } = setup(
-      new Map([[10, thing("car")]]),
+      new Map([["10", thing("car")]]),
     );
     graph.rows.set("10", {
       hash: hashEmbedText("car: is a kind"),
       model: MODEL,
     });
 
-    changes.factsCreated([fact(10, 1981, "10")]);
+    changes.factsCreated([fact("10", "1981", "10")]);
     await refresh.idle();
 
     expect(client.calls).toEqual([]);
   });
 
   it("ignores facts that shape no text", async () => {
-    const { graph, changes, refresh } = setup(new Map([[10, thing("car")]]));
+    const { graph, changes, refresh } = setup(new Map([["10", thing("car")]]));
 
-    changes.factsCreated([fact(10, 1190, "20"), fact(10, 1727, "30")]);
+    changes.factsCreated([fact("10", "1190", "20"), fact("10", "1727", "30")]);
     await refresh.idle();
 
     expect(graph.reads).toEqual([]);
@@ -208,23 +211,23 @@ describe("EmbeddingRefreshService (#964)", () => {
   it("re-embeds both sides of an edit that moved a fact", async () => {
     const { graph, changes, refresh } = setup(
       new Map([
-        [10, thing("car")],
-        [11, thing("bus")],
+        ["10", thing("car")],
+        ["11", thing("bus")],
       ]),
     );
 
-    changes.factChanged(fact(10, 1146, "20"), fact(11, 1146, "20"));
+    changes.factChanged(fact("10", "1146", "20"), fact("11", "1146", "20"));
     await refresh.idle();
 
-    expect([...graph.rows.keys()].sort()).toEqual([10, 11]);
+    expect([...graph.rows.keys()].sort()).toEqual(["10", "11"]);
   });
 
   it("on a rename, re-reads the things the entity defines too", async () => {
     const { graph, client, changes, refresh } = setup(
       new Map([
-        [20, thing("money unit")],
-        [21, thing("dollar", { parents: ["money unit"] })],
-        [22, thing("euro", { definition: "is the EU's currency" })],
+        ["20", thing("money unit")],
+        ["21", thing("dollar", { parents: ["money unit"] })],
+        ["22", thing("euro", { definition: "is the EU's currency" })],
       ]),
     );
     graph.children.set("20", ["21", "22"]);
@@ -244,32 +247,36 @@ describe("EmbeddingRefreshService (#964)", () => {
 
   it("re-embeds a collection that was renamed or redescribed (#1377)", async () => {
     const { graph, changes, refresh } = setup(
-      new Map([[30, thing("Field notes")]]),
+      new Map([["30", thing("Field notes")]]),
     );
 
-    changes.collectionUpdated("30", "Field notes", [fact(30, 1225, "970178")]);
+    changes.collectionUpdated("30", "Field notes", [
+      fact("30", "1225", "970178"),
+    ]);
     await refresh.idle();
 
-    expect([...graph.rows.keys()]).toEqual([30]);
+    expect([...graph.rows.keys()]).toEqual(["30"]);
   });
 
   it("re-embeds what facts announced after direct SQL now read (#951)", async () => {
     const { graph, client, changes, refresh } = setup(
-      new Map([[10, thing("car", { definition: "is a vehicle that rolls" })]]),
+      new Map([
+        ["10", thing("car", { definition: "is a vehicle that rolls" })],
+      ]),
     );
 
-    changes.factsResynced([fact(10, 1146, "20")], [2]);
+    changes.factsResynced([fact("10", "1146", "20")], ["2"]);
     await refresh.idle();
 
     expect(client.calls).toEqual([["car: is a vehicle that rolls"]]);
-    expect([...graph.rows.keys()]).toEqual([10]);
+    expect([...graph.rows.keys()]).toEqual(["10"]);
   });
 
   it("removes the row of a thing that lost its last defining fact", async () => {
     const { graph, deletions, refresh } = setup(new Map());
     graph.rows.set("10", { hash: "old", model: MODEL });
 
-    deletions.factsDeleted([{ fact_uid: "1", ...fact(10, 1146, "20") }]);
+    deletions.factsDeleted([{ fact_uid: "1", ...fact("10", "1146", "20") }]);
     await refresh.idle();
 
     expect(graph.rows.has("10")).toBe(false);
@@ -277,13 +284,13 @@ describe("EmbeddingRefreshService (#964)", () => {
 
   it("removes a deleted entity's row and re-reads the things it defined", async () => {
     const { graph, deletions, refresh } = setup(
-      new Map([[21, thing("dollar")]]),
+      new Map([["21", thing("dollar")]]),
     );
     graph.rows.set("20", { hash: "old", model: MODEL });
 
     deletions.entitiesDeleted(
       ["20"],
-      [{ fact_uid: "1", ...fact(21, 1146, "20") }],
+      [{ fact_uid: "1", ...fact("21", "1146", "20") }],
     );
     await refresh.idle();
 
@@ -293,11 +300,11 @@ describe("EmbeddingRefreshService (#964)", () => {
 
   it("removes the row of a thing no longer embeddable", async () => {
     const { graph, changes, refresh } = setup(
-      new Map([[10, thing("12.5", { embeddable: false })]]),
+      new Map([["10", thing("12.5", { embeddable: false })]]),
     );
     graph.rows.set("10", { hash: "old", model: MODEL });
 
-    changes.factsCreated([fact(10, 1726, "910132")]);
+    changes.factsCreated([fact("10", "1726", "910132")]);
     await refresh.idle();
 
     expect(graph.rows.has("10")).toBe(false);
@@ -313,11 +320,11 @@ describe("EmbeddingRefreshService (#964)", () => {
     "leaves rows stale when NOUS is %s, without throwing",
     async (_, answer) => {
       const { graph, client, changes, refresh } = setup(
-        new Map([[10, thing("car")]]),
+        new Map([["10", thing("car")]]),
       );
       client.script = [answer as EmbedResult];
 
-      changes.factsCreated([fact(10, 1146, "20")]);
+      changes.factsCreated([fact("10", "1146", "20")]);
       await refresh.idle();
 
       expect(graph.rows.size).toBe(0);
@@ -326,7 +333,7 @@ describe("EmbeddingRefreshService (#964)", () => {
   );
 
   it("writes nothing when NOUS answers with another size", async () => {
-    const { graph, client, refresh } = setup(new Map([[10, thing("car")]]));
+    const { graph, client, refresh } = setup(new Map([["10", thing("car")]]));
     client.dimensions = 3072;
 
     expect(await refresh.sync(["10"])).toMatchObject({
@@ -337,7 +344,7 @@ describe("EmbeddingRefreshService (#964)", () => {
   });
 
   it("does nothing for a dry run", async () => {
-    const { graph, client, refresh } = setup(new Map([[10, thing("car")]]));
+    const { graph, client, refresh } = setup(new Map([["10", thing("car")]]));
 
     await runInScope({ query: jest.fn() } as any, async () => {
       refresh.enqueue(["10"]);
@@ -349,10 +356,10 @@ describe("EmbeddingRefreshService (#964)", () => {
   });
 
   it("does nothing when switched off", async () => {
-    const { graph, changes, refresh } = setup(new Map([[10, thing("car")]]));
+    const { graph, changes, refresh } = setup(new Map([["10", thing("car")]]));
     refresh.enabled = false;
 
-    changes.factsCreated([fact(10, 1146, "20")]);
+    changes.factsCreated([fact("10", "1146", "20")]);
     await refresh.idle();
 
     expect(graph.reads).toEqual([]);
@@ -362,7 +369,9 @@ describe("EmbeddingRefreshService (#964)", () => {
     const { graph, refresh } = setup();
     refresh.debounceMs = 60_000;
 
-    refresh.enqueue(Array.from({ length: MAX_PENDING + 10 }, (_, i) => i + 1));
+    refresh.enqueue(
+      Array.from({ length: MAX_PENDING + 10 }, (_, i) => String(i + 1)),
+    );
     await refresh.idle();
 
     expect(graph.asked).toHaveLength(MAX_PENDING);
@@ -371,10 +380,18 @@ describe("EmbeddingRefreshService (#964)", () => {
   it("queues a collection backfill when a collection joins or leaves the public ones", async () => {
     const { changes, deletions, backfill, refresh } = setup();
 
-    changes.factsCreated([fact(5, 1227, PUBLIC_GROUP), fact(6, 1227, "999")]);
-    deletions.factsDeleted([{ fact_uid: "1", ...fact(7, 1227, PUBLIC_GROUP) }]);
-    changes.factChanged(fact(8, 1227, PUBLIC_GROUP), fact(8, 1227, "999"));
-    changes.factsResynced([fact(9, 1227, PUBLIC_GROUP)], []);
+    changes.factsCreated([
+      fact("5", "1227", PUBLIC_GROUP),
+      fact("6", "1227", "999"),
+    ]);
+    deletions.factsDeleted([
+      { fact_uid: "1", ...fact("7", "1227", PUBLIC_GROUP) },
+    ]);
+    changes.factChanged(
+      fact("8", "1227", PUBLIC_GROUP),
+      fact("8", "1227", "999"),
+    );
+    changes.factsResynced([fact("9", "1227", PUBLIC_GROUP)], []);
     await refresh.idle();
 
     expect(backfill.queue.mock.calls.map(([p]) => p)).toEqual([
@@ -386,10 +403,10 @@ describe("EmbeddingRefreshService (#964)", () => {
   });
 
   it("stops listening when the module is destroyed", async () => {
-    const { graph, changes, refresh } = setup(new Map([[10, thing("car")]]));
+    const { graph, changes, refresh } = setup(new Map([["10", thing("car")]]));
     refresh.onModuleDestroy();
 
-    changes.factsCreated([fact(10, 1146, "20")]);
+    changes.factsCreated([fact("10", "1146", "20")]);
     await refresh.idle();
 
     expect(graph.reads).toEqual([]);

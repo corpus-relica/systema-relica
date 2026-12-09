@@ -3,6 +3,7 @@ import {
   VECTOR_SEARCH_SETTINGS,
   vectorSearchQuery,
 } from "../../graph/queries.pg";
+import { isDateUidSql } from "@relica/types";
 
 // #965: the meaning half of search:hybrid. Hidden things must never take a
 // place among the nearest neighbours, so every rule sits inside the scan.
@@ -29,18 +30,19 @@ describe("vectorSearchQuery (#965)", () => {
   });
 
   it("names a thing only from a defining fact in the caller's collections", () => {
-    expect(rest).toContain("o.rel_type_uid IN (1146, 1225, 1726)");
+    expect(rest).toContain("o.rel_type_uid IN ('1146', '1225', '1726')");
     expect(rest).toContain("o.collection_uid = ANY($4::text[])");
   });
 
   it("shares the thing rules with the name search", () => {
+    // A date's UID is the date itself: never matched (isDateUid's SQL twin).
     for (const rule of [
-      "NOT BETWEEN 15000000 AND 29999999",
+      `NOT ${isDateUidSql("b.uid")}`,
       "WHEN $9::text[] IS NULL THEN NOT", // name search: valuesOf is $9
     ]) {
       expect(hybridSearchQuery).toContain(rule);
     }
-    expect(vectorSearchQuery).toContain("NOT BETWEEN 15000000 AND 29999999");
+    expect(vectorSearchQuery).toContain(`NOT ${isDateUidSql("e.uid")}`);
     expect(vectorSearchQuery).toContain("WHEN $8::text[] IS NULL THEN NOT");
   });
 

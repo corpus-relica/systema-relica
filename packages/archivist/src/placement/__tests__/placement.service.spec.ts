@@ -1,39 +1,40 @@
 import type { NOUSPlaceRequest } from "@relica/websocket-contracts";
 import { PlacementService } from "../placement.service";
+import { Uid } from "@relica/types";
 
 /**
  * #1427: Archivist reads the spine and the nearest kinds, NOUS places, and
  * Archivist writes the cards and re-applies two of the placer's rules.
  */
 const SPINE_ROWS = [
-  [730044, "physical object", 730000, "anything", ""],
-  [192806, "to occur", 730000, "anything", ""],
-  [501, "to shine", 192806, "to occur", ""],
-  [101, "artefact", 730044, "physical object", ""],
-  [102, "lamp", 101, "artefact", "that emits light"],
-  [103, "oil lamp", 102, "lamp", ""],
+  ["730044", "physical object", "730000", "anything", ""],
+  ["192806", "to occur", "730000", "anything", ""],
+  ["501", "to shine", "192806", "to occur", ""],
+  ["101", "artefact", "730044", "physical object", ""],
+  ["102", "lamp", "101", "artefact", "that emits light"],
+  ["103", "oil lamp", "102", "lamp", ""],
 ].map(([lh, ln, rh, rn, d]) => ({
-  lh_object_uid: String(lh),
+  lh_object_uid: lh,
   lh_object_name: ln,
-  rh_object_uid: String(rh),
+  rh_object_uid: rh,
   rh_object_name: rn,
   definition: d,
 }));
 
 const concept = { term: "flashlight", definition: "a small electric lamp" };
 
-function make(opts: { place?: any; embed?: any; hits?: number[] } = {}) {
+function make(opts: { place?: any; embed?: any; hits?: Uid[] } = {}) {
   const sent: NOUSPlaceRequest[] = [];
   const graph = {
     execQuery: jest.fn(async (query: string, params: any[]) =>
-      query.includes("rel_type_uid = 1146")
+      query.includes("rel_type_uid = '1146'")
         ? SPINE_ROWS
         : [{ uid: "102" }, { uid: "501" }, { uid: "101" }],
     ),
   };
   const search = {
     searchHybrid: jest.fn(async () => ({
-      hits: (opts.hits ?? [102, 999, 501]).map((uid) => ({ uid })),
+      hits: (opts.hits ?? ["102", "999", "501"]).map((uid) => ({ uid })),
       retrieval: { vectors: "used" },
     })),
   };
@@ -91,16 +92,16 @@ describe("PlacementService", () => {
     await service.suggest({ concepts: [concept] }, ["1049"]);
     const { spine, concepts, excluded } = sent[0];
     expect(spine).toHaveLength(SPINE_ROWS.length);
-    expect(spine[0]).toEqual([
-      730044,
+    expect(spine["0"]).toEqual([
+      "730044",
       "physical object",
-      730000,
+      "730000",
       "anything",
       "",
     ]);
-    expect(excluded).toEqual([192806]);
+    expect(excluded).toEqual(["192806"]);
     // names: hidden or excluded kinds dropped; merged with meaning
-    expect(concepts[0].found).toEqual([102, 101]);
+    expect(concepts[0].found).toEqual(["102", "101"]);
     expect(concepts[0].retrieval).toEqual({ vectors: "used" });
     expect(search.searchHybrid).toHaveBeenCalledWith(
       {
@@ -108,13 +109,13 @@ describe("PlacementService", () => {
         limit: 40,
         filter: { type: "constraint", uid: "730000" },
       },
-      [1049],
+      ["1049"],
     );
     // the meaning scan is limited to the pruned spine's kinds
     const knn = graph.execQuery.mock.calls.find(([q]) =>
       q.includes("entity_embeddings"),
     );
-    expect(knn![1][2]).not.toContain(501);
+    expect(knn![1][2]).not.toContain("501");
     expect(knn![1][1]).toBe("openai/test@2");
   });
 
@@ -170,7 +171,7 @@ describe("PlacementService", () => {
     });
     const a = (await service.suggest({ concepts: [concept] }, ["1049"]))
       .answers[0];
-    expect(a.candidates.map((c) => c.uid)).toEqual([102]);
+    expect(a.candidates.map((c) => c.uid)).toEqual(["102"]);
     expect(a.existsAs).toEqual([]);
     expect(a.status).toBe("review");
   });
@@ -190,7 +191,7 @@ describe("PlacementService", () => {
       reason: "NOUS is not connected",
     });
     expect(out.answers[0].status).toBe("review");
-    expect(out.answers[0].candidates.map((c) => c.uid)).toEqual([102, 101]);
+    expect(out.answers[0].candidates.map((c) => c.uid)).toEqual(["102", "101"]);
     expect(out.answers[0].candidates[0].probability).toBeUndefined();
   });
 
@@ -215,7 +216,7 @@ describe("PlacementService", () => {
     const a = (await service.suggest({ concepts: [concept] }, ["1049"]))
       .answers[0];
     expect(a).toMatchObject({ status: "review", failed: "HTTP 500" });
-    expect(a.candidates.map((c) => c.uid)).toEqual([102, 101]);
+    expect(a.candidates.map((c) => c.uid)).toEqual(["102", "101"]);
   });
 
   it("reads nothing with no collections", async () => {

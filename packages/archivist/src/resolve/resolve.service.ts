@@ -21,7 +21,6 @@ import {
   limited,
   memoised,
   READ_CONCURRENCY,
-  uidOf,
   type FactRow,
   type Metadata,
   type ResolveReads,
@@ -227,21 +226,18 @@ export class ResolveService {
         );
       },
       coneOf: async (uid) =>
-        new Set([
-          uid,
-          ...(await this.cacheService.allDescendantsOf(uid)).map(Number),
-        ]),
+        new Set([uid, ...(await this.cacheService.allDescendantsOf(uid))]),
       kindChain: async (uid, steps) => {
         const { facts: rows } =
           await this.gellishBaseService.getSpecializationHierarchy(
             uid,
             visibleCollections,
           );
-        const up = new Map<Uid, Array<[number, string]>>();
+        const up = new Map<Uid, Array<[Uid, string]>>();
         for (const f of rows ?? []) {
-          const list = up.get(uidOf(f.lh_object_uid)) ?? [];
-          list.push([uidOf(f.rh_object_uid), f.rh_object_name]);
-          up.set(uidOf(f.lh_object_uid), list);
+          const list = up.get(f.lh_object_uid) ?? [];
+          list.push([f.rh_object_uid, f.rh_object_name]);
+          up.set(f.lh_object_uid, list);
         }
         const chain: string[][] = [];
         let level = [uid];
@@ -261,7 +257,7 @@ export class ResolveService {
         return [
           ...new Set(
             rows
-              .filter((f: FactRow) => uidOf(f.rh_object_uid) === uid)
+              .filter((f: FactRow) => f.rh_object_uid === uid)
               .map((f: FactRow) => f.lh_object_name as string),
           ),
         ].sort();
@@ -274,13 +270,13 @@ export class ResolveService {
         return { role1: role(role1), role2: role(role2) };
       },
       canPlay: async (thing, roleUid) => {
-        const players = new Set(
+        const players = new Set<Uid>(
           (
             await this.gellishBaseService.getPossibleRolePlayers(
               roleUid,
               visibleCollections,
             )
-          ).map((f: FactRow) => uidOf(f.lh_object_uid)),
+          ).map((f: FactRow) => f.lh_object_uid),
         );
         if (players.has(ANYTHING)) return true;
         const meta = (
@@ -295,15 +291,12 @@ export class ResolveService {
             : (await facts(thing))
                 .filter(
                   (f) =>
-                    uidOf(f.lh_object_uid) === thing &&
-                    [1225, 1726].includes(uidOf(f.rel_type_uid)),
+                    f.lh_object_uid === thing &&
+                    ["1225", "1726"].includes(f.rel_type_uid),
                 )
-                .map((f) => uidOf(f.rh_object_uid));
+                .map((f) => f.rh_object_uid);
         for (const kind of kinds) {
-          const lineage = [
-            kind,
-            ...(await this.cacheService.lineageOf(kind)).map(Number),
-          ];
+          const lineage = [kind, ...(await this.cacheService.lineageOf(kind))];
           if (lineage.some((k) => players.has(k))) return true;
         }
         return false;

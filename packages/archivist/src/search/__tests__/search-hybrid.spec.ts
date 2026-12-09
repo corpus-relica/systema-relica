@@ -88,8 +88,16 @@ describe("SearchService.searchHybrid", () => {
 
     const p = params();
     expect(p.query).toBe("bicycel");
-    expect(p.relTypes).toEqual([1146, 1726, 1225, 5020, 1980, 1981, 5523]);
-    expect(p.nameRelTypes).toEqual([1980, 1981, 5523]);
+    expect(p.relTypes).toEqual([
+      "1146",
+      "1726",
+      "1225",
+      "5020",
+      "1980",
+      "1981",
+      "5523",
+    ]);
+    expect(p.nameRelTypes).toEqual(["1980", "1981", "5523"]);
     expect(p.visible).toEqual(VISIBLE);
     expect(p.match).toBe("fuzzy");
     expect(p.cone).toBeNull();
@@ -98,7 +106,7 @@ describe("SearchService.searchHybrid", () => {
     expect(p.limit).toBe(20);
     expect(p.matchCollections).toBeNull();
     // Pieces of information are values, found by default (#1186).
-    expect(p.informationKinds).toEqual([970002]);
+    expect(p.informationKinds).toEqual(["970002"]);
   });
 
   describe("narrowed to one collection (#1217)", () => {
@@ -109,7 +117,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       const p = params();
-      expect(p.matchCollections).toEqual([1000006985]);
+      expect(p.matchCollections).toEqual(["1000006985"]);
       expect(p.visible).toEqual(VISIBLE);
     });
 
@@ -133,9 +141,9 @@ describe("SearchService.searchHybrid", () => {
         VISIBLE,
       );
 
-      expect(gellish.getEntitiesMetadata).toHaveBeenCalledWith([7], VISIBLE);
+      expect(gellish.getEntitiesMetadata).toHaveBeenCalledWith(["7"], VISIBLE);
       expect(graph.execQuery).toHaveBeenCalledWith(entityDefinitionsQuery, [
-        [7],
+        ["7"],
         VISIBLE,
       ]);
     });
@@ -161,9 +169,14 @@ describe("SearchService.searchHybrid", () => {
 
     const p = params();
     expect(p.numberKinds).toEqual([
-      910132, 928234, 2034, 927723, 4690, 1000000023,
+      "910132",
+      "928234",
+      "2034",
+      "927723",
+      "4690",
+      "1000000023",
     ]);
-    expect(p.temporalKinds).toEqual([550571, 553136, 550023, 2064]);
+    expect(p.temporalKinds).toEqual(["550571", "553136", "550023", "2064"]);
   });
 
   it("matches a term under 3 letters by the start of a name", async () => {
@@ -176,12 +189,12 @@ describe("SearchService.searchHybrid", () => {
     await service.searchHybrid(
       {
         query: "car",
-        filter: { type: "constraint", uid: "100", exclude: [300] },
+        filter: { type: "constraint", uid: "100", exclude: ["300"] },
       },
       VISIBLE,
     );
 
-    expect(params().cone).toEqual([100, 200]);
+    expect(params().cone).toEqual(["100", "200"]);
   });
 
   it("lists only individuals of a kind and its subtypes", async () => {
@@ -192,7 +205,7 @@ describe("SearchService.searchHybrid", () => {
 
     const p = params();
     expect(p.individualsOnly).toBe(true);
-    expect(p.individualKinds).toEqual([100, 200, 300]);
+    expect(p.individualKinds).toEqual(["100", "200", "300"]);
     expect(p.cone).toBeNull();
   });
 
@@ -211,7 +224,7 @@ describe("SearchService.searchHybrid", () => {
     await service.searchHybrid({ query: "gren", valuesOf: "790229" }, VISIBLE);
 
     const p = params();
-    expect(p.valueKinds).toEqual([790229, 550003, 910132, 928234]);
+    expect(p.valueKinds).toEqual(["790229", "550003", "910132", "928234"]);
     expect(p.match).toBe("fuzzy");
   });
 
@@ -249,9 +262,9 @@ describe("SearchService.searchHybrid", () => {
                 uid: "790262",
                 definition: "is a(n) aspect that …",
                 parents: [
-                  { uid: "790229", name: "aspect", via: 1146 },
-                  { uid: "790229", name: "aspect", via: 1146 },
-                  { uid: "790229", name: "aspect", via: 1726 },
+                  { uid: "790229", name: "aspect", via: "1146" },
+                  { uid: "790229", name: "aspect", via: "1146" },
+                  { uid: "790229", name: "aspect", via: "1726" },
                 ],
               },
             ],
@@ -271,14 +284,14 @@ describe("SearchService.searchHybrid", () => {
         uid: "790262",
         name: "location",
         matchedName: "locality",
-        matchedVia: 1981,
+        matchedVia: "1981",
         nature: "kind",
         category: "aspect",
         definition: "is a(n) aspect that …",
         // A parent reached twice by the same relation is listed once (#1208).
         parents: [
-          { uid: "790229", name: "aspect", via: 1146 },
-          { uid: "790229", name: "aspect", via: 1726 },
+          { uid: "790229", name: "aspect", via: "1146" },
+          { uid: "790229", name: "aspect", via: "1726" },
         ],
         score: 1,
         sources: { trgm: 1 },
@@ -305,14 +318,14 @@ describe("SearchService.searchHybrid", () => {
 
       expect(gellish.getEntitiesMetadata).toHaveBeenCalledTimes(1);
       expect(gellish.getEntitiesMetadata).toHaveBeenCalledWith(
-        [790262, 12345],
+        ["790262", "12345"],
         VISIBLE,
       );
       const definitionCalls = graph.execQuery.mock.calls.filter(
         ([sql]) => sql === entityDefinitionsQuery,
       );
       expect(definitionCalls).toEqual([
-        [entityDefinitionsQuery, [[790262, 12345], VISIBLE]],
+        [entityDefinitionsQuery, [["790262", "12345"], VISIBLE]],
       ]);
     });
 
@@ -337,7 +350,7 @@ describe("SearchService.searchHybrid", () => {
       "a constraint left empty by exclude",
       {
         query: "car",
-        filter: { type: "constraint", uid: "100", exclude: [100] },
+        filter: { type: "constraint", uid: "100", exclude: ["100"] },
       },
       VISIBLE,
     ],
@@ -345,7 +358,7 @@ describe("SearchService.searchHybrid", () => {
       "individuals-of left empty by exclude",
       {
         query: "car",
-        filter: { type: "individuals-of", uid: "100", exclude: [100] },
+        filter: { type: "individuals-of", uid: "100", exclude: ["100"] },
       },
       VISIBLE,
     ],
@@ -403,7 +416,7 @@ describe("SearchService.searchHybrid", () => {
     const vectorCalls = () =>
       graph.execQuery.mock.calls.filter(([sql]) => sql === vectorSearchQuery);
     const nameRow = (uid: Uid, score: number) => ({
-      uid: String(uid),
+      uid,
       name: `name ${uid}`,
       matched_name: `name ${uid}`,
       via: "1146",
@@ -414,7 +427,7 @@ describe("SearchService.searchHybrid", () => {
       await service.searchHybrid(
         {
           query: "passenger",
-          filter: { type: "constraint", uid: "100", exclude: [300] },
+          filter: { type: "constraint", uid: "100", exclude: ["300"] },
           valuesOf: "790229",
           collectionUID: "1000006985",
         },
@@ -429,15 +442,15 @@ describe("SearchService.searchHybrid", () => {
         MODEL,
         100,
         VISIBLE,
-        [100, 200],
+        ["100", "200"],
         false,
         null,
-        [790229, 550003, 910132, 928234],
-        [910132, 928234, 2034, 927723, 4690, 1000000023],
-        [550571, 553136, 550023, 2064],
-        [1000006985],
+        ["790229", "550003", "910132", "928234"],
+        ["910132", "928234", "2034", "927723", "4690", "1000000023"],
+        ["550571", "553136", "550023", "2064"],
+        ["1000006985"],
         0.35,
-        [970002],
+        ["970002"],
       ]);
       expect(settings).toEqual(VECTOR_SEARCH_SETTINGS);
     });
@@ -455,12 +468,12 @@ describe("SearchService.searchHybrid", () => {
       );
 
       expect(retrieval).toEqual({ vectors: "used" });
-      expect(hits.map((h) => h.uid)).toEqual([1, 9, 2]);
+      expect(hits.map((h) => h.uid)).toEqual(["1", "9", "2"]);
       expect(hits[0].sources).toEqual({ trgm: 1, vector: 0.5 });
       expect(hits[1]).toMatchObject({
         name: "car",
         matchedName: "car",
-        matchedVia: 1146,
+        matchedVia: "1146",
         sources: { vector: 0.56 },
       });
     });
@@ -469,7 +482,7 @@ describe("SearchService.searchHybrid", () => {
       ["vectors: false", { query: "passenger", vectors: false }],
       ["a term under 3 letters", { query: "ox" }],
       ["a number", { query: "3.40" }],
-      ["a number kind's values", { query: "3.4", valuesOf: 928234 }],
+      ["a number kind's values", { query: "3.4", valuesOf: "928234" }],
     ])("skips them for %s, without asking NOUS", async (_l, input) => {
       const { retrieval } = await service.searchHybrid(input as any, VISIBLE);
 
@@ -487,7 +500,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       expect(retrieval).toEqual({ vectors: "skipped" });
-      expect(hits.map((h) => h.uid)).toEqual([1, 2]);
+      expect(hits.map((h) => h.uid)).toEqual(["1", "2"]);
       expect(vectorCalls()).toHaveLength(0);
     });
 
@@ -505,7 +518,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       expect(retrieval).toEqual({ vectors: "unavailable" });
-      expect(hits.map((h) => h.uid)).toEqual([2]);
+      expect(hits.map((h) => h.uid)).toEqual(["2"]);
       expect(vectorCalls()).toHaveLength(0);
     });
 
@@ -524,7 +537,7 @@ describe("SearchService.searchHybrid", () => {
       );
 
       expect(retrieval).toEqual({ vectors: "unavailable" });
-      expect(hits.map((h) => h.uid)).toEqual([2]);
+      expect(hits.map((h) => h.uid)).toEqual(["2"]);
     });
 
     it("never asks NOUS for an empty scope", async () => {

@@ -58,7 +58,7 @@ const deleteRowsQuery = `
 /** The things a renamed entity defines: their text may say "is a <its name>". */
 const definedByQuery = `
   SELECT DISTINCT lh_object_uid AS uid FROM facts
-  WHERE rh_object_uid = $1::text AND rel_type_uid IN (${DEFINING_RELS.join(", ")})
+  WHERE rh_object_uid = $1::text AND rel_type_uid IN (${DEFINING_RELS.map((uid) => `'${uid}'`).join(", ")})
 `;
 
 /** "public fact collections", found by name, as getPublicCollectionUids does. */
@@ -100,7 +100,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   private draining: Promise<void> = Promise.resolve();
   private running = false;
   private overflowing = false;
-  private publicGroup: Promise<number | null> | null = null;
+  private publicGroup: Promise<Uid | null> | null = null;
   private unsubscribe: (() => void)[] = [];
 
   /** Overridable in tests. */
@@ -160,10 +160,11 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
       case "entity-renamed":
         this.enqueue([change.uid]);
         this.lookUp(async () => {
-          const defined = await this.graphService.execQuery(definedByQuery, [
-            change.uid,
-          ]);
-          this.enqueue(defined.map((row) => Number(row.uid)));
+          const defined = await this.graphService.execQuery<{ uid: Uid }>(
+            definedByQuery,
+            [change.uid],
+          );
+          this.enqueue(defined.map((row) => row.uid));
         });
         break;
       case "collection-updated":
@@ -236,13 +237,13 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
       this.cacheService,
       this.entityRetrieval,
     );
-    const embeddable = await this.graphService.execQuery(
+    const embeddable = await this.graphService.execQuery<{ uid: Uid }>(
       embeddableThingsQuery,
       ["", uids.length, uids, null, sources.temporal, sources.numbers],
     );
     const { texts } = await readThingTexts(
       this.graphService,
-      embeddable.map((row) => Number(row.uid)),
+      embeddable.map((row) => row.uid),
       sources,
     );
 
@@ -344,7 +345,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
    */
   private watchMemberships(
     rows: FactRow[],
-    collectionsIn: (group: number) => number[],
+    collectionsIn: (group: Uid) => Uid[],
   ): void {
     if (!this.enabled || inTransactionScope()) return;
     if (!rows.some((row) => row?.rel_type_uid === MEMBERSHIP_REL)) {
@@ -362,9 +363,9 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private publicGroupUid(): Promise<number | null> {
+  private publicGroupUid(): Promise<Uid | null> {
     this.publicGroup ??= this.graphService
-      .execQuery(publicGroupQuery, [])
+      .execQuery<{ uid: Uid }>(publicGroupQuery, [])
       .then((rows) => (rows[0] ? rows[0].uid : null))
       .catch((error) => {
         this.publicGroup = null;

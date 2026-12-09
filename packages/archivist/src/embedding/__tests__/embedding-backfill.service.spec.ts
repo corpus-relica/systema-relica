@@ -10,7 +10,7 @@ import {
   embeddableThingsQuery,
   embedTextPartsQuery,
 } from "../../graph/queries.pg";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 const MODEL = "openai/text-embedding-3-large@1536";
 
@@ -43,7 +43,7 @@ type Row = { hash: string; model: string; vector: string; updated: number };
 class FakeGraph {
   rows = new Map<Uid, Row>();
   upserts = 0;
-  pruneArgs: number[][] = [];
+  pruneArgs: Uid[][] = [];
   clock = 0;
   /** Runs just before each guarded store: another writer's chance to interleave. */
   beforeStore?: () => void;
@@ -64,20 +64,20 @@ class FakeGraph {
     if (sql === embeddableThingsQuery) {
       const [after, limit, uids] = params;
       return this.filtered(uids)
-        .filter((uid) => uid > after)
+        .filter((uid) => after === "" || compareUids(uid, after) > 0)
         .slice(0, limit)
-        .map((uid) => ({ uid: String(uid) }));
+        .map((uid) => ({ uid }));
     }
     if (sql === embedTextPartsQuery) {
       return params[0]
         .filter((uid: Uid) => this.things.has(uid))
-        .map((uid: Uid) => ({ uid: String(uid), ...this.things.get(uid) }));
+        .map((uid: Uid) => ({ uid, ...this.things.get(uid) }));
     }
     if (sql.includes("SELECT uid, source_text_hash")) {
       return params[0]
         .filter((uid: Uid) => this.rows.has(uid))
         .map((uid: Uid) => ({
-          uid: String(uid),
+          uid,
           source_text_hash: this.rows.get(uid)!.hash,
           model_id: this.rows.get(uid)!.model,
         }));
@@ -86,7 +86,7 @@ class FakeGraph {
       const [uids, vectors, hashes, model, expected] = params;
       const guarded = sql.includes("expected");
       if (guarded) this.beforeStore?.();
-      const written: number[] = [];
+      const written: Uid[] = [];
       uids.forEach((uid: Uid, i: number) => {
         const stored = this.rows.get(uid)?.hash ?? null;
         if (guarded && stored !== expected[i]) return;
@@ -110,7 +110,7 @@ class FakeGraph {
   }
 
   private filtered(uids: Uid[] | null): Uid[] {
-    const all = [...this.things.keys()].sort((a, b) => a - b);
+    const all = [...this.things.keys()].sort(compareUids);
     return uids ? all.filter((uid) => uids.includes(uid)) : all;
   }
 }
@@ -146,7 +146,7 @@ function setup(things: Map<Uid, Parts>) {
   const graph = new FakeGraph(things);
   const client = new FakeClient();
   const cache = { allDescendantsOf: async () => [] };
-  const entities = { getPublicCollectionUids: async () => [1] };
+  const entities = { getPublicCollectionUids: async () => ["1"] };
   const service = new EmbeddingBackfillService(
     graph as any,
     cache as any,
@@ -162,14 +162,19 @@ function setup(things: Map<Uid, Parts>) {
 }
 
 const corpus = (n: number) =>
-  new Map(Array.from({ length: n }, (_, i) => [1000 + i, thing(`thing ${i}`)]));
+  new Map(
+    Array.from({ length: n }, (_, i) => [
+      String(1000 + i),
+      thing(`thing ${i}`),
+    ]),
+  );
 
 describe("EmbeddingBackfillService (#963)", () => {
   it("embeds every thing with its hash and the model, then completes", async () => {
     const { graph, client, service } = setup(
       new Map([
-        [1, thing("car", { definition: "is a vehicle" })],
-        [2, thing("teal", { parents: ["colour"] })],
+        ["1", thing("car", { definition: "is a vehicle" })],
+        ["2", thing("teal", { parents: ["colour"] })],
       ]),
     );
 
@@ -220,7 +225,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     await service.finished();
     client.calls = [];
 
-    things.set(1001, thing("thing 1", { definition: "is new" }));
+    things.set("1001", thing("thing 1", { definition: "is new" }));
     service.start();
     const status = await service.finished();
 
@@ -344,12 +349,12 @@ describe("EmbeddingBackfillService (#963)", () => {
     service.start();
     await service.finished();
 
-    things.delete(1002);
+    things.delete("1002");
     service.start();
     const status = await service.finished();
 
     expect(status.pruned).toBe(1);
-    expect([...graph.rows.keys()].sort()).toEqual([1000, 1001]);
+    expect([...graph.rows.keys()].sort()).toEqual(["1000", "1001"]);
   });
 
   it("never overwrites a row the write-path refresh rewrote meanwhile", async () => {
@@ -389,7 +394,7 @@ describe("EmbeddingBackfillService (#963)", () => {
     service.start();
     await service.finished();
 
-    things.set(1001, thing(null as any, { parents: ["kind"] }));
+    things.set("1001", thing(null as any, { parents: ["kind"] }));
     service.start();
     const status = await service.finished();
 
@@ -409,7 +414,7 @@ describe("EmbeddingBackfillService (#963)", () => {
       excluded: 1,
       scope: { kind: "uids", uidCount: 3, force: false },
     });
-    expect([...graph.rows.keys()].sort()).toEqual([1001, 1003]);
+    expect([...graph.rows.keys()].sort()).toEqual(["1001", "1003"]);
     expect(graph.pruneArgs).toHaveLength(0);
   });
 

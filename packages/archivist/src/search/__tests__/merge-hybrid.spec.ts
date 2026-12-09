@@ -6,7 +6,7 @@ const name = (uid: Uid, trgm: number): HybridMatch => ({
   uid,
   name: `name ${uid}`,
   matchedName: `matched ${uid}`,
-  matchedVia: 1981,
+  matchedVia: "1981",
   score: trgm,
   sources: { trgm },
 });
@@ -14,7 +14,7 @@ const name = (uid: Uid, trgm: number): HybridMatch => ({
 const meaning = (uid: Uid, similarity: number): VectorMatch => ({
   uid,
   name: `own ${uid}`,
-  via: 1146,
+  via: "1146",
   similarity,
 });
 
@@ -24,16 +24,16 @@ const uids = (hits: HybridMatch[]) => hits.map((h) => h.uid);
 describe("mergeHybrid (#965)", () => {
   it("keeps the name order when meaning search found nothing", () => {
     const names = [name("1", 1), name("2", 0.6), name("3", 0.5)];
-    expect(uids(mergeHybrid(names, [], 10))).toEqual([1, 2, 3]);
+    expect(uids(mergeHybrid(names, [], 10))).toEqual(["1", "2", "3"]);
   });
 
   it("orders meaning matches by similarity when no name matched", () => {
     const hits = mergeHybrid([], [meaning("7", 0.56), meaning("8", 0.44)], 10);
-    expect(uids(hits)).toEqual([7, 8]);
+    expect(uids(hits)).toEqual(["7", "8"]);
     expect(hits[0]).toMatchObject({
       name: "own 7",
       matchedName: "own 7",
-      matchedVia: 1146,
+      matchedVia: "1146",
       sources: { vector: 0.56 },
     });
   });
@@ -48,13 +48,24 @@ describe("mergeHybrid (#965)", () => {
     ];
     const meanings = [
       meaning("3", 0.5),
-      ...[10, 11, 12, 13, 14, 15, 16].map((uid, i) =>
+      ...["10", "11", "12", "13", "14", "15", "16"].map((uid, i) =>
         meaning(uid, 0.6 - i / 100),
       ),
       meaning("4", 0.4),
     ];
     expect(uids(mergeHybrid(names, meanings, 100))).toEqual([
-      1, 2, 3, 10, 11, 12, 13, 14, 4, 5, 15, 16,
+      "1",
+      "2",
+      "3",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "4",
+      "5",
+      "15",
+      "16",
     ]);
   });
 
@@ -74,7 +85,7 @@ describe("mergeHybrid (#965)", () => {
       [meaning("9", 0.4)],
       2,
     );
-    expect(uids(hits)).toEqual([1, 9]);
+    expect(uids(hits)).toEqual(["1", "9"]);
     expect(hits.map((h) => h.score)).toEqual([1, 0.5]);
   });
 

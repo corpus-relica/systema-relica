@@ -40,7 +40,7 @@ const ANYTHING_UID = "730000";
  * whose cone holds 1726, so values), individuals (1225) and names (1980:
  * synonyms, abbreviations, codes, symbols, readings …).
  */
-const NAMING_FAMILIES = [1146, 1225, 1980];
+const NAMING_FAMILIES: Uid[] = ["1146", "1225", "1980"];
 const QUALIFICATION_UID = "1726";
 
 /** Terms shorter than this match names that start with them, not by trigram. */
@@ -88,7 +88,7 @@ export interface HybridMatch {
   uid: Uid;
   name: string;
   matchedName: string;
-  matchedVia: number;
+  matchedVia: Uid;
   score: number;
   sources: { trgm?: number; vector?: number };
 }
@@ -97,7 +97,7 @@ export interface HybridMatch {
 export interface HybridParent {
   uid: Uid;
   name: string;
-  via: number;
+  via: Uid;
 }
 
 /** A hit as the contract has it (HybridSearchHit): what the thing is, too. */
@@ -120,7 +120,7 @@ function parentsFrom(rows: unknown): HybridParent[] {
     const parent = {
       uid: row?.uid,
       name: row?.name ?? "",
-      via: Number(row?.via),
+      via: row?.via,
     };
     const key = `${parent.uid}:${parent.via}`;
     if (seen.has(key)) continue;
@@ -135,7 +135,7 @@ export function parseSearchFilter(filter: unknown): SearchFilter {
   const parsed = SearchFilterSchema.safeParse(filter);
   if (!parsed.success) {
     throw new Error(
-      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: positive integer, exclude?: positive integers, withoutValues?: boolean }',
+      'Invalid search filter: expected { type: "constraint" | "individuals-of", uid: a UID as text, exclude?: UIDs as text, withoutValues?: boolean }',
     );
   }
   return parsed.data;
@@ -169,7 +169,8 @@ export class SearchService {
    */
   async searchGeneral(
     searchTerm: string,
-    collectionUID: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     filter: unknown = null,
@@ -219,13 +220,14 @@ export class SearchService {
    */
   async searchGeneralByUID(
     searchTerm: Uid,
-    collectionUID: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     filter = null,
     visibleCollections?: Uid[],
   ) {
-    let descendants = [];
+    let descendants: Uid[] = [];
     if (filter) {
       descendants = await this.cacheService.allDescendantsOf(filter.uid);
     }
@@ -249,7 +251,8 @@ export class SearchService {
    */
   async searchIndividuals(
     searchTerm: string,
-    collectionUID: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     visibleCollections?: Uid[],
@@ -272,8 +275,9 @@ export class SearchService {
    * UID search for individuals only (relTypeUID 1225)
    */
   async searchIndividualsByUID(
-    searchTerm: number,
-    collectionUID: Uid,
+    searchTerm: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     visibleCollections?: Uid[],
@@ -297,7 +301,8 @@ export class SearchService {
    */
   async searchKinds(
     searchTerm: string,
-    collectionUID: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     visibleCollections?: Uid[],
@@ -320,8 +325,9 @@ export class SearchService {
    * UID search for kinds only (relTypeUIDs 1146, 1981)
    */
   async searchKindsByUID(
-    searchTerm: number,
-    collectionUID: Uid,
+    searchTerm: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 50,
     visibleCollections?: Uid[],
@@ -349,7 +355,8 @@ export class SearchService {
   async searchIndividualsOfKind(
     searchTerm: string,
     kindUid: Uid,
-    collectionUID: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     visibleCollections?: Uid[],
@@ -367,7 +374,7 @@ export class SearchService {
     const filters = [
       kinds,
       searchTerm ?? "",
-      collectionUID ? String(collectionUID) : "",
+      collectionUID ?? "",
       visibleCollections,
     ];
 
@@ -496,7 +503,7 @@ export class SearchService {
       uid: row.uid,
       name: row.name ?? "",
       matchedName: row.matched_name ?? "",
-      matchedVia: Number(row.via),
+      matchedVia: row.via,
       score: Number(row.score),
       sources: { trgm: Number(row.score) },
     }));
@@ -544,11 +551,11 @@ export class SearchService {
       visibleCollections: Uid[];
       cone: Uid[] | null;
       individualsOnly: boolean;
-      individualKinds: number[] | null;
-      valueKinds: number[] | null;
-      numberKinds: number[];
-      temporalKinds: number[];
-      informationKinds: number[];
+      individualKinds: Uid[] | null;
+      valueKinds: Uid[] | null;
+      numberKinds: Uid[];
+      temporalKinds: Uid[];
+      informationKinds: Uid[];
       collectionUID?: Uid;
     },
   ): Promise<VectorMatch[] | null> {
@@ -576,7 +583,7 @@ export class SearchService {
       return rows.map((row) => ({
         uid: row.uid,
         name: row.name ?? "",
-        via: Number(row.via),
+        via: row.via,
         similarity: Number(row.similarity),
       }));
     } catch (error) {
@@ -666,10 +673,11 @@ export class SearchService {
   private async executeSearch(
     searchQuery: string,
     countQuery: string,
-    searchTerm: string | number,
+    searchTerm: string,
     relTypeUIDs: Uid[] = [],
     filterUIDs: Uid[] = [],
-    collectionUID: Uid,
+    /** Only names stored in this collection; none: every visible one. */
+    collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
     exactMatch = false,

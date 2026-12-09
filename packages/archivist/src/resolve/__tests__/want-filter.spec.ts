@@ -21,12 +21,12 @@ describe("searchFilterOf", () => {
   });
 
   it("looks for a kind's values", () => {
-    expect(searchFilterOf("value", "550003")).toEqual({ valuesOf: 550003 });
+    expect(searchFilterOf("value", "550003")).toEqual({ valuesOf: "550003" });
   });
 
   it("looks for relations without states and occurrences", () => {
     expect(searchFilterOf("relation")).toEqual({
-      filter: { type: "constraint", uid: "2850", exclude: [790123] },
+      filter: { type: "constraint", uid: "2850", exclude: ["790123"] },
     });
   });
 

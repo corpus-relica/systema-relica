@@ -7,7 +7,7 @@ export interface VectorMatch {
   /** The thing's own name. */
   name: string;
   /** Its defining relation: 1146, 1225 or 1726. */
-  via: number;
+  via: Uid;
   /** Cosine similarity, already at or above the cut. */
   similarity: number;
 }

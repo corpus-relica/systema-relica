@@ -18,7 +18,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, tempUid } from "@relica/types";
 
 const MODEL = "test/fake-embedder@1536";
 
@@ -73,7 +73,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
   let hidden: Uid;
   let other: Uid;
   const uid: Record<string, Uid> = {};
-  const fog: number[] = [];
+  const fog: Uid[] = [];
 
   const store = async (thing: Uid, vector: number[], model = MODEL) => {
     await storeEmbeddings(
@@ -161,7 +161,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
       const rows = await insertFacts(
         factService,
         Array.from({ length: 60 }, (_, i) => ({
-          lh_object_uid: i + 1,
+          lh_object_uid: tempUid(i + 1),
           lh_object_name: `fogwisp ${batch * 60 + i}`,
           rel_type_uid: "1146",
           rel_type_name: "is a specialization of",
@@ -170,7 +170,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
           collection_uid: hidden,
         })),
       );
-      fog.push(...rows.map((row) => Number(row.lh_object_uid)));
+      fog.push(...rows.map((row) => row.lh_object_uid));
     }
 
     await store(uid.plimsorb, unit(1));

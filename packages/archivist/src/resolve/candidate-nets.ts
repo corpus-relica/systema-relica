@@ -3,11 +3,10 @@ import {
   type ResolveMention,
   type ResolveNet,
 } from "@relica/websocket-contracts";
-import type { HybridHit } from "../search/search.service";
-import { CandidatePool, type Candidate } from "./candidate-pool";
+import { CandidatePool, type Candidate, type PoolHit } from "./candidate-pool";
 import { close, similarity } from "./closeness";
 import { mentionVariants } from "./mention-normalise";
-import { uidOf, type FactRow, type Metadata, type ResolveReads } from "./reads";
+import { type FactRow, type Metadata, type ResolveReads } from "./reads";
 import { dropsValues, isPlainValue, searchFilterOf } from "./want-filter";
 import { Uid } from "@relica/types";
 
@@ -19,11 +18,11 @@ const ANCHORS_PER_NAME = 3;
 const ANCHORS_PER_MENTION = 2;
 
 /** A thing's own names and definitions: never walked as neighbours. */
-export const DEFINING = [1146, 1225, 1726];
-export const NAME_FAMILY = "1980";
+export const DEFINING: Uid[] = ["1146", "1225", "1726"];
+export const NAME_FAMILY: Uid = "1980";
 /** Walked a second step: an occurrence's participants, a place's occupants. */
-export const INVOLVEMENT = "4767";
-export const LOCATION = "5138";
+export const INVOLVEMENT: Uid = "4767";
+export const LOCATION: Uid = "5138";
 
 export interface Kinds {
   skip: Set<Uid>;
@@ -43,10 +42,10 @@ export async function kindsOf(reads: ResolveReads): Promise<Kinds> {
   };
 }
 
-export const otherEnd = (f: FactRow, uid: Uid): [number, string] =>
-  uidOf(f.lh_object_uid) === uid
-    ? [uidOf(f.rh_object_uid), f.rh_object_name]
-    : [uidOf(f.lh_object_uid), f.lh_object_name];
+export const otherEnd = (f: FactRow, uid: Uid): [Uid, string] =>
+  f.lh_object_uid === uid
+    ? [f.rh_object_uid, f.rh_object_name]
+    : [f.lh_object_uid, f.lh_object_name];
 
 /**
  * One step out from a thing, and a second step through an occurrence or a place
@@ -59,20 +58,20 @@ export async function neighbours(
   uid: Uid,
 ): Promise<Map<Uid, string>> {
   const out = new Map<Uid, string>();
-  const second: number[] = [];
+  const second: Uid[] = [];
   for (const f of await reads.factsOf(uid)) {
-    if (kinds.skip.has(uidOf(f.rel_type_uid))) continue;
+    if (kinds.skip.has(f.rel_type_uid)) continue;
     const [o, name] = otherEnd(f, uid);
     if (o === uid) continue;
     out.set(o, name);
-    if (kinds.through.has(uidOf(f.rel_type_uid))) second.push(o);
+    if (kinds.through.has(f.rel_type_uid)) second.push(o);
   }
   const via = await Promise.all(
     second.map((o) => reads.factsOf(o).then((fs) => [o, fs] as const)),
   );
   for (const [o, facts] of via) {
     for (const g of facts) {
-      if (!kinds.through.has(uidOf(g.rel_type_uid))) continue;
+      if (!kinds.through.has(g.rel_type_uid)) continue;
       const [p, name] = otherEnd(g, o);
       if (p !== uid && p !== o && !out.has(p)) out.set(p, name);
     }
@@ -186,7 +185,7 @@ async function neighbourCandidates(
   if (!named.size) return;
   const meta = await reads.metadata([...named.keys()]);
   const lower = m.mention.toLowerCase();
-  const hits: HybridHit[] = [...named]
+  const hits: PoolHit[] = [...named]
     .filter(([u]) => fits(meta.get(u), m))
     .sort(
       ([, a], [, b]) =>
@@ -196,7 +195,7 @@ async function neighbourCandidates(
       uid,
       name,
       matchedName: name,
-      matchedVia: 0,
+      matchedVia: null,
       nature: meta.get(uid)!.nature,
       category: meta.get(uid)!.category,
       definition: "",

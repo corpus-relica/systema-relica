@@ -1,11 +1,16 @@
-import { relationReadings, type RelationReadings, Uid } from "@relica/types";
+import {
+  compareUids,
+  relationReadings,
+  type RelationReadings,
+  Uid,
+} from "@relica/types";
 import type {
   ResolveContext,
   ResolveReading,
 } from "@relica/websocket-contracts";
 import { LOCATION } from "./candidate-nets";
 import { similarity } from "./closeness";
-import { uidOf, type ResolveReads } from "./reads";
+import { type ResolveReads } from "./reads";
 
 /** A relation's wordings by the role each reads first, from `@relica/types` (#1248). */
 export async function readingsOf(
@@ -14,18 +19,18 @@ export async function readingsOf(
   name: string,
 ): Promise<RelationReadings & { synonyms: string[]; inverses: string[] }> {
   const facts = await reads.factsOf(uid);
-  const phrases = (rel: number) =>
+  const phrases = (rel: Uid) =>
     facts
       .filter(
         (f) =>
-          uidOf(f.rel_type_uid) === rel &&
-          uidOf(f.lh_object_uid) === uid &&
-          uidOf(f.rh_object_uid) === uid,
+          f.rel_type_uid === rel &&
+          f.lh_object_uid === uid &&
+          f.rh_object_uid === uid,
       )
-      .sort((a, b) => uidOf(a.fact_uid) - uidOf(b.fact_uid))
+      .sort((a, b) => compareUids(a.fact_uid, b.fact_uid))
       .map((f) => f.lh_object_name);
-  const synonyms = phrases(1981);
-  const inverses = phrases(1986);
+  const synonyms = phrases("1981");
+  const inverses = phrases("1986");
   // 5138 and its subtypes read their name and 1981 phrases role 2 first.
   const under5138 = (await reads.coneOf(LOCATION)).has(uid);
   return {

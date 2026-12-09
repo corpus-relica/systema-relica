@@ -30,7 +30,7 @@ import { EmbeddingRefreshService } from "../embedding-refresh.service";
 import { EMBEDDING_DIMENSIONS, storeEmbeddings } from "../embed-sync";
 import type { EmbedResult } from "../embedding-client.service";
 import { hashEmbedText } from "../embed-text";
-import { Uid } from "@relica/types";
+import { Uid, isLibraryCollection, tempUid } from "@relica/types";
 
 const MODEL = "test/fake-embedder@1536";
 
@@ -228,18 +228,16 @@ return:
 
     // A public collection outside the library: methods can't write the
     // library (#1340).
-    publicCollection = (await entityRetrieval.getPublicCollectionUids())
-      .map(Number)
-      .find((uid) => uid >= 1_000_000_000)!;
-    publicGroup = Number(
-      (
-        await pgPool.query(
-          `SELECT lh_object_uid FROM facts
+    publicCollection = (await entityRetrieval.getPublicCollectionUids()).find(
+      (uid) => !isLibraryCollection(uid),
+    )!;
+    publicGroup = (
+      await pgPool.query(
+        `SELECT lh_object_uid FROM facts
            WHERE lh_object_name = 'public fact collections'
              AND rel_type_uid = '1225' AND rh_object_uid = '1330' LIMIT 1`,
-        )
-      ).rows[0].lh_object_uid,
-    );
+      )
+    ).rows[0].lh_object_uid;
   }, 60000);
 
   beforeEach(async () => {
@@ -403,7 +401,7 @@ return:
     );
 
     await invoke("fx_refresh_deprecate", {
-      factUid: Number(minted.raw.returnMap.classification),
+      factUid: minted.raw.returnMap.classification,
     });
     await settled();
     expect(await rowOf(thing)).toBeUndefined();
@@ -455,7 +453,7 @@ return:
     const kinds = await insertFacts(
       factService,
       Array.from({ length: 99 }, (_, i) => ({
-        lh_object_uid: i + 1,
+        lh_object_uid: tempUid(i + 1),
         lh_object_name: `burstling ${i}`,
         rel_type_uid: "1146",
         rel_type_name: "is a specialization of",

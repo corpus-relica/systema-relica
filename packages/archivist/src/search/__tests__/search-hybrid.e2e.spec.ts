@@ -256,18 +256,18 @@ describe("search:hybrid — E2E (#959)", () => {
       const { hits } = await find({ query, valuesOf });
       return Object.fromEntries(hits.map((hit) => [hit.uid, hit.parents]));
     };
-    const parent = (parentUid: Uid, via: number) =>
+    const parent = (parentUid: Uid, via: Uid) =>
       expect.objectContaining({ uid: parentUid, via });
 
     const found = await parentsOf("quorvan");
     // Two 1146 facts to physical object: listed once.
-    expect(found[uid.stone]).toEqual([parent(PHYSICAL_OBJECT_UID, 1146)]);
+    expect(found[uid.stone]).toEqual([parent(PHYSICAL_OBJECT_UID, "1146")]);
     expect(found[uid.pump]).toEqual([
       { uid: uid.stone, name: "quorvanite", via: 1146 },
     ]);
-    expect(found[uid.dabbo]).toEqual([parent(uid.stone, 1225)]);
+    expect(found[uid.dabbo]).toEqual([parent(uid.stone, "1225")]);
     expect((await parentsOf("zentrish", uid.stone))[uid.value]).toEqual([
-      parent(uid.stone, 1726),
+      parent(uid.stone, "1726"),
     ]);
   });
 

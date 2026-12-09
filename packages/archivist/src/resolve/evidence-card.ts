@@ -2,19 +2,28 @@ import type { EvidenceCard, ResolveMention } from "@relica/websocket-contracts";
 import type { Candidate } from "./candidate-pool";
 import { otherEnd, type Kinds } from "./candidate-nets";
 import { close } from "./closeness";
-import { uidOf, type FactRow, type ResolveReads } from "./reads";
+import { type FactRow, type ResolveReads } from "./reads";
 import { readingsOf } from "./relation-reading";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /** At most this many facts on a card. */
 export const CARD_FACTS = 10;
 const SUBTYPES = 5;
-const NAMING = new Set([1981, 1982, 1983, 1986]);
-const SYMBOL = "5523";
-const DEFINING = new Set([1146, 1225, 1726]);
+const NAMING = new Set<Uid>(["1981", "1982", "1983", "1986"]);
+const SYMBOL: Uid = "5523";
+const DEFINING = new Set<Uid>(["1146", "1225", "1726"]);
 /** Facts that describe a thing: aspects, place, occurrences, ownership, parts, values, time. */
-const DESCRIBING = new Set([
-  1727, 5138, 5644, 4767, 4907, 1190, 1260, 5020, 5025, 4872,
+const DESCRIBING = new Set<Uid>([
+  "1727",
+  "5138",
+  "5644",
+  "4767",
+  "4907",
+  "1190",
+  "1260",
+  "5020",
+  "5025",
+  "4872",
 ]);
 
 const quoted = (name: string) =>
@@ -27,7 +36,7 @@ export function sentence(f: FactRow): string {
 }
 
 const own = (f: FactRow, uid: Uid) =>
-  uidOf(f.lh_object_uid) === uid && uidOf(f.rh_object_uid) === uid;
+  f.lh_object_uid === uid && f.rh_object_uid === uid;
 
 /**
  * What the judge sees about one candidate (#1309, resolve lab L4), from the
@@ -52,14 +61,12 @@ export async function evidenceCard(
 
   const names = new Set([hit.name]);
   for (const f of facts) {
-    const rel = uidOf(f.rel_type_uid);
+    const rel = f.rel_type_uid;
     if (NAMING.has(rel) && own(f, uid)) names.add(f.lh_object_name);
-    if (rel === SYMBOL && uidOf(f.lh_object_uid) === uid)
-      names.add(f.rh_object_name);
+    if (rel === SYMBOL && f.lh_object_uid === uid) names.add(f.rh_object_name);
   }
   const defining = facts.filter(
-    (f) =>
-      DEFINING.has(uidOf(f.rel_type_uid)) && uidOf(f.lh_object_uid) === uid,
+    (f) => DEFINING.has(f.rel_type_uid) && f.lh_object_uid === uid,
   );
   const definition =
     hit.definition ||
@@ -95,12 +102,12 @@ export async function evidenceCard(
     card.kindChain = chain;
     card.subtypes = subtypes.slice(0, SUBTYPES);
   } else {
-    const kindFacts = defining.filter((f) => uidOf(f.rel_type_uid) !== 1146);
+    const kindFacts = defining.filter((f) => f.rel_type_uid !== "1146");
     card.kinds = kindFacts.map((f) => f.rh_object_name);
     if (kindFacts.length) {
       card.kindChain = [
         card.kinds,
-        ...(await reads.kindChain(uidOf(kindFacts[0].rh_object_uid), 2)),
+        ...(await reads.kindChain(kindFacts[0].rh_object_uid, 2)),
       ];
     }
   }
@@ -131,17 +138,17 @@ export async function evidenceCard(
     relatedUids.has(o) || relatedNames.some((n) => close(n, name));
 
   const lateral = facts.filter(
-    (f) => !kinds.skip.has(uidOf(f.rel_type_uid)) && !own(f, uid),
+    (f) => !kinds.skip.has(f.rel_type_uid) && !own(f, uid),
   );
   // Related things met through the fact's other end: a shared scene, ship, room.
   const withRelated = new Map<FactRow, string[]>();
   await Promise.all(
     lateral.map(async (f) => {
-      if (!kinds.through.has(uidOf(f.rel_type_uid))) return;
+      if (!kinds.through.has(f.rel_type_uid)) return;
       const [o] = otherEnd(f, uid);
       const met = new Set<string>();
       for (const g of await reads.factsOf(o)) {
-        if (!kinds.through.has(uidOf(g.rel_type_uid))) continue;
+        if (!kinds.through.has(g.rel_type_uid)) continue;
         const [p, name] = otherEnd(g, o);
         if (p !== uid && isRelated(p, name)) met.add(name);
       }
@@ -151,10 +158,10 @@ export async function evidenceCard(
   const tier = (f: FactRow) => {
     const [o, name] = otherEnd(f, uid);
     if (isRelated(o, name) || withRelated.has(f)) return 0;
-    return DESCRIBING.has(uidOf(f.rel_type_uid)) ? 1 : 2;
+    return DESCRIBING.has(f.rel_type_uid) ? 1 : 2;
   };
   lateral.sort(
-    (a, b) => tier(a) - tier(b) || uidOf(a.fact_uid) - uidOf(b.fact_uid),
+    (a, b) => tier(a) - tier(b) || compareUids(a.fact_uid, b.fact_uid),
   );
   card.facts = lateral.slice(0, CARD_FACTS).map((f) => {
     const met = withRelated.get(f);

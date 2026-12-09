@@ -155,7 +155,7 @@ export class PlacementService {
               },
               visibleCollections,
             )
-            .then((r) => keep(r.hits.map((h) => Number(h.uid)))),
+            .then((r) => keep(r.hits.map((h) => h.uid))),
         ),
       ),
       this.embed(concepts.map((c) => meaningText(c.term, c.definition))),
@@ -169,9 +169,9 @@ export class PlacementService {
             retrieval: { vectors: "unavailable" as const },
           };
         }
-        let rows: any[];
+        let rows: { uid: Uid }[];
         try {
-          rows = await this.graphService.execQuery(
+          rows = await this.graphService.execQuery<{ uid: Uid }>(
             nearestKindsQuery,
             [
               JSON.stringify(vectors.vectors[i]),
@@ -190,7 +190,7 @@ export class PlacementService {
             retrieval: { vectors: "unavailable" as const },
           };
         }
-        const byMeaning = keep(rows.map((r: any) => Number(r.uid)));
+        const byMeaning = keep(rows.map((r) => r.uid));
         return {
           uids: mergeRanks(byName[i], byMeaning),
           retrieval: { vectors: "used" as const },
