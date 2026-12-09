@@ -25,7 +25,7 @@ false.
 | `isTempUid(uid)` | `"1"` to `"99"` | `n >= 1 && n <= 99`, `isTempUid(5)` |
 | `isStoredUid(uid)` | a UID that isn't temporary | `uid > MAX_TEMP_UID` |
 | `tempUid(n)` | the text of counter value `n` (1–99); throws outside | `String(next++)` |
-| `isNumberUid(uid)` | the shape of a `#` number (its canonical form is #28's) | — |
+| `isNumberUid(uid)` | a `#` number in its canonical form (`"#34E-1"`; not `"#007"`, `"#-0"` or `"#1E+6"`) | — |
 | `isDateUid(uid)` | `15000000` to `29999999`: a day, or a library month or year | `uid >= 15000000 && uid <= 30000000` |
 | `isDayUid(uid)`, `dayOfUid(uid)` | a real calendar day; `{year, month, day}` or null | the calendar half of `dateOf`, `dayDate` |
 | `dayUidOf(y, m, d)` | the UID of a day, `YYYYMMDD`, or null | `year * 10000 + month * 100 + day` |
@@ -45,6 +45,29 @@ no fact at that UID.
 The edge cases every predicate is pinned on are in one table,
 `packages/types/src/uid-edge-cases.ts`. It is used by both the jest test and the
 Postgres check below.
+
+## Numbers (`packages/types/src/number-uids.ts`)
+
+A number's UID is its written value (#28,
+[MDR-003](MDR/MDR-003-gellish-number-uids.md)): `#`, a `-` when negative, the digits as
+written with the point removed and leading zeros dropped, then `E-n` when it is written
+with n decimals. "3.4" is `#34E-1` and "3.40" is `#340E-2`: two things, of different
+kinds. Text and UID map one to one, so a number is never looked up by name.
+
+`uidSchema` accepts that form only, so each number has one UID. Gellish 2020 writes seven
+powers of ten another way (`#1E+6`); those are read by the helper, but they aren't UIDs.
+
+| function | answers |
+|---|---|
+| `numberUidOf(text)` | `"3.40"` → `"#340E-2"`, or null. Strict: the text must be its own canonical writing. `"+3"`, `".5"`, `"5."`, `"007"`, `"1,000"`, `"1e6"`, `"-0"` and padded text are refused, never tidied; at most 40 digits and 99 decimals |
+| `writtenTextOf(uid)` | `"#340E-2"` → `"3.40"`; reads Gellish's `"#1E+6"` too |
+| `numberKindOf(uid)` | the number's kind, from the UID alone (`NUMBER_KINDS`): a positive integer is 920245 natural number, zero or a negative integer 920005 integer number, one to four decimals 928233 to 928236, more 920008 rational number |
+| `canonicalNumberUid(written)` | the one UID of a number however Gellish wrote it: `"#1E+6"` → `"#1000000"` |
+| `numberPartsOf(written)`, `decimalsOf(written)` | sign, digits and power of ten; the decimals written |
+| `compareNumberUids(a, b)` | by value, exactly (no floats); equal values by fewer decimals first. Throws on anything that isn't a number UID |
+
+`compareNumberUids` is not `compareUids`: see "Lowest UID wins" below. There is no SQL
+value order yet; nothing needs one.
 
 ## The SQL twins (`packages/types/src/uid-sql.ts`)
 
@@ -94,7 +117,7 @@ TypeScript twin is `compareUids`. It sorts:
   `#` numbers are never fact, collection or relation UIDs.
 
 Among themselves, `#` numbers sort in the same length-then-character order. That order is
-stable but not numeric: value order is #28's. For columns that never hold a `#` number
+stable but not numeric: for value order use `compareNumberUids` (TypeScript only). For columns that never hold a `#` number
 (fact, collection, relation UIDs), `{ digitsOnly: true }` drops the first term.
 
 **Why this option** (measured in #27 on dev's facts, bigint against text; details in ctx

@@ -28,7 +28,7 @@ interface BaseMessage {
 
 ### UIDs are text
 
-Every UID in a contract is a `Uid` (TypeScript) or `uidSchema` (Zod), both from `@relica/types` (#26); there is no other copy. A UID is text in one of two shapes: digits (`"730000"`, at most `"9007199254740991"`) or `#` and a number (`"#34E-1"`). `uidSchema` is strict: a JSON number, `"0"`, a leading zero, a negative, a name or padded text is refused, never converted. A form's pick that is still empty is `null`, never 0, and a fact with no collection (`collection_uid: null`) is global.
+Every UID in a contract is a `Uid` (TypeScript) or `uidSchema` (Zod), both from `@relica/types` (#26); there is no other copy. A UID is text in one of two shapes: digits (`"730000"`, at most `"9007199254740991"`) or `#` and a number as written (`"#34E-1"` is 3.4, `"#340E-2"` is 3.40; #28, [MDR-003](../../docs/dev/MDR/MDR-003-gellish-number-uids.md)). `uidSchema` is strict: a JSON number, `"0"`, a leading zero, a negative, a name or padded text is refused, never converted, and so is a `#` number that isn't in its canonical form (`"#007"`, `"#-0"`, `"#1E+6"`). A form's pick that is still empty is `null`, never 0, and a fact with no collection (`collection_uid: null`) is global.
 
 Never compare UIDs by size or turn them into numbers: "1000000000" sorts before "730000" as text, and `Number("#34E-1")` is NaN. Ask `@relica/types`' predicates instead (`isTempUid`, `isLibraryCollection`, `isDateUid`, `isMintedFactUid`, `compareUids` …), or their SQL twins; a lint rule flags the rest (#27, [`docs/dev/uid-predicates.md`](../../docs/dev/uid-predicates.md)).
 

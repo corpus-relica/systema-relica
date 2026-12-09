@@ -18,7 +18,8 @@ describe("uidSchema", () => {
     ["a # integer", "#34"],
     ["a negative # number", "#-12"],
     ["a # number with an exponent", "#34E-1"],
-    ["a # number with a positive exponent", "#5E+3"],
+    ["a # number with trailing zeros", "#340E-2"],
+    ["a # zero with a decimal", "#0E-1"],
   ])("accepts %s", (_label, value) => {
     expect(uidSchema.safeParse(value).success).toBe(true);
   });
@@ -38,6 +39,10 @@ describe("uidSchema", () => {
     ["a bare #", "#"],
     ["a # fraction", "#3.4"],
     ["a lower-case exponent", "#34e-1"],
+    ["a # number with a positive exponent", "#1E+6"],
+    ["a # number with a leading zero", "#007"],
+    ["a # negative zero", "#-0"],
+    ["a # exponent with a leading zero", "#3E-01"],
     ["null", null],
   ])("refuses %s", (_label, value) => {
     expect(uidSchema.safeParse(value).success).toBe(false);

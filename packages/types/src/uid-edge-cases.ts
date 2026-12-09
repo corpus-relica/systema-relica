@@ -46,6 +46,16 @@ export const UID_EDGE_CASES: readonly UidEdgeCase[] = [
   { uid: "", ...no },
   { uid: "logic:1", ...no },
   { uid: "#", ...no },
+  // # numbers that aren't in the canonical form (#28): not UIDs either.
+  { uid: "#007", ...no },
+  { uid: "#-0", ...no },
+  { uid: "#-0E-1", ...no },
+  { uid: "#1E+6", ...no },
+  { uid: "#3E-01", ...no },
+  { uid: "#34E-0", ...no },
+  { uid: "#34E-100", ...no },
+  { uid: "#3.4", ...no },
+  { uid: "#34e-1", ...no },
   { uid: "9007199254740992", ...no },
 
   // Temporary UIDs, "1" to "99".
@@ -58,7 +68,11 @@ export const UID_EDGE_CASES: readonly UidEdgeCase[] = [
   { uid: "#0", ...no, stored: true, number: true, class: "number" },
   { uid: "#-101", ...no, stored: true, number: true, class: "number" },
   { uid: "#34E-1", ...no, stored: true, number: true, class: "number" },
-  { uid: "#1E+6", ...no, stored: true, number: true, class: "number" },
+  { uid: "#340E-2", ...no, stored: true, number: true, class: "number" },
+  { uid: "#-5E-1", ...no, stored: true, number: true, class: "number" },
+  { uid: "#0E-1", ...no, stored: true, number: true, class: "number" },
+  { uid: "#1E-99", ...no, stored: true, number: true, class: "number" },
+  { uid: "#1000000", ...no, stored: true, number: true, class: "number" },
 
   // Library collections: fewer than ten digits.
   { uid: "730000", ...other },

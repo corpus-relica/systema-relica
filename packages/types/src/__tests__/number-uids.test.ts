@@ -14,6 +14,7 @@ import {
   numberUidOf,
   writtenTextOf,
 } from "../number-uids";
+import { isNumberUidShape, uidSchema } from "../uid";
 import { NUMBER_KINDS } from "../uid-constants";
 
 /** Written text, its UID, and the kind the UID gives. */
@@ -142,6 +143,48 @@ describe("accepted text is its own canonical writing", () => {
   it("gives every accepted text its own UID", () => {
     const uids = texts.map(numberUidOf).filter((uid) => uid !== null);
     expect(new Set(uids).size).toBe(uids.length);
+  });
+});
+
+describe("uidSchema takes the canonical form only", () => {
+  it.each(NUMBERS)("%s: %s is a UID", (_text, uid) => {
+    expect(isNumberUidShape(uid)).toBe(true);
+    expect(uidSchema.safeParse(uid).success).toBe(true);
+  });
+
+  // Every sign, digits and exponent from small alphabets, canonical or not:
+  // the shape accepts exactly the writings that are their own canonical UID.
+  const signs = ["", "-"];
+  const digits = ["0", "00", "1", "01", "5", "10", "123", "1".repeat(40)];
+  const exponents = [
+    "",
+    "E-0",
+    "E-1",
+    "E-01",
+    "E-10",
+    "E-99",
+    "E-100",
+    "E+0",
+    "E+1",
+    "E+6",
+  ];
+  const written = signs.flatMap((sign) =>
+    digits.flatMap((digit) =>
+      exponents.map((exponent) => `#${sign}${digit}${exponent}`),
+    ),
+  );
+
+  it("accepts a writing exactly when it is its own canonical UID", () => {
+    const accepted = written.filter((uid) => isNumberUidShape(uid));
+    const canonical = written.filter((uid) => canonicalNumberUid(uid) === uid);
+    expect(accepted).toEqual(canonical);
+    // 0, 1, 5, 10, 123 and the 40 digits, negative but for 0, each plain or
+    // with one of three exponents: 11 × 4.
+    expect(accepted).toHaveLength(44);
+  });
+
+  it("refuses a 41st digit", () => {
+    expect(isNumberUidShape(`#${"1".repeat(41)}`)).toBe(false);
   });
 });
 

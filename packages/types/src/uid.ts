@@ -4,13 +4,15 @@
  * A UID is either
  * - a digit UID: what Relica and Gellish have always used, e.g. "730000"
  *   (temporary UIDs "1" to "99" are digit UIDs too, #1263); or
- * - a `#` number: Gellish 2020 identifies a number by its value, e.g.
- *   "#34E-1" is 3.4 and "#1E+6" is a million.
+ * - a `#` number: Gellish 2020 identifies a number by its value as
+ *   written, e.g. "#34E-1" is 3.4 and "#340E-2" is 3.40 (#28, MDR-003).
  *
  * There are no other forms: no `prefix:` UIDs (2020's `logic:N` rules file
  * isn't loaded). `uidSchema` takes text only, never a number, so a caller
- * still sending numbers is refused instead of quietly converted. Checking a
- * `#` number's canonical form is #28's; this only checks its shape.
+ * still sending numbers is refused instead of quietly converted. A `#` number
+ * is accepted in its canonical form only, so each number has one UID:
+ * "#007", "#-0" and Gellish's own "#1E+6" are refused, as "007" is
+ * (`number-uids.ts` computes the form, and reads Gellish's).
  *
  * Imports only zod: Viewfinder loads this package, and a cycle here blanked
  * it once (#1318).
@@ -30,7 +32,12 @@ export const MAX_DIGIT_UID = "9007199254740991";
  * lookaround or named groups; a test checks).
  */
 export const DIGIT_UID = /^[1-9][0-9]{0,15}$/;
-export const NUMBER_UID = /^#-?[0-9]{1,40}(?:E[+-][0-9]{1,3})?$/;
+/**
+ * A `#` number in its canonical form (#28, MDR-003): `#`, then 0 or an
+ * optional `-` and up to 40 digits with no leading zero, then `E-` and the
+ * decimals written (1 to 99) when there are any. No `E+`, no negative zero.
+ */
+export const NUMBER_UID = /^#(?:0|-?[1-9][0-9]{0,39})(?:E-[1-9][0-9]?)?$/;
 
 /** Whether `value` is a digit UID: no leading zero, at most MAX_DIGIT_UID. */
 export const isDigitUid = (value: unknown): value is Uid =>
@@ -40,7 +47,7 @@ export const isDigitUid = (value: unknown): value is Uid =>
     // eslint-disable-next-line no-restricted-syntax -- uid: two digit strings of the same length, so text order is numeric order
     value <= MAX_DIGIT_UID);
 
-/** Whether `value` has the shape of a `#` number UID. */
+/** Whether `value` is a `#` number UID, in its canonical form. */
 export const isNumberUidShape = (value: unknown): value is Uid =>
   typeof value === "string" && NUMBER_UID.test(value);
 

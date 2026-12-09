@@ -56,8 +56,9 @@ export const isStoredUid = (uid: MaybeUid): boolean =>
   isUid(uid) && !isTempUid(uid);
 
 /**
- * Whether `uid` has the shape of a Gellish 2020 number UID (`#34E-1` is
- * 3.4). Its canonical form and its kind are #28's.
+ * Whether `uid` is a Gellish 2020 number UID in its canonical form
+ * (`#34E-1` is 3.4; `#1E+6` and `#007` aren't UIDs). Its written text, kind
+ * and value order are in `number-uids.ts` (#28).
  */
 export const isNumberUid = (uid: MaybeUid): boolean => isNumberUidShape(uid);
 
@@ -166,8 +167,8 @@ export const uidClassOf = (uid: MaybeUid): UidClass | null => {
  * "Lowest UID first" for text UIDs: digit UIDs in numeric order (shorter
  * first, then character by character, which is numeric order since a digit
  * UID has no leading zero), then `#` numbers after every digit UID, in the
- * same length-then-character order (stable, but not numeric: a number's
- * value order is #28's). The SQL twin is `uidOrderSql`.
+ * same length-then-character order (stable, but not numeric: for a number's
+ * value order use `compareNumberUids`, #28). The SQL twin is `uidOrderSql`.
  */
 export const compareUids = (a: Uid, b: Uid): number => {
   const hashA = a.startsWith("#") ? 1 : 0;
