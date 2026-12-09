@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema } from "@relica/types";
 
 /**
  * Deletion events (#1050). Archivist's services emit these after COMMIT, never
@@ -16,10 +17,10 @@ import { z } from "zod";
  */
 export const DeletedFactRowSchema = z
   .object({
-    fact_uid: z.coerce.number(),
-    lh_object_uid: z.coerce.number(),
-    rel_type_uid: z.coerce.number(),
-    rh_object_uid: z.coerce.number(),
+    fact_uid: uidSchema,
+    lh_object_uid: uidSchema,
+    rel_type_uid: uidSchema,
+    rh_object_uid: uidSchema,
   })
   .passthrough();
 
@@ -27,7 +28,7 @@ export type DeletedFactRow = z.infer<typeof DeletedFactRowSchema>;
 
 /** `FactEvents.DELETED`: facts deleted on their own. */
 export const FactsDeletedEventSchema = z.object({
-  fact_uids: z.array(z.coerce.number()),
+  fact_uids: z.array(uidSchema),
   deletedFacts: z.array(DeletedFactRowSchema),
 });
 
@@ -38,7 +39,7 @@ export type FactsDeletedEvent = z.infer<typeof FactsDeletedEventSchema>;
  * them. These facts get no `FactEvents.DELETED` of their own.
  */
 export const EntitiesDeletedEventSchema = z.object({
-  uids: z.array(z.coerce.number()),
+  uids: z.array(uidSchema),
   deletedFacts: z.array(DeletedFactRowSchema),
 });
 

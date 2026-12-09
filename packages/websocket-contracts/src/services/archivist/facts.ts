@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DeleteScopeSchema } from "./delete-scope";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
-import { Fact } from "@relica/types";
+import { Fact, uidSchema } from "@relica/types";
 
 // =====================================================
 // FACT MESSAGE TYPES (from archivist websocket.types.ts)
@@ -12,9 +12,9 @@ import { Fact } from "@relica/types";
  */
 export const FactCreateMessageSchema = z
   .object({
-    lh_object_uid: z.number(),
-    rh_object_uid: z.number(),
-    rel_type_uid: z.number(),
+    lh_object_uid: uidSchema,
+    rh_object_uid: uidSchema,
+    rel_type_uid: uidSchema,
   })
   .catchall(z.any()); // Allow additional properties
 
@@ -31,7 +31,7 @@ export type FactCreateMessage = z.infer<typeof FactCreateMessageSchema>;
  */
 export const FactUpdateMessageSchema = FactCreateMessageSchema.partial().extend(
   {
-    fact_uid: z.number(),
+    fact_uid: uidSchema,
     callerScope: DeleteScopeSchema,
   },
 );
@@ -49,17 +49,18 @@ export type FactUpdateMessage = z.infer<typeof FactUpdateMessageSchema>;
  * re-renders reversed as a consequence of the lh/rh swap).
  */
 export const FactReExpressMessageSchema = z.object({
-  fact_uid: z.number().int().positive(),
-  // Absent leaves the fact in its collection; a value moves it (#1051).
-  collection_uid: z.number().int().optional(),
+  fact_uid: uidSchema,
+  // Absent leaves the fact in its collection; a UID moves it there, and null
+  // makes it global (admins only, #1051).
+  collection_uid: uidSchema.nullable().optional(),
   rel_type_name: z.string().min(1),
-  lh_object_uid: z.number().int().positive().optional(),
+  lh_object_uid: uidSchema.optional(),
   lh_object_name: z.string().optional(),
-  rh_object_uid: z.number().int().positive().optional(),
+  rh_object_uid: uidSchema.optional(),
   rh_object_name: z.string().optional(),
-  lh_role_uid: z.number().int().nullable().optional(),
+  lh_role_uid: uidSchema.nullable().optional(),
   lh_role_name: z.string().nullable().optional(),
-  rh_role_uid: z.number().int().nullable().optional(),
+  rh_role_uid: uidSchema.nullable().optional(),
   rh_role_name: z.string().nullable().optional(),
 });
 
@@ -70,7 +71,7 @@ export type FactReExpressMessage = z.infer<typeof FactReExpressMessageSchema>;
  * forms (synonyms 1981 + inverse phrases 1986) of a relation KIND.
  */
 export const FactRelationNamesMessageSchema = z.object({
-  uid: z.number().int().positive(), // rel_type_uid of the relation kind
+  uid: uidSchema, // rel_type_uid of the relation kind
 });
 
 export type FactRelationNamesMessage = z.infer<
@@ -102,21 +103,21 @@ export type FactRelationNamesResponse = z.infer<
  * doesn't exist).
  */
 export const FactUpsertFieldsSchema = z.object({
-  fact_uid: z.number(),
+  fact_uid: uidSchema,
   // Any partial fields to update
-  lh_object_uid: z.number().optional(),
+  lh_object_uid: uidSchema.optional(),
   lh_object_name: z.string().optional(),
-  rel_type_uid: z.number().optional(),
+  rel_type_uid: uidSchema.optional(),
   rel_type_name: z.string().optional(),
-  rh_object_uid: z.number().optional(),
+  rh_object_uid: uidSchema.optional(),
   rh_object_name: z.string().optional(),
-  rh_role_uid: z.number().optional(),
+  rh_role_uid: uidSchema.optional(),
   rh_role_name: z.string().optional(),
   partial_definition: z.string().optional(),
   full_definition: z.string().optional(),
-  collection_uid: z.number().optional(),
+  collection_uid: uidSchema.nullable().optional(),
   collection_name: z.string().optional(),
-  uom_uid: z.number().optional(),
+  uom_uid: uidSchema.optional(),
   uom_name: z.string().optional(),
 });
 
@@ -149,7 +150,7 @@ export type FactUpsertBatchMessage = z.infer<
  * Fact delete data structure
  */
 export const FactDeleteMessageSchema = z.object({
-  fact_uid: z.number(),
+  fact_uid: uidSchema,
   deleteScope: DeleteScopeSchema,
 });
 
@@ -159,10 +160,10 @@ export type FactDeleteMessage = z.infer<typeof FactDeleteMessageSchema>;
  * Fact query data structure
  */
 export const FactQueryMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   includeSubtypes: z.boolean().optional(),
   maxDepth: z.number().optional(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type FactQueryMessage = z.infer<typeof FactQueryMessageSchema>;
@@ -220,7 +221,7 @@ export type FactDeleteRequest = z.infer<typeof FactDeleteRequestSchema>;
 export const FactDeleteResponseSchema = BaseResponseSchema.extend({
   data: z
     .object({
-      fact_uid: z.number(),
+      fact_uid: uidSchema,
       success: z.boolean(),
     })
     .optional(),
@@ -345,7 +346,7 @@ export type FactValidateResponse = z.infer<typeof FactValidateResponseSchema>;
 export const FactBatchGetMessageSchema = z.object({
   skip: z.number(),
   range: z.number(),
-  relTypeUids: z.array(z.number()).optional(),
+  relTypeUids: z.array(uidSchema).optional(),
 });
 
 export type FactBatchGetMessage = z.infer<typeof FactBatchGetMessageSchema>;
@@ -393,35 +394,35 @@ export type FactCountResponse = z.infer<typeof FactCountResponseSchema>;
  */
 export const FactSchema = z.object({
   sequence: z.number().optional(),
-  language_uid: z.number().optional(),
+  language_uid: uidSchema.optional(),
   language: z.string().optional(),
-  lh_context_uid: z.number().optional(),
+  lh_context_uid: uidSchema.optional(),
   lh_context_name: z.string().optional(),
-  lh_object_uid: z.number(),
+  lh_object_uid: uidSchema,
   lh_cardinalities: z.string().optional(),
   lh_object_name: z.string().optional(),
-  fact_uid: z.number(),
-  rel_type_uid: z.number(),
+  fact_uid: uidSchema,
+  rel_type_uid: uidSchema,
   rel_type_name: z.string().optional(),
-  rh_object_uid: z.number(),
+  rh_object_uid: uidSchema,
   rh_cardinalities: z.string().optional(),
   rh_object_name: z.string().optional(),
   partial_definition: z.string().optional(),
   full_definition: z.string().optional(),
-  uom_uid: z.number().optional(),
+  uom_uid: uidSchema.optional(),
   uom_name: z.string().optional(),
   remarks: z.string().optional(),
   approval_status: z.string().optional(),
-  successor_uid: z.number().optional(),
+  successor_uid: uidSchema.optional(),
   // Start and end of validity (Gellish columns 9 and 10): a fact may have
   // neither, so both may be null (#1451, #860).
   effective_from: z.string().nullable().optional(),
   latest_update: z.string().nullable().optional(),
   author: z.string().optional(),
   reference: z.string().optional(),
-  collection_uid: z.number().optional(),
+  collection_uid: uidSchema.nullable().optional(),
   collection_name: z.string().optional(),
-  validity_context_uid: z.number().optional(),
+  validity_context_uid: uidSchema.optional(),
   validity_context_name: z.string().optional(),
   intention: z.string().optional(),
   // When Relica recorded the row and last touched it (Gellish column 22,
@@ -431,8 +432,8 @@ export const FactSchema = z.object({
   // Gellish columns 24, 13 and 6 (#1453, migration 039): why the status
   // became what it is; who first proposed the fact; the UID half of author
   reason: z.string().nullable().optional(),
-  creator_uid: z.number().nullable().optional(),
-  author_uid: z.number().nullable().optional(),
+  creator_uid: uidSchema.nullable().optional(),
+  author_uid: uidSchema.nullable().optional(),
 });
 
 // =====================================================
@@ -466,12 +467,12 @@ export type FactSubmitFactResponse = z.infer<
 export const FactValidationErrorSchema = z.object({
   index: z.number(),
   /** The checked fact's UID, when it has one (a method dry run's facts do, #1265). */
-  fact_uid: z.number().optional(),
-  lh_object_uid: z.number().optional(),
+  fact_uid: uidSchema.optional(),
+  lh_object_uid: uidSchema.optional(),
   lh_object_name: z.string().optional(),
-  rel_type_uid: z.number().optional(),
+  rel_type_uid: uidSchema.optional(),
   rel_type_name: z.string().optional(),
-  rh_object_uid: z.number().optional(),
+  rh_object_uid: uidSchema.optional(),
   rh_object_name: z.string().optional(),
   field: z
     .enum(["lh", "rel", "rh", "valid_ctx", "role1", "role2", "general"])
@@ -537,7 +538,7 @@ export type FactSubmitBatchResponse = z.infer<
  */
 export const FactValidateBatchMessageSchema = z.object({
   facts: z.array(FactSchema.partial({ fact_uid: true })),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(uidSchema).optional(),
 });
 
 export type FactValidateBatchMessage = z.infer<
@@ -585,8 +586,8 @@ export type FactValidateBatchResponse = z.infer<
  * Batch definitive facts request data structure
  */
 export const FactGetDefinitiveBatchMessageSchema = z.object({
-  uids: z.array(z.number()),
-  visibleCollections: z.array(z.number()),
+  uids: z.array(uidSchema),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type FactGetDefinitiveBatchMessage = z.infer<
@@ -606,7 +607,7 @@ export type FactGetDefinitiveBatchRequest = z.infer<
 export const FactGetDefinitiveBatchResponseSchema = BaseResponseSchema.extend({
   data: z.array(
     z.object({
-      uid: z.number(),
+      uid: uidSchema,
       facts: z.array(FactSchema),
     }),
   ),
@@ -622,7 +623,7 @@ export type FactGetDefinitiveBatchResponse = z.infer<
 
 // Basic UID query message for new endpoints
 export const FactUidQueryMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   recursive: z.boolean().optional(),
 });
 
@@ -630,7 +631,7 @@ export type FactUidQueryMessage = z.infer<typeof FactUidQueryMessageSchema>;
 
 // Multi-UID query for batch operations
 export const FactMultiUidQueryMessageSchema = z.object({
-  uids: z.array(z.number()),
+  uids: z.array(uidSchema),
 });
 
 export type FactMultiUidQueryMessage = z.infer<
@@ -639,8 +640,8 @@ export type FactMultiUidQueryMessage = z.infer<
 
 // Entity relationship query
 export const FactEntityRelationQueryMessageSchema = z.object({
-  uid1: z.number(),
-  uid2: z.number(),
+  uid1: uidSchema,
+  uid2: uidSchema,
 });
 
 export type FactEntityRelationQueryMessage = z.infer<
@@ -649,8 +650,8 @@ export type FactEntityRelationQueryMessage = z.infer<
 
 // Related subtypes cone query
 export const FactRelatedSubtypesConeQueryMessageSchema = z.object({
-  lh_object_uid: z.number(),
-  rel_type_uid: z.number(),
+  lh_object_uid: uidSchema,
+  rel_type_uid: uidSchema,
 });
 
 export type FactRelatedSubtypesConeQueryMessage = z.infer<
@@ -666,7 +667,7 @@ export type FactGenericResponse = z.infer<typeof FactGenericResponseSchema>;
 
 // Batch delete message
 export const FactBatchDeleteMessageSchema = z.object({
-  uids: z.array(z.number()),
+  uids: z.array(uidSchema),
   deleteScope: DeleteScopeSchema,
 });
 
@@ -677,9 +678,9 @@ export type FactBatchDeleteMessage = z.infer<
 // Triple-based fact message with comprehensive optional fields
 export const FactTripleMessageSchema = z.object({
   // Required fields
-  lh_object_uid: z.number(),
-  rel_type_uid: z.number(),
-  rh_object_uid: z.number(),
+  lh_object_uid: uidSchema,
+  rel_type_uid: uidSchema,
+  rh_object_uid: uidSchema,
 
   // Optional - entity/relation names (auto-looked up if not provided)
   lh_object_name: z.string().optional(),
@@ -689,11 +690,11 @@ export const FactTripleMessageSchema = z.object({
   // Optional - definitions and collection
   partial_definition: z.string().optional(),
   full_definition: z.string().optional(),
-  collection_uid: z.number().optional(),
+  collection_uid: uidSchema.nullable().optional(),
   collection_name: z.string().optional(),
 
   // Optional - language
-  language_uid: z.number().optional(),
+  language_uid: uidSchema.optional(),
   language: z.string().optional(),
 
   // Optional - metadata
@@ -703,15 +704,15 @@ export const FactTripleMessageSchema = z.object({
   sequence: z.number().optional(),
 
   // Optional - context fields
-  lh_context_uid: z.number().optional(),
+  lh_context_uid: uidSchema.optional(),
   lh_context_name: z.string().optional(),
-  validity_context_uid: z.number().optional(),
+  validity_context_uid: uidSchema.optional(),
   validity_context_name: z.string().optional(),
 
   // Optional - role fields
-  lh_role_uid: z.number().optional(),
+  lh_role_uid: uidSchema.optional(),
   lh_role_name: z.string().optional(),
-  rh_role_uid: z.number().optional(),
+  rh_role_uid: uidSchema.optional(),
   rh_role_name: z.string().optional(),
 
   // Optional - cardinalities
@@ -719,12 +720,12 @@ export const FactTripleMessageSchema = z.object({
   rh_cardinalities: z.string().optional(),
 
   // Optional - unit of measure
-  uom_uid: z.number().optional(),
+  uom_uid: uidSchema.optional(),
   uom_name: z.string().optional(),
 
   // Optional - additional fields
   remarks: z.string().optional(),
-  successor_uid: z.number().optional(),
+  successor_uid: uidSchema.optional(),
   intention: z.string().optional(),
 
   // Optional - temporal fields (either may be null, #1451)
@@ -777,12 +778,12 @@ export type FactUnrelateByTripleRequest = z.infer<
 export const FactUnrelateByTripleResponseSchema = BaseResponseSchema.extend({
   data: z.object({
     success: z.boolean(),
-    fact_uid: z.number().optional(),
+    fact_uid: uidSchema.optional(),
     message: z.string(),
     matches: z
       .array(
         z.object({
-          fact_uid: z.number(),
+          fact_uid: uidSchema,
           lh_object_name: z.string(),
           rel_type_name: z.string(),
           rh_object_name: z.string(),
@@ -799,7 +800,7 @@ export type FactUnrelateByTripleResponse = z.infer<
 // Required-roles query (#841): resolve a relation kind's effective required
 // role-1 (4731) and role-2 (4733), inherited up the 1146 hierarchy.
 export const FactGetRequiredRolesMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
 });
 
 export type FactGetRequiredRolesMessage = z.infer<
@@ -807,9 +808,9 @@ export type FactGetRequiredRolesMessage = z.infer<
 >;
 
 const RequiredRoleSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
-  definedOn: z.number(),
+  definedOn: uidSchema,
 });
 
 export const FactGetRequiredRolesResponseSchema = BaseResponseSchema.extend({
@@ -831,8 +832,8 @@ export type FactGetRequiredRolesResponse = z.infer<
 // is required; an empty one answers nothing. Each row is the raw 4714 fact:
 // the player on the LH, the granting level on the RH.
 export const FactGetPossibleRolePlayersMessageSchema = z.object({
-  uid: z.number(),
-  visibleCollections: z.array(z.number()),
+  uid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 export type FactGetPossibleRolePlayersMessage = z.infer<
@@ -846,19 +847,19 @@ export type FactGetPossibleRolePlayersMessage = z.infer<
 // readers (getVersions/getCurrentVersions) and Clarity2's value model read
 // 1393 with it, so they answer alike.
 export const FactGetRelationTreeMessageSchema = z.object({
-  uid: z.number(),
-  relationUid: z.number(),
-  visibleCollections: z.array(z.number()),
+  uid: uidSchema,
+  relationUid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 export type FactGetRelationTreeMessage = z.infer<
   typeof FactGetRelationTreeMessageSchema
 >;
 
-const RelationTreeEndSchema = z.object({ uid: z.number(), name: z.string() });
+const RelationTreeEndSchema = z.object({ uid: uidSchema, name: z.string() });
 
 export const RelationTreeLinkSchema = z.object({
-  factUid: z.number(),
+  factUid: uidSchema,
   role1: RelationTreeEndSchema,
   role2: RelationTreeEndSchema,
 });
@@ -870,12 +871,12 @@ export const RelationTreeSchema = z.object({
   // the members that are role 1 of no link (each step from a link's role 2
   // to its role 1), then by UID; a loop's members come last. A thing in no
   // fact of the relation is a tree of one.
-  members: z.array(z.number()),
+  members: z.array(uidSchema),
   // The facts between members, by role, with their stored names.
   links: z.array(RelationTreeLinkSchema),
   // The members that are role 2 of no fact at all, even one reaching past
   // the cap (for 1393, the current versions).
-  ends: z.array(z.number()),
+  ends: z.array(uidSchema),
   // The cap left something out.
   truncated: z.boolean(),
 });
@@ -885,7 +886,7 @@ export type RelationTree = z.infer<typeof RelationTreeSchema>;
 // Fact instances of a relation kind (#948): rows where rel_type_uid matches
 // the given kind (or its subtype cone), collection-scoped and paginated.
 export const FactGetFactInstancesMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   includeCone: z.boolean().optional(),
   page: z.number().optional(),
   pageSize: z.number().optional(),

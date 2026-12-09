@@ -7,6 +7,7 @@ import {
   HybridSearchResultSchema,
   SearchFilterSchema,
 } from "../archivist/search";
+import { uidSchema } from "@relica/types";
 
 // User action constants - actions sent FROM viewfinder TO portal
 export const PortalUserActions = {
@@ -48,13 +49,13 @@ export const PortalUserActions = {
 export const SelectEntityRequestSchema = z.object({
   userId: z.number(),
   environmentId: z.string(),
-  uid: z.number(),
+  uid: uidSchema,
 });
 
 export const SelectFactRequestSchema = z.object({
   userId: z.number(),
   environmentId: z.string(),
-  uid: z.number(),
+  uid: uidSchema,
 });
 
 export const SelectNoneRequestSchema = z.object({
@@ -62,13 +63,13 @@ export const SelectNoneRequestSchema = z.object({
 });
 
 export const LoadSpecializationHierarchyRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number(),
   environmentId: z.string().optional(),
 });
 
 export const LoadEntityRequestSchema = z.object({
-  uid: z.union([z.string(), z.number()]),
+  uid: uidSchema,
   userId: z.string().optional(),
 });
 
@@ -78,58 +79,58 @@ export const ClearEntitiesRequestSchema = z.object({
 });
 
 export const LoadAllRelatedFactsRequestSchema = z.object({
-  uid: z.union([z.string(), z.number()]),
+  uid: uidSchema,
   userId: z.string().optional(),
 });
 
 // #948: load a single fact instance into the environment by fact UID
 export const LoadFactInstanceRequestSchema = z.object({
-  factUid: z.number(),
+  factUid: uidSchema,
   userId: z.string().optional(),
 });
 
 export const LoadSubtypesConeRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number(),
   environmentId: z.string(),
 });
 
 export const UnloadEntityRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number(),
   environmentId: z.string().optional(),
 });
 
 export const UnloadSubtypesConeRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number(),
   environmentId: z.string().optional(),
 });
 
 export const DeleteEntityRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number(),
 });
 
 export const DeleteFactRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number(),
 });
 
 export const LoadEntitiesRequestSchema = z.object({
-  uids: z.array(z.number()),
+  uids: z.array(uidSchema),
   userId: z.number(),
   environmentId: z.string().optional(),
 });
 
 export const UnloadEntitiesRequestSchema = z.object({
-  uids: z.array(z.union([z.string(), z.number()])),
+  uids: z.array(uidSchema),
   userId: z.number(),
   environmentId: z.string(),
 });
 
 export const GetSpecializationHierarchyRequestSchema = z.object({
-  uid: z.union([z.string(), z.number()]),
+  uid: uidSchema,
   userId: z.string().optional(),
 });
 
@@ -183,7 +184,7 @@ export const SuggestSupertypeRequestSchema = SuggestSupertypeInputSchema.extend(
 export const ExecuteUidSearchRequestSchema = z.object({
   userId: z.number(),
   environmentId: z.string().optional(),
-  uid: z.number(),
+  uid: uidSchema,
   page: z.number().optional().default(1),
   pageSize: z.number().optional().default(50),
 });
@@ -198,7 +199,7 @@ export const StartBulkExportRequestSchema = z.object({
   userId: z.number(),
   environmentId: z.string().optional(),
   criteria: z.object({
-    collections: z.array(z.number()).optional(),
+    collections: z.array(uidSchema).optional(),
     dateRange: z
       .object({
         start: z.string().optional(), // ISO date string
@@ -206,7 +207,7 @@ export const StartBulkExportRequestSchema = z.object({
       })
       .optional(),
     creators: z.array(z.string()).optional(), // User IDs/names
-    factTypes: z.array(z.number()).optional(), // Relationship type UIDs
+    factTypes: z.array(uidSchema).optional(), // Relationship type UIDs
     customGelQuery: z.string().optional(), // Custom GEL query for advanced filtering
   }),
   options: z.object({
@@ -237,7 +238,7 @@ export const GetExportPreviewRequestSchema = z.object({
   userId: z.number(),
   environmentId: z.string().optional(),
   criteria: z.object({
-    collections: z.array(z.number()).optional(),
+    collections: z.array(uidSchema).optional(),
     dateRange: z
       .object({
         start: z.string().optional(),
@@ -245,7 +246,7 @@ export const GetExportPreviewRequestSchema = z.object({
       })
       .optional(),
     creators: z.array(z.string()).optional(),
-    factTypes: z.array(z.number()).optional(),
+    factTypes: z.array(uidSchema).optional(),
   }),
 });
 
@@ -348,7 +349,7 @@ export const GetExportFactTypesResponseSchema = StandardResponseSchema.extend({
   data: z
     .array(
       z.object({
-        uid: z.number(),
+        uid: uidSchema,
         name: z.string(),
       }),
     )

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // DEFINITION MESSAGE TYPES (from archivist websocket.types.ts)
@@ -9,7 +10,7 @@ import { BaseRequestSchema, BaseResponseSchema } from "../../base";
  * Definition message data structure
  */
 export const DefinitionMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   definition: z.any().optional(),
 });
 

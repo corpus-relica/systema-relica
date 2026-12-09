@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
+import { uidSchema, SPECIALIZATION } from "@relica/types";
 
 /**
  * Things cut off from 730000 "anything" (#1397), and re-attaching them.
@@ -74,7 +75,7 @@ export const CutOffClassSchema = z.enum(["kind", "value", "individual"]);
 export type CutOffClass = z.infer<typeof CutOffClassSchema>;
 
 export const CutOffThingSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string().nullable(),
   class: CutOffClassSchema,
 });
@@ -91,7 +92,7 @@ export type CutOffCounts = z.infer<typeof CutOffCountsSchema>;
 
 export const CutOffBreakSchema = z.object({
   shape: z.enum(["dead-end", "loop"]),
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string().nullable(),
   /** A loop's other kinds the caller can see; empty for a dead end. */
   members: z.array(CutOffThingSchema),
@@ -103,7 +104,7 @@ export const CutOffBreakSchema = z.object({
   sample: z.array(CutOffThingSchema),
   /** Where an attach writes; null = global (admins only). */
   collection: z
-    .object({ uid: z.number(), name: z.string().nullable() })
+    .object({ uid: uidSchema, name: z.string().nullable() })
     .nullable(),
   /** The caller may attach it now. */
   canAttach: z.boolean(),
@@ -134,9 +135,9 @@ export const ReconcileListResponseSchema = BaseResponseSchema.extend({
 
 export const ReconcileAttachPayloadSchema = z.object({
   /** The dead end to attach. */
-  breakUid: z.number().int().positive(),
+  breakUid: uidSchema,
   /** The kind it becomes a subtype of; it must reach "anything". */
-  targetUid: z.number().int().positive(),
+  targetUid: uidSchema,
   /** Its "that …" clause, written the library way: partial = the clause,
    *  full = "is a(n) <target> " + the clause. Blank = no definition. */
   definition: z.string().max(MAX_ATTACH_DEFINITION).optional(),
@@ -175,13 +176,13 @@ export const ReconcileAttachRequestSchema = BaseRequestSchema.extend({
 
 /** The fact an attach writes. */
 export const AttachFactSchema = z.object({
-  lh_object_uid: z.number(),
+  lh_object_uid: uidSchema,
   lh_object_name: z.string(),
-  rel_type_uid: z.literal(1146),
+  rel_type_uid: z.literal(SPECIALIZATION),
   rel_type_name: z.string(),
-  rh_object_uid: z.number(),
+  rh_object_uid: uidSchema,
   rh_object_name: z.string(),
-  collection_uid: z.number().nullable(),
+  collection_uid: uidSchema.nullable(),
   collection_name: z.string().nullable(),
   partial_definition: z.string(),
   full_definition: z.string(),
@@ -208,7 +209,7 @@ export const AttachResultSchema = z.discriminatedUnion("outcome", [
   z.object({
     outcome: z.literal("attached"),
     /** The written fact's UID. */
-    factUid: z.number(),
+    factUid: uidSchema,
     fact: AttachFactSchema,
     fixes: CutOffCountsSchema,
     hiddenFixes: z.number(),

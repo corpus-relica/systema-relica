@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
 import { MethodCallerFields } from "./method";
+import { uidSchema } from "@relica/types";
 
 /**
  * Changing the library on purpose (#1340).
@@ -37,8 +38,6 @@ export const MAX_LIBRARY_NAME = 500;
 /** The longest "that …" clause a move takes. */
 export const MAX_LIBRARY_DEFINITION = 2000;
 
-const Uid = z.number().int().positive();
-
 /**
  * What to change:
  * - `rename`: the thing's name, on every fact that names it;
@@ -50,21 +49,21 @@ const Uid = z.number().int().positive();
 export const LibraryEditSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("rename"),
-    uid: Uid,
+    uid: uidSchema,
     name: z.string().trim().min(1).max(MAX_LIBRARY_NAME),
   }),
   z.strictObject({
     kind: z.literal("move"),
-    uid: Uid,
-    fromUid: Uid,
-    toUid: Uid,
+    uid: uidSchema,
+    fromUid: uidSchema,
+    toUid: uidSchema,
     definition: z.string().max(MAX_LIBRARY_DEFINITION).optional(),
   }),
   z.strictObject({
     kind: z.literal("reclassify"),
-    uid: Uid,
-    fromKindUid: Uid,
-    newKindUid: Uid,
+    uid: uidSchema,
+    fromKindUid: uidSchema,
+    newKindUid: uidSchema,
   }),
 ]);
 
@@ -130,7 +129,7 @@ export const LibraryEditPreviewSchema = z.object({
   /** Where a move or reclassify writes: the replaced fact's collection
    *  (uid null = global). Null for a rename, which writes no fact. */
   collection: z
-    .object({ uid: z.number().nullable(), name: z.string().nullable() })
+    .object({ uid: uidSchema.nullable(), name: z.string().nullable() })
     .nullable(),
   /** The facts it would write and remove. */
   wouldCreate: z.array(FactRowSchema),
@@ -170,7 +169,7 @@ export const LibraryEditResultSchema = z.discriminatedUnion("outcome", [
   z.object({
     outcome: z.literal("written"),
     created: z.array(FactRowSchema),
-    deleted: z.array(z.number()),
+    deleted: z.array(uidSchema),
     renamed: z
       .object({ from: z.string(), to: z.string(), facts: z.number() })
       .optional(),

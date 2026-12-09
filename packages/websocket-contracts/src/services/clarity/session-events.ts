@@ -23,7 +23,7 @@ import type {
   StepSuggestions,
   StepViewModel,
 } from "@relica/types";
-import type { Fact } from "@relica/types";
+import type { Fact, Uid } from "@relica/types";
 import type { DeleteScope } from "../archivist/delete-scope";
 
 // ---------------------------------------------------------------------------
@@ -123,7 +123,7 @@ export interface BackEvent {
  */
 export interface EditDraftEvent {
   type: "EDIT_DRAFT";
-  uid: number;
+  uid: Uid;
 }
 
 /** The runtime's own event when a child procedure finishes. Never sent by a driver. */
@@ -193,7 +193,7 @@ export interface SessionListProceduresResponse {
 export interface SessionCommitRequest {
   sessionId: string;
   previewKey: string;
-  collectionUid: number;
+  collectionUid: Uid;
 }
 /** What Portal forwards to Clarity2 for a commit (#1102). */
 export interface SessionCommitForward

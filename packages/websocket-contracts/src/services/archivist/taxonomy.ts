@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 /**
  * Taxonomy cache administration (#1047). The lineage and subtypes caches are
@@ -22,7 +23,7 @@ export type TaxonomyActionType =
   (typeof TaxonomyActions)[keyof typeof TaxonomyActions];
 
 export const TaxonomyReconcilePayloadSchema = z.object({
-  uids: z.array(z.number().int().positive()).min(1),
+  uids: z.array(uidSchema).min(1),
 });
 
 export type TaxonomyReconcilePayload = z.infer<
@@ -37,8 +38,8 @@ export const TaxonomyReconcileRequestSchema = BaseRequestSchema.extend({
 
 export const TaxonomyReconcileSummarySchema = z.object({
   entities: z.number(),
-  c3Errors: z.array(z.number()),
-  failed: z.array(z.number()),
+  c3Errors: z.array(uidSchema),
+  failed: z.array(uidSchema),
 });
 
 export type TaxonomyReconcileSummary = z.infer<
@@ -53,7 +54,7 @@ export const TaxonomyRebuildStatusSchema = z.object({
   total: z.number(),
   progress: z.number(),
   /** Entities with no C3 lineage: they get no lineage key. */
-  c3Errors: z.array(z.number()),
+  c3Errors: z.array(uidSchema),
   lineageKeys: z.number().optional(),
   subtypesKeys: z.number().optional(),
   staleKeysRemoved: z.number().optional(),

@@ -1,15 +1,16 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
+import { uidSchema } from "@relica/types";
 
 /**
  * Pull API request payload schema.
  * Allows arbitrary spec structures while enforcing a numeric root UID.
  */
 export const PullFetchMessageSchema = z.object({
-  rootUid: z.number(),
+  rootUid: uidSchema,
   spec: z.any(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type PullFetchMessage = z.infer<typeof PullFetchMessageSchema>;
@@ -44,7 +45,7 @@ export const PushScaffoldMessageSchema = z.object({
       useUidService: z.boolean().optional(),
       placeholderStart: z.number().optional(),
       placeholderEnd: z.number().optional(),
-      rootUid: z.number().optional(),
+      rootUid: uidSchema.optional(),
     })
     .optional(),
 });

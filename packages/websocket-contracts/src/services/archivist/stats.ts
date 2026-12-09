@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
 import { TaxonomyRebuildStatusSchema } from "./taxonomy";
+import { uidSchema } from "@relica/types";
 
 /**
  * Dashboard stats (#1043): Archivist describes its own data for Viewfinder's
@@ -119,7 +120,7 @@ export const StatsHourSchema = z.object({
    *  facts (no collection) are listed with `uid: null`. */
   collections: z.array(
     StatsWriteCountsSchema.extend({
-      uid: z.number().nullable(),
+      uid: uidSchema.nullable(),
       name: z.string().nullable(),
     }),
   ),
@@ -142,7 +143,7 @@ export const StatsCountersSchema = z.object({
       /** Only when the write is in a collection the caller can see. */
       author: z.string().nullable(),
       collection: z
-        .object({ uid: z.number().nullable(), name: z.string().nullable() })
+        .object({ uid: uidSchema.nullable(), name: z.string().nullable() })
         .nullable(),
     })
     .nullable(),
@@ -268,7 +269,7 @@ export type StatsChecks = z.infer<typeof StatsChecksSchema>;
 export const MAX_SWEEP_ITEMS = 200;
 
 export const StatsSweepItemSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string().nullable(),
   /** What is wrong, in words (e.g. the differing names). */
   detail: z.string().nullable(),

@@ -1,14 +1,10 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
+import { uidSchema } from "@relica/types";
 
 /** Maximum raw UID count, before deduplication; callers may chunk larger sets. */
 export const ENTITY_METADATA_BATCH_LIMIT = 500;
-const MetadataUidSchema = z
-  .number()
-  .int()
-  .positive()
-  .max(Number.MAX_SAFE_INTEGER);
 
 export const EntityNatureSchema = z.enum([
   "kind",
@@ -27,7 +23,7 @@ export const EntityCategorySchema = z.enum([
   "anything",
 ]);
 export const EntityMetadataSchema = z.object({
-  uid: MetadataUidSchema,
+  uid: uidSchema,
   nature: EntityNatureSchema,
   category: EntityCategorySchema,
   /**
@@ -39,11 +35,11 @@ export const EntityMetadataSchema = z.object({
   depth: z.number().int().nonnegative().optional(),
 });
 export const EntitiesMetadataInputSchema = z.object({
-  uids: z.array(MetadataUidSchema).max(ENTITY_METADATA_BATCH_LIMIT),
+  uids: z.array(uidSchema).max(ENTITY_METADATA_BATCH_LIMIT),
 });
 export const EntitiesMetadataMessageSchema = EntitiesMetadataInputSchema.extend(
   {
-    visibleCollections: z.array(MetadataUidSchema),
+    visibleCollections: z.array(uidSchema),
     /** Also answer each thing's `depth` (#1401). */
     withDepth: z.boolean().optional(),
   },
@@ -76,9 +72,9 @@ export type EntitiesMetadataMessage = z.infer<
  */
 export const ResolvedEntitySchema = z
   .object({
-    uid: z.number(),
+    uid: uidSchema,
     name: z.string(),
-    descendants: z.array(z.number()).optional(),
+    descendants: z.array(uidSchema).optional(),
     definition: z.string().optional(),
     category: z.string().optional(),
   })
@@ -90,8 +86,8 @@ export type ResolvedEntity = z.infer<typeof ResolvedEntitySchema>;
  * Entity batch resolve message data structure
  */
 export const EntityBatchResolveMessageSchema = z.object({
-  uids: z.array(z.number()),
-  visibleCollections: z.array(z.number()).optional(),
+  uids: z.array(uidSchema),
+  visibleCollections: z.array(uidSchema).optional(),
 });
 
 export type EntityBatchResolveMessage = z.infer<
@@ -102,8 +98,8 @@ export type EntityBatchResolveMessage = z.infer<
  * Entity category message data structure
  */
 export const EntityCategoryMessageSchema = z.object({
-  uid: z.number(),
-  visibleCollections: z.array(z.number()).optional(),
+  uid: uidSchema,
+  visibleCollections: z.array(uidSchema).optional(),
 });
 
 export type EntityCategoryMessage = z.infer<typeof EntityCategoryMessageSchema>;
@@ -112,7 +108,7 @@ export type EntityCategoryMessage = z.infer<typeof EntityCategoryMessageSchema>;
  * Entity type message data structure
  */
 export const EntityTypeMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
 });
 
 export type EntityTypeMessage = z.infer<typeof EntityTypeMessageSchema>;
@@ -189,7 +185,7 @@ export type EntityTypeGetResponse = z.infer<typeof EntityTypeGetResponseSchema>;
 
 export const EntityCollectionsGetMessageSchema = z.object({
   includeCounts: z.boolean().optional(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(uidSchema).optional(),
   // With a caller description, each collection says whether that caller may
   // write facts to it, by Archivist's create rule (#1102).
   callerScope: DeleteScopeSchema.optional(),
@@ -214,7 +210,7 @@ export const EntityCollectionsGetResponseSchema = BaseResponseSchema.extend({
     .array(
       z.object({
         name: z.string(),
-        uid: z.number(),
+        uid: uidSchema,
         writable: z.boolean().optional(),
         // Marked by Portal from the session: the caller's default (#1102)
         isDefault: z.boolean().optional(),
@@ -262,7 +258,7 @@ export type EntityCollectionCreateRequest = z.infer<
 
 export const EntityCollectionCreateResponseSchema = BaseResponseSchema.extend({
   data: z.object({
-    uid: z.number(),
+    uid: uidSchema,
     name: z.string(),
     description: z.string().optional(),
   }),
@@ -283,7 +279,7 @@ export type EntityCollectionCreateResponse = z.infer<
  * collection, an admin any collection they can see.
  */
 export const EntityCollectionUpdateMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string().min(1),
   description: z.string().optional(),
   callerScope: DeleteScopeSchema,
@@ -305,7 +301,7 @@ export type EntityCollectionUpdateRequest = z.infer<
 
 export const EntityCollectionUpdateResponseSchema = BaseResponseSchema.extend({
   data: z.object({
-    uid: z.number(),
+    uid: uidSchema,
     name: z.string(),
     description: z.string().optional(),
     updatedFactCount: z.number(),
@@ -336,7 +332,7 @@ export type EntityCollectionUpdateResponse = z.infer<
  * beforehand.
  */
 export const EntityCollectionDeleteMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   deleteScope: DeleteScopeSchema,
 });
 
@@ -357,7 +353,7 @@ export type EntityCollectionDeleteRequest = z.infer<
 export const EntityCollectionDeleteResponseSchema = BaseResponseSchema.extend({
   data: z.object({
     deletedCollection: z.object({
-      uid: z.number(),
+      uid: uidSchema,
       name: z.string(),
     }),
     affectedFacts: z.object({
@@ -383,7 +379,7 @@ export type EntityCollectionDeleteResponse = z.infer<
  * Same access rule as the delete.
  */
 export const EntityCollectionReferencesMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   callerScope: DeleteScopeSchema,
 });
 
@@ -392,14 +388,14 @@ export type EntityCollectionReferencesMessage = z.infer<
 >;
 
 export const CollectionReferencesSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   /** Facts elsewhere that point at things defined only here. */
   count: z.number(),
   /** Up to 10 of them, lowest fact UID first. */
   examples: z.array(
     z.object({
-      fact_uid: z.number(),
-      collection_uid: z.number().nullable(),
+      fact_uid: uidSchema,
+      collection_uid: uidSchema.nullable(),
       lh_object_name: z.string().nullable(),
       rel_type_name: z.string().nullable(),
       rh_object_name: z.string().nullable(),
@@ -436,7 +432,7 @@ export const COLLECTION_REFERENCED_MESSAGE =
  * 730000 "anything" (#1073).
  */
 export const EntityCollectionEmptyMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   callerScope: DeleteScopeSchema,
 });
 
@@ -445,7 +441,7 @@ export type EntityCollectionEmptyMessage = z.infer<
 >;
 
 export const CollectionEmptiedSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   deletedFactCount: z.number(),
 });
@@ -467,7 +463,7 @@ export type CollectionEmptied = z.infer<typeof CollectionEmptiedSchema>;
  * fact defining the entity must sit in a collection the caller may write.
  */
 export const EntityRenameMessageSchema = z.object({
-  entity_uid: z.number().int().positive(),
+  entity_uid: uidSchema,
   new_name: z.string().min(1),
   callerScope: DeleteScopeSchema,
 });
@@ -479,14 +475,14 @@ export type EntityRenameMessage = z.infer<typeof EntityRenameMessageSchema>;
 // =====================================================
 
 export const EntityDeleteMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   deleteScope: DeleteScopeSchema,
 });
 
 export type EntityDeleteMessage = z.infer<typeof EntityDeleteMessageSchema>;
 
 export const EntityBatchDeleteMessageSchema = z.object({
-  uids: z.array(z.number()),
+  uids: z.array(uidSchema),
   deleteScope: DeleteScopeSchema,
 });
 
@@ -505,7 +501,7 @@ export type EntityDeleteRequest = z.infer<typeof EntityDeleteRequestSchema>;
 export const EntityDeleteResponseSchema = BaseResponseSchema.extend({
   data: z
     .object({
-      uid: z.number(),
+      uid: uidSchema,
       success: z.boolean(),
     })
     .optional(),

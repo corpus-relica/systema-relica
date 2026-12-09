@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema } from "@relica/types";
 
 // Aperture WebSocket Actions - based on Clojure implementation
 export const ApertureActions = {
@@ -120,7 +121,7 @@ const BaseEnvironmentPayloadSchema = BaseUserPayloadSchema.extend({
 });
 
 const BaseEntityPayloadSchema = BaseEnvironmentPayloadSchema.extend({
-  entityUid: z.number(),
+  entityUid: uidSchema,
 });
 
 // Environment Operations
@@ -138,30 +139,30 @@ export const EnvironmentClearRequestSchema = BaseEnvironmentPayloadSchema;
 // Search Operations
 export const SearchLoadTextRequestSchema = BaseUserPayloadSchema.extend({
   term: z.string(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export const SearchLoadUidRequestSchema = BaseUserPayloadSchema.extend({
-  uid: z.number(),
-  visibleCollections: z.array(z.number()),
+  uid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 // Specialization Operations
 export const SpecializationLoadFactRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 export const SpecializationLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 // Entity Operations
 export const EntityLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const EntityUnloadRequestSchema = BaseEntityPayloadSchema;
 export const EntitySelectRequestSchema = BaseEntityPayloadSchema;
@@ -169,82 +170,82 @@ export const EntityDeselectRequestSchema = BaseEnvironmentPayloadSchema;
 
 export const EntityLoadMultipleRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    entityUids: z.array(z.number()),
-    visibleCollections: z.array(z.number()),
+    entityUids: z.array(uidSchema),
+    visibleCollections: z.array(uidSchema),
   });
 
 export const EntityUnloadMultipleRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    entityUids: z.array(z.number()),
+    entityUids: z.array(uidSchema),
   });
 
 // Subtype Operations
 export const SubtypeLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const SubtypeLoadConeRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const SubtypeUnloadConeRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Classification Operations
 export const ClassificationLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const ClassificationLoadFactRequestSchema =
   BaseEntityPayloadSchema.extend({
-    visibleCollections: z.array(z.number()),
+    visibleCollections: z.array(uidSchema),
   });
 
 // Composition Operations
 export const CompositionLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const CompositionLoadInRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Connection Operations
 export const ConnectionLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const ConnectionLoadInRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Relation Operations
 export const RelationRequiredRolesLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 export const RelationRolePlayersLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 // #948: load a single fact instance (server re-fetches by factUid, scoped)
 export const RelationInstanceLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    factUid: z.number(),
-    visibleCollections: z.array(z.number()),
+    factUid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 // Response schemas
 const FactSchema = z.object({
-  fact_uid: z.number(),
-  lh_object_uid: z.number(),
+  fact_uid: uidSchema,
+  lh_object_uid: uidSchema,
   lh_object_name: z.string(),
-  rel_type_uid: z.number(),
+  rel_type_uid: uidSchema,
   rel_type_name: z.string(),
-  rh_object_uid: z.number(),
+  rh_object_uid: uidSchema,
   rh_object_name: z.string(),
   full_definition: z.string().optional(),
-  uom_uid: z.number().optional(),
+  uom_uid: uidSchema.optional(),
   uom_name: z.string().optional(),
 });
 
@@ -253,15 +254,15 @@ const EnvironmentSchema = z.object({
   user_id: z.number(),
   name: z.string(),
   facts: z.array(FactSchema),
-  selected_entity_id: z.number().optional(),
+  selected_entity_id: uidSchema.optional(),
 });
 
 export const SuccessResponseSchema = z.object({
   success: z.literal(true),
   environment: EnvironmentSchema.optional(),
   facts: z.array(FactSchema).optional(),
-  factUidsRemoved: z.array(z.number()).optional(),
-  modelUidsRemoved: z.array(z.number()).optional(),
+  factUidsRemoved: z.array(uidSchema).optional(),
+  modelUidsRemoved: z.array(uidSchema).optional(),
 });
 
 export const ErrorResponseSchema = z.object({
@@ -284,8 +285,8 @@ export const FactsLoadedEventSchema = z.object({
 
 export const FactsUnloadedEventSchema = z.object({
   type: z.literal("aperture.facts/unloaded"),
-  factUids: z.array(z.number()),
-  modelUids: z.array(z.number()).optional(),
+  factUids: z.array(uidSchema),
+  modelUids: z.array(uidSchema).optional(),
   userId: z.number(),
   environmentId: EnvironmentIdSchema,
 });
@@ -304,7 +305,7 @@ export const FactsUpdatedEventSchema = z.object({
 
 export const EntitySelectedEventSchema = z.object({
   type: z.literal("aperture.entity/selected"),
-  entityUid: z.number(),
+  entityUid: uidSchema,
   userId: z.number(),
   environmentId: EnvironmentIdSchema,
 });

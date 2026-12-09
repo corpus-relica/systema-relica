@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EnvironmentChangeOriginSchema } from "../aperture";
+import { uidSchema } from "@relica/types";
 
 // System event constants - events sent FROM portal TO viewfinder
 export const PortalSystemEvents = {
@@ -51,7 +52,7 @@ export const LoadedFactsEventSchema = z.object({
 });
 
 export const UnloadedFactsEventSchema = z.object({
-  fact_uids: z.array(z.union([z.string(), z.number()])),
+  fact_uids: z.array(uidSchema),
   origin: EnvironmentChangeOriginSchema.optional(),
 });
 
@@ -65,13 +66,13 @@ export const UpdatedFactsEventSchema = z.object({
 });
 
 export const SelectedEntityEventSchema = z.object({
-  uid: z.union([z.string(), z.number()]),
+  uid: uidSchema,
   userId: z.string().optional(),
   origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 export const SelectedFactEventSchema = z.object({
-  uid: z.union([z.string(), z.number()]),
+  uid: uidSchema,
   userId: z.string().optional(),
   origin: EnvironmentChangeOriginSchema.optional(),
 });
@@ -99,14 +100,14 @@ export const StateChangedEventSchema = z.object({
 export const LoadedModelsEventSchema = z.object({
   models: z.array(
     z.object({
-      uid: z.union([z.string(), z.number()]),
+      uid: uidSchema,
       // Additional model properties as needed
     }),
   ),
 });
 
 export const UnloadedModelsEventSchema = z.object({
-  model_uids: z.array(z.union([z.string(), z.number()])),
+  model_uids: z.array(uidSchema),
 });
 
 export const UpdateCategoryDescendantsCacheEventSchema = z.object({

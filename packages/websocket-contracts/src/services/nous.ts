@@ -12,6 +12,7 @@ import {
   SUGGEST_SUPERTYPE_MAX_CONCEPTS,
   SuggestSupertypeStatusSchema,
 } from "./archivist/suggest-supertype";
+import { uidSchema } from "@relica/types";
 
 // NOUS WebSocket Actions - direct event names matching Python server
 export const NOUSActions = {
@@ -101,7 +102,7 @@ export const PingRequestSchema = z.object({
 });
 
 export const ConjureDefinitionRequestSchema = z.object({
-  supertypeUID: z.number().min(1, "Supertype UID must be a positive number"),
+  supertypeUID: uidSchema,
   newKindName: z.string().min(1, "New kind name is required"),
   /**
    * A supertype the caller is still defining, not in the DB yet (#1111): it
@@ -223,10 +224,10 @@ export const NOUSJudgeRequestSchema = z.object({
  */
 export const NOUSJudgementSchema = z.object({
   verdict: ResolveVerdictSchema,
-  uid: z.number().optional(),
+  uid: uidSchema.optional(),
   probability: z.number().optional(),
   probabilities: z.array(
-    z.object({ uid: z.number().nullable(), probability: z.number() }),
+    z.object({ uid: uidSchema.nullable(), probability: z.number() }),
   ),
   failed: z.string().optional(),
 });
@@ -276,9 +277,9 @@ export const PLACE_MAX_SPINE_ROWS = 60000;
 export const PLACE_MAX_FOUND = 40;
 
 export const NOUSPlaceSpineRowSchema = z.tuple([
-  z.number(),
+  uidSchema,
   z.string(),
-  z.number(),
+  uidSchema,
   z.string(),
   z.string(),
 ]);
@@ -286,7 +287,7 @@ export const NOUSPlaceSpineRowSchema = z.tuple([
 export const NOUSPlaceConceptSchema = z.object({
   term: z.string().min(1),
   definition: z.string().min(1),
-  found: z.array(z.number()).max(PLACE_MAX_FOUND),
+  found: z.array(uidSchema).max(PLACE_MAX_FOUND),
   /** Whether meaning search took part in `found`; never `confident` without it. */
   retrieval: HybridSearchRetrievalSchema,
 });
@@ -297,7 +298,7 @@ export const NOUSPlaceRequestSchema = z.object({
     .min(1, "At least one concept is required")
     .max(SUGGEST_SUPERTYPE_MAX_CONCEPTS),
   spine: z.array(NOUSPlaceSpineRowSchema).max(PLACE_MAX_SPINE_ROWS),
-  excluded: z.array(z.number()).max(20),
+  excluded: z.array(uidSchema).max(20),
 });
 
 /**
@@ -310,7 +311,7 @@ export const NOUSPlacementSchema = z.object({
   candidates: z
     .array(
       z.object({
-        uid: z.number(),
+        uid: uidSchema,
         probability: z.number(),
         isA: z.number(),
       }),
@@ -319,8 +320,8 @@ export const NOUSPlacementSchema = z.object({
   confidence: z.number().optional(),
   noneProbability: z.number().optional(),
   category: z.object({ name: z.string(), probability: z.number() }).optional(),
-  existsAs: z.array(z.object({ uid: z.number(), probability: z.number() })),
-  senseTraps: z.array(z.object({ uid: z.number(), probability: z.number() })),
+  existsAs: z.array(z.object({ uid: uidSchema, probability: z.number() })),
+  senseTraps: z.array(z.object({ uid: uidSchema, probability: z.number() })),
   failed: z.string().optional(),
 });
 
@@ -425,7 +426,7 @@ export const PongResponseSchema = z.object({
 export const ConjureDefinitionResponseSchema = z.object({
   definition: z.string(),
   metadata: z.object({
-    supertypeUID: z.number(),
+    supertypeUID: uidSchema,
     newKindName: z.string(),
     generated_at: z.number(),
     model_used: z.string().optional(),

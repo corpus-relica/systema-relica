@@ -3,6 +3,7 @@ import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { EntityCategorySchema } from "./entities";
 import { ResolveJudgeInfoSchema } from "./resolve";
 import { HybridSearchRetrievalSchema } from "./search";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // SUGGEST-SUPERTYPE CONTRACT (#1427)
@@ -63,7 +64,7 @@ export type SuggestSupertypeInput = z.infer<typeof SuggestSupertypeInputSchema>;
 
 export const SuggestSupertypeMessageSchema = SuggestSupertypeInputSchema.extend(
   {
-    visibleCollections: z.array(z.number()),
+    visibleCollections: z.array(uidSchema),
   },
 );
 
@@ -78,7 +79,7 @@ export type SuggestSupertypeMessage = z.infer<
  * (the concept would become their sibling; at most 12, `childCount` all).
  */
 export const SupertypeCardSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   category: EntityCategorySchema,
   definitions: z.array(z.object({ asKindOf: z.string(), text: z.string() })),
@@ -91,7 +92,7 @@ export const SupertypeCardSchema = z.object({
 export type SupertypeCard = z.infer<typeof SupertypeCardSchema>;
 
 export const SupertypeCandidateSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   /** The judge's probability that it is the parent (its last round); absent when no judge answered. */
   probability: z.number().optional(),
@@ -106,14 +107,14 @@ export type SupertypeCandidate = z.infer<typeof SupertypeCandidateSchema>;
 
 /** An existing kind the concept may already be (the judge read it as the same concept). */
 export const SupertypeExistingSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   probability: z.number(),
 });
 
 /** An existing kind with the concept's word but another sense ("table": furniture or a list). */
 export const SupertypeSenseTrapSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   probability: z.number(),
 });

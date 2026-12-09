@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DeletedFactRowSchema } from "./deletion-events";
+import { uidSchema } from "@relica/types";
 
 /**
  * Change events (#1377), the counterpart of the deletion events (#1050).
@@ -28,7 +29,7 @@ export type FactUpdatedEvent = z.infer<typeof FactUpdatedEventSchema>;
 
 /** One fact a rename rewrote, and the name columns that now hold the name. */
 export const RenamedFactSchema = z.object({
-  fact_uid: z.coerce.number(),
+  fact_uid: uidSchema,
   set: z.record(z.string(), z.string()),
 });
 
@@ -40,7 +41,7 @@ export type RenamedFact = z.infer<typeof RenamedFactSchema>;
  * copy of the facts is patched with it, never by matching names.
  */
 export const EntityRenamedEventSchema = z.object({
-  entity_uid: z.coerce.number(),
+  entity_uid: uidSchema,
   new_name: z.string(),
   changes: z.array(RenamedFactSchema),
 });
@@ -53,7 +54,7 @@ export type EntityRenamedEvent = z.infer<typeof EntityRenamedEventSchema>;
  * `collection_uid` now carries `collection_name` (too many to list).
  */
 export const CollectionUpdatedEventSchema = z.object({
-  collection_uid: z.coerce.number(),
+  collection_uid: uidSchema,
   collection_name: z.string(),
   facts: z.array(ChangedFactRowSchema),
 });
@@ -71,7 +72,7 @@ export type CollectionUpdatedEvent = z.infer<
  */
 export const FactsResyncedEventSchema = z.object({
   facts: z.array(ChangedFactRowSchema),
-  missing: z.array(z.coerce.number()),
+  missing: z.array(uidSchema),
 });
 
 export type FactsResyncedEvent = z.infer<typeof FactsResyncedEventSchema>;

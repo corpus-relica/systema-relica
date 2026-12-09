@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema, type Uid } from "@relica/types";
 
 // =====================================================
 // DELETE SCOPE (#1045)
@@ -25,9 +26,9 @@ import { z } from "zod";
  *   with the library actions.
  */
 export const DeleteScopeSchema = z.object({
-  visibleCollections: z.array(z.number()),
-  writableCollections: z.array(z.number()),
-  defaultCollectionId: z.number().nullable().optional(),
+  visibleCollections: z.array(uidSchema),
+  writableCollections: z.array(uidSchema),
+  defaultCollectionId: uidSchema.nullable().optional(),
   isAdmin: z.boolean(),
   libraryReadOnly: z.boolean().optional(),
 });
@@ -139,13 +140,13 @@ export function isDenialMessage(message: unknown): boolean {
  */
 export function isCallerDefault(
   scope: DeleteScope,
-  collectionUid: number,
+  collectionUid: Uid,
 ): boolean {
   if (scope.defaultCollectionId === undefined) {
     return scope.writableCollections.includes(collectionUid);
   }
   return (
     scope.defaultCollectionId != null &&
-    Number(scope.defaultCollectionId) === collectionUid
+    scope.defaultCollectionId === collectionUid
   );
 }

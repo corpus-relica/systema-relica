@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { DeleteScopeSchema } from "./delete-scope";
 import { FactValidateBatchResultSchema } from "./facts";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // METHOD RUNTIME TYPES
@@ -34,7 +35,7 @@ export type MethodReturnEntry = z.infer<typeof MethodReturnEntrySchema>;
  */
 export const MethodInfoSchema = z.object({
   name: z.string(),
-  definedOn: z.number(),
+  definedOn: uidSchema,
   params: z.array(ParamDefSchema),
   inherited: z.boolean(),
   description: z.string().optional(),
@@ -48,9 +49,9 @@ export type MethodInfo = z.infer<typeof MethodInfoSchema>;
  * Extends MethodInfo with entity UID, kind context, and system flag.
  */
 export const MethodDefinitionRecordSchema = z.object({
-  entityUid: z.number(),
+  entityUid: uidSchema,
   name: z.string(),
-  kindUid: z.number(),
+  kindUid: uidSchema,
   kindName: z.string(),
   wiringType: z.enum(["instance", "static"]),
   params: z.array(ParamDefSchema),
@@ -120,7 +121,7 @@ export const SCRIPT_REF =
  */
 export const MethodScriptStepSchema = z.strictObject({
   let: z.string().regex(SCRIPT_STEP_NAME).optional(),
-  target: z.union([z.number().int().positive(), z.string().regex(SCRIPT_REF)]),
+  target: z.union([uidSchema, z.string().regex(SCRIPT_REF)]),
   method: z.string().min(1),
   args: z.record(z.string(), z.unknown()).optional(),
 });
@@ -143,13 +144,13 @@ export type MethodScript = z.infer<typeof MethodScriptSchema>;
  */
 export const MethodCallerFields = {
   author: z.string().min(1).optional(),
-  authorUid: z.number().nullable().optional(),
+  authorUid: uidSchema.nullable().optional(),
 };
 
 /** What a client sends to Portal. Portal adds the caller description. */
 export const MethodDryRunScriptInputSchema = z.object({
   steps: MethodScriptSchema,
-  collectionUid: z.number().nullable().optional(),
+  collectionUid: uidSchema.nullable().optional(),
 });
 
 export type MethodDryRunScriptInput = z.infer<
@@ -159,11 +160,11 @@ export type MethodDryRunScriptInput = z.infer<
 /** What Portal sends to Archivist (`method:dry-run-script`). */
 export const MethodDryRunScriptPayloadSchema =
   MethodDryRunScriptInputSchema.extend({
-    visibleCollections: z.array(z.number()),
-    defaultCollectionId: z.number().nullable().optional(),
+    visibleCollections: z.array(uidSchema),
+    defaultCollectionId: uidSchema.nullable().optional(),
     // Collections the caller owns besides the default (#1288): the run may
     // write into any of them through `collectionUid`.
-    ownedCollections: z.array(z.number()).optional(),
+    ownedCollections: z.array(uidSchema).optional(),
     isAdmin: z.boolean().optional(),
     ...MethodCallerFields,
   });
@@ -179,13 +180,13 @@ export const MethodScriptStepResultSchema = z.object({
   index: z.number(),
   let: z.string().optional(),
   /** The entity the method ran on, after references were filled in. */
-  target: z.number(),
+  target: uidSchema,
   method: z.string(),
   wouldCreate: z.array(FactRowSchema),
   wouldDelete: z.array(FactRowSchema),
   /** Return values as UIDs: what `$name` and `$name.key` stand for. */
   values: z
-    .record(z.string(), z.union([z.number(), z.array(z.number())]))
+    .record(z.string(), z.union([uidSchema, z.array(uidSchema)]))
     .optional(),
   /** Return values hydrated, as the single dry run gives them. */
   returnMap: z.record(z.string(), z.unknown()).optional(),
@@ -211,7 +212,7 @@ export const MethodDryRunScriptResultSchema = z.object({
     .object({
       index: z.number(),
       let: z.string().optional(),
-      target: z.union([z.number(), z.string()]),
+      target: z.union([uidSchema, z.string().regex(SCRIPT_REF)]),
       method: z.string(),
       message: z.string(),
     })
@@ -262,14 +263,14 @@ export type MethodCommitScriptPayload = z.infer<
 export const MethodCommittedStepSchema = z.object({
   index: z.number(),
   let: z.string().optional(),
-  target: z.number(),
+  target: uidSchema,
   method: z.string(),
   /** The facts the step made, as written (real UIDs). */
   created: z.array(FactRowSchema),
   /** The UIDs of the facts the step deleted. */
-  deleted: z.array(z.number()),
+  deleted: z.array(uidSchema),
   values: z
-    .record(z.string(), z.union([z.number(), z.array(z.number())]))
+    .record(z.string(), z.union([uidSchema, z.array(uidSchema)]))
     .optional(),
   returnMap: z.record(z.string(), z.unknown()).optional(),
 });
@@ -309,7 +310,7 @@ export const MethodCommitScriptResultSchema = z.discriminatedUnion("outcome", [
     outcome: z.literal("committed"),
     steps: z.array(MethodCommittedStepSchema),
     created: z.array(FactRowSchema),
-    deleted: z.array(z.number()),
+    deleted: z.array(uidSchema),
     validation: DryRunValidationSchema,
   }),
   z.object({
@@ -341,15 +342,15 @@ export const MethodInvokeRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:invoke"),
   payload: z.object({
-    entityUid: z.number(),
+    entityUid: uidSchema,
     methodName: z.string(),
     params: z.record(z.string(), z.unknown()).optional(),
-    visibleCollections: z.array(z.number()).optional(),
-    defaultCollectionId: z.number().nullable().optional(),
-    collectionUid: z.number().nullable().optional(),
+    visibleCollections: z.array(uidSchema).optional(),
+    defaultCollectionId: uidSchema.nullable().optional(),
+    collectionUid: uidSchema.nullable().optional(),
     // Collections the caller owns besides the default (#1288): writes may
     // target any of them through `collectionUid`.
-    ownedCollections: z.array(z.number()).optional(),
+    ownedCollections: z.array(uidSchema).optional(),
     // Session admin flag, set by Portal (#1045). With visibleCollections and
     // defaultCollectionId it scopes the method's delete:/deprecate: steps.
     isAdmin: z.boolean().optional(),
@@ -363,11 +364,11 @@ export type MethodInvokeRequest = z.infer<typeof MethodInvokeRequestSchema>;
 export const MethodInvokeResponseSchema = BaseResponseSchema.extend({
   data: z
     .object({
-      createdFacts: z.array(z.number()).optional(),
-      deletedFacts: z.array(z.number()).optional(),
-      entityUid: z.number().optional(),
+      createdFacts: z.array(uidSchema).optional(),
+      deletedFacts: z.array(uidSchema).optional(),
+      entityUid: uidSchema.optional(),
       returnMap: z
-        .record(z.string(), z.union([z.number(), z.array(z.number())]))
+        .record(z.string(), z.union([uidSchema, z.array(uidSchema)]))
         .optional(),
     })
     .passthrough()
@@ -384,7 +385,7 @@ export const MethodListRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:list"),
   payload: z.object({
-    entityUid: z.number(),
+    entityUid: uidSchema,
     /**
      * For a kind: list the methods its individuals have (2069 wirings on its
      * lineage) instead of the kind's own (1727) (#1304). Refused for an
@@ -399,7 +400,7 @@ export type MethodListRequest = z.infer<typeof MethodListRequestSchema>;
 export const MethodListResponseSchema = BaseResponseSchema.extend({
   data: z
     .object({
-      entityUid: z.number(),
+      entityUid: uidSchema,
       methods: z.array(MethodInfoSchema),
     })
     .optional(),
@@ -415,7 +416,7 @@ export const MethodResolveRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:resolve"),
   payload: z.object({
-    entityUid: z.number(),
+    entityUid: uidSchema,
     methodName: z.string(),
   }),
 });
@@ -425,10 +426,10 @@ export type MethodResolveRequest = z.infer<typeof MethodResolveRequestSchema>;
 export const MethodResolveResponseSchema = BaseResponseSchema.extend({
   data: z
     .object({
-      entityUid: z.number(),
+      entityUid: uidSchema,
       methodName: z.string(),
-      resolvedFrom: z.number(),
-      chain: z.array(z.number()),
+      resolvedFrom: uidSchema,
+      chain: z.array(uidSchema),
       params: z.array(ParamDefSchema),
     })
     .optional(),
@@ -446,7 +447,7 @@ export type MethodResolveResponse = z.infer<typeof MethodResolveResponseSchema>;
  */
 export const MethodDefineInputSchema = z.object({
   name: z.string().min(1),
-  kindUid: z.number(),
+  kindUid: uidSchema,
   params: z.array(ParamDefSchema),
   dsl: z.string(),
   returns: z.array(MethodReturnEntrySchema).optional(),
@@ -481,7 +482,7 @@ export const MethodDefineWithKeyInputSchema = MethodDefineInputSchema.extend({
 
 /** `method:preview-update`: the method and what changes. */
 export const MethodUpdateTargetInputSchema = MethodUpdateInputSchema.extend({
-  methodEntityUid: z.number(),
+  methodEntityUid: uidSchema,
 });
 
 /** `method:update-definition`: that, and the key. */
@@ -490,7 +491,7 @@ export const MethodUpdateWithKeyInputSchema =
 
 /** `method:preview-remove`: the method. */
 export const MethodRemoveInputSchema = z.object({
-  methodEntityUid: z.number(),
+  methodEntityUid: uidSchema,
 });
 
 /** `method:remove-definition`: the method and the key. */
@@ -500,7 +501,7 @@ export const MethodRemoveWithKeyInputSchema = MethodRemoveInputSchema.extend({
 
 /** Where a method is mounted: the kind, and which side of it (#1304). */
 export const MethodMountSchema = z.object({
-  kindUid: z.number(),
+  kindUid: uidSchema,
   kindName: z.string().optional(),
   side: z.enum(["kind", "individual"]),
 });
@@ -531,7 +532,7 @@ export type MethodBody = z.infer<typeof MethodBodySchema>;
  */
 export const MethodAuthorPreviewSchema = z.object({
   op: z.enum(["define", "update", "remove"]),
-  methodEntityUid: z.number().optional(),
+  methodEntityUid: uidSchema.optional(),
   name: z.string(),
   definition: MethodBodySchema.optional(),
   mounts: z.array(MethodMountSchema),
@@ -563,7 +564,7 @@ export const MethodAuthorResultSchema = z.discriminatedUnion("outcome", [
   z.object({
     outcome: z.literal("written"),
     op: z.enum(["define", "update", "remove"]),
-    methodEntityUid: z.number(),
+    methodEntityUid: uidSchema,
     name: z.string(),
     warnings: z.array(z.string()),
   }),
@@ -629,7 +630,7 @@ export const PreviewUpdateMethodRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:preview-update"),
   payload: MethodUpdateInputSchema.extend({
-    methodEntityUid: z.number(),
+    methodEntityUid: uidSchema,
     /** Who is asking, from the session; only an admin may (#1326). */
     callerScope: DeleteScopeSchema,
   }),
@@ -643,7 +644,7 @@ export const UpdateMethodDefinitionRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:update-definition"),
   payload: MethodUpdateInputSchema.extend({
-    methodEntityUid: z.number(),
+    methodEntityUid: uidSchema,
     /** Who is updating it, from the session; only an admin may (#1326). */
     callerScope: DeleteScopeSchema,
     /** The preview's key (#1327). */
@@ -662,7 +663,7 @@ export const PreviewRemoveMethodRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:preview-remove"),
   payload: z.object({
-    methodEntityUid: z.number(),
+    methodEntityUid: uidSchema,
     /** Who is asking, from the session; only an admin may (#1326). */
     deleteScope: DeleteScopeSchema,
   }),
@@ -676,7 +677,7 @@ export const RemoveMethodDefinitionRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
   action: z.literal("method:remove-definition"),
   payload: z.object({
-    methodEntityUid: z.number(),
+    methodEntityUid: uidSchema,
     /**
      * Who is removing it, from the session: only an admin may (#1326), and
      * the delete rules still apply to the facts that go (#1045).

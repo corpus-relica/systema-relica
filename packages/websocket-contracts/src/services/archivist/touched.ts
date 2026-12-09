@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BaseRequestSchema } from "../../base";
 import { TaxonomyReconcileSummarySchema } from "./taxonomy";
+import { uidSchema } from "@relica/types";
 
 /**
  * After direct SQL (#951). A migration or a hand patch changes `facts`
@@ -26,7 +27,7 @@ export const TouchedActions = {
 export type TouchedActionType =
   (typeof TouchedActions)[keyof typeof TouchedActions];
 
-const uids = z.array(z.number().int().positive());
+const uids = z.array(uidSchema);
 
 export const FactsTouchedPayloadSchema = z
   .object({
@@ -51,7 +52,7 @@ export const FactsTouchedSummarySchema = z.object({
   /** Fact UIDs found and announced as they now read. */
   facts: z.number(),
   /** Fact UIDs that no longer exist, dropped from environments. */
-  missing: z.array(z.number()),
+  missing: z.array(uidSchema),
   /** Entities re-embedded because they were named. */
   entities: z.number(),
   /** The taxonomy reconcile, when anything needed one. */

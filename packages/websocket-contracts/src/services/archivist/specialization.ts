@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema } from "@relica/types";
 
 // Action constants matching Clojure implementation
 export const SpecializationActions = {
@@ -8,15 +9,15 @@ export const SpecializationActions = {
 
 // Request schemas
 export const SpecializationFactGetRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number().optional(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export const SpecializationHierarchyGetRequestSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   userId: z.number().optional(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Response schemas

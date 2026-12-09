@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { EntityCategorySchema, EntityNatureSchema } from "./entities";
 import { HybridSearchRetrievalSchema } from "./search";
+import { uidSchema, type Uid } from "@relica/types";
 
 // =====================================================
 // RESOLVE CONTRACT (#1309)
@@ -47,7 +48,7 @@ export type ResolveWant = z.infer<typeof ResolveWantSchema>;
 /** A thing the document connects the mention to, by name; with its UID once known. */
 export const ResolveRelatedSchema = z.object({
   name: z.string().min(1),
-  uid: z.number().int().positive().optional(),
+  uid: uidSchema.optional(),
 });
 
 export type ResolveRelated = z.infer<typeof ResolveRelatedSchema>;
@@ -79,7 +80,7 @@ export const ResolveMentionSchema = z
   .object({
     mention: z.string().trim().min(1, "A mention is required"),
     want: ResolveWantSchema,
-    under: z.number().int().positive().optional(),
+    under: uidSchema.optional(),
     context: ResolveContextSchema.optional(),
   })
   .refine((m) => m.want !== "value" || m.under !== undefined, {
@@ -107,11 +108,11 @@ export type ResolveInput = z.infer<typeof ResolveInputSchema>;
  * Archivist. Like search (#1217) it is refused, never answered empty, and it
  * doesn't say whether the thing exists.
  */
-export const resolveHiddenThingMessage = (uid: number) =>
+export const resolveHiddenThingMessage = (uid: Uid) =>
   `${uid} is not a thing in your collections`;
 
 export const ResolveMessageSchema = ResolveInputSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type ResolveMessage = z.infer<typeof ResolveMessageSchema>;
@@ -147,7 +148,7 @@ export type ResolveReading = z.infer<typeof ResolveReadingSchema>;
  * describe it, then the rest. `kindChain` is nearest first, a level per entry.
  */
 export const EvidenceCardSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   names: z.array(z.string()),
   nature: EntityNatureSchema,
   category: EntityCategorySchema,
@@ -185,7 +186,7 @@ export const EvidenceCardSchema = z.object({
 export type EvidenceCard = z.infer<typeof EvidenceCardSchema>;
 
 export const ResolveCandidateSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   /** The judge's probability that it is the thing; absent when no judge answered. */
   probability: z.number().optional(),
@@ -229,7 +230,7 @@ export const ResolveAnswerSchema = z.object({
   mention: z.string(),
   verdict: ResolveVerdictSchema,
   /** The matched thing, for `matched`. */
-  uid: z.number().optional(),
+  uid: uidSchema.optional(),
   /** The judge's probability for its pick ("a new thing" included). */
   probability: z.number().optional(),
   /**

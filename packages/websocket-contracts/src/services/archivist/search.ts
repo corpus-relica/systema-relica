@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
 import { EntityCategorySchema, EntityNatureSchema } from "./entities";
+import { uidSchema, type Uid } from "@relica/types";
 
 // =====================================================
 // SEARCH MESSAGE TYPES (from archivist websocket.types.ts)
@@ -21,8 +22,8 @@ import { EntityCategorySchema, EntityNatureSchema } from "./entities";
  */
 export const SearchFilterSchema = z.object({
   type: z.enum(["constraint", "individuals-of"]),
-  uid: z.number().int().positive(),
-  exclude: z.array(z.number().int().positive()).optional(),
+  uid: uidSchema,
+  exclude: z.array(uidSchema).optional(),
   withoutValues: z.boolean().optional(),
 });
 
@@ -33,11 +34,11 @@ export type SearchFilter = z.infer<typeof SearchFilterSchema>;
  */
 export const SearchMessageSchema = z.object({
   searchTerm: z.string(),
-  collectionUID: z.number().optional(),
+  collectionUID: uidSchema.optional(),
   page: z.number().optional(),
   pageSize: z.number().optional(),
   filter: SearchFilterSchema.optional(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type SearchMessage = z.infer<typeof SearchMessageSchema>;
@@ -46,8 +47,8 @@ export type SearchMessage = z.infer<typeof SearchMessageSchema>;
  * UID search message data structure
  */
 export const UidSearchMessageSchema = z.object({
-  uid: z.number(),
-  visibleCollections: z.array(z.number()),
+  uid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 export type UidSearchMessage = z.infer<typeof UidSearchMessageSchema>;
@@ -183,8 +184,8 @@ export const HYBRID_SEARCH_MAX_LIMIT = 100;
 export const HybridSearchInputSchema = z.object({
   query: z.string(),
   filter: SearchFilterSchema.optional(),
-  valuesOf: z.number().int().positive().optional(),
-  collectionUID: z.number().int().positive().optional(),
+  valuesOf: uidSchema.optional(),
+  collectionUID: uidSchema.optional(),
   limit: z.number().int().positive().max(HYBRID_SEARCH_MAX_LIMIT).optional(),
   vectors: z.boolean().optional(),
 });
@@ -195,20 +196,20 @@ export type HybridSearchInput = z.infer<typeof HybridSearchInputSchema>;
  * The refusal of a `collectionUID` the caller can't see (#1217), from Portal
  * and Archivist alike. It doesn't say whether the collection exists.
  */
-export const hybridSearchHiddenCollectionMessage = (collectionUID: number) =>
+export const hybridSearchHiddenCollectionMessage = (collectionUID: Uid) =>
   `collectionUID ${collectionUID} is not one of your collections`;
 
 export const HybridSearchMessageSchema = HybridSearchInputSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export type HybridSearchMessage = z.infer<typeof HybridSearchMessageSchema>;
 
 /** A parent of a found thing: the other side of one of its defining facts. */
 export const HybridSearchParentSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
-  via: z.number(),
+  via: uidSchema,
 });
 
 export type HybridSearchParent = z.infer<typeof HybridSearchParentSchema>;
@@ -230,10 +231,10 @@ export type HybridSearchParent = z.infer<typeof HybridSearchParentSchema>;
  * `vector` the cosine similarity of the meaning match (#965).
  */
 export const HybridSearchHitSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   matchedName: z.string(),
-  matchedVia: z.number(),
+  matchedVia: uidSchema,
   nature: EntityNatureSchema,
   category: EntityCategorySchema,
   definition: z.string(),

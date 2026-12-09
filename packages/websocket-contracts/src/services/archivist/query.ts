@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // QUERY MESSAGE TYPES (from archivist websocket.types.ts)
@@ -27,10 +28,10 @@ export const QueryMessageSchema = z.object({
   parameters: z.any().optional(),
   page: z.number().optional(),
   pageSize: z.number().optional(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
   filterOptions: z
     .object({
-      collections: z.array(z.number()).optional(),
+      collections: z.array(uidSchema).optional(),
       dateRange: z
         .object({
           start: z.string().optional(),
@@ -38,7 +39,7 @@ export const QueryMessageSchema = z.object({
         })
         .optional(),
       creators: z.array(z.string()).optional(),
-      factTypes: z.array(z.number()).optional(),
+      factTypes: z.array(uidSchema).optional(),
       maxRecords: z.number().optional(),
       /** Optional text search filter for name fields */
       search: TextSearchSchema.optional(),

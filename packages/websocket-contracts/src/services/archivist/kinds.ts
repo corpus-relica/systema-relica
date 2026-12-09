@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // KIND MESSAGE TYPES (from archivist websocket.types.ts)
@@ -9,10 +10,10 @@ import { BaseRequestSchema, BaseResponseSchema } from "../../base";
  * Kind message data structure
  */
 export const KindMessageSchema = z.object({
-  uid: z.number().optional(),
+  uid: uidSchema.optional(),
   query: z.string().optional(),
   filters: z.any().optional(),
-  visibleCollections: z.array(z.number()).optional(),
+  visibleCollections: z.array(uidSchema).optional(),
 });
 
 export type KindMessage = z.infer<typeof KindMessageSchema>;

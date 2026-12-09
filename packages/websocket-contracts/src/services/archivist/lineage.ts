@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // LINEAGE MESSAGE TYPES
@@ -9,7 +10,7 @@ import { BaseRequestSchema, BaseResponseSchema } from "../../base";
  * Lineage query data structure
  */
 export const LineageQueryMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
 });
 
 export type LineageQueryMessage = z.infer<typeof LineageQueryMessageSchema>;
@@ -28,7 +29,7 @@ export type LineageGetRequest = z.infer<typeof LineageGetRequestSchema>;
 
 export const LineageGetResponseSchema = BaseResponseSchema.extend({
   data: z.object({
-    data: z.array(z.number()), // Array of entity UIDs in lineage order
+    data: z.array(uidSchema), // Array of entity UIDs in lineage order
   }),
 });
 
@@ -45,9 +46,9 @@ export type LineageGetResponse = z.infer<typeof LineageGetResponseSchema>;
  * read from the fact's phrase (#1248).
  */
 export const CoreSampleQueryMessageSchema = z.object({
-  uid: z.number(),
-  relTypeUid: z.number(),
-  visibleCollections: z.array(z.number()),
+  uid: uidSchema,
+  relTypeUid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 export const CoreSampleGetRequestSchema = BaseRequestSchema.extend({

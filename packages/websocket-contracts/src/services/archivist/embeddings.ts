@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 /**
  * Entity embeddings (#963). Archivist keeps one embedding per thing in
@@ -30,8 +31,8 @@ export type EmbeddingActionType =
  */
 export const EmbeddingBackfillPayloadSchema = z
   .object({
-    uids: z.array(z.number().int().positive()).min(1).optional(),
-    collectionUid: z.number().int().positive().optional(),
+    uids: z.array(uidSchema).min(1).optional(),
+    collectionUid: uidSchema.optional(),
     force: z.boolean().optional(),
   })
   .refine((p) => p.uids === undefined || p.collectionUid === undefined, {
@@ -44,7 +45,7 @@ export type EmbeddingBackfillPayload = z.infer<
 
 export const EmbeddingBackfillScopeSchema = z.object({
   kind: z.enum(["all", "collection", "uids"]),
-  collectionUid: z.number().optional(),
+  collectionUid: uidSchema.optional(),
   /** How many UIDs a `uids` run was given. */
   uidCount: z.number().optional(),
   force: z.boolean(),

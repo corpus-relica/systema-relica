@@ -3,7 +3,7 @@
 
 import type { FactValidationError } from "./archivist/facts";
 import type { DeleteScope } from "./archivist/delete-scope";
-import type { ModellingPayload } from "@relica/types";
+import type { ModellingPayload, Uid } from "@relica/types";
 
 // Re-export session event contracts (clarity/ subdirectory)
 export * from "./clarity/session-events";
@@ -66,57 +66,57 @@ export type ClarityActionType =
 
 // Request schemas matching Clojure handler expectations
 export interface ModelGetRequest {
-  uid: number; // Clojure handler expects :uid
-  visibleCollections: number[];
+  uid: Uid; // Clojure handler expects :uid
+  visibleCollections: Uid[];
 }
 
 export interface ModelBatchGetRequest {
-  uids: number[]; // Clojure handler expects :uids array
-  visibleCollections: number[];
+  uids: Uid[]; // Clojure handler expects :uids array
+  visibleCollections: Uid[];
 }
 
 export interface KindGetRequest {
-  "kind-id": number; // Clojure handler expects :kind-id (note kebab-case)
+  "kind-id": Uid; // Clojure handler expects :kind-id (note kebab-case)
 }
 
 export interface IndividualGetRequest {
-  "individual-id": number; // Clojure handler expects :individual-id (note kebab-case)
+  "individual-id": Uid; // Clojure handler expects :individual-id (note kebab-case)
 }
 
 export interface NameGetRequest {
-  uid: number;
-  visibleCollections: number[];
+  uid: Uid;
+  visibleCollections: Uid[];
 }
 
 export interface NameGetBatchRequest {
-  uids: number[];
-  visibleCollections: number[];
+  uids: Uid[];
+  visibleCollections: Uid[];
 }
 
 export interface ClarityDefinitionGetRequest {
-  uid: number;
-  visibleCollections: number[];
+  uid: Uid;
+  visibleCollections: Uid[];
 }
 
 export interface ClarityDefinitionGetBatchRequest {
-  uids: number[];
-  visibleCollections: number[];
+  uids: Uid[];
+  visibleCollections: Uid[];
 }
 
 export interface GetClassifiedModelsRequest {
-  uid: number;
-  visibleCollections: number[];
+  uid: Uid;
+  visibleCollections: Uid[];
 }
 
 export interface LocationInTimeGetRequest {
-  uid: number;
-  visibleCollections: number[];
+  uid: Uid;
+  visibleCollections: Uid[];
 }
 
 export interface ClarityPullFetchRequest {
-  rootUid: number;
+  rootUid: Uid;
   spec: Record<string, any>;
-  visibleCollections: number[];
+  visibleCollections: Uid[];
 }
 
 // Base response interface matching Clojure response pattern
@@ -148,7 +148,7 @@ export interface IndividualGetResponse extends BaseResponse {
 
 export interface NameGetResponse extends BaseResponse {
   data?: {
-    uid: number;
+    uid: Uid;
     name: string;
   };
 }
@@ -156,7 +156,7 @@ export interface NameGetResponse extends BaseResponse {
 export interface NameGetBatchResponse extends BaseResponse {
   data?: {
     names: Array<{
-      uid: number;
+      uid: Uid;
       name: string;
     }>;
   };
@@ -281,7 +281,7 @@ export interface SubmitModelRequest {
 
 /** What Portal forwards to Clarity2. */
 export interface SubmitModelPayload extends SubmitModelRequest {
-  visibleCollections: number[];
+  visibleCollections: Uid[];
   callerScope: DeleteScope;
   /** The session's username, stamped on every fact. */
   author: string;
@@ -302,7 +302,7 @@ export type SubmitModelResult =
       outcome: "written";
       preview: ModelPreview;
       facts: any[];
-      factIds: number[];
+      factIds: Uid[];
     }
   | {
       success: false;
@@ -320,13 +320,13 @@ export const SUBMIT_UNCERTAIN_MESSAGE =
 // New PERSIST_FACTS operation - directly persists facts generated during preview
 export interface PersistFactsRequest {
   facts: Array<{
-    lh_object_uid: number;
-    rel_type_uid: number;
-    rh_object_uid: number;
+    lh_object_uid: Uid;
+    rel_type_uid: Uid;
+    rh_object_uid: Uid;
     partial_definition?: string;
-    collection_uid?: number;
+    collection_uid?: Uid;
     collection_name?: string;
-    fact_uid?: number; // Optional - may be stub from preview
+    fact_uid?: Uid; // Optional - may be stub from preview
     [key: string]: any; // Allow additional metadata
   }>;
   options?: {
@@ -338,14 +338,14 @@ export interface PersistFactsRequest {
 export interface PersistFactsResponse extends BaseResponse {
   data?: {
     facts: Array<{
-      fact_uid: number; // Persisted fact UID
-      lh_object_uid: number;
-      rel_type_uid: number;
-      rh_object_uid: number;
-      collection_uid?: number;
+      fact_uid: Uid; // Persisted fact UID
+      lh_object_uid: Uid;
+      rel_type_uid: Uid;
+      rh_object_uid: Uid;
+      collection_uid?: Uid;
       collection_name?: string;
     }>;
-    factIds: number[]; // Array of just the fact UIDs for convenience
+    factIds: Uid[]; // Array of just the fact UIDs for convenience
     collection?: string;
   };
 }
