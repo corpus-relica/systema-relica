@@ -218,3 +218,6 @@ export * from "./uid-sql";
 // Export the UID type, its schema and the shared UID constants (#26)
 export * from "./uid";
 export * from "./uid-constants";
+
+// Gellish # numbers: a number's UID, written text and kind (#28)
+export * from "./number-uids";
