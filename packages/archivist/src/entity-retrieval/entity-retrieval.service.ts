@@ -9,6 +9,7 @@ import {
   namedUpdateDeniedMessage,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
+import { isNumberUid, type Uid } from "@relica/types";
 
 import { CacheService, taxonomyLhUids } from "../cache/cache.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
@@ -937,9 +938,14 @@ export class EntityRetrievalService {
     }
   }
 
-  async getEntityType(uid: number) {
+  async getEntityType(uid: Uid | number) {
     if (uid === undefined) return undefined;
     if (uid === 730000) return "anything";
+    // A `#` UID is a number, and a number is a value, whether or not a fact
+    // about it is stored yet (#28, MDR-003): nothing to look up.
+    if (typeof uid === "string" && isNumberUid(uid)) return "qualification";
+    // Every other UID is still a number here until #30.
+    const stored = uid as number;
 
     const q = `
       SELECT rel_type_uid
@@ -948,7 +954,7 @@ export class EntityRetrievalService {
         AND rel_type_uid IN (1146, 1726, 1225)
       LIMIT 1
     `;
-    const result = await this.graphService.execQuery(q, [uid]);
+    const result = await this.graphService.execQuery(q, [stored]);
 
     if (!result || result.length === 0) {
       console.error("No entity type found for uid", uid);

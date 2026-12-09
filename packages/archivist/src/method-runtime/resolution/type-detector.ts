@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { isNumberUid, type Uid } from "@relica/types";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { CacheService } from "../../cache/cache.service";
 import {
@@ -11,7 +12,11 @@ import {
 /**
  * Detects the quintessential type and nature of an entity UID.
  *
- * Simple waterfall:
+ * A `#` UID is a number (#28, MDR-003): a value by its shape, answered like
+ * a stored 1726 value with nothing looked up, since a new number has no
+ * fact yet.
+ *
+ * Otherwise a simple waterfall:
  *   1. Has supertype fact (1146)? → kind
  *   2. Has classification fact (1225)? → individual
  *   3. Has qualification fact (1726)? → individual aspect
@@ -37,7 +42,12 @@ export class TypeDetectorService {
    * upper-ontology kind) and its individuals could run no method, not even
    * those mounted on "anything". A fact UID is neither.
    */
-  async natureOf(uid: number): Promise<EntityNature | undefined> {
+  async natureOf(given: Uid | number): Promise<EntityNature | undefined> {
+    if (typeof given === "string" && isNumberUid(given)) {
+      return EntityNature.INDIVIDUAL;
+    }
+    // Every other UID is still a number here until #30.
+    const uid = given as number;
     const has = async (sql: string) =>
       ((await this.graphService.execQuery(sql, [uid])) ?? []).length > 0;
     if (await has("SELECT 1 FROM facts WHERE fact_uid = $1 LIMIT 1")) {
@@ -63,7 +73,17 @@ export class TypeDetectorService {
   /**
    * Detect the quintessential type and nature of an entity, or identify a fact UID.
    */
-  async detect(uid: number): Promise<TypeDetectionResult> {
+  async detect(given: Uid | number): Promise<TypeDetectionResult> {
+    // A number: a value, as step 3 answers a stored one.
+    if (typeof given === "string" && isNumberUid(given)) {
+      return {
+        kind: "entity",
+        nature: EntityNature.INDIVIDUAL,
+        quintType: QuintessentialType.ASPECT,
+      };
+    }
+    // Every other UID is still a number here until #30.
+    const uid = given as number;
     // 0. Is this a fact UID? Check the facts table by primary key.
     const factRow = await this.graphService.execQuery(
       "SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name FROM facts WHERE fact_uid = $1 LIMIT 1",

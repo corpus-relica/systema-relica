@@ -20,6 +20,7 @@ import {
   EntityDeleteMessage,
   EntityBatchDeleteMessage,
 } from "@relica/websocket-contracts";
+import { isNumberUid, type Uid } from "@relica/types";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { SubmissionService } from "../../submission/submission.service";
@@ -98,12 +99,14 @@ export class EntityHandlers {
 
   @SubscribeMessage(EntityActions.TYPE_GET)
   async handleEntityTypeGet(
-    @MessageBody() data: { uid: number },
+    @MessageBody() data: { uid: Uid | number },
     @ConnectedSocket() client: Socket,
   ) {
     console.log(`🔍 Getting entity type for UID: ${data.uid}`);
 
-    if (!data.uid || typeof data.uid !== "number") {
+    // A number's UID is text ("#34E-1", #28); every other UID is still a
+    // number here until Archivist moves to text UIDs (#30).
+    if (!data.uid || (typeof data.uid !== "number" && !isNumberUid(data.uid))) {
       throw new Error("Valid UID is required");
     }
 

@@ -1,3 +1,4 @@
+import { isNumberUid, writtenTextOf, type Uid } from "@relica/types";
 import { INFORMATION_UID } from "../../bootstrapping";
 import { CacheService } from "../../cache/cache.service";
 import { GraphServicePg } from "../../graph/graph.service.pg";
@@ -22,15 +23,24 @@ export type IndividualDispatch =
  *   UID 1726 kind under information), along its own lineage without itself,
  *   which holds every kind it is a value of;
  * - any other value (a colour, a unit) takes no methods, and is refused
- *   naming what it is a value of.
+ *   naming what it is a value of;
+ * - a number (a `#` UID, #28) is such a value by its shape, refused with
+ *   nothing looked up: a new number has no fact yet.
  * Unscoped, like the rest of dispatch: the method's own reads and writes are
  * scoped.
  */
 export async function individualDispatchOf(
   graphService: GraphServicePg,
   cacheService: CacheService,
-  uid: number,
+  given: Uid | number,
 ): Promise<IndividualDispatch> {
+  if (typeof given === "string" && isNumberUid(given)) {
+    return {
+      refusal: `Entity "${writtenTextOf(given)}" (${given}) is a number, so it takes no methods: of the values, only pieces of information do`,
+    };
+  }
+  // Every other UID is still a number here until #30.
+  const uid = given as number;
   const classified = await graphService.execQuery(
     "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 1225 ORDER BY fact_uid LIMIT 1",
     [uid],

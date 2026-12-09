@@ -213,6 +213,33 @@ describe("TypeDetectorService", () => {
     });
   });
 
+  describe("# numbers (#28)", () => {
+    it.each(["#34E-1", "#340E-2", "#12000", "#0", "#-101E-1"])(
+      "detects %s as a value, like a stored 1726 value, with no query",
+      async (uid) => {
+        expect(await detector.detect(uid)).toEqual({
+          kind: "entity",
+          nature: EntityNature.INDIVIDUAL,
+          quintType: QuintessentialType.ASPECT,
+        });
+        expect(mockGraphService.execQuery).not.toHaveBeenCalled();
+        expect(mockCacheService.lineageOf).not.toHaveBeenCalled();
+      },
+    );
+
+    it("natureOf answers a number as it answers a stored value, with no query", async () => {
+      expect(await detector.natureOf("#34E-1")).toBe(EntityNature.INDIVIDUAL);
+      expect(mockGraphService.execQuery).not.toHaveBeenCalled();
+    });
+
+    it("a # UID that isn't in the canonical form is no number", async () => {
+      await expect(detector.detect("#007")).rejects.toThrow(
+        "Cannot determine quintessential type for UID #007",
+      );
+      expect(await detector.natureOf("#1E+6")).toBeUndefined();
+    });
+  });
+
   describe("error case", () => {
     it("should throw when no fact, supertype, classification, or qualification found", async () => {
       mockGraphService.execQuery.mockResolvedValue([]);
