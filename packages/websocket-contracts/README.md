@@ -547,7 +547,7 @@ A cut is data, never an error, so check `_pull.truncated` before treating an ans
 
 ## 📣 Fact change events
 
-Archivist's services announce every committed change to existing facts after COMMIT, whoever made it (a user, a method, an admin), and never for a dry run; its gateway broadcasts them to the connected services, with every UID column as a number and no `origin` (#995):
+Archivist's services announce every committed change to existing facts after COMMIT, whoever made it (a user, a method, an admin), and never for a dry run; its gateway broadcasts them to the connected services, with every UID column as text, as stored, and no `origin` (#995, #30):
 - deletions (#1050, `services/archivist/deletion-events.ts`): `FactEvents.DELETED` `{fact_uids, deletedFacts}`, `EntityEvents.DELETED` `{uids, deletedFacts}`;
 - rewrites (#1377, `services/archivist/change-events.ts`): `FactEvents.UPDATED` `{fact}` (the row as it now reads), `EntityEvents.RENAMED` `{entity_uid, new_name, changes: [{fact_uid, set}]}` (each fact the rename rewrote and the name columns that now hold the name), `EntityEvents.COLLECTION_UPDATED` `{collection_uid, collection_name, facts}` (its classification rows; every fact in it now carries `collection_name`);
 - after direct SQL (#951, `services/archivist/touched.ts`): `facts:touched` `{factUids?, entityUids?}` names what a migration or a hand patch changed, and Archivist announces it like its own writes: the taxonomy caches are reconciled, the embeddings refreshed, and `FactEvents.RESYNCED` `{facts, missing}` carries the facts as they now read and the fact UIDs gone, 500 facts per event. Internal-network only, like `taxonomy:reconcile`.

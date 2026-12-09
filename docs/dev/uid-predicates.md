@@ -156,6 +156,16 @@ takes `nextval(...)::text`.
   scans every fact with no error. So this code runs on a text install only.
 - **`MAX(fact_uid)` is the wrong highest**: on text it answers `'999'` over `'1000'`.
   Order by `uidOrderSql` and take the last row.
+- **A recursive query's seed needs the column's collation** when it is a literal or a
+  parameter: `SELECT '730000' COLLATE "C"`, `SELECT $1::text COLLATE "C"`. Without it
+  Postgres refuses the query (`recursive query "x" column 1 has collation "default" in
+  non-recursive term but collation "C" overall`). A seed read from a UID column needs
+  nothing.
+- **A keyset page over a UID column starts from `''`**, which sorts before every UID in
+  the column's own order. Over fact UIDs in number order it is `uidAfterSql`.
+- **`count(*)` comes back as text** from `pg`, like every `bigint`. A query whose count
+  is used as a number casts it (`count(*)::int`); Archivist's rows are not converted
+  after the query (#30).
 - **The check**: `docs/dev/text-uid-schema.check.sql` lists every whole-number column that
   isn't a known row id, every UID column that isn't text with collation "C", any
   difference between `facts` and `fact_history`, and the two indexes when missing or
@@ -208,12 +218,12 @@ Each package reports unused disable directives, so a stale excuse shows up.
 
 **Where it runs.** Every package extends one of two shared files:
 
-- **`uid-rules.cjs` (error):** types, contracts, clients, constants, shutter and
-  binary-fact-ui.
+- **`uid-rules.cjs` (error):** types, contracts, clients, constants, shutter,
+  binary-fact-ui and archivist (since #30).
 - **`uid-rules-warn.cjs` (warn):** packages whose sites are still to convert. Each one's
   text-UID issue converts the sites and then switches the package to `uid-rules.cjs`:
-  archivist (#30), clarity2 (#31), portal and aperture (#32), viewfinder, fact-search-ui
-  and 3d-graph-ui (#33), prism (#34).
+  clarity2 (#31), portal and aperture (#32), viewfinder, fact-search-ui and 3d-graph-ui
+  (#33), prism (#34).
 
 Test files are exempt for now, through an override inside the shared files. A package
 must not set the rule's severity in its own `rules`: in eslintrc that comes after the
