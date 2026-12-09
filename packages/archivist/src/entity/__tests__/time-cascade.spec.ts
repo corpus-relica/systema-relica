@@ -59,7 +59,7 @@ const valueFacts = (value: Uid) => [fact(value, "1726", TIME_IN_MS)];
 
 describe("timeCascade (#1392)", () => {
   let graph: CascadeFact[];
-  let fetched: number[][];
+  let fetched: Uid[][];
 
   const fetch = async (uids: Uid[]) => {
     fetched.push(uids);

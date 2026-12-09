@@ -16,6 +16,7 @@ import { UIDService } from "../../uid/uid.service";
 import { SubmissionService } from "../../submission/submission.service";
 import { EntityRetrievalService } from "../entity-retrieval.service";
 import { e2ePool, e2eRedis, insertFacts } from "../../../test/e2e/harness";
+import { byFactUid } from "../../graph/uid-order";
 import { Uid } from "@relica/types";
 
 /**
@@ -41,7 +42,7 @@ describe("owned collections — E2E (#1288)", () => {
   const rowsIn = async (collectionUid: Uid) =>
     (
       await pgPool.query(
-        "SELECT * FROM facts WHERE collection_uid = $1 ORDER BY fact_uid",
+        `SELECT * FROM facts WHERE collection_uid = $1 ORDER BY ${byFactUid()}`,
         [collectionUid],
       )
     ).rows;
@@ -177,8 +178,8 @@ describe("owned collections — E2E (#1288)", () => {
     expect(await rowsIn(uid)).toHaveLength(0);
     expect(await classification(uid)).toHaveLength(0);
     const announced = factsDeleted.mock.calls.flatMap(([rows]) => rows);
-    expect(announced.map((r: any) => Number(r.fact_uid)).sort()).toEqual(
-      before.map((r: any) => Number(r.fact_uid)).sort(),
+    expect(announced.map((r: any): Uid => r.fact_uid).sort()).toEqual(
+      before.map((r: any): Uid => r.fact_uid).sort(),
     );
   }, 20000);
 

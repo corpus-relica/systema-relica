@@ -23,17 +23,17 @@ import { Uid } from "@relica/types";
  * of the delete before this with the same rules.
  */
 
-export const LOCATION_IN_TIME_UID = "4800";
-export const PERIOD_IN_TIME_UID = "2064";
-export const POINT_IN_TIME_UID = "550023";
+export const LOCATION_IN_TIME_UID: Uid = "4800";
+export const PERIOD_IN_TIME_UID: Uid = "2064";
+export const POINT_IN_TIME_UID: Uid = "550023";
 
-const CLASSIFICATION = "1225";
-const QUALIFICATION = "1726";
-const BEGINS_AT = "1384";
-const TERMINATES_AT = "1281";
-const HAS_VALUE = "5025";
+const CLASSIFICATION: Uid = "1225";
+const QUALIFICATION: Uid = "1726";
+const BEGINS_AT: Uid = "1384";
+const TERMINATES_AT: Uid = "1281";
+const HAS_VALUE: Uid = "5025";
 
-/** A fact as the unscoped enumeration answers it (bigints may be text). */
+/** A fact as the unscoped enumeration answers it: its UIDs are text. */
 export type CascadeFact = {
   fact_uid: Uid;
   lh_object_uid: Uid;
@@ -63,9 +63,9 @@ type Layer = {
   /** What the candidate must be classified as, if anything. */
   kind?: Uid;
   /** The candidate's own facts, which go with it: `lh = candidate`. */
-  own: number[];
+  own: Uid[];
   /** Where candidates come from: `source > rel > candidate`. */
-  from: (sources: Sources) => { lh: Set<Uid>; rels: number[] }[];
+  from: (sources: Sources) => { lh: Set<Uid>; rels: Uid[] }[];
   /** The source set the taken candidates join, for the next layer. */
   feeds?: "periods" | "points";
 };
@@ -74,7 +74,7 @@ type Sources = {
   going: Set<Uid>;
   periods: Set<Uid>;
   points: Set<Uid>;
-  timeRelations: number[];
+  timeRelations: Uid[];
 };
 
 const LAYERS: Layer[] = [
@@ -99,20 +99,18 @@ const LAYERS: Layer[] = [
   },
 ];
 
-const n = (value: unknown) => Number(value);
-
 const classifiedAs = (uid: Uid, kind: Uid, facts: CascadeFact[]) =>
   facts.some(
     (fact) =>
-      n(fact.lh_object_uid) === uid &&
-      n(fact.rel_type_uid) === CLASSIFICATION &&
-      n(fact.rh_object_uid) === kind,
+      fact.lh_object_uid === uid &&
+      fact.rel_type_uid === CLASSIFICATION &&
+      fact.rh_object_uid === kind,
   );
 
 const mentions = (fact: CascadeFact, uid: Uid) =>
-  n(fact.lh_object_uid) === uid ||
-  n(fact.rh_object_uid) === uid ||
-  (fact.uom_uid != null && n(fact.uom_uid) === uid);
+  fact.lh_object_uid === uid ||
+  fact.rh_object_uid === uid ||
+  (fact.uom_uid != null && fact.uom_uid === uid);
 
 /**
  * The periods, points and time values that deleting `going` (with
@@ -128,10 +126,10 @@ export async function timeCascade<F extends CascadeFact>(
   fetch: (uids: Uid[]) => Promise<F[]>,
   scope: DeleteScope | null,
 ): Promise<{ uids: Uid[]; facts: F[] }> {
-  const goingSet = new Set(going.map(n));
-  const deleting = new Set(goingFacts.map((fact) => n(fact.fact_uid)));
+  const goingSet = new Set(going);
+  const deleting = new Set(goingFacts.map((fact) => fact.fact_uid));
   const known = new Map<Uid, F>();
-  for (const fact of goingFacts) known.set(n(fact.fact_uid), fact);
+  for (const fact of goingFacts) known.set(fact.fact_uid, fact);
 
   // A going thing that is itself a period or a point takes its own points
   // or value along, as a cascaded one does.
@@ -152,11 +150,11 @@ export async function timeCascade<F extends CascadeFact>(
     const candidates = new Set<Uid>();
     for (const { lh, rels } of layer.from(sources)) {
       for (const fact of known.values()) {
-        const rh = n(fact.rh_object_uid);
+        const rh = fact.rh_object_uid;
         if (
-          lh.has(n(fact.lh_object_uid)) &&
-          rels.includes(n(fact.rel_type_uid)) &&
-          deleting.has(n(fact.fact_uid)) &&
+          lh.has(fact.lh_object_uid) &&
+          rels.includes(fact.rel_type_uid) &&
+          deleting.has(fact.fact_uid) &&
           !goingSet.has(rh)
         ) {
           candidates.add(rh);
@@ -166,7 +164,7 @@ export async function timeCascade<F extends CascadeFact>(
     if (!candidates.size) continue;
 
     const facts = await fetch([...candidates]);
-    for (const fact of facts) known.set(n(fact.fact_uid), fact);
+    for (const fact of facts) known.set(fact.fact_uid, fact);
 
     const accepted: Uid[] = [];
     for (const uid of candidates) {
@@ -176,11 +174,10 @@ export async function timeCascade<F extends CascadeFact>(
       const its = facts.filter((fact) => mentions(fact, uid));
       const own = its.filter(
         (fact) =>
-          n(fact.lh_object_uid) === uid &&
-          layer.own.includes(n(fact.rel_type_uid)),
+          fact.lh_object_uid === uid && layer.own.includes(fact.rel_type_uid),
       );
       const usedElsewhere = its.some(
-        (fact) => !deleting.has(n(fact.fact_uid)) && !own.includes(fact),
+        (fact) => !deleting.has(fact.fact_uid) && !own.includes(fact),
       );
       const allowed = its.every(
         (fact) =>
@@ -190,8 +187,8 @@ export async function timeCascade<F extends CascadeFact>(
 
       accepted.push(uid);
       for (const fact of own) {
-        if (deleting.has(n(fact.fact_uid))) continue;
-        deleting.add(n(fact.fact_uid));
+        if (deleting.has(fact.fact_uid)) continue;
+        deleting.add(fact.fact_uid);
         takenFacts.push(fact);
       }
     }

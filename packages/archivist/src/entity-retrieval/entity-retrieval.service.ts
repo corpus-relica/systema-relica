@@ -32,7 +32,7 @@ export const RENAME_SYSTEM_KIND_REFUSAL =
   "System kinds cannot be renamed yet: the platform finds them by name (#1077)";
 
 /** Facts about concepts, collection of facts: never renamed, dropped or emptied. */
-const SYSTEM_COLLECTIONS = [1049, 970178];
+const SYSTEM_COLLECTIONS: readonly Uid[] = ["1049", "970178"];
 
 @Injectable()
 export class EntityRetrievalService {
@@ -65,9 +65,7 @@ export class EntityRetrievalService {
     this.logger.verbose("Getting collections");
     this.logger.verbose(foo);
 
-    const publicUids = new Set(
-      (await this.getPublicCollectionUids()).map(Number),
-    );
+    const publicUids = new Set(await this.getPublicCollectionUids());
 
     const result = [];
     for (const uid of foo) {
@@ -113,7 +111,7 @@ export class EntityRetrievalService {
 
   async getCollectionFactCount(collectionUid: Uid): Promise<number> {
     const query = `
-      SELECT COUNT(*) as "factCount"
+      SELECT COUNT(*)::int as "factCount"
       FROM facts
       WHERE collection_uid = $1
     `;
@@ -121,8 +119,7 @@ export class EntityRetrievalService {
     try {
       const result = await this.graphService.execQuery(query, [collectionUid]);
       if (result && result.length > 0 && result[0]) {
-        const count = result[0].factCount;
-        return parseInt(count) || 0;
+        return result[0].factCount || 0;
       }
       return 0;
     } catch (error) {
@@ -461,31 +458,30 @@ export class EntityRetrievalService {
     client: { query: (sql: string, params?: any[]) => Promise<any> },
     definingRows: any[],
   ): Promise<string | null> {
-    const isRow = (row: any, rel: number, rh: Uid, name: string) =>
+    const isRow = (row: any, rel: Uid, rh: Uid, name: string) =>
       row.rel_type_uid === rel &&
       row.rh_object_uid === rh &&
       row.lh_object_name === name;
     if (
       definingRows.some(
         (row) =>
-          isRow(row, 1146, METHOD_KIND_UID, "Relica method definition") ||
-          isRow(row, 1146, "970178", "personal collection of facts") ||
-          isRow(row, 1225, "1330", "public fact collections"),
+          isRow(row, "1146", METHOD_KIND_UID, "Relica method definition") ||
+          isRow(row, "1146", "970178", "personal collection of facts") ||
+          isRow(row, "1225", "1330", "public fact collections"),
       )
     ) {
       return RENAME_SYSTEM_KIND_REFUSAL;
     }
 
-    const classifiers = definingRows
-      .filter((row) => Number(row.rel_type_uid) === 1225)
-      .map((row) => Number(row.rh_object_uid));
+    const classifiers: Uid[] = definingRows
+      .filter((row) => row.rel_type_uid === "1225")
+      .map((row) => row.rh_object_uid);
     if (classifiers.length === 0) return null;
 
-    const collectionKinds = new Set(
-      [970178, ...(await this.cacheService.allDescendantsOf("970178"))].map(
-        Number,
-      ),
-    );
+    const collectionKinds = new Set<Uid>([
+      "970178",
+      ...(await this.cacheService.allDescendantsOf("970178")),
+    ]);
     if (classifiers.some((uid) => collectionKinds.has(uid))) {
       return RENAME_COLLECTION_REFUSAL;
     }
@@ -688,7 +684,7 @@ export class EntityRetrievalService {
     if (isCallerDefault(scope, collectionUid)) return false;
     if (scope.isAdmin) return true;
     if (!scope.writableCollections.includes(collectionUid)) return false;
-    const publicUids = (await this.getPublicCollectionUids()).map(Number);
+    const publicUids = await this.getPublicCollectionUids();
     return !publicUids.includes(collectionUid);
   }
 
@@ -772,7 +768,7 @@ export class EntityRetrievalService {
       await assertNoneCutOff(
         (sql, params) => this.graphService.execQuery(sql, params),
         rows,
-        { removing: rows.map((row) => Number(row.fact_uid)), adding: [] },
+        { removing: rows.map((row) => row.fact_uid), adding: [] },
         scope,
         () => new DeleteDeniedError(),
       );
@@ -921,31 +917,28 @@ export class EntityRetrievalService {
     `;
 
     try {
-      const result = await this.graphService.execQuery(query, []);
+      const result = await this.graphService.execQuery<{
+        lh_object_uid: Uid;
+      }>(query, []);
       if (!result || result.length === 0) {
         this.logger.warn(
           'No public collections found — "public fact collections" entity may not exist yet',
         );
         return [];
       }
-      return result.map((row: any) => {
-        const uid = row.lh_object_uid;
-        return typeof uid === "string" ? uid : uid;
-      });
+      return result.map((row) => row.lh_object_uid);
     } catch (error) {
       this.logger.error("Error fetching public collection UIDs:", error);
       return [];
     }
   }
 
-  async getEntityType(uid: Uid | number) {
+  async getEntityType(uid: Uid) {
     if (uid === undefined) return undefined;
     if (uid === "730000") return "anything";
     // A `#` UID is a number, and a number is a value, whether or not a fact
     // about it is stored yet (#28, MDR-003): nothing to look up.
-    if (typeof uid === "string" && isNumberUid(uid)) return "qualification";
-    // Every other UID is still a number here until #30.
-    const stored = uid as number;
+    if (isNumberUid(uid)) return "qualification";
 
     const q = `
       SELECT rel_type_uid
@@ -954,7 +947,9 @@ export class EntityRetrievalService {
         AND rel_type_uid IN ('1146', '1726', '1225')
       LIMIT 1
     `;
-    const result = await this.graphService.execQuery(q, [stored]);
+    const result = await this.graphService.execQuery<{ rel_type_uid: Uid }>(q, [
+      uid,
+    ]);
 
     if (!result || result.length === 0) {
       console.error("No entity type found for uid", uid);
@@ -969,13 +964,9 @@ export class EntityRetrievalService {
       return undefined;
     }
 
-    // Convert to number if it's a string
-    const relTypeId =
-      typeof rel_type_uid === "string" ? rel_type_uid : rel_type_uid;
-
-    if (relTypeId === 1146) return "kind";
-    if (relTypeId === 1726) return "qualification"; // which is a subtype of kind
-    if (relTypeId === 1225) return "individual";
+    if (rel_type_uid === "1146") return "kind";
+    if (rel_type_uid === "1726") return "qualification"; // which is a subtype of kind
+    if (rel_type_uid === "1225") return "individual";
 
     return undefined;
   }

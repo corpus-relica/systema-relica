@@ -90,30 +90,30 @@ describe("EntityService entity deletes — caller scope (#1045)", () => {
   });
 
   it("deletes an entity whose facts are all in the caller’s collection", async () => {
-    factsByEntity[42] = [fact("1", "1225", OWN), fact("2", "5935", OWN)];
+    factsByEntity["42"] = [fact("1", "1225", OWN), fact("2", "5935", OWN)];
 
-    await expect(service.deleteEntity(42, userScope)).resolves.toMatchObject({
+    await expect(service.deleteEntity("42", userScope)).resolves.toMatchObject({
       result: "success",
     });
     expect(entityDeletes()).toHaveLength(1);
   });
 
   it("denies when any fact sits in an unseen collection, deleting nothing", async () => {
-    factsByEntity[42] = [fact("1", "1225", OWN), fact("2", "5935", HIDDEN)];
+    factsByEntity["42"] = [fact("1", "1225", OWN), fact("2", "5935", HIDDEN)];
 
-    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+    await expect(service.deleteEntity("42", userScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
     expect(graphService.execWriteQuery).not.toHaveBeenCalled();
   });
 
   it("gives the same denial for an unseen fact and a visible unwritable one", async () => {
-    factsByEntity[42] = [fact("1", "1225", HIDDEN)];
-    factsByEntity[43] = [fact("2", "1225", PUBLIC)];
+    factsByEntity["42"] = [fact("1", "1225", HIDDEN)];
+    factsByEntity["43"] = [fact("2", "1225", PUBLIC)];
 
-    const unseen = await service.deleteEntity(42, userScope).catch((e) => e);
+    const unseen = await service.deleteEntity("42", userScope).catch((e) => e);
     const unwritable = await service
-      .deleteEntity(43, userScope)
+      .deleteEntity("43", userScope)
       .catch((e) => e);
 
     expect(unseen.message).toBe(DELETE_DENIED_MESSAGE);
@@ -121,44 +121,44 @@ describe("EntityService entity deletes — caller scope (#1045)", () => {
   });
 
   it("counts specialization (1146) facts, which getAllRelatedFacts skips", async () => {
-    factsByEntity[42] = [fact("1", "1146", PUBLIC)];
+    factsByEntity["42"] = [fact("1", "1146", PUBLIC)];
 
-    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+    await expect(service.deleteEntity("42", userScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
   });
 
   it("keeps global facts admin-only", async () => {
-    factsByEntity[42] = [fact("1", "1225", null)];
+    factsByEntity["42"] = [fact("1", "1225", null)];
 
-    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+    await expect(service.deleteEntity("42", userScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
-    await expect(service.deleteEntity(42, adminScope)).resolves.toBeDefined();
+    await expect(service.deleteEntity("42", adminScope)).resolves.toBeDefined();
   });
 
   it("lets an admin delete across visible collections but not unseen ones", async () => {
-    factsByEntity[42] = [fact("1", "1225", OWN), fact("2", "1146", PUBLIC)];
-    factsByEntity[43] = [fact("3", "1225", HIDDEN)];
+    factsByEntity["42"] = [fact("1", "1225", OWN), fact("2", "1146", PUBLIC)];
+    factsByEntity["43"] = [fact("3", "1225", HIDDEN)];
 
-    await expect(service.deleteEntity(42, adminScope)).resolves.toBeDefined();
-    await expect(service.deleteEntity(43, adminScope)).rejects.toThrow(
+    await expect(service.deleteEntity("42", adminScope)).resolves.toBeDefined();
+    await expect(service.deleteEntity("43", adminScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
   });
 
   it("skips the check for internal (null) callers", async () => {
-    factsByEntity[42] = [fact("1", "1225", HIDDEN)];
+    factsByEntity["42"] = [fact("1", "1225", HIDDEN)];
 
-    await expect(service.deleteEntity(42, null)).resolves.toBeDefined();
+    await expect(service.deleteEntity("42", null)).resolves.toBeDefined();
     // Only what it would leave undefined (#810) is looked at: once.
     expect(graphService.execQuery).toHaveBeenCalledTimes(1);
   });
 
   it("batch: one denied entity leaves the whole batch untouched", async () => {
-    factsByEntity[41] = [fact("1", "1225", OWN)];
-    factsByEntity[42] = [fact("2", "1225", PUBLIC)];
-    factsByEntity[43] = [fact("3", "1225", OWN)];
+    factsByEntity["41"] = [fact("1", "1225", OWN)];
+    factsByEntity["42"] = [fact("2", "1225", PUBLIC)];
+    factsByEntity["43"] = [fact("3", "1225", OWN)];
 
     await expect(
       service.deleteEntities(["41", "42", "43"], userScope),
@@ -167,8 +167,8 @@ describe("EntityService entity deletes — caller scope (#1045)", () => {
   });
 
   it("batch: deletes every entity when all are allowed", async () => {
-    factsByEntity[41] = [fact("1", "1225", OWN)];
-    factsByEntity[43] = [fact("3", "1225", OWN)];
+    factsByEntity["41"] = [fact("1", "1225", OWN)];
+    factsByEntity["43"] = [fact("3", "1225", OWN)];
 
     await service.deleteEntities(["41", "43"], userScope);
     expect(entityDeletes()).toHaveLength(2);
@@ -224,7 +224,7 @@ describe("EntityService.deleteEntity (#1044, #1047, #1050)", () => {
   });
 
   it("deletes every fact in one statement, reconciles the entity and its subtypes, then announces it", async () => {
-    const result = await service.deleteEntity(42, null);
+    const result = await service.deleteEntity("42", null);
 
     expect(log).toEqual([
       "BEGIN",
@@ -243,7 +243,7 @@ describe("EntityService.deleteEntity (#1044, #1047, #1050)", () => {
   it("leaves the caches alone and announces nothing when the delete fails", async () => {
     graphService.execWriteQuery.mockRejectedValue(new Error("boom"));
 
-    await expect(service.deleteEntity(42, null)).rejects.toThrow("boom");
+    await expect(service.deleteEntity("42", null)).rejects.toThrow("boom");
     expect(reconcile).not.toHaveBeenCalled();
     expect(log).toEqual(["BEGIN"]);
   });
@@ -251,7 +251,7 @@ describe("EntityService.deleteEntity (#1044, #1047, #1050)", () => {
   it("announces nothing when the caller may not delete the entity", async () => {
     graphService.execQuery.mockResolvedValue([fact("1", "1225", PUBLIC)]);
 
-    await expect(service.deleteEntity(42, userScope)).rejects.toThrow(
+    await expect(service.deleteEntity("42", userScope)).rejects.toThrow(
       DELETE_DENIED_MESSAGE,
     );
     expect(log).toEqual(["BEGIN"]);
@@ -260,16 +260,16 @@ describe("EntityService.deleteEntity (#1044, #1047, #1050)", () => {
   it("announces nothing for an entity with no facts", async () => {
     graphService.execWriteQuery.mockResolvedValue([]);
 
-    await service.deleteEntity(42, null);
+    await service.deleteEntity("42", null);
 
     expect(log).toEqual(["BEGIN", "COMMIT", "reconcile 42"]);
   });
 });
 
 describe("EntityService.deleteEntity takes the thing's period along (#1392)", () => {
-  const MEETING = 42;
-  const PERIOD = 90;
-  const row = (fact_uid: Uid, lh: number, rel: number, rh: number) => ({
+  const MEETING = "42";
+  const PERIOD = "90";
+  const row = (fact_uid: Uid, lh: Uid, rel: Uid, rh: Uid) => ({
     fact_uid,
     lh_object_uid: lh,
     rel_type_uid: rel,
@@ -277,10 +277,10 @@ describe("EntityService.deleteEntity takes the thing's period along (#1392)", ()
     collection_uid: OWN,
   });
   const meetingFacts = [
-    row("1", MEETING, 1225, 193671),
-    row("2", MEETING, 4872, PERIOD),
+    row("1", MEETING, "1225", "193671"),
+    row("2", MEETING, "4872", PERIOD),
   ];
-  const periodFacts = [row("3", PERIOD, 1225, 2064)];
+  const periodFacts = [row("3", PERIOD, "1225", "2064")];
   let log: string[];
   let service: EntityService;
 
@@ -322,7 +322,7 @@ describe("EntityService.deleteEntity takes the thing's period along (#1392)", ()
       {
         reconcile: jest.fn(async (uids) => log.push(`reconcile ${uids}`)),
         allDescendantsOf: jest.fn(async (uid) =>
-          uid === "4800" ? [4872] : [],
+          uid === "4800" ? ["4872"] : [],
         ),
       } as any,
       {} as any,
@@ -341,7 +341,7 @@ describe("EntityService.deleteEntity takes the thing's period along (#1392)", ()
       `reconcile ${MEETING},${PERIOD}`,
       `entities ${MEETING},${PERIOD}: facts 1,2,3`,
     ]);
-    expect(result.deletedFacts.map((f) => f.fact_uid)).toEqual([1, 2, 3]);
+    expect(result.deletedFacts.map((f) => f.fact_uid)).toEqual(["1", "2", "3"]);
   });
 });
 
@@ -377,7 +377,7 @@ describe("EntityHandlers delete — failures propagate (#1045)", () => {
       {} as any,
     );
 
-    expect(entityService.deleteEntity).toHaveBeenCalledWith(42, userScope);
+    expect(entityService.deleteEntity).toHaveBeenCalledWith("42", userScope);
     expect(response.data).toEqual({ uid: "42", success: true });
   });
 

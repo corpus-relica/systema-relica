@@ -23,8 +23,17 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
   ];
 
   // The 1980 cone as the cache answers it (descendants only; coneOf adds 1980).
-  const FAMILY_BELOW_1980 = [1981, 1982, 1983, 1984, 1985, 1986, 5522, 5523];
-  const NAME_FAMILY = [1980, ...FAMILY_BELOW_1980];
+  const FAMILY_BELOW_1980 = [
+    "1981",
+    "1982",
+    "1983",
+    "1984",
+    "1985",
+    "1986",
+    "5522",
+    "5523",
+  ];
+  const NAME_FAMILY = ["1980", ...FAMILY_BELOW_1980];
 
   let queries: Array<{ sql: string; params: any[] }>;
   let mockClient: any;
@@ -71,7 +80,7 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
     const res = await service.renameEntity("42", "new name", null);
 
     expect(res.success).toBe(true);
-    expect(res.entity_uid).toBe(42);
+    expect(res.entity_uid).toBe("42");
     expect(res.new_name).toBe("new name");
     // 8 columns × rowCount 2
     expect(updateQueries()).toHaveLength(NAME_COLUMNS.length);
@@ -100,8 +109,8 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
       // lh pass, the naming family, #1450) — the old string never enters the
       // WHERE clause, so same-named different-UID entities are untouched.
       const expected = q.sql.includes("SET lh_object_name =")
-        ? [99, "X", NAME_FAMILY]
-        : [99, "X"];
+        ? ["99", "X", NAME_FAMILY]
+        : ["99", "X"];
       expect(q.params).toEqual(expected);
       expect(q.sql).toMatch(/WHERE\s+\w+ = \$1/);
       const where = q.sql.slice(q.sql.search(/WHERE/));
@@ -128,12 +137,12 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
       // inverse phrase, …), not the thing's name, so it must survive.
       const lh = update("lh_object_name");
       expect(lh).toBeDefined();
-      expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith(1980);
-      expect(lh!.params).toEqual([42, "new name", NAME_FAMILY]);
+      expect(mockCacheService.allDescendantsOf).toHaveBeenCalledWith("1980");
+      expect(lh!.params).toEqual(["42", "new name", NAME_FAMILY]);
       expect(lh!.sql).toMatch(
         /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = ANY\(\$3::text\[\]\)/,
       );
-      expect(lh!.sql).not.toMatch(/IN \(1981, 1986\)/);
+      expect(lh!.sql).not.toMatch(/IN \('?1981'?, '?1986'?\)/);
 
       // No other pass is given the family: only the lh column holds aliases.
       for (const q of updateQueries()) {
@@ -151,10 +160,10 @@ describe("EntityRetrievalService.renameEntity (#833)", () => {
       // the symbol on the right (the library's rows, nameTextOf's rule), so
       // the lh pass does not skip the row and the rh pass does.
       const symbolisedBy =
-        /NOT \(rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'\)/;
+        /NOT \(rel_type_uid = '5523' AND rel_type_name = 'is symbolised by'\)/;
       expect(update("lh_object_name")!.sql).toMatch(symbolisedBy);
       expect(update("rh_object_name")!.sql).toMatch(
-        /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'\)/,
+        /AND NOT \(lh_object_uid = rh_object_uid AND rel_type_uid = '5523' AND rel_type_name = 'is symbolised by'\)/,
       );
       // "Mohm is a symbol for megaohm" (the Add Name form): the symbol is on
       // the left, so the lh pass skips it like any other naming row (5523 is

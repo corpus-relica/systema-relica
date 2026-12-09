@@ -10,11 +10,11 @@ import { Uid } from "@relica/types";
  * an internal (`null` scope) caller.
  */
 describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () => {
-  const COLLECTION = 1_000_000_500;
+  const COLLECTION = "1000000500";
   const row = (fact_uid: Uid, rel_type_uid: Uid) => ({
-    fact_uid: String(fact_uid),
-    lh_object_uid: String(COLLECTION),
-    rel_type_uid: String(rel_type_uid),
+    fact_uid,
+    lh_object_uid: COLLECTION,
+    rel_type_uid,
     rh_object_uid: "4",
   });
   const classification = row("1", "1225");
@@ -33,8 +33,8 @@ describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () =>
       return { rows: membership };
     if (/DELETE FROM facts\s+WHERE collection_uid/.test(sql))
       return { rows: collectionFacts };
-    if (/IN \(1227, 4730\)/.test(sql)) return { rows: membership };
-    if (/rel_type_uid = 1225/.test(sql)) return { rows: [classification] };
+    if (/IN \('1227', '4730'\)/.test(sql)) return { rows: membership };
+    if (/rel_type_uid = '1225'/.test(sql)) return { rows: [classification] };
     return { rows: [] };
   };
 
@@ -73,7 +73,7 @@ describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () =>
 
     expect(log).toEqual(["BEGIN", "COMMIT", "reconcile", "event"]);
     expect(events).toHaveLength(1);
-    expect(events[0].fact_uids).toEqual([2, 3, 4, 1]);
+    expect(events[0].fact_uids).toEqual(["2", "3", "4", "1"]);
     expect(events[0].deletedFacts[0]).toEqual({
       fact_uid: "2",
       lh_object_uid: COLLECTION,
@@ -85,7 +85,8 @@ describe("EntityRetrievalService.deleteCollection deletion event (#1050)", () =>
   it("announces nothing when the teardown rolls back", async () => {
     client.query.mockImplementation(async (sql: string) => {
       if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) log.push(sql);
-      if (/rel_type_uid = 1225\s+RETURNING/.test(sql)) throw new Error("boom");
+      if (/rel_type_uid = '1225'\s+RETURNING/.test(sql))
+        throw new Error("boom");
       return respond(sql);
     });
 

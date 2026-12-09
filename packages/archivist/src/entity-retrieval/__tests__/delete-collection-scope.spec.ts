@@ -135,7 +135,7 @@ describe("EntityRetrievalService.deleteCollection — caller scope (#1061)", () 
   });
 
   it("lets account teardown remove a user's default collection", async () => {
-    const DEFAULT = 1_000_003_753;
+    const DEFAULT = "1000003753";
     classification = [{ fact_uid: "1", name: "c", collection_uid: DEFAULT }];
 
     const result = await service.deleteCollection(

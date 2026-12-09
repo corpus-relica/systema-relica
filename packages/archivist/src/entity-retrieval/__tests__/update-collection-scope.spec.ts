@@ -132,7 +132,7 @@ describe("EntityRetrievalService.updateCollection — caller scope (#1072)", () 
   });
 
   it("refuses everyone the system collections", async () => {
-    for (const uid of [1049, 970178]) {
+    for (const uid of ["1049", "970178"]) {
       const result = await rename(uid, adminScope);
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/system collections/);

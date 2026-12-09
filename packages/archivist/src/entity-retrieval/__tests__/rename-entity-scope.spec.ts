@@ -165,14 +165,24 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
   });
 
   it.each([
-    ["the method-definition kind", 1146, 911621, "Relica method definition"],
+    [
+      "the method-definition kind",
+      "1146",
+      "911621",
+      "Relica method definition",
+    ],
     [
       "the personal-collection kind",
-      1146,
-      970178,
+      "1146",
+      "970178",
       "personal collection of facts",
     ],
-    ["the public-collections entity", 1225, 1330, "public fact collections"],
+    [
+      "the public-collections entity",
+      "1225",
+      "1330",
+      "public fact collections",
+    ],
   ])("refuses %s (#1077)", async (_label, rel, rh, name) => {
     definingRows = [defining(rel, rh, null, name)];
 

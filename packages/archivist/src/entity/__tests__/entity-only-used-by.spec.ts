@@ -22,15 +22,15 @@ const userScope: DeleteScope = {
   isAdmin: false,
 };
 
-const fact = (lh: Uid, rel: number, rh: Uid, collection_uid: any) => ({
-  lh_object_uid: String(lh), // pg answers bigints as text
+const fact = (lh: Uid, rel: Uid, rh: Uid, collection_uid: any) => ({
+  lh_object_uid: lh,
   rel_type_uid: rel,
-  rh_object_uid: String(rh),
+  rh_object_uid: rh,
   collection_uid,
 });
 
-const qualification = fact(NUMBER, 1726, "928234", OWN);
-const ownValue = fact(ASPECT, 5025, NUMBER, OWN);
+const qualification = fact(NUMBER, "1726", "928234", OWN);
+const ownValue = fact(ASPECT, "5025", NUMBER, OWN);
 
 describe("EntityService.onlyUsedBy (#1315)", () => {
   let facts: any[];
@@ -57,28 +57,32 @@ describe("EntityService.onlyUsedBy (#1315)", () => {
   });
 
   it("is false when another aspect uses the number too", async () => {
-    facts = [qualification, ownValue, fact(OTHER_ASPECT, 5025, NUMBER, OWN)];
+    facts = [qualification, ownValue, fact(OTHER_ASPECT, "5025", NUMBER, OWN)];
     await expect(service.onlyUsedBy(NUMBER, ASPECT, userScope)).resolves.toBe(
       false,
     );
   });
 
   it("is false, revealing nothing, when the other use is in a hidden collection", async () => {
-    facts = [qualification, ownValue, fact(OTHER_ASPECT, 5025, NUMBER, HIDDEN)];
+    facts = [
+      qualification,
+      ownValue,
+      fact(OTHER_ASPECT, "5025", NUMBER, HIDDEN),
+    ];
     await expect(service.onlyUsedBy(NUMBER, ASPECT, userScope)).resolves.toBe(
       false,
     );
   });
 
   it("is false when the caller may not delete the number (its qualification is public)", async () => {
-    facts = [fact(NUMBER, 1726, "928234", PUBLIC), ownValue];
+    facts = [fact(NUMBER, "1726", "928234", PUBLIC), ownValue];
     await expect(service.onlyUsedBy(NUMBER, ASPECT, userScope)).resolves.toBe(
       false,
     );
   });
 
   it("counts a name of the number as a use", async () => {
-    facts = [qualification, ownValue, fact(NUMBER, 1981, NUMBER, OWN)];
+    facts = [qualification, ownValue, fact(NUMBER, "1981", NUMBER, OWN)];
     await expect(service.onlyUsedBy(NUMBER, ASPECT, userScope)).resolves.toBe(
       false,
     );

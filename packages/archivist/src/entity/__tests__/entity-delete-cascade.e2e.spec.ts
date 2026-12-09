@@ -17,6 +17,7 @@ import {
   buildMethodServices,
   MethodServices,
 } from "../../../test/e2e/method-services";
+import { byFactUid } from "../../graph/uid-order";
 import { Uid } from "@relica/types";
 
 /**
@@ -128,9 +129,9 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
       kindUid: PERIOD_IN_TIME,
       collectionUid,
     });
-    const links: [number, Point | undefined][] = [
-      [1384, ends.begin],
-      [1281, ends.end],
+    const links: [Uid, Point | undefined][] = [
+      ["1384", ends.begin],
+      ["1281", ends.end],
     ];
     const facts = links
       .filter(([, at]) => at)
@@ -172,7 +173,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
     s = await buildMethodServices(redis, { deletionEvents });
 
     const collections = await pgPool.query(nonLibraryCollectionsSql(2));
-    [own, hidden] = collections.rows.map((row) => Number(row.collection_uid));
+    [own, hidden] = collections.rows.map((row) => row.collection_uid);
     scope = {
       visibleCollections: [own],
       writableCollections: [own],
@@ -185,7 +186,7 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
         `SELECT lh_object_uid FROM facts
           WHERE lh_object_name = 'time in milliseconds'
             AND rel_type_uid = '1146' AND rh_object_uid = '4690'
-          ORDER BY fact_uid LIMIT 1`,
+          ORDER BY ${byFactUid()} LIMIT 1`,
       )
     ).rows;
     if (!unit) throw new Error("No 'time in milliseconds' kind under 4690");
@@ -394,11 +395,11 @@ describe("entity delete takes its place in time along — E2E (#1392)", () => {
           `SELECT fact_uid FROM facts WHERE lh_object_uid = $1`,
           [meeting.period],
         )
-      ).rows.map((row) => Number(row.fact_uid));
+      ).rows.map((row) => row.fact_uid);
 
       const dry = await dryRun(meeting.uid);
 
-      const wouldDelete = dry.wouldDelete.map((row) => Number(row.fact_uid));
+      const wouldDelete = dry.wouldDelete.map((row) => row.fact_uid);
       expect(wouldDelete).toEqual(expect.arrayContaining(periodFacts));
       await kept(meeting.uid, meeting.period, meeting.begin.uid);
       expect(entityEvents).toEqual([]);

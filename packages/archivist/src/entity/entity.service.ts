@@ -105,7 +105,7 @@ export class EntityService {
    * (assertEntityDeletable runs first), never what else mentions them.
    */
   private async assertLeavesOthersDefined(uids: Uid[], facts: InvolvedFact[]) {
-    const going = new Set(uids.map(Number));
+    const going = new Set(uids);
     const defining = await definingRelations(this.cacheService);
     const others = new Map<Uid, string>();
     for (const fact of facts) {
@@ -117,7 +117,7 @@ export class EntityService {
     }
     if (!others.size) return;
 
-    const deleted = [...new Set(facts.map((fact) => Number(fact.fact_uid)))];
+    const deleted = [...new Set(facts.map((fact) => fact.fact_uid))];
     const orphaned: string[] = [];
     for (const [uid, name] of others) {
       const [state] = await this.graphService.execQuery(staysDefinedQuery, [
@@ -144,7 +144,7 @@ export class EntityService {
   private async factsInvolving(uids: Uid[]): Promise<InvolvedFact[]> {
     return (
       await Promise.all(
-        [...new Set(uids.map(Number))].map((uid) =>
+        [...new Set(uids)].map((uid) =>
           this.graphService.execQuery(allFactsInvolvingEntity, [uid, null]),
         ),
       )
@@ -164,12 +164,12 @@ export class EntityService {
     facts: InvolvedFact[],
     scope: DeleteScope | null,
   ) {
-    const going = new Set(uids.map(Number));
+    const going = new Set(uids);
     await assertNoneCutOff(
       (sql, params) => this.graphService.execQuery(sql, params),
       facts.filter((fact) => !going.has(fact.lh_object_uid)),
       {
-        removing: [...new Set(facts.map((fact) => Number(fact.fact_uid)))],
+        removing: [...new Set(facts.map((fact) => fact.fact_uid))],
         adding: [],
       },
       scope,
@@ -181,9 +181,7 @@ export class EntityService {
   private async timeRelations(): Promise<Uid[]> {
     return [
       LOCATION_IN_TIME_UID,
-      ...(await this.cacheService.allDescendantsOf(LOCATION_IN_TIME_UID)).map(
-        Number,
-      ),
+      ...(await this.cacheService.allDescendantsOf(LOCATION_IN_TIME_UID)),
     ];
   }
 
@@ -235,14 +233,14 @@ export class EntityService {
         }
         const facts = await this.factsInvolving(uids);
         const along = await timeCascade(
-          uids.map(Number),
+          uids,
           facts,
           await this.timeRelations(),
           (candidates) =>
             this.graphService.execQuery(factsMentioningAnyQuery, [candidates]),
           scope,
         );
-        const going = [...uids.map(Number), ...along.uids];
+        const going = [...uids, ...along.uids];
         const involved = [...facts, ...along.facts];
         await this.assertLeavesOthersDefined(going, involved);
         await this.assertCutsNothingOff(going, involved, scope);
