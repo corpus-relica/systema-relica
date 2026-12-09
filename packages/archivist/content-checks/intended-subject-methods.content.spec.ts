@@ -167,7 +167,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
   const resolveMintCollection = async (): Promise<Uid> => {
     const res = await pgPool.query(
       `SELECT collection_uid FROM facts
-       WHERE collection_name IN ('Marc''s Facts', 'Marc’s Facts') AND collection_uid > 0
+       WHERE collection_name IN ('Marc''s Facts', 'Marc’s Facts') AND collection_uid IS NOT NULL
        GROUP BY collection_uid ORDER BY COUNT(*) DESC LIMIT 1`,
     );
     return res.rows.length ? res.rows[0].collection_uid : collectionUid;
