@@ -29,6 +29,7 @@ import { TemporalEntityWriter } from "../domains/temporal-entity/temporal-entity
 
 import { ModelPreview, ModelType } from "../types/fact-generation.types";
 import { factsKey, refusalOf, refused } from "./submit-gate";
+import { Uid } from "@relica/types";
 
 /**
  * Fact Orchestration Service
@@ -130,7 +131,7 @@ export class FactOrchestrationService {
    */
   async previewModel(
     model: any,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ModelPreview> {
     const preview = await this.previewFacts(model, visibleCollections);
     // What a submit with this key would write (#1261).
@@ -139,7 +140,7 @@ export class FactOrchestrationService {
 
   private async previewFacts(
     model: any,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ModelPreview> {
     this.logger.debug("Generating model preview");
 
@@ -193,7 +194,7 @@ export class FactOrchestrationService {
   async submitModel(
     model: any,
     caller: {
-      visibleCollections: number[];
+      visibleCollections: Uid[];
       callerScope: DeleteScope;
       author: string;
       previewKey?: string;
@@ -265,8 +266,8 @@ export class FactOrchestrationService {
       outcome: "written",
       preview,
       facts: written,
-      // Archivist's rows carry bigints as text; the contract's are numbers.
-      factIds: written.map((f: any) => Number(f.fact_uid)),
+      // Fact UIDs stay the text Archivist answers (#31).
+      factIds: written.map((f: any): Uid => f.fact_uid),
     };
   }
 
@@ -278,7 +279,7 @@ export class FactOrchestrationService {
    */
   async writeModel(
     model: any,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ModelPreview> {
     const modelType = this.typeDetector.detectModelType(model);
     const generator = this.findGenerator(modelType);
@@ -304,7 +305,7 @@ export class FactOrchestrationService {
    */
   private async withFactCheck(
     preview: ModelPreview,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<ModelPreview> {
     if (!preview.facts?.length) return preview;
     return {
@@ -324,11 +325,11 @@ export class FactOrchestrationService {
    */
   async persistFacts(
     facts: Array<{
-      lh_object_uid: number;
-      rel_type_uid: number;
-      rh_object_uid: number;
+      lh_object_uid: Uid;
+      rel_type_uid: Uid;
+      rh_object_uid: Uid;
       partial_definition?: string;
-      collection_uid?: number;
+      collection_uid?: Uid;
       collection_name?: string;
       [key: string]: any;
     }>,
@@ -336,7 +337,7 @@ export class FactOrchestrationService {
     callerScope: DeleteScope,
   ): Promise<{
     facts: any[];
-    factIds: number[];
+    factIds: Uid[];
     collection?: string;
   }> {
     this.logger.log(`Persisting ${facts.length} pre-generated facts`);

@@ -2,10 +2,12 @@ import { describe, it, expect, jest } from "@jest/globals";
 
 import { FactOrchestrationService } from "./fact-orchestration.service";
 
-const FACTS = [{ lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 2 }];
+const FACTS = [
+  { lh_object_uid: "1", rel_type_uid: "1146", rh_object_uid: "2" },
+];
 const SCOPE = {
-  visibleCollections: [7],
-  writableCollections: [7],
+  visibleCollections: ["7"],
+  writableCollections: ["7"],
   isAdmin: false,
 };
 
@@ -25,11 +27,11 @@ describe("FactOrchestrationService.persistFacts", () => {
     const { service } = serviceWith(async () => ({
       facts: [
         {
-          fact_uid: 2000000001,
-          lh_object_uid: 1,
-          rel_type_uid: 1146,
-          rh_object_uid: 2,
-          collection_uid: 7,
+          fact_uid: "2000000001",
+          lh_object_uid: "1",
+          rel_type_uid: "1146",
+          rh_object_uid: "2",
+          collection_uid: "7",
           collection_name: "Marc's Facts",
         },
       ],
@@ -37,7 +39,7 @@ describe("FactOrchestrationService.persistFacts", () => {
 
     const result = await service.persistFacts(FACTS, {}, SCOPE);
 
-    expect(result.factIds).toEqual([2000000001]);
+    expect(result.factIds).toEqual(["2000000001"]);
     expect(result.collection).toBe("Marc's Facts");
   });
 

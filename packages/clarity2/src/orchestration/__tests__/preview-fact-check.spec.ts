@@ -9,17 +9,17 @@ import { ArchivistService } from "../../foundation/core/archivist/archivist.serv
 
 const facts = [
   {
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "sports car",
-    rel_type_uid: 1146,
-    rh_object_uid: 40018,
+    rel_type_uid: "1146",
+    rh_object_uid: "40018",
     rh_object_name: "car",
   },
   {
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "sports car",
-    rel_type_uid: 1146,
-    rh_object_uid: 730044,
+    rel_type_uid: "1146",
+    rh_object_uid: "730044",
     rh_object_name: "not its name",
   },
 ];
@@ -51,9 +51,9 @@ describe("Clarity2 preview fact check (#1105)", () => {
       validationErrors: [],
     }));
 
-    const preview = await service.previewModel({ name: "sports car" }, [500]);
+    const preview = await service.previewModel({ name: "sports car" }, ["500"]);
 
-    expect(client.validateFactBatch).toHaveBeenCalledWith(facts, [500]); // duplicates in the caller's view (#810)
+    expect(client.validateFactBatch).toHaveBeenCalledWith(facts, ["500"]); // duplicates in the caller's view (#810)
     expect(preview.facts).toBe(facts);
     expect(preview.factCheck).toEqual({
       status: "checked",
@@ -71,7 +71,7 @@ describe("Clarity2 preview fact check (#1105)", () => {
       validationErrors: errors,
     }));
 
-    const preview = await service.previewModel({ name: "sports car" }, [500]);
+    const preview = await service.previewModel({ name: "sports car" }, ["500"]);
 
     expect(preview.factCheck).toEqual({
       status: "checked",
@@ -87,7 +87,7 @@ describe("Clarity2 preview fact check (#1105)", () => {
   ])("still previews when %s, marked unavailable", async (_, answer) => {
     const { service } = orchestration(answer as any);
 
-    const preview = await service.previewModel({ name: "sports car" }, [500]);
+    const preview = await service.previewModel({ name: "sports car" }, ["500"]);
 
     expect(preview.facts).toBe(facts);
     expect(preview.factCheck).toMatchObject({
@@ -99,7 +99,7 @@ describe("Clarity2 preview fact check (#1105)", () => {
   it("doesn't ask about an empty preview", async () => {
     const { service, client } = orchestration(async () => ({}), []);
 
-    const preview = await service.previewModel({ name: "" }, [500]);
+    const preview = await service.previewModel({ name: "" }, ["500"]);
 
     expect(client.validateFactBatch).not.toHaveBeenCalled();
     expect(preview.factCheck).toBeUndefined();
@@ -130,11 +130,11 @@ describe("Clarity2 preview content checks (#1110)", () => {
       generator as any,
     );
 
-    const preview = await service.previewModel({ name: "red car" }, [500]);
+    const preview = await service.previewModel({ name: "red car" }, ["500"]);
 
     expect(generator.checkModel).toHaveBeenCalledWith(
       { name: "red car" },
-      { visibleCollections: [500] },
+      { visibleCollections: ["500"] },
     );
     expect(generator.validateModel).not.toHaveBeenCalled();
     expect(preview.validation).toEqual(verdict);

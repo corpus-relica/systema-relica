@@ -12,23 +12,23 @@ import { ArchivistService } from "../../foundation/core/archivist/archivist.serv
 
 const facts = [
   {
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "VW Golf",
-    rel_type_uid: 1981,
+    rel_type_uid: "1981",
     rel_type_name: "is a synonym of",
-    rh_object_uid: 1,
+    rh_object_uid: "1",
     rh_object_name: "Golf",
-    collection_uid: 1000006985,
+    collection_uid: "1000006985",
   },
 ];
 const SCOPE = {
-  visibleCollections: [1000006985, 1049],
-  writableCollections: [1000006985],
-  defaultCollectionId: 1000006985,
+  visibleCollections: ["1000006985", "1049"],
+  writableCollections: ["1000006985"],
+  defaultCollectionId: "1000006985",
   isAdmin: false,
 };
 const CALLER = {
-  visibleCollections: [1000006985, 1049],
+  visibleCollections: ["1000006985", "1049"],
   callerScope: SCOPE,
   author: "benson",
 };
@@ -80,7 +80,12 @@ function orchestration(
   return { service, client };
 }
 
-const model = { modelType: "name", thing: 1, relation: 1981, name: "VW Golf" };
+const model = {
+  modelType: "name",
+  thing: "1",
+  relation: "1981",
+  name: "VW Golf",
+};
 
 describe("FactOrchestrationService.submitModel (#1261)", () => {
   it("writes the previewed facts as one batch, stamped with the author", async () => {
@@ -95,7 +100,7 @@ describe("FactOrchestrationService.submitModel (#1261)", () => {
     expect(result).toMatchObject({
       success: true,
       outcome: "written",
-      factIds: [2000000001],
+      factIds: ["2000000001"],
       preview: { modelType: "name", facts },
     });
   });
@@ -108,7 +113,7 @@ describe("FactOrchestrationService.submitModel (#1261)", () => {
 
     expect(client.submitFactBatch).toHaveBeenCalledWith({
       facts: [
-        { ...noCollection, author: "benson", collection_uid: 1000006985 },
+        { ...noCollection, author: "benson", collection_uid: "1000006985" },
       ],
       callerScope: SCOPE,
     });
@@ -190,7 +195,7 @@ describe("FactOrchestrationService.submitModel (#1261)", () => {
 
   it("writes with the key of the preview the caller saw, refuses with another", async () => {
     const { service } = orchestration();
-    const { key } = await service.previewModel(model, [1000006985]);
+    const { key } = await service.previewModel(model, ["1000006985"]);
 
     await expect(
       service.submitModel(model, { ...CALLER, previewKey: key }),

@@ -4,7 +4,9 @@ import { factsKey, refusalOf } from "../submit-gate";
 
 // #1261: one gate for single-form submit and session commit.
 describe("submit gate", () => {
-  const facts = [{ lh_object_uid: 1, rel_type_uid: 1981, rh_object_uid: 1 }];
+  const facts = [
+    { lh_object_uid: "1", rel_type_uid: "1981", rh_object_uid: "1" },
+  ];
 
   it("refuses on the payload's own errors first", () => {
     expect(
@@ -34,11 +36,11 @@ describe("submit gate", () => {
         validationErrors: [
           {
             index: 0,
-            lh_object_uid: 1,
+            lh_object_uid: "1",
             lh_object_name: "Golf",
-            rel_type_uid: 1981,
+            rel_type_uid: "1981",
             rel_type_name: "is a synonym of",
-            rh_object_uid: 1,
+            rh_object_uid: "1",
             rh_object_name: "Golf",
             field: "lh",
             expected: "",

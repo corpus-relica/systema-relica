@@ -92,7 +92,7 @@ describe("FactOrchestrationService", () => {
         warnings: [],
       });
 
-      const result = await service.previewModel(model, [500]);
+      const result = await service.previewModel(model, ["500"]);
 
       expect(result.modelType).toBe("kind-of-physical-object");
       expect(result.facts).toHaveLength(2); // Stub facts
