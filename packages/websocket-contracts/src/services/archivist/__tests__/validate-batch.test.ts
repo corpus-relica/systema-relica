@@ -6,11 +6,11 @@ import {
 
 describe("fact:validateBatch contract (#1105)", () => {
   const fact = {
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "teapot",
-    rel_type_uid: 1146,
+    rel_type_uid: "1146",
     rel_type_name: "is a specialization of",
-    rh_object_uid: 730044,
+    rh_object_uid: "730044",
     rh_object_name: "physical object",
   };
 

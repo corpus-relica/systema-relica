@@ -30,15 +30,15 @@ describe("Clarity Modelling Contracts", () => {
     it("carries an adopted form's shared payload (#1106)", () => {
       const model: PayloadOf<"kind-of-aspect"> = {
         modelType: "kind-of-aspect",
-        uid: 1,
+        uid: "1",
         name: "hue",
         nature: "kind",
         category: "aspect",
         definitions: ["a colour attribute"],
-        supertypes: [790229],
+        supertypes: ["790229"],
         values: [],
         alt_names: { synonyms: [], abbrevs: [], codes: [] },
-        meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+        meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
       };
       const request: PreviewModelRequest = { model };
 
@@ -69,8 +69,8 @@ describe("Clarity Modelling Contracts", () => {
             facts: [
               {
                 lh_object_uid: null,
-                rel_type_uid: 1225,
-                rh_object_uid: 12345,
+                rel_type_uid: "1225",
+                rh_object_uid: "12345",
                 partial_definition: "Classification fact",
               },
             ],
@@ -131,7 +131,11 @@ describe("Clarity Modelling Contracts", () => {
           preview: {
             modelType: "kind-of-aspect",
             facts: [
-              { lh_object_uid: 1, rel_type_uid: 1146, rh_object_uid: 790229 },
+              {
+                lh_object_uid: "1",
+                rel_type_uid: "1146",
+                rh_object_uid: "790229",
+              },
             ],
             factCheck: {
               status: "checked",

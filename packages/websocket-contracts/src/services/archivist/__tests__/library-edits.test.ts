@@ -10,7 +10,7 @@ import {
 } from "../library-edits";
 
 const callerScope = {
-  visibleCollections: [1049],
+  visibleCollections: ["1049"],
   writableCollections: [],
   isAdmin: true,
 };
@@ -25,10 +25,16 @@ describe("library edits contract (#1340)", () => {
 
   it("takes the three edits", () => {
     for (const edit of [
-      { kind: "rename", uid: 730044, name: " physical object " },
-      { kind: "move", uid: 5, fromUid: 6, toUid: 7 },
-      { kind: "move", uid: 5, fromUid: 6, toUid: 7, definition: "that is" },
-      { kind: "reclassify", uid: 5, fromKindUid: 6, newKindUid: 7 },
+      { kind: "rename", uid: "730044", name: " physical object " },
+      { kind: "move", uid: "5", fromUid: "6", toUid: "7" },
+      {
+        kind: "move",
+        uid: "5",
+        fromUid: "6",
+        toUid: "7",
+        definition: "that is",
+      },
+      { kind: "reclassify", uid: "5", fromKindUid: "6", newKindUid: "7" },
     ]) {
       expect(
         LibraryEditPreviewPayloadSchema.safeParse({ edit, callerScope })
@@ -36,24 +42,24 @@ describe("library edits contract (#1340)", () => {
       ).toBe(true);
     }
     const parsed = LibraryEditPreviewPayloadSchema.parse({
-      edit: { kind: "rename", uid: 730044, name: " physical object " },
+      edit: { kind: "rename", uid: "730044", name: " physical object " },
       callerScope,
     });
     expect(parsed.edit).toEqual({
       kind: "rename",
-      uid: 730044,
+      uid: "730044",
       name: "physical object",
     });
   });
 
   it("refuses a malformed edit", () => {
     for (const edit of [
-      { kind: "rename", uid: 730044, name: "  " },
-      { kind: "rename", uid: 730044, name: "x".repeat(MAX_LIBRARY_NAME + 1) },
-      { kind: "move", uid: 5, fromUid: 6 },
-      { kind: "reclassify", uid: 5, fromKindUid: 6, newKindUid: -1 },
-      { kind: "rename", uid: 730044, name: "x", extra: 1 },
-      { kind: "delete", uid: 5 },
+      { kind: "rename", uid: "730044", name: "  " },
+      { kind: "rename", uid: "730044", name: "x".repeat(MAX_LIBRARY_NAME + 1) },
+      { kind: "move", uid: "5", fromUid: "6" },
+      { kind: "reclassify", uid: "5", fromKindUid: "6", newKindUid: -1 },
+      { kind: "rename", uid: "730044", name: "x", extra: 1 },
+      { kind: "delete", uid: "5" },
     ]) {
       expect(
         LibraryEditPreviewPayloadSchema.safeParse({ edit, callerScope })
@@ -63,7 +69,7 @@ describe("library edits contract (#1340)", () => {
   });
 
   it("takes the caller description on the wire, never from a client", () => {
-    const edit = { kind: "rename", uid: 730044, name: "x" };
+    const edit = { kind: "rename", uid: "730044", name: "x" };
     expect(LibraryEditPreviewPayloadSchema.safeParse({ edit }).success).toBe(
       false,
     );
@@ -85,7 +91,7 @@ describe("library edits contract (#1340)", () => {
   it("describes previews and results", () => {
     expect(
       LibraryEditPreviewSchema.safeParse({
-        edit: { kind: "rename", uid: 730044, name: "physical thing" },
+        edit: { kind: "rename", uid: "730044", name: "physical thing" },
         collection: null,
         wouldCreate: [],
         wouldDelete: [],
@@ -105,7 +111,7 @@ describe("library edits contract (#1340)", () => {
       LibraryEditResultSchema.safeParse({
         outcome: "written",
         created: [],
-        deleted: [2],
+        deleted: ["2"],
       }).success,
     ).toBe(true);
   });

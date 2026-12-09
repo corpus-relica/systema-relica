@@ -15,10 +15,10 @@ describe("Aperture environment contracts", () => {
     const common = { userId: 42, environmentId, origin: "agent" };
     const payload =
       schema === EntityLoadRequestSchema
-        ? { ...common, entityUid: 1000000081, visibleCollections: [] }
+        ? { ...common, entityUid: "1000000081", visibleCollections: [] }
         : {
             ...common,
-            entityUids: [1000000081],
+            entityUids: ["1000000081"],
             ...(schema === EntityLoadMultipleRequestSchema
               ? { visibleCollections: [] }
               : {}),
@@ -32,7 +32,7 @@ describe("Aperture environment contracts", () => {
       EntityLoadRequestSchema.parse({
         userId: 42,
         environmentId,
-        entityUid: 1000000081,
+        entityUid: "1000000081",
         visibleCollections: [],
       }).origin,
     ).toBeUndefined();

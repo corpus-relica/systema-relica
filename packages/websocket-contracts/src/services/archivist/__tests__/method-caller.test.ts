@@ -19,13 +19,15 @@ import {
  */
 describe("method caller fields (#1454)", () => {
   const scope = {
-    visibleCollections: [1000000500],
-    writableCollections: [1000000500],
+    visibleCollections: ["1000000500"],
+    writableCollections: ["1000000500"],
     isAdmin: false,
   };
-  const steps = [{ target: 1000000001, method: "rename", args: { name: "x" } }];
-  const edit = { kind: "rename", uid: 730044, name: "physical object" };
-  const caller = { author: "benson", authorUid: 1000006983 };
+  const steps = [
+    { target: "1000000001", method: "rename", args: { name: "x" } },
+  ];
+  const edit = { kind: "rename", uid: "730044", name: "physical object" };
+  const caller = { author: "benson", authorUid: "1000006983" };
 
   it("the payloads Portal sends Archivist carry author and authorUid: invoke, script dry run, script commit and library edit", () => {
     const invoke = (payload: Record<string, unknown>) =>
@@ -34,7 +36,7 @@ describe("method caller fields (#1454)", () => {
         type: "request",
         service: "archivist",
         action: "method:invoke",
-        payload: { entityUid: 1, methodName: "rename", ...payload },
+        payload: { entityUid: "1", methodName: "rename", ...payload },
       });
     const parsed: Array<[string, any]> = [
       ["invoke", invoke(caller)],
@@ -42,7 +44,7 @@ describe("method caller fields (#1454)", () => {
         "script dry run",
         MethodDryRunScriptPayloadSchema.safeParse({
           steps,
-          visibleCollections: [1],
+          visibleCollections: ["1"],
           ...caller,
         }),
       ],
@@ -50,7 +52,7 @@ describe("method caller fields (#1454)", () => {
         "script commit",
         MethodCommitScriptPayloadSchema.safeParse({
           steps,
-          visibleCollections: [1],
+          visibleCollections: ["1"],
           key: "k",
           ...caller,
         }),
@@ -79,14 +81,14 @@ describe("method caller fields (#1454)", () => {
       expect([name, data.author, data.authorUid]).toEqual([
         name,
         "benson",
-        1000006983,
+        "1000006983",
       ]);
     }
 
     // a null person UID, and none, are both fine
     const nullUid = MethodDryRunScriptPayloadSchema.parse({
       steps,
-      visibleCollections: [1],
+      visibleCollections: ["1"],
       author: "benson",
       authorUid: null,
     });
@@ -94,7 +96,7 @@ describe("method caller fields (#1454)", () => {
     expect(
       MethodDryRunScriptPayloadSchema.parse({
         steps,
-        visibleCollections: [1],
+        visibleCollections: ["1"],
         author: "benson",
       }).author,
     ).toBe("benson");
@@ -102,7 +104,7 @@ describe("method caller fields (#1454)", () => {
     expect(
       MethodDryRunScriptPayloadSchema.safeParse({
         steps,
-        visibleCollections: [1],
+        visibleCollections: ["1"],
         author: "",
       }).success,
     ).toBe(false);
@@ -110,7 +112,7 @@ describe("method caller fields (#1454)", () => {
   });
 
   it("the inputs a client sends Portal strip an author it claims", () => {
-    const claims = { author: "someone-else", authorUid: 1 };
+    const claims = { author: "someone-else", authorUid: "1" };
     const inputs: Array<[string, any]> = [
       [
         "script dry run",

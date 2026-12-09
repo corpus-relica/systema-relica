@@ -6,7 +6,7 @@ import {
 } from "../method";
 
 describe("method:commit-script contract (#1276)", () => {
-  const steps = [{ target: 990013, method: "create", args: { name: "Neo" } }];
+  const steps = [{ target: "990013", method: "create", args: { name: "Neo" } }];
 
   it("is a method action", () => {
     expect(MethodActions.COMMIT_SCRIPT).toBe("method:commit-script");
@@ -23,8 +23,8 @@ describe("method:commit-script contract (#1276)", () => {
       MethodCommitScriptPayloadSchema.safeParse({
         steps,
         key: "abc",
-        visibleCollections: [500],
-        defaultCollectionId: 500,
+        visibleCollections: ["500"],
+        defaultCollectionId: "500",
       }).success,
     ).toBe(true);
   });
@@ -37,13 +37,13 @@ describe("method:commit-script contract (#1276)", () => {
         steps: [
           {
             index: 0,
-            target: 990013,
+            target: "990013",
             method: "create",
-            created: [{ fact_uid: 2000000001 }],
+            created: [{ fact_uid: "2000000001" }],
             deleted: [],
           },
         ],
-        created: [{ fact_uid: 2000000001 }],
+        created: [{ fact_uid: "2000000001" }],
         deleted: [],
         validation,
       }).success,

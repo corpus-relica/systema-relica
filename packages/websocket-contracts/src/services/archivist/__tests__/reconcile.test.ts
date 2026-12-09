@@ -12,20 +12,20 @@ import {
 } from "../reconcile";
 
 const callerScope = {
-  visibleCollections: [1000000000],
-  writableCollections: [1000000000],
-  defaultCollectionId: 1000000000,
+  visibleCollections: ["1000000000"],
+  writableCollections: ["1000000000"],
+  defaultCollectionId: "1000000000",
   isAdmin: false,
 };
 
 const fact = {
-  lh_object_uid: 1900000001,
+  lh_object_uid: "1900000001",
   lh_object_name: "Collected",
-  rel_type_uid: 1146,
+  rel_type_uid: "1146",
   rel_type_name: "is a specialization of",
-  rh_object_uid: 730044,
+  rh_object_uid: "730044",
   rh_object_name: "physical object",
-  collection_uid: 1000000000,
+  collection_uid: "1000000000",
   collection_name: "Marc's Facts",
   partial_definition: "",
   full_definition: "",
@@ -58,8 +58,8 @@ describe("cut-off things contract (#1397)", () => {
 
   it("takes an attach with the author and caller Portal adds", () => {
     const payload = {
-      breakUid: 1900000001,
-      targetUid: 730044,
+      breakUid: "1900000001",
+      targetUid: "730044",
       definition: "is collected",
       author: "benson",
       callerScope,
@@ -76,8 +76,8 @@ describe("cut-off things contract (#1397)", () => {
       }).success,
     ).toBe(false);
     expect(ReconcileAttachClientPayloadSchema.parse(payload)).toEqual({
-      breakUid: 1900000001,
-      targetUid: 730044,
+      breakUid: "1900000001",
+      targetUid: "730044",
       definition: "is collected",
     });
   });
@@ -88,13 +88,13 @@ describe("cut-off things contract (#1397)", () => {
         breaks: [
           {
             shape: "dead-end",
-            uid: 1900000001,
+            uid: "1900000001",
             name: "Collected",
             members: [],
             below: { kinds: 2, values: 1, individuals: 1 },
             hiddenBelow: 0,
-            sample: [{ uid: 1900000002, name: "Leaf", class: "kind" }],
-            collection: { uid: 1000000000, name: "Marc's Facts" },
+            sample: [{ uid: "1900000002", name: "Leaf", class: "kind" }],
+            collection: { uid: "1000000000", name: "Marc's Facts" },
             canAttach: true,
             why: null,
           },
@@ -117,7 +117,7 @@ describe("cut-off things contract (#1397)", () => {
     expect(
       AttachResultSchema.safeParse({
         outcome: "attached",
-        factUid: 2000000001,
+        factUid: "2000000001",
         fact,
         fixes: { kinds: 3, values: 1, individuals: 1 },
         hiddenFixes: 0,

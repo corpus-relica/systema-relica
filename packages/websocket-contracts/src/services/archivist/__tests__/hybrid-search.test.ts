@@ -13,14 +13,14 @@ import {
 // #959: a ranked search for things by any of their names.
 describe("search:hybrid contract", () => {
   const hit = {
-    uid: 790262,
+    uid: "790262",
     name: "location",
     matchedName: "locality",
-    matchedVia: 1981,
+    matchedVia: "1981",
     nature: "kind",
     category: "aspect",
     definition: "is a(n) …",
-    parents: [{ uid: 790229, name: "aspect", via: 1146 }],
+    parents: [{ uid: "790229", name: "aspect", via: "1146" }],
     score: 0.83,
     sources: { trgm: 0.83 },
   };
@@ -51,7 +51,7 @@ describe("search:hybrid contract", () => {
     ["no parents field", { parents: undefined }],
     [
       "a parent with no relation",
-      { parents: [{ uid: 790229, name: "aspect" }] },
+      { parents: [{ uid: "790229", name: "aspect" }] },
     ],
     ["an unknown nature", { nature: "value" }],
     ["an unknown category", { category: "thing" }],
@@ -66,10 +66,10 @@ describe("search:hybrid contract", () => {
     expect(
       HybridSearchMessageSchema.safeParse({
         query: "green",
-        filter: { type: "constraint", uid: 790229, exclude: [970002] },
-        valuesOf: 550003,
+        filter: { type: "constraint", uid: "790229", exclude: ["970002"] },
+        valuesOf: "550003",
         limit: 20,
-        visibleCollections: [1049],
+        visibleCollections: ["1049"],
       }).success,
     ).toBe(true);
   });
@@ -77,14 +77,14 @@ describe("search:hybrid contract", () => {
   it.each([
     ["a limit above the maximum", { limit: HYBRID_SEARCH_MAX_LIMIT + 1 }],
     ["a zero limit", { limit: 0 }],
-    ["a string valuesOf", { valuesOf: "550003" }],
-    ["an untyped filter", { filter: { uid: 790229 } }],
+    ["a number valuesOf", { valuesOf: 550003 }],
+    ["an untyped filter", { filter: { uid: "790229" } }],
     ["no collections", { visibleCollections: undefined }],
   ])("refuses %s", (_label, change) => {
     expect(
       HybridSearchMessageSchema.safeParse({
         query: "green",
-        visibleCollections: [1049],
+        visibleCollections: ["1049"],
         ...change,
       }).success,
     ).toBe(false);
@@ -96,14 +96,14 @@ describe("search:hybrid contract", () => {
       HybridSearchMessageSchema.safeParse({
         query: "passenger",
         vectors: false,
-        visibleCollections: [1049],
+        visibleCollections: ["1049"],
       }).success,
     ).toBe(true);
     expect(
       HybridSearchMessageSchema.safeParse({
         query: "passenger",
         vectors: "no",
-        visibleCollections: [1049],
+        visibleCollections: ["1049"],
       }).success,
     ).toBe(false);
   });
@@ -113,7 +113,7 @@ describe("search:hybrid contract", () => {
       HybridSearchHitSchema.safeParse({
         ...hit,
         matchedName: "location",
-        matchedVia: 1146,
+        matchedVia: "1146",
         sources: { vector: 0.52 },
       }).success,
     ).toBe(true);
@@ -149,7 +149,7 @@ describe("search:hybrid contract", () => {
       userId: 36,
       query: "car",
       vectors: false,
-      visibleCollections: [1],
+      visibleCollections: ["1"],
     });
     expect(parsed.success).toBe(true);
     expect(parsed.success && "visibleCollections" in parsed.data).toBe(false);

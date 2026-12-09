@@ -188,7 +188,7 @@ describe("agent progress events", () => {
       kind: "tool_call",
       tool: "get_entity_category",
       toolCallId: "call_0",
-      args: { uid: 730044 },
+      args: { uid: "730044" },
       timestamp: 1_700_000_000_000,
     });
 

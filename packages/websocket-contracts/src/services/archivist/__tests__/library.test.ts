@@ -30,7 +30,7 @@ describe("the library (#1340)", () => {
   it("names the collection in the refusal", () => {
     expect(
       libraryReadOnlyMessage('"physical object"', {
-        uid: 1049,
+        uid: "1049",
         name: "facts about concepts",
       }),
     ).toBe(
@@ -58,14 +58,14 @@ describe("the library (#1340)", () => {
       expect(isDenialMessage(message)).toBe(true);
     }
     expect(
-      isDenialMessage(libraryReadOnlyMessage("Fact 7", { uid: 1049 })),
+      isDenialMessage(libraryReadOnlyMessage("Fact 7", { uid: "1049" })),
     ).toBe(false);
     expect(isDenialMessage(undefined)).toBe(false);
   });
 
   it("carries libraryReadOnly on the caller description", () => {
     const scope = {
-      visibleCollections: [1049],
+      visibleCollections: ["1049"],
       writableCollections: [],
       isAdmin: true,
       libraryReadOnly: true,

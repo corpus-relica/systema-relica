@@ -28,7 +28,7 @@ describe("search:suggest-supertype contract", () => {
   };
 
   const card = {
-    uid: 730110,
+    uid: "730110",
     name: "lamp",
     category: "physical-object",
     definitions: [{ asKindOf: "device", text: "that emits light" }],
@@ -77,7 +77,7 @@ describe("search:suggest-supertype contract", () => {
     expect(
       SuggestSupertypeMessageSchema.safeParse({
         concepts: [flashlight],
-        visibleCollections: [1, 2],
+        visibleCollections: ["1", "2"],
       }).success,
     ).toBe(true);
   });
@@ -92,7 +92,7 @@ describe("search:suggest-supertype contract", () => {
           noneProbability: 0.01,
           category: { name: "physical object", probability: 0.97 },
           candidates: [
-            { uid: 730110, name: "lamp", probability: 0.9, isA: 0.98, card },
+            { uid: "730110", name: "lamp", probability: 0.9, isA: 0.98, card },
           ],
           existsAs: [],
           senseTraps: [],
@@ -115,7 +115,7 @@ describe("search:suggest-supertype contract", () => {
         {
           term: "flashlight",
           status: "review",
-          candidates: [{ uid: 730110, name: "lamp", card }],
+          candidates: [{ uid: "730110", name: "lamp", card }],
           existsAs: [],
           senseTraps: [],
           retrieval: { vectors: "used" },
@@ -141,15 +141,15 @@ describe("nous.ai/place and user:suggestSupertype contracts", () => {
         {
           term: "flashlight",
           definition: "a small portable electric lamp",
-          found: [730110, 730044],
+          found: ["730110", "730044"],
           retrieval: { vectors: "used" },
         },
       ],
       spine: [
-        [730110, "lamp", 730050, "device", "that emits light"],
-        [730050, "device", 730044, "physical object", ""],
+        ["730110", "lamp", "730050", "device", "that emits light"],
+        ["730050", "device", "730044", "physical object", ""],
       ],
-      excluded: [192806],
+      excluded: ["192806"],
     };
     expect(NOUSPlaceRequestSchema.safeParse(request).success).toBe(true);
     expect(PLACE_MAX_SPINE_ROWS).toBeGreaterThan(16600);
@@ -162,11 +162,11 @@ describe("nous.ai/place and user:suggestSupertype contracts", () => {
         placements: [
           {
             status: "review",
-            candidates: [{ uid: 730110, probability: 0.6, isA: 0.9 }],
+            candidates: [{ uid: "730110", probability: 0.6, isA: 0.9 }],
             confidence: 0.6,
             noneProbability: 0.1,
             category: { name: "physical object", probability: 0.9 },
-            existsAs: [{ uid: 730111, probability: 0.7 }],
+            existsAs: [{ uid: "730111", probability: 0.7 }],
             senseTraps: [],
           },
         ],

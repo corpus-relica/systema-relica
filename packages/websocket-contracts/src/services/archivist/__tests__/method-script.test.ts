@@ -14,15 +14,15 @@ describe("method:dry-run-script contract (#1264)", () => {
   const steps = [
     {
       let: "trinity",
-      target: 990013,
+      target: "990013",
       method: "create",
-      args: { name: "Trinity", kindUid: 990013 },
+      args: { name: "Trinity", kindUid: "990013" },
     },
     {
       let: "call",
-      target: 193696,
+      target: "193696",
       method: "createOccurrence",
-      args: { name: "the call", kindUid: 193696 },
+      args: { name: "the call", kindUid: "193696" },
     },
     {
       target: "$call",
@@ -63,7 +63,7 @@ describe("method:dry-run-script contract (#1264)", () => {
   it("refuses an unknown step field and a bad `let` name", () => {
     expect(
       MethodScriptStepSchema.safeParse({
-        target: 1,
+        target: "1",
         method: "create",
         params: {},
       }).success,
@@ -71,14 +71,14 @@ describe("method:dry-run-script contract (#1264)", () => {
     expect(
       MethodScriptStepSchema.safeParse({
         let: "my call",
-        target: 1,
+        target: "1",
         method: "create",
       }).success,
     ).toBe(false);
   });
 
   it("takes 1 to MAX_SCRIPT_STEPS steps", () => {
-    const step = { target: 1, method: "create" };
+    const step = { target: "1", method: "create" };
     const parse = (n: number) =>
       MethodDryRunScriptInputSchema.safeParse({
         steps: Array.from({ length: n }, () => step),
@@ -95,8 +95,8 @@ describe("method:dry-run-script contract (#1264)", () => {
     expect(
       MethodDryRunScriptPayloadSchema.safeParse({
         steps,
-        visibleCollections: [1000000000],
-        defaultCollectionId: 1000000000,
+        visibleCollections: ["1000000000"],
+        defaultCollectionId: "1000000000",
         isAdmin: false,
       }).success,
     ).toBe(true);
@@ -110,21 +110,21 @@ describe("method:dry-run-script contract (#1264)", () => {
           {
             index: 0,
             let: "trinity",
-            target: 990013,
+            target: "990013",
             method: "create",
-            wouldCreate: [{ fact_uid: 2000000001 }],
+            wouldCreate: [{ fact_uid: "2000000001" }],
             wouldDelete: [],
-            values: { newEntity: 1000000501 },
+            values: { newEntity: "1000000501" },
           },
         ],
         failedStep: {
           index: 1,
           let: "call",
-          target: 193696,
+          target: "193696",
           method: "createOccurrence",
           message: "No method found",
         },
-        wouldCreate: [{ fact_uid: 2000000001 }],
+        wouldCreate: [{ fact_uid: "2000000001" }],
         wouldDelete: [],
       }).success,
     ).toBe(true);
@@ -137,8 +137,8 @@ describe("method:dry-run-script contract (#1264)", () => {
       validationErrors: [
         {
           index: 1,
-          fact_uid: 2000000002,
-          rel_type_uid: 5644,
+          fact_uid: "2000000002",
+          rel_type_uid: "5644",
           field: "role2",
           expected: "participant",
           actual: "a role",

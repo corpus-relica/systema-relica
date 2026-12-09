@@ -9,9 +9,9 @@ import {
 } from "../stats";
 
 const callerScope = {
-  visibleCollections: [1000000000],
-  writableCollections: [1000000000],
-  defaultCollectionId: 1000000000,
+  visibleCollections: ["1000000000"],
+  writableCollections: ["1000000000"],
+  defaultCollectionId: "1000000000",
   isAdmin: false,
 };
 
@@ -68,7 +68,12 @@ describe("dashboard stats contract (#1043)", () => {
             hour: "2026-10-24T16:00:00.000Z",
             total: { created: 3, updated: 1, deleted: 0 },
             collections: [
-              { uid: 1000000000, name: "Marc's Facts", ...counts, created: 2 },
+              {
+                uid: "1000000000",
+                name: "Marc's Facts",
+                ...counts,
+                created: 2,
+              },
               { uid: null, name: null, ...counts, created: 1 },
             ],
             other: counts,

@@ -16,14 +16,14 @@ import {
 // request carries the caller description Portal builds from the session.
 describe("Method author requests (#1326)", () => {
   const callerScope = {
-    visibleCollections: [10, 1049],
-    writableCollections: [10],
-    defaultCollectionId: 10,
+    visibleCollections: ["10", "1049"],
+    writableCollections: ["10"],
+    defaultCollectionId: "10",
     isAdmin: true,
   };
   const define = {
     name: "fx_noop",
-    kindUid: 730044,
+    kindUid: "730044",
     params: [],
     dsl: "return $self",
   };
@@ -39,22 +39,25 @@ describe("Method author requests (#1326)", () => {
   it("requires the caller description on an update", () => {
     const payload = UpdateMethodDefinitionRequestSchema.shape.payload;
     expect(
-      payload.safeParse({ methodEntityUid: 9, dsl: "x", key: "k" }).success,
+      payload.safeParse({ methodEntityUid: "9", dsl: "x", key: "k" }).success,
     ).toBe(false);
     expect(
-      payload.parse({ methodEntityUid: 9, dsl: "x", callerScope, key: "k" })
+      payload.parse({ methodEntityUid: "9", dsl: "x", callerScope, key: "k" })
         .callerScope.isAdmin,
     ).toBe(true);
   });
 
   it("keeps the delete scope on a remove", () => {
     const payload = RemoveMethodDefinitionRequestSchema.shape.payload;
-    expect(payload.safeParse({ methodEntityUid: 9, key: "k" }).success).toBe(
+    expect(payload.safeParse({ methodEntityUid: "9", key: "k" }).success).toBe(
       false,
     );
     expect(
-      payload.parse({ methodEntityUid: 9, deleteScope: callerScope, key: "k" })
-        .deleteScope.isAdmin,
+      payload.parse({
+        methodEntityUid: "9",
+        deleteScope: callerScope,
+        key: "k",
+      }).deleteScope.isAdmin,
     ).toBe(true);
   });
 
@@ -66,14 +69,14 @@ describe("Method author requests (#1326)", () => {
 // #1327: a write carries the key of the preview it was reviewed with.
 describe("Checked method authoring (#1327)", () => {
   const callerScope = {
-    visibleCollections: [10],
-    writableCollections: [10],
-    defaultCollectionId: 10,
+    visibleCollections: ["10"],
+    writableCollections: ["10"],
+    defaultCollectionId: "10",
     isAdmin: true,
   };
   const define = {
     name: "fx_noop",
-    kindUid: 730044,
+    kindUid: "730044",
     params: [],
     dsl: "return $self",
   };
@@ -87,14 +90,14 @@ describe("Checked method authoring (#1327)", () => {
     ).toBe(false);
     expect(
       UpdateMethodDefinitionRequestSchema.shape.payload.safeParse({
-        methodEntityUid: 9,
+        methodEntityUid: "9",
         dsl: "x",
         callerScope,
       }).success,
     ).toBe(false);
     expect(
       RemoveMethodDefinitionRequestSchema.shape.payload.safeParse({
-        methodEntityUid: 9,
+        methodEntityUid: "9",
         deleteScope: callerScope,
         key: "",
       }).success,
@@ -110,14 +113,14 @@ describe("Checked method authoring (#1327)", () => {
     ).toBe("fx_noop");
     expect(
       PreviewUpdateMethodRequestSchema.shape.payload.parse({
-        methodEntityUid: 9,
+        methodEntityUid: "9",
         description: "d",
         callerScope,
       }).methodEntityUid,
-    ).toBe(9);
+    ).toBe("9");
     expect(
       PreviewRemoveMethodRequestSchema.shape.payload.safeParse({
-        methodEntityUid: 9,
+        methodEntityUid: "9",
         deleteScope: callerScope,
       }).success,
     ).toBe(true);
@@ -138,7 +141,7 @@ describe("Checked method authoring (#1327)", () => {
       op: "define",
       name: "fx_noop",
       definition: { params: [], dsl: "return $self" },
-      mounts: [{ kindUid: 730044, side: "individual" }],
+      mounts: [{ kindUid: "730044", side: "individual" }],
       reasons: [],
       warnings: [],
       key: "abc",
@@ -151,7 +154,7 @@ describe("Checked method authoring (#1327)", () => {
       {
         outcome: "written",
         op: "define",
-        methodEntityUid: 1,
+        methodEntityUid: "1",
         name: "fx_noop",
         warnings: [],
       },

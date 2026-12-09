@@ -7,15 +7,15 @@ import { FactSchema, FactTripleMessageSchema } from "../archivist";
  */
 describe("Fact start and latest-update dates (#1451)", () => {
   const fact = {
-    fact_uid: 2000000001,
-    lh_object_uid: 1000000001,
-    rel_type_uid: 1225,
-    rh_object_uid: 730044,
+    fact_uid: "2000000001",
+    lh_object_uid: "1000000001",
+    rel_type_uid: "1225",
+    rh_object_uid: "730044",
   };
   const triple = {
-    lh_object_uid: 1000000001,
-    rel_type_uid: 1225,
-    rh_object_uid: 730044,
+    lh_object_uid: "1000000001",
+    rel_type_uid: "1225",
+    rh_object_uid: "730044",
   };
 
   it("FactSchema accepts null effective_from and latest_update", () => {

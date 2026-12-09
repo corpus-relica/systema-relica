@@ -24,7 +24,7 @@ describe("Clarity submit contract", () => {
         outcome: "written",
         preview: { modelType: "name", facts: [], key: "k" },
         facts: [],
-        factIds: [2000000001],
+        factIds: ["2000000001"],
       },
       {
         success: false,

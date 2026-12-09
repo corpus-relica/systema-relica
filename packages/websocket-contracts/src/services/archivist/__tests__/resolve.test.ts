@@ -22,16 +22,16 @@ describe("search:resolve contract", () => {
   const trinity = {
     mention: "Trinity",
     want: "individual",
-    under: 990010,
+    under: "990010",
     context: {
       description: "a hacker in black leather who works with Morpheus",
-      related: [{ name: "Morpheus" }, { name: "Neo", uid: 1900988492 }],
+      related: [{ name: "Morpheus" }, { name: "Neo", uid: "1900988492" }],
       source: "The Matrix",
     },
   };
 
   const card = {
-    uid: 1900988493,
+    uid: "1900988493",
     names: ["Trinity"],
     nature: "individual",
     category: "physical-object",
@@ -73,7 +73,7 @@ describe("search:resolve contract", () => {
             mention: "is located in",
             want: "relation",
             context: {
-              ends: [{ name: "Trinity", uid: 1 }, { name: "room 303" }],
+              ends: [{ name: "Trinity", uid: "1" }, { name: "room 303" }],
             },
           },
         ],
@@ -88,7 +88,7 @@ describe("search:resolve contract", () => {
     expect(r.success).toBe(false);
     expect(
       ResolveInputSchema.safeParse({
-        mentions: [{ mention: "grey", want: "value", under: 550003 }],
+        mentions: [{ mention: "grey", want: "value", under: "550003" }],
       }).success,
     ).toBe(true);
   });
@@ -116,7 +116,7 @@ describe("search:resolve contract", () => {
     expect(
       ResolveMessageSchema.safeParse({
         mentions: [trinity],
-        visibleCollections: [1, 2],
+        visibleCollections: ["1", "2"],
       }).success,
     ).toBe(true);
   });
@@ -126,7 +126,7 @@ describe("search:resolve contract", () => {
     expect(
       EvidenceCardSchema.safeParse({
         ...card,
-        uid: 1190,
+        uid: "1190",
         nature: "kind",
         category: "relation",
         collection: null,
@@ -143,17 +143,17 @@ describe("search:resolve contract", () => {
         {
           mention: "Trinity",
           verdict: "matched",
-          uid: 1900988493,
+          uid: "1900988493",
           probability: 0.97,
           candidates: [
-            { uid: 1900988493, name: "Trinity", probability: 0.97, card },
+            { uid: "1900988493", name: "Trinity", probability: 0.97, card },
           ],
           retrieval: { vectors: "used" },
         },
         {
           mention: "has as part",
           verdict: "matched",
-          uid: 1190,
+          uid: "1190",
           reading: { first: "role2", phrase: "has as part", via: "1986" },
           candidates: [],
           retrieval: { vectors: "skipped" },
@@ -206,7 +206,7 @@ describe("search:resolve contract", () => {
   });
 
   it("refuses a hidden thing without saying whether it exists", () => {
-    expect(resolveHiddenThingMessage(42)).toBe(
+    expect(resolveHiddenThingMessage("42")).toBe(
       "42 is not a thing in your collections",
     );
   });
@@ -215,7 +215,7 @@ describe("search:resolve contract", () => {
 // The judge NOUS runs for it, and Portal's user action.
 describe("nous.ai/judge and user:resolve contracts", () => {
   const card = {
-    uid: 1,
+    uid: "1",
     names: ["Trinity"],
     nature: "individual",
     category: "physical-object",
@@ -260,10 +260,10 @@ describe("nous.ai/judge and user:resolve contracts", () => {
         judgements: [
           {
             verdict: "matched",
-            uid: 1,
+            uid: "1",
             probability: 0.9,
             probabilities: [
-              { uid: 1, probability: 0.9 },
+              { uid: "1", probability: 0.9 },
               { uid: null, probability: 0.1 },
             ],
           },

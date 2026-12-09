@@ -39,14 +39,14 @@ describe("Modelling session contracts (#1157)", () => {
 
   it("takes a field value of any shape the spec allows", () => {
     const values: FieldValueData[] = [
-      { uid: 1, name: "pump", isDraft: false },
+      { uid: "1", name: "pump", isDraft: false },
       "e-bike",
       null,
-      [{ uid: -1, name: "hub motor", isDraft: true }],
+      [{ uid: "-1", name: "hub motor", isDraft: true }],
       ["ebike"],
       [
         {
-          part: { uid: 2, name: "wheel", isDraft: false },
+          part: { uid: "2", name: "wheel", isDraft: false },
           perWhole: { min: 2, max: 2 },
         },
       ],
@@ -84,12 +84,12 @@ describe("Modelling session contracts (#1157)", () => {
     const forward: SessionCommitForward = {
       sessionId: "s",
       previewKey: "k",
-      collectionUid: 1000000000,
+      collectionUid: "1000000000",
       actor: { userId: "7", kind: "user" },
-      readContext: { visibleCollections: [1000000000] },
+      readContext: { visibleCollections: ["1000000000"] },
       callerScope: {
-        visibleCollections: [1000000000],
-        writableCollections: [1000000000],
+        visibleCollections: ["1000000000"],
+        writableCollections: ["1000000000"],
         isAdmin: false,
       },
       author: "marc",
@@ -108,7 +108,7 @@ describe("Modelling session contracts (#1157)", () => {
           label: "Supertype",
           required: true,
           sources: [
-            { kind: "search", search: { type: "constraint", uid: 730044 } },
+            { kind: "search", search: { type: "constraint", uid: "730044" } },
           ],
           payloadPath: "supertypes.0",
         },

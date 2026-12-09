@@ -13,8 +13,8 @@ describe("embeddings backfill contract (#963)", () => {
   it.each([
     [{}],
     [{ force: true }],
-    [{ collectionUid: 1000000000 }],
-    [{ uids: [730044, 40018], force: false }],
+    [{ collectionUid: "1000000000" }],
+    [{ uids: ["730044", "40018"], force: false }],
   ])("accepts %j", (payload) => {
     expect(EmbeddingBackfillPayloadSchema.safeParse(payload).success).toBe(
       true,
@@ -22,7 +22,7 @@ describe("embeddings backfill contract (#963)", () => {
   });
 
   it.each([
-    [{ uids: [1], collectionUid: 2 }],
+    [{ uids: ["1"], collectionUid: "2" }],
     [{ uids: [] }],
     [{ uids: [0] }],
     [{ collectionUid: -1 }],

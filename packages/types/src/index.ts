@@ -30,7 +30,8 @@ export interface Fact {
   latest_update?: string | null;
   author?: string;
   reference?: string;
-  collection_uid?: Uid;
+  /** null: a global fact, readable by everyone (#26: never 0). */
+  collection_uid?: Uid | null;
   collection_name?: string;
   validity_context_uid?: Uid;
   validity_context_name?: string;

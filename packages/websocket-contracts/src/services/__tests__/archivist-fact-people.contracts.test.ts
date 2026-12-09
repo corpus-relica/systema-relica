@@ -7,23 +7,23 @@ import { FactSchema } from "../archivist";
  */
 describe("Fact creator, author and reason columns (#1453)", () => {
   const fact = {
-    fact_uid: 2000000001,
-    lh_object_uid: 1000000001,
-    rel_type_uid: 1225,
-    rh_object_uid: 730044,
+    fact_uid: "2000000001",
+    lh_object_uid: "1000000001",
+    rel_type_uid: "1225",
+    rh_object_uid: "730044",
   };
 
   it("FactSchema keeps creator_uid, author_uid and reason in its parsed output, set or null", () => {
     const set = FactSchema.parse({
       ...fact,
       reason: "replaced",
-      creator_uid: 1000000081,
-      author_uid: 1000006983,
+      creator_uid: "1000000081",
+      author_uid: "1000006983",
     });
     expect(set).toMatchObject({
       reason: "replaced",
-      creator_uid: 1000000081,
-      author_uid: 1000006983,
+      creator_uid: "1000000081",
+      author_uid: "1000006983",
     });
 
     const empty = FactSchema.parse({
