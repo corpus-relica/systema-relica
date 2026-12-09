@@ -36,7 +36,9 @@ export const NUMBER_UID = /^#-?[0-9]{1,40}(?:E[+-][0-9]{1,3})?$/;
 export const isDigitUid = (value: unknown): value is Uid =>
   typeof value === "string" &&
   DIGIT_UID.test(value) &&
-  (value.length < MAX_DIGIT_UID.length || value <= MAX_DIGIT_UID);
+  (value.length < MAX_DIGIT_UID.length ||
+    // eslint-disable-next-line no-restricted-syntax -- uid: two digit strings of the same length, so text order is numeric order
+    value <= MAX_DIGIT_UID);
 
 /** Whether `value` has the shape of a `#` number UID. */
 export const isNumberUidShape = (value: unknown): value is Uid =>

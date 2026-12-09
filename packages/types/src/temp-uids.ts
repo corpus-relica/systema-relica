@@ -30,6 +30,7 @@ export const isTempUid = (uid: string | null | undefined): boolean =>
  * 100th new thing in one batch would quietly name an existing one.
  */
 export const tempUid = (n: number): string => {
+  // eslint-disable-next-line no-restricted-syntax -- uid: n is a counter (a number), checked against the counter's bounds
   if (!Number.isInteger(n) || n < MIN_TEMP_UID || n > MAX_TEMP_UID) {
     throw new RangeError(
       `A temporary UID runs from ${MIN_TEMP_UID} to ${MAX_TEMP_UID}, not ${n}`,

@@ -6,11 +6,9 @@
 import { Linter } from "eslint";
 import path from "path";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { selectors } = require(
   path.resolve(__dirname, "../../../../eslint/uid-selectors.cjs"),
 );
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const config = require(
   path.resolve(__dirname, "../../../../eslint/uid-rules.cjs"),
 );
