@@ -214,7 +214,6 @@ describe("Aspect methods on State entities — content check (#689)", () => {
         {
           aspectKindUid,
           valueStr: "42.00",
-          scalarKind: 928234,
         },
         [collectionUid],
         collectionUid,
@@ -232,12 +231,14 @@ describe("Aspect methods on State entities — content check (#689)", () => {
 
       const aspectUid = Number(posRows.rows[0].rh_object_uid);
 
-      // The quantitative aspect should have a 5025 (scale-value) fact pointing at a value entity
+      // The quantitative aspect should have a 5025 (scale-value) fact pointing
+      // at the number as written (#28, MDR-003)
       const valueRows = await pgPool.query(
         `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 5025 LIMIT 1`,
         [aspectUid],
       );
       expect(valueRows.rows).toHaveLength(1);
+      expect(String(valueRows.rows[0].rh_object_uid)).toBe("#4200E-2");
     }, 15000);
   });
 });

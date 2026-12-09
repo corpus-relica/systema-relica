@@ -691,9 +691,10 @@ export const BINDING_FUNCTIONS = {
    * number (its `aspect > 5025 > value`) when `self > 1727 > aspect` holds in
    * the caller's collections and nothing but the aspect uses the number, all
    * of it deletable by the caller (`EntityService.onlyUsedBy`); else nothing,
-   * so the body's `if: $x exists` keeps the number. Numbers are interned by
-   * name, so other aspects often share one. Read before the aspect is
-   * deleted, which is why the aspect's own facts don't count as uses.
+   * so the body's `if: $x exists` keeps the number. A number is one entity
+   * per written value (#28: its UID is its text; before, interned by name),
+   * so other aspects often share one. Read before the aspect is deleted,
+   * which is why the aspect's own facts don't count as uses.
    */
   unusedValueOf: async (args, ctx) => {
     expectFnArgs("unusedValueOf", args, 2);

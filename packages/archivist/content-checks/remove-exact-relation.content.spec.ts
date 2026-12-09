@@ -33,8 +33,8 @@ import {
  * nothing to remove deletes nothing, without failing.
  *
  * #1315 (migration 023): removeAspect takes the aspect, not the 1727 fact's
- * UID, and deletes it only when `self > =1727 > aspect`. Numbers are
- * interned by name, so aspects share them: the aspect's number goes only
+ * UID, and deletes it only when `self > =1727 > aspect`. A number is one
+ * entity per written value (#28), so aspects share them: the aspect's number goes only
  * when nothing else uses it, a use the caller can't see included. All seven
  * answer `removed`: the facts they deleted, empty when nothing matched.
  *
@@ -530,7 +530,9 @@ describe("Remove methods delete their exact relation only — content check (#12
         defaultCollection,
       );
       const aspect = Number(result.raw.returnMap.aspect);
-      const number = Number(
+      // A number's UID is "#" and its text (#28, MDR-003): never Number()
+      // it. That gives NaN, and NaN "is" NaN to toBe.
+      const number = String(
         (
           await pgPool.query(
             `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = 5025`,
@@ -541,7 +543,7 @@ describe("Remove methods delete their exact relation only — content check (#12
       return { aspect, number };
     };
 
-    const factsOf = async (uid: number) =>
+    const factsOf = async (uid: number | string) =>
       Number(
         (
           await pgPool.query(
@@ -559,7 +561,8 @@ describe("Remove methods delete their exact relation only — content check (#12
       const value = unique();
       const first = await weigh(anvil, value);
       const second = await weigh(crate, value);
-      expect(second.number).toBe(first.number); // interned by name
+      expect(first.number).toMatch(/^#/);
+      expect(second.number).toBe(first.number); // the same text, the same number
 
       const result = await invoke(anvil, "removeAspect", {
         aspectUid: first.aspect,

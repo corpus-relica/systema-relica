@@ -45,7 +45,8 @@ describe("removeAspect — content check", () => {
   let aspectKindUid: number;
   let qualificationUid: number;
 
-  // A number no other aspect on the clone has, so it is new (interned by name).
+  // A number no other aspect on the clone has, so it is new. A number is one
+  // entity per written value: its UID is "#" and the text (#28, MDR-003).
   const uniqueNumber = () =>
     `${Math.floor(Math.random() * 1e6)}.${Math.floor(Math.random() * 90) + 10}`;
 
@@ -55,7 +56,7 @@ describe("removeAspect — content check", () => {
   const queryFacts = async (where: string, params: any[]): Promise<any[]> =>
     (await pgPool.query(`SELECT * FROM facts WHERE ${where}`, params)).rows;
 
-  const queryFactsByEntity = (entityUid: number): Promise<any[]> =>
+  const queryFactsByEntity = (entityUid: number | string): Promise<any[]> =>
     queryFacts("lh_object_uid = $1 OR rh_object_uid = $1", [entityUid]);
 
   const invoke = async (
@@ -175,7 +176,6 @@ describe("removeAspect — content check", () => {
       const addResult = await invoke("addQuantitativeAspect", {
         aspectKindUid,
         valueStr: uniqueNumber(),
-        scalarKind: 928234, // rational number 2 decimals
       });
 
       // classification + value-classification + scale-value + relation
@@ -190,7 +190,9 @@ describe("removeAspect — content check", () => {
       const valueClassFact = await queryFacts("fact_uid = $1", [
         addedFactUids[1],
       ]);
-      const valueUid = Number(valueClassFact[0].lh_object_uid);
+      // Never Number() a number's UID: it is "#…", so NaN.
+      const valueUid = String(valueClassFact[0].lh_object_uid);
+      expect(valueUid).toMatch(/^#/);
 
       // The 1727 relation fact is the last one created
       const relationFactUid = addedFactUids[3];

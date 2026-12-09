@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
 import { ConfigService } from "@nestjs/config";
+import { numberKindOf, numberUidOf, NUMBER_KINDS } from "@relica/types";
 import { MethodRegistry } from "../src/method-runtime/method-registry";
 import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
 import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
@@ -37,9 +38,13 @@ import { withRealValidation } from "../test/e2e/method-services";
  *   getQualification()                  — current 5020 target
  *   getValue()                          — current 5025 value (+ fact for UoM)
  *
- * requalify and setValue are validate-then-swap (#859): an invalid target or
- * a non-numeric value guard-skips BEFORE the deprecate loop, leaving the
- * existing value untouched.
+ * requalify and setValue are validate-then-swap (#859): an invalid target
+ * guard-skips BEFORE the deprecate loop, and a text that isn't a number
+ * fails the call before any step runs (#28: the silent skip became a
+ * refusal that says how a number is written); either way the existing value
+ * is untouched. A value is the number as written, by its `#` UID (MDR-003).
+ * The number tests were rewritten with #28 and wait, with
+ * `number-values.content.spec.ts`, for their first run under #30.
  *
  * Content check (#1056): checks these methods as stored on dev, on a
  * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
@@ -53,7 +58,6 @@ const ANYTHING_UID = 730000;
 const QUALIFICATION_REL = 5020; // is qualified as
 const VALUE_REL = 5025; // has on scale a value
 const QUALIFICATION_OF_REL = 1726; // is a qualification of
-const SCALAR_KIND_RATIONAL_2DEC = 928234;
 
 /** The five aspect instance methods under check (2069-wired on 790229). */
 const ASPECT_METHOD_NAMES = [
@@ -352,15 +356,14 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       throw new Error("Content check: addQualifiedAspect returned no aspect");
     }
 
-    // Unique value strings so findOrNew interning never touches
-    // pre-existing shared value entities (cleanup safety).
+    // Unique numbers, so no test meets a number the snapshot already has.
+    // Each has two decimals: a rational number with two decimals (#28).
     initialValueStr = `${Date.now()}.10`;
     newValueStr = `${Date.now()}.55`;
 
     const quantResult = await invokeOn(widgetUid, "addQuantitativeAspect", {
       aspectKindUid: temperatureKindUid,
       valueStr: initialValueStr,
-      scalarKind: SCALAR_KIND_RATIONAL_2DEC,
       unit: unitUid,
       unitName,
     });
@@ -432,9 +435,10 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     const raw = await invokeOn(quantAspectUid, "getValue");
     expect(raw.returnMap).toBeDefined();
 
-    const valueUid = Number(raw.returnMap.value);
+    // The value is the number as written, by its # UID (#28, MDR-003).
+    const valueUid = String(raw.returnMap.value);
     const valueFactUid = Number(raw.returnMap.valueFact);
-    expect(valueUid).toBeGreaterThan(0);
+    expect(valueUid).toBe(numberUidOf(initialValueStr));
     expect(valueFactUid).toBeGreaterThan(0);
 
     // The value entity's name is the value string
@@ -444,8 +448,8 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     );
     expect(valueClassFacts.length).toBe(1);
     expect(valueClassFacts[0].lh_object_name).toBe(initialValueStr);
-    expect(Number(valueClassFacts[0].rh_object_uid)).toBe(
-      SCALAR_KIND_RATIONAL_2DEC,
+    expect(String(valueClassFacts[0].rh_object_uid)).toBe(
+      NUMBER_KINDS.decimals[2],
     );
 
     // The returned fact is the 5025 valuation fact and carries the UoM
@@ -453,7 +457,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     expect(factRows.length).toBe(1);
     expect(Number(factRows[0].lh_object_uid)).toBe(quantAspectUid);
     expect(Number(factRows[0].rel_type_uid)).toBe(VALUE_REL);
-    expect(Number(factRows[0].rh_object_uid)).toBe(valueUid);
+    expect(String(factRows[0].rh_object_uid)).toBe(valueUid);
     expect(Number(factRows[0].uom_uid)).toBe(unitUid);
     expect(factRows[0].uom_name).toBe(unitName);
   }, 30000);
@@ -528,7 +532,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const oldFactUid = Number(before[0].fact_uid);
-    const oldValueUid = Number(before[0].rh_object_uid);
+    const oldValueUid = String(before[0].rh_object_uid);
 
     const raw = await invokeOn(quantAspectUid, "setValue", {
       valueStr: newValueStr,
@@ -537,36 +541,39 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     });
 
     expect(raw.deletedFacts).toContain(oldFactUid);
-    const newValueUid = Number(raw.returnMap?.value);
-    expect(newValueUid).toBeGreaterThan(0);
+    // The value is the number as written: its UID follows from the text
+    // (#28, MDR-003). Never Number() a number's UID: it is "#…", so NaN.
+    const newValueUid = String(raw.returnMap?.value);
+    expect(newValueUid).toBe(numberUidOf(newValueStr));
     expect(newValueUid).not.toBe(oldValueUid);
     expect(Number(raw.returnMap?.aspect)).toBe(quantAspectUid);
 
     // Exactly one active 5025 fact remains — new value, UoM stamped
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].rh_object_uid)).toBe(newValueUid);
+    expect(String(after[0].rh_object_uid)).toBe(newValueUid);
     expect(after[0].rh_object_name).toBe(newValueStr);
     expect(Number(after[0].uom_uid)).toBe(unitUid);
     expect(after[0].uom_name).toBe(unitName);
 
-    // The new value entity is classified under the scalar kind exactly once
+    // The number is a value of the kind its writing gives, exactly once
     const valueClass = await queryFacts(
       "lh_object_uid = $1 AND rel_type_uid = $2",
       [newValueUid, QUALIFICATION_OF_REL],
     );
     expect(valueClass.length).toBe(1);
-    expect(Number(valueClass[0].rh_object_uid)).toBe(SCALAR_KIND_RATIONAL_2DEC);
+    expect(String(valueClass[0].rh_object_uid)).toBe(numberKindOf(newValueUid));
+    expect(numberKindOf(newValueUid)).toBe(NUMBER_KINDS.decimals[2]);
 
     // Reader agrees
     const readBack = await invokeOn(quantAspectUid, "getValue");
-    expect(Number(readBack.returnMap?.value)).toBe(newValueUid);
+    expect(String(readBack.returnMap?.value)).toBe(newValueUid);
   }, 30000);
 
-  it("setValue with the same value string interns the value entity and does not duplicate its classification", async () => {
+  it("setValue with the same value string gives the same number and does not duplicate its classification", async () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
-    const valueUid = Number(before[0].rh_object_uid);
+    const valueUid = String(before[0].rh_object_uid);
 
     const raw = await invokeOn(quantAspectUid, "setValue", {
       valueStr: newValueStr,
@@ -574,11 +581,11 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       unitName,
     });
 
-    // Interned: same value entity reused, old fact replaced by one new fact
-    expect(Number(raw.returnMap?.value)).toBe(valueUid);
+    // The same text is the same number: old fact replaced by one new fact
+    expect(String(raw.returnMap?.value)).toBe(valueUid);
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
-    expect(Number(after[0].rh_object_uid)).toBe(valueUid);
+    expect(String(after[0].rh_object_uid)).toBe(valueUid);
 
     // The not_exists guard prevents a duplicate 1726 classification fact
     const valueClass = await queryFacts(
@@ -589,11 +596,12 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   }, 30000);
 
   it("addQuantitativeAspect with a value that exists reuses it and adds no second classification (#1138)", async () => {
+    const numberUid = numberUidOf(initialValueStr);
     const classifications = () =>
-      queryFacts(
-        "lh_object_name = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
-        [initialValueStr, QUALIFICATION_OF_REL, SCALAR_KIND_RATIONAL_2DEC],
-      );
+      queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+        numberUid,
+        QUALIFICATION_OF_REL,
+      ]);
     const before = await classifications();
     expect(before.length).toBe(1);
 
@@ -608,9 +616,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       Number(raw.returnMap?.aspect),
       VALUE_REL,
     );
-    expect(Number(valuation.rh_object_uid)).toBe(
-      Number(before[0].lh_object_uid),
-    );
+    expect(String(valuation.rh_object_uid)).toBe(numberUid);
     expect((await classifications()).length).toBe(1);
   }, 30000);
 
@@ -620,8 +626,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       valueStr: bareValueStr,
     });
 
-    const bareValueUid = Number(raw.returnMap?.value);
-    expect(bareValueUid).toBeGreaterThan(0);
+    expect(String(raw.returnMap?.value)).toBe(numberUidOf(bareValueStr));
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
@@ -698,21 +703,19 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     expect(Number(after[0].rh_object_uid)).toBe(highUid);
   }, 30000);
 
-  it("setValue with a non-numeric value guard-skips, preserving the existing valuation (#859)", async () => {
+  it("setValue with a text that isn't a number is refused, preserving the existing valuation (#859, #28)", async () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const goodFactUid = Number(before[0].fact_uid);
     const goodValueName = before[0].rh_object_name;
 
     // Pre-#859 this deprecated the good 5025 fact and interned a garbage
-    // "not-a-number" value entity in its place.
-    const raw = await invokeOn(quantAspectUid, "setValue", {
-      valueStr: "not-a-number",
-    });
-
-    expect(raw.guardSkipped).toBe(true);
-    expect(raw.createdFacts).toEqual([]);
-    expect(raw.deletedFacts).toEqual([]);
+    // "not-a-number" value entity in its place; #859 skipped it silently.
+    // Since #28 the call fails, saying how a number is written: the text is
+    // read into a number before any step runs.
+    await expect(
+      invokeOn(quantAspectUid, "setValue", { valueStr: "not-a-number" }),
+    ).rejects.toThrow(/isn't a number as it must be written/);
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
@@ -727,30 +730,28 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
     expect(garbage.length).toBe(0);
   }, 30000);
 
-  it("setValue with an empty value guard-skips too (#859)", async () => {
+  it("setValue with an empty value is refused too (#859, #28)", async () => {
     const before = await activeFacts(quantAspectUid, VALUE_REL);
     expect(before.length).toBe(1);
     const goodFactUid = Number(before[0].fact_uid);
 
-    const raw = await invokeOn(quantAspectUid, "setValue", { valueStr: "" });
-
-    expect(raw.guardSkipped).toBe(true);
-    expect(raw.deletedFacts).toEqual([]);
+    await expect(
+      invokeOn(quantAspectUid, "setValue", { valueStr: "" }),
+    ).rejects.toThrow();
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
     expect(Number(after[0].fact_uid)).toBe(goodFactUid);
   }, 30000);
 
-  it("setValue with a numeric value keeps working after the guard (control)", async () => {
+  it("setValue with a number keeps working after a refusal (control)", async () => {
     const controlValueStr = `${Date.now()}.99`;
     const raw = await invokeOn(quantAspectUid, "setValue", {
       valueStr: controlValueStr,
     });
 
     expect(raw.guardSkipped).toBeUndefined();
-    const controlValueUid = Number(raw.returnMap?.value);
-    expect(controlValueUid).toBeGreaterThan(0);
+    expect(String(raw.returnMap?.value)).toBe(numberUidOf(controlValueStr));
 
     const after = await activeFacts(quantAspectUid, VALUE_REL);
     expect(after.length).toBe(1);
