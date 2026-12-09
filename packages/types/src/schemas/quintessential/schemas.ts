@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { uidSchema } from "../../uid";
 
 // ============================================================================
 // BASE
@@ -32,7 +33,7 @@ export const EntityCategorySchema = z.enum([
 ]);
 
 export const EntityBaseSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
   nature: EntityNatureSchema,
   category: EntityCategorySchema,
@@ -40,7 +41,7 @@ export const EntityBaseSchema = z.object({
 
 // A thing a model points at, with its name so a panel can show it (#1156).
 export const NamedRefSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   name: z.string(),
 });
 
@@ -49,7 +50,7 @@ export const NamedRefSchema = z.object({
 export const RelatedRefSchema = z.object({
   relation: NamedRefSchema,
   thing: NamedRefSchema,
-  factUid: z.number(),
+  factUid: uidSchema,
 });
 
 // Something a kind has by being that kind, granted on the kind itself or on
@@ -57,7 +58,7 @@ export const RelatedRefSchema = z.object({
 export const KindGrantSchema = NamedRefSchema.extend({
   grantedBy: NamedRefSchema,
   own: z.boolean(),
-  factUid: z.number(),
+  factUid: uidSchema,
 });
 
 // An aspect a kind has by definition (2070, 5848, 5738), with the value it is
@@ -85,7 +86,7 @@ export const EntityNameSchema = z.object({
   name: z.string(),
   relation: NamedRefSchema,
   language: NamedRefSchema.nullable(),
-  factUid: z.number(),
+  factUid: uidSchema,
   of: z.string().nullable().optional(),
 });
 
@@ -93,7 +94,7 @@ export const EntityNameSchema = z.object({
 // between them (#1228). It stays right for facts stored in the inverse
 // reading and for 5138's located-first convention.
 export const FactSentenceSchema = z.object({
-  factUid: z.number(),
+  factUid: uidSchema,
   lh: NamedRefSchema,
   phrase: z.string(),
   rh: NamedRefSchema,
@@ -129,7 +130,7 @@ export const KindOfEntitySchema = EntityBaseSchema.extend({
 // A method definition's DSL and signature, added to the model of an
 // individual classified as a Relica method definition (#798).
 export const MethodDefinitionInfoSchema = z.object({
-  factUid: z.number(),
+  factUid: uidSchema,
   name: z.string(),
   description: z.string().optional(),
   params: z.array(
@@ -273,7 +274,7 @@ export const PointInTimeIndividualAspectSchema = IndividualAspectSchema.extend({
 
 // A period's start or end point, with its time.
 export const PeriodPointSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
   timestamp: z.string(),
   unix_time_ms: z.number(),
 });

@@ -12,6 +12,7 @@
  * @see docs/dev/ADR/028-modelling-sessions.md
  */
 import type { Cardinality, ModellingModelType } from "./modelling";
+import type { Uid } from "./uid";
 
 // ---------------------------------------------------------------------------
 // Who is asking, and what they may read
@@ -24,7 +25,7 @@ import type { Cardinality, ModellingModelType } from "./modelling";
  * every signature.
  */
 export interface ReadContext {
-  visibleCollections: number[];
+  visibleCollections: Uid[];
 }
 
 /**
@@ -47,7 +48,7 @@ export interface SessionActor {
  * session's own (negative) and becomes a real one only at commit.
  */
 export interface EntityRef {
-  uid: number;
+  uid: Uid;
   name: string;
   isDraft: boolean;
 }
@@ -70,7 +71,7 @@ export type FieldValueData = CellValue | EntityRef[] | string[] | RowValue[];
  * is done.
  */
 export interface DraftEntity {
-  uid: number;
+  uid: Uid;
   name: string;
   /** The category of what its procedure defines: physical-object, aspect, … */
   category: string;
@@ -109,7 +110,7 @@ export interface ValidationIssue {
  */
 export interface SearchSpec {
   type: "constraint" | "individuals-of" | "values-of";
-  uid?: number;
+  uid?: Uid;
   fromColumn?: string;
   /** Plain words for the picker, e.g. "kinds of physical object". */
   label?: string;
@@ -233,11 +234,11 @@ export interface OptionRef extends EntityRef {
 
 /** A fact the commit would write, as the preview shows it. */
 export interface PreviewFact {
-  lh_object_uid: number;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name: string;
   partial_definition?: string;
   full_definition?: string;
@@ -291,7 +292,7 @@ export interface FrameSummary {
   /** What the frame is defining, once it has a name. */
   subjectName?: string;
   /** The draft UID of what it is defining. */
-  subjectUid?: number;
+  subjectUid?: Uid;
   /** A finished draft reopened to change it (EDIT_DRAFT): Back leaves it as it was. */
   editing?: boolean;
   /**

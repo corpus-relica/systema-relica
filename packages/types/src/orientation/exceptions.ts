@@ -22,10 +22,12 @@
  *   purpose, and the wording (name, 1981) reads that way too. A stored
  *   fact's phrase is ignored: role 2 is always on the left.
  */
+import type { Uid } from "../uid";
+
 export type OrientationExceptionKind = "tags-swapped" | "stored-role-2-first";
 
 export interface OrientationException {
-  relation: number;
+  relation: Uid;
   kind: OrientationExceptionKind;
   /** The relation's subtypes follow it too. */
   subtypes: boolean;
@@ -37,7 +39,7 @@ export interface OrientationException {
 const SWAPPED_TAG_REASON =
   "Role 1 is the occurrence, but the library tagged the occurrence-first phrase 1986 (checked one by one against the roles and the library's facts in #1124), e.g. 'charging a battery is by definition concerning a battery' (5530).";
 
-const swappedTags = (relation: number): OrientationException => ({
+const swappedTags = (relation: Uid): OrientationException => ({
   relation,
   kind: "tags-swapped",
   subtypes: false,
@@ -47,11 +49,22 @@ const swappedTags = (relation: number): OrientationException => ({
 
 export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
   ...[
-    5017, 5019, 5171, 5418, 5530, 5531, 5536, 5651, 5670, 5750, 5758, 5759,
-    5795,
+    "5017",
+    "5019",
+    "5171",
+    "5418",
+    "5530",
+    "5531",
+    "5536",
+    "5651",
+    "5670",
+    "5750",
+    "5758",
+    "5759",
+    "5795",
   ].map(swappedTags),
   {
-    relation: 5138,
+    relation: "5138",
     kind: "stored-role-2-first",
     subtypes: true,
     reason:

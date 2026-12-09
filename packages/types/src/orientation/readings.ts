@@ -2,6 +2,7 @@ import {
   ORIENTATION_EXCEPTIONS,
   type OrientationExceptionKind,
 } from "./exceptions";
+import type { Uid } from "../uid";
 
 /**
  * A relation's readings: its name and its phrases, sorted by which role
@@ -12,9 +13,9 @@ import {
  */
 
 /** 1981 "is a synonym of": a relation's forward phrases (#1113). */
-export const FORWARD_PHRASE = 1981;
+export const FORWARD_PHRASE: Uid = "1981";
 /** 1986 "is an inverse of": a relation's backward phrases (#1113). */
-export const BACKWARD_PHRASE = 1986;
+export const BACKWARD_PHRASE: Uid = "1986";
 
 /**
  * Relations whose library tags are swapped (#1124): role 1 is the
@@ -29,7 +30,7 @@ export const SWAPPED_TAGS = new Set(
 
 /** A relation's expressions, by which role each reads first. */
 export interface RelationReadings {
-  relation: number;
+  relation: Uid;
   /** The relation's name ("" when unknown). */
   name: string;
   /** Read role 1 first (usually the name and the forward phrases). */
@@ -51,7 +52,7 @@ export interface RelationReadings {
 
 /** How the exception list treats `relation` itself (not its subtypes). */
 export const exceptionKindOf = (
-  relation: number,
+  relation: Uid,
 ): OrientationExceptionKind | undefined =>
   ORIENTATION_EXCEPTIONS.find((e) => e.relation === relation)?.kind;
 
@@ -65,7 +66,7 @@ export const exceptionKindOf = (
  * entry; pass it for a subtype of a listed relation.
  */
 export function relationReadings(
-  relation: number,
+  relation: Uid,
   name: string,
   synonyms: string[],
   inverses: string[],
