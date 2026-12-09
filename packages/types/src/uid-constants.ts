@@ -12,6 +12,30 @@ export const ANYTHING: Uid = "730000";
 /** 1146 "is a specialization of" (a kind's supertype). */
 export const SPECIALIZATION: Uid = "1146";
 
+/** 1225 "is classified as a" (an individual's kind). */
+export const CLASSIFICATION: Uid = "1225";
+
+/** 1726 "is a qualification of" (a value's kind). */
+export const QUALIFICATION: Uid = "1726";
+
+/** 1727 "has aspect" (an individual possesses an aspect). */
+export const POSSESSION_OF_ASPECT: Uid = "1727";
+
+/** 5020 "is qualified as" (an aspect's quality). */
+export const QUALITATIVE_VALUE: Uid = "5020";
+
+/** 5025 "is quantified as" (an aspect's number, with a unit). */
+export const QUANTITATIVE_VALUE: Uid = "5025";
+
+/** The roots of the quintessential categories. */
+export const PHYSICAL_OBJECT: Uid = "730044";
+export const ASPECT: Uid = "790229";
+export const ROLE: Uid = "160170";
+export const INFORMATION: Uid = "970002";
+export const OCCURRENCE: Uid = "193671";
+export const STATE: Uid = "790123";
+export const RELATION: Uid = "2850";
+
 /** 910036 English, the language of a fact written without one. */
 export const ENGLISH: Uid = "910036";
 

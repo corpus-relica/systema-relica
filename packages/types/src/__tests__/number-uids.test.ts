@@ -9,6 +9,7 @@ import {
   canonicalNumberUid,
   compareNumberUids,
   decimalsOf,
+  howToWriteNumber,
   numberKindOf,
   numberPartsOf,
   numberUidOf,
@@ -324,5 +325,29 @@ describe("value order", () => {
     expect(() => compareNumberUids("3.4", "#34E-1")).toThrow(
       "3.4 isn't a number UID",
     );
+  });
+});
+
+describe("howToWriteNumber (#31: one wording for methods and forms)", () => {
+  it.each([
+    ["+3", 'leave out the "+": "3"'],
+    [".5", 'write it "0.5"'],
+    ["-.5", 'write it "-0.5"'],
+    ["5.", 'write it "5" or "5.0" (two different numbers)'],
+    ["-0", 'zero has no sign: write it "0"'],
+    ["007", 'leave out the leading zeros: "7"'],
+    ["03.4", 'leave out the leading zeros: "3.4"'],
+    ["1".repeat(41), "a number has at most 40 digits and 99 decimals"],
+    [
+      "1,000",
+      "write plain digits with an optional - in front and one decimal point, like 3.4, -10.1 or 0.5 (no grouping, no exponent, no unit)",
+    ],
+    [
+      "1e6",
+      "write plain digits with an optional - in front and one decimal point, like 3.4, -10.1 or 0.5 (no grouping, no exponent, no unit)",
+    ],
+  ])("%p: %s", (text, advice) => {
+    expect(numberUidOf(text)).toBeNull();
+    expect(howToWriteNumber(text)).toBe(advice);
   });
 });

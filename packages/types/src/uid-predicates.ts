@@ -23,6 +23,9 @@ export {
   TEMP_UID,
   MIN_TEMP_UID,
   MAX_TEMP_UID,
+  DRAFT_ID,
+  isDraftId,
+  draftId,
 } from "./temp-uids";
 
 type MaybeUid = Uid | null | undefined;

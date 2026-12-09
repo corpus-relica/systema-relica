@@ -45,7 +45,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.MODEL_GET, payload);
   }
 
-  async getModelBatch(uids: string[], visibleCollections: Uid[]): Promise<any> {
+  async getModelBatch(uids: Uid[], visibleCollections: Uid[]): Promise<any> {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(ClarityActions.MODEL_GET_BATCH, payload);
   }

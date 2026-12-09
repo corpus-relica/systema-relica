@@ -91,6 +91,34 @@ export const numberUidOf = (text: string): Uid | null => {
 };
 
 /**
+ * How to write a number that `numberUidOf` refused, for the commonest slips;
+ * the general rule otherwise. A number's UID is its written value (MDR-003),
+ * so nothing is tidied here: "5" and "5.0" are different numbers, and only
+ * the person or caller knows which was meant. One wording for the methods
+ * (Archivist's `numberOf`) and the forms (Clarity2, #31).
+ */
+export const howToWriteNumber = (text: string): string => {
+  const unsigned = text.replace(/^[+-]/, "");
+  const sign = text.startsWith("-") ? "-" : "";
+  if (/^\+[0-9.]/.test(text)) return `leave out the "+": "${unsigned}"`;
+  if (/^\.[0-9]+$/.test(unsigned)) return `write it "${sign}0${unsigned}"`;
+  if (/^[0-9]+\.$/.test(unsigned)) {
+    const whole = unsigned.slice(0, -1);
+    return `write it "${sign}${whole}" or "${sign}${whole}.0" (two different numbers)`;
+  }
+  if (/^-0+(\.0+)?$/.test(text)) {
+    return `zero has no sign: write it "${unsigned}"`;
+  }
+  if (/^0[0-9]+(\.[0-9]+)?$/.test(unsigned)) {
+    return `leave out the leading zeros: "${sign}${unsigned.replace(/^0+(?=[0-9])/, "")}"`;
+  }
+  if (/^[0-9]+(\.[0-9]+)?$/.test(unsigned)) {
+    return `a number has at most ${MAX_NUMBER_DIGITS} digits and ${MAX_NUMBER_DECIMALS} decimals`;
+  }
+  return "write plain digits with an optional - in front and one decimal point, like 3.4, -10.1 or 0.5 (no grouping, no exponent, no unit)";
+};
+
+/**
  * A number UID as plain decimal text: `#340E-2` → "3.40". Reads Gellish's
  * own writing too (`#1E+6` → "1000000"); null when it isn't a number UID.
  */

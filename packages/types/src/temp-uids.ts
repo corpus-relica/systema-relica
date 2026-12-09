@@ -38,3 +38,27 @@ export const tempUid = (n: number): string => {
   }
   return String(n);
 };
+
+/**
+ * Modelling-session drafts (#31): a thing a session is still defining has an
+ * id of its own, "-1", "-2", … from the session's counter, until commit gives
+ * it a temporary UID and Archivist a real one. Negative text marks "not a
+ * real UID yet", as the seed loader's negative temps do (#939). It isn't a
+ * UID: `uidSchema` and `isUid` refuse it, so a draft can never reach a fact.
+ * Test it with `isDraftId`, never by its sign.
+ */
+export const DRAFT_ID = /^-[1-9][0-9]*$/;
+
+/** Whether `id` is a modelling-session draft's id: "-1", "-2", … */
+export const isDraftId = (id: string | null | undefined): boolean =>
+  typeof id === "string" && DRAFT_ID.test(id);
+
+/** The draft id for counter value `n` (1, 2, …): "-1", "-2", … */
+export const draftId = (n: number): string => {
+  if (!Number.isSafeInteger(n) || n < 1) {
+    throw new RangeError(
+      `A draft's counter is a whole number from 1, not ${n}`,
+    );
+  }
+  return `-${n}`;
+};

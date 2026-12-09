@@ -6,9 +6,11 @@
 import {
   compareUids,
   dayOfUid,
+  draftId,
   dayUidOf,
   isDateUid,
   isDayUid,
+  isDraftId,
   isLibraryCollection,
   isMintedEntityUid,
   isMintedFactUid,
@@ -112,6 +114,42 @@ describe("tempUid", () => {
 
   it.each([0, 100, -1, 1.5, NaN])("refuses %p", (n) => {
     expect(() => tempUid(n)).toThrow(RangeError);
+  });
+});
+
+describe("draft ids (#31)", () => {
+  it("writes a session's draft counter as negative text", () => {
+    expect(draftId(1)).toBe("-1");
+    expect(draftId(1234)).toBe("-1234");
+  });
+
+  it.each([0, -1, 1.5, NaN])("refuses counter %p", (n) => {
+    expect(() => draftId(n)).toThrow(RangeError);
+  });
+
+  it.each(["-1", "-99", "-100", "-943001"])("knows %p is a draft id", (id) => {
+    expect(isDraftId(id)).toBe(true);
+  });
+
+  it.each([
+    "1",
+    "0",
+    "-0",
+    "-01",
+    "- 1",
+    "#-1",
+    "-1.5",
+    "d1",
+    "",
+    null,
+    undefined,
+  ])("knows %p isn't", (id) => {
+    expect(isDraftId(id as string)).toBe(false);
+  });
+
+  it("a draft id is never a UID, temporary or stored", () => {
+    expect(isTempUid("-1")).toBe(false);
+    expect(isStoredUid("-1")).toBe(false);
   });
 });
 
