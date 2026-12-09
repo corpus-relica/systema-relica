@@ -10,6 +10,7 @@ import { UIDService } from "../../uid/uid.service";
 import { MethodRegistry } from "../method-registry";
 import { MethodAuthorService } from "../method-author.service";
 import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import { isMintedEntityUid } from "@relica/types";
 
 describe("Method authoring — E2E", () => {
   let pgPool: Pool;
@@ -122,7 +123,7 @@ describe("Method authoring — E2E", () => {
       "$entityRef > 1727 > $targetUid",
     );
 
-    expect(result.methodEntityUid).toBeGreaterThanOrEqual(1_000_000_000);
+    expect(isMintedEntityUid(result.methodEntityUid)).toBe(true);
     expect(result.name).toBe("testAuthorMethod");
     expect(result.kindUid).toBe("730044");
 

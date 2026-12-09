@@ -33,7 +33,7 @@ const { shapes } = JSON.parse(
 };
 
 // Crafted rows. Fixture shapes are library rows 1000..; both dates equal.
-const SHAPE_BASE = "1000";
+const SHAPE_BASE = 1000;
 const LIB_DIFFERS = "900001"; // library row whose two dates differ
 const RELICA_LINK = "2000000001"; // Relica row, a link with a write-time start
 const RELICA_KIND = "2000000002"; // Relica row, a 1146
@@ -82,6 +82,21 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
     await q(
       `CREATE TABLE ${SCHEMA}.facts (LIKE public.facts INCLUDING DEFAULTS)`,
     );
+    // ... and before #29: 036 to 039 were written for bigint UID columns and
+    // are never run on a text install (db/migrations/README.md), so the
+    // scratch table gets the UID columns those files expect.
+    const { rows: uidColumns } = await q(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = $1 AND table_name = 'facts'
+          AND column_name LIKE '%\\_uid' AND data_type = 'text'`,
+      [SCHEMA],
+    );
+    for (const { column_name } of uidColumns) {
+      await q(
+        `ALTER TABLE ${SCHEMA}.facts
+           ALTER COLUMN ${column_name} TYPE bigint USING ${column_name}::bigint`,
+      );
+    }
     for (const column of ["reason", "creator_uid", "author_uid"]) {
       await q(`ALTER TABLE ${SCHEMA}.facts DROP COLUMN IF EXISTS ${column}`);
     }
@@ -102,7 +117,7 @@ describe("history migrations on the old schema — E2E (#1453)", () => {
     );
 
     const rows: Array<Record<string, unknown>> = shapes.map((shape, i) => ({
-      fact_uid: SHAPE_BASE + i,
+      fact_uid: String(SHAPE_BASE + i),
       effective_from: shape.input,
       latest_update: shape.input,
       author: "Andries van Renssen",

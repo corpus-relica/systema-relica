@@ -200,7 +200,7 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
       fido,
     ]);
     expect([...grounding.values()].every((g) => g.grounded)).toBe(true);
-    expect((await cacheService.lineageOf(leaf)).map(Number)).toEqual(
+    expect(await cacheService.lineageOf(leaf)).toEqual(
       expect.arrayContaining([nowhere, PHYSICAL_OBJECT, "730000"]),
     );
     stop();

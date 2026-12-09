@@ -141,9 +141,7 @@ describe("facts:touched — E2E (#951)", () => {
     );
     // e2e-policy-exception: the direct SQL facts:touched recovers from
     await pgPool.query(`DELETE FROM facts WHERE fact_uid = $1`, [linkUid]);
-    expect((await s.cacheService.lineageOf(moved.uid)).map(Number)).toContain(
-      from,
-    );
+    expect(await s.cacheService.lineageOf(moved.uid)).toContain(from);
 
     const summary = await touched.touch({
       factUids: [moved.factUid, linkUid],
@@ -155,7 +153,7 @@ describe("facts:touched — E2E (#951)", () => {
       entities: 0,
     });
     expect(summary.taxonomy?.failed).toEqual([]);
-    const lineage = (await s.cacheService.lineageOf(moved.uid)).map(Number);
+    const lineage = await s.cacheService.lineageOf(moved.uid);
     expect(lineage).toContain(to);
     expect(lineage).not.toContain(from);
 

@@ -124,7 +124,7 @@ describe("Entity creation methods — content check", () => {
 
       const descendants =
         await s.cacheService.allDescendantsOf(PHYSICAL_OBJECT_UID);
-      expect(descendants.map(Number)).toContain(newKindUid);
+      expect(descendants).toContain(newKindUid);
     }, 20000);
   });
 

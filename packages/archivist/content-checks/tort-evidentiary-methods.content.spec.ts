@@ -552,7 +552,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const inc = await invokeOn(reportUid, "getIncluded");
     const included = inc.returnMap?.included;
     expect(Array.isArray(included)).toBe(true);
-    expect(included.map(Number)).toEqual(
+    expect(included).toEqual(
       expect.arrayContaining([finding1Uid, finding2Uid, finding3Uid]),
     );
     expect(included.length).toBe(3);
@@ -560,7 +560,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const rev = await invokeOn(finding1Uid, "getIncluders");
     const includers = rev.returnMap?.includers;
     expect(Array.isArray(includers)).toBe(true);
-    expect(includers.map(Number)).toEqual([reportUid]);
+    expect(includers).toEqual([reportUid]);
   }, 30000);
 
   // =====================================================================
@@ -708,16 +708,16 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const all = await invokeOn(elementUid, "getEvidenceBearingOn");
     const evidence = all.returnMap?.evidence;
     expect(Array.isArray(evidence)).toBe(true);
-    expect(evidence.map(Number)).toEqual(
+    expect(evidence).toEqual(
       expect.arrayContaining([finding1Uid, finding2Uid]),
     );
     expect(evidence.length).toBe(2);
 
     const sup = await invokeOn(elementUid, "getSupportingEvidence");
-    expect(sup.returnMap?.supporting.map(Number)).toEqual([finding1Uid]);
+    expect(sup.returnMap?.supporting).toEqual([finding1Uid]);
 
     const con = await invokeOn(elementUid, "getContradictingEvidence");
-    expect(con.returnMap?.contradicting.map(Number)).toEqual([finding2Uid]);
+    expect(con.returnMap?.contradicting).toEqual([finding2Uid]);
   }, 30000);
 
   // =====================================================================
@@ -742,10 +742,10 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     expect(rows.length).toBe(1);
 
     const driven = await invokeOn(personUid, "getDrivenVehicles");
-    expect(driven.returnMap?.vehicles.map(Number)).toEqual([vehicleUid]);
+    expect(driven.returnMap?.vehicles).toEqual([vehicleUid]);
 
     const driver = await invokeOn(vehicleUid, "getDriver");
-    expect(driver.returnMap?.driver.map(Number)).toEqual([personUid]);
+    expect(driver.returnMap?.driver).toEqual([personUid]);
   }, 30000);
 
   it("drove records a time-bounded driving episode: occurrence + performer + vehicle + closed period", async () => {
@@ -881,7 +881,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
 
     const names = await queryFacts(
       "rel_type_uid = '1146' AND lh_object_uid = ANY($1::text[])",
-      [declared.map(Number)],
+      [declared],
     );
     const elementNames = names.map((r) => r.lh_object_name).sort();
     expect(elementNames).toEqual([

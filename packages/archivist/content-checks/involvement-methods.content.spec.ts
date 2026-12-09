@@ -263,7 +263,7 @@ describe("Involvement methods — content check (#691)", () => {
       );
       const rmRaw = unwrap(rmResult);
       expect(rmRaw.deletedFacts).toBeDefined();
-      expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
+      expect(rmRaw.deletedFacts).toContain(addedFactUid);
 
       // Fact is gone after removal
       const after = await queryFacts("fact_uid = $1", [addedFactUid]);
@@ -334,7 +334,7 @@ describe("Involvement methods — content check (#691)", () => {
         collectionUid,
       );
       const rmRaw = unwrap(rmRes);
-      expect(rmRaw.deletedFacts.map(Number)).toContain(addedFactUid);
+      expect(rmRaw.deletedFacts).toContain(addedFactUid);
 
       const after = await queryFacts("fact_uid = $1", [addedFactUid]);
       expect(after).toHaveLength(0);

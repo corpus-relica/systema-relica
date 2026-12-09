@@ -328,7 +328,7 @@ describe("Ownership methods — content check (#870)", () => {
     const raw = await invokeOn(ownerUid, "getOwned");
     const owned = raw.returnMap?.owned;
     expect(Array.isArray(owned)).toBe(true);
-    expect(owned.map(Number)).toEqual(expect.arrayContaining(ownedUids));
+    expect(owned).toEqual(expect.arrayContaining(ownedUids));
     expect(owned.length).toBe(3);
   }, 30000);
 
@@ -340,7 +340,7 @@ describe("Ownership methods — content check (#870)", () => {
     const raw = await invokeOn(ownedUids[0], "getOwner");
     const owner = raw.returnMap?.owner;
     expect(Array.isArray(owner)).toBe(true);
-    expect(owner.map(Number)).toEqual([ownerUid]);
+    expect(owner).toEqual([ownerUid]);
   }, 30000);
 
   // =====================================================================
@@ -354,7 +354,7 @@ describe("Ownership methods — content check (#870)", () => {
     expect(rows).toHaveLength(0);
 
     const raw = await invokeOn(ownerUid, "getOwned");
-    const owned = (raw.returnMap?.owned ?? []).map(Number);
+    const owned = raw.returnMap?.owned ?? [];
     expect(owned).not.toContain(ownedUids[0]);
     expect(owned.length).toBe(2);
     expect(owned).toEqual(expect.arrayContaining([ownedUids[1], ownedUids[2]]));
@@ -388,6 +388,6 @@ describe("Ownership methods — content check (#870)", () => {
     ).rejects.toThrow(/No method "owns" found/);
 
     const raw = await invokeOn(ownedUids[1], "getOwner");
-    expect((raw.returnMap?.owner ?? []).map(Number)).toEqual([ownerUid]);
+    expect(raw.returnMap?.owner ?? []).toEqual([ownerUid]);
   }, 30000);
 });

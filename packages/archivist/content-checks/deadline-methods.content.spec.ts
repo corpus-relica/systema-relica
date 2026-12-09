@@ -375,9 +375,9 @@ describe("Intended-deadline methods — content check (#1015)", () => {
 
       // reader round-trip (array legs)
       const g = await invokeOn(taskUid, "getDeadline");
-      expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period1]);
-      expect((g.returnMap?.duePoints ?? []).map(Number)).toEqual([duePoint1]);
-      const valueUids = (g.returnMap?.dueValues ?? []).map(Number);
+      expect(g.returnMap?.periods ?? []).toEqual([period1]);
+      expect(g.returnMap?.duePoints ?? []).toEqual([duePoint1]);
+      const valueUids = g.returnMap?.dueValues ?? [];
       expect(valueUids.length).toBe(1);
       expect(valueUids[0]).toBe(dueVal[0].rh_object_uid);
     },
@@ -424,8 +424,8 @@ describe("Intended-deadline methods — content check (#1015)", () => {
 
       // reader sees only the new deadline
       const g = await invokeOn(taskUid, "getDeadline");
-      expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period2]);
-      expect((g.returnMap?.duePoints ?? []).map(Number)).toEqual([duePoint2]);
+      expect(g.returnMap?.periods ?? []).toEqual([period2]);
+      expect(g.returnMap?.duePoints ?? []).toEqual([duePoint2]);
     },
     60000,
   );
@@ -478,14 +478,12 @@ describe("Intended-deadline methods — content check (#1015)", () => {
 
       // getDeadline sees ONLY the 4871 period — never the 4872 extent
       const g = await invokeOn(taskUid, "getDeadline");
-      expect((g.returnMap?.periods ?? []).map(Number)).toEqual([
-        deadlinePeriod,
-      ]);
-      expect((g.returnMap?.periods ?? []).map(Number)).not.toContain(occPeriod);
+      expect(g.returnMap?.periods ?? []).toEqual([deadlinePeriod]);
+      expect(g.returnMap?.periods ?? []).not.toContain(occPeriod);
 
       // getPeriod (bare 4872 leaf) sees ONLY the actual extent — never the deadline
       const p = await invokeOn(taskUid, "getPeriod");
-      const periods = (p.returnMap?.periods ?? []).map(Number);
+      const periods = p.returnMap?.periods ?? [];
       expect(periods).toContain(occPeriod);
       expect(periods).not.toContain(deadlinePeriod);
     },
@@ -518,7 +516,7 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       const extentPeriod = extents[0].rh_object_uid;
 
       const g = await invokeOn(taskUid, "getPoint");
-      const points = (g.returnMap?.points ?? []).map(Number);
+      const points = g.returnMap?.points ?? [];
       expect(points).toEqual([pointUid]);
       expect(points).not.toContain(deadlinePeriod);
       expect(points).not.toContain(extentPeriod);
@@ -543,8 +541,8 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(isUid(period)).toBe(true);
 
       const g = await invokeOn(stateEntityUid, "getDeadline");
-      expect((g.returnMap?.periods ?? []).map(Number)).toEqual([period]);
-      expect((g.returnMap?.duePoints ?? []).map(Number)).toEqual([duePoint]);
+      expect(g.returnMap?.periods ?? []).toEqual([period]);
+      expect(g.returnMap?.duePoints ?? []).toEqual([duePoint]);
     },
     60000,
   );

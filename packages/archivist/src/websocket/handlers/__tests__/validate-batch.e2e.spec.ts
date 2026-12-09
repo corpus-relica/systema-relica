@@ -9,7 +9,7 @@ import {
   nonLibraryCollectionsSql,
 } from "../../../../test/e2e/harness";
 import { buildMethodServices } from "../../../../test/e2e/method-services";
-import { Uid } from "@relica/types";
+import { Uid, tempUid } from "@relica/types";
 
 /**
  * #1105: fact:validateBatch answers what fact:submitBatch would say about the
@@ -28,7 +28,7 @@ describe("fact:validateBatch, a dry run of fact:submitBatch — E2E (#1105)", ()
 
   // A new kind (temporary UID); relation and supertype names left blank.
   const newKind = (temp: number, name: string) => ({
-    lh_object_uid: temp,
+    lh_object_uid: tempUid(temp),
     lh_object_name: `${token} ${name}`,
     rel_type_uid: "1146",
     rh_object_uid: PHYSICAL_OBJECT_UID,

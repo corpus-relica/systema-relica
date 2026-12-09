@@ -569,8 +569,8 @@ describe("Graph-borne City methods — content check (#929)", () => {
           [cityCollection],
         );
         const r = unwrap(result);
-        const latFacts = (r.returnMap?.latitude ?? []).map(Number);
-        const lonFacts = (r.returnMap?.longitude ?? []).map(Number);
+        const latFacts = r.returnMap?.latitude ?? [];
+        const lonFacts = r.returnMap?.longitude ?? [];
         expect(latFacts.length).toBe(1);
         expect(lonFacts.length).toBe(1);
 
@@ -756,8 +756,8 @@ describe("Graph-borne City methods — content check (#929)", () => {
       expect([...(hist.returnMap?.populations ?? [])].sort()).toEqual(
         [popAspect1, popAspect2].sort(),
       );
-      const possessions = (hist.returnMap?.possessions ?? []).map(Number);
-      const anchors = (hist.returnMap?.anchors ?? []).map(Number);
+      const possessions = hist.returnMap?.possessions ?? [];
+      const anchors = hist.returnMap?.anchors ?? [];
       expect(possessions.length).toBe(2);
       expect(anchors.length).toBe(2);
       const possRows = await queryFacts("fact_uid = ANY($1::text[])", [

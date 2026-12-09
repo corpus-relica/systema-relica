@@ -561,12 +561,12 @@ describe("Intended-subject methods — content check (#1016)", () => {
       // the goal it merely intends; subject is current in the goal ONLY
       // because of its 5448 row
       const s2 = await invokeOn(subject2Uid, "getCurrentStates");
-      const s2States = (s2.returnMap?.currentStates ?? []).map(Number);
+      const s2States = s2.returnMap?.currentStates ?? [];
       expect(s2States).toContain(actualStateUid);
       expect(s2States).not.toContain(goalUid);
 
       const s1 = await invokeOn(subjectUid, "getCurrentStates");
-      const s1States = (s1.returnMap?.currentStates ?? []).map(Number);
+      const s1States = s1.returnMap?.currentStates ?? [];
       expect(s1States).toEqual([goalUid]);
 
       // and at the SQL level the exact 5448 rows never carry the new rel

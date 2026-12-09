@@ -471,7 +471,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const succRaw = unwrap(succRes);
-      const succUids = (succRaw.returnMap?.results ?? []).map(Number);
+      const succUids = succRaw.returnMap?.results ?? [];
       expect(succUids).toContain(occB);
 
       // Read round-trip: getPredecessorOccurrences on occB → should find occA
@@ -483,7 +483,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
         collectionUid,
       );
       const predRaw = unwrap(predRes);
-      const predUids = (predRaw.returnMap?.results ?? []).map(Number);
+      const predUids = predRaw.returnMap?.results ?? [];
       expect(predUids).toContain(occA);
     }, 30000);
   });

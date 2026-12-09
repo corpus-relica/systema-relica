@@ -311,7 +311,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
     const raw = await invokeOn(wholeUid, "getSubOccurrences");
     const parts = raw.returnMap?.parts;
     expect(Array.isArray(parts)).toBe(true);
-    expect(parts.map(Number)).toEqual(expect.arrayContaining(partUids));
+    expect(parts).toEqual(expect.arrayContaining(partUids));
     expect(parts.length).toBe(3);
   }, 30000);
 
@@ -333,7 +333,7 @@ describe("Occurrence composition readers — content check (#869)", () => {
       const raw = await invokeOn(partUid, "getWholeOccurrence");
       const whole = raw.returnMap?.whole;
       expect(Array.isArray(whole)).toBe(true);
-      expect(whole.map(Number)).toEqual([wholeUid]);
+      expect(whole).toEqual([wholeUid]);
     }
   }, 30000);
 

@@ -216,7 +216,7 @@ describe("Causal write methods — content check (#693)", () => {
         collectionUid,
       );
       const unrelateRaw = unwrap(unrelateResult);
-      expect(unrelateRaw.deletedFacts.map(Number)).toContain(factUid);
+      expect(unrelateRaw.deletedFacts).toContain(factUid);
 
       const afterRows = await queryFacts("fact_uid = $1", [factUid]);
       expect(afterRows).toHaveLength(0);

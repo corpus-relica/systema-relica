@@ -359,7 +359,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
 
     expect(result.returnMap).toBeDefined();
     expect(Array.isArray(result.returnMap.roles)).toBe(true);
-    expect(result.returnMap.roles.map(Number)).toContain(testRoleUid);
+    expect(result.returnMap.roles).toContain(testRoleUid);
   });
 
   // =====================================================================
@@ -374,7 +374,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
     });
 
     expect(result.deletedFacts).toBeDefined();
-    expect(result.deletedFacts.map(Number)).toContain(playabilityFactUid);
+    expect(result.deletedFacts).toContain(playabilityFactUid);
 
     const rows = await pgPool.query(
       `SELECT fact_uid FROM facts WHERE fact_uid = $1`,
