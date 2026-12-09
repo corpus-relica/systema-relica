@@ -12,19 +12,28 @@ import {
 
 describe("the library (#1340)", () => {
   it("is every collection setup loads from Gellish, and global facts", () => {
-    expect(isLibraryCollection(1049)).toBe(true);
+    expect(isLibraryCollection("1049")).toBe(true);
     expect(isLibraryCollection("586735")).toBe(true);
     expect(isLibraryCollection(null)).toBe(true);
-    expect(isLibraryCollection(0)).toBe(true);
-    expect(isLibraryCollection(999_999_999)).toBe(true);
-    expect(isLibraryCollection(1_000_000_000)).toBe(false);
+    expect(isLibraryCollection(undefined)).toBe(true);
+    expect(isLibraryCollection("999999999")).toBe(true);
+    expect(isLibraryCollection("1000000000")).toBe(false);
     expect(isLibraryCollection("1000006985")).toBe(false);
   });
 
+  it("reads the UID's shape, not its size as text (#27)", () => {
+    // As text, "1000000000" < "730000": a size test would call Relica's
+    // collections library and Gellish's not.
+    expect(isLibraryCollection("730000")).toBe(true);
+    expect(isLibraryCollection("9007199254740991")).toBe(false);
+  });
+
   it("counts what isn't a collection UID as library", () => {
-    expect(isLibraryCollection("x")).toBe(true);
-    expect(isLibraryCollection(-5)).toBe(true);
-    expect(isLibraryCollection(1.5)).toBe(true);
+    for (const notAUid of ["x", "0", "-5", "1.5", "#5", " 1000000000", ""]) {
+      expect(isLibraryCollection(notAUid)).toBe(true);
+    }
+    // A caller still holding a number refuses more, never less.
+    expect(isLibraryCollection(1_000_000_000 as unknown as string)).toBe(true);
   });
 
   it("names the collection in the refusal", () => {

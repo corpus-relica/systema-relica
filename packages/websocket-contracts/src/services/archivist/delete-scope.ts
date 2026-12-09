@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uidSchema, type Uid } from "@relica/types";
+import { isLibraryCollection, isUid, uidSchema, type Uid } from "@relica/types";
 
 // =====================================================
 // DELETE SCOPE (#1045)
@@ -70,24 +70,15 @@ export const CREATE_DENIED_MESSAGE =
 export const ADMIN_REQUIRED_MESSAGE = "Admin access required";
 
 /**
- * Collections below this UID are the library (#1340): setup loads them from
- * Gellish with Gellish's own UIDs, while every collection Relica makes
- * (setup's, a signup's, a created one) gets an entity UID from 1,000,000,000
- * up.
- */
-export const LIBRARY_COLLECTION_UID_LIMIT = 1_000_000_000;
-
-/**
  * Whether a fact stored in `collectionUid` is part of the library (#1340):
- * one of the collections setup loads from Gellish, or none (a global fact).
- * Something that isn't a collection UID counts as library, which refuses
- * more, never less.
+ * one of the collections setup loads from Gellish (Gellish's own UIDs,
+ * fewer than ten digits), or none (a global fact). Every collection Relica
+ * makes gets a UID from "1000000000" up. Since #27 the rule is a shape test
+ * in `@relica/types` (`isLibraryCollection`, SQL twin
+ * `isLibraryCollectionSql`), re-exported here for the callers that always
+ * found it in this module.
  */
-export function isLibraryCollection(collectionUid: unknown): boolean {
-  const uid = Number(collectionUid ?? 0);
-  if (!Number.isInteger(uid) || uid <= 0) return true;
-  return uid < LIBRARY_COLLECTION_UID_LIMIT;
-}
+export { isLibraryCollection };
 
 /**
  * The refusal when a method would change the library (#1340). `subject`
@@ -97,13 +88,11 @@ export function isLibraryCollection(collectionUid: unknown): boolean {
  */
 export function libraryReadOnlyMessage(
   subject: string,
-  collection: { uid: unknown; name?: string | null },
+  collection: { uid: Uid | null | undefined; name?: string | null },
 ): string {
-  const uid = Number(collection.uid ?? 0);
-  const where =
-    Number.isInteger(uid) && uid > 0
-      ? `the library collection ${collection.name ? `"${collection.name}"` : uid}`
-      : "the library (a global fact)";
+  const where = isUid(collection.uid)
+    ? `the library collection ${collection.name ? `"${collection.name}"` : collection.uid}`
+    : "the library (a global fact)";
   return `${subject} is in ${where}: methods can't change the library. An admin changes it with the library actions.`;
 }
 
