@@ -5,7 +5,13 @@ import { SearchService } from "../../search/search.service";
 import { PlacementService } from "../placement.service";
 import type { PlacementClient, PlaceResult } from "../placement-client.service";
 import type { EmbeddingClient } from "../../embedding/embedding-client.service";
-import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  mintKind,
+  nonLibraryCollectionsSql,
+  libraryCollections,
+} from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
 
 /**
@@ -79,9 +85,7 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
       fakeEmbed as EmbeddingClient,
       fakePlacer as PlacementClient,
     );
-    const collections = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 ORDER BY collection_uid LIMIT 2`,
-    );
+    const collections = await pgPool.query(nonLibraryCollectionsSql(2));
     visible = Number(collections.rows[0].collection_uid);
     hiddenCollection = Number(collections.rows[1].collection_uid);
     lamp = (
@@ -123,10 +127,7 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
 
   it("reads the caller's spine and leaves the verb tree out of the search", async () => {
     sent.length = 0;
-    const libraryVisible = await pgPool.query(
-      `SELECT array_agg(DISTINCT collection_uid) AS c FROM facts WHERE collection_uid < 1000000000`,
-    );
-    const scope = [...libraryVisible.rows[0].c.map(Number), visible];
+    const scope = [...(await libraryCollections(pgPool)), visible];
     await placement.suggest(
       {
         concepts: [
@@ -148,10 +149,7 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
 
   it("finds the nearest kinds by meaning with no cut, and writes their cards", async () => {
     sent.length = 0;
-    const libraryVisible = await pgPool.query(
-      `SELECT array_agg(DISTINCT collection_uid) AS c FROM facts WHERE collection_uid < 1000000000`,
-    );
-    const scope = [...libraryVisible.rows[0].c.map(Number), visible];
+    const scope = [...(await libraryCollections(pgPool)), visible];
     const out = await placement.suggest(
       {
         concepts: [

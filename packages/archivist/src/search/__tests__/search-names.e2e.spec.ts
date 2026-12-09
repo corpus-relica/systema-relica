@@ -7,6 +7,7 @@ import {
   e2eRedis,
   insertFacts,
   mintKind,
+  nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
 
@@ -59,11 +60,7 @@ describe("general search over every name — E2E (#959)", () => {
       services.gellishBaseService,
     );
 
-    const collections = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid >= 1000000000
-       ORDER BY collection_uid LIMIT 1`,
-    );
+    const collections = await pgPool.query(nonLibraryCollectionsSql(1));
     visible = Number(collections.rows[0].collection_uid);
 
     const { factService } = services;

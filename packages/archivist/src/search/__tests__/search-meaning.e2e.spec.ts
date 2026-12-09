@@ -15,6 +15,7 @@ import {
   insertFacts,
   mintIndividual,
   mintKind,
+  nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
 
@@ -115,11 +116,7 @@ describe("search:hybrid meaning matches — E2E (#965)", () => {
       queryEmbedder,
     );
 
-    const collections = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid >= 1000000000
-       ORDER BY collection_uid LIMIT 3`,
-    );
+    const collections = await pgPool.query(nonLibraryCollectionsSql(3));
     [visible, hidden, other] = collections.rows.map((row) =>
       Number(row.collection_uid),
     );

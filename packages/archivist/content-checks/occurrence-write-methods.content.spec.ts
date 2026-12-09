@@ -1,6 +1,11 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { e2ePool, e2eRedis, mintKind } from "../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  mintKind,
+  pickCollection,
+} from "../test/e2e/harness";
 import {
   buildMethodServices,
   MethodServices,
@@ -152,13 +157,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
       }
     }
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
     const [unit] = (
       await pgPool.query(
         `SELECT lh_object_uid FROM facts

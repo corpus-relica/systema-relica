@@ -6,6 +6,7 @@ import {
   e2eRedis,
   mintFixtureKind,
   mintIndividual,
+  pickCollections,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -70,11 +71,7 @@ describe("document-import DSL — platform E2E (#1269)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    const collections = (
-      await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 ORDER BY 1 LIMIT 2`,
-      )
-    ).rows.map((r) => Number(r.collection_uid));
+    const collections = await pickCollections(pgPool, { limit: 2 });
     [collectionUid, otherCollectionUid] = collections;
     french = Number(
       (

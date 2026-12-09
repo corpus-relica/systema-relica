@@ -15,7 +15,12 @@ import { CacheService } from "../../cache/cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
-import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  nonLibraryCollectionsSql,
+  pickCollection,
+} from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
@@ -95,9 +100,7 @@ describe("MethodRuntimeService.dryRunScript — E2E (#1264)", () => {
       return;
     }
 
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
       console.warn("Skipping E2E: no collection found.");
       return;
@@ -363,16 +366,7 @@ return $link`,
     const a = uniqueName("A");
     // Some other visible collection than the clone's pick, standing in for
     // a collection the caller owns
-    const other = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts
-            WHERE collection_uid >= 1000000000
-              AND collection_uid <> $1 LIMIT 1`,
-          [collectionUid],
-        )
-      ).rows[0].collection_uid,
-    );
+    const other = await pickCollection(pgPool, { except: collectionUid });
     const step = [
       { target: PHYSICAL_OBJECT_UID, method: "fx_make", args: { name: a } },
     ];

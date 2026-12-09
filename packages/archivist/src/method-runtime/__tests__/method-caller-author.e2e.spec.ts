@@ -7,6 +7,7 @@ import {
   e2eRedis,
   mintFixtureKind,
   mintIndividual,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -67,14 +68,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
     redis = e2eRedis();
     thingChanges = new ThingChangeBus();
     s = await buildMethodServices(redis, { thingChanges });
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
     kindUid = await mintFixtureKind(s.factService, {
       name: "fx_caller_kind",
       parentUid: 730044,

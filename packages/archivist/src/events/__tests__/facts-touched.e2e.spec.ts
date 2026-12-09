@@ -12,6 +12,7 @@ import {
   mintFixtureKind,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -80,14 +81,7 @@ describe("facts:touched — E2E (#951)", () => {
       emit: (event: string, payload: any) => emitted.push([event, payload]),
     });
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
   }, 60000);
 
   beforeEach(() => {

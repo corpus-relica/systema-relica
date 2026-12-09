@@ -7,6 +7,7 @@ import {
   insertFacts,
   mintFixtureKind,
   mintIndividual,
+  pickCollection,
 } from "../../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -108,13 +109,7 @@ describe("assert: periodMayEnd — platform E2E (#1081)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
     // Relica-made (its UID differs per environment), so found by name.
     const [unit] = (
       await pgPool.query(

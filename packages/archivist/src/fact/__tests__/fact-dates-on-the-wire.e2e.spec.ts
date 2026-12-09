@@ -7,6 +7,7 @@ import {
   insertFacts,
   mintFixtureKind,
   mintIndividual,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -39,14 +40,7 @@ describe("fact dates on the wire — E2E (#1453)", () => {
   }, 30000);
 
   it("dates read back as ISO text or null and pass the contract", async () => {
-    const collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    const collectionUid = await pickCollection(pgPool);
     const kindUid = await mintFixtureKind(s.factService, {
       name: "fx_history_schema_dates",
       parentUid: 730044,

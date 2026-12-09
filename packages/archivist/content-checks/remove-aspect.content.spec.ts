@@ -5,6 +5,7 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../test/e2e/harness";
 import {
   buildMethodServices,
@@ -87,13 +88,7 @@ describe("removeAspect — content check", () => {
       }
     }
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     const aspectRows = await pgPool.query(
       `SELECT f2.rh_object_uid AS aspect_kind_uid, f3.rh_object_uid AS qualification_uid

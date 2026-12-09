@@ -6,6 +6,7 @@ import {
   insertFacts,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../test/e2e/harness";
 import {
   buildMethodServices,
@@ -166,13 +167,7 @@ describe("Remove methods delete their exact relation only — content check (#12
       }
     }
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     gadget = (
       await mintKind(s.factService, {
@@ -504,14 +499,7 @@ describe("Remove methods delete their exact relation only — content check (#12
           collectionUid,
         })
       ).uid;
-      otherCollection = Number(
-        (
-          await pgPool.query(
-            `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 AND collection_uid <> $1 LIMIT 1`,
-            [collectionUid],
-          )
-        ).rows[0].collection_uid,
-      );
+      otherCollection = await pickCollection(pgPool, { except: collectionUid });
     }, 30000);
 
     /** owner gets a heft aspect valued `valueStr`; the aspect and its number. */

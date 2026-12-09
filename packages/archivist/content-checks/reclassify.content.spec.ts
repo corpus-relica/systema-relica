@@ -24,6 +24,7 @@ import {
   insertFacts,
   mintIndividual,
   mintKind,
+  nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 
 /**
@@ -151,9 +152,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
     await redis.connect();
     await redis.ping();
 
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }

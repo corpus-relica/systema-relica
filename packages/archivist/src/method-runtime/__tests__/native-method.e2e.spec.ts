@@ -6,6 +6,7 @@ import {
   e2eRedis,
   insertFacts,
   mintFixtureKind,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -73,13 +74,7 @@ describe("native method dispatch — platform E2E (#1056)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     const relBase = await kind("fx_relBase", RELATION_ROOT_UID);
     relR = await kind("fx_relR", relBase);

@@ -5,6 +5,8 @@ import {
   e2ePool,
   e2eRedis,
   mintFixtureKind,
+  pickCollection,
+  libraryCollections,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -80,20 +82,8 @@ describe("the library is read-only in a method call — platform E2E (#1340)", (
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    mine = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
-    library = (
-      await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts
-          WHERE collection_uid > 0 AND collection_uid < 1000000000`,
-      )
-    ).rows.map((r) => Number(r.collection_uid));
+    mine = await pickCollection(pgPool);
+    library = await libraryCollections(pgPool);
     const [row] = (
       await pgPool.query(
         `SELECT fact_uid, collection_uid FROM facts

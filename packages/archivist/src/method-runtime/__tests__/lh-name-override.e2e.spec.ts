@@ -5,6 +5,7 @@ import {
   e2ePool,
   e2eRedis,
   mintFixtureKind,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -67,13 +68,7 @@ describe("[lhName=] on fact steps and queries — platform E2E (#1056)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     kindUid = await mintFixtureKind(s.factService, {
       name: KIND_NAME,

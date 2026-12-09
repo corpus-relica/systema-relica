@@ -21,6 +21,7 @@ import {
   e2eRedis,
   insertFacts,
   mintIndividual,
+  nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
 
@@ -217,9 +218,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     await redis.connect();
     await redis.ping();
 
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }

@@ -9,6 +9,7 @@ import {
   insertFacts,
   mintIndividual,
   mintKind,
+  nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
 
@@ -86,11 +87,7 @@ describe("pull _recurse on a real graph — E2E (#1344)", () => {
       services.gellishBaseService,
     );
 
-    const collections = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid >= 1000000000
-       ORDER BY collection_uid LIMIT 2`,
-    );
+    const collections = await pgPool.query(nonLibraryCollectionsSql(2));
     [visible, hidden] = collections.rows.map((row) =>
       Number(row.collection_uid),
     );

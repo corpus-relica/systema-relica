@@ -4,6 +4,7 @@ import {
   e2ePool,
   e2eRedis,
   mintFixtureKind,
+  pickCollection,
 } from "../../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -60,13 +61,7 @@ $self > ${rel} > $other`;
       (s.factService as any).validationService,
       s.cacheService,
     );
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
     const kind = (name: string, parentUid: number) =>
       mintFixtureKind(s.factService, { name, parentUid, collectionUid });
     happening = await kind("fx_happening", OCCURRENCE);

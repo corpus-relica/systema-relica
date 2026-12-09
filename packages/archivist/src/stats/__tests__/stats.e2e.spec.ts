@@ -13,6 +13,7 @@ import {
   e2eRedis,
   insertFacts,
   mintIndividual,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -75,14 +76,7 @@ describe("dashboard stats — E2E (#1043)", () => {
       new TaxonomyRebuildService(s.graphService, null as any, redis),
     );
     sweeps = new StatsSweepsService(redis, s.graphService);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
   }, 30000);
 
   afterAll(async () => {

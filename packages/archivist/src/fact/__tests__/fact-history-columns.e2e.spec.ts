@@ -7,6 +7,7 @@ import {
   insertFacts,
   mintFixtureKind,
   mintIndividual,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -103,14 +104,7 @@ describe("history columns on the wire — E2E (#1452)", () => {
     redis = e2eRedis();
     s = await buildMethodServices(redis);
     handlers = new FactHandlers(s.factService, s.gellishBaseService);
-    own = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    own = await pickCollection(pgPool);
     userScope = {
       visibleCollections: [own],
       writableCollections: [own],

@@ -13,7 +13,11 @@ import { LinearizationService } from "../../linearization/linearization.service"
 import { UIDService } from "../../uid/uid.service";
 import { TypeDetectorService } from "../resolution/type-detector";
 import { ResolvedResult } from "../resolution/resolution.types";
-import { e2ePool, e2eRedis } from "../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  nonLibraryCollectionsSql,
+} from "../../../test/e2e/harness";
 import { withRealValidation } from "../../../test/e2e/method-services";
 
 /**
@@ -71,9 +75,7 @@ describe("MethodRuntimeService parameterized $relUid — E2E", () => {
     }
 
     // Find a real collection to stamp facts with
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
       console.warn("Skipping E2E: no collection found.");
       return;

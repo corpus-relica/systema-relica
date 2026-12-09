@@ -6,6 +6,7 @@ import {
   e2eRedis,
   mintFixtureKind,
   mintIndividual,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -74,13 +75,7 @@ describe("nested invoke with a guard-skipping callee — platform E2E (#1056)", 
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     kindUid = await mintFixtureKind(s.factService, {
       name: "fx_nestingKind",

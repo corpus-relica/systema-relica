@@ -15,6 +15,7 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../../../test/e2e/harness";
 
 /**
@@ -47,13 +48,7 @@ describe("export date range — E2E (#1451)", () => {
   beforeAll(async () => {
     pgPool = e2ePool();
     redis = e2eRedis();
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     graphService = new GraphServicePg(new ConfigService());
     const linearization = new LinearizationService(graphService, null as any);

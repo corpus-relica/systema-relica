@@ -5,6 +5,7 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../test/e2e/harness";
 import {
   buildMethodServices,
@@ -72,13 +73,7 @@ describe("Directional causal write methods — content check (#736)", () => {
       }
     }
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     // State kind (⊂ 790123) and occurrence kind (⊂ 193671).
     // FactService maintains their lineage caches.

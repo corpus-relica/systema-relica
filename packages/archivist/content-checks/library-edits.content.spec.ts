@@ -9,6 +9,8 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  pickCollection,
+  libraryCollections as libraryCollectionsOf,
 } from "../test/e2e/harness";
 import {
   buildMethodServices,
@@ -95,14 +97,7 @@ describe("library edits — content check (#1340)", () => {
     }
     library = new LibraryEditService(s.runtime, s.graphService);
 
-    mine = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-            ORDER BY collection_uid LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    mine = await pickCollection(pgPool);
     libraryCollection = Number(
       (
         await pgPool.query(
@@ -113,12 +108,7 @@ describe("library edits — content check (#1340)", () => {
         )
       ).rows[0].collection_uid,
     );
-    const libraryCollections = (
-      await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts
-          WHERE collection_uid > 0 AND collection_uid < 1000000000`,
-      )
-    ).rows.map((r) => Number(r.collection_uid));
+    const libraryCollections = await libraryCollectionsOf(pgPool);
     admin = {
       visibleCollections: [mine, ...libraryCollections],
       writableCollections: [mine],

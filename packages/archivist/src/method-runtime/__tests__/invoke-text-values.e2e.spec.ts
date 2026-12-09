@@ -5,6 +5,7 @@ import {
   e2ePool,
   e2eRedis,
   mintFixtureKind,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -71,13 +72,7 @@ describe("Text values as invoke arguments — platform E2E (#1270)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     kindUid = await mintFixtureKind(s.factService, {
       name: "fx_texted",

@@ -11,6 +11,7 @@ import {
   e2eRedis,
   mintFixtureKind,
   mintIndividual,
+  pickCollection,
 } from "../../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -130,13 +131,7 @@ describe("Method resolution — E2E", () => {
     redis = e2eRedis();
     s = await buildMethodServices(redis);
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     typeDetector = new TypeDetectorService(s.graphService, s.cacheService);
     resolutionService = new MethodResolutionService(

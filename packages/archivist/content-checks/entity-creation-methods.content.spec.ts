@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import Redis from "ioredis";
-import { e2ePool, e2eRedis } from "../test/e2e/harness";
+import { e2ePool, e2eRedis, pickCollection } from "../test/e2e/harness";
 import {
   buildMethodServices,
   MethodServices,
@@ -68,13 +68,7 @@ describe("Entity creation methods — content check", () => {
       }
     }
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
   }, 60000);
 
   // No data cleanup: the clone is dropped after the file.

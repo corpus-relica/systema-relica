@@ -6,6 +6,7 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../test/e2e/harness";
 import {
   buildMethodServices,
@@ -132,14 +133,7 @@ describe("numbers as values — content check (#28)", () => {
       }
     }
 
-    collectionUid = String(
-      (
-        await rows(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= '1000000000' AND collection_uid NOT LIKE '#%' ORDER BY collection_uid LIMIT 1`,
-          [],
-        )
-      )[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     // An aspect kind dev already measures something by.
     const measured = await rows(

@@ -5,6 +5,7 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  pickCollection,
 } from "../test/e2e/harness";
 import {
   buildMethodServices,
@@ -155,13 +156,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
       }
     }
 
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
     const lang = await pgPool.query(
       `SELECT lh_object_uid FROM facts
         WHERE rel_type_uid = 1726 AND rh_object_uid = 910035 AND lh_object_name = 'French'

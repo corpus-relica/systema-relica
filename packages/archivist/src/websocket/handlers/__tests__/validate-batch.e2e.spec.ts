@@ -3,7 +3,11 @@ import Redis from "ioredis";
 import { DeleteScope } from "@relica/websocket-contracts";
 import { FactHandlers } from "../fact.handlers";
 import { GraphServicePg } from "../../../graph/graph.service.pg";
-import { e2ePool, e2eRedis } from "../../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  nonLibraryCollectionsSql,
+} from "../../../../test/e2e/harness";
 import { buildMethodServices } from "../../../../test/e2e/method-services";
 
 /**
@@ -64,11 +68,7 @@ describe("fact:validateBatch, a dry run of fact:submitBatch — E2E (#1105)", ()
       services.gellishBaseService,
     );
 
-    const { rows } = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid >= 1000000000
-       ORDER BY collection_uid LIMIT 1`,
-    );
+    const { rows } = await pgPool.query(nonLibraryCollectionsSql(1));
     collection = Number(rows[0].collection_uid);
     scope = {
       visibleCollections: [collection],

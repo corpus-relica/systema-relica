@@ -19,6 +19,7 @@ import {
   e2eRedis,
   insertFacts,
   mintIndividual,
+  nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 
 /**
@@ -114,9 +115,7 @@ describe("collection update authorization — E2E (#1072)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
 
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     home = Number(collRows.rows[0].collection_uid);
 
     graphService = new GraphServicePg(new ConfigService());

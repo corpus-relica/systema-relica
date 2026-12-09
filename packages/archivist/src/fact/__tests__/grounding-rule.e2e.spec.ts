@@ -14,6 +14,7 @@ import {
   e2eRedis,
   mintIndividual,
   mintKind,
+  nonLibraryCollectionsSql,
 } from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
 
@@ -53,11 +54,7 @@ describe("the grounding rule — E2E (#1073)", () => {
     );
 
     const [{ collection_uid: own }] = (
-      await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts
-          WHERE collection_uid >= 1000000000
-          ORDER BY collection_uid LIMIT 1`,
-      )
+      await pgPool.query(nonLibraryCollectionsSql(1))
     ).rows;
     const collectionUid = Number(own);
     root = await mintKind(factService, {

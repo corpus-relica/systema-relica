@@ -14,6 +14,7 @@ import {
   insertFacts,
   mintFixtureKind,
   mintIndividual,
+  pickCollections,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -83,12 +84,7 @@ describe("fact updates — caller scope, E2E (#1051)", () => {
     thingChanges.onChange((change) => changes.push(change));
     s = await buildMethodServices(redis, { thingChanges });
 
-    [own, shared] = (
-      await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-          ORDER BY collection_uid LIMIT 2`,
-      )
-    ).rows.map((r) => Number(r.collection_uid));
+    [own, shared] = await pickCollections(pgPool, { limit: 2 });
     userScope = {
       visibleCollections: [own, shared],
       writableCollections: [own],

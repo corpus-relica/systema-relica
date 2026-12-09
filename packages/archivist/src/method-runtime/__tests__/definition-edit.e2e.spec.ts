@@ -8,6 +8,7 @@ import {
   insertFacts,
   mintIndividual,
   mintKind,
+  pickCollections,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -155,12 +156,7 @@ describe("changing a supertype or classification — platform E2E (#1262)", () =
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    [mine, other] = (
-      await pgPool.query(
-        `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000
-          ORDER BY collection_uid LIMIT 2`,
-      )
-    ).rows.map((r) => Number(r.collection_uid));
+    [mine, other] = await pickCollections(pgPool, { limit: 2 });
 
     animal = await kind("fx_animal", PHYSICAL_OBJECT);
     dog = await kind("fx_dog", animal);

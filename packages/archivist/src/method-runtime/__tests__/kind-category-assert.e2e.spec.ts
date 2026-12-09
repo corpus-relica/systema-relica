@@ -5,6 +5,7 @@ import {
   e2ePool,
   e2eRedis,
   mintFixtureKind,
+  pickCollection,
 } from "../../../test/e2e/harness";
 import {
   buildMethodServices,
@@ -79,13 +80,7 @@ describe("kind-category asserts — platform E2E (#1268)", () => {
     pgPool = e2ePool();
     redis = e2eRedis();
     s = await buildMethodServices(redis);
-    collectionUid = Number(
-      (
-        await pgPool.query(
-          `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-        )
-      ).rows[0].collection_uid,
-    );
+    collectionUid = await pickCollection(pgPool);
 
     host = await kind("fx_Host", PHYSICAL_OBJECT_UID);
     poKind = await kind("fx_Gadget", PHYSICAL_OBJECT_UID);

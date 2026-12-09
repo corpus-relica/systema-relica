@@ -16,7 +16,13 @@ import { UIDService } from "../src/uid/uid.service";
 import { EntityService } from "../src/entity/entity.service";
 import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
 import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
-import { e2ePool, e2eRedis, insertFacts, mintKind } from "../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintKind,
+  nonLibraryCollectionsSql,
+} from "../test/e2e/harness";
 import { withRealValidation } from "../test/e2e/method-services";
 
 /**
@@ -132,9 +138,7 @@ describe("Role-side readers — content check (#871)", () => {
     await redis.connect();
     await redis.ping();
 
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
       throw new Error("Content check: no collection found in the dev snapshot");
     }

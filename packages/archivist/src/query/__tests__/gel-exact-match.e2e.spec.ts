@@ -10,7 +10,12 @@ import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
 import { FactService } from "../../fact/fact.service";
-import { e2ePool, e2eRedis, insertFacts } from "../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  nonLibraryCollectionsSql,
+} from "../../../test/e2e/harness";
 
 /**
  * GEL exact-match modifier `=UID` — E2E (#891)
@@ -55,9 +60,7 @@ describe("GEL exact-match modifier =UID — E2E (#891)", () => {
       return;
     }
 
-    const collRows = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts WHERE collection_uid >= 1000000000 LIMIT 1`,
-    );
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
       console.warn("Skipping E2E: no collection found.");
       return;

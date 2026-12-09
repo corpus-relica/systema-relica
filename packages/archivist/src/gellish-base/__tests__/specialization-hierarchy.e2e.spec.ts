@@ -2,7 +2,12 @@ import Redis from "ioredis";
 import { Pool } from "pg";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { GellishBaseService } from "../gellish-base.service";
-import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  mintKind,
+  nonLibraryCollectionsSql,
+} from "../../../test/e2e/harness";
 import { buildMethodServices } from "../../../test/e2e/method-services";
 
 /**
@@ -43,11 +48,7 @@ describe("specialization hierarchy through values — E2E (#959)", () => {
     graphService = services.graphService;
     gellishBase = services.gellishBaseService;
 
-    const collections = await pgPool.query(
-      `SELECT DISTINCT collection_uid FROM facts
-       WHERE collection_uid >= 1000000000
-       ORDER BY collection_uid LIMIT 1`,
-    );
+    const collections = await pgPool.query(nonLibraryCollectionsSql(1));
     visible = Number(collections.rows[0].collection_uid);
 
     const { factService } = services;
