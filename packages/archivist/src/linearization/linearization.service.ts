@@ -52,7 +52,7 @@ export class LinearizationService {
     try {
       const result = await this.graphService.execQuery(
         specializationHierarchyInline,
-        [uid, [1146, 1726], visibleCollections], // PostgreSQL uses positional params
+        [uid, ["1146", "1726"], visibleCollections], // PostgreSQL uses positional params
       );
 
       // Return the facts directly - no path object processing needed

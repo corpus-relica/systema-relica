@@ -3,7 +3,16 @@ import { ConfigService } from "@nestjs/config";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { UIDService } from "../uid.service";
 import { e2ePool } from "../../../test/e2e/harness";
-import { Uid } from "@relica/types";
+import {
+  compareUids,
+  isMintedEntityUid,
+  isMintedFactUid,
+  Uid,
+} from "@relica/types";
+
+/** The UID `steps` after a minted one: the sequences count in whole numbers. */
+const uidAfter = (uid: Uid, steps: number): Uid =>
+  (BigInt(uid) + BigInt(steps)).toString();
 
 /**
  * UID allocation — cross-instance safety (#926).
@@ -67,7 +76,7 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
     await pgPool.query(
       // e2e-policy-exception: the out-of-band raw INSERT at a chosen fact_uid is the scenario under test (#926)
       `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
-       VALUES ($1, $2, 'uid_e2e_lh', 1146, 'is a specialization of', $3, 'uid_e2e_rh')`,
+       VALUES ($1, $2, 'uid_e2e_lh', '1146', 'is a specialization of', $3, 'uid_e2e_rh')`,
       [factUid, lhUid, rhUid],
     );
   };
@@ -87,10 +96,12 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
 
     expect(new Set(factUids).size).toBe(factUids.length);
     expect(new Set(entityUids).size).toBe(entityUids.length);
-    factUids.forEach((uid) => expect(uid).toBeGreaterThan(2000000000));
+    // Facts are minted from 2,000,000,000, entities from 1,000,000,000 up
+    // to there: asked of the predicates, never by comparing text.
+    factUids.forEach((uid) => expect(isMintedFactUid(uid)).toBe(true));
     entityUids.forEach((uid) => {
-      expect(uid).toBeGreaterThan(1000000000);
-      expect(uid).toBeLessThan(2000000000);
+      expect(isMintedEntityUid(uid)).toBe(true);
+      expect(isMintedFactUid(uid)).toBe(false);
     });
   });
 
@@ -120,7 +131,7 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
     // Simulate a surgical SQL patch: a fact_uid written above the sequence,
     // without allocating through it.
     const [base] = await liveInstance.reserveFactUID(1);
-    const patchedFactUid = base + 5;
+    const patchedFactUid = uidAfter(base, 5);
     const [lh, rh] = await liveInstance.reserveEntityUID(2);
     await insertMinimalFact(patchedFactUid, lh, rh);
 
@@ -128,13 +139,13 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
 
     // Next allocation from EITHER instance lands above the patched UID.
     const [afterSync] = await outOfBandInstance.reserveFactUID(1);
-    expect(afterSync).toBeGreaterThan(patchedFactUid);
+    expect(compareUids(afterSync, patchedFactUid)).toBeGreaterThan(0);
 
     // Forward-only: a second sync (DB max now below the sequence after the
     // allocation above) must not move the sequence backward.
     await outOfBandInstance.syncWithDatabase();
     const [afterSecondSync] = await liveInstance.reserveFactUID(1);
-    expect(afterSecondSync).toBeGreaterThan(afterSync);
+    expect(compareUids(afterSecondSync, afterSync)).toBeGreaterThan(0);
   });
 
   it("batch and concurrent in-process allocations are unique and ordered", async () => {
@@ -144,7 +155,7 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
     expect(batch).toHaveLength(50);
     expect(new Set(batch).size).toBe(50);
     for (let i = 1; i < batch.length; i++) {
-      expect(batch[i]).toBeGreaterThan(batch[i - 1]);
+      expect(compareUids(batch[i], batch[i - 1])).toBeGreaterThan(0);
     }
 
     // Concurrent allocations across both instances — no in-process mutex
@@ -164,10 +175,10 @@ describe("UIDService — sequence-backed cross-instance allocation (#926)", () =
 
     const [allocated] = await liveInstance.reserveFactUID(1);
     const highest = await outOfBandInstance.getFactUidHighest();
-    expect(highest).toBeGreaterThanOrEqual(allocated);
+    expect(compareUids(highest, allocated)).toBeGreaterThanOrEqual(0);
 
     // Peeking must not consume: the next allocation is exactly highest + 1.
     const [next] = await liveInstance.reserveFactUID(1);
-    expect(next).toBe(highest + 1);
+    expect(next).toBe(uidAfter(highest, 1));
   });
 });

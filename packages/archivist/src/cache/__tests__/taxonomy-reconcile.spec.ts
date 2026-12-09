@@ -3,7 +3,7 @@ import { CacheService, lineageKey, subtypesKey } from "../cache.service";
 import { checkTaxonomyInvariant } from "../taxonomy-invariant";
 import { LineageC3Error } from "../../linearization/linearization.service";
 import { runInScope } from "../../graph/transaction-scope";
-import { Uid } from "@relica/types";
+import { compareUids, Uid } from "@relica/types";
 
 /**
  * #1047: reconcile brings the lineage and subtypes caches in line with the
@@ -54,10 +54,10 @@ class FakeRedis {
     return tx;
   }
   lineage(uid: Uid) {
-    return (this.lists.get(lineageKey(uid)) ?? []).map(Number);
+    return [...(this.lists.get(lineageKey(uid)) ?? [])];
   }
   subtypes(uid: Uid) {
-    return [...(this.sets.get(subtypesKey(uid)) ?? [])].map(Number).sort();
+    return [...(this.sets.get(subtypesKey(uid)) ?? [])].sort(compareUids);
   }
 }
 
@@ -81,7 +81,7 @@ describe("CacheService.reconcile (#1047)", () => {
       parents[u].forEach(visit);
     };
     visit(uid);
-    return linearize(graph)[uid].map(Number);
+    return linearize(graph)[uid];
   };
 
   const invariant = (uids: Uid[]) =>
@@ -97,18 +97,18 @@ describe("CacheService.reconcile (#1047)", () => {
   });
 
   /** Postgres state change followed by the reconcile a write path runs. */
-  const setParents = async (uid: Uid, list: number[]) => {
+  const setParents = async (uid: Uid, list: Uid[]) => {
     parents[uid] = list;
     return cache.reconcile([uid]);
   };
 
   it("adds a new kind under its parent and every ancestor", async () => {
     await setParents("1", [ROOT]);
-    await setParents("2", [1]);
+    await setParents("2", ["1"]);
 
-    expect(redis.lineage("2")).toEqual([2, 1, ROOT]);
-    expect(redis.subtypes("1")).toEqual([2]);
-    expect(redis.subtypes(ROOT)).toEqual([1, 2]);
+    expect(redis.lineage("2")).toEqual(["2", "1", ROOT]);
+    expect(redis.subtypes("1")).toEqual(["2"]);
+    expect(redis.subtypes(ROOT)).toEqual(["1", "2"]);
     expect(redis.lineage(ROOT)).toEqual([]);
     expect(await invariant([ROOT])).toEqual([]);
   });
@@ -116,61 +116,61 @@ describe("CacheService.reconcile (#1047)", () => {
   it("adds a second parent in C3 order", async () => {
     await setParents("1", [ROOT]);
     await setParents("3", [ROOT]);
-    await setParents("2", [1]);
-    await setParents("2", [1, 3]);
+    await setParents("2", ["1"]);
+    await setParents("2", ["1", "3"]);
 
-    expect(redis.lineage("2")).toEqual([2, 1, 3, ROOT]);
-    expect(redis.subtypes("3")).toEqual([2]);
+    expect(redis.lineage("2")).toEqual(["2", "1", "3", ROOT]);
+    expect(redis.subtypes("3")).toEqual(["2"]);
     expect(await invariant([ROOT])).toEqual([]);
   });
 
   it("handles a diamond", async () => {
     await setParents("1", [ROOT]);
-    await setParents("2", [1]);
-    await setParents("3", [1]);
-    await setParents("4", [2, 3]);
+    await setParents("2", ["1"]);
+    await setParents("3", ["1"]);
+    await setParents("4", ["2", "3"]);
 
-    expect(redis.lineage("4")).toEqual([4, 2, 3, 1, ROOT]);
-    expect(redis.subtypes("1")).toEqual([2, 3, 4]);
+    expect(redis.lineage("4")).toEqual(["4", "2", "3", "1", ROOT]);
+    expect(redis.subtypes("1")).toEqual(["2", "3", "4"]);
     expect(await invariant([ROOT])).toEqual([]);
   });
 
   it("moves a kind and its descendants when it is reparented", async () => {
     await setParents("1", [ROOT]);
     await setParents("3", [ROOT]);
-    await setParents("2", [1]);
-    await setParents("5", [2]);
+    await setParents("2", ["1"]);
+    await setParents("5", ["2"]);
 
-    await setParents("2", [3]);
+    await setParents("2", ["3"]);
 
-    expect(redis.lineage("2")).toEqual([2, 3, ROOT]);
-    expect(redis.lineage("5")).toEqual([5, 2, 3, ROOT]);
+    expect(redis.lineage("2")).toEqual(["2", "3", ROOT]);
+    expect(redis.lineage("5")).toEqual(["5", "2", "3", ROOT]);
     expect(redis.subtypes("1")).toEqual([]);
-    expect(redis.subtypes("3")).toEqual([2, 5]);
+    expect(redis.subtypes("3")).toEqual(["2", "5"]);
     expect(await invariant([ROOT, "1"])).toEqual([]);
   });
 
   it("removes one of two parents", async () => {
     await setParents("1", [ROOT]);
     await setParents("3", [ROOT]);
-    await setParents("2", [1, 3]);
+    await setParents("2", ["1", "3"]);
 
-    await setParents("2", [1]);
+    await setParents("2", ["1"]);
 
-    expect(redis.lineage("2")).toEqual([2, 1, ROOT]);
+    expect(redis.lineage("2")).toEqual(["2", "1", ROOT]);
     expect(redis.subtypes("3")).toEqual([]);
     expect(await invariant([ROOT, "3"])).toEqual([]);
   });
 
   it("drops an entity off the spine when its last parent goes, keeping its own subtypes", async () => {
     await setParents("1", [ROOT]);
-    await setParents("2", [1]);
+    await setParents("2", ["1"]);
 
     await setParents("1", []);
 
     expect(redis.lineage("1")).toEqual([]);
-    expect(redis.lineage("2")).toEqual([2, 1]);
-    expect(redis.subtypes("1")).toEqual([2]);
+    expect(redis.lineage("2")).toEqual(["2", "1"]);
+    expect(redis.subtypes("1")).toEqual(["2"]);
     expect(redis.subtypes(ROOT)).toEqual([]);
     expect(await invariant([ROOT, "1"])).toEqual([]);
   });
@@ -180,7 +180,7 @@ describe("CacheService.reconcile (#1047)", () => {
     await setParents("3", [ROOT]);
     redis.sets.set(subtypesKey("1"), new Set(["1"])); // old residue
 
-    await setParents("1", [3]);
+    await setParents("1", ["3"]);
 
     expect(redis.subtypes("1")).toEqual([]);
     expect(await invariant([ROOT])).toEqual([]);
@@ -188,12 +188,12 @@ describe("CacheService.reconcile (#1047)", () => {
 
   it("writes nothing and leaves the subtree alone when the lineage is unchanged", async () => {
     await setParents("1", [ROOT]);
-    await setParents("2", [1]);
-    await setParents("3", [2]);
+    await setParents("2", ["1"]);
+    await setParents("3", ["2"]);
     linearization.calculateLineage.mockClear();
     const multi = jest.spyOn(redis, "multi");
 
-    const summary = await cache.reconcile([1]); // e.g. a second, redundant parent fact
+    const summary = await cache.reconcile(["1"]); // e.g. a second, redundant parent fact
 
     expect(summary.entities).toBe(1);
     expect(linearization.calculateLineage).toHaveBeenCalledTimes(1);
@@ -203,15 +203,15 @@ describe("CacheService.reconcile (#1047)", () => {
   it("recomputes the subtree only below an entity whose lineage changed", async () => {
     await setParents("1", [ROOT]);
     await setParents("4", [ROOT]);
-    await setParents("2", [1]);
-    await setParents("3", [2]);
+    await setParents("2", ["1"]);
+    await setParents("3", ["2"]);
     linearization.calculateLineage.mockClear();
 
-    parents[2] = ["4"];
-    const summary = await cache.reconcile([1, 2]);
+    parents["2"] = ["4"];
+    const summary = await cache.reconcile(["1", "2"]);
 
     expect(summary.entities).toBe(3); // 1 (unchanged), 2 (moved), 3 (below 2)
-    expect(redis.lineage("3")).toEqual([3, 2, 4, ROOT]);
+    expect(redis.lineage("3")).toEqual(["3", "2", "4", ROOT]);
     expect(await invariant([ROOT])).toEqual([]);
   });
 
@@ -220,33 +220,33 @@ describe("CacheService.reconcile (#1047)", () => {
     await setParents("2", [ROOT]);
     broken.add("1");
 
-    const summary = await cache.reconcile([1, 2]);
+    const summary = await cache.reconcile(["1", "2"]);
 
-    expect(summary.c3Errors).toEqual([1]);
+    expect(summary.c3Errors).toEqual(["1"]);
     expect(redis.lineage("1")).toEqual([]);
-    expect(redis.subtypes(ROOT)).toEqual([2]);
-    expect(redis.lineage("2")).toEqual([2, ROOT]);
+    expect(redis.subtypes(ROOT)).toEqual(["2"]);
+    expect(redis.lineage("2")).toEqual(["2", ROOT]);
   });
 
   it("leaves an entity untouched when its lineage cannot be computed, without throwing", async () => {
     await setParents("1", [ROOT]);
     failing.add("1");
-    parents[1] = [];
+    parents["1"] = [];
 
-    const summary = await cache.reconcile([1]);
+    const summary = await cache.reconcile(["1"]);
 
-    expect(summary.failed).toEqual([1]);
-    expect(redis.lineage("1")).toEqual([1, ROOT]);
-    expect(redis.subtypes(ROOT)).toEqual([1]);
+    expect(summary.failed).toEqual(["1"]);
+    expect(redis.lineage("1")).toEqual(["1", ROOT]);
+    expect(redis.subtypes(ROOT)).toEqual(["1"]);
   });
 
   it("accepts string UIDs and ignores duplicates and non-UIDs", async () => {
-    parents[1] = [ROOT];
+    parents["1"] = [ROOT];
 
     const summary = await cache.reconcile(["1", 1, "x", 0, -5] as any);
 
     expect(summary.entities).toBe(1);
-    expect(redis.lineage("1")).toEqual([1, ROOT]);
+    expect(redis.lineage("1")).toEqual(["1", ROOT]);
   });
 
   describe("inside a rolled-back scope (dry-run overlay)", () => {
@@ -255,40 +255,40 @@ describe("CacheService.reconcile (#1047)", () => {
 
     it("writes nothing to Redis, but the scope reads its own changes", async () => {
       await setParents("1", [ROOT]);
-      await setParents("2", [1]);
-      parents[3] = ["1"];
-      parents[2] = [ROOT]; // reparent inside the dry run
+      await setParents("2", ["1"]);
+      parents["3"] = ["1"];
+      parents["2"] = [ROOT]; // reparent inside the dry run
 
       const seen = await inScope(async () => {
-        await cache.reconcile([3, 2]);
+        await cache.reconcile(["3", "2"]);
         return {
           lineage3: await cache.lineageOf("3"),
           lineage2: await cache.lineageOf("2"),
-          under1: (await cache.allDescendantsOf("1")).sort(),
-          underRoot: (await cache.allDescendantsOf(ROOT)).sort(),
+          under1: (await cache.allDescendantsOf("1")).sort(compareUids),
+          underRoot: (await cache.allDescendantsOf(ROOT)).sort(compareUids),
           has: await cache.hasSubtype("1", "2"),
           violations: await invariant([ROOT]),
         };
       });
 
       expect(seen).toEqual({
-        lineage3: [3, 1, ROOT],
-        lineage2: [2, ROOT],
-        under1: [3],
-        underRoot: [1, 2, 3],
+        lineage3: ["3", "1", ROOT],
+        lineage2: ["2", ROOT],
+        under1: ["3"],
+        underRoot: ["1", "2", "3"],
         has: false,
         violations: [],
       });
       expect(redis.lineage("3")).toEqual([]);
-      expect(redis.lineage("2")).toEqual([2, 1, ROOT]);
-      expect(redis.subtypes("1")).toEqual([2]);
+      expect(redis.lineage("2")).toEqual(["2", "1", ROOT]);
+      expect(redis.subtypes("1")).toEqual(["2"]);
     });
 
     it("keeps the changes of each scope to that scope", async () => {
       await setParents("1", [ROOT]);
-      parents[2] = ["1"];
+      parents["2"] = ["1"];
 
-      await inScope(() => cache.reconcile([2]));
+      await inScope(() => cache.reconcile(["2"]));
       const later = await inScope(async () => cache.lineageOf("2"));
 
       expect(later).toEqual([]);
@@ -298,8 +298,8 @@ describe("CacheService.reconcile (#1047)", () => {
 
   it("reports what the invariant checker catches", async () => {
     await setParents("1", [ROOT]);
-    await setParents("2", [1]);
-    redis.lists.set(lineageKey("2"), ["2", String(ROOT)]); // missing 1
+    await setParents("2", ["1"]);
+    redis.lists.set(lineageKey("2"), ["2", ROOT]); // missing 1
     redis.sets.get(subtypesKey("1"))!.add("9"); // 9 has no lineage
 
     const rules = (await invariant([ROOT])).map((v) => `${v.uid}:${v.rule}`);

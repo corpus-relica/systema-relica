@@ -10,7 +10,12 @@ import { UIDService } from "../../uid/uid.service";
 import { TaxonomyRebuildService } from "../taxonomy-rebuild.service";
 import { TaxonomyHandlers } from "../../websocket/handlers/taxonomy.handlers";
 import { checkTaxonomyInvariant } from "../taxonomy-invariant";
-import { e2ePool, e2eRedis, mintKind } from "../../../test/e2e/harness";
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintKind,
+} from "../../../test/e2e/harness";
 import { Uid } from "@relica/types";
 
 /**
@@ -100,7 +105,7 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       await pgPool.query(
         // e2e-policy-exception: a surgical psql patch is the scenario under test
         `INSERT INTO facts (fact_uid, lh_object_uid, lh_object_name, rel_type_uid, rel_type_name, rh_object_uid, rh_object_name)
-         VALUES (nextval('fact_uid_seq'), $1, $2, 1146, 'is a specialization of', $3, '')`,
+         VALUES (nextval('fact_uid_seq')::text, $1, $2, '1146', 'is a specialization of', $3, '')`,
         [patched, uniqueName("Patched"), a],
       );
       expect(await cache.lineageOf(patched)).toEqual([]);
@@ -129,10 +134,34 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
   });
 
   describe("taxonomy:rebuild", () => {
-    const STALE = 999_999_991;
+    const STALE = "999999991";
+    /** [UID, written text, kind]: 3.4 and 3.40 are different numbers (#28). */
+    const NUMBERS: [Uid, string, Uid][] = [
+      ["#34E-1", "3.4", "928233"],
+      ["#340E-2", "3.40", "928234"],
+      ["#-5", "-5", "920005"],
+      ["#12000", "12000", "920245"],
+    ];
+
+    const lineageKeyCount = async (): Promise<number> => {
+      let cursor = "0";
+      let count = 0;
+      do {
+        const [next, keys] = await redis.scan(
+          cursor,
+          "MATCH",
+          "rlc:entity:*:lineage",
+          "COUNT",
+          5000,
+        );
+        cursor = next;
+        count += keys.length;
+      } while (cursor !== "0");
+      return count;
+    };
 
     it("fails loudly on a query error and leaves Redis alone", async () => {
-      await redis.rpush(lineageKey(STALE), String(STALE)); // e2e-policy-exception: residue the rebuild must keep on failure
+      await redis.rpush(lineageKey(STALE), STALE); // e2e-policy-exception: residue the rebuild must keep on failure
       jest
         .spyOn(graphService, "execQuery")
         .mockRejectedValueOnce(new Error("database went away"));
@@ -158,7 +187,7 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       );
     });
 
-    it("rebuilds everything: residue goes, write-path state stays, C3 failures are reported", async () => {
+    it("rebuilds everything: residue goes, write-path state stays (# numbers included), C3 failures are reported", async () => {
       const root = await kind("Root", PHYSICAL_OBJECT);
       const a = await kind("A", root);
       const b = await kind("B", root);
@@ -182,13 +211,33 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
         null,
       );
 
-      const minted = [root, a, b, diamond, leaf];
+      // #30: numbers, whose UIDs are their written values. The spike's
+      // rebuild read UIDs as numbers, pruned every key it couldn't read and
+      // still answered "complete".
+      await insertFacts(
+        factService,
+        NUMBERS.map(([uid, name, kindUid]) => ({
+          lh_object_uid: uid,
+          lh_object_name: name,
+          rel_type_uid: "1726",
+          rel_type_name: "is a qualification of",
+          rh_object_uid: kindUid,
+        })),
+      );
+      const numbers = NUMBERS.map(([uid]) => uid);
+
+      const minted = [root, a, b, diamond, leaf, ...numbers];
       const writePathState = await snapshot(minted);
+      for (const [uid, , kindUid] of NUMBERS) {
+        const { lineage } = writePathState.find((state) => state.uid === uid)!;
+        expect(lineage.slice(0, 2)).toEqual([uid, kindUid]);
+      }
+      const lineagesBefore = await lineageKeyCount();
 
       // Residue the rebuild must remove.
-      await redis.rpush(lineageKey(STALE), String(STALE)); // e2e-policy-exception: planted stale lineage key
+      await redis.rpush(lineageKey(STALE), STALE); // e2e-policy-exception: planted stale lineage key
       await redis.sadd(subtypesKey(a), String(a)); // e2e-policy-exception: planted self-member
-      await redis.sadd(subtypesKey(b), String(STALE)); // e2e-policy-exception: planted extra member
+      await redis.sadd(subtypesKey(b), STALE); // e2e-policy-exception: planted extra member
       await redis.sadd(subtypesKey(STALE), String(a)); // e2e-policy-exception: planted stale subtypes key
 
       const started = Date.now();
@@ -218,8 +267,13 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       expect(await redis.exists(subtypesKey(STALE))).toBe(0);
       expect(await redis.exists(lineageKey(cycleA))).toBe(0);
       expect(await snapshot(minted)).toEqual(writePathState);
+      // Nothing but the two cycle kinds lost its lineage.
+      expect(await lineageKeyCount()).toBeGreaterThanOrEqual(
+        lineagesBefore - 2,
+      );
+      expect(status.lineageKeys).toBe(await lineageKeyCount());
       expect(
-        await checkTaxonomyInvariant([root], cache, linearization),
+        await checkTaxonomyInvariant([root, ...numbers], cache, linearization),
       ).toEqual([]);
     }, 300_000);
   });

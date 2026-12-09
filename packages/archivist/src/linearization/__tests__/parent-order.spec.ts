@@ -13,14 +13,15 @@ import { Uid } from "@relica/types";
 const ROOT = "730000";
 
 let nextFact = 1;
-const fact = (lh: Uid, rh: Uid, fact_uid = nextFact++): TaxonomyFactRow => ({
-  fact_uid,
+// The counter stays a number; the fact UID a row carries is text.
+const fact = (lh: Uid, rh: Uid, factNumber = nextFact++): TaxonomyFactRow => ({
+  fact_uid: String(factNumber),
   lh_object_uid: lh,
   rh_object_uid: rh,
 });
 
 const lineageOf = (uid: Uid, rows: TaxonomyFactRow[]) =>
-  linearize(orderParents(rows))[uid].map(Number);
+  linearize(orderParents(rows))[uid];
 
 /** Every permutation of `items` (small inputs only). */
 const permutations = <T>(items: T[]): T[][] =>
@@ -48,11 +49,11 @@ describe("orderParents (#1059)", () => {
       fact("10", "4"),
       fact("10", "1"),
     ];
-    const expected = orderParents(rows)[10];
-    expect(expected).toEqual([4, 2, 1]);
+    const expected = orderParents(rows)["10"];
+    expect(expected).toEqual(["4", "2", "1"]);
 
     for (const order of permutations(rows)) {
-      expect(orderParents(order)[10]).toEqual(expected);
+      expect(orderParents(order)["10"]).toEqual(expected);
       expect(lineageOf("10", order)).toEqual(lineageOf("10", rows));
     }
   });
@@ -64,8 +65,8 @@ describe("orderParents (#1059)", () => {
       fact("10", "1", 50), // shallow parent, older fact
       fact("10", "2", 900), // deeper parent, newer fact
     ];
-    expect(orderParents(rows)[10]).toEqual([2, 1]);
-    expect(lineageOf("10", rows)).toEqual([10, 2, 1, ROOT]);
+    expect(orderParents(rows)["10"]).toEqual(["2", "1"]);
+    expect(lineageOf("10", rows)).toEqual(["10", "2", "1", ROOT]);
   });
 
   it("breaks equal depth by the defining fact UID", () => {
@@ -75,7 +76,7 @@ describe("orderParents (#1059)", () => {
       fact("10", "2", 20),
       fact("10", "1", 21),
     ];
-    expect(orderParents(rows)[10]).toEqual([2, 1]);
+    expect(orderParents(rows)["10"]).toEqual(["2", "1"]);
   });
 
   it("measures the LONGEST route from the root, not the shortest", () => {
@@ -93,7 +94,7 @@ describe("orderParents (#1059)", () => {
       fact("10", "60", 1), // Q has the lower fact UID
       fact("10", "50", 2),
     ];
-    expect(orderParents(rows)[10]).toEqual([50, 60]);
+    expect(orderParents(rows)["10"]).toEqual(["50", "60"]);
   });
 
   describe("category first", () => {
@@ -116,7 +117,7 @@ describe("orderParents (#1059)", () => {
         fact("10", "3", 900),
         fact("10", "1", 901),
       ];
-      expect(orderParents(rows)[10]).toEqual([1, 3]);
+      expect(orderParents(rows)["10"]).toEqual(["1", "3"]);
       // dispatch meets the category's root first
       const lineage = lineageOf("10", rows);
       const firstRoot = lineage.find((u) =>
@@ -146,7 +147,7 @@ describe("orderParents (#1059)", () => {
         fact("10", "1", 2),
         fact("10", "5", 3),
       ];
-      expect(orderParents(rows)[10]).toEqual([5, 1, 4]);
+      expect(orderParents(rows)["10"]).toEqual(["5", "1", "4"]);
     });
 
     it("falls back to depth, then fact UID, within one category", () => {
@@ -158,7 +159,7 @@ describe("orderParents (#1059)", () => {
         fact("10", "3", 800), // same category, shallower
         fact("10", "2", 801), // same category, deeper
       ];
-      expect(orderParents(rows)[10]).toEqual([2, 3]);
+      expect(orderParents(rows)["10"]).toEqual(["2", "3"]);
     });
 
     it("ranks a parent that reaches no category root last", () => {
@@ -170,7 +171,7 @@ describe("orderParents (#1059)", () => {
         fact("10", "2", 1),
         fact("10", "3", 2),
       ];
-      expect(orderParents(rows)[10]).toEqual([3, 2]);
+      expect(orderParents(rows)["10"]).toEqual(["3", "2"]);
     });
   });
 
@@ -182,20 +183,20 @@ describe("orderParents (#1059)", () => {
       fact("10", "2", 35),
       fact("10", "1", 20), // 1726 duplicate, lower UID
     ];
-    expect(orderParents(rows)[10]).toEqual([1, 2]);
+    expect(orderParents(rows)["10"]).toEqual(["1", "2"]);
   });
 
   it("accepts bigint columns as strings", () => {
     const rows: TaxonomyFactRow[] = [
-      { fact_uid: "5", lh_object_uid: "10", rh_object_uid: String(ROOT) },
+      { fact_uid: "5", lh_object_uid: "10", rh_object_uid: ROOT },
     ];
-    expect(orderParents(rows)).toEqual({ 10: [ROOT] });
+    expect(orderParents(rows)).toEqual({ "10": [ROOT] });
   });
 
   it("terminates on a cycle and leaves the error to C3", () => {
     const rows = [fact("1", "2"), fact("2", "1"), fact("10", "1")];
     const graph = orderParents(rows);
-    expect(graph[10]).toEqual([1]);
+    expect(graph["10"]).toEqual(["1"]);
     expect(() => linearize(graph)).toThrow();
   });
 });

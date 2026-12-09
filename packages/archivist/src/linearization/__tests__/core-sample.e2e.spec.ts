@@ -45,16 +45,16 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
   let visible: Uid;
   let hidden: Uid;
   const uid: Record<string, Uid> = {};
-  let grantOnA: number;
-  let grantOnB: number;
-  let grantOnC: number;
-  let aspectFirst: number;
-  let betweenDAndC: number;
+  let grantOnA: Uid;
+  let grantOnB: Uid;
+  let grantOnC: Uid;
+  let aspectFirst: Uid;
+  let betweenDAndC: Uid;
 
   /** The fixture grants in a core sample, by fact UID, in its order. */
   const grants = (facts: any[]) =>
     facts
-      .map((fact) => Number(fact.fact_uid))
+      .map((fact) => fact.fact_uid as Uid)
       .filter((factUid) => [grantOnA, grantOnB, grantOnC].includes(factUid));
 
   beforeAll(async () => {
@@ -155,7 +155,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
     ]);
 
     expect(grants(facts)).toEqual([grantOnA]);
-    const fact = facts.find((f) => Number(f.fact_uid) === grantOnA);
+    const fact = facts.find((f) => f.fact_uid === grantOnA);
     expect([fact.lh_object_uid, fact.rh_object_uid]).toEqual([uid.A, uid.R]);
   });
 
@@ -230,7 +230,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       visible,
     ]);
 
-    const fact = facts.find((f) => Number(f.fact_uid) === aspectFirst);
+    const fact = facts.find((f) => f.fact_uid === aspectFirst);
     expect(fact).toBeDefined();
     expect([fact.lh_object_uid, fact.rh_object_uid]).toEqual([uid.S, uid.A]);
   });
@@ -240,9 +240,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       visible,
     ]);
 
-    expect(
-      facts.filter((f) => Number(f.fact_uid) === betweenDAndC),
-    ).toHaveLength(1);
+    expect(facts.filter((f) => f.fact_uid === betweenDAndC)).toHaveLength(1);
     expect(grants(facts)).toEqual([grantOnA, grantOnC]);
   });
 

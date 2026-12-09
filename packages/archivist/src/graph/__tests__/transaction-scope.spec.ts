@@ -480,7 +480,7 @@ describe("GraphServicePg transaction scopes (#1046, #1054)", () => {
       return [...mintedInScope()];
     });
 
-    expect(seen).toEqual([7, 8, 9]);
+    expect(seen).toEqual(["7", "8", "9"]);
     expect(mintedInScope()).toEqual([]);
   });
 });

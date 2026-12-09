@@ -4,7 +4,7 @@ import Redis from "ioredis";
 import { ConfigService } from "@nestjs/config";
 import { GraphServicePg } from "../../graph/graph.service.pg";
 import { FactService } from "../../fact/fact.service";
-import { CacheService } from "../cache.service";
+import { CacheService, lineageKey, subtypesKey } from "../cache.service";
 import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import { LinearizationService } from "../../linearization/linearization.service";
 import { UIDService } from "../../uid/uid.service";
@@ -254,6 +254,30 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
 
       expect((await cache.lineageOf(value)).slice(0, 2)).toEqual([value, root]);
       await expectInvariant([root]);
+    });
+
+    // #30: a number's UID is its written value ("#34E-1"), never digits. A
+    // cache that reads UIDs as numbers drops it (NaN) with no error.
+    it("a # number joins its kind's lineage and cone like any other value", async () => {
+      const ONE_DECIMAL = "928233"; // rational number with one decimal
+      const number = "#771E-1";
+      await insertFacts(factService, [
+        {
+          lh_object_uid: number,
+          lh_object_name: "77.1",
+          rel_type_uid: QUALIFICATION,
+          rel_type_name: "is a qualification of",
+          rh_object_uid: ONE_DECIMAL,
+        },
+      ]);
+
+      const lineage = await cache.lineageOf(number);
+      expect(lineage.slice(0, 2)).toEqual([number, ONE_DECIMAL]);
+      expect(lineage).toContain("730000");
+      expect(await redis.lrange(lineageKey(number), 0, -1)).toEqual(lineage);
+      expect(await cache.allDescendantsOf(ONE_DECIMAL)).toContain(number);
+      expect(await redis.sismember(subtypesKey(ONE_DECIMAL), number)).toBe(1);
+      await expectInvariant([number]);
     });
 
     it("a new parent above a kind with descendants reaches the whole subtree", async () => {
