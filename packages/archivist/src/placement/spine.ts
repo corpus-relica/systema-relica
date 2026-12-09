@@ -2,6 +2,7 @@ import type {
   NOUSPlaceSpineRow,
   SupertypeCard,
 } from "@relica/websocket-contracts";
+import { byFactUid } from "../graph/uid-order";
 
 /**
  * The 1146 spine the placer walks (#1427), as ctx `place-eval/placelab/
@@ -21,7 +22,7 @@ export const spineQuery = `
   WHERE rel_type_uid = '1146'
     AND lh_object_uid <> rh_object_uid
     AND (collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
-  ORDER BY fact_uid
+  ORDER BY ${byFactUid()}
 `;
 
 /**

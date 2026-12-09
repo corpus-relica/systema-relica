@@ -21,6 +21,7 @@ import { MethodRegistry } from "../method-registry";
 import type { MethodSide, ParsedMethodDSL } from "../method-runtime.types";
 import { canonicalJson } from "../script/script-key";
 import { checkMount, MountCheckLookups } from "./mount-check";
+import { byFactUid } from "../../graph/uid-order";
 
 type Op = MethodAuthorPreview["op"];
 
@@ -386,11 +387,11 @@ export class MethodAuthoringGate {
     const rows = await this.graphService.execQuery(
       `(SELECT lh_object_name AS name FROM facts
          WHERE rel_type_uid = '1146' AND lh_object_uid = $1
-         ORDER BY fact_uid LIMIT 1)
+         ORDER BY ${byFactUid()} LIMIT 1)
        UNION ALL
        (SELECT rh_object_name AS name FROM facts
          WHERE rel_type_uid = '1146' AND rh_object_uid = $1
-         ORDER BY fact_uid LIMIT 1)`,
+         ORDER BY ${byFactUid()} LIMIT 1)`,
       [uid] as any,
     );
     if (rows.length > 0) return rows[0].name;

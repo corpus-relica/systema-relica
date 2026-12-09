@@ -6,6 +6,7 @@ import {
   INSTANCE_METHOD_WIRING_REL_UID,
   STATIC_METHOD_WIRING_REL_UID,
 } from "./method-definition.constants";
+import { byFactUid } from "../graph/uid-order";
 
 /** The wiring relations that count for a side; both when none is given. */
 export function wiringRelsFor(side?: MethodSide): number[] {
@@ -72,7 +73,7 @@ export class MethodRegistry {
         AND f_def.rel_type_uid = '1225'
         AND f_def.rh_object_uid = $3
         AND f_def.lh_object_name = $4
-      ORDER BY f_def.lh_object_uid, f_wiring.fact_uid
+      ORDER BY f_def.lh_object_uid, ${byFactUid("f_wiring.fact_uid")}
       LIMIT 1
     `;
 
@@ -161,7 +162,7 @@ export class MethodRegistry {
       `SELECT fact_uid, lh_object_uid, lh_object_name, rel_type_uid
        FROM facts
        WHERE rel_type_uid IN ($1, $2) AND rh_object_uid = $3
-       ORDER BY fact_uid`,
+       ORDER BY ${byFactUid()}`,
       [
         INSTANCE_METHOD_WIRING_REL_UID,
         STATIC_METHOD_WIRING_REL_UID,

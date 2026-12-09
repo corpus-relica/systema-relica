@@ -20,6 +20,7 @@ import {
 import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
 import { CacheService, TAXONOMY_REL_TYPES } from "../cache/cache.service";
+import { byFactUid } from "../graph/uid-order";
 
 /**
  * PostgreSQL implementation of GellishBaseService (now the default)
@@ -567,7 +568,7 @@ export class GellishBaseService {
       WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
       AND rel_type_uid = '1981'
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-      ORDER BY fact_uid
+      ORDER BY ${byFactUid()}
     `;
 
     const result = await this.graphService.execQuery(query, [

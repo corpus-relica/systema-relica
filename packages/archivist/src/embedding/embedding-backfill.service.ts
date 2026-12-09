@@ -260,7 +260,8 @@ export class EmbeddingBackfillService {
     force: boolean,
   ): Promise<number[]> {
     const kept: number[] = [];
-    let after = 0;
+    // '' sorts before every UID: the first page starts from no key
+    let after = "";
     for (;;) {
       const page = await this.graphService.execQuery(embeddableThingsQuery, [
         after,
@@ -272,7 +273,7 @@ export class EmbeddingBackfillService {
       ]);
       if (page.length === 0) break;
       const uids = page.map((row) => Number(row.uid));
-      after = uids[uids.length - 1];
+      after = String(page[page.length - 1].uid);
 
       const { texts, withoutText } = await readThingTexts(
         this.graphService,

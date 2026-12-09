@@ -14,6 +14,7 @@ import { GraphServicePg } from "../graph/graph.service.pg";
 import { classifyDeleteAccess } from "../fact/delete-access";
 import { MethodRuntimeService } from "../method-runtime/method-runtime.service";
 import { MethodAuthor } from "../method-runtime/method-runtime.types";
+import { byFactUid } from "../graph/uid-order";
 
 /**
  * Changing the library on purpose (#1340).
@@ -60,7 +61,7 @@ const definingQuery = `
          collection_name
     FROM facts
    WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1225', '1726')
-   ORDER BY fact_uid`;
+   ORDER BY ${byFactUid()}`;
 
 /** Facts that carry the thing's name in one of rename's name slots. */
 const namingFactsQuery = `

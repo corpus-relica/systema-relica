@@ -103,7 +103,7 @@ export class SubmissionService {
          rh_object_uid, rh_object_name, rel_type_uid,
          rel_type_name, partial_definition, full_definition,
          collection_uid, collection_name, author, latest_update
-       ) VALUES ($1, $2, $3, $4, 'personal collection of facts', 1225,
+       ) VALUES ($1, $2, $3, $4, 'personal collection of facts', '1225',
                  'is classified as a', $5, $5, $2, $3, $6, NOW())`,
       [factUid, uid, name, kindUid, definition, author ?? null],
     );

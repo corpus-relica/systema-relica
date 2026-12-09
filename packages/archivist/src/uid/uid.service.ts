@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import { isMintedEntityUidSql, isMintedFactUidSql } from "@relica/types";
 import { noteMinted } from "../graph/transaction-scope";
 
 /**
@@ -21,11 +22,6 @@ import { noteMinted } from "../graph/transaction-scope";
 export class UIDService implements OnModuleInit {
   private static readonly FACT_SEQ = "fact_uid_seq";
   private static readonly ENTITY_SEQ = "entity_uid_seq";
-
-  private static readonly FACT_MIN = 2000000000;
-  private static readonly FACT_MAX = 2999999999;
-  private static readonly ENTITY_MIN = 1000000000;
-  private static readonly ENTITY_MAX = 1999999999;
 
   constructor(private readonly graphService: GraphServicePg) {}
 
@@ -85,25 +81,25 @@ export class UIDService implements OnModuleInit {
    * loaders (Prism seed) that write UIDs without going through the sequences.
    */
   async syncWithDatabase(): Promise<void> {
+    // A minted UID has ten digits, so among them the text MAX is the numeric
+    // one (it isn't across lengths: '999' > '1000').
     await this.syncSequence(
       UIDService.FACT_SEQ,
-      `SELECT COALESCE(MAX(fact_uid), 0) as max_uid
+      `SELECT COALESCE(MAX(fact_uid), '0') as max_uid
          FROM facts
-        WHERE fact_uid BETWEEN $1 AND $2`,
-      [UIDService.FACT_MIN, UIDService.FACT_MAX],
+        WHERE ${isMintedFactUidSql("fact_uid")}`,
     );
 
-    // Per-column range filters: a combined OR-query's MAX can pick an
+    // Per-column filters: a combined OR-query's MAX can pick an
     // out-of-range value from the row's other column.
     await this.syncSequence(
       UIDService.ENTITY_SEQ,
       `SELECT GREATEST(
                 COALESCE((SELECT MAX(lh_object_uid) FROM facts
-                           WHERE lh_object_uid BETWEEN $1 AND $2), 0),
+                           WHERE ${isMintedEntityUidSql("lh_object_uid")}), '0'),
                 COALESCE((SELECT MAX(rh_object_uid) FROM facts
-                           WHERE rh_object_uid BETWEEN $1 AND $2), 0)
+                           WHERE ${isMintedEntityUidSql("rh_object_uid")}), '0')
               ) as max_uid`,
-      [UIDService.ENTITY_MIN, UIDService.ENTITY_MAX],
     );
   }
 
@@ -125,12 +121,8 @@ export class UIDService implements OnModuleInit {
     return rows[0].is_called ? lastValue + 1 : lastValue;
   }
 
-  private async syncSequence(
-    seq: string,
-    maxQuery: string,
-    params: number[],
-  ): Promise<void> {
-    const rows = await this.graphService.execQuery(maxQuery, params);
+  private async syncSequence(seq: string, maxQuery: string): Promise<void> {
+    const rows = await this.graphService.execQuery(maxQuery, []);
     const dbMax = Number(rows?.[0]?.max_uid ?? 0);
     const seqNext = await this.peekNext(seq);
 

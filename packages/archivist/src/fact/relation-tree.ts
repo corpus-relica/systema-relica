@@ -3,6 +3,7 @@ import type {
   RelationTreeLink,
 } from "@relica/websocket-contracts";
 import { Readings, roleOneOnLeft } from "./duplicates";
+import { byFactUid } from "../graph/uid-order";
 
 /** At most this many things in one tree. */
 export const MAX_TREE_MEMBERS = 100;
@@ -49,7 +50,7 @@ export async function relationTreeOf(
           WHERE rel_type_uid = $1
             AND (lh_object_uid = ANY($2::text[]) OR rh_object_uid = ANY($2::text[]))
             AND (collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
-          ORDER BY fact_uid`,
+          ORDER BY ${byFactUid()}`,
         [relationUid, frontier, visibleCollections],
       )) ?? [];
     const readings = await readingsOf(rows, visibleCollections);

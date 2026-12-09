@@ -2,6 +2,7 @@ import { isNumberUid, writtenTextOf, type Uid } from "@relica/types";
 import { INFORMATION_UID } from "../../bootstrapping";
 import { CacheService } from "../../cache/cache.service";
 import { GraphServicePg } from "../../graph/graph.service.pg";
+import { byFactUid } from "../../graph/uid-order";
 
 /**
  * What a thing that isn't a kind dispatches by, or why it can't. `value` is
@@ -42,7 +43,7 @@ export async function individualDispatchOf(
   // Every other UID is still a number here until #30.
   const uid = given as number;
   const classified = await graphService.execQuery(
-    "SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225' ORDER BY fact_uid LIMIT 1",
+    `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1225' ORDER BY ${byFactUid()} LIMIT 1`,
     [uid],
   );
   if (classified?.length) {
@@ -52,7 +53,7 @@ export async function individualDispatchOf(
 
   const qualified =
     (await graphService.execQuery(
-      "SELECT lh_object_name, rh_object_uid, rh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726' ORDER BY fact_uid",
+      `SELECT lh_object_name, rh_object_uid, rh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1726' ORDER BY ${byFactUid()}`,
       [uid],
     )) ?? [];
   if (qualified.length === 0) {

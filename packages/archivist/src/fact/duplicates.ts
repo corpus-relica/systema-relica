@@ -1,4 +1,5 @@
 import { isTempUid, type RelationReadings } from "@relica/types";
+import { byFactUid } from "../graph/uid-order";
 
 /**
  * A fact is a duplicate (#810) when a fact of the same relation already
@@ -81,10 +82,9 @@ export const storedFactsQuery = `
          AND f.rh_object_name IS NOT DISTINCT FROM n.rh_name))
   WHERE ($6::text[] IS NULL
          OR f.collection_uid = ANY($6)
-         OR f.collection_uid IS NULL
-         OR f.collection_uid = 0)
+         OR f.collection_uid IS NULL)
     AND f.fact_uid <> ALL($7::text[])
-  ORDER BY n.idx, f.fact_uid
+  ORDER BY n.idx, ${byFactUid("f.fact_uid")}
 `;
 
 /** Temporary UIDs (1–99, #1263) name things that don't exist yet. */

@@ -237,7 +237,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     );
     const embeddable = await this.graphService.execQuery(
       embeddableThingsQuery,
-      [0, uids.length, uids, null, sources.temporal, sources.numbers],
+      ["", uids.length, uids, null, sources.temporal, sources.numbers],
     );
     const { texts } = await readThingTexts(
       this.graphService,

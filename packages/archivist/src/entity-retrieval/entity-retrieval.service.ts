@@ -21,6 +21,7 @@ import { libraryDenial } from "../fact/library";
 import { assertNoneCutOff, CutOffError } from "../fact/grounding";
 import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 import { coneOf, NAME_FAMILY_UID } from "../search/never-fuzzy";
+import { byFactUid } from "../graph/uid-order";
 
 /** Entity rename refusals (#1074); see `renameRefusal`. */
 export const RENAME_COLLECTION_REFUSAL =
@@ -330,7 +331,7 @@ export class EntityRetrievalService {
         // by" (the library's symbols): the name is on the left and the symbol
         // on the right. Mirrors nameTextOf (graph/queries.pg.ts).
         extraWhere:
-          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = ANY($3::text[]) AND NOT (rel_type_uid = 5523 AND rel_type_name = 'is symbolised by'))",
+          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = ANY($3::text[]) AND NOT (rel_type_uid = '5523' AND rel_type_name = 'is symbolised by'))",
         withFamily: true,
       },
       {
@@ -340,7 +341,7 @@ export class EntityRetrievalService {
         // right (#1450, nameTextOf's rule); the other reading, "is a symbol
         // for" (the Add Name form), holds the thing's name there.
         extraWhere:
-          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = 5523 AND rel_type_name = 'is symbolised by')",
+          "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = '5523' AND rel_type_name = 'is symbolised by')",
       },
       { nameCol: "rel_type_name", uidCol: "rel_type_uid" },
       { nameCol: "lh_role_name", uidCol: "lh_role_uid" },
@@ -804,7 +805,7 @@ export class EntityRetrievalService {
               f.rh_object_name, COUNT(*) OVER () AS total
          FROM facts f
         WHERE f.collection_uid IS DISTINCT FROM $1
-          AND (f.collection_uid IS NULL OR f.collection_uid = 0
+          AND (f.collection_uid IS NULL
                OR f.collection_uid = ANY($2::text[]))
           AND NOT (f.rel_type_uid IN ('1227', '4730')
                    AND (f.lh_object_uid = $1 OR f.rh_object_uid = $1))
@@ -815,7 +816,7 @@ export class EntityRetrievalService {
                OR f.lh_role_uid IN (SELECT uid FROM only_here)
                OR f.rh_role_uid IN (SELECT uid FROM only_here)
                OR f.uom_uid IN (SELECT uid FROM only_here))
-        ORDER BY f.fact_uid
+        ORDER BY ${byFactUid("f.fact_uid")}
         LIMIT 10`,
       [collectionUid, scope.visibleCollections],
     );

@@ -2,6 +2,7 @@ import { numberKindOf, numberUidOf, type Uid } from "@relica/types";
 import type { MethodContext } from "../method-runtime.types";
 import { callerScopeOf } from "../caller-scope";
 import { isGrounded } from "../../fact/grounding";
+import { byFactUid } from "../../graph/uid-order";
 
 /** Categories with no individuals: roles are played, relations relate (#1268, #1127). */
 const NOT_INSTANTIABLE = new Set(["role", "relation"]);
@@ -28,7 +29,7 @@ async function kindLabel(
       `SELECT lh_object_name FROM facts
         WHERE lh_object_uid = $1 AND rel_type_uid IN ('1146', '1726', '1225')
           AND collection_uid = ANY($2::text[])
-        ORDER BY fact_uid LIMIT 1`,
+        ORDER BY ${byFactUid()} LIMIT 1`,
       [uid, ctx.visibleCollections],
     );
     const name = rows?.[0]?.lh_object_name;
@@ -658,7 +659,7 @@ export const BINDING_FUNCTIONS = {
       `SELECT partial_definition, rh_object_name FROM facts
         WHERE lh_object_uid = $1 AND rel_type_uid = '1146' AND rh_object_uid = $2
           AND collection_uid = ANY($3::text[])
-        ORDER BY fact_uid LIMIT 1`,
+        ORDER BY ${byFactUid()} LIMIT 1`,
       [self, from, ctx.visibleCollections],
     );
     const row = rows?.[0];
@@ -708,7 +709,7 @@ export const BINDING_FUNCTIONS = {
         WHERE p.lh_object_uid = $1 AND p.rel_type_uid = '1727' AND p.rh_object_uid = $2
           AND p.collection_uid = ANY($3::text[])
           AND v.collection_uid = ANY($3::text[])
-        ORDER BY v.fact_uid`,
+        ORDER BY ${byFactUid("v.fact_uid")}`,
       [self, aspect, ctx.visibleCollections],
     );
     const scope = callerScopeOf(ctx);
@@ -866,7 +867,7 @@ async function carriedClassificationText(
     `SELECT ${column} AS text, rh_object_name FROM facts
       WHERE lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2
         AND collection_uid = ANY($3::text[])
-      ORDER BY fact_uid LIMIT 1`,
+      ORDER BY ${byFactUid()} LIMIT 1`,
     [self, from, ctx.visibleCollections],
   );
   const row = rows?.[0];
@@ -1220,7 +1221,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
           AND v.collection_uid = ANY($2::text[])
         WHERE e.lh_object_uid = $1 AND e.rel_type_uid = '1281'
           AND e.collection_uid = ANY($2::text[])
-        ORDER BY e.fact_uid
+        ORDER BY ${byFactUid("e.fact_uid")}
         LIMIT 1`,
       [periodUid, ctx.visibleCollections],
     );
@@ -1230,7 +1231,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
       `SELECT lh_object_uid FROM facts
         WHERE rh_object_uid = $1 AND rel_type_uid = '4872'
           AND collection_uid = ANY($2::text[])
-        ORDER BY fact_uid
+        ORDER BY ${byFactUid()}
         LIMIT 1`,
       [periodUid, ctx.visibleCollections],
     );

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { GraphServicePg } from "../graph/graph.service.pg";
+import { byFactUid, byUid } from "../graph/uid-order";
 
 /**
  * PostgreSQL implementation of KindsService
@@ -118,6 +119,14 @@ export class KindsService {
     // latest_update is a timestamptz since migration 036 (#1453): undated
     // rows sort last either way
     const nulls = sortField === "latest_update" ? " NULLS LAST" : "";
+    // UID columns are text: order them as UIDs ('999' before '1000'), not as text
+    const descending = order === "DESC";
+    if (sortField === "fact_uid" || sortField === "rel_type_uid") {
+      return `ORDER BY ${byFactUid(sortField, descending)}`;
+    }
+    if (sortField === "lh_object_uid" || sortField === "rh_object_uid") {
+      return `ORDER BY ${byUid(sortField, descending)}`;
+    }
     return `ORDER BY ${sortField} ${order}${nulls}`;
   }
 

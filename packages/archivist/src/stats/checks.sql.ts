@@ -1,3 +1,5 @@
+import { byFactUid, byUid } from "../graph/uid-order";
+import { isMintedEntityUidSql, isMintedFactUidSql } from "@relica/types";
 /**
  * The dashboard's checks (#1043), read-only. Each runs in well under a second
  * on dev (~57k facts); timings are in the queries' comments.
@@ -22,22 +24,23 @@ export const rowCountsQuery = `
     (SELECT count(*)::int FROM (
        SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1726'
        EXCEPT SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146') v) AS values,
-    (SELECT count(DISTINCT collection_uid)::int FROM facts WHERE collection_uid > 0) AS collections
+    (SELECT count(DISTINCT collection_uid)::int FROM facts WHERE collection_uid IS NOT NULL) AS collections
 `;
 
 /** Each sequence against the highest UID in its range (#926: facts 2B–3B,
- *  entities 1B–2B). <1 ms. */
+ *  entities 1B–2B). A minted UID has ten digits, so among them the text
+ *  `max` is the numeric one (it isn't across lengths: '999' > '1000'). */
 export const uidSequencesQuery = `
   SELECT
     (SELECT last_value FROM fact_uid_seq)::bigint AS fact_last,
-    (SELECT coalesce(max(fact_uid), 0) FROM facts
-       WHERE fact_uid BETWEEN 2000000000 AND 2999999999)::bigint AS fact_max,
+    (SELECT coalesce(max(fact_uid), '0') FROM facts
+       WHERE ${isMintedFactUidSql("fact_uid")})::bigint AS fact_max,
     (SELECT last_value FROM entity_uid_seq)::bigint AS entity_last,
     greatest(
-      (SELECT coalesce(max(lh_object_uid), 0) FROM facts
-         WHERE lh_object_uid BETWEEN 1000000000 AND 1999999999),
-      (SELECT coalesce(max(rh_object_uid), 0) FROM facts
-         WHERE rh_object_uid BETWEEN 1000000000 AND 1999999999))::bigint AS entity_max
+      (SELECT coalesce(max(lh_object_uid), '0') FROM facts
+         WHERE ${isMintedEntityUidSql("lh_object_uid")})::bigint,
+      (SELECT coalesce(max(rh_object_uid), '0') FROM facts
+         WHERE ${isMintedEntityUidSql("rh_object_uid")})::bigint) AS entity_max
 `;
 
 /**
@@ -53,7 +56,7 @@ export const rootlessKindsCountsQuery = `
   SELECT
     (SELECT count(*)::int FROM (
        SELECT DISTINCT rh FROM tax
-       WHERE rh <> 730000 AND rh NOT IN (SELECT lh FROM tax)) s) AS no_supertype,
+       WHERE rh <> '730000' AND rh NOT IN (SELECT lh FROM tax)) s) AS no_supertype,
     (SELECT count(*)::int FROM (
        WITH RECURSIVE up(start, u) AS (
          SELECT DISTINCT lh_object_uid, lh_object_uid FROM facts
@@ -73,7 +76,7 @@ export const rootlessKindsCountsQuery = `
  *  a kind below it. Facts whose collection is none. ~10 ms. */
 export const danglingCollectionsQuery = `
   WITH RECURSIVE cone(uid) AS (
-    SELECT '970178'
+    SELECT '970178' COLLATE "C"
     UNION SELECT f.lh_object_uid FROM facts f JOIN cone c ON f.rh_object_uid = c.uid
     WHERE f.rel_type_uid = '1146'
   ),
@@ -83,7 +86,7 @@ export const danglingCollectionsQuery = `
   )
   SELECT count(DISTINCT collection_uid)::int AS collections, count(*)::int AS facts
   FROM facts
-  WHERE collection_uid > 0 AND collection_uid NOT IN (SELECT uid FROM collections)
+  WHERE collection_uid IS NOT NULL AND collection_uid NOT IN (SELECT uid FROM collections)
 `;
 
 /** Relation types used in facts whose 1146 chain never reaches 2850
@@ -117,7 +120,7 @@ export const rootlessKindsSweepQuery = `
   ),
   found AS (
     SELECT DISTINCT rh AS uid, 'a supertype with no supertype of its own' AS detail
-    FROM tax WHERE rh <> 730000 AND rh NOT IN (SELECT lh FROM tax)
+    FROM tax WHERE rh <> '730000' AND rh NOT IN (SELECT lh FROM tax)
     UNION ALL
     SELECT start, 'its supertypes never reach "anything"' FROM (
       WITH RECURSIVE up(start, u) AS (
@@ -134,7 +137,7 @@ export const rootlessKindsSweepQuery = `
         SELECT 1 FROM facts d WHERE d.lh_object_uid = c.rh_object_uid
           AND d.rel_type_uid IN ('1146', '1726'))
   )
-  SELECT uid, string_agg(detail, '; ') AS detail FROM found GROUP BY uid ORDER BY uid
+  SELECT uid, string_agg(detail, '; ') AS detail FROM found GROUP BY uid ORDER BY ${byUid("uid")}
 `;
 
 /** Things named in other facts that have no defining fact (1146, 1225 or
@@ -155,7 +158,7 @@ export const undefinedThingsSweepQuery = `
   WHERE NOT EXISTS (
     SELECT 1 FROM facts d WHERE d.lh_object_uid = m.uid
       AND d.rel_type_uid IN ('1146', '1225', '1726'))
-  GROUP BY m.uid ORDER BY m.uid
+  GROUP BY m.uid ORDER BY ${byUid("m.uid")}
 `;
 
 /** Things whose facts disagree on their name. Rows that name a thing by
@@ -166,7 +169,7 @@ export const nameDriftSweepQuery = `
     string_agg(DISTINCT lh_object_name, ' / ') AS detail
   FROM facts WHERE lh_object_uid <> rh_object_uid
   GROUP BY lh_object_uid HAVING count(DISTINCT lh_object_name) > 1
-  ORDER BY lh_object_uid
+  ORDER BY ${byUid("lh_object_uid")}
 `;
 
 /** For each found UID ($1): a name (from the lowest fact naming it) and the
@@ -180,7 +183,7 @@ export const sweepItemsContextQuery = `
     FROM facts f WHERE f.rh_object_uid = ANY($1::text[])
   )
   SELECT uid,
-    (array_agg(name ORDER BY fact_uid) FILTER (WHERE name IS NOT NULL AND name <> ''))[1] AS name,
-    array_agg(DISTINCT coalesce(collection_uid, 0)) AS collections
+    (array_agg(name ORDER BY ${byFactUid()}) FILTER (WHERE name IS NOT NULL AND name <> ''))[1] AS name,
+    array_agg(DISTINCT coalesce(collection_uid, '0')) AS collections
   FROM naming GROUP BY uid
 `;

@@ -15,7 +15,7 @@ definitive AS (
   FROM definitive GROUP BY uid
   UNION
   SELECT '730000', 'anything'
-  WHERE 730000 = ANY($1::text[]) AND EXISTS (
+  WHERE '730000' = ANY($1::text[]) AND EXISTS (
     SELECT 1 FROM facts
     WHERE (lh_object_uid = '730000' OR rh_object_uid = '730000')
       AND (collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
@@ -74,7 +74,7 @@ SELECT c.uid, c.nature, c.category_index,
   CASE WHEN c.reach < ${ENTITY_DEPTH_CAP} THEN max(a.steps) END AS depth
 FROM categorized c LEFT JOIN ancestry a ON a.uid = c.uid
   AND a.ancestor = CASE
-    WHEN c.nature = 'anything' OR c.category_index IS NULL THEN 730000
+    WHEN c.nature = 'anything' OR c.category_index IS NULL THEN '730000'
     ELSE ($3::text[])[c.category_index] END
 GROUP BY c.uid, c.nature, c.category_index, c.reach
 `;

@@ -19,6 +19,7 @@ import {
   ThingChangeBus,
   type ThingChange,
 } from "../events/thing-change-bus.service";
+import { byFactUid } from "../graph/uid-order";
 
 const HOUR_PREFIX = "rlc:stats:counters:";
 export const LAST_WRITE_KEY = "rlc:stats:last-write";
@@ -251,7 +252,7 @@ export class StatsCountersService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.graphService.execQuery(
       `SELECT DISTINCT ON (collection_uid) collection_uid, collection_name
        FROM facts WHERE collection_uid = ANY($1::text[])
-       ORDER BY collection_uid, fact_uid DESC`,
+       ORDER BY collection_uid, ${byFactUid("fact_uid", true)}`,
       [uids],
     );
     return new Map(

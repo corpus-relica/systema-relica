@@ -311,7 +311,7 @@ export class PullService {
         AND (f.collection_uid = ANY($3::text[]) OR f.collection_uid IS NULL)
       ORDER BY CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
-          ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,
+          ({ relTypeUid, priority }) => `WHEN '${relTypeUid}' THEN ${priority}`,
         ).join("\n        ")}
         ELSE 99
       END,
@@ -359,7 +359,7 @@ export class PullService {
         AND (f.collection_uid = ANY($3::text[]) OR f.collection_uid IS NULL)
       ORDER BY f.lh_object_uid, CASE f.rel_type_uid
         ${ROOT_REL_TYPE_PRIORITIES.map(
-          ({ relTypeUid, priority }) => `WHEN ${relTypeUid} THEN ${priority}`,
+          ({ relTypeUid, priority }) => `WHEN '${relTypeUid}' THEN ${priority}`,
         ).join("\n        ")}
         ELSE 99
       END,

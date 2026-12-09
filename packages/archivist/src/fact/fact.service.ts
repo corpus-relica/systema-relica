@@ -67,6 +67,7 @@ import { FactNames } from "./fact-names";
 import { startOfValidity, statedTimestamp } from "./start-of-validity";
 import { relationTreeOf } from "./relation-tree";
 import { ValidationService } from "../validation/validation.service";
+import { byFactUid } from "../graph/uid-order";
 
 export interface ExportFilterCriteria {
   collections?: number[];
@@ -2214,9 +2215,8 @@ export class FactService {
         AND rh_object_uid = $3
         AND ($4::text[] IS NULL
              OR collection_uid = ANY($4)
-             OR collection_uid IS NULL
-             OR collection_uid = 0)
-      ORDER BY fact_uid
+             OR collection_uid IS NULL)
+      ORDER BY ${byFactUid()}
     `;
 
     const result = await this.graphService.execQuery(query, [

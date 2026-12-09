@@ -1,3 +1,4 @@
+import { byFactUid } from "../graph/uid-order";
 /**
  * A thing can't lose its last defining fact while other facts still mention
  * it (#810): deleting "gizmo is a specialization of device" when that is
@@ -139,11 +140,14 @@ const changeParams = (change: GraphChange) => [
  * is an index lookup (LATERAL), so a handful of things takes under a
  * millisecond. Unscoped and internal only.
  */
+// A recursive query's seed must carry the UID columns' collation ("C", #29):
+// a parameter's text has the database default, and Postgres refuses the mix.
 export const groundingQuery = `
   WITH RECURSIVE
-  starts(start) AS (SELECT DISTINCT unnest($1::text[])),
+  starts(start) AS (SELECT DISTINCT unnest($1::text[]) COLLATE "C"),
   added(lh, rel, rh) AS (
-    SELECT * FROM unnest($3::text[], $4::text[], $5::text[])
+    SELECT t.lh COLLATE "C", t.rel COLLATE "C", t.rh COLLATE "C"
+      FROM unnest($3::text[], $4::text[], $5::text[]) AS t(lh, rel, rh)
   ),
   seeds(start, u, own) AS (
     SELECT start, start, true FROM starts
@@ -154,7 +158,7 @@ export const groundingQuery = `
          WHERE f.lh_object_uid = s.start AND f.rel_type_uid = '1225'
            AND f.fact_uid <> ALL($2::text[])
         UNION ALL
-        SELECT a.rh FROM added a WHERE a.lh = s.start AND a.rel = 1225
+        SELECT a.rh FROM added a WHERE a.lh = s.start AND a.rel = '1225'
       ) c
   ),
   up(start, u, own) AS (
@@ -166,7 +170,7 @@ export const groundingQuery = `
          WHERE f.lh_object_uid = up.u AND f.rel_type_uid IN ('1146', '1726')
            AND f.fact_uid <> ALL($2::text[])
         UNION ALL
-        SELECT a.rh FROM added a WHERE a.lh = up.u AND a.rel IN (1146, 1726)
+        SELECT a.rh FROM added a WHERE a.lh = up.u AND a.rel IN ('1146', '1726')
       ) e
   )
   SELECT s.start AS uid,
@@ -183,9 +187,9 @@ export const groundingQuery = `
                    AND f.fact_uid <> ALL($2::text[])))
       AS exists,
     EXISTS (SELECT 1 FROM up
-             WHERE up.start = s.start AND up.u = ${ANYTHING} AND up.own) AS lineage,
+             WHERE up.start = s.start AND up.u = '${ANYTHING}' AND up.own) AS lineage,
     EXISTS (SELECT 1 FROM up
-             WHERE up.start = s.start AND up.u = ${ANYTHING}) AS grounded
+             WHERE up.start = s.start AND up.u = '${ANYTHING}') AS grounded
   FROM starts s
 `;
 
@@ -197,10 +201,11 @@ export const groundingQuery = `
 export const belowQuery = `
   WITH RECURSIVE
   added(lh, rel, rh) AS (
-    SELECT * FROM unnest($3::text[], $4::text[], $5::text[])
+    SELECT t.lh COLLATE "C", t.rel COLLATE "C", t.rh COLLATE "C"
+      FROM unnest($3::text[], $4::text[], $5::text[]) AS t(lh, rel, rh)
   ),
   down(u) AS (
-    SELECT DISTINCT unnest($1::text[])
+    SELECT DISTINCT unnest($1::text[]) COLLATE "C"
     UNION
     SELECT e.lh FROM down
       CROSS JOIN LATERAL (
@@ -208,7 +213,7 @@ export const belowQuery = `
          WHERE f.rh_object_uid = down.u AND f.rel_type_uid IN ('1146', '1726')
            AND f.fact_uid <> ALL($2::text[])
         UNION ALL
-        SELECT a.lh FROM added a WHERE a.rh = down.u AND a.rel IN (1146, 1726)
+        SELECT a.lh FROM added a WHERE a.rh = down.u AND a.rel IN ('1146', '1726')
       ) e
   )
   SELECT u AS uid FROM down
@@ -219,7 +224,7 @@ export const belowQuery = `
        WHERE f.rh_object_uid = down.u AND f.rel_type_uid = '1225'
          AND f.fact_uid <> ALL($2::text[])
       UNION ALL
-      SELECT a.lh FROM added a WHERE a.rh = down.u AND a.rel = 1225
+      SELECT a.lh FROM added a WHERE a.rh = down.u AND a.rel = '1225'
     ) c
 `;
 
@@ -348,8 +353,8 @@ const visibleNamesQuery = `
    WHERE lh_object_uid = ANY($1::text[])
      AND rel_type_uid IN ('1146', '1225', '1726')
      AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[])
-          OR COALESCE(collection_uid, 0) = 0)
-   ORDER BY lh_object_uid, fact_uid
+          OR collection_uid IS NULL)
+   ORDER BY lh_object_uid, ${byFactUid()}
 `;
 
 /**

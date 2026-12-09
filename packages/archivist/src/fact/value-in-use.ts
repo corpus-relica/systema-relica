@@ -1,5 +1,6 @@
 import { DeleteScope } from "@relica/websocket-contracts";
 import { DeleteDeniedError } from "./delete-access";
+import { byFactUid } from "../graph/uid-order";
 
 /**
  * A value's link to the kind it qualifies (`value > 1726 > kind`, "teal is a
@@ -40,8 +41,8 @@ export const valueUsesQuery = `
   FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1 OR uom_uid = $1)
     AND fact_uid <> ALL($2::text[])
-    AND NOT (lh_object_uid = $1 AND rel_type_uid = ${QUALIFICATION_UID})
-  ORDER BY fact_uid
+    AND NOT (lh_object_uid = $1 AND rel_type_uid = '${QUALIFICATION_UID}')
+  ORDER BY ${byFactUid()}
 `;
 
 export const isQualification = (fact: { rel_type_uid: unknown }) =>

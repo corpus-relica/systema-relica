@@ -11,6 +11,7 @@ import {
 
 import type { CacheService } from "../cache/cache.service";
 import type { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { byFactUid } from "../graph/uid-order";
 
 /**
  * Every fact Archivist writes carries its names (#1109): no empty
@@ -59,10 +60,10 @@ export const relationWordingQuery = `
   SELECT lh_object_uid AS uid, rel_type_uid, lh_object_name AS name, collection_uid
   FROM facts
   WHERE lh_object_uid = ANY($1::text[])
-    AND (rel_type_uid = ${SPECIALIZATION}
-      OR (rel_type_uid IN (${FORWARD_PHRASE}, ${BACKWARD_PHRASE})
+    AND (rel_type_uid = '${SPECIALIZATION}'
+      OR (rel_type_uid IN ('${FORWARD_PHRASE}', '${BACKWARD_PHRASE}')
           AND rh_object_uid = lh_object_uid))
-  ORDER BY fact_uid
+  ORDER BY ${byFactUid()}
 `;
 
 // The public collections: the members (1227) of "public fact collections",
@@ -87,9 +88,9 @@ export const anyStoredNameQuery = `
     SELECT rh_object_uid, rh_object_name, fact_uid
       FROM facts
      WHERE rh_object_uid = ANY($1::text[]) AND lh_object_uid <> rh_object_uid
-       AND rh_object_name <> '' AND rel_type_uid <> ${SYMBOL_RELATION}
+       AND rh_object_name <> '' AND rel_type_uid <> '${SYMBOL_RELATION}'
   ) named
-  ORDER BY fact_uid
+  ORDER BY ${byFactUid()}
 `;
 
 type Row = {

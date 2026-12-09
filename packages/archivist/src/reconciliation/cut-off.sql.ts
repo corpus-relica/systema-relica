@@ -1,3 +1,4 @@
+import { byFactUid } from "../graph/uid-order";
 /**
  * Things cut off from 730000 "anything" (#1397), listed by their BREAK.
  *
@@ -37,7 +38,7 @@ links AS MATERIALIZED (
   SELECT lh, rh FROM tax UNION SELECT lh, rh FROM cls
 ),
 reach(u) AS (
-  SELECT '730000'
+  SELECT '730000' COLLATE "C"
   UNION SELECT t.lh FROM tax t JOIN reach r ON t.rh = r.u
 ),
 grounded AS MATERIALIZED (
@@ -84,16 +85,16 @@ down(b, u) AS (
 ),
 below AS MATERIALIZED (
   SELECT d.b, d.u,
-    CASE WHEN EXISTS (SELECT 1 FROM tax t WHERE t.lh = d.u AND t.rel = 1146) THEN 'kind'
+    CASE WHEN EXISTS (SELECT 1 FROM tax t WHERE t.lh = d.u AND t.rel = '1146') THEN 'kind'
          WHEN EXISTS (SELECT 1 FROM tax t WHERE t.lh = d.u) THEN 'value'
          ELSE 'individual' END AS class,
     (SELECT f.lh_object_name FROM facts f
       WHERE f.lh_object_uid = d.u AND f.rel_type_uid IN ('1146', '1726', '1225')
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::text[]))
-      ORDER BY f.fact_uid LIMIT 1) AS name,
+        AND (f.collection_uid IS NULL OR f.collection_uid = ANY($1::text[]))
+      ORDER BY ${byFactUid("f.fact_uid")} LIMIT 1) AS name,
     EXISTS (SELECT 1 FROM facts f
       WHERE f.lh_object_uid = d.u AND f.rel_type_uid IN ('1146', '1726', '1225')
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::text[])))
+        AND (f.collection_uid IS NULL OR f.collection_uid = ANY($1::text[])))
       AS visible,
     EXISTS (SELECT 1 FROM members m WHERE m.b = d.b AND m.x = d.u) AS member,
     EXISTS (SELECT 1 FROM links l WHERE l.lh = d.u
@@ -104,12 +105,12 @@ below AS MATERIALIZED (
 ),
 pointing AS MATERIALIZED (
   SELECT DISTINCT ON (br.b) br.b, f.rh_object_name AS name,
-    NULLIF(COALESCE(f.collection_uid, 0), 0) AS collection_uid,
+    f.collection_uid AS collection_uid,
     f.collection_name
   FROM breaks br
   JOIN facts f ON f.rh_object_uid = br.b AND f.rel_type_uid IN ('1146', '1726', '1225')
-  WHERE COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($1::text[])
-  ORDER BY br.b, f.fact_uid
+  WHERE f.collection_uid IS NULL OR f.collection_uid = ANY($1::text[])
+  ORDER BY br.b, ${byFactUid("f.fact_uid")}
 )
 SELECT br.b AS uid, br.shape, p.name, p.collection_uid, p.collection_name,
   (p.b IS NOT NULL) AS visible,
@@ -139,16 +140,16 @@ export const attachEndQuery = `
   SELECT
     (SELECT json_build_object(
         'name', f.rh_object_name,
-        'collection_uid', NULLIF(COALESCE(f.collection_uid, 0), 0),
+        'collection_uid', f.collection_uid,
         'collection_name', f.collection_name)
        FROM facts f
       WHERE f.rh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726', '1225')
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($2::text[]))
-      ORDER BY f.fact_uid LIMIT 1) AS pointed,
+        AND (f.collection_uid IS NULL OR f.collection_uid = ANY($2::text[]))
+      ORDER BY ${byFactUid("f.fact_uid")} LIMIT 1) AS pointed,
     (SELECT f.lh_object_name FROM facts f
       WHERE f.lh_object_uid = $1 AND f.rel_type_uid IN ('1146', '1726', '1225')
-        AND (COALESCE(f.collection_uid, 0) = 0 OR f.collection_uid = ANY($2::text[]))
-      ORDER BY f.fact_uid LIMIT 1) AS own_name,
+        AND (f.collection_uid IS NULL OR f.collection_uid = ANY($2::text[]))
+      ORDER BY ${byFactUid("f.fact_uid")} LIMIT 1) AS own_name,
     EXISTS (SELECT 1 FROM facts f
              WHERE f.lh_object_uid = $1 AND f.rel_type_uid = '1146') AS kind,
     EXISTS (SELECT 1 FROM facts f
@@ -173,7 +174,7 @@ export const thingClassesQuery = `
     EXISTS (SELECT 1 FROM facts f
              WHERE f.lh_object_uid = t.uid
                AND f.rel_type_uid IN ('1146', '1726', '1225')
-               AND (COALESCE(f.collection_uid, 0) = 0
+               AND (f.collection_uid IS NULL
                     OR f.collection_uid = ANY($2::text[]))) AS visible
   FROM unnest($1::text[]) AS t(uid)
 `;

@@ -172,11 +172,14 @@ export class TaxonomyRebuildService {
     this.state.total = n;
 
     const lineages = new Map<number, number[]>();
-    let after = 0;
+    // Keyset pages in the column's own order (text, collation "C"): any
+    // total order pages, and the first page starts from no key ('' sorts
+    // before every UID, '#' numbers included; '0' would skip them).
+    let after = "";
     for (;;) {
       const page = await this.graphService.execQuery(
         `SELECT DISTINCT lh_object_uid FROM facts
-         WHERE rel_type_uid = ANY($1::text[]) AND lh_object_uid > $2
+         WHERE rel_type_uid = ANY($1::text[]) AND lh_object_uid > $2::text
          ORDER BY lh_object_uid LIMIT $3`,
         [TAXONOMY_REL_TYPES, after, PAGE_SIZE],
       );
@@ -201,7 +204,7 @@ export class TaxonomyRebuildService {
         );
       }
 
-      after = uids[uids.length - 1];
+      after = String(page[page.length - 1].lh_object_uid);
       this.state.processed += uids.length;
       this.state.progress = Math.min(
         69,
