@@ -54,15 +54,23 @@ describe("XLS Processing Unit Tests", () => {
   });
 
   describe("Value Normalization", () => {
-    it("should remove commas from string values", () => {
+    it("should remove commas from UID and number columns", () => {
       // Use reflection to access private method for testing
       const normalizeValue = (service as any).normalizeValue.bind(service);
 
-      expect(normalizeValue(0, "Hello, World")).toBe("Hello World");
+      expect(normalizeValue(0, "1,234")).toBe("1234");
       expect(normalizeValue(1, "1,234,567")).toBe("1234567");
+      expect(normalizeValue(60, "1,146")).toBe("1146");
+    });
+
+    it("should keep commas in text columns", () => {
+      const normalizeValue = (service as any).normalizeValue.bind(service);
+
+      // Text columns are kept as written (#38)
       expect(normalizeValue(5, "Test, with, many, commas")).toBe(
-        "Test with many commas",
+        "Test, with, many, commas",
       );
+      expect(normalizeValue(65, "Hello, World")).toBe("Hello, World");
     });
 
     it("should preserve commas in cardinality columns (44 and 45)", () => {
@@ -313,8 +321,12 @@ describe("XLS Processing Unit Tests", () => {
       );
 
       expect(resultRow).not.toBeNull();
+      // Column 0 (sequence) is a number column, so it loses its commas;
+      // column 3 (relation name) is text and keeps them (#38)
       expect(resultRow[0]).toBe("Hello World");
-      expect(resultRow[3]).toBe("Test Value");
+      expect(resultRow[1]).toBe("1234");
+      expect(resultRow[2]).toBe("5678");
+      expect(resultRow[3]).toBe("Test, Value");
     });
   });
 

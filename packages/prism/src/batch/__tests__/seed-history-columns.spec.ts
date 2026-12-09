@@ -19,10 +19,19 @@ import { BatchService, utcMidnight } from "../batch.service";
 // Parameter positions in the loader's INSERT INTO facts (0-based)
 const P = {
   factUid: 0,
+  lhObjectUid: 6,
+  relTypeUid: 11,
+  relTypeName: 12,
+  rhObjectUid: 13,
+  partialDefinition: 18,
+  uomName: 21,
+  remarks: 22,
   approvalStatus: 23,
   successorUid: 24,
   effectiveFrom: 25,
   latestUpdate: 26,
+  collectionUid: 29,
+  collectionName: 30,
   intention: 33,
 };
 
@@ -422,6 +431,51 @@ describe("Seed loader history columns (#1452)", () => {
     });
   });
 
+  describe("commas (#38)", () => {
+    it("keeps commas in text columns and still parses UIDs written with thousands separators", async () => {
+      const definition =
+        "A physical object designed to mix, puree, or emulsify food";
+      const rows = [
+        // UIDs as text with thousands separators, as a number cell with a
+        // "#,##0" format reads with raw: false
+        factRow({
+          "1": "1,900,901",
+          "2": "1,200,901",
+          "60": "1,146",
+          "15": "730,044",
+          "50": "1,000,000,000",
+          "65": definition,
+          "3": "is a specialization of, in short,",
+          "7": "metre, SI",
+          "14": "checked, twice",
+          "68": "facts about blenders, mixers",
+        }),
+        // A temp fact UID and a temp object, written with separators too
+        factRow({ "1": "-38,001", "2": "-38,002" }),
+      ];
+      const xls = writeWorkbook(tmp, "commas.xlsx", rows);
+      const { byFact, facts } = await loadWorkbook(xls, tmp);
+
+      expect(facts).toEqual({ loaded: 2, skipped: 0 });
+      const params = byFact(1900901);
+      expect(params).toBeDefined();
+      expect(params[P.partialDefinition]).toBe(definition);
+      expect(params[P.relTypeName]).toBe("is a specialization of, in short,");
+      expect(params[P.uomName]).toBe("metre, SI");
+      expect(params[P.remarks]).toBe("checked, twice");
+      expect(params[P.collectionName]).toBe("facts about blenders, mixers");
+      expect(String(params[P.lhObjectUid])).toBe("1200901");
+      expect(String(params[P.relTypeUid])).toBe("1146");
+      expect(String(params[P.rhObjectUid])).toBe("730044");
+      expect(String(params[P.collectionUid])).toBe("1000000000");
+
+      // The temps resolved to the first permanent UIDs
+      const temp = byFact(2000000000);
+      expect(temp).toBeDefined();
+      expect(String(temp[P.lhObjectUid])).toBe("1000000000");
+    });
+  });
+
   const onRealFiles =
     process.env.SEED_REAL_FILES === "1" ? describe : describe.skip;
 
@@ -470,6 +524,25 @@ describe("Seed loader history columns (#1452)", () => {
         expect(facts.skipped).toBe(0);
         expect(facts.loaded).toBeGreaterThan(8000);
         expect(facts.loaded).toBe(inserts.length);
+      },
+      LONG,
+    );
+
+    it(
+      "definitions of facts 1005738 and 1910629 keep their commas (#38)",
+      async () => {
+        const { byFact, facts } = await run(file032);
+        expect(facts.skipped).toBe(0);
+        const array = byFact(1005738);
+        expect(array).toBeDefined();
+        expect(array[P.partialDefinition]).toContain(
+          "the numbers, which are then separated by separators. Typically separated by comma's or semicolons and spaces. A two dimensional array A(i,j)",
+        );
+        const space = byFact(1910629);
+        expect(space).toBeDefined();
+        expect(space[P.partialDefinition]).toContain(
+          "integer numbers, real numbers and imaginary number.",
+        );
       },
       LONG,
     );

@@ -89,6 +89,14 @@ export class BatchService {
     };
   }
 
+  // The UID and number columns: sequence (0), fact (1), left object (2),
+  // right object (15), validity context (19), collection (50), relation (60),
+  // unit (66), successor (67), language (69) and left context (71). The
+  // same columns loadFactsToPostgres reads as numbers (#38).
+  private static readonly NUMERIC_COLUMNS = new Set([
+    0, 1, 2, 15, 19, 50, 60, 66, 67, 69, 71,
+  ]);
+
   private removeCommas(value: string): string {
     return value ? value.replace(/,/g, "") : "";
   }
@@ -246,26 +254,14 @@ export class BatchService {
       return this.dateOrBlank(value);
     }
 
-    // Don't remove commas from cardinality columns (44 and 45),
-    // object name columns (101 and 201) which may contain comma-delimited triples,
-    // or full_definition (4) which may contain JSON
-    if (
-      colIdx === 4 ||
-      colIdx === 44 ||
-      colIdx === 45 ||
-      colIdx === 101 ||
-      colIdx === 201
-    ) {
-      // Just convert to string without removing commas
-      if (typeof value === "string") {
-        return value;
-      }
-      return value == null ? "" : String(value);
-    }
-
-    // Comma removal for other string values
+    // A number cell is read as formatted text (raw: false), so a UID or a
+    // number can arrive with thousands separators ("1,005,738"): those
+    // columns lose their commas. Every other column is text (definitions,
+    // names, remarks …) and is kept as written (#38).
     if (typeof value === "string") {
-      return this.removeCommas(value);
+      return BatchService.NUMERIC_COLUMNS.has(colIdx)
+        ? this.removeCommas(value)
+        : value;
     }
 
     // Default: convert to string safely. Null/undefined become "" but

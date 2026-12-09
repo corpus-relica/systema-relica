@@ -210,9 +210,32 @@ describe("BatchService", () => {
   });
 
   describe("Value Normalization", () => {
-    it("should normalize string values by removing commas", () => {
-      const result = service["normalizeValue"](0, "test,value,with,commas");
-      expect(result).toBe("testvaluewithcommas");
+    it("should remove commas from UID and number columns", () => {
+      // A number cell read with raw: false arrives with its thousands
+      // separators; the UID and number columns drop them (#38)
+      for (const col of [0, 1, 2, 15, 19, 50, 60, 66, 67, 69, 71]) {
+        expect(service["normalizeValue"](col, "1,005,738")).toBe("1005738");
+      }
+    });
+
+    it("should keep commas in every text column", () => {
+      // partial definition, relation name, unit name, author, reference,
+      // remarks, context names, language, collection name (#38)
+      const text = "A physical object designed to mix, puree, or emulsify food";
+      for (const col of [3, 7, 12, 13, 14, 16, 18, 54, 65, 68]) {
+        expect(service["normalizeValue"](col, text)).toBe(text);
+      }
+      // a number-like value in a text column is text too
+      expect(service["normalizeValue"](65, "1,005,738")).toBe("1,005,738");
+    });
+
+    it("should keep commas in the full definition and object name columns", () => {
+      expect(service["normalizeValue"](4, "a, b")).toBe("a, b");
+      expect(service["normalizeValue"](4, '{"dsl":"x, y"}')).toBe(
+        '{"dsl":"x, y"}',
+      );
+      expect(service["normalizeValue"](101, "a, b")).toBe("a, b");
+      expect(service["normalizeValue"](201, "a, b")).toBe("a, b");
     });
 
     it("should format dates in columns 9 and 10", () => {
