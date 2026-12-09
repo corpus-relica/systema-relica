@@ -8,5 +8,5 @@
     "declarationMap": false,
     "sourceMap": false
   },
-  "exclude": ["node_modules", "dist", "src/**/__type-tests__"]
+  "exclude": ["node_modules", "dist", "src/**/__type-tests__", "src/**/__tests__"]
 }
