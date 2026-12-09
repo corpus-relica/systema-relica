@@ -1,5 +1,11 @@
 import { Injectable, Inject, forwardRef } from "@nestjs/common";
-import { isTempUid } from "@relica/types";
+import {
+  canonicalNumberUid,
+  isNumberUid,
+  isTempUid,
+  numberKindOf,
+  writtenTextOf,
+} from "@relica/types";
 
 import { ANYTHING, APPLICATION_CONTEXT } from "../bootstrapping";
 import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
@@ -7,6 +13,27 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 /** 1980 "alias for a term for an object": every naming relation is under it. */
 const ALIAS_FOR_A_TERM = 1980;
+
+/** 1726 "is a qualification of": a value's kind, a number's included. */
+const QUALIFICATION = "1726";
+
+/**
+ * Whether two UIDs are the same thing, whichever way each is held. A `#`
+ * number's kind is text ("928233", from its UID) while this file's other
+ * UIDs are still numbers until Archivist moves to text UIDs (#30); `===`
+ * between the two answers false with no error.
+ */
+const sameUid = (a: unknown, b: unknown) => String(a) === String(b);
+
+/** `#` and something that isn't a number UID in its canonical form (MDR-003). */
+const isMalformedNumberUid = (uid: unknown): uid is string =>
+  typeof uid === "string" && uid.startsWith("#") && !isNumberUid(uid);
+
+/**
+ * A UID as this file passes it on: a `#` number as it is (`parseInt` of one
+ * is NaN), any other as the number the rest of the file expects until #30.
+ */
+const uidArg = (uid: any) => (isNumberUid(uid) ? uid : parseInt(uid));
 
 @Injectable()
 export class ValidationService {
@@ -32,6 +59,11 @@ export class ValidationService {
     let kind_uid;
     if (overridden !== undefined) {
       kind_uid = overridden;
+    } else if (isNumberUid(entity_uid)) {
+      // A number's kind follows from its UID (#28, MDR-003), so it can be
+      // checked before it has any stored fact: `#34E-1` is a rational
+      // number with one decimal.
+      kind_uid = numberKindOf(entity_uid);
     } else {
       const type = await this.entityRetrievalService.getEntityType(entity_uid);
       if (type === "individual") {
@@ -58,7 +90,7 @@ export class ValidationService {
     while (idx < possibleRolePlayers.length) {
       const _rp_name = possibleRolePlayers[idx].lh_object_name;
       const rp_uid = possibleRolePlayers[idx].lh_object_uid;
-      if (rp_uid === ANYTHING || rp_uid === kind_uid) {
+      if (sameUid(rp_uid, ANYTHING) || sameUid(rp_uid, kind_uid)) {
         return true;
       }
       const sh =
@@ -66,7 +98,7 @@ export class ValidationService {
           kind_uid,
         );
       const isSubtypeOfRolePlayer = sh.facts.reduce((memo, fact) => {
-        return memo || fact.rh_object_uid === rp_uid;
+        return memo || sameUid(fact.rh_object_uid, rp_uid);
       }, false);
       if (isSubtypeOfRolePlayer) return true;
       idx++;
@@ -90,6 +122,35 @@ export class ValidationService {
       return { valid: true, isInverse: inverseNames.has(name) };
     }
     return { valid: false, expected: allNames[0] || undefined, allNames };
+  }
+
+  /**
+   * A `#` number's name (#28, MDR-003): its written text (`#340E-2` is
+   * "3.40"), which needs no stored fact, or a name the graph already has for
+   * it (Gellish 2020 names some otherwise: "3 2/8", "1,000,000").
+   */
+  private async validateNumberName(
+    uid: string,
+    name: string,
+  ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
+    const written = writtenTextOf(uid)!;
+    if (name === written) return { valid: true };
+    const { allNames } = await this.gellishBaseService.getNamesWithInverses(
+      uid as any, // text; getNamesWithInverses takes text with #30
+    );
+    if (allNames.includes(name)) return { valid: true };
+    return {
+      valid: false,
+      expected: written,
+      allNames: [written, ...allNames.filter((n) => n !== written)],
+    };
+  }
+
+  /** The name check for one side of a fact: a number's rule, else the stored names. */
+  private validateSideName(uid, name) {
+    return isNumberUid(uid)
+      ? this.validateNumberName(uid, name)
+      : this.validateUIDNamePair(uid, name);
   }
 
   async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
@@ -153,12 +214,18 @@ export class ValidationService {
    * "code", played by information only), not the thing's.
    */
   private async isNameFactP(lh_object_uid, rh_object_uid, rel_type_uid) {
-    if (parseInt(lh_object_uid) !== parseInt(rh_object_uid)) return false;
+    // A `#` number can be named too ("mega" for a million): compare as text,
+    // since parseInt of a number UID is NaN, which equals nothing.
+    const sameThing =
+      isNumberUid(lh_object_uid) || isNumberUid(rh_object_uid)
+        ? lh_object_uid === rh_object_uid
+        : parseInt(lh_object_uid) === parseInt(rh_object_uid);
+    if (!sameThing) return false;
     const relUid = parseInt(rel_type_uid);
     if (relUid === ALIAS_FOR_A_TERM) return true;
     const { facts } =
       await this.gellishBaseService._getSpecializationHierarchyInternal(relUid);
-    return facts.some((f) => f.rh_object_uid === ALIAS_FOR_A_TERM);
+    return facts.some((f) => sameUid(f.rh_object_uid, ALIAS_FOR_A_TERM));
   }
 
   /** A temporary UID (1–99, #1263): a new thing in the batch. */
@@ -188,6 +255,38 @@ export class ValidationService {
         isValid: false,
         message: "all fields must be filled",
       };
+    }
+
+    // A `#` UID must be a number in its canonical form (#28, MDR-003): one
+    // number, one UID.
+    for (const [field, uid] of [
+      ["lh", lh_object_uid],
+      ["rh", rh_object_uid],
+    ] as const) {
+      if (!isMalformedNumberUid(uid)) continue;
+      const canonical = canonicalNumberUid(uid);
+      return {
+        isValid: false,
+        message: `${field}_object_uid ${uid} isn't a number's UID: a number is # and its digits as written, with E- and the decimals when it has any (3.4 is #34E-1)${canonical ? `; this one is ${canonical}` : ""}`,
+        field,
+        ...(canonical ? { expected: canonical } : {}),
+        actual: uid,
+      };
+    }
+
+    // A number has one kind, the one its writing gives it: 3.4 is a rational
+    // number with one decimal, never one with two.
+    if (isNumberUid(lh_object_uid) && sameUid(rel_type_uid, QUALIFICATION)) {
+      const kind = numberKindOf(lh_object_uid);
+      if (!sameUid(rh_object_uid, kind)) {
+        return {
+          isValid: false,
+          message: `The number ${writtenTextOf(lh_object_uid)} (${lh_object_uid}) is a value of ${kind} by how it is written, not of ${rh_object_uid}${rh_object_name ? ` (${rh_object_name})` : ""}`,
+          field: "rh" as const,
+          expected: kind,
+          actual: String(rh_object_uid),
+        };
+      }
     }
 
     // Check Validity Context
@@ -231,7 +330,7 @@ export class ValidationService {
     } else {
       lhResult = LHUnknownUID
         ? { valid: true }
-        : await this.validateUIDNamePair(lh_object_uid, lh_object_name);
+        : await this.validateSideName(lh_object_uid, lh_object_name);
     }
 
     const relResult = await this.validateUIDNamePair(
@@ -242,7 +341,7 @@ export class ValidationService {
 
     const rhResult = RHUnknownUID
       ? { valid: true }
-      : await this.validateUIDNamePair(rh_object_uid, rh_object_name);
+      : await this.validateSideName(rh_object_uid, rh_object_name);
 
     const isNameFact = await this.isNameFactP(
       lh_object_uid,
@@ -342,7 +441,7 @@ export class ValidationService {
       lhCanPlayRole = true;
     } else {
       lhCanPlayRole = await this.canPlayRoleP(
-        parseInt(lh_object_uid),
+        uidArg(lh_object_uid),
         lhRole.rh_object_uid,
         kindOverride,
       );
@@ -357,7 +456,7 @@ export class ValidationService {
     }
 
     const rhCanPlayRole = await this.canPlayRoleP(
-      parseInt(rh_object_uid),
+      uidArg(rh_object_uid),
       rhRole.rh_object_uid,
       kindOverride,
     );
