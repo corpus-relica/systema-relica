@@ -5,6 +5,7 @@ import { NameReader } from "../../../orchestration/definition/readers/name.reade
 import { QualifyAspectWriter } from "../definition/qualify-aspect.writer";
 import { AspectValidator } from "../shared/aspect.validator";
 import type { QualifiedKind } from "../../qualification";
+import { Uid } from "@relica/types";
 
 // #1122: Clarity2 checks that Qualify Aspect adds named, new values to a
 // kind of aspect. Information kinds and roles have their own forms, and a
@@ -13,31 +14,29 @@ import type { QualifiedKind } from "../../qualification";
 
 type Payload = PayloadOf<"qualify-aspect">;
 
-const COLOUR = 550003;
+const COLOUR = "550003";
 const payload: Payload = {
   modelType: "qualify-aspect",
-  uid: 1,
+  uid: "1",
   aspect: COLOUR,
   values: [{ name: "teal", definition: "between green and blue" }],
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 const KIND = "kind";
-const ENTITIES: Record<number, [string, string, string]> = {
+const ENTITIES: Record<Uid, [string, string, string]> = {
   [COLOUR]: ["colour", KIND, "aspect"],
-  970035: ["API standard", KIND, "information"],
-  4729: ["relator", KIND, "role"],
-  551599: ["blue", "qualification", "aspect"],
-  670024: ["car", KIND, "physical-object"],
+  "970035": ["API standard", KIND, "information"],
+  "4729": ["relator", KIND, "role"],
+  "551599": ["blue", "qualification", "aspect"],
+  "670024": ["car", KIND, "physical-object"],
 };
 
 const picked = (existing: string[] = ["blue", "red"]): QualifiedKind => ({
-  names: new Map(
-    Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
-  ),
+  names: new Map(Object.entries(ENTITIES).map(([uid, [name]]) => [uid, name])),
   metadata: new Map(
     Object.entries(ENTITIES).map(([uid, [, nature, category]]) => [
-      Number(uid),
+      uid,
       { nature, category },
     ]),
   ),
@@ -54,7 +53,7 @@ describe("aspect validator: Qualify Aspect checks", () => {
   });
 
   it("needs an aspect and a value", () => {
-    expect(check({ ...payload, aspect: 0, values: [] }).errors).toEqual([
+    expect(check({ ...payload, aspect: null, values: [] }).errors).toEqual([
       "Pick the aspect whose values you're adding.",
       "Add a value.",
     ]);
@@ -62,15 +61,15 @@ describe("aspect validator: Qualify Aspect checks", () => {
 
   it.each([
     [
-      970035,
+      "970035",
       "API standard is a kind of information; its values are added with Qualify Information.",
     ],
-    [4729, "relator is a role, and a role has no values."],
+    ["4729", "relator is a role, and a role has no values."],
     [
-      551599,
+      "551599",
       "blue is a value, not a kind of aspect; pick the aspect it is a value of.",
     ],
-    [670024, "car is not a kind of aspect."],
+    ["670024", "car is not a kind of aspect."],
   ])("says why %p can't be given values", (aspect, message) => {
     expect(check({ ...payload, aspect }).errors).toEqual([message]);
   });
@@ -100,7 +99,7 @@ describe("qualify-aspect writer: checkModel", () => {
     new QualifyAspectWriter(
       new AspectValidator(),
       new NameReader({
-        getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+        getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
           uids.map((uid) => ({
             uid,
             facts: [{ lh_object_name: ENTITIES[uid]?.[0] ?? `name of ${uid}` }],
@@ -116,11 +115,11 @@ describe("qualify-aspect writer: checkModel", () => {
     const writer = writerWith({ getEntitiesMetadata, getQualificationNames });
 
     const result = await writer.checkModel(payload, {
-      visibleCollections: [1000000000],
+      visibleCollections: ["1000000000"],
     });
 
-    expect(getEntitiesMetadata).toHaveBeenCalledWith([COLOUR], [1000000000]);
-    expect(getQualificationNames).toHaveBeenCalledWith(COLOUR, [1000000000]);
+    expect(getEntitiesMetadata).toHaveBeenCalledWith([COLOUR], ["1000000000"]);
+    expect(getQualificationNames).toHaveBeenCalledWith(COLOUR, ["1000000000"]);
     expect(result.errors).toEqual([
       'Value 1: colour already has a value called "teal".',
     ]);
@@ -132,8 +131,8 @@ describe("qualify-aspect writer: checkModel", () => {
     const writer = writerWith({ getEntitiesMetadata, getQualificationNames });
 
     const result = await writer.checkModel(
-      { ...payload, aspect: 4729 },
-      { visibleCollections: [1000000000] },
+      { ...payload, aspect: "4729" },
+      { visibleCollections: ["1000000000"] },
     );
 
     expect(getQualificationNames).not.toHaveBeenCalled();

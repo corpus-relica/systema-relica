@@ -3,6 +3,7 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { RelationWriter } from "../definition/relation.writer";
+import { Uid } from "@relica/types";
 
 // #1113: the Kind of Relation form's payload becomes the new relation kind's
 // definition: one specialization per supertype (the library's partial/full
@@ -10,13 +11,13 @@ import { RelationWriter } from "../definition/relation.writer";
 // forward, 1986 inverse), which are its alternative names. Only the
 // specializations carry a definition.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const INVOLVEMENT_AS_PERFORMER = 4761;
-const INVOLVEMENT_AS_MECHANISM = 5687;
-const BEING_PERFORMED = 5529;
-const INSPECTOR = 640043;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const INVOLVEMENT_AS_PERFORMER = "4761";
+const INVOLVEMENT_AS_MECHANISM = "5687";
+const BEING_PERFORMED = "5529";
+const INSPECTOR = "640043";
 
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   [INVOLVEMENT_AS_PERFORMER]: "involvement as performer",
   [INVOLVEMENT_AS_MECHANISM]: "involvement as mechanism",
   [BEING_PERFORMED]: "being performed",
@@ -26,7 +27,7 @@ const NAMES: Record<number, string> = {
 // The fact spec's sample (#1113 intent review).
 const inspection: PayloadOf<"kind-of-relation"> = {
   modelType: "kind-of-relation",
-  uid: 1,
+  uid: "1",
   name: "involvement as inspector",
   nature: "kind",
   category: "relation",
@@ -34,18 +35,18 @@ const inspection: PayloadOf<"kind-of-relation"> = {
     "that indicates that the performer checks the result against a specification",
   ],
   supertypes: [INVOLVEMENT_AS_PERFORMER],
-  role1: 0,
+  role1: null,
   role2: INSPECTOR,
   phrases: { forward: ["has as inspector"], inverse: ["is inspector in"] },
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
+const lookups: Uid[][] = [];
 const writer = () =>
   new RelationWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -71,7 +72,7 @@ const rows = (facts: any[]) =>
     full: f.full_definition,
   }));
 
-const RELATION: [number, string] = [1, "involvement as inspector"];
+const RELATION: [Uid, string] = ["1", "involvement as inspector"];
 
 describe("relation writer: Kind of Relation payload (#1113)", () => {
   it("writes the sample's facts: the specialization, the narrowed role-2 and the two phrases", async () => {
@@ -80,7 +81,7 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
     expect(rows(facts)).toEqual([
       {
         lh: RELATION,
-        rel: [1146, "is a specialization of"],
+        rel: ["1146", "is a specialization of"],
         rh: [INVOLVEMENT_AS_PERFORMER, "involvement as performer"],
         partial:
           "that indicates that the performer checks the result against a specification",
@@ -88,21 +89,21 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
       },
       {
         lh: RELATION,
-        rel: [4733, "requires a role-2 as a"],
+        rel: ["4733", "requires a role-2 as a"],
         rh: [INSPECTOR, "inspector"],
         partial: "",
         full: undefined,
       },
       {
-        lh: [1, "has as inspector"],
-        rel: [1981, "is a synonym of"],
+        lh: ["1", "has as inspector"],
+        rel: ["1981", "is a synonym of"],
         rh: RELATION,
         partial: "",
         full: undefined,
       },
       {
-        lh: [1, "is inspector in"],
-        rel: [1986, "is an inverse of"],
+        lh: ["1", "is inspector in"],
+        rel: ["1986", "is an inverse of"],
         rh: RELATION,
         partial: "",
         full: undefined,
@@ -118,11 +119,11 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
 
   it("writes no role fact when the relation keeps the roles it inherits", async () => {
     const facts = await writer().generateFacts(
-      { ...inspection, role2: 0 },
+      { ...inspection, role2: null },
       options,
     );
 
-    expect(rows(facts).map((r) => r.rel[0])).toEqual([1146, 1981, 1986]);
+    expect(rows(facts).map((r) => r.rel[0])).toEqual(["1146", "1981", "1986"]);
   });
 
   it("writes role-1 on 4731 and role-2 on 4733, the relation first", async () => {
@@ -132,16 +133,16 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
     );
 
     expect(
-      rows(facts).filter((r) => r.rel[0] === 4731 || r.rel[0] === 4733),
+      rows(facts).filter((r) => r.rel[0] === "4731" || r.rel[0] === "4733"),
     ).toEqual([
       expect.objectContaining({
         lh: RELATION,
-        rel: [4731, "requires a role-1 as a"],
+        rel: ["4731", "requires a role-1 as a"],
         rh: [BEING_PERFORMED, "being performed"],
       }),
       expect.objectContaining({
         lh: RELATION,
-        rel: [4733, "requires a role-2 as a"],
+        rel: ["4733", "requires a role-2 as a"],
         rh: [INSPECTOR, "inspector"],
       }),
     ]);
@@ -164,7 +165,7 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
         ...inspection,
         supertypes: [INVOLVEMENT_AS_PERFORMER, INVOLVEMENT_AS_MECHANISM],
         definitions: ["that checks the result", "that uses an instrument"],
-        role2: 0,
+        role2: null,
         phrases: { forward: [], inverse: [] },
       },
       options,
@@ -173,14 +174,14 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
     expect(rows(facts)).toEqual([
       {
         lh: RELATION,
-        rel: [1146, "is a specialization of"],
+        rel: ["1146", "is a specialization of"],
         rh: [INVOLVEMENT_AS_PERFORMER, "involvement as performer"],
         partial: "that checks the result",
         full: "is an involvement as performer that checks the result",
       },
       {
         lh: RELATION,
-        rel: [1146, "is a specialization of"],
+        rel: ["1146", "is a specialization of"],
         rh: [INVOLVEMENT_AS_MECHANISM, "involvement as mechanism"],
         partial: "that uses an instrument",
         full: "is an involvement as mechanism that uses an instrument",
@@ -192,7 +193,7 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
     const facts = await writer().generateFacts(
       {
         ...inspection,
-        role2: 0,
+        role2: null,
         phrases: {
           forward: [
             "has as inspector",
@@ -206,12 +207,12 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
     );
 
     expect(rows(facts).map((r) => [r.lh[1], r.rel[0]])).toEqual([
-      ["involvement as inspector", 1146],
-      ["has as inspector", 1981],
-      ["is inspected by", 1981],
-      ["inspection involvement", 1981],
-      ["is inspector in", 1986],
-      ["inspects", 1986],
+      ["involvement as inspector", "1146"],
+      ["has as inspector", "1981"],
+      ["is inspected by", "1981"],
+      ["inspection involvement", "1981"],
+      ["is inspector in", "1986"],
+      ["inspects", "1986"],
     ]);
     expect(facts.slice(1).every((f) => f.partial_definition === "")).toBe(true);
   });
@@ -222,9 +223,9 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
       {
         ...inspection,
         name: " involvement as inspector ",
-        supertypes: [INVOLVEMENT_AS_PERFORMER, 0],
+        supertypes: [INVOLVEMENT_AS_PERFORMER, null],
         definitions: ["that checks the result", ""],
-        role2: 0,
+        role2: null,
         phrases: { forward: [" has as inspector "], inverse: [" "] },
       },
       options,
@@ -232,15 +233,19 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
 
     expect(lookups).toEqual([[INVOLVEMENT_AS_PERFORMER]]);
     expect(rows(facts).map((r) => [r.lh, r.rel[0], r.rh])).toEqual([
-      [RELATION, 1146, [INVOLVEMENT_AS_PERFORMER, "involvement as performer"]],
-      [[1, "has as inspector"], 1981, RELATION],
+      [
+        RELATION,
+        "1146",
+        [INVOLVEMENT_AS_PERFORMER, "involvement as performer"],
+      ],
+      [["1", "has as inspector"], "1981", RELATION],
     ]);
   });
 
   it("refuses a model without the payload tag", async () => {
     await expect(
       writer().generateFacts(
-        { uid: 1, name: "inspection", nature: "kind", category: "relation" },
+        { uid: "1", name: "inspection", nature: "kind", category: "relation" },
         options,
       ),
     ).rejects.toThrow("Kind of Relation form's payload");

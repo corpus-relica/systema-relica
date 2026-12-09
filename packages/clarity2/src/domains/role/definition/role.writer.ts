@@ -5,7 +5,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../shared/role.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   KIND_OF_ROLE_RELATIONS,
   ROLE_ALT_NAME_RELATIONS,
@@ -31,7 +31,7 @@ const isKindOfRolePayload = (model: unknown): model is KindOfRolePayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-role";
 
 /** The existing entities a payload names; the new role is not one of them. */
-export const pickedEntities = (payload: KindOfRolePayload): number[] => [
+export const pickedEntities = (payload: KindOfRolePayload): Uid[] => [
   ...new Set(
     [
       ...payload.supertypes,
@@ -90,7 +90,7 @@ export class RoleWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isKindOfRolePayload(model)) return this.validateModel(model);
 
@@ -104,7 +104,7 @@ export class RoleWriter implements FactGenerator {
           uids,
           options.visibleCollections ?? [],
         )
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     return this.validator.checkKindOfRole(model, { metadata, names });
   }
 
@@ -122,7 +122,7 @@ export class RoleWriter implements FactGenerator {
             pickedEntities(model),
             options?.visibleCollections,
           )
-        : new Map<number, string>();
+        : new Map<Uid, string>();
     const facts = this.kindOfRoleFacts(model, nameMap);
     this.logger.debug(
       `Generated ${facts.length} facts for role: ${model.name}`,
@@ -137,12 +137,12 @@ export class RoleWriter implements FactGenerator {
    */
   private kindOfRoleFacts(
     payload: KindOfRolePayload,
-    nameMap: Map<number, string>,
+    nameMap: Map<Uid, string>,
   ): Fact[] {
     const { collection } = payload.meta;
     const R = KIND_OF_ROLE_RELATIONS;
 
-    const named = (uid: number): Named => ({
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });

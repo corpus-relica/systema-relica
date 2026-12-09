@@ -8,17 +8,18 @@ import { ValidationResult } from "./relation.types";
 
 import type { PayloadOf } from "@relica/types";
 import { Named, article } from "../../kind-definition";
+import { Uid } from "@relica/types";
 
 type Metadata = { nature: string; category: string } | undefined;
 
 /** What the checks know about the entities a payload picks, from Archivist. */
 export interface PickedEntities {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** For each supertype that is a kind of relation, the roles it passes down. */
-  inherited: Map<number, { role1: Named | null; role2: Named | null }>;
+  inherited: Map<Uid, { role1: Named | null; role2: Named | null }>;
   /** For each picked role kind, its ancestors. */
-  ancestors: Map<number, Set<number>>;
+  ancestors: Map<Uid, Set<Uid>>;
 }
 
 /** Why a pick can't be a relation kind's supertype, if it can't. */
@@ -55,8 +56,8 @@ export class RelationValidator {
   ): ValidationResult {
     const errors: string[] = [];
     const warnings: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
-    const metadataOf = (uid: number) => picked.metadata.get(uid);
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
+    const metadataOf = (uid: Uid) => picked.metadata.get(uid);
 
     if (!payload.name.trim()) errors.push("The relation needs a name.");
 

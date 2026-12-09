@@ -8,11 +8,12 @@ import { ValidationResult } from "./aspect.types";
 import type { PayloadOf } from "@relica/types";
 import { QualifiedKind, newValueErrors } from "../../qualification";
 import { PickedAspect, aspectErrors } from "../../individual-aspect";
+import { Uid } from "@relica/types";
 
 /** What the checks know about each picked supertype, from Archivist. */
 export interface PickedSupertypes {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
 }
 
 /** Why a pick can't be an aspect kind's supertype, if it can't. */
@@ -64,7 +65,7 @@ export class AspectValidator {
     picked: PickedSupertypes,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
     const aspectName = payload.name.trim();
 
     if (!aspectName) errors.push("The aspect needs a name.");

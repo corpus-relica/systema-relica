@@ -1,3 +1,4 @@
+import { tempTaker } from "../../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
@@ -7,7 +8,7 @@ import {
   FactGenerationOptions,
   ModelType,
 } from "../shared/physical-object.types";
-import { Cardinality, PayloadOf } from "@relica/types";
+import { Cardinality, PayloadOf, Uid } from "@relica/types";
 import {
   INDIVIDUAL_RELATIONS,
   INTRINSIC_ASPECT_UID,
@@ -18,17 +19,12 @@ import {
 } from "../shared/physical-object.constants";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
-import {
-  MAX_TEMP_UID,
-  Named,
-  Relation,
-  definitionOf,
-} from "../../kind-definition";
+import { Named, Relation, definitionOf } from "../../kind-definition";
 import type { FactOf } from "../../qualification";
 import { classificationFact } from "../../individual";
 import { forwardPhrase } from "../../forward-phrase";
 import {
-  NUMBER_KIND,
+  numberReaders,
   aspectRowFacts,
   aspectRowPicks,
   lookUpAspectRows,
@@ -72,11 +68,11 @@ const UNTAGGED_KIND =
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
 
 /** The UIDs in `uids` once each, without empty picks (0). */
-const picked = (uids: number[]) => [...new Set(uids.filter(Boolean))];
+const picked = (uids: Uid[]) => [...new Set(uids.filter(Boolean))];
 
 /** What the alternative-name facts are about. */
 type AltNamesSubject = {
-  uid: number;
+  uid: Uid;
   name: string;
   alt_names?: {
     synonyms?: string[];
@@ -151,7 +147,7 @@ export class PhysicalObjectWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (isIndividualPhysicalObjectPayload(model)) {
       return this.validator.checkIndividualPhysicalObject(
@@ -181,9 +177,9 @@ export class PhysicalObjectWriter implements FactGenerator {
           uids,
           options.visibleCollections ?? [],
         )
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     // A new value must not repeat one of its aspect's values.
-    const valuesOf = new Map<number, string[]>();
+    const valuesOf = new Map<Uid, string[]>();
     for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
       valuesOf.set(
         aspect,
@@ -272,8 +268,8 @@ export class PhysicalObjectWriter implements FactGenerator {
             [...new Set(uidsToResolve)],
             options.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });
@@ -367,7 +363,7 @@ export class PhysicalObjectWriter implements FactGenerator {
    */
   private async lookUpIndividualPicks(
     payload: IndividualPhysicalObjectPayload,
-    visibleCollections: number[] | undefined,
+    visibleCollections: Uid[] | undefined,
   ) {
     const scope = visibleCollections ?? [];
     const relations = picked(payload.involvements.map((i) => i.relation));
@@ -380,7 +376,7 @@ export class PhysicalObjectWriter implements FactGenerator {
     const names = await this.nameReader.resolveNames(uids, visibleCollections);
     const metadata = uids.length
       ? await this.archivistService.getEntitiesMetadata(uids, scope)
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     const relationAncestors = new Map(
       await Promise.all(
         relations.map(
@@ -437,8 +433,8 @@ export class PhysicalObjectWriter implements FactGenerator {
             uidsToResolve,
             options.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });
@@ -469,20 +465,11 @@ export class PhysicalObjectWriter implements FactGenerator {
       )),
     );
 
-    let next = payload.uid + 1;
-    const take = () => {
-      if (next > MAX_TEMP_UID) {
-        throw new Error(
-          `The object's aspects and new values need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
-        );
-      }
-      return next++;
-    };
+    const take = tempTaker(payload.uid, "The object's aspects and new values");
     facts.push(
       ...(await aspectRowFacts(fact, object, aspects, {
         named,
-        findNumber: (text) =>
-          this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope),
+        ...numberReaders(this.archivistService, this.nameReader, scope),
         take,
       })),
     );
@@ -512,7 +499,7 @@ export class PhysicalObjectWriter implements FactGenerator {
   private async generateAlternativeNameFacts(
     model: AltNamesSubject,
     options: FactGenerationOptions,
-    nameMap: Map<number, string>,
+    nameMap: Map<Uid, string>,
   ): Promise<Fact[]> {
     const facts: Fact[] = [];
     const alt_names = model.alt_names;

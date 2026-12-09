@@ -4,6 +4,7 @@ import type { PayloadOf } from "@relica/types";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { OccurrenceWriter } from "../definition/occurrence.writer";
 import { OccurrenceValidator } from "../shared/occurrence.validator";
+import { Uid } from "@relica/types";
 
 // #1119: Clarity2 checks that Individual Occurrence gives the occurrence a
 // name and at least one kind of occurrence; that its period is a period in
@@ -16,21 +17,21 @@ import { OccurrenceValidator } from "../shared/occurrence.validator";
 
 type Payload = PayloadOf<"individual-occurrence">;
 
-const ASPECT = 790229;
-const INVOLVEMENT = 4767;
-const MEETING = 1000000022;
-const PERIOD = 1000006388;
-const SQUARE = 1000004360;
-const MARC = 1000000081;
-const TUESDAY = 1000003807;
-const STANDUP = 1000003812;
-const PATTY = 1000001681;
-const NOTE = 1000000117;
-const PARTICIPANT = 5644;
-const PLACE = 5083;
-const BLUE = 551599;
-const COLOUR = 550003;
-const MOBILE_PHONE = 1000000001;
+const ASPECT = "790229";
+const INVOLVEMENT = "4767";
+const MEETING = "1000000022";
+const PERIOD = "1000006388";
+const SQUARE = "1000004360";
+const MARC = "1000000081";
+const TUESDAY = "1000003807";
+const STANDUP = "1000003812";
+const PATTY = "1000001681";
+const NOTE = "1000000117";
+const PARTICIPANT = "5644";
+const PLACE = "5083";
+const BLUE = "551599";
+const COLOUR = "550003";
+const MOBILE_PHONE = "1000000001";
 const START = 1791309600000;
 const END = 1791320400000;
 
@@ -38,62 +39,74 @@ const KIND = "kind";
 const INDIVIDUAL = "individual";
 const VALUE = "qualification";
 // name, nature, category, ancestors, classifiers
-const ENTITIES: Record<number, [string, string, string, number[], number[]]> = {
-  [MEETING]: ["meeting", KIND, "occurrence", [193671], []],
-  [PERIOD]: ["period·1783900128217", INDIVIDUAL, "aspect", [], [2064]],
+const ENTITIES: Record<Uid, [string, string, string, Uid[], Uid[]]> = {
+  [MEETING]: ["meeting", KIND, "occurrence", ["193671"], []],
+  [PERIOD]: ["period·1783900128217", INDIVIDUAL, "aspect", [], ["2064"]],
   2064: ["period in time", KIND, "aspect", [ASPECT], []],
-  [SQUARE]: ["Jack London Square", INDIVIDUAL, "physical-object", [], [700117]],
-  700117: ["public square", KIND, "physical-object", [730044], []],
-  [MARC]: ["Marc-Philippe", INDIVIDUAL, "physical-object", [], [990007]],
-  990007: ["man", KIND, "physical-object", [730044], []],
-  [TUESDAY]: ["TheTuesday", INDIVIDUAL, "occurrence", [], [193671]],
+  [SQUARE]: [
+    "Jack London Square",
+    INDIVIDUAL,
+    "physical-object",
+    [],
+    ["700117"],
+  ],
+  "700117": ["public square", KIND, "physical-object", ["730044"], []],
+  [MARC]: ["Marc-Philippe", INDIVIDUAL, "physical-object", [], ["990007"]],
+  "990007": ["man", KIND, "physical-object", ["730044"], []],
+  [TUESDAY]: ["TheTuesday", INDIVIDUAL, "occurrence", [], ["193671"]],
   [STANDUP]: ["StandupMeeting", INDIVIDUAL, "occurrence", [], [MEETING]],
   [PATTY]: [
     "ThePatty - burger cooking",
     INDIVIDUAL,
     "occurrence",
     [],
-    [193671],
+    ["193671"],
   ],
-  [NOTE]: ["a note", INDIVIDUAL, "information", [], [970002]],
+  [NOTE]: ["a note", INDIVIDUAL, "information", [], ["970002"]],
   [PARTICIPANT]: [
     "involvement as participant",
     KIND,
     "relation",
-    [INVOLVEMENT, 2850],
+    [INVOLVEMENT, "2850"],
     [],
   ],
-  4761: [
+  "4761": [
     "involvement as performer",
     KIND,
     "relation",
-    [5687, INVOLVEMENT, 2850],
+    ["5687", INVOLVEMENT, "2850"],
     [],
   ],
-  [INVOLVEMENT]: ["involvement in an occurrence", KIND, "relation", [2850], []],
+  [INVOLVEMENT]: [
+    "involvement in an occurrence",
+    KIND,
+    "relation",
+    ["2850"],
+    [],
+  ],
   [PLACE]: [
     "involvement as place of occurrence",
     KIND,
     "relation",
-    [INVOLVEMENT, 2850],
+    [INVOLVEMENT, "2850"],
     [],
   ],
-  1190: [
+  "1190": [
     "assembly relation of a part in a whole individual physical object",
     KIND,
     "relation",
-    [4662, 2850],
+    ["4662", "2850"],
     [],
   ],
   [BLUE]: ["blue", VALUE, "aspect", [], []],
   [COLOUR]: ["colour", KIND, "aspect", [ASPECT], []],
-  [MOBILE_PHONE]: ["mobile phone", KIND, "physical-object", [730044], []],
-  4729: ["relator", KIND, "role", [160170, ASPECT], []],
+  [MOBILE_PHONE]: ["mobile phone", KIND, "physical-object", ["730044"], []],
+  "4729": ["relator", KIND, "role", ["160170", ASPECT], []],
 };
 
 const payload: Payload = {
   modelType: "individual-occurrence",
-  uid: 1,
+  uid: "1",
   name: "Tuesday jam session",
   nature: "individual",
   category: "occurrence",
@@ -107,15 +120,15 @@ const payload: Payload = {
   wholes: [TUESDAY],
   previous: [STANDUP],
   next: [],
-  meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+  meta: { collection: { uid: "1000006985", name: "benson's Facts" } },
 };
 
 const calls: string[] = [];
-const writer = (timeKind: number | null = 1000000023) =>
+const writer = (timeKind: Uid | null = "1000000023") =>
   new OccurrenceWriter(
     new OccurrenceValidator(),
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
         uids.map((uid) => ({
           uid,
           facts: [{ lh_object_name: ENTITIES[uid][0] }],
@@ -123,7 +136,7 @@ const writer = (timeKind: number | null = 1000000023) =>
       ),
     } as any),
     {
-      getEntitiesMetadata: jest.fn(async (uids: number[]) => {
+      getEntitiesMetadata: jest.fn(async (uids: Uid[]) => {
         calls.push(`metadata ${uids}`);
         return new Map(
           uids.map((uid) => [
@@ -132,11 +145,11 @@ const writer = (timeKind: number | null = 1000000023) =>
           ]),
         );
       }),
-      getAncestors: jest.fn(async (uid: number) => {
+      getAncestors: jest.fn(async (uid: Uid) => {
         calls.push(`ancestors ${uid}`);
         return ENTITIES[uid][3];
       }),
-      getClassifiers: jest.fn(async (uid: number) => {
+      getClassifiers: jest.fn(async (uid: Uid) => {
         calls.push(`classifiers ${uid}`);
         return ENTITIES[uid][4];
       }),
@@ -147,13 +160,13 @@ const writer = (timeKind: number | null = 1000000023) =>
     } as any,
   );
 
-const check = (p: Partial<Payload>, timeKind?: number | null) =>
+const check = (p: Partial<Payload>, timeKind?: Uid | null) =>
   writer(timeKind).checkModel(
     { ...payload, ...p },
-    { visibleCollections: [1000006985] },
+    { visibleCollections: ["1000006985"] },
   );
 
-const errorsOf = async (p: Partial<Payload>, timeKind?: number | null) =>
+const errorsOf = async (p: Partial<Payload>, timeKind?: Uid | null) =>
   (await check(p, timeKind)).errors;
 
 describe("occurrence validator: Individual Occurrence checks", () => {
@@ -167,7 +180,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
         description: "",
         alt_names: { synonyms: [], abbrevs: [], codes: [] },
         period: { mode: "none" },
-        place: 0,
+        place: null,
         involvements: [],
         wholes: [],
         previous: [],
@@ -176,7 +189,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
   });
 
   it("asks for a name and a kind", async () => {
-    expect(await errorsOf({ name: " ", kinds: [0] })).toEqual([
+    expect(await errorsOf({ name: " ", kinds: [null] })).toEqual([
       "Give the occurrence a name.",
       "Pick what kind of occurrence it is.",
     ]);
@@ -189,7 +202,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
     ],
     [BLUE, "blue is a value, not a kind of occurrence."],
     [COLOUR, "colour is a kind of aspect, not a kind of occurrence."],
-    [4729, "relator is a role, not a kind of occurrence."],
+    ["4729", "relator is a role, not a kind of occurrence."],
     [
       MOBILE_PHONE,
       "mobile phone is a kind of physical object, not a kind of occurrence.",
@@ -214,9 +227,9 @@ describe("occurrence validator: Individual Occurrence checks", () => {
   });
 
   it.each([
-    [0, "Pick the period it occurs during, or choose none."],
+    [null, "Pick the period it occurs during, or choose none."],
     [
-      2064,
+      "2064",
       "Period: period in time is a kind, not an individual; pick a period itself.",
     ],
     [SQUARE, "Period: Jack London Square is not a period in time."],
@@ -247,7 +260,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
 
   it.each([
     [
-      700117,
+      "700117",
       "Place: public square is a kind, not an individual; pick a physical object itself.",
     ],
     [TUESDAY, "Place: TheTuesday is not a physical object."],
@@ -259,7 +272,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
     expect(
       await check({
         involvements: [
-          { entity: NOTE, relation: 4761 },
+          { entity: NOTE, relation: "4761" },
           { entity: TUESDAY, relation: PARTICIPANT },
         ],
       }),
@@ -270,12 +283,12 @@ describe("occurrence validator: Individual Occurrence checks", () => {
     expect(
       await errorsOf({
         involvements: [
-          { entity: 0, relation: 0 },
-          { entity: 990007, relation: PARTICIPANT },
+          { entity: null, relation: null },
+          { entity: "990007", relation: PARTICIPANT },
           { entity: BLUE, relation: PARTICIPANT },
           { entity: MARC, relation: INVOLVEMENT },
           { entity: MARC, relation: PLACE },
-          { entity: MARC, relation: 1190 },
+          { entity: MARC, relation: "1190" },
         ],
       }),
     ).toEqual([
@@ -295,7 +308,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
         involvements: [
           { entity: MARC, relation: PARTICIPANT },
           { entity: MARC, relation: PARTICIPANT },
-          { entity: MARC, relation: 4761 },
+          { entity: MARC, relation: "4761" },
         ],
       }),
     ).toEqual([
@@ -306,7 +319,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
   it("checks parts, wholes, previous and next", async () => {
     expect(
       await errorsOf({
-        parts: [0, MEETING],
+        parts: [null, MEETING],
         wholes: [SQUARE],
         previous: [STANDUP, STANDUP],
         next: [PATTY],
@@ -346,7 +359,7 @@ describe("occurrence validator: Individual Occurrence checks", () => {
     const { modelType, ...untagged } = payload;
     expect(
       await writer().checkModel(untagged as any, {
-        visibleCollections: [1000006985],
+        visibleCollections: ["1000006985"],
       }),
     ).toMatchObject({ valid: false });
   });

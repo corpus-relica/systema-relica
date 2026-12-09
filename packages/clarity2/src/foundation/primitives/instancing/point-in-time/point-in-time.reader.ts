@@ -3,6 +3,7 @@ import { ArchivistService } from "../../../core/archivist/archivist.service";
 import { PointInTimeIndividualAspect } from "../../../../types/semantic-models";
 import { HAS_ON_SCALE_AS_VALUE } from "../../../../constants/temporal-entities.constants";
 import { msOfTimeValueName } from "../time-value";
+import { Uid } from "@relica/types";
 
 /**
  * Point-in-Time Reader Service
@@ -25,7 +26,7 @@ export class PointInTimeReader {
    */
   async enrichPointInTimeAspect(
     baseModel: any,
-    visibleCollections: number[] = [],
+    visibleCollections: Uid[] = [],
   ): Promise<PointInTimeIndividualAspect> {
     try {
       this.logger.debug(
@@ -71,8 +72,8 @@ export class PointInTimeReader {
    * @returns The time in ms, or null
    */
   private async retrieveTimestampValue(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<number | null> {
     try {
       // Get timestamp value using "has on scale as value" relation
@@ -118,8 +119,8 @@ export class PointInTimeReader {
    * @param classifierUid - The classifier UID of the aspect
    * @returns True if the aspect is a point-in-time
    */
-  isPointInTime(classifierUid: number): boolean {
+  isPointInTime(classifierUid: Uid): boolean {
     // 550023 is the UID for "point in time" classification
-    return classifierUid === 550023;
+    return classifierUid === "550023";
   }
 }

@@ -1,3 +1,4 @@
+import { tempTaker } from "../../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import {
@@ -5,7 +6,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../../../types/fact-generation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   BEING_IN_STATE,
   KIND_OF_STATE_ALT_NAME_RELATIONS,
@@ -15,16 +16,11 @@ import {
 import { StateValidator } from "../shared/state.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import {
-  MAX_TEMP_UID,
-  Named,
-  Relation,
-  definitionOf,
-} from "../../kind-definition";
+import { Named, Relation, definitionOf } from "../../kind-definition";
 import { classificationFact } from "../../individual";
 import type { FactOf } from "../../qualification";
 import {
-  NUMBER_KIND,
+  numberReaders,
   aspectRowFacts,
   aspectRowPicks,
   lookUpAspectRows,
@@ -65,7 +61,7 @@ const UNTAGGED_INDIVIDUAL =
   "An individual state is written from the Individual State form's payload (modelType individual-state)";
 
 /** The existing entities a payload names; the new kind is not one of them. */
-export const pickedEntities = (payload: KindOfStatePayload): number[] => [
+export const pickedEntities = (payload: KindOfStatePayload): Uid[] => [
   ...new Set(
     [...payload.supertypes, ...aspectEntities(payload.defining_aspects)].filter(
       Boolean,
@@ -130,7 +126,7 @@ export class StateWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (isIndividualStatePayload(model)) {
       const uids = [...new Set([model.object, model.kind].filter(Boolean))];
@@ -143,7 +139,7 @@ export class StateWriter implements FactGenerator {
             uids,
             options.visibleCollections ?? [],
           )
-        : new Map<number, { nature: string; category: string }>();
+        : new Map<Uid, { nature: string; category: string }>();
       const aspects = await lookUpAspectRows(
         model.aspects,
         options.visibleCollections,
@@ -170,9 +166,9 @@ export class StateWriter implements FactGenerator {
           uids,
           options.visibleCollections ?? [],
         )
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     // A new value must not repeat one of its aspect's values.
-    const valuesOf = new Map<number, string[]>();
+    const valuesOf = new Map<Uid, string[]>();
     for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
       valuesOf.set(
         aspect,
@@ -241,8 +237,8 @@ export class StateWriter implements FactGenerator {
     const nameMap =
       options?.resolveNames !== false
         ? await this.nameReader.resolveNames(uids, options?.visibleCollections)
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });
@@ -275,20 +271,11 @@ export class StateWriter implements FactGenerator {
       facts.push(fact(named(payload.object), BEING_IN_STATE, state));
     }
 
-    let next = payload.uid + 1;
-    const take = () => {
-      if (next > MAX_TEMP_UID) {
-        throw new Error(
-          `The state's aspects and new values need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
-        );
-      }
-      return next++;
-    };
+    const take = tempTaker(payload.uid, "The state's aspects and new values");
     facts.push(
       ...(await aspectRowFacts(fact, state, payload.aspects, {
         named,
-        findNumber: (text) =>
-          this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope),
+        ...numberReaders(this.archivistService, this.nameReader, scope),
         take,
       })),
     );
@@ -326,8 +313,8 @@ export class StateWriter implements FactGenerator {
             [...new Set(uidsToResolve)],
             options?.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });

@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -20,20 +20,20 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 
 type Payload = PayloadOf<"individual-occurrence">;
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const MEETING = 1000000022;
-const PERIOD = 1000006388;
-const SQUARE = 1000004360;
-const MARC = 1000000081;
-const TUESDAY = 1000003807;
-const STANDUP = 1000003812;
-const PATTY = 1000001681;
-const PARTICIPANT = 5644;
-const COOK = 1000000257;
-const TIME_IN_MS = 1000000023;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const MEETING = "1000000022";
+const PERIOD = "1000006388";
+const SQUARE = "1000004360";
+const MARC = "1000000081";
+const TUESDAY = "1000003807";
+const STANDUP = "1000003812";
+const PATTY = "1000001681";
+const PARTICIPANT = "5644";
+const COOK = "1000000257";
+const TIME_IN_MS = "1000000023";
 const START = 1791309600000;
 const END = 1791320400000;
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   [MEETING]: "meeting",
   [PERIOD]: "period·1783900128217",
   [SQUARE]: "Jack London Square",
@@ -45,23 +45,23 @@ const NAMES: Record<number, string> = {
   [COOK]: "involvement as cook",
 };
 // Points in time on "dev", by name, and values of time in milliseconds.
-const POINTS: Record<string, number> = {
-  [`${END}·${TIME_IN_MS}`]: 1000009001,
+const POINTS: Record<string, Uid> = {
+  [`${END}·${TIME_IN_MS}`]: "1000009001",
 };
-const VALUES: Record<string, number> = { [`${START}`]: 1000009100 };
+const VALUES: Record<string, Uid> = { [`${START}`]: "1000009100" };
 // Forward phrases (1981) by relation; the cook has none.
-const PHRASES: Record<number, { fact_uid: number; name: string }[]> = {
-  [PARTICIPANT]: [{ fact_uid: 1001, name: "has as participant" }],
-  4761: [
-    { fact_uid: 2003, name: "has as performer" },
-    { fact_uid: 2001, name: "is performed by" },
+const PHRASES: Record<Uid, { fact_uid: Uid; name: string }[]> = {
+  [PARTICIPANT]: [{ fact_uid: "1001", name: "has as participant" }],
+  "4761": [
+    { fact_uid: "2003", name: "has as performer" },
+    { fact_uid: "2001", name: "is performed by" },
   ],
 };
 
 // The #1119 fact spec's sample.
 const payload: Payload = {
   modelType: "individual-occurrence",
-  uid: 1,
+  uid: "1",
   name: "Tuesday jam session",
   nature: "individual",
   category: "occurrence",
@@ -78,17 +78,17 @@ const payload: Payload = {
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
-const pointLookups: [number, string, number[]][] = [];
+const lookups: Uid[][] = [];
+const pointLookups: [Uid, string, Uid[]][] = [];
 const writer = (
-  timeKind: number | null = TIME_IN_MS,
+  timeKind: Uid | null = TIME_IN_MS,
   points = POINTS,
   values = VALUES,
 ) =>
   new OccurrenceWriter(
     new OccurrenceValidator(),
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -97,24 +97,26 @@ const writer = (
       }),
     } as any),
     {
-      findSubtypeByName: jest.fn(async (supertype: number, name: string) =>
-        supertype === 4690 && name === "time in milliseconds" ? timeKind : null,
+      findSubtypeByName: jest.fn(async (supertype: Uid, name: string) =>
+        supertype === "4690" && name === "time in milliseconds"
+          ? timeKind
+          : null,
       ),
       findIndividualByName: jest.fn(
-        async (kind: number, name: string, scope: number[]) => {
+        async (kind: Uid, name: string, scope: Uid[]) => {
           pointLookups.push([kind, name, scope]);
           return name in points ? points[name] : null;
         },
       ),
-      findValueByName: jest.fn(async (kind: number, name: string) =>
+      findValueByName: jest.fn(async (kind: Uid, name: string) =>
         kind === TIME_IN_MS && name in values ? values[name] : null,
       ),
-      getFactsWithExactRelation: jest.fn(async (uid: number) =>
+      getFactsWithExactRelation: jest.fn(async (uid: Uid) =>
         (PHRASES[uid] ?? []).map((p) => ({
           fact_uid: p.fact_uid,
           lh_object_uid: uid,
           lh_object_name: p.name,
-          rel_type_uid: 1981,
+          rel_type_uid: "1981",
           rh_object_uid: uid,
         })),
       ),
@@ -150,55 +152,69 @@ describe("individual-occurrence writer (#1119)", () => {
 
     expect(triples(facts)).toEqual([
       [
-        1,
+        "1",
         "Tuesday jam session",
-        1225,
+        "1225",
         "is classified as a",
         MEETING,
         "meeting",
       ],
-      [1, "jam", 1981, "is a synonym of", 1, "Tuesday jam session"],
+      ["1", "jam", "1981", "is a synonym of", "1", "Tuesday jam session"],
       [
-        2,
+        "2",
         `period·${START}`,
-        1225,
+        "1225",
         "is classified as a",
-        2064,
+        "2064",
         "period in time",
       ],
-      [3, startPoint, 1225, "is classified as a", 550023, "point in time"],
       [
-        4,
+        "3",
+        startPoint,
+        "1225",
+        "is classified as a",
+        "550023",
+        "point in time",
+      ],
+      [
+        "4",
         `${START}`,
-        1726,
+        "1726",
         "is a qualification of",
         TIME_IN_MS,
         "time in milliseconds",
       ],
-      [3, startPoint, 5025, "maps on scale to", 4, `${START}`],
-      [2, `period·${START}`, 1384, "begins at", 3, startPoint],
-      [5, endPoint, 1225, "is classified as a", 550023, "point in time"],
+      ["3", startPoint, "5025", "maps on scale to", "4", `${START}`],
+      ["2", `period·${START}`, "1384", "begins at", "3", startPoint],
+      ["5", endPoint, "1225", "is classified as a", "550023", "point in time"],
       [
-        6,
+        "6",
         `${END}`,
-        1726,
+        "1726",
         "is a qualification of",
         TIME_IN_MS,
         "time in milliseconds",
       ],
-      [5, endPoint, 5025, "maps on scale to", 6, `${END}`],
-      [2, `period·${START}`, 1281, "terminates at", 5, endPoint],
-      [1, "Tuesday jam session", 4872, "occurs during", 2, `period·${START}`],
+      ["5", endPoint, "5025", "maps on scale to", "6", `${END}`],
+      ["2", `period·${START}`, "1281", "terminates at", "5", endPoint],
       [
-        1,
+        "1",
         "Tuesday jam session",
-        5083,
+        "4872",
+        "occurs during",
+        "2",
+        `period·${START}`,
+      ],
+      [
+        "1",
+        "Tuesday jam session",
+        "5083",
         "has as place of occurrence",
         SQUARE,
         "Jack London Square",
       ],
       [
-        1,
+        "1",
         "Tuesday jam session",
         PARTICIPANT,
         "has as participant",
@@ -206,9 +222,9 @@ describe("individual-occurrence writer (#1119)", () => {
         "Marc-Philippe",
       ],
       [
-        1,
+        "1",
         "Tuesday jam session",
-        1254,
+        "1254",
         "composition of an occurrence",
         TUESDAY,
         "TheTuesday",
@@ -216,9 +232,9 @@ describe("individual-occurrence writer (#1119)", () => {
       [
         STANDUP,
         "StandupMeeting",
-        1388,
+        "1388",
         "occurs before",
-        1,
+        "1",
         "Tuesday jam session",
       ],
     ]);
@@ -250,33 +266,40 @@ describe("individual-occurrence writer (#1119)", () => {
     // the start point is new but its value exists (1000009100).
     expect(
       triples(facts).filter(([, , rel]) =>
-        [1225, 1726, 5025, 1384, 1281].includes(rel as number),
+        ["1225", "1726", "5025", "1384", "1281"].includes(rel as Uid),
       ),
     ).toEqual([
       [
-        1,
+        "1",
         "Tuesday jam session",
-        1225,
+        "1225",
         "is classified as a",
         MEETING,
         "meeting",
       ],
       [
-        2,
+        "2",
         `period·${START}`,
-        1225,
+        "1225",
         "is classified as a",
-        2064,
+        "2064",
         "period in time",
       ],
-      [3, startPoint, 1225, "is classified as a", 550023, "point in time"],
-      [3, startPoint, 5025, "maps on scale to", 1000009100, `${START}`],
-      [2, `period·${START}`, 1384, "begins at", 3, startPoint],
-      [2, `period·${START}`, 1281, "terminates at", 1000009001, endPoint],
+      [
+        "3",
+        startPoint,
+        "1225",
+        "is classified as a",
+        "550023",
+        "point in time",
+      ],
+      ["3", startPoint, "5025", "maps on scale to", "1000009100", `${START}`],
+      ["2", `period·${START}`, "1384", "begins at", "3", startPoint],
+      ["2", `period·${START}`, "1281", "terminates at", "1000009001", endPoint],
     ]);
     expect(pointLookups).toEqual([
-      [550023, startPoint, [COLLECTION.uid]],
-      [550023, endPoint, [COLLECTION.uid]],
+      ["550023", startPoint, [COLLECTION.uid]],
+      ["550023", endPoint, [COLLECTION.uid]],
     ]);
   });
 
@@ -286,9 +309,9 @@ describe("individual-occurrence writer (#1119)", () => {
       options,
     );
     expect(
-      open.filter((f) => [1384, 1281, 4872].includes(f.rel_type_uid)),
+      open.filter((f) => ["1384", "1281", "4872"].includes(f.rel_type_uid)),
     ).toHaveLength(2);
-    expect(open.find((f) => f.rel_type_uid === 1281)).toBeUndefined();
+    expect(open.find((f) => f.rel_type_uid === "1281")).toBeUndefined();
 
     const picked = await writer().generateFacts(
       { ...payload, period: { mode: "existing", period: PERIOD } },
@@ -296,19 +319,19 @@ describe("individual-occurrence writer (#1119)", () => {
     );
     expect(
       triples(picked).filter(([, , rel]) =>
-        [2064, 550023, 1384, 1281, 4872].includes(rel as number),
+        ["2064", "550023", "1384", "1281", "4872"].includes(rel as Uid),
       ),
     ).toEqual([
       [
-        1,
+        "1",
         "Tuesday jam session",
-        4872,
+        "4872",
         "occurs during",
         PERIOD,
         "period·1783900128217",
       ],
     ]);
-    expect(picked.find((f) => f.rh_object_uid === 2064)).toBeUndefined();
+    expect(picked.find((f) => f.rh_object_uid === "2064")).toBeUndefined();
   });
 
   it("writes parts and wholes part first, previous and next earlier first", async () => {
@@ -316,7 +339,7 @@ describe("individual-occurrence writer (#1119)", () => {
       {
         ...payload,
         period: { mode: "none" },
-        place: 0,
+        place: null,
         involvements: [],
         parts: [PATTY],
         wholes: [TUESDAY],
@@ -327,13 +350,13 @@ describe("individual-occurrence writer (#1119)", () => {
     );
     expect(
       facts
-        .filter((f) => [1254, 1388].includes(f.rel_type_uid))
+        .filter((f) => ["1254", "1388"].includes(f.rel_type_uid))
         .map((f) => [f.lh_object_uid, f.rel_type_uid, f.rh_object_uid]),
     ).toEqual([
-      [PATTY, 1254, 1],
-      [1, 1254, TUESDAY],
-      [STANDUP, 1388, 1],
-      [1, 1388, PATTY],
+      [PATTY, "1254", "1"],
+      ["1", "1254", TUESDAY],
+      [STANDUP, "1388", "1"],
+      ["1", "1388", PATTY],
     ]);
   });
 
@@ -342,7 +365,7 @@ describe("individual-occurrence writer (#1119)", () => {
       {
         ...payload,
         involvements: [
-          { entity: MARC, relation: 4761 },
+          { entity: MARC, relation: "4761" },
           { entity: MARC, relation: COOK },
         ],
       },
@@ -353,8 +376,8 @@ describe("individual-occurrence writer (#1119)", () => {
         .filter((f) => f.rh_object_uid === MARC)
         .map((f) => [f.lh_object_uid, f.rel_type_uid, f.rel_type_name]),
     ).toEqual([
-      [1, 4761, "is performed by"],
-      [1, COOK, "involvement as cook"],
+      ["1", "4761", "is performed by"],
+      ["1", COOK, "involvement as cook"],
     ]);
   });
 
@@ -362,28 +385,28 @@ describe("individual-occurrence writer (#1119)", () => {
     const facts = await writer().generateFacts(
       {
         ...payload,
-        kinds: [0],
+        kinds: [null],
         alt_names: { synonyms: [""], abbrevs: [], codes: [] },
         period: { mode: "new", start: null, end: null },
-        place: 0,
+        place: null,
         involvements: [
-          { entity: MARC, relation: 0 },
-          { entity: 0, relation: PARTICIPANT },
+          { entity: MARC, relation: null },
+          { entity: null, relation: PARTICIPANT },
         ],
-        parts: [0],
-        wholes: [0],
-        previous: [0],
-        next: [0],
+        parts: [null],
+        wholes: [null],
+        previous: [null],
+        next: [null],
       },
       options,
     );
     expect(facts).toEqual([]);
 
     const existing = await writer().generateFacts(
-      { ...payload, period: { mode: "existing", period: 0 } },
+      { ...payload, period: { mode: "existing", period: null } },
       options,
     );
-    expect(existing.find((f) => f.rel_type_uid === 4872)).toBeUndefined();
+    expect(existing.find((f) => f.rel_type_uid === "4872")).toBeUndefined();
   });
 
   it("names the picks from the caller's collections", async () => {

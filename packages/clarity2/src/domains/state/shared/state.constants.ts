@@ -7,9 +7,9 @@
 // in lh_object_name. Its specializations and defining aspects use the shared
 // relations (kind-definition.ts, defining-aspect.ts).
 export const KIND_OF_STATE_ALT_NAME_RELATIONS = {
-  synonyms: { uid: 1981, phrase: "is a synonym of" },
-  abbrevs: { uid: 1982, phrase: "is an abbreviation of" },
-  codes: { uid: 1983, phrase: "is a code for" },
+  synonyms: { uid: "1981", phrase: "is a synonym of" },
+  abbrevs: { uid: "1982", phrase: "is an abbreviation of" },
+  codes: { uid: "1983", phrase: "is a code for" },
 } as const;
 
 // Model type identifiers
@@ -21,7 +21,7 @@ export const STATE_MODEL_TYPES = {
 // An individual state (#1120): `object > 5448 > state`, object first (role-1
 // 5450 adopter of state, played by physical objects), read with the
 // relation's forward phrase.
-export const BEING_IN_STATE = { uid: 5448, phrase: "is in state" } as const;
+export const BEING_IN_STATE = { uid: "5448", phrase: "is in state" } as const;
 
 // Default values
 export const STATE_DEFAULTS = {

@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -13,31 +13,39 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 // #1118: the Individual Aspect form's payload becomes one aspect of one
 // individual, as addQualifiedAspect / addQuantitativeAspect write it: the
 // aspect classified under its kind, possessed by its owner, and valued by a
-// quality (5020) or a number (5025, the unit on the fact). A number is
-// interned by its text; a new quality is also a new value of the kind.
+// quality (5020) or a number (5025, the unit on the fact). A number's UID is
+// its written value (MDR-003, #31), and its 1726 is written only when the
+// caller sees none; a new quality is also a new value of the kind.
 
 type Payload = PayloadOf<"individual-aspect">;
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const PHONE = 1000000099;
-const MASS = 550020;
-const KG = 570039;
-const COLOUR = 550003;
-const BLUE = 550004;
-const NAMES: Record<number, string> = {
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const PHONE = "1000000099";
+const MASS = "550020";
+const KG = "570039";
+const COLOUR = "550003";
+const BLUE = "550004";
+const NAMES: Record<Uid, string> = {
   [PHONE]: "Marc's phone",
   [MASS]: "mass",
   [KG]: "kg",
   [COLOUR]: "colour",
   [BLUE]: "blue",
+  "928233": "rational number with one decimal",
+  "928234": "rational number with two decimals",
+  "928235": "rational number with three decimals",
+  "920005": "integer number",
 };
-// Values of 928234 on "dev": "0.21" and "0".
-const NUMBERS: Record<string, number> = { "0.21": 924561, "0": 1000004538 };
+// The numbers the caller already sees classified, and as what.
+const CLASSIFIED: Record<Uid, Uid[]> = {
+  "#21E-2": ["928234"],
+  "#0": ["920005"],
+};
 
 // The form's first sample (the #1118 fact spec).
 const payload: Payload = {
   modelType: "individual-aspect",
-  uid: 1,
+  uid: "1",
   name: "Marc's phone-mass",
   nature: "individual",
   category: "aspect",
@@ -47,13 +55,13 @@ const payload: Payload = {
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
-const numberLookups: [number, string, number[]][] = [];
+const lookups: Uid[][] = [];
+const numberLookups: [Uid, Uid[]][] = [];
 const writer = () =>
   new AspectWriter(
     new AspectValidator(),
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -62,12 +70,10 @@ const writer = () =>
       }),
     } as any),
     {
-      findValueByName: jest.fn(
-        async (kind: number, name: string, scope: number[]) => {
-          numberLookups.push([kind, name, scope]);
-          return NUMBERS[name] ?? null;
-        },
-      ),
+      getValueKinds: jest.fn(async (uid: Uid, scope: Uid[]) => {
+        numberLookups.push([uid, scope]);
+        return CLASSIFIED[uid] ?? [];
+      }),
     } as any,
   );
 
@@ -99,9 +105,9 @@ describe("individual-aspect writer (#1118)", () => {
     expect(facts).toEqual([
       {
         ...base,
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: "Marc's phone-mass",
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rel_type_name: "is classified as a",
         rh_object_uid: MASS,
         rh_object_name: "mass",
@@ -111,18 +117,18 @@ describe("individual-aspect writer (#1118)", () => {
         ...base,
         lh_object_uid: PHONE,
         lh_object_name: "Marc's phone",
-        rel_type_uid: 1727,
+        rel_type_uid: "1727",
         rel_type_name: "has aspect",
-        rh_object_uid: 1,
+        rh_object_uid: "1",
         rh_object_name: "Marc's phone-mass",
       },
       {
         ...base,
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: "Marc's phone-mass",
-        rel_type_uid: 5025,
+        rel_type_uid: "5025",
         rel_type_name: "maps on scale to",
-        rh_object_uid: 924561,
+        rh_object_uid: "#21E-2",
         rh_object_name: "0.21",
         uom_uid: KG,
         uom_name: "kg",
@@ -130,19 +136,25 @@ describe("individual-aspect writer (#1118)", () => {
     ]);
   });
 
-  it("interns a number by its text in the caller's collections, and adds a new one", async () => {
+  it("writes a number by its UID, and its 1726 to the kind its writing gives when the caller sees none", async () => {
     numberLookups.length = 0;
     const facts = await writer().generateFacts(
-      { ...payload, value: { mode: "number", number: " 0.215 ", unit: KG } },
+      { ...payload, value: { mode: "number", number: "0.215", unit: KG } },
       options,
     );
 
-    expect(numberLookups).toEqual([[928234, "0.215", [COLLECTION.uid]]]);
+    expect(numberLookups).toEqual([["#215E-3", [COLLECTION.uid]]]);
     expect(triples(facts)).toEqual([
-      [1, "Marc's phone-mass", 1225, MASS, "mass"],
-      [PHONE, "Marc's phone", 1727, 1, "Marc's phone-mass"],
-      [2, "0.215", 1726, 928234, "rational number with two decimals"],
-      [1, "Marc's phone-mass", 5025, 2, "0.215"],
+      ["1", "Marc's phone-mass", "1225", MASS, "mass"],
+      [PHONE, "Marc's phone", "1727", "1", "Marc's phone-mass"],
+      [
+        "#215E-3",
+        "0.215",
+        "1726",
+        "928235",
+        "rational number with three decimals",
+      ],
+      ["1", "Marc's phone-mass", "5025", "#215E-3", "0.215"],
     ]);
     expect(facts[2]).toMatchObject({
       rel_type_name: "is a qualification of",
@@ -153,17 +165,36 @@ describe("individual-aspect writer (#1118)", () => {
 
   it("keeps 0 as a value, and writes no unit when there is none", async () => {
     const facts = await writer().generateFacts(
-      { ...payload, value: { mode: "number", number: "0", unit: 0 } },
+      { ...payload, value: { mode: "number", number: "0", unit: null } },
       options,
     );
 
-    const value = facts.find((f) => f.rel_type_uid === 5025);
+    const value = facts.find((f) => f.rel_type_uid === "5025");
     expect(value).toMatchObject({
-      rh_object_uid: 1000004538,
+      rh_object_uid: "#0",
       rh_object_name: "0",
     });
     expect(value).not.toHaveProperty("uom_uid");
+    // the caller sees "0" classified already: no second 1726
+    expect(facts.map((f) => f.rel_type_uid)).toEqual(["1225", "1727", "5025"]);
   });
+
+  it.each([
+    ["3.4", "#34E-1", "928233", "rational number with one decimal"],
+    ["3.40", "#340E-2", "928234", "rational number with two decimals"],
+  ])(
+    "writes %p as %p, a value of %p: trailing zeros count",
+    async (number, uid, kind, kindName) => {
+      const facts = await writer().generateFacts(
+        { ...payload, value: { mode: "number", number, unit: KG } },
+        options,
+      );
+      expect(triples(facts).slice(2)).toEqual([
+        [uid, number, "1726", kind, kindName],
+        ["1", "Marc's phone-mass", "5025", uid, number],
+      ]);
+    },
+  );
 
   it("writes the quality sample's four facts: a new quality, with the definition split", async () => {
     const facts = await writer().generateFacts(
@@ -173,7 +204,7 @@ describe("individual-aspect writer (#1118)", () => {
         kind: COLOUR,
         value: {
           mode: "quality",
-          quality: 0,
+          quality: null,
           newQuality: { name: " teal ", definition: "between green and blue" },
         },
       },
@@ -181,10 +212,10 @@ describe("individual-aspect writer (#1118)", () => {
     );
 
     expect(triples(facts)).toEqual([
-      [1, "Marc's phone-colour", 1225, COLOUR, "colour"],
-      [PHONE, "Marc's phone", 1727, 1, "Marc's phone-colour"],
-      [2, "teal", 1726, COLOUR, "colour"],
-      [1, "Marc's phone-colour", 5020, 2, "teal"],
+      ["1", "Marc's phone-colour", "1225", COLOUR, "colour"],
+      [PHONE, "Marc's phone", "1727", "1", "Marc's phone-colour"],
+      ["2", "teal", "1726", COLOUR, "colour"],
+      ["1", "Marc's phone-colour", "5020", "2", "teal"],
     ]);
     expect(facts[2]).toMatchObject({
       partial_definition: "between green and blue",
@@ -205,9 +236,9 @@ describe("individual-aspect writer (#1118)", () => {
     );
 
     expect(triples(facts)).toEqual([
-      [1, "Marc's phone-colour", 1225, COLOUR, "colour"],
-      [PHONE, "Marc's phone", 1727, 1, "Marc's phone-colour"],
-      [1, "Marc's phone-colour", 5020, BLUE, "blue"],
+      ["1", "Marc's phone-colour", "1225", COLOUR, "colour"],
+      [PHONE, "Marc's phone", "1727", "1", "Marc's phone-colour"],
+      ["1", "Marc's phone-colour", "5020", BLUE, "blue"],
     ]);
   });
 
@@ -217,7 +248,7 @@ describe("individual-aspect writer (#1118)", () => {
       options,
     );
 
-    expect(facts.map((f) => f.rel_type_uid)).toEqual([1225, 1727]);
+    expect(facts.map((f) => f.rel_type_uid)).toEqual(["1225", "1727"]);
   });
 
   it("leaves out what isn't picked yet, so a half-filled form still previews", async () => {
@@ -225,9 +256,9 @@ describe("individual-aspect writer (#1118)", () => {
     const facts = await writer().generateFacts(
       {
         ...payload,
-        kind: 0,
-        possessor: 0,
-        value: { mode: "number", number: "a lot", unit: 0 },
+        kind: null,
+        possessor: null,
+        value: { mode: "number", number: "a lot", unit: null },
       },
       options,
     );
@@ -253,7 +284,7 @@ describe("individual-aspect writer (#1118)", () => {
 
   it("refuses an aspect UID that leaves no temporary UID for its value", async () => {
     await expect(
-      writer().generateFacts({ ...payload, uid: 99 }, options),
+      writer().generateFacts({ ...payload, uid: "99" }, options),
     ).rejects.toThrow("temporary UID");
   });
 

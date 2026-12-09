@@ -4,6 +4,7 @@ import type { PayloadOf } from "@relica/types";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { AspectWriter } from "../definition/aspect.writer";
 import { AspectValidator, PickedSupertypes } from "../shared/aspect.validator";
+import { Uid } from "@relica/types";
 
 // #1111: Clarity2 checks that a Kind of Aspect is a complete definition,
 // that each supertype is a kind of aspect, and that each value has a name of
@@ -14,39 +15,37 @@ type Payload = PayloadOf<"kind-of-aspect">;
 
 const payload: Payload = {
   modelType: "kind-of-aspect",
-  uid: 1,
+  uid: "1",
   name: "ripeness",
   nature: "kind",
   category: "aspect",
   definitions: [
     "that indicates how far a fruit has developed towards being ready to eat",
   ],
-  supertypes: [551008],
+  supertypes: ["551008"],
   values: [
     { name: "unripe", definition: "that is not yet ready to eat" },
     { name: "ripe", definition: "" },
   ],
   alt_names: { synonyms: ["degree of ripeness"], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+  meta: { collection: { uid: "1000006985", name: "benson's Facts" } },
 };
 
 const KIND = "kind";
-const ENTITIES: Record<number, [string, string, string]> = {
-  551008: ["quality", KIND, "aspect"],
-  551004: ["property", KIND, "aspect"],
-  4289: ["intrinsic aspect", KIND, "role"],
-  970002: ["information", KIND, "information"],
-  551759: ["red", "qualification", "aspect"],
-  670024: ["car", KIND, "physical-object"],
+const ENTITIES: Record<Uid, [string, string, string]> = {
+  "551008": ["quality", KIND, "aspect"],
+  "551004": ["property", KIND, "aspect"],
+  "4289": ["intrinsic aspect", KIND, "role"],
+  "970002": ["information", KIND, "information"],
+  "551759": ["red", "qualification", "aspect"],
+  "670024": ["car", KIND, "physical-object"],
 };
 
 const picked: PickedSupertypes = {
-  names: new Map(
-    Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
-  ),
+  names: new Map(Object.entries(ENTITIES).map(([uid, [name]]) => [uid, name])),
   metadata: new Map(
     Object.entries(ENTITIES).map(([uid, [, nature, category]]) => [
-      Number(uid),
+      uid,
       { nature, category },
     ]),
   ),
@@ -62,9 +61,9 @@ describe("Kind of Aspect checks", () => {
 
   it("wants a name, a supertype and a definition for each supertype", () => {
     expect(check({ name: " " }).errors).toEqual(["The aspect needs a name."]);
-    expect(check({ supertypes: [0] }).errors).toEqual(["Pick a supertype."]);
+    expect(check({ supertypes: [null] }).errors).toEqual(["Pick a supertype."]);
     expect(
-      check({ supertypes: [551008, 551004], definitions: ["that x", " "] })
+      check({ supertypes: ["551008", "551004"], definitions: ["that x", " "] })
         .errors,
     ).toEqual(["Give the definition: what makes it a property?"]);
   });
@@ -72,7 +71,7 @@ describe("Kind of Aspect checks", () => {
   it("wants each supertype to be a kind of aspect, and says what it is instead", () => {
     expect(
       check({
-        supertypes: [4289, 970002, 551759, 670024],
+        supertypes: ["4289", "970002", "551759", "670024"],
         definitions: ["that a", "that b", "that c", "that d"],
       }).errors,
     ).toEqual([
@@ -85,7 +84,8 @@ describe("Kind of Aspect checks", () => {
 
   it("ignores an empty supertype row next to a picked one", () => {
     expect(
-      check({ supertypes: [551008, 0], definitions: ["that x", ""] }).valid,
+      check({ supertypes: ["551008", null], definitions: ["that x", ""] })
+        .valid,
     ).toBe(true);
   });
 
@@ -110,7 +110,7 @@ describe("Kind of Aspect checks", () => {
 describe("aspect writer: checkModel", () => {
   const setup = () => {
     const archivist = {
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
         uids.map((uid) => ({
           uid,
           facts: [{ lh_object_name: ENTITIES[uid]?.[0] }],
@@ -132,15 +132,15 @@ describe("aspect writer: checkModel", () => {
     const verdict = await writer.checkModel(
       {
         ...payload,
-        supertypes: [551008, 0, 4289],
+        supertypes: ["551008", null, "4289"],
         definitions: ["that x", "", "that y"],
       },
-      { visibleCollections: [1000006985] },
+      { visibleCollections: ["1000006985"] },
     );
 
     expect(archivist.getEntitiesMetadata).toHaveBeenCalledWith(
-      [551008, 4289],
-      [1000006985],
+      ["551008", "4289"],
+      ["1000006985"],
     );
     expect(verdict.errors).toEqual([
       "intrinsic aspect is a kind of role, not of aspect, so it can't be the supertype.",
@@ -151,8 +151,8 @@ describe("aspect writer: checkModel", () => {
     const { writer, archivist } = setup();
 
     const verdict = await writer.checkModel(
-      { ...payload, supertypes: [0] },
-      { visibleCollections: [1000006985] },
+      { ...payload, supertypes: [null] },
+      { visibleCollections: ["1000006985"] },
     );
 
     expect(archivist.getEntitiesMetadata).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ describe("aspect writer: checkModel", () => {
 
     await writer.checkModel(
       { nature: "individual", name: "colour of my car" },
-      { visibleCollections: [1000006985] },
+      { visibleCollections: ["1000006985"] },
     );
 
     expect(archivist.getEntitiesMetadata).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ import {
   relationsIn,
 } from "../../one-step";
 import { KindOfInformation } from "../shared/information.types";
+import { Uid } from "@relica/types";
 
 /**
  * Information Definition Reader
@@ -31,8 +32,8 @@ export class InformationReader {
    * Retrieve kind of information model
    */
   async retrieveKindOfInformationModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfInformation> {
     try {
       this.logger.debug(`Retrieving kind of information model for UID: ${uid}`);

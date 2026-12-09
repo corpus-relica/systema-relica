@@ -3,6 +3,7 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { IndividualBaseService } from "../../../foundation/core/individual/individual-base.service";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { IndividualRelation } from "../shared/relation.types";
+import { Uid } from "@relica/types";
 
 /**
  * Relation Individual Reader Service
@@ -30,8 +31,8 @@ export class RelationIndividualReader {
    * @returns Individual relation model with all properties
    */
   async retrieveIndividualRelationModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualRelation> {
     try {
       this.logger.debug(`Retrieving individual relation model for UID: ${uid}`);
@@ -62,8 +63,8 @@ export class RelationIndividualReader {
    * @returns Array of individual relation models
    */
   async listIndividualRelationsOfKind(
-    kindUid: number,
-    visibleCollections: number[] = [],
+    kindUid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualRelation[]> {
     try {
       this.logger.debug(`Listing individual relations of kind: ${kindUid}`);
@@ -98,8 +99,8 @@ export class RelationIndividualReader {
    * @returns True if the entity is an individual relation
    */
   async isIndividualRelation(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<boolean> {
     try {
       // First check if it's an individual
@@ -128,7 +129,7 @@ export class RelationIndividualReader {
 
       // Check if any supertype is the relation entity (2850)
       // orientation-policy: 1146/1225 (spine), the specific thing first.
-      return supertypes.some((st: any) => st.rh_object_uid === 2850);
+      return supertypes.some((st: any) => st.rh_object_uid === "2850");
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual relation`,

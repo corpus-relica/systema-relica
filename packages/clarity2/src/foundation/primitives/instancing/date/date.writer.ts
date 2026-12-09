@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   Fact,
   ValidationResult,
@@ -25,8 +25,8 @@ const isDatePayload = (model: unknown): model is DatePayload =>
 const UNTAGGED =
   "A date is written from the Create Date form's payload (modelType date)";
 
-const CLASSIFICATION = { uid: 1225, phrase: "is classified as a" };
-export const DATE_KIND = { uid: 550571, name: "date" };
+const CLASSIFICATION = { uid: "1225", phrase: "is classified as a" };
+export const DATE_KIND = { uid: "550571", name: "date" };
 
 /**
  * Dates have UIDs by rule, `YYYYMMDD`, in Archivist's date range
@@ -37,7 +37,7 @@ const LAST_YEAR = 2999;
 
 /** A date that can be written: its UID and its name. */
 export interface DayDate {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -60,7 +60,7 @@ export function dayDate(text: string): DayDate | null {
   ) {
     return null;
   }
-  return { uid: Number(`${yyyy}${mm}${dd}`), name: `${mm}/${dd}/${yyyy}` };
+  return { uid: `${yyyy}${mm}${dd}`, name: `${mm}/${dd}/${yyyy}` };
 }
 
 /** A visible classification of the date's UID, as stored. */
@@ -76,12 +76,12 @@ export interface ExistingDate {
  */
 export function dateErrors(
   text: string,
-  existing: (ExistingDate & { uid: number }) | null,
+  existing: (ExistingDate & { uid: Uid }) | null,
 ): string[] {
   if (!text.trim()) return ["Give the date."];
   const date = dayDate(text);
   if (!date) return [`There is no date ${text.trim()}.`];
-  const year = Math.floor(date.uid / 10000);
+  const year = Number(date.uid.slice(0, 4)); // a date UID is YYYYMMDD
   if (year < FIRST_YEAR || year > LAST_YEAR) {
     return [`A date's year is from ${FIRST_YEAR} to ${LAST_YEAR}.`];
   }
@@ -126,12 +126,12 @@ export class DateWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isDatePayload(model)) return this.validateModel(model);
 
     const date = dayDate(model.date);
-    let existing: (ExistingDate & { uid: number }) | null = null;
+    let existing: (ExistingDate & { uid: Uid }) | null = null;
     if (date) {
       try {
         const found = await this.findDate(
@@ -178,15 +178,11 @@ export class DateWriter implements FactGenerator {
   }
 
   /** The UID's visible classifications: its stored name and kinds. */
-  private async findDate(
-    uid: number,
-    scope: number[],
-  ): Promise<ExistingDate | null> {
+  private async findDate(uid: Uid, scope: Uid[]): Promise<ExistingDate | null> {
     const facts = await this.archivistService.getDefinitiveFacts(uid, scope);
     const classifications = (Array.isArray(facts) ? facts : []).filter(
       (fact: any) =>
-        Number(fact.rel_type_uid) === CLASSIFICATION.uid &&
-        Number(fact.lh_object_uid) === uid,
+        fact.rel_type_uid === CLASSIFICATION.uid && fact.lh_object_uid === uid,
     );
     if (!classifications.length) return null;
     return {

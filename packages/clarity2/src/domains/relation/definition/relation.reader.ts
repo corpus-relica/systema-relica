@@ -9,11 +9,12 @@ import {
   relationsIn,
 } from "../../one-step";
 import type { RequiredRole } from "@relica/types";
+import { Uid } from "@relica/types";
 
 /** "can be a realization of a": realization > 5091 > conceptual relation. */
-const REALIZATION_OF = 5091;
+const REALIZATION_OF = "5091";
 /** The relation (role 1) requires a role (role 2): relation > 4731 / 4733 > role. */
-const REQUIRED_ROLES = [4731, 4733];
+const REQUIRED_ROLES = ["4731", "4733"];
 
 /**
  * Relation Definition Reader
@@ -32,8 +33,8 @@ export class RelationReader {
   ) {}
 
   async retrieveKindOfRelationModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfRelation> {
     try {
       this.logger.debug(`Retrieving kind of relation model for UID: ${uid}`);
@@ -48,7 +49,7 @@ export class RelationReader {
       ]);
 
       const named = async (
-        role: { uid: number; name: string; definedOn: number } | null,
+        role: { uid: Uid; name: string; definedOn: Uid } | null,
       ): Promise<RequiredRole | null> =>
         role && {
           uid: role.uid,

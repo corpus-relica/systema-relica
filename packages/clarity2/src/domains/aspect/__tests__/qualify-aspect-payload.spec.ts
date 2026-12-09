@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -12,24 +12,24 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 // #1122: the Qualify Aspect form's payload becomes the aspect's new values,
 // each `value > 1726 > aspect` with the library's definition split.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const COLOUR = 550003;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const COLOUR = "550003";
 
 // The form's sample (the #1122 fact spec).
 const payload: PayloadOf<"qualify-aspect"> = {
   modelType: "qualify-aspect",
-  uid: 1,
+  uid: "1",
   aspect: COLOUR,
   values: [{ name: "teal", definition: "between green and blue" }],
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
+const lookups: Uid[][] = [];
 const writer = () =>
   new QualifyAspectWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -52,9 +52,9 @@ describe("qualify-aspect writer (#1122)", () => {
 
     expect(facts).toEqual([
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: "teal",
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: COLOUR,
         rh_object_name: "colour",
@@ -70,7 +70,7 @@ describe("qualify-aspect writer (#1122)", () => {
     const facts = await writer().generateFacts(
       {
         ...payload,
-        uid: 3,
+        uid: "3",
         values: [
           { name: " teal ", definition: "" },
           { name: "  ", definition: "nothing" },
@@ -83,8 +83,8 @@ describe("qualify-aspect writer (#1122)", () => {
     expect(
       facts.map((f) => [f.lh_object_uid, f.lh_object_name, f.full_definition]),
     ).toEqual([
-      [3, "teal", ""],
-      [4, "ochre", "is a colour between yellow and brown"],
+      ["3", "teal", ""],
+      ["4", "ochre", "is a colour between yellow and brown"],
     ]);
   });
 
@@ -107,7 +107,7 @@ describe("qualify-aspect writer (#1122)", () => {
       writer().generateFacts(
         {
           ...payload,
-          uid: 98,
+          uid: "98",
           values: [
             { name: "a", definition: "" },
             { name: "b", definition: "" },

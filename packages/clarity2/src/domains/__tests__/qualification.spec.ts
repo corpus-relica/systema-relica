@@ -28,16 +28,16 @@ describe("qualificationFact", () => {
     expect(
       qualificationFact(
         fact,
-        { uid: 1, name: "teal" },
-        { uid: 550003, name: "colour" },
+        { uid: "1", name: "teal" },
+        { uid: "550003", name: "colour" },
         " between green and blue ",
       ),
     ).toEqual({
-      lh_object_uid: 1,
+      lh_object_uid: "1",
       lh_object_name: "teal",
-      rel_type_uid: 1726,
+      rel_type_uid: "1726",
       rel_type_name: "is a qualification of",
-      rh_object_uid: 550003,
+      rh_object_uid: "550003",
       rh_object_name: "colour",
       partial_definition: "between green and blue",
       full_definition: "is a colour between green and blue",
@@ -47,8 +47,8 @@ describe("qualificationFact", () => {
   it("leaves both definition columns empty without a clause", () => {
     const written = qualificationFact(
       fact,
-      { uid: 1, name: "ochre" },
-      { uid: 550003, name: "colour" },
+      { uid: "1", name: "ochre" },
+      { uid: "550003", name: "colour" },
       "",
     );
     expect(written.partial_definition).toBe("");

@@ -1,9 +1,11 @@
+import { howToWriteNumber } from "@relica/types";
 import { describe, it, expect, jest } from "@jest/globals";
 import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { PhysicalObjectWriter } from "../definition/physical-object.writer";
 import { PhysicalObjectValidator } from "../shared/physical-object.validator";
+import { Uid } from "@relica/types";
 
 // #1117: Clarity2 checks that Individual Physical Object gives the object a
 // name and at least one kind of physical object, that each aspect row is
@@ -15,19 +17,19 @@ import { PhysicalObjectValidator } from "../shared/physical-object.validator";
 
 type Payload = PayloadOf<"individual-physical-object">;
 
-const ASPECT = 790229;
-const INVOLVEMENT = 4767;
-const MOBILE_PHONE = 1000000001;
-const COLOUR = 550003;
-const BLUE = 551599;
-const MASS = 550020;
-const KG = 570039;
-const CHAT = 1000000086;
-const MEETING = 1000000130;
-const PARTICIPANT = 5644;
-const PLACE = 5083;
-const DESK_SET = 1000000500;
-const MARCS_PHONE = 1000000099;
+const ASPECT = "790229";
+const INVOLVEMENT = "4767";
+const MOBILE_PHONE = "1000000001";
+const COLOUR = "550003";
+const BLUE = "551599";
+const MASS = "550020";
+const KG = "570039";
+const CHAT = "1000000086";
+const MEETING = "1000000130";
+const PARTICIPANT = "5644";
+const PLACE = "5083";
+const DESK_SET = "1000000500";
+const MARCS_PHONE = "1000000099";
 
 const KIND = "kind";
 const INDIVIDUAL = "individual";
@@ -35,28 +37,28 @@ const VALUE = "qualification";
 // name, nature, category, ancestors, kinds it is a value of, its values
 const ENTITIES: Record<
   number,
-  [string, string, string, number[], number[], string[]]
+  [string, string, string, Uid[], Uid[], string[]]
 > = {
-  [MOBILE_PHONE]: ["mobile phone", KIND, "physical-object", [730044], [], []],
+  [MOBILE_PHONE]: ["mobile phone", KIND, "physical-object", ["730044"], [], []],
   [COLOUR]: ["colour", KIND, "aspect", [ASPECT], [], ["blue"]],
   [BLUE]: ["blue", VALUE, "aspect", [], [COLOUR], []],
   [MASS]: ["mass", KIND, "aspect", [ASPECT], [], []],
-  [KG]: ["kg", VALUE, "aspect", [570651, 1733], [570651], []],
+  [KG]: ["kg", VALUE, "aspect", ["570651", "1733"], ["570651"], []],
   [CHAT]: ["Phone chat, catchup", INDIVIDUAL, "occurrence", [], [], []],
-  [MEETING]: ["meeting", KIND, "occurrence", [193671], [], []],
+  [MEETING]: ["meeting", KIND, "occurrence", ["193671"], [], []],
   [PARTICIPANT]: [
     "involvement as participant",
     KIND,
     "relation",
-    [INVOLVEMENT, 2850],
+    [INVOLVEMENT, "2850"],
     [],
     [],
   ],
-  4761: [
+  "4761": [
     "involvement as performer",
     KIND,
     "relation",
-    [5687, INVOLVEMENT, 2850],
+    ["5687", INVOLVEMENT, "2850"],
     [],
     [],
   ],
@@ -64,7 +66,7 @@ const ENTITIES: Record<
     "involvement in an occurrence",
     KIND,
     "relation",
-    [2850],
+    ["2850"],
     [],
     [],
   ],
@@ -72,28 +74,28 @@ const ENTITIES: Record<
     "involvement as place of occurrence",
     KIND,
     "relation",
-    [INVOLVEMENT, 2850],
+    [INVOLVEMENT, "2850"],
     [],
     [],
   ],
-  1190: [
+  "1190": [
     "assembly relation of a part in a whole individual physical object",
     KIND,
     "relation",
-    [4662, 2850],
+    ["4662", "2850"],
     [],
     [],
   ],
   [DESK_SET]: ["Zephyr's desk set", INDIVIDUAL, "physical-object", [], [], []],
   [MARCS_PHONE]: ["Marc's phone", INDIVIDUAL, "physical-object", [], [], []],
-  670024: ["car", KIND, "physical-object", [730044], [], []],
-  4729: ["relator", KIND, "role", [160170, ASPECT], [], []],
-  970035: ["API standard", KIND, "information", [970002, ASPECT], [], []],
+  "670024": ["car", KIND, "physical-object", ["730044"], [], []],
+  "4729": ["relator", KIND, "role", ["160170", ASPECT], [], []],
+  "970035": ["API standard", KIND, "information", ["970002", ASPECT], [], []],
 };
 
 const payload: Payload = {
   modelType: "individual-physical-object",
-  uid: 1,
+  uid: "1",
   name: "Zephyr's phone",
   nature: "individual",
   category: "physical-object",
@@ -114,7 +116,7 @@ const payload: Payload = {
   ],
   involvements: [{ occurrence: CHAT, relation: PARTICIPANT }],
   wholes: [DESK_SET],
-  meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+  meta: { collection: { uid: "1000006985", name: "benson's Facts" } },
 };
 
 const calls: string[] = [];
@@ -122,7 +124,7 @@ const writer = () =>
   new PhysicalObjectWriter(
     new PhysicalObjectValidator(),
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
         uids.map((uid) => ({
           uid,
           facts: [{ lh_object_name: ENTITIES[uid][0] }],
@@ -130,7 +132,7 @@ const writer = () =>
       ),
     } as any),
     {
-      getEntitiesMetadata: jest.fn(async (uids: number[]) => {
+      getEntitiesMetadata: jest.fn(async (uids: Uid[]) => {
         calls.push(`metadata ${uids}`);
         return new Map(
           uids.map((uid) => [
@@ -139,12 +141,12 @@ const writer = () =>
           ]),
         );
       }),
-      getAncestors: jest.fn(async (uid: number) => {
+      getAncestors: jest.fn(async (uid: Uid) => {
         calls.push(`ancestors ${uid}`);
         return ENTITIES[uid][3];
       }),
-      getValueKinds: jest.fn(async (uid: number) => ENTITIES[uid][4]),
-      getQualificationNames: jest.fn(async (uid: number) => ENTITIES[uid][5]),
+      getValueKinds: jest.fn(async (uid: Uid) => ENTITIES[uid][4]),
+      getQualificationNames: jest.fn(async (uid: Uid) => ENTITIES[uid][5]),
     } as any,
   );
 
@@ -152,7 +154,7 @@ const check = (p: Partial<Payload>) =>
   writer().checkModel(
     { ...payload, ...p },
     {
-      visibleCollections: [1000006985],
+      visibleCollections: ["1000006985"],
     },
   );
 
@@ -176,7 +178,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
   });
 
   it("asks for a name and a kind", async () => {
-    expect(await errorsOf({ name: " ", kinds: [0] })).toEqual([
+    expect(await errorsOf({ name: " ", kinds: [null] })).toEqual([
       "Give the object a name.",
       "Pick what kind of physical object it is.",
     ]);
@@ -189,7 +191,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
     ],
     [BLUE, "blue is a value, not a kind of physical object."],
     [COLOUR, "colour is a kind of aspect, not a kind of physical object."],
-    [4729, "relator is a role, not a kind of physical object."],
+    ["4729", "relator is a role, not a kind of physical object."],
     [
       MEETING,
       "meeting is a kind of occurrence, not a kind of physical object.",
@@ -199,7 +201,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
   });
 
   it("takes several kinds, but each once", async () => {
-    expect(await errorsOf({ kinds: [MOBILE_PHONE, 670024] })).toEqual([]);
+    expect(await errorsOf({ kinds: [MOBILE_PHONE, "670024"] })).toEqual([]);
     expect(await errorsOf({ kinds: [MOBILE_PHONE, MOBILE_PHONE] })).toEqual([
       "mobile phone is picked twice as a kind.",
     ]);
@@ -209,7 +211,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
     expect(
       await errorsOf({
         aspects: [
-          { name: "", kind: 0, value: { mode: "none" } },
+          { name: "", kind: null, value: { mode: "none" } },
           {
             name: "Zephyr's phone-colour",
             kind: MASS,
@@ -217,7 +219,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
           },
           {
             name: "Zephyr's phone-info",
-            kind: 970035,
+            kind: "970035",
             value: { mode: "number", number: "0,19", unit: COLOUR },
           },
           {
@@ -225,7 +227,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
             kind: COLOUR,
             value: {
               mode: "quality",
-              quality: 0,
+              quality: null,
               newQuality: { name: "Blue", definition: "" },
             },
           },
@@ -236,7 +238,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
       "Aspect 1: Pick the kind of aspect.",
       "Aspect 2: blue is not a value of mass.",
       "Aspect 3: API standard is a kind of information, not of aspect.",
-      'Aspect 3: "0,19" is not a number.',
+      `Aspect 3: "0,19" isn't written as a number: ${howToWriteNumber("0,19")}.`,
       "Aspect 3: colour is not a unit of measure.",
       expect.stringMatching(/^Aspect 4: .*Blue/),
     ]);
@@ -255,17 +257,19 @@ describe("physical object validator: Individual Physical Object checks", () => {
 
   it("takes any way of taking part under 4767", async () => {
     expect(
-      await errorsOf({ involvements: [{ occurrence: CHAT, relation: 4761 }] }),
+      await errorsOf({
+        involvements: [{ occurrence: CHAT, relation: "4761" }],
+      }),
     ).toEqual([]);
   });
 
   it.each([
     [
-      { occurrence: 0, relation: PARTICIPANT },
+      { occurrence: null, relation: PARTICIPANT },
       "Involvement 1: pick the occurrence it takes part in.",
     ],
     [
-      { occurrence: CHAT, relation: 0 },
+      { occurrence: CHAT, relation: null },
       "Involvement 1: pick how it takes part (e.g. participant).",
     ],
     [
@@ -285,7 +289,7 @@ describe("physical object validator: Individual Physical Object checks", () => {
       "Involvement 1: a place of occurrence is given on the occurrence (Individual Occurrence), not here.",
     ],
     [
-      { occurrence: CHAT, relation: 1190 },
+      { occurrence: CHAT, relation: "1190" },
       "Involvement 1: assembly relation of a part in a whole individual physical object is not a way of taking part in an occurrence.",
     ],
   ])("refuses the involvement %j", async (involvement, error) => {
@@ -306,9 +310,9 @@ describe("physical object validator: Individual Physical Object checks", () => {
   });
 
   it.each([
-    [0, "Whole 1: pick the object it is a part of."],
+    [null, "Whole 1: pick the object it is a part of."],
     [
-      670024,
+      "670024",
       "Whole 1: car is a kind, not an individual; pick a physical object itself.",
     ],
     [CHAT, "Whole 1: Phone chat, catchup is not a physical object."],

@@ -11,6 +11,7 @@ import {
   phraseFrom,
   readingsOf,
 } from "../foundation/core/entity/relation-readings";
+import { Uid } from "@relica/types";
 
 type PhraseSource = Pick<ArchivistService, "getFactsWithExactRelation">;
 
@@ -24,9 +25,9 @@ type PhraseSource = Pick<ArchivistService, "getFactsWithExactRelation">;
  */
 export async function forwardPhrase(
   archivistService: PhraseSource,
-  relation: number,
+  relation: Uid,
   name: string,
-  visibleCollections: number[],
+  visibleCollections: Uid[],
 ): Promise<string> {
   return phraseFrom(
     await readingsOf(archivistService, relation, name, visibleCollections),
@@ -42,9 +43,9 @@ export async function forwardPhrase(
  */
 export async function backwardPhrase(
   archivistService: PhraseSource,
-  relation: number,
+  relation: Uid,
   name: string,
-  visibleCollections: number[],
+  visibleCollections: Uid[],
 ): Promise<string> {
   return phraseFrom(
     await readingsOf(archivistService, relation, name, visibleCollections),

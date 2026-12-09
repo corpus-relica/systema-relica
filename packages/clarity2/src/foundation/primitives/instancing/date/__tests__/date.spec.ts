@@ -12,7 +12,7 @@ import { ModelType } from "../../../../../types/fact-generation.types";
 // MM/DD/YYYY with both definition columns empty, and refuses a date the
 // caller can already see.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
 const SCOPE = [COLLECTION.uid];
 
 const payload = (date: string): PayloadOf<"date"> => ({
@@ -39,11 +39,11 @@ describe("date writer (#1125)", () => {
   it("writes the date's one fact", async () => {
     expect(await writer().generateFacts(OCT_1, options)).toEqual([
       {
-        lh_object_uid: 20261001,
+        lh_object_uid: "20261001",
         lh_object_name: "10/01/2026",
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rel_type_name: "is classified as a",
-        rh_object_uid: 550571,
+        rh_object_uid: "550571",
         rh_object_name: "date",
         partial_definition: "",
         full_definition: "",
@@ -69,15 +69,15 @@ describe("date writer (#1125)", () => {
 describe("dayDate (#1125)", () => {
   it("turns YYYY-MM-DD into the date's UID and MM/DD/YYYY name", () => {
     expect(dayDate("2026-10-01")).toEqual({
-      uid: 20261001,
+      uid: "20261001",
       name: "10/01/2026",
     });
     expect(dayDate(" 1500-01-01 ")).toEqual({
-      uid: 15000101,
+      uid: "15000101",
       name: "01/01/1500",
     });
     expect(dayDate("2028-02-29")).toEqual({
-      uid: 20280229,
+      uid: "20280229",
       name: "02/29/2028",
     });
   });
@@ -97,7 +97,7 @@ describe("date checks (#1125)", () => {
       errors: [],
       warnings: [],
     });
-    expect(a.getDefinitiveFacts).toHaveBeenCalledWith(20261001, SCOPE);
+    expect(a.getDefinitiveFacts).toHaveBeenCalledWith("20261001", SCOPE);
   });
 
   it("refuses a date the caller can already see, naming it as stored", async () => {
@@ -105,10 +105,10 @@ describe("date checks (#1125)", () => {
       payload("1978-05-14"),
       archivist([
         {
-          lh_object_uid: 19780514,
+          lh_object_uid: "19780514",
           lh_object_name: "05/14/78",
-          rel_type_uid: 1225,
-          rh_object_uid: 550571,
+          rel_type_uid: "1225",
+          rh_object_uid: "550571",
           rh_object_name: "date",
         },
       ]),
@@ -124,10 +124,10 @@ describe("date checks (#1125)", () => {
       payload("1997-12-13"),
       archivist([
         {
-          lh_object_uid: 19971213,
+          lh_object_uid: "19971213",
           lh_object_name: "13/12/97",
-          rel_type_uid: 1225,
-          rh_object_uid: 553136,
+          rel_type_uid: "1225",
+          rh_object_uid: "553136",
           rh_object_name: "day in time",
         },
       ]),

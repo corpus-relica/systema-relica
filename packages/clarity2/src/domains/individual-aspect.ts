@@ -15,6 +15,12 @@ import type { ArchivistService } from "../foundation/core/archivist/archivist.se
 import type { Named } from "./kind-definition";
 import { FactOf, newValueErrors, qualificationFact } from "./qualification";
 import { classificationFact, repeats } from "./individual";
+import {
+  Uid,
+  howToWriteNumber,
+  numberKindOf,
+  numberUidOf,
+} from "@relica/types";
 
 /**
  * An aspect's picks as a form sends them: its kind, its value and, on
@@ -25,32 +31,37 @@ export type AspectPicks = Pick<
   PayloadOf<"individual-aspect">,
   "kind" | "value"
 > & {
-  possessor?: number;
+  possessor?: Uid;
 };
 
 /** The owner first, then the aspect; the aspect first, then its value. */
 export const INDIVIDUAL_ASPECT_RELATIONS = {
-  POSSESSION: { uid: 1727, phrase: "has aspect" },
-  QUALITY: { uid: 5020, phrase: "is qualified as" },
-  NUMBER: { uid: 5025, phrase: "maps on scale to" },
+  POSSESSION: { uid: "1727", phrase: "has aspect" },
+  QUALITY: { uid: "5020", phrase: "is qualified as" },
+  NUMBER: { uid: "5025", phrase: "maps on scale to" },
 } as const;
 
-/**
- * Numbers are interned as values of this kind, by their text as typed
- * (not rounded, #1138), as `addQuantitativeAspect` does.
- */
-export const NUMBER_KIND: Named = {
-  uid: 928234,
-  name: "rational number with two decimals",
-};
-
 /** Every unit of measure is under scale, as a kind or as a scale's value. */
-export const SCALE = 1733;
+export const SCALE = "1733";
 
-const NUMBER_TEXT = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+/**
+ * A number's UID is its written value (MDR-003, #31): "3.4" is `#34E-1`,
+ * "3.40" `#340E-2`, two different numbers. The text is taken exactly as
+ * written, never trimmed or tidied (as `addQuantitativeAspect` takes it,
+ * #28), so a number is never looked up by its name.
+ */
+export const isNumberText = (text: string) => numberUidOf(text) !== null;
 
-/** Whether `text` (trimmed) is a number: "0", "-122.2712", "1e3". */
-export const isNumberText = (text: string) => NUMBER_TEXT.test(text.trim());
+/**
+ * Whether the caller already sees a number classified (its 1726 to any
+ * kind), so the form writes no second one: Archivist's `getValueKinds`, in
+ * the caller's collections. Another kind than the number's own is left to
+ * Submit's check, which refuses it (#28).
+ */
+export type NumberKinds = (number: Uid) => Promise<Uid[]>;
+
+/** A kind's name, for a number's 1726 (2012 and 2020 name two differently). */
+export type KindName = (kind: Uid) => Promise<string>;
 
 /**
  * An aspect's value with its UIDs and names known. A new quality or number
@@ -59,35 +70,43 @@ export const isNumberText = (text: string) => NUMBER_TEXT.test(text.trim());
 export type ResolvedAspectValue =
   | { mode: "none" }
   | { mode: "quality"; quality: Named; definition: string | null }
-  | { mode: "number"; number: Named; isNew: boolean; unit: Named | null };
+  | {
+      mode: "number";
+      number: Named;
+      /** The kind to classify the number as, or null: the caller sees one. */
+      classifyAs: Named | null;
+      unit: Named | null;
+    };
 
 /**
- * Gives a new value the form adds (a quality of `kind`, or a number of
- * NUMBER_KIND) its temporary UID. `first` is false when the same form
- * already added that value, so it is written once (#1117: two aspects can
- * share a new number).
+ * Gives a new quality the form adds its temporary UID. `first` is false
+ * when the same form already added that quality, so it is written once
+ * (#1117: two aspects can share a new value).
  */
 export type NewValueUid = (
-  kind: number,
+  kind: Uid,
   name: string,
-) => { uid: number; first: boolean };
+) => { uid: Uid; first: boolean };
 
 /**
  * An aspect's value with its UIDs and names: an existing quality as
- * picked, a new quality with a temporary UID, and a number interned by its
- * text (an existing value under NUMBER_KIND with exactly that name, else a
- * new one). A value not filled in yet is "none"; the checks report it.
+ * picked, a new quality with a temporary UID, and a number by its `#` UID,
+ * classified under the kind its text gives (`numberKindOf`) only when the
+ * caller sees no classification of it yet. A value not filled in yet, or a
+ * number not written as one, is "none"; the checks report it.
  */
 export async function resolveAspectValue(
   value: AspectValue,
-  kind: number,
+  kind: Uid,
   {
     named,
-    findNumber,
+    numberKinds,
+    kindName,
     newValueUid,
   }: {
-    named: (uid: number) => Named | null;
-    findNumber: (text: string) => Promise<number | null>;
+    named: (uid: Uid) => Named | null;
+    numberKinds: NumberKinds;
+    kindName: KindName;
     newValueUid: NewValueUid;
   },
 ): Promise<ResolvedAspectValue> {
@@ -109,16 +128,14 @@ export async function resolveAspectValue(
       };
     }
   } else if (value.mode === "number" && isNumberText(value.number)) {
-    const text = value.number.trim();
-    const existing = await findNumber(text);
-    const { uid, first } =
-      existing === null
-        ? newValueUid(NUMBER_KIND.uid, text)
-        : { uid: existing, first: false };
+    const text = value.number;
+    const uid = numberUidOf(text)!;
+    const own = numberKindOf(uid)!; // the kind follows from the UID
+    const seen = (await numberKinds(uid)).length > 0;
     return {
       mode: "number",
       number: { uid, name: text },
-      isNew: first,
+      classifyAs: seen ? null : { uid: own, name: await kindName(own) },
       unit: named(value.unit),
     };
   }
@@ -160,8 +177,8 @@ export function individualAspectFacts(
     }
     facts.push(fact(aspect, R.QUALITY, value.quality));
   } else if (value.mode === "number") {
-    if (value.isNew) {
-      facts.push(qualificationFact(fact, value.number, NUMBER_KIND, ""));
+    if (value.classifyAs) {
+      facts.push(qualificationFact(fact, value.number, value.classifyAs, ""));
     }
     facts.push(
       fact(
@@ -180,16 +197,16 @@ export function individualAspectFacts(
 
 /** What the checks know about an aspect's picks, from Archivist. */
 export interface PickedAspect {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** The aspect kind's ancestors, when a picked quality is checked. */
-  kindAncestors: number[];
+  kindAncestors: Uid[];
   /** The kinds the picked quality is a value of. */
-  qualityKinds: number[];
+  qualityKinds: Uid[];
   /** The aspect kind's values today, when a new quality is checked. */
   existing: string[];
   /** The unit's ancestors, when a unit is picked. */
-  unitAncestors: number[];
+  unitAncestors: Uid[];
 }
 
 /** Whether a pick is a kind whose category is aspect (not role or information). */
@@ -202,7 +219,7 @@ const isAspectKind = (m: { nature: string; category: string } | undefined) =>
  */
 export async function lookUpAspectPicks(
   picks: AspectPicks,
-  visibleCollections: number[] | undefined,
+  visibleCollections: Uid[] | undefined,
   readers: {
     nameReader: Pick<NameReader, "resolveNames">;
     archivistService: Pick<
@@ -216,17 +233,19 @@ export async function lookUpAspectPicks(
 ): Promise<PickedAspect> {
   const { kind, possessor, value } = picks;
   const scope = visibleCollections ?? [];
-  const quality = value.mode === "quality" ? value.quality : 0;
+  const quality = value.mode === "quality" ? value.quality : null;
   const newQuality = value.mode === "quality" ? value.newQuality : null;
-  const unit = value.mode === "number" ? value.unit : 0;
+  const unit = value.mode === "number" ? value.unit : null;
 
   const uids = [
-    ...new Set([kind, possessor ?? 0, quality, unit].filter(Boolean)),
+    ...new Set(
+      [kind, possessor, quality, unit].filter((uid): uid is Uid => !!uid),
+    ),
   ];
   const names = await readers.nameReader.resolveNames(uids, visibleCollections);
   const metadata = uids.length
     ? await readers.archivistService.getEntitiesMetadata(uids, scope)
-    : new Map<number, { nature: string; category: string }>();
+    : new Map<Uid, { nature: string; category: string }>();
   const kindTaken = isAspectKind(metadata.get(kind));
 
   const [kindAncestors, qualityKinds, existing, unitAncestors] =
@@ -294,7 +313,7 @@ export function aspectErrors(
   picked: PickedAspect,
 ): string[] {
   const errors: string[] = [];
-  const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+  const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
   const { kind, possessor, value } = picks;
 
   if (possessor !== undefined) {
@@ -337,9 +356,13 @@ export function aspectErrors(
       }
     }
   } else if (value.mode === "number") {
-    const text = value.number.trim();
+    const text = value.number;
     if (!text) errors.push("Give the number.");
-    else if (!isNumberText(text)) errors.push(`"${text}" is not a number.`);
+    else if (!isNumberText(text)) {
+      errors.push(
+        `"${text}" isn't written as a number: ${howToWriteNumber(text)}.`,
+      );
+    }
     if (value.unit && !picked.unitAncestors.includes(SCALE)) {
       errors.push(`${nameOf(value.unit)} is not a unit of measure.`);
     }
@@ -349,12 +372,14 @@ export function aspectErrors(
 }
 
 /** The entities an individual form's aspect rows name, for name lookups. */
-export const aspectRowPicks = (rows: AspectRow[]): number[] =>
-  rows.flatMap(({ kind, value }) => [
-    kind,
-    value.mode === "quality" && !value.newQuality ? value.quality : 0,
-    value.mode === "number" ? value.unit : 0,
-  ]);
+export const aspectRowPicks = (rows: AspectRow[]): Uid[] =>
+  rows
+    .flatMap(({ kind, value }) => [
+      kind,
+      value.mode === "quality" && !value.newQuality ? value.quality : null,
+      value.mode === "number" ? value.unit : null,
+    ])
+    .filter((uid): uid is Uid => !!uid);
 
 /**
  * The facts of an individual form's aspect rows (#1117, #1120): each row
@@ -369,15 +394,19 @@ export async function aspectRowFacts(
   rows: AspectRow[],
   {
     named,
-    findNumber,
+    numberKinds,
+    kindName,
     take,
   }: {
-    named: (uid: number) => Named;
-    findNumber: (text: string) => Promise<number | null>;
-    take: () => number;
+    named: (uid: Uid) => Named;
+    numberKinds: NumberKinds;
+    kindName: KindName;
+    take: () => Uid;
   },
 ): Promise<Fact[]> {
-  const added = new Map<string, number>();
+  const added = new Map<string, Uid>();
+  // a number two rows share is classified once
+  const classified = new Set<Uid>();
   const newValueUid: NewValueUid = (kind, name) => {
     const key = `${kind} ${name}`;
     const known = added.get(key);
@@ -392,9 +421,14 @@ export async function aspectRowFacts(
     const aspect: Named = { uid: take(), name: row.name.trim() };
     const value = await resolveAspectValue(row.value, row.kind, {
       named: (uid) => (uid ? named(uid) : null),
-      findNumber,
+      numberKinds,
+      kindName,
       newValueUid,
     });
+    if (value.mode === "number" && value.classifyAs) {
+      if (classified.has(value.number.uid)) value.classifyAs = null;
+      else classified.add(value.number.uid);
+    }
     facts.push(
       ...individualAspectFacts(fact, {
         aspect,
@@ -410,7 +444,7 @@ export async function aspectRowFacts(
 /** Each aspect row's picks, looked up as Individual Aspect looks them up. */
 export const lookUpAspectRows = (
   rows: AspectRow[],
-  visibleCollections: number[] | undefined,
+  visibleCollections: Uid[] | undefined,
   readers: Parameters<typeof lookUpAspectPicks>[2],
 ): Promise<PickedAspect[]> =>
   Promise.all(
@@ -437,3 +471,18 @@ export function aspectRowErrors(
   }
   return errors;
 }
+
+/**
+ * What a writer needs to classify a number (#31): whether the caller sees
+ * a classification of it, and its kind's name, both in the caller's
+ * collections.
+ */
+export const numberReaders = (
+  archivistService: Pick<ArchivistService, "getValueKinds">,
+  nameReader: Pick<NameReader, "resolveNames">,
+  scope: Uid[],
+): { numberKinds: NumberKinds; kindName: KindName } => ({
+  numberKinds: (number) => archivistService.getValueKinds(number, scope),
+  kindName: async (kind) =>
+    (await nameReader.resolveNames([kind], scope)).get(kind) ?? "",
+});

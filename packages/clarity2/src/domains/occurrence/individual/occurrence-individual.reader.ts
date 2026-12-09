@@ -26,6 +26,7 @@ import type {
   OccurrenceInvolvement,
   TimedPoint,
 } from "@relica/types";
+import { Uid } from "@relica/types";
 
 /**
  * The relations an occurrence's panel reads (#1226, #1230), each matched
@@ -34,24 +35,24 @@ import type {
  */
 export const OCCURRENCE_READ = {
   /** 4872: the period it actually occurs during. */
-  DURING: 4872,
+  DURING: "4872",
   /** 4871: the period it is due within (a deadline, #1015). */
-  WITHIN: 4871,
+  WITHIN: "4871",
   /** 4800: its location in time, a point. */
-  AT: 4800,
+  AT: "4800",
   /** 5083: its place (role 2); in the 4767 cone, but not an involvement. */
-  PLACE: 5083,
+  PLACE: "5083",
   /** 1254: part (role 1) of a whole (role 2). */
-  PART_OF: 1254,
+  PART_OF: "1254",
   /** 1388: the earlier (role 1) and the later (role 2). */
-  BEFORE: 1388,
+  BEFORE: "1388",
   /** 4671 / 4672: it began or ended a state (role 2). */
-  BEGINS_STATE: 4671,
-  ENDS_STATE: 4672,
+  BEGINS_STATE: "4671",
+  ENDS_STATE: "4672",
   /** 1273 / 5046 / 5586: the subject (role 1) and the information. */
-  DESCRIBED_IN: [1273, 5046, 5586],
+  DESCRIBED_IN: ["1273", "5046", "5586"],
   /** 1922: the cause (role 1) and the effect (role 2). */
-  CAUSES: 1922,
+  CAUSES: "1922",
 } as const;
 
 /**
@@ -62,24 +63,24 @@ export const OCCURRENCE_READ = {
  * occurrence's end (#1230): 5644 "has as participant".
  */
 export function involvementsOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
-  involvementCone: ReadonlySet<number>,
+  involvementCone: ReadonlySet<Uid>,
   book: ReadingsBook,
 ): OccurrenceInvolvement[] {
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   return factsPlaying(uid, facts, involvementCone, 1, book)
-    .filter((f) => Number(f.rel_type_uid) !== OCCURRENCE_READ.PLACE)
+    .filter((f) => f.rel_type_uid !== OCCURRENCE_READ.PLACE)
     .filter((f) => {
-      const factUid = Number(f.fact_uid);
+      const factUid = f.fact_uid;
       if (seen.has(factUid)) return false;
       seen.add(factUid);
       return true;
     })
     .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: phraseAs(uid, f, book) },
+      relation: { uid: f.rel_type_uid, name: phraseAs(uid, f, book) },
       thing: otherEnd(uid, f),
-      factUid: Number(f.fact_uid),
+      factUid: f.fact_uid,
     }));
 }
 
@@ -111,8 +112,8 @@ export class OccurrenceIndividualReader {
    * @returns Individual occurrence model conforming to quintessential schema
    */
   async retrieveIndividualOccurrenceModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualOccurrence> {
     try {
       this.logger.debug(
@@ -146,7 +147,7 @@ export class OccurrenceIndividualReader {
             R.BEGINS_STATE,
             R.ENDS_STATE,
             R.CAUSES,
-            1727,
+            "1727",
           ]),
           ...ASPECT_VALUE_RELATIONS,
         ],
@@ -209,7 +210,7 @@ export class OccurrenceIndividualReader {
                 R.BEGINS_STATE,
                 R.ENDS_STATE,
                 ...R.DESCRIBED_IN,
-                1727,
+                "1727",
               ],
               plays: 1,
             },
@@ -233,7 +234,7 @@ export class OccurrenceIndividualReader {
   /** A point with its time in ms (null when it has no readable value). */
   private async timedPoint(
     ref: NamedRef | null,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<TimedPoint | null> {
     if (!ref) return null;
     const point = await this.pointInTimeReader.enrichPointInTimeAspect(
@@ -250,8 +251,8 @@ export class OccurrenceIndividualReader {
    * @returns Array of individual occurrence models conforming to quintessential schema
    */
   async listIndividualOccurrencesOfKind(
-    kindUid: number,
-    visibleCollections: number[] = [],
+    kindUid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualOccurrence[]> {
     try {
       this.logger.debug(`Listing individual occurrences of kind: ${kindUid}`);
@@ -286,8 +287,8 @@ export class OccurrenceIndividualReader {
    * @returns True if the entity is an individual occurrence
    */
   async isIndividualOccurrence(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<boolean> {
     try {
       // First check if it's an individual
@@ -317,7 +318,7 @@ export class OccurrenceIndividualReader {
       );
 
       // orientation-policy: 1146/1225 (spine), the specific thing first.
-      return supertypes.some((st: any) => Number(st.rh_object_uid) === 193671);
+      return supertypes.some((st: any) => st.rh_object_uid === "193671");
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual occurrence`,
@@ -334,8 +335,8 @@ export class OccurrenceIndividualReader {
    * @returns Array of individual occurrence models
    */
   async retrieveIndividualOccurrenceModels(
-    uids: number[],
-    visibleCollections: number[] = [],
+    uids: Uid[],
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualOccurrence[]> {
     const models: IndividualOccurrence[] = [];
 

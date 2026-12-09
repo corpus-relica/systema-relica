@@ -4,7 +4,7 @@
  */
 
 import { Injectable } from "@nestjs/common";
-import { PayloadOf, definingInvolvement } from "@relica/types";
+import { PayloadOf, definingInvolvement, Uid } from "@relica/types";
 import { article } from "../../kind-definition";
 import { definingAspectErrors } from "../../defining-aspect";
 import {
@@ -20,10 +20,10 @@ type Metadata = { nature: string; category: string } | undefined;
 
 /** What the checks know about each picked entity, from Archivist. */
 export interface PickedEntities {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** The names of each aspect kind's values, for rows adding a new one. */
-  valuesOf?: Map<number, string[]>;
+  valuesOf?: Map<Uid, string[]>;
 }
 
 /** Why a pick can't be a supertype, or null when it is a kind of occurrence. */
@@ -41,12 +41,12 @@ function supertypeProblem(name: string, m: Metadata): string | null {
 
 /** What the Individual Occurrence checks know, from Archivist (#1119). */
 export interface PickedIndividualOccurrence {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** Each involvement relation's ancestors. */
-  relationAncestors: Map<number, number[]>;
+  relationAncestors: Map<Uid, Uid[]>;
   /** A picked period's kinds and their ancestors. */
-  periodKinds: number[];
+  periodKinds: Uid[];
   /** For a new period: whether the time-in-milliseconds kind is visible. */
   timeKindFound: boolean;
 }
@@ -65,9 +65,9 @@ export class OccurrenceValidator {
     picked: PickedEntities,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
-    const metadataOf = (uid: number): Metadata => picked.metadata.get(uid);
-    const is = (uid: number, category: string, nature = "kind") => {
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
+    const metadataOf = (uid: Uid): Metadata => picked.metadata.get(uid);
+    const is = (uid: Uid, category: string, nature = "kind") => {
       const m = metadataOf(uid);
       return m?.category === category && m?.nature === nature;
     };
@@ -137,7 +137,7 @@ export class OccurrenceValidator {
     picked: PickedIndividualOccurrence,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
     const R = INDIVIDUAL_OCCURRENCE_RELATIONS;
 
     if (!payload.name.trim()) errors.push("Give the occurrence a name.");
@@ -225,7 +225,7 @@ export class OccurrenceValidator {
         .filter((i) => i.entity && i.relation)
         .map((i) => `${i.entity} ${i.relation}`),
     )) {
-      const [entity, relation] = pair.split(" ").map(Number);
+      const [entity, relation] = pair.split(" ");
       errors.push(
         `${nameOf(entity)} is listed twice with ${nameOf(relation)}.`,
       );

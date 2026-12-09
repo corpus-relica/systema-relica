@@ -48,17 +48,17 @@ describe.each(WRITERS)(
   ({ category, writer, payload }) => {
     // Shaped like the old read model, which used to pass.
     const untagged = {
-      uid: 1,
+      uid: "1",
       name: "new kind",
       nature: "kind",
       category,
-      supertypes: [730000],
+      supertypes: ["730000"],
       definitions: ["that is new"],
     };
 
     it("is refused by the preview's checks, naming the payload", async () => {
       const verdict = await writer().checkModel(untagged, {
-        visibleCollections: [1],
+        visibleCollections: ["1"],
       });
       expect(verdict.valid).toBe(false);
       expect(verdict.errors).toEqual([expect.stringContaining(payload)]);
@@ -69,7 +69,7 @@ describe.each(WRITERS)(
         writer().generateFacts(untagged as any, {
           preview: true,
           allowPartial: true,
-          visibleCollections: [1],
+          visibleCollections: ["1"],
         }),
       ).rejects.toThrow(payload);
     });

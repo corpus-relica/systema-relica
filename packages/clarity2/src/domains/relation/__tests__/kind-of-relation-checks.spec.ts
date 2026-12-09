@@ -7,6 +7,7 @@ import {
   PickedEntities,
   RelationValidator,
 } from "../shared/relation.validator";
+import { Uid } from "@relica/types";
 
 // #1113: Clarity2 checks that a Kind of Relation is a complete definition,
 // that each supertype is a kind of relation, and that each declared role
@@ -16,18 +17,18 @@ import {
 
 type Payload = PayloadOf<"kind-of-relation">;
 
-const INVOLVEMENT_AS_PERFORMER = 4761;
-const INVOLVEMENT_AS_MECHANISM = 5687;
-const BEING_PERFORMED = 5529;
-const PERFORMER = 640020;
-const INSPECTOR = 640043;
-const WELDER = 990134;
-const MECHANISM = 5690;
-const CAR = 670024;
+const INVOLVEMENT_AS_PERFORMER = "4761";
+const INVOLVEMENT_AS_MECHANISM = "5687";
+const BEING_PERFORMED = "5529";
+const PERFORMER = "640020";
+const INSPECTOR = "640043";
+const WELDER = "990134";
+const MECHANISM = "5690";
+const CAR = "670024";
 
 const payload: Payload = {
   modelType: "kind-of-relation",
-  uid: 1,
+  uid: "1",
   name: "involvement as inspector",
   nature: "kind",
   category: "relation",
@@ -35,14 +36,14 @@ const payload: Payload = {
     "that indicates that the performer checks the result against a specification",
   ],
   supertypes: [INVOLVEMENT_AS_PERFORMER],
-  role1: 0,
+  role1: null,
   role2: INSPECTOR,
   phrases: { forward: ["has as inspector"], inverse: ["is inspector in"] },
-  meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+  meta: { collection: { uid: "1000006985", name: "benson's Facts" } },
 };
 
 const KIND = "kind";
-const ENTITIES: Record<number, [string, string, string]> = {
+const ENTITIES: Record<Uid, [string, string, string]> = {
   [INVOLVEMENT_AS_PERFORMER]: ["involvement as performer", KIND, "relation"],
   [INVOLVEMENT_AS_MECHANISM]: ["involvement as mechanism", KIND, "relation"],
   [BEING_PERFORMED]: ["being performed", KIND, "role"],
@@ -51,13 +52,13 @@ const ENTITIES: Record<number, [string, string, string]> = {
   [WELDER]: ["welder", KIND, "role"],
   [MECHANISM]: ["mechanism", KIND, "role"],
   [CAR]: ["car", KIND, "physical-object"],
-  193671: ["occurrence", KIND, "occurrence"],
-  551759: ["red", "qualification", "aspect"],
-  1000000081: ["Marc-Philippe", "individual", "physical-object"],
-  730000: ["anything", "anything", "anything"],
+  "193671": ["occurrence", KIND, "occurrence"],
+  "551759": ["red", "qualification", "aspect"],
+  "1000000081": ["Marc-Philippe", "individual", "physical-object"],
+  "730000": ["anything", "anything", "anything"],
 };
 
-const role = (uid: number) => ({ uid, name: ENTITIES[uid][0] });
+const role = (uid: Uid) => ({ uid, name: ENTITIES[uid][0] });
 const INHERITED = {
   [INVOLVEMENT_AS_PERFORMER]: {
     role1: role(BEING_PERFORMED),
@@ -68,21 +69,19 @@ const INHERITED = {
     role2: role(MECHANISM),
   },
 };
-const ANCESTORS: Record<number, number[]> = {
-  [INSPECTOR]: [PERFORMER, 160170],
-  [WELDER]: [PERFORMER, 160170],
-  [PERFORMER]: [160170],
-  [BEING_PERFORMED]: [160170],
-  [MECHANISM]: [160170],
+const ANCESTORS: Record<Uid, Uid[]> = {
+  [INSPECTOR]: [PERFORMER, "160170"],
+  [WELDER]: [PERFORMER, "160170"],
+  [PERFORMER]: ["160170"],
+  [BEING_PERFORMED]: ["160170"],
+  [MECHANISM]: ["160170"],
 };
 
-const picked = (supertypes: number[], roles: number[]): PickedEntities => ({
-  names: new Map(
-    Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
-  ),
+const picked = (supertypes: Uid[], roles: Uid[]): PickedEntities => ({
+  names: new Map(Object.entries(ENTITIES).map(([uid, [name]]) => [uid, name])),
   metadata: new Map(
     Object.entries(ENTITIES).map(([uid, [, nature, category]]) => [
-      Number(uid),
+      uid,
       { nature, category },
     ]),
   ),
@@ -105,7 +104,7 @@ const check = (changes: Partial<Payload>) => {
 describe("Kind of Relation checks", () => {
   it("passes the sample, with or without its role", () => {
     expect(check({})).toEqual({ valid: true, errors: [], warnings: [] });
-    expect(check({ role2: 0 })).toEqual({
+    expect(check({ role2: null })).toEqual({
       valid: true,
       errors: [],
       warnings: [],
@@ -114,14 +113,14 @@ describe("Kind of Relation checks", () => {
 
   it("wants a name, a supertype and a definition for each supertype", () => {
     expect(check({ name: " " }).errors).toEqual(["The relation needs a name."]);
-    expect(check({ supertypes: [0], role2: 0 }).errors).toEqual([
+    expect(check({ supertypes: [null], role2: null }).errors).toEqual([
       "Pick a supertype.",
     ]);
     expect(
       check({
         supertypes: [INVOLVEMENT_AS_PERFORMER, INVOLVEMENT_AS_MECHANISM],
         definitions: ["that x", " "],
-        role2: 0,
+        role2: null,
       }).errors,
     ).toEqual([
       "Give the definition: what makes it an involvement as mechanism?",
@@ -131,9 +130,9 @@ describe("Kind of Relation checks", () => {
   it("wants each supertype to be a kind of relation, and says what it is instead", () => {
     expect(
       check({
-        supertypes: [193671, CAR, 551759, 1000000081, 730000],
+        supertypes: ["193671", CAR, "551759", "1000000081", "730000"],
         definitions: ["that a", "that b", "that c", "that d", "that e"],
-        role2: 0,
+        role2: null,
       }).errors,
     ).toEqual([
       "occurrence is a kind of occurrence, not of relation, so it can't be the supertype.",
@@ -148,7 +147,7 @@ describe("Kind of Relation checks", () => {
     expect(check({ role2: CAR }).errors).toEqual([
       "Role-2: car is not a kind of role.",
     ]);
-    expect(check({ role1: 551759 }).errors).toEqual([
+    expect(check({ role1: "551759" }).errors).toEqual([
       "Role-1: red is not a kind of role.",
     ]);
   });
@@ -210,14 +209,14 @@ describe("Kind of Relation checks", () => {
 describe("relation writer: checkModel", () => {
   const setup = () => {
     const archivist = {
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
         uids.map((uid) => ({
           uid,
           facts: [{ lh_object_name: ENTITIES[uid]?.[0] }],
         })),
       ),
       getEntitiesMetadata: jest.fn(
-        async (uids: number[]) =>
+        async (uids: Uid[]) =>
           new Map(
             uids.map((uid) => [
               uid,
@@ -226,9 +225,9 @@ describe("relation writer: checkModel", () => {
           ),
       ),
       getRequiredRoleKinds: jest.fn(
-        async (uid: number) => INHERITED[uid as keyof typeof INHERITED],
+        async (uid: Uid) => INHERITED[uid as keyof typeof INHERITED],
       ),
-      getAncestors: jest.fn(async (uid: number) => ANCESTORS[uid] ?? []),
+      getAncestors: jest.fn(async (uid: Uid) => ANCESTORS[uid] ?? []),
     };
     const writer = new RelationWriter(
       new RelationValidator(),
@@ -244,23 +243,23 @@ describe("relation writer: checkModel", () => {
     const verdict = await writer.checkModel(
       {
         ...payload,
-        supertypes: [INVOLVEMENT_AS_PERFORMER, 0, CAR],
+        supertypes: [INVOLVEMENT_AS_PERFORMER, null, CAR],
         definitions: ["x", "", "y"],
         role1: CAR,
       },
-      { visibleCollections: [1000006985] },
+      { visibleCollections: ["1000006985"] },
     );
 
     expect(archivist.getEntitiesMetadata).toHaveBeenCalledTimes(1);
     expect(archivist.getEntitiesMetadata).toHaveBeenCalledWith(
       [INVOLVEMENT_AS_PERFORMER, CAR, INSPECTOR],
-      [1000006985],
+      ["1000006985"],
     );
     expect(archivist.getRequiredRoleKinds.mock.calls).toEqual([
       [INVOLVEMENT_AS_PERFORMER],
     ]);
     expect(archivist.getAncestors.mock.calls).toEqual([
-      [INSPECTOR, [1000006985]],
+      [INSPECTOR, ["1000006985"]],
     ]);
     expect(verdict.errors).toEqual([
       "car is a kind of physical object, not of relation, so it can't be the supertype.",
@@ -272,8 +271,8 @@ describe("relation writer: checkModel", () => {
     const { writer, archivist } = setup();
 
     const verdict = await writer.checkModel(
-      { ...payload, supertypes: [0], role2: 0 },
-      { visibleCollections: [1000006985] },
+      { ...payload, supertypes: [null], role2: null },
+      { visibleCollections: ["1000006985"] },
     );
 
     expect(archivist.getEntitiesMetadata).not.toHaveBeenCalled();
@@ -287,7 +286,7 @@ describe("relation writer: checkModel", () => {
 
     await writer.checkModel(
       { nature: "kind", name: "inspection" },
-      { visibleCollections: [1000006985] },
+      { visibleCollections: ["1000006985"] },
     );
 
     expect(archivist.getEntitiesMetadata).not.toHaveBeenCalled();

@@ -11,15 +11,16 @@ import { article } from "../../kind-definition";
 import { definingAspectErrors } from "../../defining-aspect";
 import { individualKindProblem, individualProblem } from "../../individual";
 import { PickedAspect, aspectRowErrors } from "../../individual-aspect";
+import { Uid } from "@relica/types";
 
 type Metadata = { nature: string; category: string } | undefined;
 
 /** What the checks know about each picked entity, from Archivist. */
 export interface PickedEntities {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** The names of each aspect kind's values, for rows adding a new one. */
-  valuesOf?: Map<number, string[]>;
+  valuesOf?: Map<Uid, string[]>;
 }
 
 /**
@@ -55,9 +56,9 @@ export class StateValidator {
     picked: PickedEntities,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
-    const metadataOf = (uid: number): Metadata => picked.metadata.get(uid);
-    const is = (uid: number, category: string, nature = "kind") => {
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
+    const metadataOf = (uid: Uid): Metadata => picked.metadata.get(uid);
+    const is = (uid: Uid, category: string, nature = "kind") => {
       const m = metadataOf(uid);
       return m?.category === category && m?.nature === nature;
     };
@@ -103,7 +104,7 @@ export class StateValidator {
     aspects: PickedAspect[],
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
 
     if (!payload.name.trim()) errors.push("Give the state a name.");
 

@@ -9,7 +9,7 @@
  * individual's relations are in domains/individual-aspect.ts (#1118).
  */
 export const KIND_OF_ASPECT_RELATIONS = {
-  SPECIALIZATION: { uid: 1146, phrase: "is a specialization of" },
+  SPECIALIZATION: { uid: "1146", phrase: "is a specialization of" },
   // Its values (value > 1726 > aspect kind) are written by qualification.ts.
 } as const;
 

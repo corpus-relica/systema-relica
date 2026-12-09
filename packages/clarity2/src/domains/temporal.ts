@@ -18,9 +18,10 @@ import type { ArchivistService } from "../foundation/core/archivist/archivist.se
 import type { Named } from "./kind-definition";
 import { FactOf, qualificationFact } from "./qualification";
 import { classificationFact } from "./individual";
+import { Uid } from "@relica/types";
 
-export const POINT_IN_TIME: Named = { uid: 550023, name: "point in time" };
-export const PERIOD_IN_TIME: Named = { uid: 2064, name: "period in time" };
+export const POINT_IN_TIME: Named = { uid: "550023", name: "point in time" };
+export const PERIOD_IN_TIME: Named = { uid: "2064", name: "period in time" };
 
 /**
  * The kind a point's value is a value of. Relica minted it, so its UID
@@ -28,22 +29,25 @@ export const PERIOD_IN_TIME: Named = { uid: 2064, name: "period in time" };
  */
 export const TIME_IN_MS = {
   name: "time in milliseconds",
-  supertype: 4690, // representation of time
+  supertype: "4690", // representation of time
 } as const;
 
 export const TEMPORAL_RELATIONS = {
-  NUMBER: { uid: 5025, phrase: "maps on scale to" },
-  BEGINS_AT: { uid: 1384, phrase: "begins at" },
-  TERMINATES_AT: { uid: 1281, phrase: "terminates at" },
+  NUMBER: { uid: "5025", phrase: "maps on scale to" },
+  BEGINS_AT: { uid: "1384", phrase: "begins at" },
+  TERMINATES_AT: { uid: "1281", phrase: "terminates at" },
 } as const;
 
-export const pointName = (ms: number, timeKind: number) => `${ms}·${timeKind}`;
+export const pointName = (ms: number, timeKind: Uid) => `${ms}·${timeKind}`;
 export const periodName = (startMs: number) => `period·${startMs}`;
 
-/** A point in time with its value; `isNew` parts get written. */
+/**
+ * A point in time with its value; `isNew` parts get written. An existing
+ * point already has its value, which isn't looked up (null).
+ */
 export interface ResolvedPoint {
   point: Named;
-  value: Named;
+  value: Named | null;
   isNewPoint: boolean;
   isNewValue: boolean;
 }
@@ -61,9 +65,9 @@ export async function resolvePoint(
     findValue,
     take,
   }: {
-    findPoint: (name: string) => Promise<number | null>;
-    findValue: (name: string) => Promise<number | null>;
-    take: () => number;
+    findPoint: (name: string) => Promise<Uid | null>;
+    findValue: (name: string) => Promise<Uid | null>;
+    take: () => Uid;
   },
 ): Promise<ResolvedPoint> {
   const name = pointName(ms, timeKind.uid);
@@ -71,7 +75,7 @@ export async function resolvePoint(
   if (existing !== null) {
     return {
       point: { uid: existing, name },
-      value: { uid: 0, name: String(ms) },
+      value: null,
       isNewPoint: false,
       isNewValue: false,
     };
@@ -102,9 +106,9 @@ export function pointFacts(
   if (!point.isNewPoint) return [];
   const facts = [classificationFact(fact, point.point, POINT_IN_TIME)];
   if (point.isNewValue) {
-    facts.push(qualificationFact(fact, point.value, timeKind, ""));
+    facts.push(qualificationFact(fact, point.value!, timeKind, ""));
   }
-  facts.push(fact(point.point, TEMPORAL_RELATIONS.NUMBER, point.value));
+  facts.push(fact(point.point, TEMPORAL_RELATIONS.NUMBER, point.value!));
   return facts;
 }
 
@@ -146,7 +150,7 @@ export function periodFacts(
  */
 export async function findTimeInMsKind(
   archivistService: Pick<ArchivistService, "findSubtypeByName">,
-  visibleCollections: number[],
+  visibleCollections: Uid[],
 ): Promise<Named> {
   const uid = await archivistService.findSubtypeByName(
     TIME_IN_MS.supertype,

@@ -5,7 +5,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../shared/relation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   KIND_OF_RELATION_RELATIONS,
   RELATION_DEFAULTS,
@@ -33,7 +33,7 @@ const isKindOfRelationPayload = (
   (model as { modelType?: unknown })?.modelType === "kind-of-relation";
 
 /** The existing entities a payload names; the new relation is not one. */
-export const pickedEntities = (payload: KindOfRelationPayload): number[] => [
+export const pickedEntities = (payload: KindOfRelationPayload): Uid[] => [
   ...new Set(
     [...payload.supertypes, payload.role1, payload.role2].filter(Boolean),
   ),
@@ -87,7 +87,7 @@ export class RelationWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isKindOfRelationPayload(model)) return this.validateModel(model);
 
@@ -102,8 +102,8 @@ export class RelationWriter implements FactGenerator {
           uids,
           visibleCollections,
         )
-      : new Map<number, { nature: string; category: string }>();
-    const isKindOf = (uid: number, category: string) =>
+      : new Map<Uid, { nature: string; category: string }>();
+    const isKindOf = (uid: Uid, category: string) =>
       metadata.get(uid)?.nature === "kind" &&
       metadata.get(uid)?.category === category;
 
@@ -163,7 +163,7 @@ export class RelationWriter implements FactGenerator {
             pickedEntities(model),
             options?.visibleCollections,
           )
-        : new Map<number, string>();
+        : new Map<Uid, string>();
     const facts = this.kindOfRelationFacts(model, nameMap);
     this.logger.debug(
       `Generated ${facts.length} facts for relation: ${model.name}`,
@@ -178,12 +178,12 @@ export class RelationWriter implements FactGenerator {
    */
   private kindOfRelationFacts(
     payload: KindOfRelationPayload,
-    nameMap: Map<number, string>,
+    nameMap: Map<Uid, string>,
   ): Fact[] {
     const { collection } = payload.meta;
     const R = KIND_OF_RELATION_RELATIONS;
 
-    const named = (uid: number): Named => ({
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });

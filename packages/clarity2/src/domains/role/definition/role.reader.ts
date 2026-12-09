@@ -13,17 +13,18 @@ import {
   relationsIn,
 } from "../../one-step";
 import type { KindGrant, NamedRef, RelatedRef } from "@relica/types";
+import { Uid } from "@relica/types";
 
 /** "can be a role played by": player > 4714 > role. */
-const CAN_PLAY = 4714;
+const CAN_PLAY = "4714";
 /** A relation's required roles: relation > 4731 / 4733 > role. */
-const REQUIRES_ROLE = [4731, 4733] as const;
+const REQUIRES_ROLE = ["4731", "4733"] as const;
 /**
  * "can by definition have a role as a": the player (role 1) and the role
  * (role 2); the library stores 25 of its 27 facts role first, with the
  * backward phrase, so they are read by phrase (#1248).
  */
-const BY_DEFINITION_ROLE = 5343;
+const BY_DEFINITION_ROLE = "5343";
 
 /**
  * The kinds that can play the role (#1232), from Archivist's one walk
@@ -31,26 +32,26 @@ const BY_DEFINITION_ROLE = 5343;
  * nearest level of the role's chain that has any, the player on the LH and
  * the granting level on the RH. Listed once per player, by name.
  */
-export function playersFrom(uid: number, grants: any[]): KindGrant[] {
-  const seen = new Set<number>();
+export function playersFrom(uid: Uid, grants: any[]): KindGrant[] {
+  const seen = new Set<Uid>();
   // orientation-policy: Archivist's role-player walk answers its 4714 rows
   // player on the left, granting level on the right (#1246).
   return grants
     .filter((f) => {
-      const player = Number(f.lh_object_uid);
+      const player = f.lh_object_uid;
       if (seen.has(player)) return false;
       seen.add(player);
       return true;
     })
     .map((f) => ({
-      uid: Number(f.lh_object_uid),
+      uid: f.lh_object_uid,
       name: f.lh_object_name ?? "",
       grantedBy: {
-        uid: Number(f.rh_object_uid),
+        uid: f.rh_object_uid,
         name: f.rh_object_name ?? "",
       },
-      own: Number(f.rh_object_uid) === uid,
-      factUid: Number(f.fact_uid),
+      own: f.rh_object_uid === uid,
+      factUid: f.fact_uid,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -60,22 +61,22 @@ export function playersFrom(uid: number, grants: any[]): KindGrant[] {
  * role 2 (relation > 4731 / 4733 > role).
  */
 export function requiredBy(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): RelatedRef[] {
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   return factsPlaying(uid, facts, REQUIRES_ROLE, 2, book)
     .filter((f) => {
-      const factUid = Number(f.fact_uid);
+      const factUid = f.fact_uid;
       if (seen.has(factUid)) return false;
       seen.add(factUid);
       return true;
     })
     .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
+      relation: { uid: f.rel_type_uid, name: f.rel_type_name ?? "" },
       thing: otherEnd(uid, f),
-      factUid: Number(f.fact_uid),
+      factUid: f.fact_uid,
     }));
 }
 
@@ -86,7 +87,7 @@ export function requiredBy(
  * definition have a role as a colour of a red test car").
  */
 export function byDefinitionRoleOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef[] {
@@ -110,8 +111,8 @@ export class RoleReader {
   ) {}
 
   async retrieveKindOfRoleModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfRole> {
     try {
       this.logger.debug(`Retrieving kind of role model for UID: ${uid}`);

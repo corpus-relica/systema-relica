@@ -4,6 +4,7 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { KindOfState } from "../../../types/semantic-models";
 import { definingAspectsOf, nearestFirstOf } from "../../kind-grants";
 import { otherRelations } from "../../one-step";
+import { Uid } from "@relica/types";
 
 /**
  * State Definition Reader (#1155)
@@ -20,8 +21,8 @@ export class StateReader {
   ) {}
 
   async retrieveKindOfStateModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfState> {
     try {
       this.logger.debug(`Retrieving kind of state model for UID: ${uid}`);

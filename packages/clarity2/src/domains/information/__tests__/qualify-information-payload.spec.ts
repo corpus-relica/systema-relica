@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -13,10 +13,10 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 // values, each `value > 1726 > information kind` with the library's
 // definition split, as Qualify Aspect's (#1122).
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const API_STANDARD = 970035;
-const INFORMATION = 970002;
-const NAMES: Record<number, string> = {
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const API_STANDARD = "970035";
+const INFORMATION = "970002";
+const NAMES: Record<Uid, string> = {
   [API_STANDARD]: "API standard",
   [INFORMATION]: "information",
 };
@@ -24,18 +24,18 @@ const NAMES: Record<number, string> = {
 // The form's sample (the #1123 fact spec).
 const payload: PayloadOf<"qualify-information"> = {
   modelType: "qualify-information",
-  uid: 1,
+  uid: "1",
   information: API_STANDARD,
   values: [{ name: "API 9999", definition: "for the testing of widget pumps" }],
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
+const lookups: Uid[][] = [];
 const writer = () =>
   new QualifyInformationWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -58,9 +58,9 @@ describe("qualify-information writer (#1123)", () => {
 
     expect(facts).toEqual([
       {
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: "API 9999",
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: API_STANDARD,
         rh_object_name: "API standard",
@@ -97,7 +97,7 @@ describe("qualify-information writer (#1123)", () => {
     ).toEqual([
       [
         "secret information",
-        1726,
+        "1726",
         INFORMATION,
         "is an information that only named people may read",
       ],
@@ -108,7 +108,7 @@ describe("qualify-information writer (#1123)", () => {
     const facts = await writer().generateFacts(
       {
         ...payload,
-        uid: 3,
+        uid: "3",
         values: [
           { name: " API 9998 ", definition: "" },
           { name: "  ", definition: "nothing" },
@@ -121,8 +121,8 @@ describe("qualify-information writer (#1123)", () => {
     expect(
       facts.map((f) => [f.lh_object_uid, f.lh_object_name, f.full_definition]),
     ).toEqual([
-      [3, "API 9998", ""],
-      [4, "API 9999", "is an API standard for widget pumps"],
+      ["3", "API 9998", ""],
+      ["4", "API 9999", "is an API standard for widget pumps"],
     ]);
   });
 
@@ -157,7 +157,7 @@ describe("qualify-information writer (#1123)", () => {
       writer().generateFacts(
         {
           ...payload,
-          uid: 98,
+          uid: "98",
           values: [
             { name: "a", definition: "" },
             { name: "b", definition: "" },

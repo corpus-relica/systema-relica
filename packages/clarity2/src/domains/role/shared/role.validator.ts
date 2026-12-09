@@ -8,13 +8,14 @@ import { ValidationResult } from "./role.types";
 
 import type { PayloadOf } from "@relica/types";
 import { article } from "../../kind-definition";
+import { Uid } from "@relica/types";
 
 type Metadata = { nature: string; category: string } | undefined;
 
 /** What the checks know about each entity a payload picks, from Archivist. */
 export interface PickedEntities {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
 }
 
 const isKind = (m: Metadata) =>
@@ -64,8 +65,8 @@ export class RoleValidator {
     picked: PickedEntities,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
-    const metadataOf = (uid: number) => picked.metadata.get(uid);
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
+    const metadataOf = (uid: Uid) => picked.metadata.get(uid);
 
     if (!payload.name.trim()) errors.push("The role needs a name.");
 

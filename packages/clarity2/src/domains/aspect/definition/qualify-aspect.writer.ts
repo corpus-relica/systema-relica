@@ -5,7 +5,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../../../types/fact-generation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import { ASPECT_MODEL_TYPES } from "../shared/aspect.constants";
 import { AspectValidator } from "../shared/aspect.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
@@ -73,7 +73,7 @@ export class QualifyAspectWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isQualifyAspectPayload(model)) return this.validateModel(model);
 
@@ -98,7 +98,7 @@ export class QualifyAspectWriter implements FactGenerator {
             [model.aspect],
             options?.visibleCollections,
           )
-        : new Map<number, string>();
+        : new Map<Uid, string>();
     const aspect: Named = {
       uid: model.aspect,
       name: nameMap.get(model.aspect) || `Entity ${model.aspect}`,

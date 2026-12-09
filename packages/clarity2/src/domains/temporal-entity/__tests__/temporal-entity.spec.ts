@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { TemporalEntityWriter } from "../temporal-entity.writer";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -12,8 +12,8 @@ import { ModelType } from "../../../types/fact-generation.types";
 // the way findOrCreatePoint / openPeriod / closePeriod do, through the
 // shared domains/temporal.ts, reusing the points the caller can see.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const TIME_KIND = 1000000023;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const TIME_KIND = "1000000023";
 const START = 1791309600000; // 6 Oct 2026 18:00 UTC
 const END = 1791511200000; // 9 Oct 2026 02:00 UTC
 const SCOPE = [COLLECTION.uid];
@@ -22,7 +22,7 @@ const payload = (
   times: PayloadOf<"temporal-entity">["times"],
 ): PayloadOf<"temporal-entity"> => ({
   modelType: "temporal-entity",
-  uid: 1,
+  uid: "1",
   times,
   meta: { collection: COLLECTION },
 });
@@ -31,16 +31,16 @@ const PERIOD = payload({ type: "period", start: START, end: END });
 
 /** Archivist with these existing points and values (name → UID). */
 const archivist = (
-  points: Record<string, number> = {},
-  values: Record<string, number> = {},
-  timeKind: number | null = TIME_KIND,
+  points: Record<string, Uid> = {},
+  values: Record<string, Uid> = {},
+  timeKind: Uid | null = TIME_KIND,
 ) => ({
   findSubtypeByName: jest.fn(async () => timeKind),
   findIndividualByName: jest.fn(
-    async (_kind: number, name: string) => points[name] ?? null,
+    async (_kind: Uid, name: string) => points[name] ?? null,
   ),
   findValueByName: jest.fn(
-    async (_kind: number, name: string) => values[name] ?? null,
+    async (_kind: Uid, name: string) => values[name] ?? null,
   ),
 });
 const writer = (a = archivist()) => new TemporalEntityWriter(a as any);
@@ -55,14 +55,14 @@ const base = {
   collection_uid: COLLECTION.uid,
   collection_name: COLLECTION.name,
 };
-const pointBundle = (point: number, value: number, ms: number) => [
+const pointBundle = (point: Uid, value: Uid, ms: number) => [
   {
     ...base,
     lh_object_uid: point,
     lh_object_name: `${ms}·${TIME_KIND}`,
-    rel_type_uid: 1225,
+    rel_type_uid: "1225",
     rel_type_name: "is classified as a",
-    rh_object_uid: 550023,
+    rh_object_uid: "550023",
     rh_object_name: "point in time",
     full_definition: "",
   },
@@ -70,7 +70,7 @@ const pointBundle = (point: number, value: number, ms: number) => [
     ...base,
     lh_object_uid: value,
     lh_object_name: `${ms}`,
-    rel_type_uid: 1726,
+    rel_type_uid: "1726",
     rel_type_name: "is a qualification of",
     rh_object_uid: TIME_KIND,
     rh_object_name: "time in milliseconds",
@@ -80,7 +80,7 @@ const pointBundle = (point: number, value: number, ms: number) => [
     ...base,
     lh_object_uid: point,
     lh_object_name: `${ms}·${TIME_KIND}`,
-    rel_type_uid: 5025,
+    rel_type_uid: "5025",
     rel_type_name: "maps on scale to",
     rh_object_uid: value,
     rh_object_name: `${ms}`,
@@ -93,17 +93,17 @@ describe("temporal entity writer (#1126)", () => {
   it("writes a new point's three facts", async () => {
     const facts = await writer().generateFacts(POINT, options);
 
-    expect(facts).toEqual(pointBundle(1, 2, START));
+    expect(facts).toEqual(pointBundle("1", "2", START));
   });
 
   it("reuses a visible value of the point's time", async () => {
-    const a = archivist({}, { [`${START}`]: 1000006400 });
+    const a = archivist({}, { [`${START}`]: "1000006400" });
 
     const facts = await writer(a).generateFacts(POINT, options);
 
     expect(triples(facts)).toEqual([
-      [1, 1225, 550023],
-      [1, 5025, 1000006400],
+      ["1", "1225", "550023"],
+      ["1", "5025", "1000006400"],
     ]);
     expect(a.findValueByName).toHaveBeenCalledWith(
       TIME_KIND,
@@ -118,32 +118,32 @@ describe("temporal entity writer (#1126)", () => {
     expect(facts).toEqual([
       {
         ...base,
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: `period·${START}`,
-        rel_type_uid: 1225,
+        rel_type_uid: "1225",
         rel_type_name: "is classified as a",
-        rh_object_uid: 2064,
+        rh_object_uid: "2064",
         rh_object_name: "period in time",
         full_definition: "",
       },
-      ...pointBundle(2, 3, START),
+      ...pointBundle("2", "3", START),
       {
         ...base,
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: `period·${START}`,
-        rel_type_uid: 1384,
+        rel_type_uid: "1384",
         rel_type_name: "begins at",
-        rh_object_uid: 2,
+        rh_object_uid: "2",
         rh_object_name: `${START}·${TIME_KIND}`,
       },
-      ...pointBundle(4, 5, END),
+      ...pointBundle("4", "5", END),
       {
         ...base,
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: `period·${START}`,
-        rel_type_uid: 1281,
+        rel_type_uid: "1281",
         rel_type_name: "terminates at",
-        rh_object_uid: 4,
+        rh_object_uid: "4",
         rh_object_name: `${END}·${TIME_KIND}`,
       },
     ]);
@@ -156,34 +156,34 @@ describe("temporal entity writer (#1126)", () => {
     );
 
     expect(triples(facts)).toEqual([
-      [1, 1225, 2064],
-      [2, 1225, 550023],
-      [3, 1726, TIME_KIND],
-      [2, 5025, 3],
-      [1, 1384, 2],
+      ["1", "1225", "2064"],
+      ["2", "1225", "550023"],
+      ["3", "1726", TIME_KIND],
+      ["2", "5025", "3"],
+      ["1", "1384", "2"],
     ]);
   });
 
   it("starts at a point the caller can already see", async () => {
-    const a = archivist({ [`${START}·${TIME_KIND}`]: 1000006386 });
+    const a = archivist({ [`${START}·${TIME_KIND}`]: "1000006386" });
 
     const facts = await writer(a).generateFacts(PERIOD, options);
 
     expect(triples(facts)).toEqual([
-      [1, 1225, 2064],
-      [1, 1384, 1000006386],
-      [2, 1225, 550023],
-      [3, 1726, TIME_KIND],
-      [2, 5025, 3],
-      [1, 1281, 2],
+      ["1", "1225", "2064"],
+      ["1", "1384", "1000006386"],
+      ["2", "1225", "550023"],
+      ["3", "1726", TIME_KIND],
+      ["2", "5025", "3"],
+      ["1", "1281", "2"],
     ]);
     expect(a.findIndividualByName).toHaveBeenCalledWith(
-      550023,
+      "550023",
       `${START}·${TIME_KIND}`,
       SCOPE,
     );
     expect(a.findSubtypeByName).toHaveBeenCalledWith(
-      4690,
+      "4690",
       "time in milliseconds",
       SCOPE,
     );
@@ -239,7 +239,7 @@ describe("temporal entity checks (#1126)", () => {
   it("refuses a point the caller can already see, naming it", async () => {
     const result = await check(
       POINT,
-      archivist({ [`${START}·${TIME_KIND}`]: 1000006386 }),
+      archivist({ [`${START}·${TIME_KIND}`]: "1000006386" }),
     );
 
     expect(result.errors).toEqual([

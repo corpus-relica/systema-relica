@@ -7,6 +7,7 @@ import {
   PhysicalObjectValidator,
   PickedEntities,
 } from "../shared/physical-object.validator";
+import { Uid } from "@relica/types";
 
 // #1110: Clarity2 checks that a Kind of Physical Object is a complete
 // definition and that each pick is the kind of thing its field means. The
@@ -16,49 +17,47 @@ type Payload = PayloadOf<"kind-of-physical-object">;
 
 const payload: Payload = {
   modelType: "kind-of-physical-object",
-  uid: 1,
+  uid: "1",
   name: "red car",
   nature: "kind",
   category: "physical-object",
   definitions: ["of which its colour is red"],
-  supertypes: [670024],
+  supertypes: ["670024"],
   defining_aspects: [
     {
       name: "colour of a red car",
-      aspect: 550003,
-      value: 551759,
+      aspect: "550003",
+      value: "551759",
       newValue: null,
     },
   ],
   defining_components: [
-    { part: 1000006814, perWhole: { min: 1, max: 1 }, perPart: null },
+    { part: "1000006814", perWhole: { min: 1, max: 1 }, perPart: null },
   ],
-  intended_functions: [193426],
-  defining_roles: [160170],
+  intended_functions: ["193426"],
+  defining_roles: ["160170"],
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 const KIND = "kind";
-const ENTITIES: Record<number, [string, string, string]> = {
-  670024: ["car", KIND, "physical-object"],
-  550003: ["colour", KIND, "aspect"],
-  551759: ["red", "qualification", "aspect"],
-  1000006814: ["Roof", KIND, "physical-object"],
-  193426: ["transport", KIND, "occurrence"],
-  160170: ["role", KIND, "role"],
-  730063: ["artefact", KIND, "physical-object"],
-  900001: ["my car", "individual", "physical-object"],
-  900002: ["low", KIND, "aspect"],
+const ENTITIES: Record<Uid, [string, string, string]> = {
+  "670024": ["car", KIND, "physical-object"],
+  "550003": ["colour", KIND, "aspect"],
+  "551759": ["red", "qualification", "aspect"],
+  "1000006814": ["Roof", KIND, "physical-object"],
+  "193426": ["transport", KIND, "occurrence"],
+  "160170": ["role", KIND, "role"],
+  "730063": ["artefact", KIND, "physical-object"],
+  "900001": ["my car", "individual", "physical-object"],
+  "900002": ["low", KIND, "aspect"],
 };
 
 const picked: PickedEntities = {
-  names: new Map(
-    Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
-  ),
+  names: new Map(Object.entries(ENTITIES).map(([uid, [name]]) => [uid, name])),
   metadata: new Map(
     Object.entries(ENTITIES).map(([uid, [, nature, category]]) => [
-      Number(uid),
+      uid,
       { nature, category },
     ]),
   ),
@@ -77,19 +76,21 @@ describe("Kind of Physical Object checks", () => {
 
   it("wants a name, a supertype and a definition", () => {
     expect(check({ name: " " }).errors).toEqual(["The kind needs a name."]);
-    expect(check({ supertypes: [0] }).errors).toEqual(["Pick a supertype."]);
+    expect(check({ supertypes: [null] }).errors).toEqual(["Pick a supertype."]);
     expect(check({ definitions: [""] }).errors).toEqual([
       "Give the definition: what makes it a car?",
     ]);
   });
 
   it("wants each supertype and part to be a kind of physical object", () => {
-    expect(check({ supertypes: [550003] }).errors).toEqual([
+    expect(check({ supertypes: ["550003"] }).errors).toEqual([
       "colour is not a kind of physical object, so it can't be the supertype.",
     ]);
     expect(
       check({
-        defining_components: [{ part: 900001, perWhole: null, perPart: null }],
+        defining_components: [
+          { part: "900001", perWhole: null, perPart: null },
+        ],
       }).errors,
     ).toEqual(["Defining part 1: my car is not a kind of physical object."]);
   });
@@ -98,7 +99,7 @@ describe("Kind of Physical Object checks", () => {
     expect(
       check({
         defining_aspects: [
-          { name: "", aspect: 670024, value: 900002, newValue: null },
+          { name: "", aspect: "670024", value: "900002", newValue: null },
         ],
       }).errors,
     ).toEqual([
@@ -111,14 +112,19 @@ describe("Kind of Physical Object checks", () => {
   it("wants a new value to have a name that isn't one of the aspect's values", () => {
     const withValues: PickedEntities = {
       ...picked,
-      valuesOf: new Map([[550003, ["red", "Teal"]]]),
+      valuesOf: new Map([["550003", ["red", "Teal"]]]),
     };
     const check2 = (newValue: { name: string; definition: string }) =>
       new PhysicalObjectValidator().checkKindOfPhysicalObject(
         {
           ...payload,
           defining_aspects: [
-            { name: "colour of a red car", aspect: 550003, value: 0, newValue },
+            {
+              name: "colour of a red car",
+              aspect: "550003",
+              value: null,
+              newValue,
+            },
           ],
         },
         withValues,
@@ -135,7 +141,8 @@ describe("Kind of Physical Object checks", () => {
 
   it("wants intended functions to be occurrences and roles to be roles", () => {
     expect(
-      check({ intended_functions: [670024], defining_roles: [193426] }).errors,
+      check({ intended_functions: ["670024"], defining_roles: ["193426"] })
+        .errors,
     ).toEqual([
       "Intended function 1: car is not a kind of occurrence.",
       "Defining role 1: transport is not a kind of role.",
@@ -146,11 +153,16 @@ describe("Kind of Physical Object checks", () => {
     expect(
       check({
         defining_aspects: [
-          { name: "colour of a red car", aspect: 0, value: 0, newValue: null },
+          {
+            name: "colour of a red car",
+            aspect: null,
+            value: null,
+            newValue: null,
+          },
         ],
-        defining_components: [{ part: 0, perWhole: null, perPart: null }],
-        intended_functions: [0],
-        defining_roles: [0],
+        defining_components: [{ part: null, perWhole: null, perPart: null }],
+        intended_functions: [null],
+        defining_roles: [null],
       }).errors,
     ).toEqual([
       "Defining aspect 1: pick the aspect.",
@@ -164,7 +176,7 @@ describe("Kind of Physical Object checks", () => {
   it("wants counts that make sense, with n for no maximum", () => {
     const part = (perWhole: any, perPart: any = null) =>
       check({
-        defining_components: [{ part: 1000006814, perWhole, perPart }],
+        defining_components: [{ part: "1000006814", perWhole, perPart }],
       }).errors;
 
     expect(part({ min: 0, max: "n" })).toEqual([]);
@@ -183,7 +195,7 @@ describe("Kind of Physical Object checks", () => {
 describe("physical object writer: checkModel", () => {
   const setup = () => {
     const archivist = {
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
         uids.map((uid) => ({
           uid,
           facts: [{ lh_object_name: ENTITIES[uid]?.[0] }],
@@ -191,9 +203,9 @@ describe("physical object writer: checkModel", () => {
       ),
       getEntitiesMetadata: jest.fn(async () => picked.metadata),
       getQualifications: jest.fn(async () => [
-        { lh_object_uid: 551759, lh_object_name: "red" },
+        { lh_object_uid: "551759", lh_object_name: "red" },
       ]),
-      getQualificationNames: jest.fn(async (uid: number, vc: number[]) =>
+      getQualificationNames: jest.fn(async (uid: Uid, vc: Uid[]) =>
         (await archivist.getQualifications(uid, vc)).map(
           (f: any) => f.lh_object_name,
         ),
@@ -212,12 +224,12 @@ describe("physical object writer: checkModel", () => {
 
     const verdict = await writer.checkModel(
       { ...payload, defining_roles: [0] },
-      { visibleCollections: [1000000000] },
+      { visibleCollections: ["1000000000"] },
     );
 
     expect(archivist.getEntitiesMetadata).toHaveBeenCalledWith(
-      [670024, 550003, 551759, 1000006814, 193426],
-      [1000000000],
+      ["670024", "550003", "551759", "1000006814", "193426"],
+      ["1000000000"],
     );
     expect(verdict.errors).toEqual([
       "Defining role 1: pick the role, or remove the row.",
@@ -233,17 +245,17 @@ describe("physical object writer: checkModel", () => {
         defining_aspects: [
           {
             name: "colour of a red car",
-            aspect: 550003,
-            value: 0,
+            aspect: "550003",
+            value: null,
             newValue: { name: "red", definition: "" },
           },
         ],
       },
-      { visibleCollections: [1000000000] },
+      { visibleCollections: ["1000000000"] },
     );
 
-    expect(archivist.getQualifications).toHaveBeenCalledWith(550003, [
-      1000000000,
+    expect(archivist.getQualifications).toHaveBeenCalledWith("550003", [
+      "1000000000",
     ]);
     expect(verdict.errors).toEqual([
       'Defining aspect 1: colour already has a value called "red"; pick it instead.',
@@ -255,7 +267,7 @@ describe("physical object writer: checkModel", () => {
 
     await writer.checkModel(
       { nature: "individual", name: "my car" },
-      { visibleCollections: [1000000000] },
+      { visibleCollections: ["1000000000"] },
     );
 
     expect(archivist.getEntitiesMetadata).not.toHaveBeenCalled();

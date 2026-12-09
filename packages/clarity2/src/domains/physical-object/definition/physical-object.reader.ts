@@ -8,6 +8,7 @@ import {
   possibleRolesOf,
 } from "../../kind-grants";
 import { otherRelations } from "../../one-step";
+import { Uid } from "@relica/types";
 
 /**
  * Physical Object Definition Reader
@@ -28,8 +29,8 @@ export class PhysicalObjectReader {
    * Port from retrieve-kind-of-physical-object-model
    */
   async retrieveKindOfPhysicalObjectModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfPhysicalObject> {
     try {
       this.logger.debug(

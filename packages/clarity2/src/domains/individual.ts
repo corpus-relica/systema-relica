@@ -11,7 +11,7 @@ import type { Named } from "./kind-definition";
 import type { FactOf } from "./qualification";
 
 export const CLASSIFICATION = {
-  uid: 1225,
+  uid: "1225",
   phrase: "is classified as a",
 } as const;
 
@@ -35,9 +35,9 @@ export const classificationFact = (
 
 /** An individual's alternative names; inverses belong to relations. */
 export const INDIVIDUAL_ALT_NAME_RELATIONS = {
-  synonyms: { uid: 1981, phrase: "is a synonym of" },
-  abbrevs: { uid: 1982, phrase: "is an abbreviation of" },
-  codes: { uid: 1983, phrase: "is a code for" },
+  synonyms: { uid: "1981", phrase: "is a synonym of" },
+  abbrevs: { uid: "1982", phrase: "is an abbreviation of" },
+  codes: { uid: "1983", phrase: "is a code for" },
 } as const;
 
 /**

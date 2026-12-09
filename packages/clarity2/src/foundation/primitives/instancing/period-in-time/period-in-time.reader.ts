@@ -7,6 +7,7 @@ import {
   TERMINATES_AT,
 } from "../../../../constants/temporal-entities.constants";
 import { msOfTimeValueName } from "../time-value";
+import { Uid } from "@relica/types";
 
 /**
  * Period-in-Time Reader Service
@@ -29,7 +30,7 @@ export class PeriodInTimeReader {
    */
   async enrichPeriodInTimeAspect(
     baseModel: any,
-    visibleCollections: number[] = [],
+    visibleCollections: Uid[] = [],
   ): Promise<PeriodInTimeIndividualAspect> {
     try {
       this.logger.debug(
@@ -77,10 +78,10 @@ export class PeriodInTimeReader {
    * @returns The start point data or undefined
    */
   private async retrieveStartPoint(
-    periodUid: number,
-    visibleCollections: number[],
+    periodUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<
-    { uid: number; timestamp: string; unix_time_ms: number } | undefined
+    { uid: Uid; timestamp: string; unix_time_ms: number } | undefined
   > {
     try {
       // Get start point using "begins at" relation
@@ -129,10 +130,10 @@ export class PeriodInTimeReader {
    * @returns The end point data or undefined
    */
   private async retrieveEndPoint(
-    periodUid: number,
-    visibleCollections: number[],
+    periodUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<
-    { uid: number; timestamp: string; unix_time_ms: number } | undefined
+    { uid: Uid; timestamp: string; unix_time_ms: number } | undefined
   > {
     try {
       // Get end point using "terminates at" relation
@@ -181,8 +182,8 @@ export class PeriodInTimeReader {
    * @returns The timestamp value or undefined
    */
   private async retrievePointUnixMillis(
-    pointUid: number,
-    visibleCollections: number[],
+    pointUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<number | undefined> {
     try {
       // Get timestamp value using "has on scale as value" relation
@@ -214,9 +215,9 @@ export class PeriodInTimeReader {
    * @param classifierUid - The classifier UID of the aspect
    * @returns True if the aspect is a period-in-time
    */
-  isPeriodInTime(classifierUid: number): boolean {
+  isPeriodInTime(classifierUid: Uid): boolean {
     // 2064 is the UID for "period in time" classification
-    return classifierUid === 2064;
+    return classifierUid === "2064";
   }
 
   /**

@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid, compareUids } from "@relica/types";
 import {
   Fact,
   ValidationResult,
@@ -30,7 +30,7 @@ const isBinaryFactPayload = (model: unknown): model is BinaryFactPayload =>
 const UNTAGGED =
   "A binary fact is written from the Create Binary Fact form's payload (modelType binary-fact)";
 
-const RELATION = 2850;
+const RELATION = "2850";
 
 /**
  * Relations this form refuses, each with all its subtypes, and where they
@@ -39,26 +39,26 @@ const RELATION = 2850;
  * translation …) relates a thing to itself: names are added with Add Name
  * (#1194).
  */
-export const REFUSED_RELATIONS: { uid: number; message: string }[] = [
+export const REFUSED_RELATIONS: { uid: Uid; message: string }[] = [
   {
-    uid: 1726,
+    uid: "1726",
     message:
       "qualifies a kind with a value: use Qualify Aspect or Qualify Information",
   },
-  { uid: 1146, message: "makes a kind: use a Define Kind form" },
+  { uid: "1146", message: "makes a kind: use a Define Kind form" },
   {
-    uid: 1225,
+    uid: "1225",
     message:
       "classifies an individual: use an individual form (Individual Aspect for a quality)",
   },
-  { uid: 1980, message: "gives a thing a name: use Add Name" },
+  { uid: "1980", message: "gives a thing a name: use Add Name" },
 ];
 
 /** The fact as stored: oriented, role 1 on the left (role 2 for 5138). */
 export interface OrientedFact {
-  lh: number;
+  lh: Uid;
   phrase: string;
-  rh: number;
+  rh: Uid;
 }
 
 /**
@@ -70,9 +70,9 @@ export interface OrientedFact {
  * Null when the expression isn't one of the relation's.
  */
 export function orient(
-  left: number,
+  left: Uid,
   expression: string,
-  right: number,
+  right: Uid,
   readings: RelationReadings,
 ): OrientedFact | null {
   const text = expression.trim();
@@ -91,7 +91,7 @@ export function orient(
 
 /** An existing fact with the same relation and the same two things. */
 export interface ExistingFact {
-  fact_uid: number;
+  fact_uid: Uid;
   lh_object_name: string;
   rel_type_name: string;
   rh_object_name: string;
@@ -99,9 +99,9 @@ export interface ExistingFact {
 
 /** What the checks know about the payload's picks. */
 export interface BinaryFactLookup {
-  names: Map<number, string>;
+  names: Map<Uid, string>;
   /** The relation and its ancestors. */
-  lineage: number[];
+  lineage: Uid[];
   readings: RelationReadings;
   existing: ExistingFact | null;
 }
@@ -183,7 +183,7 @@ export class BinaryFactWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isBinaryFactPayload(model)) return this.validateModel(model);
 
@@ -245,7 +245,7 @@ export class BinaryFactWriter implements FactGenerator {
   /** The picks' names, the relation's lineage and readings, and a duplicate. */
   private async lookUp(
     model: BinaryFactPayload,
-    scope: number[] | undefined,
+    scope: Uid[] | undefined,
   ): Promise<BinaryFactLookup> {
     const { left, relation, right } = model;
     const names = await resolveEntityNames(
@@ -269,29 +269,27 @@ export class BinaryFactWriter implements FactGenerator {
    * either position, whatever its phrase (#1124).
    */
   private async findExisting(
-    left: number,
-    relation: number,
-    right: number,
-    scope: number[] | undefined,
+    left: Uid,
+    relation: Uid,
+    right: Uid,
+    scope: Uid[] | undefined,
   ): Promise<ExistingFact | null> {
-    const between = async (lh: number, rh: number) =>
+    const between = async (lh: Uid, rh: Uid) =>
       (
         await this.archivistService.getFactsWithExactRelation(
           lh,
           relation,
           scope,
         )
-      ).filter((f) => Number(f.rh_object_uid) === rh);
+      ).filter((f) => f.rh_object_uid === rh);
     const found = [
       ...(await between(left, right)),
       ...(await between(right, left)),
     ];
     if (!found.length) return null;
-    const first = found.sort(
-      (a, b) => Number(a.fact_uid) - Number(b.fact_uid),
-    )[0];
+    const first = found.sort((a, b) => compareUids(a.fact_uid, b.fact_uid))[0];
     return {
-      fact_uid: Number(first.fact_uid),
+      fact_uid: first.fact_uid,
       lh_object_name: first.lh_object_name,
       rel_type_name: first.rel_type_name,
       rh_object_name: first.rh_object_name,

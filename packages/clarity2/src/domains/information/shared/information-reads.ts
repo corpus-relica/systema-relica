@@ -7,6 +7,7 @@ import type { ArchivistService } from "../../../foundation/core/archivist/archiv
 import { aspectValue } from "../../aspect/individual/aspect-individual.reader";
 import { type ReadingsBook, factsPlaying, otherEnd } from "../../one-step";
 import { INFORMATION_RELATION_UIDS as R } from "./information.constants";
+import { Uid } from "@relica/types";
 
 type RelatedFactsSource = Pick<ArchivistService, "getAllRelatedFacts">;
 type TreeSource = Pick<
@@ -23,10 +24,10 @@ type TreeSource = Pick<
  */
 export async function statusOf(
   archivist: RelatedFactsSource,
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook,
-  visibleCollections: number[],
+  visibleCollections: Uid[],
 ): Promise<InformationStatus | null> {
   const statusFact = factsPlaying(uid, facts, R.POSSESSION, 1, book)[0];
   if (!statusFact) return null;
@@ -63,10 +64,10 @@ export async function statusOf(
  */
 export async function versionTree(
   archivist: TreeSource,
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook,
-  visibleCollections: number[],
+  visibleCollections: Uid[],
 ): Promise<{ versions: InformationVersionNode[]; current: NamedRef[] }> {
   const tree = await archivist.getRelationTree(
     uid,
@@ -75,15 +76,15 @@ export async function versionTree(
   );
   if (tree.links.length === 0) return { versions: [], current: [] };
 
-  const names = new Map<number, string>();
-  const older = new Map<number, number[]>(); // version → what it succeeds
+  const names = new Map<Uid, string>();
+  const older = new Map<Uid, Uid[]>(); // version → what it succeeds
   for (const { role1: next, role2: previous } of tree.links) {
     names.set(next.uid, next.name);
     names.set(previous.uid, previous.name);
     older.set(next.uid, [...(older.get(next.uid) ?? []), previous.uid]);
   }
   const position = new Map(tree.members.map((v, i) => [v, i]));
-  const named = (v: number): NamedRef => ({ uid: v, name: names.get(v) ?? "" });
+  const named = (v: Uid): NamedRef => ({ uid: v, name: names.get(v) ?? "" });
 
   const statuses = await Promise.all(
     tree.members.map(async (v) =>

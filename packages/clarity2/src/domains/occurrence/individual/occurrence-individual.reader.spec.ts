@@ -12,19 +12,27 @@ import {
   devBook,
   devReadings,
 } from "../../../foundation/core/entity/__tests__/dev-readings";
+import { Uid } from "@relica/types";
 
 /** The 4767 cone's members these facts use. */
-const CONE_4767 = new Set([4767, 4761, 5083, 5644, 1000006675, 1000006676]);
+const CONE_4767 = new Set([
+  "4767",
+  "4761",
+  "5083",
+  "5644",
+  "1000006675",
+  "1000006676",
+]);
 
-const COLLISION = 1000006709;
-const ASSEMBLY = 1000001686;
+const COLLISION = "1000006709";
+const ASSEMBLY = "1000001686";
 
 const fact = (
-  factUid: number,
-  lh: number,
-  rel: number,
+  factUid: Uid,
+  lh: Uid,
+  rel: Uid,
   relName: string,
-  rh: number,
+  rh: Uid,
   rhName: string,
 ) => ({
   fact_uid: factUid,
@@ -38,45 +46,45 @@ const fact = (
 // TheCollision's rows on dev (#1226).
 const collisionCone = [
   fact(
-    2000008064,
+    "2000008064",
     COLLISION,
-    5083,
+    "5083",
     "involvement as place of occurrence",
-    1000006708,
+    "1000006708",
     "Telegraph & 27th intersection",
   ),
   fact(
-    2000008060,
+    "2000008060",
     COLLISION,
-    5644,
+    "5644",
     "involvement as participant",
-    1000006706,
+    "1000006706",
     "Reyes sedan",
   ),
   fact(
-    2000008062,
+    "2000008062",
     COLLISION,
-    1000006675,
+    "1000006675",
     "involvement as driver",
-    1000006703,
+    "1000006703",
     "Dana Reyes",
   ),
   fact(
-    2000008141,
+    "2000008141",
     COLLISION,
-    1000006676,
+    "1000006676",
     "involvement as witness",
-    1000006731,
+    "1000006731",
     "Wren Alvarez",
   ),
 ];
 const collisionFacts = [
   fact(
-    2000008129,
+    "2000008129",
     COLLISION,
-    4800,
+    "4800",
     "location in time",
-    1000006736,
+    "1000006736",
     "TheCollision - point in time",
   ),
   ...collisionCone,
@@ -85,19 +93,19 @@ const collisionFacts = [
 // The burger assembly: a period, and a 4871 deadline that must not count.
 const assemblyFacts = [
   fact(
-    2000009999,
+    "2000009999",
     ASSEMBLY,
-    4871,
+    "4871",
     "occurrence within period",
-    1000009998,
+    "1000009998",
     "deadline period",
   ),
   fact(
-    2000002449,
+    "2000002449",
     ASSEMBLY,
-    4872,
+    "4872",
     "occurrence during period",
-    1000001702,
+    "1000001702",
     "period·1781204880000",
   ),
 ];
@@ -108,19 +116,19 @@ describe("involvementsOf (#1226)", () => {
       involvementsOf(COLLISION, collisionCone, CONE_4767, devBook()),
     ).toEqual([
       {
-        relation: { uid: 5644, name: "has as participant" },
-        thing: { uid: 1000006706, name: "Reyes sedan" },
-        factUid: 2000008060,
+        relation: { uid: "5644", name: "has as participant" },
+        thing: { uid: "1000006706", name: "Reyes sedan" },
+        factUid: "2000008060",
       },
       {
-        relation: { uid: 1000006675, name: "involvement as driver" },
-        thing: { uid: 1000006703, name: "Dana Reyes" },
-        factUid: 2000008062,
+        relation: { uid: "1000006675", name: "involvement as driver" },
+        thing: { uid: "1000006703", name: "Dana Reyes" },
+        factUid: "2000008062",
       },
       {
-        relation: { uid: 1000006676, name: "involvement as witness" },
-        thing: { uid: 1000006731, name: "Wren Alvarez" },
-        factUid: 2000008141,
+        relation: { uid: "1000006676", name: "involvement as witness" },
+        thing: { uid: "1000006731", name: "Wren Alvarez" },
+        factUid: "2000008141",
       },
     ]);
   });
@@ -130,9 +138,9 @@ describe("involvementsOf (#1226)", () => {
       collisionCone[1],
       collisionCone[1],
       fact(
-        1,
-        1000006706,
-        5644,
+        "1",
+        "1000006706",
+        "5644",
         "involvement as participant",
         COLLISION,
         "TheCollision",
@@ -149,9 +157,9 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
   const collisionOther = [
     {
       ...fact(
-        2000008200,
-        1000006750,
-        1254,
+        "2000008200",
+        "1000006750",
+        "1254",
         "composition of an occurrence",
         COLLISION,
         "TheCollision",
@@ -159,35 +167,35 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
       lh_object_name: "Blake driving the pickup",
     },
     fact(
-      2000008201,
+      "2000008201",
       COLLISION,
-      1922,
+      "1922",
       "causes",
-      1000006760,
+      "1000006760",
       "Reyes cervical strain",
     ),
     fact(
-      2000008202,
+      "2000008202",
       COLLISION,
-      5046,
+      "5046",
       "is described in",
-      1000006711,
+      "1000006711",
       "Police Report 26-4411",
     ),
     fact(
-      2000008203,
+      "2000008203",
       COLLISION,
-      1273,
+      "1273",
       "is described by information",
-      1000006770,
+      "1000006770",
       "Blake statement",
     ),
     fact(
-      2000008204,
+      "2000008204",
       COLLISION,
-      1727,
+      "1727",
       "has aspect",
-      1000006780,
+      "1000006780",
       "TheCollision - severity",
     ),
   ];
@@ -195,21 +203,28 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
   const build = (facts: any[], cone: any[]) => {
     const archivist = {
       ...devReadings(),
-      getConeUids: jest.fn(async (uid: number) =>
-        uid === 4767 ? new Set(CONE_4767) : new Set([uid]),
+      getConeUids: jest.fn(async (uid: Uid) =>
+        uid === "4767" ? new Set(CONE_4767) : new Set([uid]),
       ),
-      getAllRelatedFacts: jest.fn(async (uid: number) =>
-        uid === 1000006780
+      getAllRelatedFacts: jest.fn(async (uid: Uid) =>
+        uid === "1000006780"
           ? [
               fact(
-                1,
-                1000006780,
-                1225,
+                "1",
+                "1000006780",
+                "1225",
                 "is classified as a",
-                990001,
+                "990001",
                 "severity",
               ),
-              fact(2, 1000006780, 5020, "is qualified as", 990002, "serious"),
+              fact(
+                "2",
+                "1000006780",
+                "5020",
+                "is qualified as",
+                "990002",
+                "serious",
+              ),
             ]
           : [...facts, ...cone],
       ),
@@ -228,12 +243,12 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
     };
     const reader = new OccurrenceIndividualReader(
       {
-        retrieveIndividualEntityModel: jest.fn(async (uid: number) => ({
+        retrieveIndividualEntityModel: jest.fn(async (uid: Uid) => ({
           uid,
           name: "an occurrence",
           nature: "individual",
           category: "anything",
-          classifiers: [{ uid: 1000006705, name: "kind 1000006705" }],
+          classifiers: [{ uid: "1000006705", name: "kind 1000006705" }],
         })),
       } as unknown as EntityBaseService,
       {} as IndividualBaseService,
@@ -251,7 +266,7 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
     );
 
     const model = await reader.retrieveIndividualOccurrenceModel(COLLISION, [
-      1,
+      "1",
     ]);
     expectReadModel(model);
 
@@ -263,22 +278,22 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
       ["involvement as witness", "Wren Alvarez"],
     ]);
     expect(model.point_in_time).toEqual({
-      uid: 1000006736,
+      uid: "1000006736",
       name: "TheCollision - point in time",
       ms: 1773513720000,
     });
     expect(model.period).toBeNull();
     expect(model.deadline).toBeNull();
     expect(model.place).toEqual({
-      uid: 1000006708,
+      uid: "1000006708",
       name: "Telegraph & 27th intersection",
     });
     expect(model.parts).toEqual([
-      { uid: 1000006750, name: "Blake driving the pickup" },
+      { uid: "1000006750", name: "Blake driving the pickup" },
     ]);
     expect(model.part_of).toEqual([]);
     expect(model.causes).toEqual([
-      { uid: 1000006760, name: "Reyes cervical strain" },
+      { uid: "1000006760", name: "Reyes cervical strain" },
     ]);
     expect(model.caused_by).toEqual([]);
     expect(model.described_in.map((r: any) => r.name)).toEqual([
@@ -287,13 +302,13 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
     ]);
     expect(model.aspects).toEqual([
       {
-        uid: 1000006780,
+        uid: "1000006780",
         name: "TheCollision - severity",
-        classifier: { uid: 990001, name: "severity" },
-        value: { uid: 990002, name: "serious", kind: "quality", unit: null },
+        classifier: { uid: "990001", name: "severity" },
+        value: { uid: "990002", name: "serious", kind: "quality", unit: null },
       },
     ]);
-    expect(archivist.getConeUids).toHaveBeenCalledWith(4767, [1]);
+    expect(archivist.getConeUids).toHaveBeenCalledWith("4767", ["1"]);
   });
 
   it("reads the burger assembly's actual period, not a deadline beside it, and its order", async () => {
@@ -301,18 +316,18 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
       [
         ...assemblyFacts,
         fact(
-          2000002500,
+          "2000002500",
           ASSEMBLY,
-          1388,
+          "1388",
           "occurs before",
-          1000001690,
+          "1000001690",
           "serving",
         ),
         {
           ...fact(
-            2000002501,
-            1000001685,
-            1388,
+            "2000002501",
+            "1000001685",
+            "1388",
             "occurs before",
             ASSEMBLY,
             "burger assembly",
@@ -320,34 +335,36 @@ describe("OccurrenceIndividualReader.retrieveIndividualOccurrenceModel (#1230)",
           lh_object_name: "patty cooking",
         },
         fact(
-          2000002502,
+          "2000002502",
           ASSEMBLY,
-          4671,
+          "4671",
           "begins",
-          1000001700,
+          "1000001700",
           "TheCheeseburger - state",
         ),
       ],
       [],
     );
 
-    const model = await reader.retrieveIndividualOccurrenceModel(ASSEMBLY, [1]);
+    const model = await reader.retrieveIndividualOccurrenceModel(ASSEMBLY, [
+      "1",
+    ]);
     expectReadModel(model);
 
     expect(model.period).toEqual({
-      uid: 1000001702,
+      uid: "1000001702",
       name: "period·1781204880000",
       start_ms: 1781205060000,
       end_ms: 1781205180000,
       duration_ms: 120000,
     });
-    expect(model.deadline).toMatchObject({ uid: 1000009998 });
-    expect(model.next).toEqual([{ uid: 1000001690, name: "serving" }]);
+    expect(model.deadline).toMatchObject({ uid: "1000009998" });
+    expect(model.next).toEqual([{ uid: "1000001690", name: "serving" }]);
     expect(model.previous).toEqual([
-      { uid: 1000001685, name: "patty cooking" },
+      { uid: "1000001685", name: "patty cooking" },
     ]);
     expect(model.began_states).toEqual([
-      { uid: 1000001700, name: "TheCheeseburger - state" },
+      { uid: "1000001700", name: "TheCheeseburger - state" },
     ]);
     expect(model.ended_states).toEqual([]);
     expect(model.point_in_time).toBeNull();

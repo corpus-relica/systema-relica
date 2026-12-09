@@ -1,3 +1,4 @@
+import { tempAfter, tempsLeftAfter } from "../../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import {
@@ -5,7 +6,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../shared/aspect.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   ASPECT_MODEL_TYPES,
   ASPECT_DEFAULTS,
@@ -22,7 +23,7 @@ import {
 } from "../../kind-definition";
 import { FactOf, qualificationFact } from "../../qualification";
 import {
-  NUMBER_KIND,
+  numberReaders,
   individualAspectFacts,
   lookUpAspectPicks,
   resolveAspectValue,
@@ -112,7 +113,7 @@ export class AspectWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (isIndividualAspectPayload(model)) {
       const picked = await lookUpAspectPicks(
@@ -137,7 +138,7 @@ export class AspectWriter implements FactGenerator {
           uids,
           options.visibleCollections ?? [],
         )
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     return this.validator.checkKindOfAspect(model, { metadata, names });
   }
 
@@ -167,7 +168,7 @@ export class AspectWriter implements FactGenerator {
             [...new Set(model.supertypes.filter(Boolean))],
             options?.visibleCollections,
           )
-        : new Map<number, string>();
+        : new Map<Uid, string>();
     const facts = this.kindOfAspectFacts(model, nameMap);
     this.logger.debug(
       `Generated ${facts.length} facts for aspect: ${model.name}`,
@@ -183,7 +184,7 @@ export class AspectWriter implements FactGenerator {
    */
   private kindOfAspectFacts(
     payload: KindOfAspectPayload,
-    nameMap: Map<number, string>,
+    nameMap: Map<Uid, string>,
   ): Fact[] {
     const { collection } = payload.meta;
     const R = KIND_OF_ASPECT_RELATIONS;
@@ -193,13 +194,13 @@ export class AspectWriter implements FactGenerator {
       .filter((s) => s.uid);
     const values = payload.values.filter((v) => v.name.trim());
 
-    if (payload.uid + values.length > MAX_TEMP_UID) {
+    if (values.length > tempsLeftAfter(payload.uid)) {
       throw new Error(
-        `A kind of aspect can have at most ${MAX_TEMP_UID - payload.uid} new values in one submit`,
+        `A kind of aspect can have at most ${tempsLeftAfter(payload.uid)} new values in one submit`,
       );
     }
 
-    const named = (uid: number): Named => ({
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });
@@ -245,7 +246,10 @@ export class AspectWriter implements FactGenerator {
     );
 
     values.forEach((v, i) => {
-      const value: Named = { uid: payload.uid + 1 + i, name: v.name.trim() };
+      const value: Named = {
+        uid: tempAfter(payload.uid, 1 + i),
+        name: v.name.trim(),
+      };
       facts.push(qualificationFact(fact, value, aspect, v.definition));
     });
 
@@ -276,21 +280,20 @@ export class AspectWriter implements FactGenerator {
     const nameMap =
       options?.resolveNames !== false
         ? await this.nameReader.resolveNames(uids, options?.visibleCollections)
-        : new Map<number, string>();
-    const named = (uid: number): Named | null =>
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named | null =>
       uid ? { uid, name: nameMap.get(uid) || `Entity ${uid}` } : null;
 
-    const next = payload.uid + 1;
-    if (next > MAX_TEMP_UID) {
+    if (tempsLeftAfter(payload.uid) < 1) {
       throw new Error(
         `The aspect's temporary UID must be below ${MAX_TEMP_UID}`,
       );
     }
+    const next = tempAfter(payload.uid, 1);
 
     const resolved = await resolveAspectValue(value, payload.kind, {
       named,
-      findNumber: (text) =>
-        this.archivistService.findValueByName(NUMBER_KIND.uid, text, scope),
+      ...numberReaders(this.archivistService, this.nameReader, scope),
       newValueUid: () => ({ uid: next, first: true }),
     });
 
@@ -320,7 +323,7 @@ export class AspectWriter implements FactGenerator {
    */
   private generateAlternativeNameFacts(
     model: Pick<KindOfAspectPayload, "uid" | "name" | "alt_names">,
-    collectionUid: number,
+    collectionUid: Uid,
     collectionName: string,
   ): Fact[] {
     const facts: Fact[] = [];
@@ -336,7 +339,7 @@ export class AspectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: model.uid,
             lh_object_name: synonym,
-            rel_type_uid: 1981,
+            rel_type_uid: "1981",
             rel_type_name: "is a synonym of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
@@ -355,7 +358,7 @@ export class AspectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: model.uid,
             lh_object_name: abbreviation,
-            rel_type_uid: 1982,
+            rel_type_uid: "1982",
             rel_type_name: "is an abbreviation of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
@@ -374,7 +377,7 @@ export class AspectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: model.uid,
             lh_object_name: code,
-            rel_type_uid: 1983,
+            rel_type_uid: "1983",
             rel_type_name: "is a code for",
             rh_object_uid: model.uid,
             rh_object_name: model.name,

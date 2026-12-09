@@ -22,16 +22,17 @@ import type {
   StatePeriod,
   StateRef,
 } from "@relica/types";
+import { Uid } from "@relica/types";
 
 /** "being in state": the thing (role 1) is in the state (role 2). */
-const BEING_IN_STATE = 5448;
+const BEING_IN_STATE = "5448";
 /** "occurrence during period": the state (role 1) during a period (exact: 5078/5080/5082 are under it). */
-const DURING_PERIOD = 4872;
+const DURING_PERIOD = "4872";
 /** "change of a state": the earlier state (role 1) and the later one (role 2). */
-const CHANGE_OF_STATE = 1199;
+const CHANGE_OF_STATE = "1199";
 /** "cause of begin / end of state": the cause (role 1) and the state (role 2). */
-const CAUSE_OF_BEGIN = 4671;
-const CAUSE_OF_END = 4672;
+const CAUSE_OF_BEGIN = "4671";
+const CAUSE_OF_END = "4672";
 
 /*
  * The state's facts are read by the role it plays in each (#1248); the
@@ -40,7 +41,7 @@ const CAUSE_OF_END = 4672;
 
 /** The things in this state (5448 with the state as role 2), each once. */
 export function stateOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef[] {
@@ -49,7 +50,7 @@ export function stateOf(
 
 /** The state's period (4872, the state as role 1); the first if there are several. */
 export function periodRefOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef | null {
@@ -58,7 +59,7 @@ export function periodRefOf(
 
 /** The state it changed from (1199, the state as role 2). */
 export function previousStateOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef | null {
@@ -67,7 +68,7 @@ export function previousStateOf(
 
 /** The state it changed into (1199, the state as role 1). */
 export function nextStateOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef | null {
@@ -76,7 +77,7 @@ export function nextStateOf(
 
 /** What began (4671) or ended (4672) the state: the state as role 2. */
 export function causeOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   rel: typeof CAUSE_OF_BEGIN | typeof CAUSE_OF_END,
   book: ReadingsBook = asStoredBook(),
@@ -98,8 +99,8 @@ export class StateIndividualReader {
   ) {}
 
   async retrieveIndividualStateModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualState> {
     try {
       this.logger.debug(`Retrieving individual state model for UID: ${uid}`);
@@ -124,7 +125,7 @@ export class StateIndividualReader {
             CHANGE_OF_STATE,
             CAUSE_OF_BEGIN,
             CAUSE_OF_END,
-            1727,
+            "1727",
           ]),
           DURING_PERIOD,
           ...ASPECT_VALUE_RELATIONS,
@@ -162,7 +163,7 @@ export class StateIndividualReader {
           facts,
           [
             { rels: [BEING_IN_STATE, CAUSE_OF_BEGIN, CAUSE_OF_END], plays: 2 },
-            { rels: [DURING_PERIOD, 1727], plays: 1 },
+            { rels: [DURING_PERIOD, "1727"], plays: 1 },
             { rels: CHANGE_OF_STATE, plays: "either" },
           ],
           new Set(),
@@ -181,7 +182,7 @@ export class StateIndividualReader {
   /** The period's start and end, in ms; null while it has none. */
   private period(
     ref: NamedRef | null,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<StatePeriod | null> {
     return readTimedPeriod(this.periodInTimeReader, ref, visibleCollections);
   }
@@ -190,7 +191,7 @@ export class StateIndividualReader {
   private aspects(
     refs: NamedRef[],
     book: ReadingsBook,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<StateAspect[]> {
     return readAspects(this.archivistService, refs, visibleCollections, book);
   }
@@ -199,7 +200,7 @@ export class StateIndividualReader {
   private async withPeriod(
     ref: NamedRef | null,
     book: ReadingsBook,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<StateRef | null> {
     if (!ref) return null;
     const facts = await this.archivistService.getAllRelatedFacts(

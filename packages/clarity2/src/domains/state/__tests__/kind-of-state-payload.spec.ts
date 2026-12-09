@@ -3,21 +3,22 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { StateWriter } from "../definition/state.writer";
+import { Uid } from "@relica/types";
 
 // #1115: the Kind of State form's payload is the definition model of a kind
 // of state, written as docs/dev/modelling-expressions.md and the fact spec
 // on #1115 give it: exact relation UIDs, names from the caller's
 // collections.
 
-const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
-const SCOPE = [COLLECTION.uid, 132042];
+const COLLECTION = { uid: "1000000000", name: "Marc's Facts" };
+const SCOPE = [COLLECTION.uid, "132042"];
 
-const NAMES: Record<number, string> = {
-  790123: "state",
-  790552: "thermal state",
-  550038: "temperature",
-  589197: "hot",
-  4289: "intrinsic aspect",
+const NAMES: Record<Uid, string> = {
+  "790123": "state",
+  "790552": "thermal state",
+  "550038": "temperature",
+  "589197": "hot",
+  "4289": "intrinsic aspect",
 };
 
 type Payload = PayloadOf<"kind-of-state">;
@@ -26,12 +27,12 @@ const noNames = { synonyms: [], abbrevs: [], codes: [] };
 
 const doorState: Payload = {
   modelType: "kind-of-state",
-  uid: 1,
+  uid: "1",
   name: "door state",
   nature: "kind",
   category: "state",
   definitions: ["that a door is in with respect to being open or closed"],
-  supertypes: [790123],
+  supertypes: ["790123"],
   defining_aspects: [],
   alt_names: { ...noNames, synonyms: ["state of a door"] },
   meta: { collection: COLLECTION },
@@ -41,12 +42,12 @@ const overheatedState: Payload = {
   ...doorState,
   name: "overheated state",
   definitions: ["in which a thing is hotter than it is designed to be"],
-  supertypes: [790552],
+  supertypes: ["790552"],
   defining_aspects: [
     {
       name: "temperature of an overheated state",
-      aspect: 550038,
-      value: 589197,
+      aspect: "550038",
+      value: "589197",
       newValue: null,
     },
   ],
@@ -54,7 +55,7 @@ const overheatedState: Payload = {
 };
 
 function setup(existing5652: any[] = []) {
-  const getDefinitiveFactsBatch = jest.fn(async (uids: number[]) =>
+  const getDefinitiveFactsBatch = jest.fn(async (uids: Uid[]) =>
     uids.map((uid) => ({
       uid,
       facts: [{ lh_object_name: NAMES[uid] ?? `name of ${uid}` }],
@@ -92,8 +93,8 @@ describe("state writer: Kind of State payload", () => {
     const facts = await writer.generateFacts(doorState, options);
 
     expect(facts.map(triple)).toEqual([
-      [1, "door state", 1146, "is a specialization of", 790123, "state"],
-      [1, "state of a door", 1981, "is a synonym of", 1, "door state"],
+      ["1", "door state", "1146", "is a specialization of", "790123", "state"],
+      ["1", "state of a door", "1981", "is a synonym of", "1", "door state"],
     ]);
     expect(facts[0]).toMatchObject({
       partial_definition:
@@ -122,51 +123,51 @@ describe("state writer: Kind of State payload", () => {
 
     expect(facts.map(triple)).toEqual([
       [
-        1,
+        "1",
         "overheated state",
-        1146,
+        "1146",
         "is a specialization of",
-        790552,
+        "790552",
         "thermal state",
       ],
       [
-        790552,
+        "790552",
         "thermal state",
-        5652,
+        "5652",
         "has subtypes that have as discriminating aspect a",
-        550038,
+        "550038",
         "temperature",
       ],
       [
-        2,
+        "2",
         "temperature of an overheated state",
-        1146,
+        "1146",
         "is a specialization of",
-        4289,
+        "4289",
         "intrinsic aspect",
       ],
       [
-        1,
+        "1",
         "overheated state",
-        5738,
+        "5738",
         "has by definition as possible intrinsic aspect a",
-        2,
+        "2",
         "temperature of an overheated state",
       ],
       [
-        550038,
+        "550038",
         "temperature",
-        5343,
+        "5343",
         "can by definition have a role as a",
-        2,
+        "2",
         "temperature of an overheated state",
       ],
       [
-        2,
+        "2",
         "temperature of an overheated state",
-        5283,
+        "5283",
         "is by definition qualified as",
-        589197,
+        "589197",
         "hot",
       ],
     ]);
@@ -185,18 +186,22 @@ describe("state writer: Kind of State payload", () => {
       expect(f.partial_definition).toBe("");
     }
     expect(archivist.getFactsWithExactRelation).toHaveBeenCalledWith(
-      790552,
-      5652,
+      "790552",
+      "5652",
       SCOPE,
     );
   });
 
   it("doesn't repeat the discriminating aspect a supertype already has", async () => {
-    const { writer } = setup([{ rh_object_uid: 550038 }]);
+    const { writer } = setup([{ rh_object_uid: "550038" }]);
     const facts = await writer.generateFacts(overheatedState, options);
 
     expect(facts.map((f) => f.rel_type_uid)).toEqual([
-      1146, 1146, 5738, 5343, 5283,
+      "1146",
+      "1146",
+      "5738",
+      "5343",
+      "5283",
     ]);
   });
 
@@ -208,8 +213,8 @@ describe("state writer: Kind of State payload", () => {
         defining_aspects: [
           {
             name: "temperature of an overheated state",
-            aspect: 550038,
-            value: 0,
+            aspect: "550038",
+            value: null,
             newValue: {
               name: "too hot",
               definition: "that is above the design temperature",
@@ -221,13 +226,20 @@ describe("state writer: Kind of State payload", () => {
     );
 
     expect(facts.slice(-2).map(triple)).toEqual([
-      [3, "too hot", 1726, "is a qualification of", 550038, "temperature"],
       [
-        2,
+        "3",
+        "too hot",
+        "1726",
+        "is a qualification of",
+        "550038",
+        "temperature",
+      ],
+      [
+        "2",
         "temperature of an overheated state",
-        5283,
+        "5283",
         "is by definition qualified as",
-        3,
+        "3",
         "too hot",
       ],
     ]);
@@ -242,7 +254,7 @@ describe("state writer: Kind of State payload", () => {
     const facts = await writer.generateFacts(
       {
         ...doorState,
-        supertypes: [790123, 790552],
+        supertypes: ["790123", "790552"],
         definitions: [
           "that a door is in with respect to being open or closed",
           "of a door's temperature",
@@ -260,12 +272,12 @@ describe("state writer: Kind of State payload", () => {
       ]),
     ).toEqual([
       [
-        790123,
+        "790123",
         "that a door is in with respect to being open or closed",
         "is a state that a door is in with respect to being open or closed",
       ],
       [
-        790552,
+        "790552",
         "of a door's temperature",
         "is a thermal state of a door's temperature",
       ],
@@ -287,9 +299,9 @@ describe("state writer: Kind of State payload", () => {
     );
 
     expect(facts.slice(1).map(triple)).toEqual([
-      [1, "state of a door", 1981, "is a synonym of", 1, "door state"],
-      [1, "DS", 1982, "is an abbreviation of", 1, "door state"],
-      [1, "D-7", 1983, "is a code for", 1, "door state"],
+      ["1", "state of a door", "1981", "is a synonym of", "1", "door state"],
+      ["1", "DS", "1982", "is an abbreviation of", "1", "door state"],
+      ["1", "D-7", "1983", "is a code for", "1", "door state"],
     ]);
     for (const f of facts.slice(1)) expect(f.partial_definition).toBe("");
   });
@@ -299,21 +311,23 @@ describe("state writer: Kind of State payload", () => {
     const facts = await writer.generateFacts(
       {
         ...doorState,
-        supertypes: [790123, 0],
+        supertypes: ["790123", null],
         definitions: [
           "that a door is in with respect to being open or closed",
           "",
         ],
-        defining_aspects: [{ name: "", aspect: 0, value: 0, newValue: null }],
+        defining_aspects: [
+          { name: "", aspect: null, value: null, newValue: null },
+        ],
         alt_names: noNames,
       },
       options,
     );
 
-    expect(facts.map((f) => f.rel_type_uid)).toEqual([1146]);
+    expect(facts.map((f) => f.rel_type_uid)).toEqual(["1146"]);
     expect(
       getDefinitiveFactsBatch.mock.calls.flatMap(([uids]) => uids),
-    ).toEqual([790123]);
+    ).toEqual(["790123"]);
   });
 
   it("refuses a kind of state without the payload tag", async () => {

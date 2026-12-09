@@ -21,6 +21,7 @@ import {
   relationsIn,
 } from "../../one-step";
 import type { CurrentState, NamedRef, RelatedRef } from "@relica/types";
+import { Uid, compareUids } from "@relica/types";
 
 /**
  * The relations a physical object's panel reads (#1229), each matched
@@ -29,28 +30,28 @@ import type { CurrentState, NamedRef, RelatedRef } from "@relica/types";
  */
 export const PHYSICAL_OBJECT_READ = {
   /** 1190: part (role 1) and whole (role 2). */
-  PART_OF: 1190,
+  PART_OF: "1190",
   /** The 4767 cone: occurrence (role 1) and what takes part (role 2). */
-  INVOLVEMENT: 4767,
+  INVOLVEMENT: "4767",
   /** 5083, in the cone but its own section: occurrence and place (role 2). */
-  PLACE: 5083,
+  PLACE: "5083",
   /** 5448: the object (role 1) is in a state (role 2). */
-  BEING_IN_STATE: 5448,
+  BEING_IN_STATE: "5448",
   /** 1199: earlier state (role 1), later state (role 2). */
-  CHANGE_OF_STATE: 1199,
+  CHANGE_OF_STATE: "1199",
   /** 4872: state (role 1) during a period (role 2). */
-  DURING: 4872,
+  DURING: "4872",
   /**
    * 5138: place (role 1) and located (role 2), stored located first on
    * purpose (an orientation exception, `@relica/types`).
    */
-  LOCATED_IN: 5138,
+  LOCATED_IN: "5138",
   /** 1487: either role. */
-  CONNECTED: 1487,
+  CONNECTED: "1487",
   /** 4996: carrier (role 1) presents information (role 2). */
-  PRESENTS: 4996,
+  PRESENTS: "4996",
   /** 1727: the object (role 1) has an aspect (role 2). */
-  HAS_ASPECT: 1727,
+  HAS_ASPECT: "1727",
 } as const;
 
 const P = PHYSICAL_OBJECT_READ;
@@ -60,22 +61,22 @@ export const PARTS_SHOWN = 25;
 
 /** Each fact once, as the thing at its other end and how it reads from `uid`. */
 const asRelatedRefs = (
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook,
 ): RelatedRef[] => {
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   return facts
     .filter((f) => {
-      const factUid = Number(f.fact_uid);
+      const factUid = f.fact_uid;
       if (seen.has(factUid)) return false;
       seen.add(factUid);
       return true;
     })
     .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: phraseAs(uid, f, book) },
+      relation: { uid: f.rel_type_uid, name: phraseAs(uid, f, book) },
       thing: otherEnd(uid, f),
-      factUid: Number(f.fact_uid),
+      factUid: f.fact_uid,
     }));
 };
 
@@ -85,15 +86,15 @@ const asRelatedRefs = (
  * relation read from the object's end (5644 "is participant in").
  */
 export function takesPartIn(
-  uid: number,
+  uid: Uid,
   facts: any[],
-  involvementCone: ReadonlySet<number>,
+  involvementCone: ReadonlySet<Uid>,
   book: ReadingsBook,
 ): RelatedRef[] {
   return asRelatedRefs(
     uid,
     factsPlaying(uid, facts, involvementCone, 2, book).filter(
-      (f) => Number(f.rel_type_uid) !== P.PLACE,
+      (f) => f.rel_type_uid !== P.PLACE,
     ),
     book,
   );
@@ -105,9 +106,9 @@ export function takesPartIn(
  * in", "is described in").
  */
 export function describedIn(
-  uid: number,
+  uid: Uid,
   facts: any[],
-  aboutRels: ReadonlySet<number>,
+  aboutRels: ReadonlySet<Uid>,
   book: ReadingsBook,
 ): RelatedRef[] {
   return asRelatedRefs(uid, factsPlaying(uid, facts, aboutRels, 1, book), book);
@@ -115,7 +116,7 @@ export function describedIn(
 
 /** Things related by 1487, the object playing either role, each once. */
 export function connectedWith(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook,
 ): NamedRef[] {
@@ -130,16 +131,16 @@ export function connectedWith(
 export function currentOnes(
   states: Array<{ state: NamedRef; ended: boolean; current: CurrentState }>,
 ): CurrentState[] {
-  const byKind = new Map<number, CurrentState>();
+  const byKind = new Map<Uid | null, CurrentState>();
   for (const { ended, current } of states) {
     if (ended) continue;
-    const kind = current.kind?.uid ?? 0;
+    const kind = current.kind?.uid ?? null;
     const held = byKind.get(kind);
     const later =
       !held ||
       (current.since_ms ?? -Infinity) > (held.since_ms ?? -Infinity) ||
       ((current.since_ms ?? -Infinity) === (held.since_ms ?? -Infinity) &&
-        current.state.uid > held.state.uid);
+        compareUids(current.state.uid, held.state.uid) > 0);
     if (later) byKind.set(kind, current);
   }
   return Array.from(byKind.values());
@@ -173,8 +174,8 @@ export class PhysicalObjectIndividualReader {
    * @returns Individual physical object model with all properties
    */
   async retrieveIndividualPhysicalObjectModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualPhysicalObject> {
     try {
       this.logger.debug(
@@ -280,7 +281,7 @@ export class PhysicalObjectIndividualReader {
   private async currentStates(
     states: NamedRef[],
     book: ReadingsBook,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<CurrentState[]> {
     const read = await Promise.all(
       states.map(async (state) => {
@@ -324,9 +325,9 @@ export class PhysicalObjectIndividualReader {
    * @returns Array of individual physical object models
    */
   async listIndividualPhysicalObjectsOfKind(
-    kindUid: number,
+    kindUid: Uid,
     recursive: boolean = false,
-    visibleCollections: number[] = [],
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualPhysicalObject[]> {
     try {
       this.logger.debug(
@@ -369,8 +370,8 @@ export class PhysicalObjectIndividualReader {
    * @returns True if the entity is an individual physical object
    */
   async isIndividualPhysicalObject(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<boolean> {
     try {
       // First check if it's an individual
@@ -399,7 +400,7 @@ export class PhysicalObjectIndividualReader {
 
       // Check if any supertype is the physical object entity (730004)
       // orientation-policy: 1146/1225 (spine), the specific thing first.
-      return supertypes.some((st: any) => st.rh_object_uid === 730004);
+      return supertypes.some((st: any) => st.rh_object_uid === "730004");
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual physical object`,
@@ -421,10 +422,10 @@ export class PhysicalObjectIndividualReader {
    */
   async createIndividualPhysicalObject(
     name: string,
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     description?: string,
-    collectionUid?: number,
+    collectionUid?: Uid,
   ): Promise<any> {
     try {
       // Use archivistClient's createIndividual method

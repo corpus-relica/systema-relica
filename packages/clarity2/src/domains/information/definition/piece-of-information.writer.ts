@@ -5,7 +5,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../../../types/fact-generation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   DEPICTION_RELATION_NAME,
   INFORMATION_MODEL_TYPES,
@@ -38,7 +38,7 @@ const UNTAGGED =
   "A piece of information is written from the Information form's payload (modelType piece-of-information)";
 
 /** The non-zero UIDs of `uids`, each once. */
-const picked = (uids: number[]) => [...new Set(uids.filter(Boolean))];
+const picked = (uids: Uid[]) => [...new Set(uids.filter(Boolean))];
 
 /**
  * Information Writer
@@ -92,7 +92,7 @@ export class PieceOfInformationWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isPieceOfInformationPayload(model)) return this.validateModel(model);
 
@@ -110,7 +110,7 @@ export class PieceOfInformationWriter implements FactGenerator {
     );
     const metadata = uids.length
       ? await this.archivistService.getEntitiesMetadata(uids, scope)
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     const ancestors = new Map(
       await Promise.all(
         [...kinds, ...relations]
@@ -182,8 +182,8 @@ export class PieceOfInformationWriter implements FactGenerator {
             ]),
             options?.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });

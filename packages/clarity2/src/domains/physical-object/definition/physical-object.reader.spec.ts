@@ -4,17 +4,18 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
+import { Uid } from "@relica/types";
 
-const CAN_HAVE_ROLE = 4714;
-const INTRINSIC_ASPECT = 5738;
-const QUALITATIVE_ASPECT = 2070;
-const QUALIFIED_BY_DEFINITION = 5283;
+const CAN_HAVE_ROLE = "4714";
+const INTRINSIC_ASPECT = "5738";
+const QUALITATIVE_ASPECT = "2070";
+const QUALIFIED_BY_DEFINITION = "5283";
 
 /** A core-sample row: `grantor > rel > granted` (4714 unless given). */
 const grant = (
-  factUid: number,
-  grantor: [number, string],
-  granted: [number, string],
+  factUid: Uid,
+  grantor: [Uid, string],
+  granted: [Uid, string],
   rel = CAN_HAVE_ROLE,
 ) => ({
   fact_uid: factUid,
@@ -28,10 +29,10 @@ const grant = (
 
 /** The same grant stored the library's way: `granted > 1986 phrase > grantor`. */
 const grantBackward = (
-  factUid: number,
-  grantor: [number, string],
-  granted: [number, string],
-  rel: number,
+  factUid: Uid,
+  grantor: [Uid, string],
+  granted: [Uid, string],
+  rel: Uid,
   phrase: string,
 ) => ({
   fact_uid: factUid,
@@ -58,7 +59,7 @@ describe("PhysicalObjectReader (#1201)", () => {
       // car's supertypes, nearest first (abridged)
       getAncestors: jest
         .fn()
-        .mockResolvedValue([670021, 160177, 730044, 730067, 730000]),
+        .mockResolvedValue(["670021", "160177", "730044", "730067", "730000"]),
       getRelatedFacts: jest.fn().mockResolvedValue([]),
       getAllRelatedFacts: jest.fn().mockResolvedValue([]),
       // Which role each end plays, from dev's phrases (#1251).
@@ -71,12 +72,12 @@ describe("PhysicalObjectReader (#1201)", () => {
           provide: EntityBaseService,
           useValue: {
             retrieveKindOfEntityModel: jest.fn().mockResolvedValue({
-              uid: 670024,
+              uid: "670024",
               name: "car",
               nature: "kind",
               category: "anything",
               definitions: [],
-              supertypes: [{ uid: 670021, name: "kind 670021" }],
+              supertypes: [{ uid: "670021", name: "kind 670021" }],
             }),
           },
         },
@@ -94,43 +95,45 @@ describe("PhysicalObjectReader (#1201)", () => {
   it("names each role and the kind that grants it, the kind's own first", async () => {
     // The core sample lists the highest supertype first, the kind's own last.
     sampleRoles([
-      grant(1, [730000, "anything"], [4729, "relator"]),
-      grant(2, [730044, "physical object"], [4291, "connected"]),
-      grant(3, [730044, "physical object"], [4293, "assembled whole"]),
-      grant(4, [670024, "car"], [99, "parked"]),
+      grant("1", ["730000", "anything"], ["4729", "relator"]),
+      grant("2", ["730044", "physical object"], ["4291", "connected"]),
+      grant("3", ["730044", "physical object"], ["4293", "assembled whole"]),
+      grant("4", ["670024", "car"], ["99", "parked"]),
     ]);
 
-    const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+    const model = await reader.retrieveKindOfPhysicalObjectModel("670024", [
+      "1",
+    ]);
     expectReadModel(model);
 
     expect(model.possible_kinds_of_roles).toEqual([
       {
-        uid: 99,
+        uid: "99",
         name: "parked",
-        grantedBy: { uid: 670024, name: "car" },
+        grantedBy: { uid: "670024", name: "car" },
         own: true,
-        factUid: 4,
+        factUid: "4",
       },
       {
-        uid: 4293,
+        uid: "4293",
         name: "assembled whole",
-        grantedBy: { uid: 730044, name: "physical object" },
+        grantedBy: { uid: "730044", name: "physical object" },
         own: false,
-        factUid: 3,
+        factUid: "3",
       },
       {
-        uid: 4291,
+        uid: "4291",
         name: "connected",
-        grantedBy: { uid: 730044, name: "physical object" },
+        grantedBy: { uid: "730044", name: "physical object" },
         own: false,
-        factUid: 2,
+        factUid: "2",
       },
       {
-        uid: 4729,
+        uid: "4729",
         name: "relator",
-        grantedBy: { uid: 730000, name: "anything" },
+        grantedBy: { uid: "730000", name: "anything" },
         own: false,
-        factUid: 1,
+        factUid: "1",
       },
     ]);
   });
@@ -138,43 +141,45 @@ describe("PhysicalObjectReader (#1201)", () => {
   it("leaves out a fact in which the kind is the role, not the player (#1251)", async () => {
     // coal > "can have a role as a" > fuel (fact 2000017754), sampled for
     // the kind of physical object fuel: coal is the player, fuel the role.
-    archivistService.getAncestors.mockResolvedValue([730044, 730000]);
+    archivistService.getAncestors.mockResolvedValue(["730044", "730000"]);
     sampleRoles([
       {
-        ...grant(2000017754, [1900975805, "coal"], [1900975806, "fuel"]),
+        ...grant("2000017754", ["1900975805", "coal"], ["1900975806", "fuel"]),
         rel_type_name: "can have a role as a",
       },
-      grant(2, [730044, "physical object"], [4291, "connected"]),
+      grant("2", ["730044", "physical object"], ["4291", "connected"]),
     ]);
 
-    const model = await reader.retrieveKindOfPhysicalObjectModel(1900975806, [
-      1,
+    const model = await reader.retrieveKindOfPhysicalObjectModel("1900975806", [
+      "1",
     ]);
 
     expect(model.possible_kinds_of_roles.map((r: any) => r.uid)).toEqual([
-      4291,
+      "4291",
     ]);
   });
 
   it("reads the roles in the caller's collections", async () => {
-    await reader.retrieveKindOfPhysicalObjectModel(670024, [1, 2]);
+    await reader.retrieveKindOfPhysicalObjectModel("670024", ["1", "2"]);
 
     expect(archivistService.getCoreSample).toHaveBeenCalledWith(
-      670024,
+      "670024",
       CAN_HAVE_ROLE,
-      [1, 2],
+      ["1", "2"],
     );
   });
 
   it("answers no roles when the sample has none", async () => {
-    const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+    const model = await reader.retrieveKindOfPhysicalObjectModel("670024", [
+      "1",
+    ]);
     expectReadModel(model);
 
     expect(model.possible_kinds_of_roles).toEqual([]);
   });
 
   describe("defining aspects", () => {
-    const sampleAspects = (byRel: Record<number, any[]>) =>
+    const sampleAspects = (byRel: Record<Uid, any[]>) =>
       archivistService.getCoreSample.mockImplementation(
         async (_uid, rel) => byRel[rel] ?? [],
       );
@@ -183,87 +188,95 @@ describe("PhysicalObjectReader (#1201)", () => {
       sampleAspects({
         [INTRINSIC_ASPECT]: [
           grant(
-            11,
-            [730044, "physical object"],
-            [501, "mass of a thing"],
+            "11",
+            ["730044", "physical object"],
+            ["501", "mass of a thing"],
             INTRINSIC_ASPECT,
           ),
           grant(
-            12,
-            [670024, "car"],
-            [502, "colour of a red car"],
+            "12",
+            ["670024", "car"],
+            ["502", "colour of a red car"],
             INTRINSIC_ASPECT,
           ),
         ],
       });
       archivistService.getAllRelatedFacts.mockImplementation(async (uid) =>
-        uid === 502
+        uid === "502"
           ? [
               {
-                fact_uid: 40,
-                lh_object_uid: 502,
+                fact_uid: "40",
+                lh_object_uid: "502",
                 lh_object_name: "colour of a red car",
                 rel_type_uid: QUALIFIED_BY_DEFINITION,
                 rel_type_name: "is by definition qualified as",
-                rh_object_uid: 910,
+                rh_object_uid: "910",
                 rh_object_name: "red",
               },
             ]
           : [],
       );
 
-      const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+      const model = await reader.retrieveKindOfPhysicalObjectModel("670024", [
+        "1",
+      ]);
       expectReadModel(model);
 
       expect(model.definitive_kinds_of_aspects).toEqual([
         {
-          uid: 502,
+          uid: "502",
           name: "colour of a red car",
-          grantedBy: { uid: 670024, name: "car" },
+          grantedBy: { uid: "670024", name: "car" },
           own: true,
-          factUid: 12,
-          value: { uid: 910, name: "red" },
+          factUid: "12",
+          value: { uid: "910", name: "red" },
         },
         {
-          uid: 501,
+          uid: "501",
           name: "mass of a thing",
-          grantedBy: { uid: 730044, name: "physical object" },
+          grantedBy: { uid: "730044", name: "physical object" },
           own: false,
-          factUid: 11,
+          factUid: "11",
           value: null,
         },
       ]);
-      expect(archivistService.getAllRelatedFacts).toHaveBeenCalledWith(502, [
-        1,
+      expect(archivistService.getAllRelatedFacts).toHaveBeenCalledWith("502", [
+        "1",
       ]);
     });
 
     it("reads a defining aspect the library stores aspect first (#1251)", async () => {
       // system architecture > "is by definition an intrinsic aspect of a" >
       // system (fact 1972071), sampled for a subtype of system.
-      archivistService.getAncestors.mockResolvedValue([730014, 730044, 730000]);
+      archivistService.getAncestors.mockResolvedValue([
+        "730014",
+        "730044",
+        "730000",
+      ]);
       sampleAspects({
         [INTRINSIC_ASPECT]: [
           grantBackward(
-            1972071,
-            [730014, "system"],
-            [490300, "system architecture"],
+            "1972071",
+            ["730014", "system"],
+            ["490300", "system architecture"],
             INTRINSIC_ASPECT,
             "is by definition an intrinsic aspect of a",
           ),
         ],
       });
 
-      const model = await reader.retrieveKindOfPhysicalObjectModel(370641, [1]);
+      const model = await reader.retrieveKindOfPhysicalObjectModel("370641", [
+        "1",
+      ]);
       expectReadModel(model);
 
       expect(model.definitive_kinds_of_aspects).toEqual([
         {
-          uid: 490300,
+          uid: "490300",
           name: "system architecture",
-          grantedBy: { uid: 730014, name: "system" },
+          grantedBy: { uid: "730014", name: "system" },
           own: false,
-          factUid: 1972071,
+          factUid: "1972071",
           value: null,
         },
       ]);
@@ -272,29 +285,33 @@ describe("PhysicalObjectReader (#1201)", () => {
     it("orders aspects from different relations by their grantor", async () => {
       sampleAspects({
         [QUALITATIVE_ASPECT]: [
-          grant(21, [670024, "car"], [601, "b"], QUALITATIVE_ASPECT),
+          grant("21", ["670024", "car"], ["601", "b"], QUALITATIVE_ASPECT),
         ],
         [INTRINSIC_ASPECT]: [
           grant(
-            22,
-            [730067, "individual object"],
-            [602, "a"],
+            "22",
+            ["730067", "individual object"],
+            ["602", "a"],
             INTRINSIC_ASPECT,
           ),
-          grant(23, [160177, "material"], [603, "c"], INTRINSIC_ASPECT),
+          grant("23", ["160177", "material"], ["603", "c"], INTRINSIC_ASPECT),
         ],
       });
 
-      const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+      const model = await reader.retrieveKindOfPhysicalObjectModel("670024", [
+        "1",
+      ]);
       expectReadModel(model);
 
       expect(
         model.definitive_kinds_of_aspects.map((a: any) => a.grantedBy.uid),
-      ).toEqual([670024, 160177, 730067]);
+      ).toEqual(["670024", "160177", "730067"]);
     });
 
     it("answers no defining aspects when the kind has none", async () => {
-      const model = await reader.retrieveKindOfPhysicalObjectModel(670024, [1]);
+      const model = await reader.retrieveKindOfPhysicalObjectModel("670024", [
+        "1",
+      ]);
       expectReadModel(model);
 
       expect(model.definitive_kinds_of_aspects).toEqual([]);

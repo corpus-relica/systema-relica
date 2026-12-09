@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -14,16 +14,16 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 // split as the library does, `subject > R > info` (R under 1273, read with
 // its first forward phrase) and `carrier > 4996 > info`.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const NOTE = 490217;
-const STATEMENT = 491285;
-const ROOF = 1000006815;
-const MIKE = 1000000087;
-const PRINTOUT = 1000006748;
-const DESCRIBED_IN = 5046;
-const ABOUT = 1273;
-const SPECIFICATION = 5870;
-const NAMES: Record<number, string> = {
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const NOTE = "490217";
+const STATEMENT = "491285";
+const ROOF = "1000006815";
+const MIKE = "1000000087";
+const PRINTOUT = "1000006748";
+const DESCRIBED_IN = "5046";
+const ABOUT = "1273";
+const SPECIFICATION = "5870";
+const NAMES: Record<Uid, string> = {
   [NOTE]: "note",
   [STATEMENT]: "statement",
   [ROOF]: "the roof",
@@ -34,10 +34,10 @@ const NAMES: Record<number, string> = {
   [SPECIFICATION]: "specification of an individual thing",
 };
 // Each relation's 1981 phrases, as Archivist answers them.
-const PHRASES: Record<number, { fact_uid: number; phrase: string }[]> = {
-  [DESCRIBED_IN]: [{ fact_uid: 1007790, phrase: "is described in" }],
-  [ABOUT]: [{ fact_uid: 1004244, phrase: "is described by information" }],
-  [SPECIFICATION]: [{ fact_uid: 1027442, phrase: "is specified by" }],
+const PHRASES: Record<Uid, { fact_uid: Uid; phrase: string }[]> = {
+  [DESCRIBED_IN]: [{ fact_uid: "1007790", phrase: "is described in" }],
+  [ABOUT]: [{ fact_uid: "1004244", phrase: "is described by information" }],
+  [SPECIFICATION]: [{ fact_uid: "1027442", phrase: "is specified by" }],
 };
 
 const TEXT = "Water comes through over the kitchen when it rains.";
@@ -45,7 +45,7 @@ const TEXT = "Water comes through over the kitchen when it rains.";
 // The form's sample (the #1121 fact spec).
 const payload: PayloadOf<"piece-of-information"> = {
   modelType: "piece-of-information",
-  uid: 1,
+  uid: "1",
   name: "Kitchen leak note",
   kinds: [NOTE],
   text: TEXT,
@@ -57,16 +57,16 @@ const payload: PayloadOf<"piece-of-information"> = {
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
+const lookups: Uid[][] = [];
 const phraseLookups: unknown[][] = [];
 const archivist = {
   getFactsWithExactRelation: jest.fn(
-    async (uid: number, rel: number, scope: number[]) => {
+    async (uid: Uid, rel: Uid, scope: Uid[]) => {
       phraseLookups.push([uid, rel, scope]);
       return (PHRASES[uid] ?? []).map(({ fact_uid, phrase }) => ({
         fact_uid,
         lh_object_name: phrase,
-        rel_type_uid: 1981,
+        rel_type_uid: "1981",
         rh_object_uid: uid,
       }));
     },
@@ -76,7 +76,7 @@ const writer = () =>
   new PieceOfInformationWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -106,9 +106,9 @@ describe("piece-of-information writer (#1121)", () => {
     expect(facts).toEqual([
       {
         ...base,
-        lh_object_uid: 1,
+        lh_object_uid: "1",
         lh_object_name: "Kitchen leak note",
-        rel_type_uid: 1726,
+        rel_type_uid: "1726",
         rel_type_name: "is a qualification of",
         rh_object_uid: NOTE,
         rh_object_name: "note",
@@ -121,7 +121,7 @@ describe("piece-of-information writer (#1121)", () => {
         lh_object_name: "the roof",
         rel_type_uid: DESCRIBED_IN,
         rel_type_name: "is described in",
-        rh_object_uid: 1,
+        rh_object_uid: "1",
         rh_object_name: "Kitchen leak note",
       },
       {
@@ -130,16 +130,16 @@ describe("piece-of-information writer (#1121)", () => {
         lh_object_name: "Theo Hale",
         rel_type_uid: DESCRIBED_IN,
         rel_type_name: "is described in",
-        rh_object_uid: 1,
+        rh_object_uid: "1",
         rh_object_name: "Kitchen leak note",
       },
       {
         ...base,
         lh_object_uid: PRINTOUT,
         lh_object_name: "Police Report 26-4411 printout",
-        rel_type_uid: 4996,
+        rel_type_uid: "4996",
         rel_type_name: "is presenter of",
-        rh_object_uid: 1,
+        rh_object_uid: "1",
         rh_object_name: "Kitchen leak note",
       },
     ]);
@@ -160,8 +160,8 @@ describe("piece-of-information writer (#1121)", () => {
         f.full_definition,
       ]),
     ).toEqual([
-      [1, 1726, NOTE, TEXT, `is a note ${TEXT}`],
-      [1, 1726, STATEMENT, TEXT, `is a statement ${TEXT}`],
+      ["1", "1726", NOTE, TEXT, `is a note ${TEXT}`],
+      ["1", "1726", STATEMENT, TEXT, `is a statement ${TEXT}`],
     ]);
   });
 
@@ -189,10 +189,10 @@ describe("piece-of-information writer (#1121)", () => {
     ]);
     // #1248: the readings take both phrase lists.
     expect(phraseLookups).toEqual([
-      [ABOUT, 1981, [COLLECTION.uid]],
-      [ABOUT, 1986, [COLLECTION.uid]],
-      [SPECIFICATION, 1981, [COLLECTION.uid]],
-      [SPECIFICATION, 1986, [COLLECTION.uid]],
+      [ABOUT, "1981", [COLLECTION.uid]],
+      [ABOUT, "1986", [COLLECTION.uid]],
+      [SPECIFICATION, "1981", [COLLECTION.uid]],
+      [SPECIFICATION, "1986", [COLLECTION.uid]],
     ]);
   });
 
@@ -214,12 +214,12 @@ describe("piece-of-information writer (#1121)", () => {
       {
         ...payload,
         name: "  Kitchen leak note ",
-        kinds: [0, NOTE],
+        kinds: [null, NOTE],
         about: [
-          { subject: 0, relation: DESCRIBED_IN },
-          { subject: ROOF, relation: 0 },
+          { subject: null, relation: DESCRIBED_IN },
+          { subject: ROOF, relation: null },
         ],
-        carriers: [0],
+        carriers: [null],
       },
       options,
     );
@@ -239,7 +239,7 @@ describe("piece-of-information writer (#1121)", () => {
   it("refuses an untagged model", async () => {
     await expect(
       writer().generateFacts(
-        { name: "field notes", supertypes: [970002] } as any,
+        { name: "field notes", supertypes: ["970002"] } as any,
         options,
       ),
     ).rejects.toThrow("Information form's payload");

@@ -3,6 +3,7 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { RoleWriter } from "../definition/role.writer";
+import { Uid } from "@relica/types";
 
 // #1112: the Kind of Role form's payload becomes the new role kind's
 // definition: one specialization per supertype (the library's partial/full
@@ -10,16 +11,16 @@ import { RoleWriter } from "../definition/role.writer";
 // aspect (5738), the relations that require it (4731/4733) and its
 // alternative names.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const ROLE_OF_A_PERSON = 990202;
-const PERSON = 990010;
-const INVOLVEMENT_AS_PERFORMER = 4761;
-const INTRINSIC_ASPECT = 4289;
-const DIAMETER = 550188;
-const TREE = 990012;
-const ORGANIZATIONAL_POSITION = 990128;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const ROLE_OF_A_PERSON = "990202";
+const PERSON = "990010";
+const INVOLVEMENT_AS_PERFORMER = "4761";
+const INTRINSIC_ASPECT = "4289";
+const DIAMETER = "550188";
+const TREE = "990012";
+const ORGANIZATIONAL_POSITION = "990128";
 
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   [ROLE_OF_A_PERSON]: "role of a person",
   [PERSON]: "person",
   [INVOLVEMENT_AS_PERFORMER]: "involvement as performer",
@@ -32,14 +33,14 @@ const NAMES: Record<number, string> = {
 // The fact spec's samples (#1112 intent review).
 const welder: PayloadOf<"kind-of-role"> = {
   modelType: "kind-of-role",
-  uid: 1,
+  uid: "1",
   name: "welding inspector",
   nature: "kind",
   category: "role",
   definitions: ["that checks welds against their specification"],
   supertypes: [ROLE_OF_A_PERSON],
   player: PERSON,
-  possessor: 0,
+  possessor: null,
   requiring_relations: [
     { relation: INVOLVEMENT_AS_PERFORMER, position: "role-2" },
   ],
@@ -58,12 +59,12 @@ const trunkDiameter: PayloadOf<"kind-of-role"> = {
   alt_names: { synonyms: [], abbrevs: [], codes: [] },
 };
 
-const lookups: number[][] = [];
+const lookups: Uid[][] = [];
 const writer = () =>
   new RoleWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -95,30 +96,30 @@ describe("role writer: Kind of Role payload (#1112)", () => {
 
     expect(rows(facts)).toEqual([
       {
-        lh: [1, "welding inspector"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "welding inspector"],
+        rel: ["1146", "is a specialization of"],
         rh: [ROLE_OF_A_PERSON, "role of a person"],
         partial: "that checks welds against their specification",
         full: "is a role of a person that checks welds against their specification",
       },
       {
         lh: [PERSON, "person"],
-        rel: [5343, "can by definition have a role as a"],
-        rh: [1, "welding inspector"],
+        rel: ["5343", "can by definition have a role as a"],
+        rh: ["1", "welding inspector"],
         partial: "",
         full: undefined,
       },
       {
         lh: [INVOLVEMENT_AS_PERFORMER, "involvement as performer"],
-        rel: [4733, "requires a role-2 as a"],
-        rh: [1, "welding inspector"],
+        rel: ["4733", "requires a role-2 as a"],
+        rh: ["1", "welding inspector"],
         partial: "",
         full: undefined,
       },
       {
-        lh: [1, "weld inspector"],
-        rel: [1981, "is a synonym of"],
-        rh: [1, "welding inspector"],
+        lh: ["1", "weld inspector"],
+        rel: ["1981", "is a synonym of"],
+        rh: ["1", "welding inspector"],
         partial: "",
         full: undefined,
       },
@@ -136,23 +137,23 @@ describe("role writer: Kind of Role payload (#1112)", () => {
 
     expect(rows(facts)).toEqual([
       {
-        lh: [1, "trunk diameter"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "trunk diameter"],
+        rel: ["1146", "is a specialization of"],
         rh: [INTRINSIC_ASPECT, "intrinsic aspect"],
         partial: "that is the diameter of the trunk of a tree",
         full: "is an intrinsic aspect that is the diameter of the trunk of a tree",
       },
       {
         lh: [DIAMETER, "diameter"],
-        rel: [5343, "can by definition have a role as a"],
-        rh: [1, "trunk diameter"],
+        rel: ["5343", "can by definition have a role as a"],
+        rh: ["1", "trunk diameter"],
         partial: "",
         full: undefined,
       },
       {
         lh: [TREE, "tree"],
-        rel: [5738, "has by definition as possible intrinsic aspect a"],
-        rh: [1, "trunk diameter"],
+        rel: ["5738", "has by definition as possible intrinsic aspect a"],
+        rh: ["1", "trunk diameter"],
         partial: "",
         full: undefined,
       },
@@ -176,7 +177,7 @@ describe("role writer: Kind of Role payload (#1112)", () => {
         ...welder,
         supertypes: [ROLE_OF_A_PERSON, ORGANIZATIONAL_POSITION],
         definitions: ["that checks welds", "that a company fills"],
-        player: 0,
+        player: null,
         requiring_relations: [],
         alt_names: { synonyms: [], abbrevs: [], codes: [] },
       },
@@ -185,15 +186,15 @@ describe("role writer: Kind of Role payload (#1112)", () => {
 
     expect(rows(facts)).toEqual([
       {
-        lh: [1, "welding inspector"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "welding inspector"],
+        rel: ["1146", "is a specialization of"],
         rh: [ROLE_OF_A_PERSON, "role of a person"],
         partial: "that checks welds",
         full: "is a role of a person that checks welds",
       },
       {
-        lh: [1, "welding inspector"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "welding inspector"],
+        rel: ["1146", "is a specialization of"],
         rh: [ORGANIZATIONAL_POSITION, "organizational position"],
         partial: "that a company fills",
         full: "is an organizational position that a company fills",
@@ -215,7 +216,7 @@ describe("role writer: Kind of Role payload (#1112)", () => {
     expect(
       rows(facts).filter((r) => r.lh[0] === INVOLVEMENT_AS_PERFORMER),
     ).toEqual([
-      expect.objectContaining({ rel: [4731, "requires a role-1 as a"] }),
+      expect.objectContaining({ rel: ["4731", "requires a role-1 as a"] }),
     ]);
   });
 
@@ -225,10 +226,10 @@ describe("role writer: Kind of Role payload (#1112)", () => {
       {
         ...welder,
         name: " welding inspector ",
-        supertypes: [ROLE_OF_A_PERSON, 0],
+        supertypes: [ROLE_OF_A_PERSON, null],
         definitions: ["that checks welds", ""],
-        player: 0,
-        requiring_relations: [{ relation: 0, position: "role-1" }],
+        player: null,
+        requiring_relations: [{ relation: null, position: "role-1" }],
         alt_names: { synonyms: [" "], abbrevs: [" WI "], codes: [] },
       },
       options,
@@ -236,15 +237,19 @@ describe("role writer: Kind of Role payload (#1112)", () => {
 
     expect(lookups).toEqual([[ROLE_OF_A_PERSON]]);
     expect(rows(facts).map((r) => [r.lh, r.rel[0], r.rh])).toEqual([
-      [[1, "welding inspector"], 1146, [ROLE_OF_A_PERSON, "role of a person"]],
-      [[1, "WI"], 1982, [1, "welding inspector"]],
+      [
+        ["1", "welding inspector"],
+        "1146",
+        [ROLE_OF_A_PERSON, "role of a person"],
+      ],
+      [["1", "WI"], "1982", ["1", "welding inspector"]],
     ]);
   });
 
   it("refuses a model without the payload tag", async () => {
     await expect(
       writer().generateFacts(
-        { uid: 1, name: "inspector", nature: "kind", category: "role" },
+        { uid: "1", name: "inspector", nature: "kind", category: "role" },
         options,
       ),
     ).rejects.toThrow("Kind of Role form's payload");

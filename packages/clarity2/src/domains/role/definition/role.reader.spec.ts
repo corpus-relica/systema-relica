@@ -9,15 +9,16 @@ import { EntityBaseService } from "../../../foundation/core/entity/entity-base.s
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 import { bookFrom } from "../../../foundation/core/entity/readings-book";
 import { relationReadings } from "../../../foundation/core/entity/relation-readings";
+import { Uid } from "@relica/types";
 
-const PARTICIPANT = 640118;
-const INVOLVED = 4546;
+const PARTICIPANT = "640118";
+const INVOLVED = "4546";
 
 const row = (
-  factUid: number,
-  lh: [number, string],
-  rel: [number, string],
-  rh: [number, string],
+  factUid: Uid,
+  lh: [Uid, string],
+  rel: [Uid, string],
+  rh: [Uid, string],
 ) => ({
   fact_uid: factUid,
   lh_object_uid: lh[0],
@@ -32,26 +33,26 @@ const row = (
 // "individual object" (fact 1006330); 5644 requires it as role 2.
 const participantFacts = [
   row(
-    1026358,
-    [5644, "involvement as participant"],
-    [4733, "requires a role-2 as a"],
+    "1026358",
+    ["5644", "involvement as participant"],
+    ["4733", "requires a role-2 as a"],
     [PARTICIPANT, "participant"],
   ),
 ];
 const involvedFacts = [
   row(
-    1006330,
-    [730067, "individual object"],
-    [4714, "can be a role of a"],
+    "1006330",
+    ["730067", "individual object"],
+    ["4714", "can be a role of a"],
     [INVOLVED, "involved"],
   ),
 ];
 const relatorFacts = [
   row(
-    1006236,
-    [730000, "anything"],
-    [4714, "can be a role of a"],
-    [4729, "relator"],
+    "1006236",
+    ["730000", "anything"],
+    ["4714", "can be a role of a"],
+    ["4729", "relator"],
   ),
 ];
 
@@ -59,11 +60,11 @@ describe("playersFrom (#1232, #1246)", () => {
   it("names each player and the level that grants it", () => {
     expect(playersFrom(PARTICIPANT, involvedFacts)).toEqual([
       {
-        uid: 730067,
+        uid: "730067",
         name: "individual object",
         grantedBy: { uid: INVOLVED, name: "involved" },
         own: false,
-        factUid: 1006330,
+        factUid: "1006330",
       },
     ]);
   });
@@ -74,14 +75,14 @@ describe("playersFrom (#1232, #1246)", () => {
   });
 
   it("lists a player once, by name", () => {
-    const twice = [...relatorFacts, { ...relatorFacts[0], fact_uid: 2 }];
+    const twice = [...relatorFacts, { ...relatorFacts[0], fact_uid: "2" }];
     expect(
-      playersFrom(4729, [...involvedFacts, ...twice]).map((p) => p.name),
+      playersFrom("4729", [...involvedFacts, ...twice]).map((p) => p.name),
     ).toEqual(["anything", "individual object"]);
   });
 
   it("gives none when nothing grants it", () => {
-    expect(playersFrom(1, [])).toEqual([]);
+    expect(playersFrom("1", [])).toEqual([]);
   });
 });
 
@@ -89,9 +90,9 @@ describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
   it("lists the relations that require the role, with which place", () => {
     expect(requiredBy(PARTICIPANT, participantFacts)).toEqual([
       {
-        relation: { uid: 4733, name: "requires a role-2 as a" },
-        thing: { uid: 5644, name: "involvement as participant" },
-        factUid: 1026358,
+        relation: { uid: "4733", name: "requires a role-2 as a" },
+        thing: { uid: "5644", name: "involvement as participant" },
+        factUid: "1026358",
       },
     ]);
   });
@@ -99,7 +100,7 @@ describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
   it("reads 5343 by its phrase: the library's role first, Relica's player first (#1248)", () => {
     const book = bookFrom([
       relationReadings(
-        5343,
+        "5343",
         "by definition being a role of an individual thing",
         ["can by definition have a role as a"],
         ["is by definition a role of a"],
@@ -107,21 +108,21 @@ describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
     ]);
     const facts = [
       row(
-        1,
-        [990001, "line width"],
-        [5343, "is by definition a role of a"],
-        [990002, "width"],
+        "1",
+        ["990001", "line width"],
+        ["5343", "is by definition a role of a"],
+        ["990002", "width"],
       ),
       row(
-        2,
-        [990003, "colour"],
-        [5343, "can by definition have a role as a"],
-        [990001, "line width"],
+        "2",
+        ["990003", "colour"],
+        ["5343", "can by definition have a role as a"],
+        ["990001", "line width"],
       ),
     ];
-    expect(byDefinitionRoleOf(990001, facts, book)).toEqual([
-      { uid: 990002, name: "width" },
-      { uid: 990003, name: "colour" },
+    expect(byDefinitionRoleOf("990001", facts, book)).toEqual([
+      { uid: "990002", name: "width" },
+      { uid: "990003", name: "colour" },
     ]);
   });
 });
@@ -130,7 +131,7 @@ describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
   it("takes its players from Archivist's walk, with the caller's scope", async () => {
     const archivist = {
       getPossibleRolePlayers: jest.fn().mockResolvedValue(involvedFacts),
-      getAllRelatedFacts: jest.fn(async (uid: number) =>
+      getAllRelatedFacts: jest.fn(async (uid: Uid) =>
         uid === PARTICIPANT ? participantFacts : [],
       ),
     };
@@ -148,16 +149,16 @@ describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
       } as unknown as EntityBaseService,
     );
 
-    const model = await reader.retrieveKindOfRoleModel(PARTICIPANT, [1]);
+    const model = await reader.retrieveKindOfRoleModel(PARTICIPANT, ["1"]);
     expectReadModel(model);
 
     expect(archivist.getPossibleRolePlayers).toHaveBeenCalledWith(PARTICIPANT, [
-      1,
+      "1",
     ]);
     expect(archivist.getAllRelatedFacts).toHaveBeenCalledTimes(1);
     expect(model.category).toBe("role");
     expect(model.possible_players).toMatchObject([
-      { uid: 730067, grantedBy: { uid: INVOLVED } },
+      { uid: "730067", grantedBy: { uid: INVOLVED } },
     ]);
     expect(model.required_by).toHaveLength(1);
     expect(model.by_definition_role_of).toEqual([]);

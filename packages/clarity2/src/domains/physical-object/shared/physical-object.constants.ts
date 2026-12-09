@@ -12,19 +12,19 @@ import {
 // definition model is KIND_DEFINITION_RELATIONS below (#1110).
 export const PHYSICAL_OBJECT_RELATION_UIDS = {
   // Individual relations
-  IS_INVOLVED_IN_UID: 4767, // "involvement in an occurrence" ("is involved in")
-  IS_PART_OF_UID: 1190, // "assembly relation of a part in a whole individual physical object" ("is a part of")
-  CONNECTION_UID: 1487, // "connection relation" (individual)
-  CLASSIFICATION_UID: 1225, // "is classified as a"
-  HAS_ASPECT_UID: 1727, // "possession of an aspect by an individual thing" ("has as aspect")
+  IS_INVOLVED_IN_UID: "4767", // "involvement in an occurrence" ("is involved in")
+  IS_PART_OF_UID: "1190", // "assembly relation of a part in a whole individual physical object" ("is a part of")
+  CONNECTION_UID: "1487", // "connection relation" (individual)
+  CLASSIFICATION_UID: "1225", // "is classified as a"
+  HAS_ASPECT_UID: "1727", // "possession of an aspect by an individual thing" ("has as aspect")
 
   // Kind relations the reader queries (defining aspects: domains/kind-grants.ts)
-  CAN_HAVE_ROLE_REL_TYPE_UID: 4714, // "conceptual playing of a role" ("can have a role as a")
+  CAN_HAVE_ROLE_REL_TYPE_UID: "4714", // "conceptual playing of a role" ("can have a role as a")
 
   // Naming relations
-  SYNONYM_UID: 1981, // "is a synonym of"
-  CODE_UID: 1983, // "is a code for"
-  ABBREVIATION_UID: 1982, // "is an abbreviation of"
+  SYNONYM_UID: "1981", // "is a synonym of"
+  CODE_UID: "1983", // "is a code for"
+  ABBREVIATION_UID: "1982", // "is an abbreviation of"
 } as const;
 
 /**
@@ -37,11 +37,11 @@ export const KIND_DEFINITION_RELATIONS = {
   // Occurrence (#1114).
   ...DEFINING_ASPECT_RELATIONS,
   PART_BY_DEFINITION: {
-    uid: 5519,
+    uid: "5519",
     phrase: "is by definition a possible part of a",
   },
   INTENDED_FUNCTION: {
-    uid: 5536,
+    uid: "5536",
     phrase: "is by definition intended to be suitable for a",
   },
 } as const;
@@ -55,13 +55,13 @@ export const KIND_DEFINITION_RELATIONS = {
  * docs/dev/modelling-expressions.md.
  */
 export const INDIVIDUAL_RELATIONS = {
-  PART_OF: { uid: 1190, phrase: "is a part of" },
+  PART_OF: { uid: "1190", phrase: "is a part of" },
   /** "involvement in an occurrence": the involvement relations' root. */
-  INVOLVEMENT: { uid: 4767, phrase: "is involved in" },
+  INVOLVEMENT: { uid: "4767", phrase: "is involved in" },
   /** "involvement as participant", the involvement a row starts with. */
-  PARTICIPANT: { uid: 5644, phrase: "has as participant" },
+  PARTICIPANT: { uid: "5644", phrase: "has as participant" },
   /** "involvement as place of occurrence": the occurrence's, not here (#1119). */
-  PLACE_OF_OCCURRENCE: { uid: 5083, phrase: "has as place of occurrence" },
+  PLACE_OF_OCCURRENCE: { uid: "5083", phrase: "has as place of occurrence" },
 } as const;
 
 export { INTRINSIC_ASPECT_UID };

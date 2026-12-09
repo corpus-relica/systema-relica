@@ -7,6 +7,7 @@ import {
   InformationValidator,
   PickedForInformation,
 } from "../shared/information.validator";
+import { Uid } from "@relica/types";
 
 // #1121: the Information form's content checks. The kinds are information
 // or kinds under it (by ancestors, as Qualify Information takes them), the
@@ -14,77 +15,77 @@ import {
 // individual with a relation under 1273 ("is depicted in" waits for file
 // management), and each carrier is an individual physical object.
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const INFORMATION = 970002;
-const NOTE = 490217;
-const STATEMENT = 491285;
-const CHARACTER_SET = 493420;
-const COLOUR = 550003;
-const CONFIDENTIAL = 1500001;
-const ROOF = 1000006815;
-const MIKE = 1000000087;
-const PRINTOUT = 1000006748;
-const DEMO = 1000006976;
-const CAR = 40001;
-const ABOUT = 1273;
-const DESCRIBED_IN = 5046;
-const SPECIFICATION = 5870;
-const DEPICTED_IN = 1000004332;
-const PARTICIPANT = 5644;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const INFORMATION = "970002";
+const NOTE = "490217";
+const STATEMENT = "491285";
+const CHARACTER_SET = "493420";
+const COLOUR = "550003";
+const CONFIDENTIAL = "1500001";
+const ROOF = "1000006815";
+const MIKE = "1000000087";
+const PRINTOUT = "1000006748";
+const DEMO = "1000006976";
+const CAR = "40001";
+const ABOUT = "1273";
+const DESCRIBED_IN = "5046";
+const SPECIFICATION = "5870";
+const DEPICTED_IN = "1000004332";
+const PARTICIPANT = "5644";
 
 // uid: [name, nature, category, ancestors]
-const ENTITIES: Record<number, [string, string, string, number[]]> = {
-  [INFORMATION]: ["information", "kind", "information", [790229, 730000]],
-  [NOTE]: ["note", "kind", "information", [INFORMATION, 790229, 730000]],
-  [STATEMENT]: ["statement", "kind", "information", [INFORMATION, 730000]],
+const ENTITIES: Record<Uid, [string, string, string, Uid[]]> = {
+  [INFORMATION]: ["information", "kind", "information", ["790229", "730000"]],
+  [NOTE]: ["note", "kind", "information", [INFORMATION, "790229", "730000"]],
+  [STATEMENT]: ["statement", "kind", "information", [INFORMATION, "730000"]],
   [CHARACTER_SET]: [
     "character set",
     "kind",
     "physical-object",
-    [INFORMATION, 730044, 730000],
+    [INFORMATION, "730044", "730000"],
   ],
-  [COLOUR]: ["colour", "kind", "aspect", [790229, 730000]],
+  [COLOUR]: ["colour", "kind", "aspect", ["790229", "730000"]],
   [CONFIDENTIAL]: ["confidential", "qualification", "information", []],
   [ROOF]: ["the roof", "individual", "physical-object", []],
   [MIKE]: ["Theo Hale", "individual", "physical-object", []],
   [PRINTOUT]: ["printout", "individual", "physical-object", []],
   [DEMO]: ["Prep the demo", "individual", "occurrence", []],
-  [CAR]: ["car", "kind", "physical-object", [730044, 730000]],
+  [CAR]: ["car", "kind", "physical-object", ["730044", "730000"]],
   [ABOUT]: [
     "information about an individual thing",
     "kind",
     "relation",
-    [5586, 4719, 2850, 730000],
+    ["5586", "4719", "2850", "730000"],
   ],
   [DESCRIBED_IN]: [
     "inclusion of information about an individual thing",
     "kind",
     "relation",
-    [ABOUT, 5586, 4719, 2850, 730000],
+    [ABOUT, "5586", "4719", "2850", "730000"],
   ],
   [SPECIFICATION]: [
     "specification of an individual thing",
     "kind",
     "relation",
-    [ABOUT, 5586, 4719, 2850, 730000],
+    [ABOUT, "5586", "4719", "2850", "730000"],
   ],
   [DEPICTED_IN]: [
     "is depicted in",
     "kind",
     "relation",
-    [DESCRIBED_IN, ABOUT, 5586, 4719, 2850, 730000],
+    [DESCRIBED_IN, ABOUT, "5586", "4719", "2850", "730000"],
   ],
   [PARTICIPANT]: [
     "involvement as participant",
     "kind",
     "relation",
-    [4767, 2850, 730000],
+    ["4767", "2850", "730000"],
   ],
 };
 
 const picked = (
-  uids: number[],
-  valuesOf: Record<number, string[]> = {},
+  uids: Uid[],
+  valuesOf: Record<Uid, string[]> = {},
 ): PickedForInformation => ({
   metadata: new Map(
     uids.map((uid) => [
@@ -95,14 +96,14 @@ const picked = (
   names: new Map(uids.map((uid) => [uid, ENTITIES[uid][0]])),
   ancestors: new Map(uids.map((uid) => [uid, ENTITIES[uid][3]])),
   valuesOf: new Map(
-    uids.map((uid) => [uid, valuesOf[uid] ?? []] as [number, string[]]),
+    uids.map((uid) => [uid, valuesOf[uid] ?? []] as [Uid, string[]]),
   ),
   depiction: DEPICTED_IN,
 });
 
 const payload: PayloadOf<"piece-of-information"> = {
   modelType: "piece-of-information",
-  uid: 1,
+  uid: "1",
   name: "Kitchen leak note",
   kinds: [NOTE],
   text: "Water comes through over the kitchen when it rains.",
@@ -114,10 +115,10 @@ const payload: PayloadOf<"piece-of-information"> = {
   meta: { collection: COLLECTION },
 };
 
-const ALL = Object.keys(ENTITIES).map(Number);
+const ALL: Uid[] = Object.keys(ENTITIES);
 const check = (
   p: PayloadOf<"piece-of-information">,
-  valuesOf: Record<number, string[]> = {},
+  valuesOf: Record<Uid, string[]> = {},
 ) =>
   new InformationValidator().checkPieceOfInformation(p, picked(ALL, valuesOf));
 
@@ -155,7 +156,7 @@ describe("piece-of-information checks (#1121)", () => {
   });
 
   it("reports an empty kind row and a kind picked twice", () => {
-    expect(check({ ...payload, kinds: [NOTE, 0, NOTE] }).errors).toEqual([
+    expect(check({ ...payload, kinds: [NOTE, null, NOTE] }).errors).toEqual([
       "Kind 2: pick a kind of information, or remove the row.",
       "note is picked twice as a kind.",
     ]);
@@ -200,7 +201,7 @@ describe("piece-of-information checks (#1121)", () => {
       check({
         ...payload,
         about: [
-          { subject: 0, relation: 0 },
+          { subject: null, relation: null },
           { subject: NOTE, relation: DESCRIBED_IN },
           { subject: CONFIDENTIAL, relation: DESCRIBED_IN },
           { subject: ROOF, relation: PARTICIPANT },
@@ -238,7 +239,7 @@ describe("piece-of-information checks (#1121)", () => {
     expect(
       check({
         ...payload,
-        carriers: [0, DEMO, CAR, PRINTOUT, PRINTOUT],
+        carriers: [null, DEMO, CAR, PRINTOUT, PRINTOUT],
       }).errors,
     ).toEqual([
       "Carrier 1: pick what it is presented on, or remove the row.",
@@ -250,19 +251,17 @@ describe("piece-of-information checks (#1121)", () => {
 });
 
 describe("piece-of-information writer: checkModel", () => {
-  const archivist = (valuesOf: Record<number, string[]> = {}) => ({
-    getEntitiesMetadata: jest.fn(
-      async (uids: number[]) => picked(uids).metadata,
-    ),
-    getAncestors: jest.fn(async (uid: number) => ENTITIES[uid][3]),
-    getQualificationNames: jest.fn(async (uid: number) => valuesOf[uid] ?? []),
+  const archivist = (valuesOf: Record<Uid, string[]> = {}) => ({
+    getEntitiesMetadata: jest.fn(async (uids: Uid[]) => picked(uids).metadata),
+    getAncestors: jest.fn(async (uid: Uid) => ENTITIES[uid][3]),
+    getQualificationNames: jest.fn(async (uid: Uid) => valuesOf[uid] ?? []),
     findSubtypeByName: jest.fn(async () => DEPICTED_IN),
   });
   const writerWith = (archivistService: any) =>
     new PieceOfInformationWriter(
       new InformationValidator(),
       new NameReader({
-        getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+        getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
           uids.map((uid) => ({
             uid,
             facts: [{ lh_object_name: ENTITIES[uid]?.[0] ?? `name of ${uid}` }],
@@ -271,7 +270,7 @@ describe("piece-of-information writer: checkModel", () => {
       } as any),
       archivistService,
     );
-  const scope = { visibleCollections: [1000000000] };
+  const scope = { visibleCollections: ["1000000000"] };
 
   it("reads the picks, the kinds' and relations' ancestors, the kinds' values and the depiction relation from the caller's collections", async () => {
     const a = archivist({ [NOTE]: ["Kitchen leak note"] });
@@ -280,17 +279,17 @@ describe("piece-of-information writer: checkModel", () => {
 
     expect(a.getEntitiesMetadata).toHaveBeenCalledWith(
       [NOTE, ROOF, DESCRIBED_IN, MIKE, PRINTOUT],
-      [1000000000],
+      ["1000000000"],
     );
     expect(a.getAncestors.mock.calls).toEqual([
-      [NOTE, [1000000000]],
-      [DESCRIBED_IN, [1000000000]],
+      [NOTE, ["1000000000"]],
+      [DESCRIBED_IN, ["1000000000"]],
     ]);
-    expect(a.getQualificationNames).toHaveBeenCalledWith(NOTE, [1000000000]);
+    expect(a.getQualificationNames).toHaveBeenCalledWith(NOTE, ["1000000000"]);
     expect(a.findSubtypeByName).toHaveBeenCalledWith(
       DESCRIBED_IN,
       "is depicted in",
-      [1000000000],
+      ["1000000000"],
     );
     expect(result.errors).toEqual([
       'Name: note already has a value called "Kitchen leak note".',
@@ -330,7 +329,7 @@ describe("piece-of-information writer: checkModel", () => {
 
   it("refuses a model without the payload tag", async () => {
     const result = await writerWith({}).checkModel(
-      { name: "field notes", supertypes: [970002] },
+      { name: "field notes", supertypes: ["970002"] },
       { visibleCollections: [] },
     );
 

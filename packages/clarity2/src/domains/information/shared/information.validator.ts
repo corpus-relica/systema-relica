@@ -15,27 +15,28 @@ import {
   INFORMATION_UID,
   PIECE_OF_INFORMATION_RELATIONS,
 } from "./information.constants";
+import { Uid } from "@relica/types";
 
 type Metadata = { nature: string; category: string } | undefined;
 
 /** What the Information form's checks know about its picks (#1121). */
 export interface PickedForInformation {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** Each picked kind's and relation's ancestors. */
-  ancestors: Map<number, number[]>;
+  ancestors: Map<Uid, Uid[]>;
   /** The names of each picked kind's values today. */
-  valuesOf: Map<number, string[]>;
+  valuesOf: Map<Uid, string[]>;
   /** "is depicted in", found by name, or null when not visible. */
-  depiction: number | null;
+  depiction: Uid | null;
 }
 
 /** What the checks know about each picked entity, from Archivist. */
 export interface PickedEntities {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** The names of each aspect kind's values, for rows adding a new one. */
-  valuesOf?: Map<number, string[]>;
+  valuesOf?: Map<Uid, string[]>;
 }
 
 /**
@@ -111,9 +112,9 @@ export class InformationValidator {
     picked: PickedEntities,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
-    const metadataOf = (uid: number): Metadata => picked.metadata.get(uid);
-    const is = (uid: number, category: string, nature = "kind") => {
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
+    const metadataOf = (uid: Uid): Metadata => picked.metadata.get(uid);
+    const is = (uid: Uid, category: string, nature = "kind") => {
       const m = metadataOf(uid);
       return m?.category === category && m?.nature === nature;
     };
@@ -206,7 +207,7 @@ export class InformationValidator {
     const errors: string[] = [];
     const warnings: string[] = [];
     const R = PIECE_OF_INFORMATION_RELATIONS;
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
     const name = payload.name.trim();
 
     if (!name) errors.push("Give the information a name.");
@@ -214,7 +215,7 @@ export class InformationValidator {
     if (!payload.kinds.some(Boolean)) {
       errors.push("Pick what kind of information it is.");
     }
-    const taken: number[] = [];
+    const taken: Uid[] = [];
     payload.kinds.forEach((uid, i) => {
       if (!uid) {
         errors.push(
@@ -294,7 +295,7 @@ export class InformationValidator {
         .filter((a) => a.subject && a.relation)
         .map((a) => `${a.subject} ${a.relation}`),
     )) {
-      const [subject, relation] = pair.split(" ").map(Number);
+      const [subject, relation] = pair.split(" ");
       errors.push(
         `${nameOf(subject)} is listed twice with ${nameOf(relation)}.`,
       );

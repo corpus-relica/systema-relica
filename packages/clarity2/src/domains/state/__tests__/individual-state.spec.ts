@@ -1,5 +1,5 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import { checkModellingPayload, type PayloadOf, Uid } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -18,18 +18,18 @@ import { StateValidator, PickedEntities } from "../shared/state.validator";
 
 type Payload = PayloadOf<"individual-state">;
 
-const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
-const SCOPE = [COLLECTION.uid, 132042];
-const KETTLE = 1000006617;
-const HOT = 1000006615;
-const TEMPERATURE = 550038;
-const DEG_C = 570117;
-const HOT_VALUE = 589197;
-const COLOUR = 550003;
+const COLLECTION = { uid: "1000000000", name: "Marc's Facts" };
+const SCOPE = [COLLECTION.uid, "132042"];
+const KETTLE = "1000006617";
+const HOT = "1000006615";
+const TEMPERATURE = "550038";
+const DEG_C = "570117";
+const HOT_VALUE = "589197";
+const COLOUR = "550003";
 
 const payload: Payload = {
   modelType: "individual-state",
-  uid: 1,
+  uid: "1",
   name: "demoKettle - Hot State",
   nature: "individual",
   category: "state",
@@ -47,30 +47,29 @@ const temperatureRow = {
 };
 
 const KIND = "kind";
-const ENTITIES: Record<number, [string, string, string]> = {
+const ENTITIES: Record<Uid, [string, string, string]> = {
   [KETTLE]: ["demoKettle", "individual", "physical-object"],
   [HOT]: ["Hot State", KIND, "state"],
-  790123: ["state", KIND, "state"],
-  190382: ["to be", KIND, "state"],
-  194407: ["washing", KIND, "occurrence"],
+  "790123": ["state", KIND, "state"],
+  "190382": ["to be", KIND, "state"],
+  "194407": ["washing", KIND, "occurrence"],
   [HOT_VALUE]: ["hot", "qualification", "aspect"],
   [TEMPERATURE]: ["temperature", KIND, "aspect"],
   [DEG_C]: ["degree Celsius", KIND, "aspect"],
   [COLOUR]: ["colour", KIND, "aspect"],
-  1000006614: ["Kettle", KIND, "physical-object"],
-  1000006673: ["belief state", KIND, "state"],
-  1900000001: ["Kitchen leak note", "individual", "information"],
-  1900000002: ["morningBoil", "individual", "occurrence"],
-  1900000003: ["demoKettle - Cold State", "individual", "state"],
+  "1000006614": ["Kettle", KIND, "physical-object"],
+  "1000006673": ["belief state", KIND, "state"],
+  "1900000001": ["Kitchen leak note", "individual", "information"],
+  "1900000002": ["morningBoil", "individual", "occurrence"],
+  "1900000003": ["demoKettle - Cold State", "individual", "state"],
+  "920245": ["natural number", KIND, "aspect"],
 };
 
 const picked: PickedEntities = {
-  names: new Map(
-    Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
-  ),
+  names: new Map(Object.entries(ENTITIES).map(([uid, [name]]) => [uid, name])),
   metadata: new Map(
     Object.entries(ENTITIES).map(([uid, [, nature, category]]) => [
-      Number(uid),
+      uid,
       { nature, category },
     ]),
   ),
@@ -78,7 +77,7 @@ const picked: PickedEntities = {
 
 const nameReader = () =>
   new NameReader({
-    getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+    getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
       uids.map((uid) => ({
         uid,
         facts: [{ lh_object_name: ENTITIES[uid]?.[0] ?? `name of ${uid}` }],
@@ -87,7 +86,8 @@ const nameReader = () =>
   } as any);
 
 const writer = (
-  archivist: any = { findValueByName: jest.fn(async () => null) },
+  // the caller sees no number classified unless a test says so (#31)
+  archivist: any = { getValueKinds: jest.fn(async () => []) },
 ) => new StateWriter(new StateValidator(), nameReader(), archivist);
 
 const options = {
@@ -111,7 +111,7 @@ const pickedAspect = {
   kindAncestors: [],
   qualityKinds: [],
   existing: [],
-  unitAncestors: [1733],
+  unitAncestors: ["1733"],
 };
 
 const check = (p: Payload) =>
@@ -127,14 +127,21 @@ describe("state writer: Individual State payload (#1120)", () => {
 
     expect(facts.map(row)).toEqual([
       [
-        1,
+        "1",
         "demoKettle - Hot State",
-        1225,
+        "1225",
         "is classified as a",
         HOT,
         "Hot State",
       ],
-      [KETTLE, "demoKettle", 5448, "is in state", 1, "demoKettle - Hot State"],
+      [
+        KETTLE,
+        "demoKettle",
+        "5448",
+        "is in state",
+        "1",
+        "demoKettle - Hot State",
+      ],
     ]);
     for (const f of facts) {
       expect(f.collection_uid).toBe(COLLECTION.uid);
@@ -157,16 +164,16 @@ describe("state writer: Individual State payload (#1120)", () => {
 
   it("leaves out a fact whose pick is still missing", async () => {
     const noObject = await writer().generateFacts(
-      { ...payload, object: 0 },
+      { ...payload, object: null },
       options,
     );
-    expect(noObject.map((f) => f.rel_type_uid)).toEqual([1225]);
+    expect(noObject.map((f) => f.rel_type_uid)).toEqual(["1225"]);
 
     const noKind = await writer().generateFacts(
-      { ...payload, kind: 0 },
+      { ...payload, kind: null },
       options,
     );
-    expect(noKind.map((f) => f.rel_type_uid)).toEqual([5448]);
+    expect(noKind.map((f) => f.rel_type_uid)).toEqual(["5448"]);
   });
 
   it("refuses an untagged individual state", async () => {
@@ -219,35 +226,35 @@ describe("state writer: an individual state's aspects (#1120)", () => {
 
     expect(facts.slice(2).map(row)).toEqual([
       [
-        2,
+        "2",
         "demoKettle - Hot State-temperature",
-        1225,
+        "1225",
         "is classified as a",
         TEMPERATURE,
         "temperature",
       ],
       [
-        1,
+        "1",
         "demoKettle - Hot State",
-        1727,
+        "1727",
         "has aspect",
-        2,
+        "2",
         "demoKettle - Hot State-temperature",
       ],
       [
-        3,
+        "#100",
         "100",
-        1726,
+        "1726",
         "is a qualification of",
-        928234,
-        "rational number with two decimals",
+        "920245",
+        "natural number",
       ],
       [
-        2,
+        "2",
         "demoKettle - Hot State-temperature",
-        5025,
+        "5025",
         "maps on scale to",
-        3,
+        "#100",
         "100",
       ],
     ]);
@@ -257,10 +264,10 @@ describe("state writer: an individual state's aspects (#1120)", () => {
     });
   });
 
-  it("reuses a number that exists, and gives the next aspect the next temporary UID", async () => {
+  it("writes no second 1726 for a number the caller sees classified, and gives the next aspect the next temporary UID", async () => {
     const facts = await writer({
-      findValueByName: jest.fn(async (_kind: number, name: string) =>
-        name === "100" ? 924999 : null,
+      getValueKinds: jest.fn(async (uid: Uid) =>
+        uid === "#100" ? ["920245"] : [],
       ),
     }).generateFacts(
       {
@@ -282,18 +289,18 @@ describe("state writer: an individual state's aspects (#1120)", () => {
         .slice(2)
         .map((f) => [f.lh_object_uid, f.rel_type_uid, f.rh_object_uid]),
     ).toEqual([
-      [2, 1225, TEMPERATURE],
-      [1, 1727, 2],
-      [2, 5025, 924999],
-      [3, 1225, COLOUR],
-      [1, 1727, 3],
-      [3, 5020, HOT_VALUE],
+      ["2", "1225", TEMPERATURE],
+      ["1", "1727", "2"],
+      ["2", "5025", "#100"],
+      ["3", "1225", COLOUR],
+      ["1", "1727", "3"],
+      ["3", "5020", HOT_VALUE],
     ]);
   });
 
   it("skips an aspect row whose kind isn't picked yet", async () => {
     const facts = await writer().generateFacts(
-      { ...payload, aspects: [{ ...temperatureRow, kind: 0 }] },
+      { ...payload, aspects: [{ ...temperatureRow, kind: null }] },
       options,
     );
     expect(facts).toHaveLength(2);
@@ -305,7 +312,7 @@ describe("state writer: an individual state's aspects (#1120)", () => {
         ...payload,
         aspects: [
           { ...temperatureRow, name: " " },
-          { ...temperatureRow, kind: 1000006614 },
+          { ...temperatureRow, kind: "1000006614" },
           temperatureRow,
         ],
       }).errors,
@@ -323,46 +330,46 @@ describe("state validator: Individual State checks (#1120)", () => {
   });
 
   it("takes state itself and the library's verbs as the kind", () => {
-    expect(check({ ...payload, kind: 790123 }).errors).toEqual([]);
-    expect(check({ ...payload, kind: 190382 }).errors).toEqual([]);
+    expect(check({ ...payload, kind: "790123" }).errors).toEqual([]);
+    expect(check({ ...payload, kind: "190382" }).errors).toEqual([]);
   });
 
   it("needs a name, an object and a kind", () => {
-    expect(check({ ...payload, name: " ", object: 0, kind: 0 }).errors).toEqual(
-      [
-        "Give the state a name.",
-        "Pick the object: the physical object that is in the state.",
-        "Pick the kind of state.",
-      ],
-    );
+    expect(
+      check({ ...payload, name: " ", object: null, kind: null }).errors,
+    ).toEqual([
+      "Give the state a name.",
+      "Pick the object: the physical object that is in the state.",
+      "Pick the kind of state.",
+    ]);
   });
 
   it("refuses an occurrence kind, a value and a kind of physical object as the kind", () => {
-    expect(check({ ...payload, kind: 194407 }).errors).toEqual([
+    expect(check({ ...payload, kind: "194407" }).errors).toEqual([
       "washing is a kind of occurrence, not a kind of state.",
     ]);
-    expect(check({ ...payload, kind: 589197 }).errors).toEqual([
+    expect(check({ ...payload, kind: "589197" }).errors).toEqual([
       "hot is a value, not a kind of state.",
     ]);
-    expect(check({ ...payload, kind: 1000006614 }).errors).toEqual([
+    expect(check({ ...payload, kind: "1000006614" }).errors).toEqual([
       "Kettle is a kind of physical object, not a kind of state.",
     ]);
-    expect(check({ ...payload, kind: 1900000003 }).errors).toEqual([
+    expect(check({ ...payload, kind: "1900000003" }).errors).toEqual([
       "demoKettle - Cold State is an individual, not a kind; pick what kind of thing it is.",
     ]);
   });
 
   it("takes only an individual physical object as the object", () => {
-    expect(check({ ...payload, object: 1000006614 }).errors).toEqual([
+    expect(check({ ...payload, object: "1000006614" }).errors).toEqual([
       "Kettle is a kind, not an individual; pick a physical object itself.",
     ]);
-    expect(check({ ...payload, object: 1900000001 }).errors).toEqual([
+    expect(check({ ...payload, object: "1900000001" }).errors).toEqual([
       "Kitchen leak note is not a physical object.",
     ]);
-    expect(check({ ...payload, object: 1900000002 }).errors).toEqual([
+    expect(check({ ...payload, object: "1900000002" }).errors).toEqual([
       "morningBoil is not a physical object.",
     ]);
-    expect(check({ ...payload, object: 1900000003 }).errors).toEqual([
+    expect(check({ ...payload, object: "1900000003" }).errors).toEqual([
       "demoKettle - Cold State is not a physical object.",
     ]);
   });
@@ -372,11 +379,11 @@ describe("state writer: checkModel for an individual state (#1120)", () => {
   it("reads the object's and the kind's metadata from the caller's collections", async () => {
     const getEntitiesMetadata = jest.fn(async () => picked.metadata);
     const result = await writer({ getEntitiesMetadata }).checkModel(
-      { ...payload, kind: 194407 },
+      { ...payload, kind: "194407" },
       { visibleCollections: SCOPE },
     );
 
-    expect(getEntitiesMetadata).toHaveBeenCalledWith([KETTLE, 194407], SCOPE);
+    expect(getEntitiesMetadata).toHaveBeenCalledWith([KETTLE, "194407"], SCOPE);
     expect(result.errors).toEqual([
       "washing is a kind of occurrence, not a kind of state.",
     ]);
@@ -385,7 +392,7 @@ describe("state writer: checkModel for an individual state (#1120)", () => {
   it("asks Archivist nothing when nothing is picked yet", async () => {
     const getEntitiesMetadata = jest.fn();
     const result = await writer({ getEntitiesMetadata }).checkModel(
-      { ...payload, object: 0, kind: 0 },
+      { ...payload, object: null, kind: null },
       { visibleCollections: SCOPE },
     );
 

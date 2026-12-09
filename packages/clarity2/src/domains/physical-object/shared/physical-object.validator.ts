@@ -14,6 +14,7 @@ import {
   individualProblem,
   repeats,
 } from "../../individual";
+import { Uid } from "@relica/types";
 
 /** What's wrong with a count ("min,max", max may be "n"), if anything. */
 function cardinalityProblem({ min, max }: Cardinality): string | null {
@@ -30,18 +31,18 @@ function cardinalityProblem({ min, max }: Cardinality): string | null {
 
 /** What the checks know about each picked entity, from Archivist. */
 export interface PickedEntities {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** The names of each aspect kind's values, for rows adding a new one. */
-  valuesOf?: Map<number, string[]>;
+  valuesOf?: Map<Uid, string[]>;
 }
 
 /** What the Individual Physical Object checks know, from Archivist (#1117). */
 export interface PickedIndividual {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** Each involvement relation's ancestors. */
-  relationAncestors: Map<number, number[]>;
+  relationAncestors: Map<Uid, Uid[]>;
   /** Each aspect row's picks, in row order. */
   aspects: PickedAspect[];
 }
@@ -58,10 +59,10 @@ export class PhysicalObjectValidator {
     picked: PickedEntities,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
     // A pick is right when it is a kind of this category (or, for a value,
     // a qualification of an aspect).
-    const is = (uid: number, category: string, nature = "kind") => {
+    const is = (uid: Uid, category: string, nature = "kind") => {
       const m = picked.metadata.get(uid);
       return m?.category === category && m?.nature === nature;
     };
@@ -139,7 +140,7 @@ export class PhysicalObjectValidator {
     picked: PickedIndividual,
   ): ValidationResult {
     const errors: string[] = [];
-    const nameOf = (uid: number) => picked.names.get(uid) ?? `UID ${uid}`;
+    const nameOf = (uid: Uid) => picked.names.get(uid) ?? `UID ${uid}`;
     const R = INDIVIDUAL_RELATIONS;
 
     if (!payload.name.trim()) errors.push("Give the object a name.");
@@ -197,7 +198,7 @@ export class PhysicalObjectValidator {
         .filter((i) => i.occurrence && i.relation)
         .map((i) => `${i.occurrence} ${i.relation}`),
     )) {
-      const [occurrence, relation] = pair.split(" ").map(Number);
+      const [occurrence, relation] = pair.split(" ");
       errors.push(
         `${nameOf(occurrence)} is listed twice with ${nameOf(relation)}.`,
       );

@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid, compareUids } from "@relica/types";
 import {
   Fact,
   ValidationResult,
@@ -38,21 +38,24 @@ type Names = "anything" | "kind of relation" | "kind of occurrence";
  * the library's own 5523 facts give a unit named by its symbol its long name.
  */
 export const NAME_RELATIONS: ReadonlyMap<
-  number,
+  Uid,
   { label: string; phrase: string; names: Names }
 > = new Map([
-  [1981, { label: "a synonym", phrase: "is a synonym of", names: "anything" }],
   [
-    1982,
+    "1981",
+    { label: "a synonym", phrase: "is a synonym of", names: "anything" },
+  ],
+  [
+    "1982",
     {
       label: "an abbreviation",
       phrase: "is an abbreviation of",
       names: "anything",
     },
   ],
-  [1983, { label: "a code", phrase: "is a code for", names: "anything" }],
+  ["1983", { label: "a code", phrase: "is a code for", names: "anything" }],
   [
-    1984,
+    "1984",
     {
       label: "a noun form",
       phrase: "is a noun form of",
@@ -60,7 +63,7 @@ export const NAME_RELATIONS: ReadonlyMap<
     },
   ],
   [
-    1985,
+    "1985",
     {
       label: "an active form",
       phrase: "is an active form of",
@@ -68,29 +71,29 @@ export const NAME_RELATIONS: ReadonlyMap<
     },
   ],
   [
-    1986,
+    "1986",
     {
       label: "an inverse",
       phrase: "is an inverse of",
       names: "kind of relation",
     },
   ],
-  [5523, { label: "a symbol", phrase: "is a symbol for", names: "anything" }],
+  ["5523", { label: "a symbol", phrase: "is a symbol for", names: "anything" }],
 ]);
 
 /** 910035 "natural language": its values are the languages (`French > 1726 > 910035`). */
-const NATURAL_LANGUAGE = 910035;
+const NATURAL_LANGUAGE = "910035";
 /** 589211 "international": the library's codes are in it. */
-const INTERNATIONAL = 589211;
-const QUALIFICATION = 1726;
+const INTERNATIONAL = "589211";
+const QUALIFICATION = "1726";
 
 /** What the checks know about the payload's picks. */
 export interface NameLookup {
-  names: Map<number, string>;
+  names: Map<Uid, string>;
   /** The thing's nature and category, as Archivist reports them. */
   thing: { nature: string; category: string } | undefined;
   /** The thing's names with this relation already: text and fact. */
-  existing: { name: string; fact_uid: number }[];
+  existing: { name: string; fact_uid: Uid }[];
   /** The picked language is a natural language or "international". */
   isLanguage: boolean;
 }
@@ -201,7 +204,7 @@ export class NameWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isNamePayload(model)) return this.validateModel(model);
 
@@ -248,7 +251,7 @@ export class NameWriter implements FactGenerator {
         full_definition: "",
         approval_status: "proposed",
         ...(language
-          ? { language_uid: `${language}`, language: names.get(language) }
+          ? { language_uid: language, language: names.get(language) }
           : {}),
         collection_uid: meta.collection.uid,
         collection_name: meta.collection.name,
@@ -259,7 +262,7 @@ export class NameWriter implements FactGenerator {
   /** The picks' names, what the thing is, its names, and the language. */
   private async lookUp(
     model: NamePayload,
-    scope: number[] | undefined,
+    scope: Uid[] | undefined,
   ): Promise<NameLookup> {
     const { thing, relation, language } = model;
     const names = await resolveEntityNames(
@@ -278,12 +281,12 @@ export class NameWriter implements FactGenerator {
         scope,
       )
     )
-      .filter((f) => Number(f.rh_object_uid) === thing)
+      .filter((f) => f.rh_object_uid === thing)
       .map((f) => ({
         name: `${f.lh_object_name ?? ""}`,
-        fact_uid: Number(f.fact_uid),
+        fact_uid: f.fact_uid,
       }))
-      .sort((a, b) => a.fact_uid - b.fact_uid);
+      .sort((a, b) => compareUids(a.fact_uid, b.fact_uid));
     return {
       names,
       thing: metadata.get(thing),
@@ -297,7 +300,7 @@ export class NameWriter implements FactGenerator {
             QUALIFICATION,
             scope,
           )
-        ).some((f) => Number(f.rh_object_uid) === NATURAL_LANGUAGE),
+        ).some((f) => f.rh_object_uid === NATURAL_LANGUAGE),
     };
   }
 }

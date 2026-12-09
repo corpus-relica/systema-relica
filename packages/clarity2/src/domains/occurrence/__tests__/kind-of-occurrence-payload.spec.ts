@@ -3,23 +3,24 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { OccurrenceWriter } from "../definition/occurrence.writer";
+import { Uid } from "@relica/types";
 
 // #1114: the Kind of Occurrence form's payload is the definition model of a
 // kind of occurrence, written as docs/dev/modelling-expressions.md and the
 // fact spec on #1114 give it: exact relation UIDs, the occurrence first,
 // names from the caller's collections.
 
-const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
-const SCOPE = [COLLECTION.uid, 132042];
+const COLLECTION = { uid: "1000000000", name: "Marc's Facts" };
+const SCOPE = [COLLECTION.uid, "132042"];
 
-const NAMES: Record<number, string> = {
-  194407: "washing",
-  193904: "lifting",
-  670024: "car",
-  990010: "person",
-  790321: "operating principle",
-  911018: "hydraulic",
-  4289: "intrinsic aspect",
+const NAMES: Record<Uid, string> = {
+  "194407": "washing",
+  "193904": "lifting",
+  "670024": "car",
+  "990010": "person",
+  "790321": "operating principle",
+  "911018": "hydraulic",
+  "4289": "intrinsic aspect",
 };
 
 type Payload = PayloadOf<"kind-of-occurrence">;
@@ -34,14 +35,14 @@ const noNames = {
 
 const carWashing: Payload = {
   modelType: "kind-of-occurrence",
-  uid: 1,
+  uid: "1",
   name: "car washing",
   nature: "kind",
   category: "occurrence",
   definitions: ["that removes dirt from a car"],
-  supertypes: [194407],
+  supertypes: ["194407"],
   defining_aspects: [],
-  defining_involvements: [{ relation: 5530, kind: 670024 }],
+  defining_involvements: [{ relation: "5530", kind: "670024" }],
   alt_names: { ...noNames, noun_forms: ["car wash"] },
   meta: { collection: COLLECTION },
 };
@@ -50,12 +51,12 @@ const hydraulicLifting: Payload = {
   ...carWashing,
   name: "hydraulic lifting",
   definitions: ["that is done by a hydraulic mechanism"],
-  supertypes: [193904],
+  supertypes: ["193904"],
   defining_aspects: [
     {
       name: "operating principle of a hydraulic lifting",
-      aspect: 790321,
-      value: 911018,
+      aspect: "790321",
+      value: "911018",
       newValue: null,
     },
   ],
@@ -64,7 +65,7 @@ const hydraulicLifting: Payload = {
 };
 
 function setup(existing5652: any[] = []) {
-  const getDefinitiveFactsBatch = jest.fn(async (uids: number[]) =>
+  const getDefinitiveFactsBatch = jest.fn(async (uids: Uid[]) =>
     uids.map((uid) => ({
       uid,
       facts: [{ lh_object_name: NAMES[uid] ?? `name of ${uid}` }],
@@ -102,9 +103,23 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
     const facts = await writer.generateFacts(carWashing, options);
 
     expect(facts.map(triple)).toEqual([
-      [1, "car washing", 1146, "is a specialization of", 194407, "washing"],
-      [1, "car wash", 1984, "is a noun form of", 1, "car washing"],
-      [1, "car washing", 5530, "is by definition concerning a", 670024, "car"],
+      [
+        "1",
+        "car washing",
+        "1146",
+        "is a specialization of",
+        "194407",
+        "washing",
+      ],
+      ["1", "car wash", "1984", "is a noun form of", "1", "car washing"],
+      [
+        "1",
+        "car washing",
+        "5530",
+        "is by definition concerning a",
+        "670024",
+        "car",
+      ],
     ]);
     expect(facts[0]).toMatchObject({
       partial_definition: "that removes dirt from a car",
@@ -134,51 +149,51 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
 
     expect(facts.map(triple)).toEqual([
       [
-        1,
+        "1",
         "hydraulic lifting",
-        1146,
+        "1146",
         "is a specialization of",
-        193904,
+        "193904",
         "lifting",
       ],
       [
-        193904,
+        "193904",
         "lifting",
-        5652,
+        "5652",
         "has subtypes that have as discriminating aspect a",
-        790321,
+        "790321",
         "operating principle",
       ],
       [
-        2,
+        "2",
         "operating principle of a hydraulic lifting",
-        1146,
+        "1146",
         "is a specialization of",
-        4289,
+        "4289",
         "intrinsic aspect",
       ],
       [
-        1,
+        "1",
         "hydraulic lifting",
-        5738,
+        "5738",
         "has by definition as possible intrinsic aspect a",
-        2,
+        "2",
         "operating principle of a hydraulic lifting",
       ],
       [
-        790321,
+        "790321",
         "operating principle",
-        5343,
+        "5343",
         "can by definition have a role as a",
-        2,
+        "2",
         "operating principle of a hydraulic lifting",
       ],
       [
-        2,
+        "2",
         "operating principle of a hydraulic lifting",
-        5283,
+        "5283",
         "is by definition qualified as",
-        911018,
+        "911018",
         "hydraulic",
       ],
     ]);
@@ -189,18 +204,22 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
         "is an intrinsic aspect that is the operating principle of a hydraulic lifting",
     });
     expect(archivist.getFactsWithExactRelation).toHaveBeenCalledWith(
-      193904,
-      5652,
+      "193904",
+      "5652",
       SCOPE,
     );
   });
 
   it("doesn't repeat the discriminating aspect a supertype already has", async () => {
-    const { writer } = setup([{ rh_object_uid: 790321 }]);
+    const { writer } = setup([{ rh_object_uid: "790321" }]);
     const facts = await writer.generateFacts(hydraulicLifting, options);
 
     expect(facts.map((f) => f.rel_type_uid)).toEqual([
-      1146, 1146, 5738, 5343, 5283,
+      "1146",
+      "1146",
+      "5738",
+      "5343",
+      "5283",
     ]);
   });
 
@@ -212,8 +231,8 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
         defining_aspects: [
           {
             name: "operating principle of a hydraulic lifting",
-            aspect: 790321,
-            value: 0,
+            aspect: "790321",
+            value: null,
             newValue: { name: "oil-hydraulic", definition: "that uses oil" },
           },
         ],
@@ -223,19 +242,19 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
 
     expect(facts.slice(-2).map(triple)).toEqual([
       [
-        3,
+        "3",
         "oil-hydraulic",
-        1726,
+        "1726",
         "is a qualification of",
-        790321,
+        "790321",
         "operating principle",
       ],
       [
-        2,
+        "2",
         "operating principle of a hydraulic lifting",
-        5283,
+        "5283",
         "is by definition qualified as",
-        3,
+        "3",
         "oil-hydraulic",
       ],
     ]);
@@ -250,7 +269,7 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
     const facts = await writer.generateFacts(
       {
         ...carWashing,
-        supertypes: [194407, 193904],
+        supertypes: ["194407", "193904"],
         definitions: ["that removes dirt from a car", "that lifts nothing"],
         defining_involvements: [],
         alt_names: noNames,
@@ -266,11 +285,11 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
       ]),
     ).toEqual([
       [
-        194407,
+        "194407",
         "that removes dirt from a car",
         "is a washing that removes dirt from a car",
       ],
-      [193904, "that lifts nothing", "is a lifting that lifts nothing"],
+      ["193904", "that lifts nothing", "is a lifting that lifts nothing"],
     ]);
   });
 
@@ -280,11 +299,11 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
       {
         ...carWashing,
         defining_involvements: [
-          { relation: 5530, kind: 670024 },
-          { relation: 5531, kind: 990010 },
-          { relation: 5750, kind: 670024 },
-          { relation: 5758, kind: 670024 },
-          { relation: 5795, kind: 670024 },
+          { relation: "5530", kind: "670024" },
+          { relation: "5531", kind: "990010" },
+          { relation: "5750", kind: "670024" },
+          { relation: "5758", kind: "670024" },
+          { relation: "5795", kind: "670024" },
         ],
         alt_names: noNames,
       },
@@ -292,32 +311,46 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
     );
 
     expect(facts.slice(1).map(triple)).toEqual([
-      [1, "car washing", 5530, "is by definition concerning a", 670024, "car"],
       [
-        1,
+        "1",
         "car washing",
-        5531,
+        "5530",
+        "is by definition concerning a",
+        "670024",
+        "car",
+      ],
+      [
+        "1",
+        "car washing",
+        "5531",
         "has by definition as possible performer a",
-        990010,
+        "990010",
         "person",
       ],
       [
-        1,
+        "1",
         "car washing",
-        5750,
+        "5750",
         "has by definition as possible facilitator a",
-        670024,
+        "670024",
         "car",
       ],
       [
-        1,
+        "1",
         "car washing",
-        5758,
+        "5758",
         "has by definition as possible mechanism a",
-        670024,
+        "670024",
         "car",
       ],
-      [1, "car washing", 5795, "has by definition as output a", 670024, "car"],
+      [
+        "1",
+        "car washing",
+        "5795",
+        "has by definition as output a",
+        "670024",
+        "car",
+      ],
     ]);
   });
 
@@ -339,11 +372,18 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
     );
 
     expect(facts.slice(1).map(triple)).toEqual([
-      [1, "auto washing", 1981, "is a synonym of", 1, "car washing"],
-      [1, "CW", 1982, "is an abbreviation of", 1, "car washing"],
-      [1, "C-12", 1983, "is a code for", 1, "car washing"],
-      [1, "car wash", 1984, "is a noun form of", 1, "car washing"],
-      [1, "washing a car", 1985, "is an active form of", 1, "car washing"],
+      ["1", "auto washing", "1981", "is a synonym of", "1", "car washing"],
+      ["1", "CW", "1982", "is an abbreviation of", "1", "car washing"],
+      ["1", "C-12", "1983", "is a code for", "1", "car washing"],
+      ["1", "car wash", "1984", "is a noun form of", "1", "car washing"],
+      [
+        "1",
+        "washing a car",
+        "1985",
+        "is an active form of",
+        "1",
+        "car washing",
+      ],
     ]);
   });
 
@@ -352,23 +392,25 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
     const facts = await writer.generateFacts(
       {
         ...carWashing,
-        supertypes: [194407, 0],
+        supertypes: ["194407", null],
         definitions: ["that removes dirt from a car", ""],
-        defining_aspects: [{ name: "", aspect: 0, value: 0, newValue: null }],
+        defining_aspects: [
+          { name: "", aspect: null, value: null, newValue: null },
+        ],
         defining_involvements: [
-          { relation: 5530, kind: 0 },
-          { relation: 0, kind: 670024 },
-          { relation: 4648, kind: 670024 },
+          { relation: "5530", kind: null },
+          { relation: null, kind: "670024" },
+          { relation: "4648", kind: "670024" },
         ],
         alt_names: noNames,
       },
       options,
     );
 
-    expect(facts.map((f) => f.rel_type_uid)).toEqual([1146]);
+    expect(facts.map((f) => f.rel_type_uid)).toEqual(["1146"]);
     expect(
       getDefinitiveFactsBatch.mock.calls.flatMap(([uids]) => uids),
-    ).toEqual([194407]);
+    ).toEqual(["194407"]);
   });
 
   it("refuses a kind of occurrence without the payload tag", async () => {

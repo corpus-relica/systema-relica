@@ -17,6 +17,7 @@ import {
   relationsIn,
 } from "../../one-step";
 import { statusOf } from "../shared/information-reads";
+import { Uid } from "@relica/types";
 
 const R = INFORMATION_RELATION_UIDS;
 
@@ -28,8 +29,8 @@ const R = INFORMATION_RELATION_UIDS;
  */
 export async function aboutRelations(
   archivistService: Pick<ArchivistService, "getConeUids">,
-  visibleCollections: number[],
-): Promise<Set<number>> {
+  visibleCollections: Uid[],
+): Promise<Set<Uid>> {
   const cone = await archivistService.getConeUids(R.ABOUT, visibleCollections);
   cone.add(R.ASSOCIATED_WITH);
   return cone;
@@ -40,7 +41,7 @@ export async function aboutRelations(
  * role 1 and the information as role 2 (carrier > 4996 > information).
  */
 function carriersOf(
-  uid: number,
+  uid: Uid,
   allRelated: any[],
   book: ReadingsBook,
 ): NamedRef[] {
@@ -78,8 +79,8 @@ export class InformationIndividualReader {
    * Retrieve individual information model
    */
   async retrieveIndividualInformationModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualInformation> {
     try {
       this.logger.debug(
@@ -173,8 +174,8 @@ export class InformationIndividualReader {
    * List all individual information entities of a specific kind
    */
   async listIndividualInformationOfKind(
-    kindUid: number,
-    visibleCollections: number[] = [],
+    kindUid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualInformation[]> {
     try {
       this.logger.debug(`Listing individual information of kind: ${kindUid}`);
@@ -204,8 +205,8 @@ export class InformationIndividualReader {
    * (its kind has information 970002 as a supertype)
    */
   async isIndividualInformation(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<boolean> {
     try {
       const isIndividual = await this.individualBaseService.isIndividual(

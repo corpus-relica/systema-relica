@@ -5,7 +5,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../../../types/fact-generation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   KIND_OF_INFORMATION_ALT_NAME_RELATIONS,
   KIND_OF_INFORMATION_RELATIONS,
@@ -43,7 +43,7 @@ const isKindOfInformationPayload = (
   (model as { modelType?: unknown })?.modelType === "kind-of-information";
 
 /** The existing entities a payload names; the new kind is not one of them. */
-export const pickedEntities = (payload: KindOfInformationPayload): number[] => [
+export const pickedEntities = (payload: KindOfInformationPayload): Uid[] => [
   ...new Set(
     [
       ...payload.supertypes,
@@ -95,7 +95,7 @@ export class KindOfInformationWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isKindOfInformationPayload(model)) return this.validateModel(model);
 
@@ -109,9 +109,9 @@ export class KindOfInformationWriter implements FactGenerator {
           uids,
           options.visibleCollections ?? [],
         )
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     // A new value must not repeat one of its aspect's values.
-    const valuesOf = new Map<number, string[]>();
+    const valuesOf = new Map<Uid, string[]>();
     for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
       valuesOf.set(
         aspect,
@@ -177,8 +177,8 @@ export class KindOfInformationWriter implements FactGenerator {
             [...new Set(uidsToResolve)],
             options?.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });

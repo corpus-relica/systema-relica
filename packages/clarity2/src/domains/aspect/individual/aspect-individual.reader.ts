@@ -29,9 +29,10 @@ import type {
   NamedRef,
   RelatedRef,
 } from "@relica/types";
+import { Uid, isDateUid, isUid } from "@relica/types";
 
-const HAS_ASPECT = 1727;
-const IS_QUALIFIED_AS = 5020;
+const HAS_ASPECT = "1727";
+const IS_QUALIFIED_AS = "5020";
 
 /**
  * What anchors a thing to a time, read from the time's side (#1231), each
@@ -40,17 +41,17 @@ const IS_QUALIFIED_AS = 5020;
  * (4871), is located at a point (4800), is born at a date (4866); the time
  * is role 2.
  */
-export const TIME_OF_RELATIONS = [4872, 4871, 4800, 4866] as const;
+export const TIME_OF_RELATIONS = ["4872", "4871", "4800", "4866"] as const;
 
 /** An aspect's value: 5020 a quality, 5025 a number; the aspect is role 1. */
-export const ASPECT_VALUE_RELATIONS = [5020, 5025] as const;
+export const ASPECT_VALUE_RELATIONS = ["5020", "5025"] as const;
 
 /** The kinds a date-like UID is classified as (#1125, #1231). */
 const CALENDAR_KINDS = new Set([
-  550571, // date
-  553136, // day in time
-  553135, // month in time
-  553134, // year in time
+  "550571", // date
+  "553136", // day in time
+  "553135", // month in time
+  "553134", // year in time
 ]);
 
 /**
@@ -58,22 +59,22 @@ const CALENDAR_KINDS = new Set([
  * the phrase the fact is stored with.
  */
 export function timeOf(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): RelatedRef[] {
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   return factsPlaying(uid, facts, TIME_OF_RELATIONS, 2, book)
     .filter((f) => {
-      const factUid = Number(f.fact_uid);
+      const factUid = f.fact_uid;
       if (seen.has(factUid)) return false;
       seen.add(factUid);
       return true;
     })
     .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: f.rel_type_name ?? "" },
+      relation: { uid: f.rel_type_uid, name: f.rel_type_name ?? "" },
       thing: otherEnd(uid, f),
-      factUid: Number(f.fact_uid),
+      factUid: f.fact_uid,
     }));
 }
 
@@ -82,9 +83,9 @@ export function timeOf(
  * (role 1) and the point (role 2), each once (#1231).
  */
 export function periodsAt(
-  uid: number,
+  uid: Uid,
   facts: any[],
-  rel: number,
+  rel: Uid,
   book: ReadingsBook = asStoredBook(),
 ): NamedRef[] {
   return relatedAs(uid, facts, rel, 2, book);
@@ -95,13 +96,12 @@ export function periodsAt(
  * YYYYMM00 a month, YYYY0000 a year, for UIDs of 15,000,000 to 30,000,000
  * (the years 1500–2999, as Archivist reads them). Null otherwise.
  */
-export function calendarDateOf(uid: number): CalendarDate | null {
-  if (!Number.isInteger(uid) || uid < 15000000 || uid >= 30000000) {
-    return null;
-  }
-  const year = Math.floor(uid / 10000);
-  const month = Math.floor(uid / 100) % 100;
-  const day = uid % 100;
+export function calendarDateOf(uid: Uid): CalendarDate | null {
+  // the shape decides, read from the text (#31): never a number range
+  if (!isDateUid(uid)) return null;
+  const year = Number(uid.slice(0, 4));
+  const month = Number(uid.slice(4, 6));
+  const day = Number(uid.slice(6, 8));
   if (month > 12 || day > 31 || (month === 0 && day !== 0)) return null;
   return {
     year,
@@ -112,7 +112,7 @@ export function calendarDateOf(uid: number): CalendarDate | null {
 
 /** The aspect's possessors: 1727 with the aspect as role 2, each once. */
 export function aspectPossessors(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): NamedRef[] {
@@ -124,21 +124,21 @@ export function aspectPossessors(
  * the aspect as role 1. The lowest fact UID wins if there are several.
  */
 export function aspectValue(
-  uid: number,
+  uid: Uid,
   facts: any[],
   book: ReadingsBook = asStoredBook(),
 ): AspectValueRef | null {
   const fact = factsPlaying(uid, facts, ASPECT_VALUE_RELATIONS, 1, book)[0];
   if (!fact) return null;
   const value = otherEnd(uid, fact);
-  const unitUid = fact.uom_uid == null ? NaN : Number(fact.uom_uid);
   return {
     uid: value.uid,
     name: value.name,
-    kind: Number(fact.rel_type_uid) === IS_QUALIFIED_AS ? "quality" : "number",
+    kind: fact.rel_type_uid === IS_QUALIFIED_AS ? "quality" : "number",
     unit:
-      Number.isFinite(unitUid) && unitUid > 0
-        ? { uid: unitUid, name: fact.uom_name ?? "" }
+      // a unit is a UID (text, #31); none is null
+      isUid(fact.uom_uid)
+        ? { uid: fact.uom_uid, name: fact.uom_name ?? "" }
         : null,
   };
 }
@@ -170,8 +170,8 @@ export class AspectIndividualReader {
    * @returns Individual aspect model with all properties
    */
   async retrieveIndividualAspectModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualAspect> {
     try {
       this.logger.debug(`Retrieving individual aspect model for UID: ${uid}`);
@@ -248,16 +248,16 @@ export class AspectIndividualReader {
    * @returns Basic aspect model
    */
   private async getBasicAspectModel(
-    uid: number,
+    uid: Uid,
     baseModel: any,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<IndividualAspect> {
     const facts = await this.archivistService.getAllRelatedFacts(
       uid,
       visibleCollections,
     );
     const calendarKind = (baseModel.classifiers ?? []).some(
-      (kind: { uid: number }) => CALENDAR_KINDS.has(Number(kind.uid)),
+      (kind: { uid: Uid }) => CALENDAR_KINDS.has(kind.uid),
     );
     // Which role the aspect plays in each fact (#1248).
     const book = await loadReadings(
@@ -302,8 +302,8 @@ export class AspectIndividualReader {
    * @returns Array of individual aspect models
    */
   async listIndividualAspectsOfKind(
-    kindUid: number,
-    visibleCollections: number[] = [],
+    kindUid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualAspect[]> {
     try {
       this.logger.debug(`Listing individual aspects of kind: ${kindUid}`);
@@ -338,8 +338,8 @@ export class AspectIndividualReader {
    * @returns True if the entity is an individual aspect
    */
   async isIndividualAspect(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<boolean> {
     try {
       // First check if it's an individual
@@ -368,7 +368,7 @@ export class AspectIndividualReader {
 
       // Check if any supertype is the aspect entity (790229)
       // orientation-policy: 1146/1225 (spine), the specific thing first.
-      return supertypes.some((st: any) => st.rh_object_uid === 790229);
+      return supertypes.some((st: any) => st.rh_object_uid === "790229");
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual aspect`,

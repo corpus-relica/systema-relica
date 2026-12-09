@@ -3,6 +3,7 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { KindOfInformationWriter } from "../definition/kind-of-information.writer";
+import { Uid } from "@relica/types";
 
 // #1116: the Kind of Information form's payload is the definition model of a
 // kind of information, written as docs/dev/modelling-expressions.md and the
@@ -10,16 +11,16 @@ import { KindOfInformationWriter } from "../definition/kind-of-information.write
 // collections, and what it is about written information first, the way the
 // library stores it (5620, D2 revised).
 
-const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
-const SCOPE = [COLLECTION.uid, 132042];
+const COLLECTION = { uid: "1000000000", name: "Marc's Facts" };
+const SCOPE = [COLLECTION.uid, "132042"];
 
-const NAMES: Record<number, string> = {
-  490220: "report",
-  910003: "record",
-  191535: "incident",
-  192555: "event",
-  790826: "confidentiality",
-  4289: "intrinsic aspect",
+const NAMES: Record<Uid, string> = {
+  "490220": "report",
+  "910003": "record",
+  "191535": "incident",
+  "192555": "event",
+  "790826": "confidentiality",
+  "4289": "intrinsic aspect",
 };
 
 type Payload = PayloadOf<"kind-of-information">;
@@ -28,15 +29,15 @@ const noNames = { synonyms: [], abbrevs: [], codes: [] };
 
 const incidentReport: Payload = {
   modelType: "kind-of-information",
-  uid: 1,
+  uid: "1",
   name: "incident report",
   nature: "kind",
   category: "information",
   definitions: [
     "that describes an incident: what happened, and what was done about it",
   ],
-  supertypes: [490220],
-  about: [191535],
+  supertypes: ["490220"],
+  about: ["191535"],
   defining_aspects: [],
   alt_names: { ...noNames, synonyms: ["incident record"] },
   meta: { collection: COLLECTION },
@@ -50,8 +51,8 @@ const confidentialReport: Payload = {
   defining_aspects: [
     {
       name: "confidentiality of a confidential report",
-      aspect: 790826,
-      value: 0,
+      aspect: "790826",
+      value: null,
       newValue: {
         name: "confidential",
         definition:
@@ -63,7 +64,7 @@ const confidentialReport: Payload = {
 };
 
 function setup(existing5652: any[] = []) {
-  const getDefinitiveFactsBatch = jest.fn(async (uids: number[]) =>
+  const getDefinitiveFactsBatch = jest.fn(async (uids: Uid[]) =>
     uids.map((uid) => ({
       uid,
       facts: [{ lh_object_name: NAMES[uid] ?? `name of ${uid}` }],
@@ -101,14 +102,28 @@ describe("kind of information writer: Kind of Information payload", () => {
     const facts = await writer.generateFacts(incidentReport, options);
 
     expect(facts.map(triple)).toEqual([
-      [1, "incident report", 1146, "is a specialization of", 490220, "report"],
-      [1, "incident record", 1981, "is a synonym of", 1, "incident report"],
       [
-        1,
+        "1",
         "incident report",
-        5620,
+        "1146",
+        "is a specialization of",
+        "490220",
+        "report",
+      ],
+      [
+        "1",
+        "incident record",
+        "1981",
+        "is a synonym of",
+        "1",
+        "incident report",
+      ],
+      [
+        "1",
+        "incident report",
+        "5620",
         "is by definition information about a",
-        191535,
+        "191535",
         "incident",
       ],
     ]);
@@ -142,59 +157,59 @@ describe("kind of information writer: Kind of Information payload", () => {
 
     expect(facts.map(triple)).toEqual([
       [
-        1,
+        "1",
         "confidential report",
-        1146,
+        "1146",
         "is a specialization of",
-        490220,
+        "490220",
         "report",
       ],
       [
-        490220,
+        "490220",
         "report",
-        5652,
+        "5652",
         "has subtypes that have as discriminating aspect a",
-        790826,
+        "790826",
         "confidentiality",
       ],
       [
-        2,
+        "2",
         "confidentiality of a confidential report",
-        1146,
+        "1146",
         "is a specialization of",
-        4289,
+        "4289",
         "intrinsic aspect",
       ],
       [
-        1,
+        "1",
         "confidential report",
-        5738,
+        "5738",
         "has by definition as possible intrinsic aspect a",
-        2,
+        "2",
         "confidentiality of a confidential report",
       ],
       [
-        790826,
+        "790826",
         "confidentiality",
-        5343,
+        "5343",
         "can by definition have a role as a",
-        2,
+        "2",
         "confidentiality of a confidential report",
       ],
       [
-        3,
+        "3",
         "confidential",
-        1726,
+        "1726",
         "is a qualification of",
-        790826,
+        "790826",
         "confidentiality",
       ],
       [
-        2,
+        "2",
         "confidentiality of a confidential report",
-        5283,
+        "5283",
         "is by definition qualified as",
-        3,
+        "3",
         "confidential",
       ],
     ]);
@@ -218,18 +233,23 @@ describe("kind of information writer: Kind of Information payload", () => {
     });
     for (const i of [1, 3, 4, 6]) expect(facts[i].partial_definition).toBe("");
     expect(archivist.getFactsWithExactRelation).toHaveBeenCalledWith(
-      490220,
-      5652,
+      "490220",
+      "5652",
       SCOPE,
     );
   });
 
   it("doesn't repeat the discriminating aspect a supertype already has", async () => {
-    const { writer } = setup([{ rh_object_uid: 790826 }]);
+    const { writer } = setup([{ rh_object_uid: "790826" }]);
     const facts = await writer.generateFacts(confidentialReport, options);
 
     expect(facts.map((f) => f.rel_type_uid)).toEqual([
-      1146, 1146, 5738, 5343, 1726, 5283,
+      "1146",
+      "1146",
+      "5738",
+      "5343",
+      "1726",
+      "5283",
     ]);
   });
 
@@ -238,7 +258,7 @@ describe("kind of information writer: Kind of Information payload", () => {
     const facts = await writer.generateFacts(
       {
         ...incidentReport,
-        about: [191535, 192555, 191535],
+        about: ["191535", "192555", "191535"],
         alt_names: noNames,
       },
       options,
@@ -246,19 +266,19 @@ describe("kind of information writer: Kind of Information payload", () => {
 
     expect(facts.slice(1).map(triple)).toEqual([
       [
-        1,
+        "1",
         "incident report",
-        5620,
+        "5620",
         "is by definition information about a",
-        191535,
+        "191535",
         "incident",
       ],
       [
-        1,
+        "1",
         "incident report",
-        5620,
+        "5620",
         "is by definition information about a",
-        192555,
+        "192555",
         "event",
       ],
     ]);
@@ -269,7 +289,7 @@ describe("kind of information writer: Kind of Information payload", () => {
     const facts = await writer.generateFacts(
       {
         ...incidentReport,
-        supertypes: [490220, 910003],
+        supertypes: ["490220", "910003"],
         definitions: ["that describes an incident", "of an incident"],
         about: [],
         alt_names: noNames,
@@ -285,11 +305,11 @@ describe("kind of information writer: Kind of Information payload", () => {
       ]),
     ).toEqual([
       [
-        490220,
+        "490220",
         "that describes an incident",
         "is a report that describes an incident",
       ],
-      [910003, "of an incident", "is a record of an incident"],
+      ["910003", "of an incident", "is a record of an incident"],
     ]);
   });
 
@@ -309,9 +329,16 @@ describe("kind of information writer: Kind of Information payload", () => {
     );
 
     expect(facts.slice(1).map(triple)).toEqual([
-      [1, "incident record", 1981, "is a synonym of", 1, "incident report"],
-      [1, "IncR", 1982, "is an abbreviation of", 1, "incident report"],
-      [1, "R-7", 1983, "is a code for", 1, "incident report"],
+      [
+        "1",
+        "incident record",
+        "1981",
+        "is a synonym of",
+        "1",
+        "incident report",
+      ],
+      ["1", "IncR", "1982", "is an abbreviation of", "1", "incident report"],
+      ["1", "R-7", "1983", "is a code for", "1", "incident report"],
     ]);
     for (const f of facts.slice(1)) expect(f.partial_definition).toBe("");
   });
@@ -321,19 +348,21 @@ describe("kind of information writer: Kind of Information payload", () => {
     const facts = await writer.generateFacts(
       {
         ...incidentReport,
-        supertypes: [490220, 0],
+        supertypes: ["490220", null],
         definitions: ["that describes an incident", ""],
-        about: [0],
-        defining_aspects: [{ name: "", aspect: 0, value: 0, newValue: null }],
+        about: [null],
+        defining_aspects: [
+          { name: "", aspect: null, value: null, newValue: null },
+        ],
         alt_names: noNames,
       },
       options,
     );
 
-    expect(facts.map((f) => f.rel_type_uid)).toEqual([1146]);
+    expect(facts.map((f) => f.rel_type_uid)).toEqual(["1146"]);
     expect(
       getDefinitiveFactsBatch.mock.calls.flatMap(([uids]) => uids),
-    ).toEqual([490220]);
+    ).toEqual(["490220"]);
   });
 
   it("refuses a kind of information without the payload tag", async () => {
@@ -353,6 +382,6 @@ export function misspeltPayloadFailsToCompile(w: KindOfInformationWriter) {
   return w.generateFacts({
     ...incidentReport,
     // @ts-expect-error the payload has `about`, not `subjects`
-    subjects: [191535],
+    subjects: ["191535"],
   });
 }

@@ -1,3 +1,4 @@
+import { tempTaker } from "../../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import {
@@ -5,7 +6,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../shared/occurrence.types";
-import { PayloadOf, definingInvolvement } from "@relica/types";
+import { PayloadOf, definingInvolvement, Uid } from "@relica/types";
 import {
   INDIVIDUAL_OCCURRENCE_RELATIONS,
   KIND_OF_OCCURRENCE_ALT_NAME_RELATIONS,
@@ -15,12 +16,7 @@ import {
 import { OccurrenceValidator } from "../shared/occurrence.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
-import {
-  MAX_TEMP_UID,
-  Named,
-  Relation,
-  definitionOf,
-} from "../../kind-definition";
+import { Named, Relation, definitionOf } from "../../kind-definition";
 import type { FactOf } from "../../qualification";
 import { altNameFacts, classificationFact } from "../../individual";
 import { forwardPhrase } from "../../forward-phrase";
@@ -74,10 +70,10 @@ const UNTAGGED_KIND =
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
 
 /** The UIDs in `uids` once each, without empty picks (0). */
-const picked = (uids: number[]) => [...new Set(uids.filter(Boolean))];
+const picked = (uids: Uid[]) => [...new Set(uids.filter(Boolean))];
 
 /** The existing entities a payload names; the new kind is not one of them. */
-export const pickedEntities = (payload: KindOfOccurrencePayload): number[] => [
+export const pickedEntities = (payload: KindOfOccurrencePayload): Uid[] => [
   ...new Set(
     [
       ...payload.supertypes,
@@ -151,7 +147,7 @@ export class OccurrenceWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (isIndividualOccurrencePayload(model)) {
       return this.validator.checkIndividualOccurrence(
@@ -171,9 +167,9 @@ export class OccurrenceWriter implements FactGenerator {
           uids,
           options.visibleCollections ?? [],
         )
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     // A new value must not repeat one of its aspect's values.
-    const valuesOf = new Map<number, string[]>();
+    const valuesOf = new Map<Uid, string[]>();
     for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
       valuesOf.set(
         aspect,
@@ -253,8 +249,8 @@ export class OccurrenceWriter implements FactGenerator {
             [...new Set(uidsToResolve)],
             options?.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });
@@ -343,11 +339,11 @@ export class OccurrenceWriter implements FactGenerator {
    */
   private async lookUpIndividualPicks(
     payload: IndividualOccurrencePayload,
-    visibleCollections: number[] | undefined,
+    visibleCollections: Uid[] | undefined,
   ) {
     const scope = visibleCollections ?? [];
     const { period } = payload;
-    const existingPeriod = period.mode === "existing" ? period.period : 0;
+    const existingPeriod = period.mode === "existing" ? period.period : null;
     const relations = picked(payload.involvements.map((i) => i.relation));
     const uids = picked([
       ...payload.kinds,
@@ -363,7 +359,7 @@ export class OccurrenceWriter implements FactGenerator {
     const names = await this.nameReader.resolveNames(uids, visibleCollections);
     const metadata = uids.length
       ? await this.archivistService.getEntitiesMetadata(uids, scope)
-      : new Map<number, { nature: string; category: string }>();
+      : new Map<Uid, { nature: string; category: string }>();
     const relationAncestors = new Map(
       await Promise.all(
         relations.map(
@@ -373,7 +369,7 @@ export class OccurrenceWriter implements FactGenerator {
       ),
     );
 
-    let periodKinds: number[] = [];
+    let periodKinds: Uid[] = [];
     if (
       existingPeriod &&
       metadata.get(existingPeriod)?.nature === "individual"
@@ -426,7 +422,7 @@ export class OccurrenceWriter implements FactGenerator {
     const wholes = picked(payload.wholes);
     const previous = picked(payload.previous);
     const next = picked(payload.next);
-    const existingPeriod = period.mode === "existing" ? period.period : 0;
+    const existingPeriod = period.mode === "existing" ? period.period : null;
 
     const uidsToResolve = picked([
       ...kinds,
@@ -444,8 +440,8 @@ export class OccurrenceWriter implements FactGenerator {
             uidsToResolve,
             options?.visibleCollections,
           )
-        : new Map<number, string>();
-    const named = (uid: number): Named => ({
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
       uid,
       name: nameMap.get(uid) || `Entity ${uid}`,
     });
@@ -469,15 +465,7 @@ export class OccurrenceWriter implements FactGenerator {
     );
     facts.push(...altNameFacts(fact, occurrence, payload.alt_names));
 
-    let nextUid = payload.uid + 1;
-    const take = () => {
-      if (nextUid > MAX_TEMP_UID) {
-        throw new Error(
-          `The new period and its points need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
-        );
-      }
-      return nextUid++;
-    };
+    const take = tempTaker(payload.uid, "The new period and its points");
 
     if (existingPeriod) {
       facts.push(fact(occurrence, R.PERIOD, named(existingPeriod)));

@@ -7,6 +7,7 @@ import {
   OccurrenceValidator,
   PickedEntities,
 } from "../shared/occurrence.validator";
+import { Uid } from "@relica/types";
 
 // #1114: Clarity2 checks that a Kind of Occurrence is a complete definition
 // and that each pick is the kind of thing its field means. The verdict
@@ -16,21 +17,21 @@ type Payload = PayloadOf<"kind-of-occurrence">;
 
 const payload: Payload = {
   modelType: "kind-of-occurrence",
-  uid: 1,
+  uid: "1",
   name: "hydraulic lifting",
   nature: "kind",
   category: "occurrence",
   definitions: ["that is done by a hydraulic mechanism"],
-  supertypes: [193904],
+  supertypes: ["193904"],
   defining_aspects: [
     {
       name: "operating principle of a hydraulic lifting",
-      aspect: 790321,
-      value: 911018,
+      aspect: "790321",
+      value: "911018",
       newValue: null,
     },
   ],
-  defining_involvements: [{ relation: 5530, kind: 670024 }],
+  defining_involvements: [{ relation: "5530", kind: "670024" }],
   alt_names: {
     synonyms: [],
     abbrevs: [],
@@ -38,33 +39,31 @@ const payload: Payload = {
     noun_forms: [],
     active_forms: [],
   },
-  meta: { collection: { uid: 1000000000, name: "Marc's Facts" } },
+  meta: { collection: { uid: "1000000000", name: "Marc's Facts" } },
 };
 
 const KIND = "kind";
-const ENTITIES: Record<number, [string, string, string]> = {
-  193904: ["lifting", KIND, "occurrence"],
-  194407: ["washing", KIND, "occurrence"],
-  790321: ["operating principle", KIND, "aspect"],
-  911018: ["hydraulic", "qualification", "aspect"],
-  670024: ["car", KIND, "physical-object"],
-  790123: ["state", KIND, "state"],
-  551759: ["red", "qualification", "aspect"],
-  900001: ["my car wash", "individual", "occurrence"],
-  730000: ["anything", KIND, "anything"],
+const ENTITIES: Record<Uid, [string, string, string]> = {
+  "193904": ["lifting", KIND, "occurrence"],
+  "194407": ["washing", KIND, "occurrence"],
+  "790321": ["operating principle", KIND, "aspect"],
+  "911018": ["hydraulic", "qualification", "aspect"],
+  "670024": ["car", KIND, "physical-object"],
+  "790123": ["state", KIND, "state"],
+  "551759": ["red", "qualification", "aspect"],
+  "900001": ["my car wash", "individual", "occurrence"],
+  "730000": ["anything", KIND, "anything"],
 };
 
 const picked: PickedEntities = {
-  names: new Map(
-    Object.entries(ENTITIES).map(([uid, [name]]) => [Number(uid), name]),
-  ),
+  names: new Map(Object.entries(ENTITIES).map(([uid, [name]]) => [uid, name])),
   metadata: new Map(
     Object.entries(ENTITIES).map(([uid, [, nature, category]]) => [
-      Number(uid),
+      uid,
       { nature, category },
     ]),
   ),
-  valuesOf: new Map([[790321, ["hydraulic", "pneumatic"]]]),
+  valuesOf: new Map([["790321", ["hydraulic", "pneumatic"]]]),
 };
 
 const check = (p: Payload) =>
@@ -77,7 +76,7 @@ describe("occurrence validator: Kind of Occurrence checks", () => {
 
   it("needs a name and a supertype", () => {
     expect(
-      check({ ...payload, name: " ", supertypes: [0], definitions: [""] })
+      check({ ...payload, name: " ", supertypes: [null], definitions: [""] })
         .errors,
     ).toEqual(["The occurrence needs a name.", "Pick a supertype."]);
   });
@@ -85,7 +84,7 @@ describe("occurrence validator: Kind of Occurrence checks", () => {
   it("says what a wrong supertype is instead", () => {
     const { errors } = check({
       ...payload,
-      supertypes: [670024, 790123, 551759, 730000],
+      supertypes: ["670024", "790123", "551759", "730000"],
       definitions: ["a", "b", "c", "d"],
     });
     expect(errors).toEqual([
@@ -99,7 +98,7 @@ describe("occurrence validator: Kind of Occurrence checks", () => {
   it("asks for each supertype's definition", () => {
     const { errors } = check({
       ...payload,
-      supertypes: [193904, 194407],
+      supertypes: ["193904", "194407"],
       definitions: ["that is done by a hydraulic mechanism", " "],
     });
     expect(errors).toEqual(["Give the definition: what makes it a washing?"]);
@@ -109,14 +108,14 @@ describe("occurrence validator: Kind of Occurrence checks", () => {
     const { errors } = check({
       ...payload,
       defining_aspects: [
-        { name: "", aspect: 670024, value: 551759, newValue: null },
+        { name: "", aspect: "670024", value: "551759", newValue: null },
         {
           name: "operating principle of a hydraulic lifting",
-          aspect: 790321,
-          value: 0,
+          aspect: "790321",
+          value: null,
           newValue: { name: "Pneumatic", definition: "" },
         },
-        { name: "x", aspect: 790321, value: 0, newValue: null },
+        { name: "x", aspect: "790321", value: null, newValue: null },
       ],
     });
     expect(errors).toEqual([
@@ -131,10 +130,10 @@ describe("occurrence validator: Kind of Occurrence checks", () => {
     const { errors } = check({
       ...payload,
       defining_involvements: [
-        { relation: 0, kind: 0 },
-        { relation: 4648, kind: 670024 },
-        { relation: 5530, kind: 900001 },
-        { relation: 5795, kind: 551759 },
+        { relation: null, kind: null },
+        { relation: "4648", kind: "670024" },
+        { relation: "5530", kind: "900001" },
+        { relation: "5795", kind: "551759" },
       ],
     });
     expect(errors).toEqual([
@@ -154,7 +153,7 @@ describe("occurrence writer: checkModel", () => {
     const writer = new OccurrenceWriter(
       new OccurrenceValidator(),
       new NameReader({
-        getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+        getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
           uids.map((uid) => ({
             uid,
             facts: [{ lh_object_name: ENTITIES[uid]?.[0] ?? `name of ${uid}` }],
@@ -170,20 +169,22 @@ describe("occurrence writer: checkModel", () => {
         defining_aspects: [
           {
             name: "operating principle of a hydraulic lifting",
-            aspect: 790321,
-            value: 0,
+            aspect: "790321",
+            value: null,
             newValue: { name: "hydraulic", definition: "" },
           },
         ],
       },
-      { visibleCollections: [1000000000] },
+      { visibleCollections: ["1000000000"] },
     );
 
     expect(getEntitiesMetadata).toHaveBeenCalledWith(
-      [193904, 790321, 670024],
-      [1000000000],
+      ["193904", "790321", "670024"],
+      ["1000000000"],
     );
-    expect(getQualificationNames).toHaveBeenCalledWith(790321, [1000000000]);
+    expect(getQualificationNames).toHaveBeenCalledWith("790321", [
+      "1000000000",
+    ]);
     expect(result.errors).toEqual([
       'Defining aspect 1: operating principle already has a value called "hydraulic"; pick it instead.',
     ]);

@@ -8,30 +8,32 @@
  */
 import type { DefiningAspect } from "@relica/types";
 import type { Fact } from "../types/fact-generation.types";
-import { MAX_TEMP_UID, Named, article, definitionOf } from "./kind-definition";
+import { Named, article, definitionOf } from "./kind-definition";
+import { tempAfter, tempTaker, tempsLeftAfter } from "./temp-uids";
 import { FactOf, qualificationFact } from "./qualification";
+import { Uid } from "@relica/types";
 
 /** "intrinsic aspect" (⊂ role): the supertype of a kind's possessed aspects. */
-export const INTRINSIC_ASPECT_UID = 4289;
+export const INTRINSIC_ASPECT_UID = "4289";
 
 /** Each relation with the DB phrase the forms write, role-1 on the left. */
 export const DEFINING_ASPECT_RELATIONS = {
-  SPECIALIZATION: { uid: 1146, phrase: "is a specialization of" },
+  SPECIALIZATION: { uid: "1146", phrase: "is a specialization of" },
   DISCRIMINATING_ASPECT: {
-    uid: 5652,
+    uid: "5652",
     phrase: "has subtypes that have as discriminating aspect a",
   },
   INTRINSIC_ASPECT: {
-    uid: 5738,
+    uid: "5738",
     phrase: "has by definition as possible intrinsic aspect a",
   },
   ROLE_BY_DEFINITION: {
-    uid: 5343,
+    uid: "5343",
     phrase: "can by definition have a role as a",
   },
   // Written possessed-aspect first, as the method and the library do.
   QUALIFIED_BY_DEFINITION: {
-    uid: 5283,
+    uid: "5283",
     phrase: "is by definition qualified as",
   },
 } as const;
@@ -49,25 +51,25 @@ export const writtenAspects = (rows: DefiningAspect[]): DefiningAspect[] =>
   );
 
 /** The existing entities the rows name: each aspect kind and picked value. */
-export const aspectEntities = (rows: DefiningAspect[]): number[] =>
+export const aspectEntities = (rows: DefiningAspect[]): Uid[] =>
   rows
     .flatMap((a) => (a.newValue ? [a.aspect] : [a.aspect, a.value]))
     .filter(Boolean);
 
 /** The aspect kinds that get a new value, whose values the checks read. */
-export const aspectsWithNewValues = (rows: DefiningAspect[]): number[] => [
+export const aspectsWithNewValues = (rows: DefiningAspect[]): Uid[] => [
   ...new Set(rows.filter((a) => a.aspect && a.newValue).map((a) => a.aspect)),
 ];
 
 /**
  * Each possessed aspect and each new value takes a temp UID after the
- * kind's; they run out at MAX_TEMP_UID.
+ * kind's; they run out at "99" (MAX_TEMP_UID).
  */
-export const assertTempUidsLeft = (kindUid: number, rows: DefiningAspect[]) => {
+export const assertTempUidsLeft = (kindUid: Uid, rows: DefiningAspect[]) => {
   const newValues = rows.filter((a) => a.newValue).length;
-  if (kindUid + rows.length + newValues > MAX_TEMP_UID) {
+  if (rows.length + newValues > tempsLeftAfter(kindUid)) {
     throw new Error(
-      `A kind can have at most ${MAX_TEMP_UID - kindUid} new defining aspects and values in one submit`,
+      `A kind can have at most ${tempsLeftAfter(kindUid)} new defining aspects and values in one submit`,
     );
   }
 };
@@ -78,10 +80,10 @@ export const assertTempUidsLeft = (kindUid: number, rows: DefiningAspect[]) => {
  * once: not when the supertype already has it.
  */
 export async function discriminatingAspectFacts(
-  supertypes: number[],
+  supertypes: Uid[],
   rows: DefiningAspect[],
-  existingOf: (supertype: number) => Promise<number[]>,
-  named: (uid: number) => Named,
+  existingOf: (supertype: Uid) => Promise<Uid[]>,
+  named: (uid: Uid) => Named,
   fact: FactOf,
 ): Promise<Fact[]> {
   const aspectKinds = [...new Set(rows.map((a) => a.aspect))];
@@ -115,17 +117,25 @@ export async function discriminatingAspectFacts(
 export function possessedAspectFacts(
   kind: Named,
   rows: DefiningAspect[],
-  named: (uid: number) => Named,
+  named: (uid: Uid) => Named,
   fact: FactOf,
 ): Fact[] {
   if (!rows.length) return [];
   const R = DEFINING_ASPECT_RELATIONS;
   const intrinsicAspect = named(INTRINSIC_ASPECT_UID);
   const facts: Fact[] = [];
-  let nextValueUid = kind.uid + 1 + rows.length;
+  // the aspects take the temp UIDs after the kind's, new values the ones after those
+  const nextValueUid = tempTaker(
+    kind.uid,
+    "The kind's defining aspects and new values",
+    1 + rows.length,
+  );
   rows.forEach((row, i) => {
     const aspectKind = named(row.aspect);
-    const possessed: Named = { uid: kind.uid + 1 + i, name: row.name.trim() };
+    const possessed: Named = {
+      uid: tempAfter(kind.uid, 1 + i),
+      name: row.name.trim(),
+    };
     facts.push(
       fact(
         possessed,
@@ -141,7 +151,7 @@ export function possessedAspectFacts(
     );
     let value = named(row.value);
     if (row.newValue) {
-      value = { uid: nextValueUid++, name: row.newValue.name.trim() };
+      value = { uid: nextValueUid(), name: row.newValue.name.trim() };
       facts.push(
         qualificationFact(fact, value, aspectKind, row.newValue.definition),
       );
@@ -154,10 +164,10 @@ export function possessedAspectFacts(
 /** What the checks know about each pick. */
 export interface AspectPicks {
   /** Is the entity a `nature` of this category ("kind" by default)? */
-  is: (uid: number, category: string, nature?: string) => boolean;
-  nameOf: (uid: number) => string;
+  is: (uid: Uid, category: string, nature?: string) => boolean;
+  nameOf: (uid: Uid) => string;
   /** The names of each aspect kind's values, for rows adding a new one. */
-  valuesOf?: Map<number, string[]>;
+  valuesOf?: Map<Uid, string[]>;
 }
 
 /** Each defining aspect's problems, one message per problem (#1110). */

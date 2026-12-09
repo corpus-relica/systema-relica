@@ -9,11 +9,13 @@ import type { ModellingMeta, NewValue } from "@relica/types";
 import type { Fact } from "../types/fact-generation.types";
 import type { NameReader } from "../orchestration/definition/readers/name.reader";
 import type { ArchivistService } from "../foundation/core/archivist/archivist.service";
-import { MAX_TEMP_UID, Named, Relation, definitionOf } from "./kind-definition";
+import { Named, Relation, definitionOf } from "./kind-definition";
+import { tempAfter, tempsLeftAfter } from "./temp-uids";
+import { Uid } from "@relica/types";
 
 /** Qualifier first: the value on the left, the kind it qualifies on the right. */
 export const QUALIFICATION = {
-  uid: 1726,
+  uid: "1726",
   phrase: "is a qualification of",
 } as const;
 
@@ -81,7 +83,7 @@ export function newValueErrors(
 /** The part of a Qualify form's payload that becomes facts. */
 export interface NewValuesPayload {
   /** The first new value's temporary UID; the others follow. */
-  uid: number;
+  uid: Uid;
   values: NewValue[];
   meta: ModellingMeta;
 }
@@ -94,9 +96,9 @@ export interface NewValuesPayload {
 export function newValueFacts(payload: NewValuesPayload, kind: Named): Fact[] {
   const { collection } = payload.meta;
   const values = payload.values.filter((v) => v.name.trim());
-  if (payload.uid + values.length - 1 > MAX_TEMP_UID) {
+  if (values.length - 1 > tempsLeftAfter(payload.uid)) {
     throw new Error(
-      `At most ${MAX_TEMP_UID - payload.uid + 1} new values in one submit`,
+      `At most ${tempsLeftAfter(payload.uid) + 1} new values in one submit`,
     );
   }
 
@@ -116,7 +118,7 @@ export function newValueFacts(payload: NewValuesPayload, kind: Named): Fact[] {
   return values.map((v, i) =>
     qualificationFact(
       fact,
-      { uid: payload.uid + i, name: v.name.trim() },
+      { uid: tempAfter(payload.uid, i), name: v.name.trim() },
       kind,
       v.definition,
     ),
@@ -125,10 +127,10 @@ export function newValueFacts(payload: NewValuesPayload, kind: Named): Fact[] {
 
 /** What a Qualify form's checks know about its pick, from Archivist. */
 export interface QualifiedKind {
-  metadata: Map<number, { nature: string; category: string }>;
-  names: Map<number, string>;
+  metadata: Map<Uid, { nature: string; category: string }>;
+  names: Map<Uid, string>;
   /** The pick's ancestors, looked up only for a `root` rule. */
-  ancestors: number[];
+  ancestors: Uid[];
   /** The names of the kind's values today. */
   existing: string[];
 }
@@ -140,11 +142,11 @@ export interface QualifiedKind {
  * whatever category it reports (#1123): "character set" is also a physical
  * object, and the library gives it values.
  */
-export type QualifiedKindRule = { category: string } | { root: number };
+export type QualifiedKindRule = { category: string } | { root: Uid };
 
 /** Whether the rule takes the pick, given what was looked up about it. */
 export function takesPick(
-  uid: number,
+  uid: Uid,
   rule: QualifiedKindRule,
   picked: Pick<QualifiedKind, "metadata" | "ancestors">,
 ): boolean {
@@ -161,9 +163,9 @@ export function takesPick(
  * rule takes it, the names of its values.
  */
 export async function lookUpQualifiedKind(
-  uid: number,
+  uid: Uid,
   rule: QualifiedKindRule,
-  visibleCollections: number[] | undefined,
+  visibleCollections: Uid[] | undefined,
   readers: {
     nameReader: Pick<NameReader, "resolveNames">;
     archivistService: Pick<
@@ -180,7 +182,7 @@ export async function lookUpQualifiedKind(
   );
   const metadata = picked.length
     ? await readers.archivistService.getEntitiesMetadata(picked, scope)
-    : new Map<number, { nature: string; category: string }>();
+    : new Map<Uid, { nature: string; category: string }>();
   const ancestors =
     "root" in rule && metadata.get(uid)?.nature === "kind" && uid !== rule.root
       ? await readers.archivistService.getAncestors(uid, scope)

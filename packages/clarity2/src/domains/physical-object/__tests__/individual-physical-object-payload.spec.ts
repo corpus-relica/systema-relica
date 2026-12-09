@@ -1,5 +1,11 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import { checkModellingPayload, type PayloadOf } from "@relica/types";
+import {
+  checkModellingPayload,
+  isNumberUid,
+  isTempUid,
+  type PayloadOf,
+  Uid,
+} from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { ModelTypeDetectorService } from "../../../validation/model-type-detector.service";
@@ -18,17 +24,17 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 
 type Payload = PayloadOf<"individual-physical-object">;
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const MOBILE_PHONE = 1000000001;
-const COLOUR = 550003;
-const BLUE = 551599;
-const MASS = 550020;
-const KG = 570039;
-const CHAT = 1000000086;
-const PARTICIPANT = 5644;
-const COOK = 1000000257;
-const DESK_SET = 1000000500;
-const NAMES: Record<number, string> = {
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const MOBILE_PHONE = "1000000001";
+const COLOUR = "550003";
+const BLUE = "551599";
+const MASS = "550020";
+const KG = "570039";
+const CHAT = "1000000086";
+const PARTICIPANT = "5644";
+const COOK = "1000000257";
+const DESK_SET = "1000000500";
+const NAMES: Record<Uid, string> = {
   [MOBILE_PHONE]: "mobile phone",
   [COLOUR]: "colour",
   [BLUE]: "blue",
@@ -38,22 +44,25 @@ const NAMES: Record<number, string> = {
   [PARTICIPANT]: "involvement as participant",
   [COOK]: "involvement as cook",
   [DESK_SET]: "Zephyr's desk set",
+  "928236": "rational number with four decimals",
+  "920245": "natural number",
 };
-// Values of 928234 on "dev": "0.19".
-const NUMBERS: Record<string, number> = { "0.19": 924560 };
+// The numbers the caller already sees classified (MDR-003: a number's UID is
+// its written value, #31).
+const CLASSIFIED: Record<Uid, Uid[]> = { "#19E-2": ["928234"] };
 // Forward phrases (1981) by relation; the cook has none.
-const PHRASES: Record<number, { fact_uid: number; name: string }[]> = {
-  [PARTICIPANT]: [{ fact_uid: 1001, name: "has as participant" }],
-  4761: [
-    { fact_uid: 2003, name: "has as performer" },
-    { fact_uid: 2001, name: "is performed by" },
+const PHRASES: Record<Uid, { fact_uid: Uid; name: string }[]> = {
+  [PARTICIPANT]: [{ fact_uid: "1001", name: "has as participant" }],
+  "4761": [
+    { fact_uid: "2003", name: "has as performer" },
+    { fact_uid: "2001", name: "is performed by" },
   ],
 };
 
 // The #1117 fact spec's sample.
 const payload: Payload = {
   modelType: "individual-physical-object",
-  uid: 1,
+  uid: "1",
   name: "Zephyr's phone",
   nature: "individual",
   category: "physical-object",
@@ -77,13 +86,13 @@ const payload: Payload = {
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
-const phraseLookups: [number, number, number[]][] = [];
+const lookups: Uid[][] = [];
+const phraseLookups: [Uid, Uid, Uid[]][] = [];
 const writer = () =>
   new PhysicalObjectWriter(
     new PhysicalObjectValidator(),
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -92,17 +101,15 @@ const writer = () =>
       }),
     } as any),
     {
-      findValueByName: jest.fn(async (_kind: number, name: string) =>
-        name in NUMBERS ? NUMBERS[name] : null,
-      ),
+      getValueKinds: jest.fn(async (uid: Uid) => CLASSIFIED[uid] ?? []),
       getFactsWithExactRelation: jest.fn(
-        async (uid: number, rel: number, scope: number[]) => {
+        async (uid: Uid, rel: Uid, scope: Uid[]) => {
           phraseLookups.push([uid, rel, scope]);
           return (PHRASES[uid] ?? []).map((p) => ({
             fact_uid: p.fact_uid,
             lh_object_uid: uid,
             lh_object_name: p.name,
-            rel_type_uid: 1981,
+            rel_type_uid: "1981",
             rh_object_uid: uid,
           }));
         },
@@ -138,39 +145,53 @@ describe("individual-physical-object writer (#1117)", () => {
 
     expect(triples(facts)).toEqual([
       [
-        1,
+        "1",
         "Zephyr's phone",
-        1225,
+        "1225",
         "is classified as a",
         MOBILE_PHONE,
         "mobile phone",
       ],
-      [1, "Z-phone", 1981, "is a synonym of", 1, "Zephyr's phone"],
+      ["1", "Z-phone", "1981", "is a synonym of", "1", "Zephyr's phone"],
       [
-        2,
+        "2",
         "Zephyr's phone-colour",
-        1225,
+        "1225",
         "is classified as a",
         COLOUR,
         "colour",
       ],
-      [1, "Zephyr's phone", 1727, "has aspect", 2, "Zephyr's phone-colour"],
-      [2, "Zephyr's phone-colour", 5020, "is qualified as", BLUE, "blue"],
-      [3, "Zephyr's phone-mass", 1225, "is classified as a", MASS, "mass"],
-      [1, "Zephyr's phone", 1727, "has aspect", 3, "Zephyr's phone-mass"],
-      [3, "Zephyr's phone-mass", 5025, "maps on scale to", 924560, "0.19"],
+      [
+        "1",
+        "Zephyr's phone",
+        "1727",
+        "has aspect",
+        "2",
+        "Zephyr's phone-colour",
+      ],
+      ["2", "Zephyr's phone-colour", "5020", "is qualified as", BLUE, "blue"],
+      ["3", "Zephyr's phone-mass", "1225", "is classified as a", MASS, "mass"],
+      ["1", "Zephyr's phone", "1727", "has aspect", "3", "Zephyr's phone-mass"],
+      [
+        "3",
+        "Zephyr's phone-mass",
+        "5025",
+        "maps on scale to",
+        "#19E-2",
+        "0.19",
+      ],
       [
         CHAT,
         "Phone chat, catchup",
         PARTICIPANT,
         "has as participant",
-        1,
+        "1",
         "Zephyr's phone",
       ],
       [
-        1,
+        "1",
         "Zephyr's phone",
-        1190,
+        "1190",
         "is a part of",
         DESK_SET,
         "Zephyr's desk set",
@@ -178,9 +199,9 @@ describe("individual-physical-object writer (#1117)", () => {
     ]);
     expect(facts[0]).toEqual({
       ...base,
-      lh_object_uid: 1,
+      lh_object_uid: "1",
       lh_object_name: "Zephyr's phone",
-      rel_type_uid: 1225,
+      rel_type_uid: "1225",
       rel_type_name: "is classified as a",
       rh_object_uid: MOBILE_PHONE,
       rh_object_name: "mobile phone",
@@ -198,15 +219,15 @@ describe("individual-physical-object writer (#1117)", () => {
 
   it("leaves both definition columns empty with no description, one 1225 per kind", async () => {
     const facts = await writer().generateFacts(
-      { ...payload, kinds: [MOBILE_PHONE, 40018], description: "  " },
+      { ...payload, kinds: [MOBILE_PHONE, "40018"], description: "  " },
       options,
     );
     const classifications = facts.filter(
-      (f) => f.rel_type_uid === 1225 && f.lh_object_uid === 1,
+      (f) => f.rel_type_uid === "1225" && f.lh_object_uid === "1",
     );
     expect(classifications.map((f) => f.rh_object_uid)).toEqual([
       MOBILE_PHONE,
-      40018,
+      "40018",
     ]);
     expect(
       classifications.map((f) => [f.partial_definition, f.full_definition]),
@@ -226,7 +247,7 @@ describe("individual-physical-object writer (#1117)", () => {
             kind: COLOUR,
             value: {
               mode: "quality",
-              quality: 0,
+              quality: null,
               newQuality: {
                 name: "teal",
                 definition: "between green and blue",
@@ -243,31 +264,39 @@ describe("individual-physical-object writer (#1117)", () => {
       options,
     );
 
+    // a new number takes no temporary UID: its UID is its written value
     expect(
       triples(facts).filter(
-        ([lh]) => typeof lh === "number" && lh > 1 && lh < 10,
+        ([lh]) => (isTempUid(lh) && lh !== "1") || isNumberUid(lh),
       ),
     ).toEqual([
       [
-        2,
+        "2",
         "Zephyr's phone-colour",
-        1225,
+        "1225",
         "is classified as a",
         COLOUR,
         "colour",
       ],
-      [3, "teal", 1726, "is a qualification of", COLOUR, "colour"],
-      [2, "Zephyr's phone-colour", 5020, "is qualified as", 3, "teal"],
-      [4, "Zephyr's phone-mass", 1225, "is classified as a", MASS, "mass"],
+      ["3", "teal", "1726", "is a qualification of", COLOUR, "colour"],
+      ["2", "Zephyr's phone-colour", "5020", "is qualified as", "3", "teal"],
+      ["4", "Zephyr's phone-mass", "1225", "is classified as a", MASS, "mass"],
       [
-        5,
+        "#1875E-4",
         "0.1875",
-        1726,
+        "1726",
         "is a qualification of",
-        928234,
-        "rational number with two decimals",
+        "928236",
+        "rational number with four decimals",
       ],
-      [4, "Zephyr's phone-mass", 5025, "maps on scale to", 5, "0.1875"],
+      [
+        "4",
+        "Zephyr's phone-mass",
+        "5025",
+        "maps on scale to",
+        "#1875E-4",
+        "0.1875",
+      ],
     ]);
     expect(facts.find((f) => f.lh_object_name === "teal")).toMatchObject({
       partial_definition: "between green and blue",
@@ -282,13 +311,13 @@ describe("individual-physical-object writer (#1117)", () => {
         aspects: [
           {
             name: "Zephyr's phone-width",
-            kind: 550040,
-            value: { mode: "number", number: "7", unit: 0 },
+            kind: "550040",
+            value: { mode: "number", number: "7", unit: null },
           },
           {
             name: "Zephyr's phone-depth",
-            kind: 550041,
-            value: { mode: "number", number: "7", unit: 0 },
+            kind: "550041",
+            value: { mode: "number", number: "7", unit: null },
           },
         ],
       },
@@ -296,15 +325,17 @@ describe("individual-physical-object writer (#1117)", () => {
     );
 
     expect(
-      facts.filter((f) => f.rel_type_uid === 1726).map((f) => f.lh_object_uid),
-    ).toEqual([3]);
+      facts
+        .filter((f) => f.rel_type_uid === "1726")
+        .map((f) => f.lh_object_uid),
+    ).toEqual(["#7"]);
     expect(
       facts
-        .filter((f) => f.rel_type_uid === 5025)
+        .filter((f) => f.rel_type_uid === "5025")
         .map((f) => [f.lh_object_uid, f.rh_object_uid]),
     ).toEqual([
-      [2, 3],
-      [4, 3],
+      ["2", "#7"],
+      ["3", "#7"],
     ]);
   });
 
@@ -316,7 +347,7 @@ describe("individual-physical-object writer (#1117)", () => {
         aspects: [],
         wholes: [],
         involvements: [
-          { occurrence: CHAT, relation: 4761 },
+          { occurrence: CHAT, relation: "4761" },
           { occurrence: CHAT, relation: COOK },
         ],
       },
@@ -328,15 +359,15 @@ describe("individual-physical-object writer (#1117)", () => {
         .filter((f) => f.lh_object_uid === CHAT)
         .map((f) => [f.rel_type_uid, f.rel_type_name, f.rh_object_uid]),
     ).toEqual([
-      [4761, "is performed by", 1],
-      [COOK, "involvement as cook", 1],
+      ["4761", "is performed by", "1"],
+      [COOK, "involvement as cook", "1"],
     ]);
     // #1248: the readings take both phrase lists.
     expect(phraseLookups).toEqual([
-      [4761, 1981, [COLLECTION.uid]],
-      [4761, 1986, [COLLECTION.uid]],
-      [COOK, 1981, [COLLECTION.uid]],
-      [COOK, 1986, [COLLECTION.uid]],
+      ["4761", "1981", [COLLECTION.uid]],
+      ["4761", "1986", [COLLECTION.uid]],
+      [COOK, "1981", [COLLECTION.uid]],
+      [COOK, "1986", [COLLECTION.uid]],
     ]);
   });
 
@@ -345,35 +376,42 @@ describe("individual-physical-object writer (#1117)", () => {
       {
         ...payload,
         name: "Zephyr's phone",
-        kinds: [0],
+        kinds: [null],
         alt_names: { synonyms: [""], abbrevs: [], codes: [] },
         aspects: [
-          { name: "", kind: 0, value: { mode: "none" } },
+          { name: "", kind: null, value: { mode: "none" } },
           {
             name: "Zephyr's phone-colour",
             kind: COLOUR,
-            value: { mode: "quality", quality: 0, newQuality: null },
+            value: { mode: "quality", quality: null, newQuality: null },
           },
         ],
         involvements: [
-          { occurrence: CHAT, relation: 0 },
-          { occurrence: 0, relation: PARTICIPANT },
+          { occurrence: CHAT, relation: null },
+          { occurrence: null, relation: PARTICIPANT },
         ],
-        wholes: [0],
+        wholes: [null],
       },
       options,
     );
 
     expect(triples(facts)).toEqual([
       [
-        2,
+        "2",
         "Zephyr's phone-colour",
-        1225,
+        "1225",
         "is classified as a",
         COLOUR,
         "colour",
       ],
-      [1, "Zephyr's phone", 1727, "has aspect", 2, "Zephyr's phone-colour"],
+      [
+        "1",
+        "Zephyr's phone",
+        "1727",
+        "has aspect",
+        "2",
+        "Zephyr's phone-colour",
+      ],
     ]);
   });
 
@@ -405,7 +443,7 @@ describe("individual-physical-object writer (#1117)", () => {
 
   it("refuses more aspects than there are temporary UIDs", async () => {
     await expect(
-      writer().generateFacts({ ...payload, uid: 98 }, options),
+      writer().generateFacts({ ...payload, uid: "98" }, options),
     ).rejects.toThrow(/temporary UIDs/);
   });
 
@@ -419,7 +457,7 @@ describe("individual-physical-object writer (#1117)", () => {
     expect(writer().canHandle(ModelType.INDIVIDUAL_PHYSICAL_OBJECT)).toBe(true);
     expect(checkModellingPayload(payload)).toEqual({ status: "valid" });
     expect(
-      checkModellingPayload({ ...payload, roles: [640118] }),
+      checkModellingPayload({ ...payload, roles: ["640118"] }),
     ).toMatchObject({ status: "invalid" });
     expect(
       checkModellingPayload({

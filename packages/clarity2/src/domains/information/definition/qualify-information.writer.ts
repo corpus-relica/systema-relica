@@ -5,7 +5,7 @@ import {
   ValidationResult,
   FactGenerationOptions,
 } from "../../../types/fact-generation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
   INFORMATION_MODEL_TYPES,
   INFORMATION_UID,
@@ -77,7 +77,7 @@ export class QualifyInformationWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isQualifyInformationPayload(model)) return this.validateModel(model);
 
@@ -102,7 +102,7 @@ export class QualifyInformationWriter implements FactGenerator {
             [model.information],
             options?.visibleCollections,
           )
-        : new Map<number, string>();
+        : new Map<Uid, string>();
     const kind: Named = {
       uid: model.information,
       name: nameMap.get(model.information) || `Entity ${model.information}`,

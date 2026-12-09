@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfAspect } from "../shared/aspect.types";
+import { Uid } from "@relica/types";
 
 /**
  * Aspect Definition Reader
@@ -17,8 +18,8 @@ export class AspectReader {
    * Retrieve kind of aspect model
    */
   async retrieveKindOfAspectModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfAspect> {
     try {
       this.logger.debug(`Retrieving kind of aspect model for UID: ${uid}`);

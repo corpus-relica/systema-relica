@@ -1,3 +1,4 @@
+import { tempTaker } from "../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../types/interfaces/fact-generator.interface";
 import {
@@ -6,9 +7,9 @@ import {
   ModelType,
   ValidationResult,
 } from "../../types/fact-generation.types";
-import { PayloadOf } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import { ArchivistService } from "../../foundation/core/archivist/archivist.service";
-import { MAX_TEMP_UID, Named } from "../kind-definition";
+import { Named } from "../kind-definition";
 import type { FactOf } from "../qualification";
 import {
   POINT_IN_TIME,
@@ -104,7 +105,7 @@ export class TemporalEntityWriter implements FactGenerator {
    */
   async checkModel(
     model: unknown,
-    options: { visibleCollections?: number[] },
+    options: { visibleCollections?: Uid[] },
   ): Promise<ValidationResult> {
     if (!isTemporalEntityPayload(model)) return this.validateModel(model);
 
@@ -166,15 +167,7 @@ export class TemporalEntityWriter implements FactGenerator {
       ...extra,
     });
 
-    let nextUid = model.uid;
-    const take = () => {
-      if (nextUid > MAX_TEMP_UID) {
-        throw new Error(
-          `The points and their values need temporary UIDs up to ${MAX_TEMP_UID}; there are too many.`,
-        );
-      }
-      return nextUid++;
-    };
+    const take = tempTaker(model.uid, "The points and their values", 0);
     const lookups = {
       findPoint: (name: string) =>
         this.archivistService.findIndividualByName(

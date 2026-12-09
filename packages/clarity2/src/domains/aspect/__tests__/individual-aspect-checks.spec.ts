@@ -1,9 +1,11 @@
+import { howToWriteNumber } from "@relica/types";
 import { describe, it, expect, jest } from "@jest/globals";
 import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { AspectWriter } from "../definition/aspect.writer";
 import { AspectValidator } from "../shared/aspect.validator";
+import { Uid } from "@relica/types";
 
 // #1118: Clarity2 checks that Individual Aspect gives the aspect a name, one
 // owner that is an individual (of any category: weather states own most
@@ -15,15 +17,16 @@ import { AspectValidator } from "../shared/aspect.validator";
 
 type Payload = PayloadOf<"individual-aspect">;
 
-const ASPECT = 790229;
-const SCALE = 1733;
-const PHONE = 1000000099;
-const WEATHER = 1000006623;
-const MASS = 550020;
-const COLOUR = 550003;
-const PHONE_COLOUR = 1900000001;
-const BLUE = 550004;
-const KG = 570039;
+const ASPECT = "790229";
+const SCALE = "1733";
+const PHONE = "1000000099";
+const WEATHER = "1000006623";
+const MASS = "550020";
+const COLOUR = "550003";
+const PHONE_COLOUR = "1900000001";
+const BLUE = "550004";
+const HOW = howToWriteNumber("a lot");
+const KG = "570039";
 
 const KIND = "kind";
 const INDIVIDUAL = "individual";
@@ -31,7 +34,7 @@ const VALUE = "qualification";
 // name, nature, category, ancestors, kinds it is a value of, its values
 const ENTITIES: Record<
   number,
-  [string, string, string, number[], number[], string[]]
+  [string, string, string, Uid[], Uid[], string[]]
 > = {
   [PHONE]: ["Marc's phone", INDIVIDUAL, "physical-object", [], [], []],
   [WEATHER]: ["Oakland - weather state", INDIVIDUAL, "state", [], [], []],
@@ -40,22 +43,22 @@ const ENTITIES: Record<
   // A subtype of colour: colour's values fit it.
   [PHONE_COLOUR]: ["phone colour", KIND, "aspect", [COLOUR, ASPECT], [], []],
   [BLUE]: ["blue", VALUE, "aspect", [], [COLOUR], []],
-  [KG]: ["kg", VALUE, "aspect", [570651, SCALE], [570651], []],
-  4729: ["relator", KIND, "role", [160170, ASPECT], [], []],
-  970035: ["API standard", KIND, "information", [970002, ASPECT], [], []],
-  670024: ["car", KIND, "physical-object", [730044], [], []],
+  [KG]: ["kg", VALUE, "aspect", ["570651", SCALE], ["570651"], []],
+  "4729": ["relator", KIND, "role", ["160170", ASPECT], [], []],
+  "970035": ["API standard", KIND, "information", ["970002", ASPECT], [], []],
+  "670024": ["car", KIND, "physical-object", ["730044"], [], []],
 };
 
 const payload: Payload = {
   modelType: "individual-aspect",
-  uid: 1,
+  uid: "1",
   name: "Marc's phone-mass",
   nature: "individual",
   category: "aspect",
   kind: MASS,
   possessor: PHONE,
   value: { mode: "number", number: "0.21", unit: KG },
-  meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+  meta: { collection: { uid: "1000006985", name: "benson's Facts" } },
 };
 
 const calls: string[] = [];
@@ -63,7 +66,7 @@ const writer = () =>
   new AspectWriter(
     new AspectValidator(),
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) =>
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) =>
         uids.map((uid) => ({
           uid,
           facts: [{ lh_object_name: ENTITIES[uid][0] }],
@@ -71,7 +74,7 @@ const writer = () =>
       ),
     } as any),
     {
-      getEntitiesMetadata: jest.fn(async (uids: number[]) => {
+      getEntitiesMetadata: jest.fn(async (uids: Uid[]) => {
         calls.push(`metadata ${uids}`);
         return new Map(
           uids.map((uid) => [
@@ -80,15 +83,15 @@ const writer = () =>
           ]),
         );
       }),
-      getAncestors: jest.fn(async (uid: number) => {
+      getAncestors: jest.fn(async (uid: Uid) => {
         calls.push(`ancestors ${uid}`);
         return ENTITIES[uid][3];
       }),
-      getValueKinds: jest.fn(async (uid: number) => {
+      getValueKinds: jest.fn(async (uid: Uid) => {
         calls.push(`value kinds ${uid}`);
         return ENTITIES[uid][4];
       }),
-      getQualificationNames: jest.fn(async (uid: number) => {
+      getQualificationNames: jest.fn(async (uid: Uid) => {
         calls.push(`values ${uid}`);
         return ENTITIES[uid][5];
       }),
@@ -96,7 +99,7 @@ const writer = () =>
   );
 
 const check = (p: Payload) =>
-  writer().checkModel(p, { visibleCollections: [1000006985] });
+  writer().checkModel(p, { visibleCollections: ["1000006985"] });
 
 const colourOf = (value: Payload["value"], kind = COLOUR): Payload => ({
   ...payload,
@@ -116,9 +119,12 @@ describe("aspect validator: Individual Aspect checks", () => {
 
   it.each([
     ["no value", { mode: "none" }],
-    ["a number with no unit", { mode: "number", number: "0", unit: 0 }],
-    ["a negative decimal", { mode: "number", number: "-122.2712", unit: 0 }],
-    ["a number in exponent form", { mode: "number", number: "1e3", unit: KG }],
+    ["a number with no unit", { mode: "number", number: "0", unit: null }],
+    ["a negative decimal", { mode: "number", number: "-122.2712", unit: null }],
+    [
+      "a number with trailing zeros",
+      { mode: "number", number: "3.40", unit: KG },
+    ],
   ])("passes %s", async (_, value) => {
     expect((await check({ ...payload, value: value as any })).valid).toBe(true);
   });
@@ -140,7 +146,7 @@ describe("aspect validator: Individual Aspect checks", () => {
   it("takes a new quality the kind doesn't have yet", async () => {
     const teal = {
       mode: "quality",
-      quality: 0,
+      quality: null,
       newQuality: { name: "teal", definition: "between green and blue" },
     } as const;
     expect((await check(colourOf(teal))).valid).toBe(true);
@@ -150,9 +156,9 @@ describe("aspect validator: Individual Aspect checks", () => {
     const result = await check({
       ...payload,
       name: " ",
-      possessor: 0,
-      kind: 0,
-      value: { mode: "quality", quality: 0, newQuality: null },
+      possessor: null,
+      kind: null,
+      value: { mode: "quality", quality: null, newQuality: null },
     });
     expect(result.errors).toEqual([
       "Give the aspect a name.",
@@ -177,9 +183,9 @@ describe("aspect validator: Individual Aspect checks", () => {
       BLUE,
       "blue is a value, not a kind of aspect; pick the aspect it is a value of.",
     ],
-    [4729, "relator is a role, not a kind of aspect."],
-    [970035, "API standard is a kind of information, not of aspect."],
-    [670024, "car is not a kind of aspect."],
+    ["4729", "relator is a role, not a kind of aspect."],
+    ["970035", "API standard is a kind of information, not of aspect."],
+    ["670024", "car is not a kind of aspect."],
     [PHONE, "Marc's phone is not a kind of aspect."],
   ])("refuses kind %p", async (kind, error) => {
     expect((await check({ ...payload, kind })).errors).toEqual([error]);
@@ -201,7 +207,7 @@ describe("aspect validator: Individual Aspect checks", () => {
     const result = await check(
       colourOf({
         mode: "quality",
-        quality: 0,
+        quality: null,
         newQuality: { name, definition: "" },
       }),
     );
@@ -210,8 +216,13 @@ describe("aspect validator: Individual Aspect checks", () => {
 
   it.each([
     ["", "Give the number."],
-    ["0,21", '"0,21" is not a number.'],
-    ["a lot", '"a lot" is not a number.'],
+    // MDR-003 (#31): the text is the number, so it is written plainly and
+    // never tidied; the message says how
+    ["0,21", `"0,21" isn't written as a number: ${HOW}.`],
+    ["a lot", `"a lot" isn't written as a number: ${HOW}.`],
+    ["1e3", `"1e3" isn't written as a number: ${HOW}.`],
+    [" 3.4", `" 3.4" isn't written as a number: ${HOW}.`],
+    [".5", `".5" isn't written as a number: ${howToWriteNumber(".5")}.`],
   ])("refuses number %p", async (number, error) => {
     const result = await check({
       ...payload,
@@ -248,7 +259,7 @@ describe("aspect validator: Individual Aspect checks", () => {
     await check(
       colourOf({
         mode: "quality",
-        quality: 0,
+        quality: null,
         newQuality: { name: "teal", definition: "" },
       }),
     );

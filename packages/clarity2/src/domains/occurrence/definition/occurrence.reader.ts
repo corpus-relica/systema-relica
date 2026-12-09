@@ -23,13 +23,13 @@ import type { RelatedRef } from "@relica/types";
  * (role 1) involves things (role 2) by definition, R in its cone: can have
  * as input, can involve as tool, is by definition concerning, …
  */
-const CONCEPTUAL_INVOLVEMENT = 4648;
+const CONCEPTUAL_INVOLVEMENT = "4648";
 /**
  * "by definition being qualitative information about objects of a
  * specified kind": the subject kind (role 1) and the information (role 2),
  * which the library stores information first with the backward phrase.
  */
-const INFORMATION_ABOUT_KIND = 5620;
+const INFORMATION_ABOUT_KIND = "5620";
 
 /**
  * A kind of occurrence's involvements by definition (#1230): the 4648
@@ -39,26 +39,27 @@ const INFORMATION_ABOUT_KIND = 5620;
  * lab's thing-first ones both show ("has by definition as output a").
  */
 export function involvementsByDefinition(
-  uid: number,
+  uid: Uid,
   facts: any[],
-  cone: ReadonlySet<number>,
+  cone: ReadonlySet<Uid>,
   book: ReadingsBook,
 ): RelatedRef[] {
-  const seen = new Set<number>();
+  const seen = new Set<Uid>();
   return factsPlaying(uid, facts, cone, 1, book)
     .filter((f) => {
-      const factUid = Number(f.fact_uid);
+      const factUid = f.fact_uid;
       if (seen.has(factUid)) return false;
       seen.add(factUid);
       return true;
     })
     .map((f) => ({
-      relation: { uid: Number(f.rel_type_uid), name: phraseAs(uid, f, book) },
+      relation: { uid: f.rel_type_uid, name: phraseAs(uid, f, book) },
       thing: otherEnd(uid, f),
-      factUid: Number(f.fact_uid),
+      factUid: f.fact_uid,
     }));
 }
 import { KindOfOccurrence } from "../shared/occurrence.types";
+import { Uid } from "@relica/types";
 
 /**
  * Occurrence Definition Reader: the model of a kind of occurrence. An
@@ -77,8 +78,8 @@ export class OccurrenceReader {
    * Retrieve kind of occurrence model
    */
   async retrieveKindOfOccurrenceModel(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<KindOfOccurrence> {
     try {
       this.logger.debug(`Retrieving kind of occurrence model for UID: ${uid}`);

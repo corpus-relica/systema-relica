@@ -3,25 +3,26 @@ import type { PayloadOf } from "@relica/types";
 
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { AspectWriter } from "../definition/aspect.writer";
+import { Uid } from "@relica/types";
 
 // #1111: the Kind of Aspect form's payload becomes the new aspect kind's
 // definition: one specialization per supertype (the library's partial/full
 // split), its alternative names, and the values the form adds (1726).
 
-const COLLECTION = { uid: 1000006985, name: "benson's Facts" };
-const QUALITY = 551008;
-const PROPERTY = 551004;
+const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
+const QUALITY = "551008";
+const PROPERTY = "551004";
 
-const NAMES: Record<number, string> = {
+const NAMES: Record<Uid, string> = {
   [QUALITY]: "quality",
   [PROPERTY]: "property",
-  790229: "aspect",
+  "790229": "aspect",
 };
 
 // The form's sample (docs/dev/modelling-expressions.md, #1111 fact spec).
 const payload: PayloadOf<"kind-of-aspect"> = {
   modelType: "kind-of-aspect",
-  uid: 1,
+  uid: "1",
   name: "ripeness",
   nature: "kind",
   category: "aspect",
@@ -37,12 +38,12 @@ const payload: PayloadOf<"kind-of-aspect"> = {
   meta: { collection: COLLECTION },
 };
 
-const lookups: number[][] = [];
+const lookups: Uid[][] = [];
 const writer = () =>
   new AspectWriter(
     {} as any,
     new NameReader({
-      getDefinitiveFactsBatch: jest.fn(async (uids: number[]) => {
+      getDefinitiveFactsBatch: jest.fn(async (uids: Uid[]) => {
         lookups.push(uids);
         return uids.map((uid) => ({
           uid,
@@ -74,31 +75,31 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
 
     expect(rows(facts)).toEqual([
       {
-        lh: [1, "ripeness"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "ripeness"],
+        rel: ["1146", "is a specialization of"],
         rh: [QUALITY, "quality"],
         partial:
           "that indicates how far a fruit has developed towards being ready to eat",
         full: "is a quality that indicates how far a fruit has developed towards being ready to eat",
       },
       {
-        lh: [1, "degree of ripeness"],
-        rel: [1981, "is a synonym of"],
-        rh: [1, "ripeness"],
+        lh: ["1", "degree of ripeness"],
+        rel: ["1981", "is a synonym of"],
+        rh: ["1", "ripeness"],
         partial: "",
         full: undefined,
       },
       {
-        lh: [2, "unripe"],
-        rel: [1726, "is a qualification of"],
-        rh: [1, "ripeness"],
+        lh: ["2", "unripe"],
+        rel: ["1726", "is a qualification of"],
+        rh: ["1", "ripeness"],
         partial: "that is not yet ready to eat",
         full: "is a ripeness that is not yet ready to eat",
       },
       {
-        lh: [3, "ripe"],
-        rel: [1726, "is a qualification of"],
-        rh: [1, "ripeness"],
+        lh: ["3", "ripe"],
+        rel: ["1726", "is a qualification of"],
+        rh: ["1", "ripeness"],
         partial: "",
         full: "",
       },
@@ -136,15 +137,15 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
 
     expect(rows(facts)).toEqual([
       {
-        lh: [1, "ripeness"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "ripeness"],
+        rel: ["1146", "is a specialization of"],
         rh: [QUALITY, "quality"],
         partial: "that is about fruit",
         full: "is a quality that is about fruit",
       },
       {
-        lh: [1, "ripeness"],
-        rel: [1146, "is a specialization of"],
+        lh: ["1", "ripeness"],
+        rel: ["1146", "is a specialization of"],
         rh: [PROPERTY, "property"],
         partial: "that can be observed",
         full: "is a property that can be observed",
@@ -157,7 +158,7 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
     const facts = await writer().generateFacts(
       {
         ...payload,
-        supertypes: [QUALITY, 0],
+        supertypes: [QUALITY, null],
         definitions: ["that is about fruit", ""],
         values: [
           { name: " ", definition: "that is nothing" },
@@ -170,8 +171,8 @@ describe("aspect writer: Kind of Aspect payload (#1111)", () => {
 
     expect(lookups).toEqual([[QUALITY]]);
     expect(rows(facts).map((r) => [r.lh, r.rel[0], r.rh[0]])).toEqual([
-      [[1, "ripeness"], 1146, QUALITY],
-      [[2, "ripe"], 1726, 1],
+      [["1", "ripeness"], "1146", QUALITY],
+      [["2", "ripe"], "1726", "1"],
     ]);
   });
 
@@ -191,12 +192,12 @@ describe("aspect writer: untagged models (#1247)", () => {
   // Qualify Information sent `type: "qualitative"` for a 1726 until it got
   // its own payload and writer (#1123); such a model is refused now.
   const untagged = {
-    uid: 1,
+    uid: "1",
     name: "confidential",
     nature: "kind",
     category: "aspect",
     type: "qualitative",
-    supertypes: [790229],
+    supertypes: ["790229"],
     definitions: ["a sensitivity level"],
     meta: { collection: COLLECTION },
   };
