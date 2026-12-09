@@ -175,6 +175,25 @@ describe("orderParents (#1059)", () => {
     });
   });
 
+  it("reads fact UID 999 as lower than 1000, though '1000' sorts first as text (#30)", () => {
+    const rows = [
+      fact("1", ROOT, 10),
+      fact("2", ROOT, 11),
+      fact("10", "2", 999),
+      fact("10", "1", 1000),
+    ];
+    expect(orderParents(rows)["10"]).toEqual(["2", "1"]);
+    // And for a parent defined twice: 999 is its lowest, so it still leads.
+    const twice = [
+      fact("1", ROOT, 10),
+      fact("2", ROOT, 11),
+      fact("10", "1", 1000),
+      fact("10", "2", 1001),
+      fact("10", "2", 999),
+    ];
+    expect(orderParents(twice)["10"]).toEqual(["2", "1"]);
+  });
+
   it("keeps a parent defined twice once, by its lowest fact UID", () => {
     const rows = [
       fact("1", ROOT, 10),
