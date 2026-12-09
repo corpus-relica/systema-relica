@@ -88,7 +88,14 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (5841, 'orientation in a coordinates point', '5719', '5842 possessor of orientation@5841', '5843 direction angle@5841', 'has as orientation', NULL)
 ),
 expected_kind(uid, name, supertypes) AS (VALUES
+  -- A number's kind follows from how it is written (#28, MDR-003). The names
+  -- are Gellish 2012's; 2020 renames 920005 and 928236 (#18).
+  (920245, 'natural number', '910132'),
+  (920005, 'integer number', '910132'),
+  (928233, 'rational number with one decimal', '920008'),
   (928234, 'rational number with two decimals', '920008'),
+  (928235, 'rational number with three decimals', '920008'),
+  (928236, 'rational number with four decimal', '920008'),
   (1733, 'scale', '1791'),
   (5467, 'unit of measure', '1733'),
   (920008, 'rational number', '910132'),

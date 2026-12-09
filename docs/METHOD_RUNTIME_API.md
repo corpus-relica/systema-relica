@@ -225,7 +225,7 @@ No remove method takes a fact UID (#1271, #1305, #1315): each takes the other th
 | `create` | Create a new physical object of this kind (**kind**: sent to the kind; physical-object kinds only, #1338) | `kindUid`, `name` | `description` |
 | `createKind` | Create a new kind (subtype) (**kind**) | `name` | `description`, `supertypeUid` |
 | `addQualifiedAspect` | Attach a qualitative aspect (e.g., color=blue) | `aspectKindUid`, `qualificationUid` | `qualificationName` |
-| `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `scalarKind`, `unit`, `unitName` |
+| `addQuantitativeAspect` | Attach a quantitative aspect (e.g., width=120cm) | `aspectKindUid`, `valueStr` | `unit`, `unitName` |
 | `removeAspect` | Remove an aspect this thing has (`self > 1727 > aspect` exactly; nothing if it isn't this thing's). Its number goes too only when nothing else uses it (numbers are shared by name; #1315) | `aspectUid` | |
 | `disconnect` | Remove the connection with another thing (1487 exactly, whichever end is stored first; #1305) | `targetUid` | |
 | `makePartOf` | Establish composition | `wholeUid` | |
@@ -442,12 +442,13 @@ curl -X POST http://localhost:2204/method/invoke \
     "params": {
       "aspectKindUid": 550012,
       "valueStr": "120.5",
-      "scalarKind": 928234,
       "unit": 570001,
       "unitName": "centimetre"
     }
   }'
 ```
+
+`valueStr` is the number as written: plain digits, an optional `-` in front, at most one decimal point. Its UID follows from that text (120.5 is `#1205E-1`, 120.50 is `#12050E-2`, a different number; [MDR-003](dev/MDR/MDR-003-gellish-number-uids.md)), and so does its kind, so there is no kind parameter. Anything else (`.5`, `5.`, `1,000`, `1e3`, `120.5 cm`) fails the call with how to write it (#28).
 
 ### List available methods on an entity
 
