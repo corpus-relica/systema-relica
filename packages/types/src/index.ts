@@ -213,6 +213,7 @@ export * from "./orientation";
 
 // Temporary UIDs and the other UID predicates (#1263, #27)
 export * from "./uid-predicates";
+export * from "./uid-sql";
 
 // Export the UID type, its schema and the shared UID constants (#26)
 export * from "./uid";
