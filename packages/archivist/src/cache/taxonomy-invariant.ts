@@ -3,6 +3,7 @@ import {
   LinearizationService,
   LineageC3Error,
 } from "../linearization/linearization.service";
+import { Uid } from "@relica/types";
 
 /**
  * The taxonomy cache invariant (#1047), checked for given entities and
@@ -17,7 +18,7 @@ import {
  * tests to assert the caches after exercising a write path.
  */
 export interface TaxonomyViolation {
-  uid: number;
+  uid: Uid;
   rule:
     | "lineage-mismatch"
     | "stale-lineage"
@@ -28,11 +29,11 @@ export interface TaxonomyViolation {
 }
 
 export async function checkTaxonomyInvariant(
-  uids: Iterable<number>,
+  uids: Iterable<Uid>,
   cache: CacheService,
   linearization: LinearizationService,
 ): Promise<TaxonomyViolation[]> {
-  const entities = new Set<number>();
+  const entities = new Set<Uid>();
   for (const uid of uids) {
     entities.add(uid);
     for (const d of await cache.allDescendantsOf(uid)) entities.add(d);
@@ -40,7 +41,7 @@ export async function checkTaxonomyInvariant(
 
   const violations: TaxonomyViolation[] = [];
   for (const uid of entities) {
-    let expected: number[];
+    let expected: Uid[];
     try {
       expected =
         (await linearization.calculateLineage(uid, null, { strict: true })) ??

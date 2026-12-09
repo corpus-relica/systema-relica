@@ -11,21 +11,22 @@ import {
   deferToCommit,
   TransactionScope,
 } from "../graph/transaction-scope";
+import { isUid, Uid } from "@relica/types";
 
 /** Relations whose facts define the taxonomy the lineage/subtypes caches mirror. */
-export const TAXONOMY_REL_TYPES = [1146, 1726];
+export const TAXONOMY_REL_TYPES: readonly Uid[] = ["1146", "1726"];
 
 export function isTaxonomyRel(relTypeUid: unknown): boolean {
-  return TAXONOMY_REL_TYPES.includes(Number(relTypeUid));
+  return TAXONOMY_REL_TYPES.includes(relTypeUid as Uid);
 }
 
 /** The lh of every taxonomy fact among `facts`: what reconcile needs. */
 export function taxonomyLhUids(
   facts: { lh_object_uid: unknown; rel_type_uid: unknown }[],
-): number[] {
+): Uid[] {
   return facts
     .filter((fact) => isTaxonomyRel(fact.rel_type_uid))
-    .map((fact) => Number(fact.lh_object_uid));
+    .map((fact) => fact.lh_object_uid as Uid);
 }
 
 type FactTriple = {
@@ -39,20 +40,16 @@ type FactTriple = {
  * of both sides when the triple changed and either side is taxonomy. Edits
  * that leave the triple alone (names, definitions, collection) need nothing.
  */
-export function taxonomyChange(
-  before: FactTriple,
-  after: FactTriple,
-): number[] {
-  const same = (key: keyof FactTriple) =>
-    Number(before[key]) === Number(after[key]);
+export function taxonomyChange(before: FactTriple, after: FactTriple): Uid[] {
+  const same = (key: keyof FactTriple) => before[key] === after[key];
   if (same("lh_object_uid") && same("rel_type_uid") && same("rh_object_uid")) {
     return [];
   }
   return taxonomyLhUids([before, after]);
 }
 
-export const lineageKey = (uid: number) => `rlc:entity:${uid}:lineage`;
-export const subtypesKey = (uid: number) => `rlc:entity:${uid}:subtypes`;
+export const lineageKey = (uid: Uid) => `rlc:entity:${uid}:lineage`;
+export const subtypesKey = (uid: Uid) => `rlc:entity:${uid}:subtypes`;
 
 /**
  * A dry run's taxonomy cache changes (#1047). Redis can't roll back, so inside
@@ -61,17 +58,17 @@ export const subtypesKey = (uid: number) => `rlc:entity:${uid}:subtypes`;
  */
 interface TaxonomyOverlay {
   /** Lineages written in the scope; an empty array is a deleted key. */
-  lineage: Map<number, number[]>;
-  subtypes: Map<number, { added: Set<number>; removed: Set<number> }>;
+  lineage: Map<Uid, Uid[]>;
+  subtypes: Map<Uid, { added: Set<Uid>; removed: Set<Uid> }>;
 }
 
 export interface ReconcileSummary {
   /** Entities recomputed: the given ones plus everything below them. */
   entities: number;
   /** Entities with no C3 lineage; their lineage key was dropped. */
-  c3Errors: number[];
+  c3Errors: Uid[];
   /** Entities left as they were because recomputing them failed. */
-  failed: number[];
+  failed: Uid[];
 }
 
 @Injectable()
@@ -80,7 +77,7 @@ export class CacheService {
 
   private readonly overlays = new WeakMap<TransactionScope, TaxonomyOverlay>();
   /** Per committing scope: the entities to reconcile once it commits. */
-  private readonly pendingCommit = new WeakMap<TransactionScope, number[]>();
+  private readonly pendingCommit = new WeakMap<TransactionScope, Uid[]>();
 
   constructor(
     @InjectRedis() private readonly redisClient: Redis,
@@ -90,39 +87,27 @@ export class CacheService {
 
   //----------------------------------------------------------------- DESCENDANTS
 
-  async allDescendantsOf(uid: number): Promise<number[]> {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    let descendants: any[] = await this.redisClient.smembers(descendantsKey);
-    // Convert each member of the set from a string to an integer
-    descendants = descendants.map((descendant: string) =>
-      parseInt(descendant, 10),
-    );
+  async allDescendantsOf(uid: Uid): Promise<Uid[]> {
+    // Members are UIDs as stored: text (`#34E-1` is one), never parsed
+    let descendants: Uid[] = await this.redisClient.smembers(subtypesKey(uid));
 
-    const changes = this.overlay()?.subtypes.get(Number(uid));
+    const changes = this.overlay()?.subtypes.get(uid);
     if (changes) {
       descendants = [...new Set([...descendants, ...changes.added])].filter(
         (d) => !changes.removed.has(d),
       );
     }
 
-    if (descendants && descendants.length > 0) {
-      //     this.descendantsCache[uid] = descendants;
-      return descendants;
-    }
-
-    return [];
+    return descendants;
   }
 
   //--------------------------------------------------------------------- LINEAGE
 
-  async lineageOf(uid: number) {
-    const overlaid = this.overlay()?.lineage.get(Number(uid));
+  async lineageOf(uid: Uid): Promise<Uid[]> {
+    const overlaid = this.overlay()?.lineage.get(uid);
     if (overlaid) return [...overlaid];
     try {
-      const lineageKey = `rlc:entity:${uid}:lineage`;
-      let lineage: any[] = await this.redisClient.lrange(lineageKey, 0, -1);
-      lineage = lineage.map((uid) => parseInt(uid, 10));
-      return lineage;
+      return await this.redisClient.lrange(lineageKey(uid), 0, -1);
     } catch (e) {
       console.log(e);
 
@@ -130,15 +115,12 @@ export class CacheService {
     }
   }
 
-  async hasSubtype(ancestorUid: number, uid: number): Promise<boolean> {
-    const changes = this.overlay()?.subtypes.get(Number(ancestorUid));
-    if (changes?.added.has(Number(uid))) return true;
-    if (changes?.removed.has(Number(uid))) return false;
+  async hasSubtype(ancestorUid: Uid, uid: Uid): Promise<boolean> {
+    const changes = this.overlay()?.subtypes.get(ancestorUid);
+    if (changes?.added.has(uid)) return true;
+    if (changes?.removed.has(uid)) return false;
     return (
-      (await this.redisClient.sismember(
-        subtypesKey(ancestorUid),
-        String(uid),
-      )) === 1
+      (await this.redisClient.sismember(subtypesKey(ancestorUid), uid)) === 1
     );
   }
 
@@ -164,16 +146,16 @@ export class CacheService {
    * scope (#1054) also keeps the entities and reconciles them all once more,
    * from committed Postgres, right after its COMMIT; a rollback drops them.
    */
-  async reconcile(uids: Iterable<number | string>): Promise<ReconcileSummary> {
+  async reconcile(uids: Iterable<Uid>): Promise<ReconcileSummary> {
     const summary: ReconcileSummary = { entities: 0, c3Errors: [], failed: [] };
-    const roots = [...new Set([...uids].map(Number))].filter(
-      (uid) => Number.isSafeInteger(uid) && uid > 0,
-    );
+    // Any UID, `#` numbers included: a test for a safe integer here would
+    // drop every number's lineage without an error (#14).
+    const roots = [...new Set(uids)].filter(isUid);
     if (roots.length === 0) return summary;
     this.reconcileAfterCommit(roots);
 
-    const done = new Set<number>();
-    const recompute = async (uid: number): Promise<boolean> => {
+    const done = new Set<Uid>();
+    const recompute = async (uid: Uid): Promise<boolean> => {
       done.add(uid);
       summary.entities++;
       try {
@@ -190,7 +172,7 @@ export class CacheService {
     try {
       // Read the cones before writing anything: reconciling one entity can
       // add it to or remove it from another root's cone.
-      const cones = new Map<number, number[]>();
+      const cones = new Map<Uid, Uid[]>();
       for (const uid of roots) cones.set(uid, await this.allDescendantsOf(uid));
 
       for (const uid of roots) {
@@ -214,9 +196,9 @@ export class CacheService {
 
   /** Recompute one entity; writes only when its lineage changed. */
   private async reconcileEntity(
-    uid: number,
+    uid: Uid,
   ): Promise<{ changed: boolean; noC3Lineage: boolean }> {
-    let next: number[];
+    let next: Uid[];
     let noC3Lineage = false;
     try {
       next =
@@ -233,7 +215,7 @@ export class CacheService {
     const overlay = this.overlay();
     const stored = overlay?.lineage.has(uid)
       ? overlay.lineage.get(uid)!
-      : (await this.redisClient.lrange(lineageKey(uid), 0, -1)).map(Number);
+      : await this.redisClient.lrange(lineageKey(uid), 0, -1);
     if (stored.join() === next.join()) return { changed: false, noC3Lineage };
 
     const prevAncestors = new Set(stored.slice(1));
@@ -257,10 +239,10 @@ export class CacheService {
 
     const tx = this.redisClient.multi();
     tx.del(lineageKey(uid));
-    if (next.length > 0) tx.rpush(lineageKey(uid), ...next.map(String));
-    tx.srem(subtypesKey(uid), String(uid)); // never its own subtype
-    for (const a of gone) tx.srem(subtypesKey(a), String(uid));
-    for (const a of added) tx.sadd(subtypesKey(a), String(uid));
+    if (next.length > 0) tx.rpush(lineageKey(uid), ...next);
+    tx.srem(subtypesKey(uid), uid); // never its own subtype
+    for (const a of gone) tx.srem(subtypesKey(a), uid);
+    for (const a of added) tx.sadd(subtypesKey(a), uid);
     const results = await tx.exec();
     const failed = results?.find(([error]) => error);
     if (failed) throw failed[0];
@@ -273,12 +255,12 @@ export class CacheService {
    * Postgres alone, so one reconcile of everything the scope touched lands
    * where reconciling after each write would have.
    */
-  private reconcileAfterCommit(roots: number[]) {
+  private reconcileAfterCommit(roots: Uid[]) {
     const scope = currentScope();
     if (scope?.mode !== "commit") return;
     let pending = this.pendingCommit.get(scope);
     if (!pending) {
-      const uids: number[] = [];
+      const uids: Uid[] = [];
       pending = uids;
       this.pendingCommit.set(scope, uids);
       deferToCommit(() => this.reconcile(uids), { first: true });
@@ -298,7 +280,7 @@ export class CacheService {
     return overlay;
   }
 
-  private overlaySubtypes(overlay: TaxonomyOverlay, uid: number) {
+  private overlaySubtypes(overlay: TaxonomyOverlay, uid: Uid) {
     let changes = overlay.subtypes.get(uid);
     if (!changes) {
       changes = { added: new Set(), removed: new Set() };

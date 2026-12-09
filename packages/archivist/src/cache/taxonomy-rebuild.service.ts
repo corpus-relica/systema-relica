@@ -13,6 +13,7 @@ import {
   LineageC3Error,
 } from "../linearization/linearization.service";
 import { lineageKey, subtypesKey, TAXONOMY_REL_TYPES } from "./cache.service";
+import { Uid } from "@relica/types";
 
 const PAGE_SIZE = 500;
 const CONCURRENCY = 8;
@@ -89,7 +90,7 @@ export class TaxonomyRebuildService {
     try {
       const lineages = await this.computeLineages();
 
-      const subtypes = new Map<number, number[]>();
+      const subtypes = new Map<Uid, Uid[]>();
       for (const [uid, lineage] of lineages) {
         for (const ancestor of lineage.slice(1)) {
           if (ancestor === uid) continue;
@@ -164,14 +165,14 @@ export class TaxonomyRebuildService {
   }
 
   /** Every taxonomy lh and its lineage, keyset-paginated. Writes nothing. */
-  private async computeLineages(): Promise<Map<number, number[]>> {
+  private async computeLineages(): Promise<Map<Uid, Uid[]>> {
     const [{ n }] = await this.graphService.execQuery(
       "SELECT count(DISTINCT lh_object_uid)::int AS n FROM facts WHERE rel_type_uid = ANY($1::text[])",
       [TAXONOMY_REL_TYPES],
     );
     this.state.total = n;
 
-    const lineages = new Map<number, number[]>();
+    const lineages = new Map<Uid, Uid[]>();
     // Keyset pages in the column's own order (text, collation "C"): any
     // total order pages, and the first page starts from no key ('' sorts
     // before every UID, '#' numbers included; '0' would skip them).
@@ -184,7 +185,7 @@ export class TaxonomyRebuildService {
         [TAXONOMY_REL_TYPES, after, PAGE_SIZE],
       );
       if (page.length === 0) break;
-      const uids = page.map((row) => Number(row.lh_object_uid));
+      const uids: Uid[] = page.map((row) => row.lh_object_uid);
 
       for (let i = 0; i < uids.length; i += CONCURRENCY) {
         await Promise.all(
@@ -214,27 +215,24 @@ export class TaxonomyRebuildService {
     return lineages;
   }
 
-  private async writeLineages(lineages: Map<number, number[]>) {
+  private async writeLineages(lineages: Map<Uid, Uid[]>) {
     const entries = [...lineages];
     for (let i = 0; i < entries.length; i += WRITE_BATCH) {
       const tx = this.redis.multi();
       for (const [uid, lineage] of entries.slice(i, i + WRITE_BATCH)) {
         tx.del(lineageKey(uid));
-        tx.rpush(lineageKey(uid), ...lineage.map(String));
+        tx.rpush(lineageKey(uid), ...lineage);
       }
       await this.exec(tx);
     }
   }
 
-  private async writeSubtypes(subtypes: Map<number, number[]>) {
+  private async writeSubtypes(subtypes: Map<Uid, Uid[]>) {
     for (const [ancestor, members] of subtypes) {
       const tmp = `${TMP_PREFIX}${ancestor}`;
       await this.redis.del(tmp);
       for (let i = 0; i < members.length; i += SADD_BATCH) {
-        await this.redis.sadd(
-          tmp,
-          ...members.slice(i, i + SADD_BATCH).map(String),
-        );
+        await this.redis.sadd(tmp, ...members.slice(i, i + SADD_BATCH));
       }
       await this.redis.rename(tmp, subtypesKey(ancestor));
     }
@@ -242,8 +240,8 @@ export class TaxonomyRebuildService {
 
   /** Remove lineage and subtypes keys no taxonomy fact implies. */
   private async prune(
-    lineages: Map<number, number[]>,
-    subtypes: Map<number, number[]>,
+    lineages: Map<Uid, Uid[]>,
+    subtypes: Map<Uid, Uid[]>,
   ): Promise<number> {
     let removed = 0;
     for (const [pattern, keep] of [
@@ -260,9 +258,7 @@ export class TaxonomyRebuildService {
           1000,
         );
         cursor = next;
-        const stale = keys.filter(
-          (key) => !keep.has(Number(key.split(":")[2])),
-        );
+        const stale = keys.filter((key) => !keep.has(key.split(":")[2]));
         if (stale.length > 0) {
           await this.redis.unlink(...stale);
           removed += stale.length;

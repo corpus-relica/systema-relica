@@ -9,11 +9,12 @@ import {
 
 import { linearize } from "c3-linearization";
 import { orderParents } from "./parent-order";
+import { Uid } from "@relica/types";
 
 /** The entity's specialization hierarchy has no C3 linearization (#1047). */
 export class LineageC3Error extends Error {
   constructor(
-    readonly uid: number,
+    readonly uid: Uid,
     reason: string,
   ) {
     super(`No C3 lineage for entity ${uid}: ${reason}`);
@@ -44,8 +45,8 @@ export class LinearizationService {
    * Returns facts that form the specialization path from an entity to 730000
    */
   async calculateSpecializationHierarchy(
-    uid: number,
-    visibleCollections: number[] | null = null,
+    uid: Uid,
+    visibleCollections: Uid[] | null = null,
     { strict = false }: LineageOptions = {},
   ) {
     try {
@@ -67,10 +68,10 @@ export class LinearizationService {
    * Calculate lineage using C3 linearization algorithm
    */
   async calculateLineage(
-    uid: number,
-    visibleCollections: number[] | null = null,
+    uid: Uid,
+    visibleCollections: Uid[] | null = null,
     options: LineageOptions = {},
-  ) {
+  ): Promise<Uid[]> {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return [];
 
@@ -100,13 +101,6 @@ export class LinearizationService {
       throw new LineageC3Error(uid, error.message);
     }
 
-    // Ensure all UIDs are integers
-    Object.keys(lineage).forEach((key) => {
-      lineage[key] = lineage[key].map((uid) =>
-        typeof uid === "number" ? uid : parseInt(uid),
-      );
-    });
-
     return lineage[uid];
   }
 
@@ -126,9 +120,9 @@ export class LinearizationService {
    * Errors propagate: an empty answer means there is nothing to see.
    */
   async getCoreSample(
-    uid: number,
-    relTypeUid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    relTypeUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any[]> {
     if (visibleCollections.length === 0) return [];
 
@@ -138,7 +132,7 @@ export class LinearizationService {
     );
 
     const results: any[] = [];
-    const seen = new Set<number>();
+    const seen = new Set<Uid>();
     for (const kindUid of kindsTopFirst(specH.facts)) {
       for (const fact of await this.getFactsOnEitherEnd(
         kindUid,
@@ -146,7 +140,7 @@ export class LinearizationService {
         visibleCollections,
       )) {
         // A fact between two kinds of the hierarchy is sampled for both.
-        const factUid = Number(fact.fact_uid);
+        const factUid = fact.fact_uid;
         if (seen.has(factUid)) continue;
         seen.add(factUid);
         results.push(fact);
@@ -161,9 +155,9 @@ export class LinearizationService {
 
   /** The facts of relation `relTypeUid` with `uid` on either end, in the caller's collections. */
   private async getFactsOnEitherEnd(
-    uid: number,
-    relTypeUid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    relTypeUid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any[]> {
     return this.graphService.execQuery(factsOnEitherEndQuery, [
       uid,
@@ -179,10 +173,10 @@ export class LinearizationService {
  * sides are in that order; a kind that is only ever a right-hand side (the
  * root) is the top.
  */
-function kindsTopFirst(facts: any[]): number[] {
-  const lefts = new Set<number>(facts.map((f) => Number(f.lh_object_uid)));
-  const tops = new Set<number>(
-    facts.map((f) => Number(f.rh_object_uid)).filter((uid) => !lefts.has(uid)),
+function kindsTopFirst(facts: any[]): Uid[] {
+  const lefts = new Set<Uid>(facts.map((f) => f.lh_object_uid as Uid));
+  const tops = new Set<Uid>(
+    facts.map((f) => f.rh_object_uid as Uid).filter((uid) => !lefts.has(uid)),
   );
   return [...lefts, ...tops].reverse();
 }

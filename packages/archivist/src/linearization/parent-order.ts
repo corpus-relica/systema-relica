@@ -7,6 +7,7 @@ import {
   ROLE_UID,
   STATE_UID,
 } from "../bootstrapping";
+import { Uid, compareUids } from "@relica/types";
 
 /**
  * Deterministic parent order for C3 linearization (#1059).
@@ -33,7 +34,7 @@ import {
  * an entity's category, and this ranking puts that category's root first on
  * its lineage. A parent that reaches none of these roots ranks last.
  */
-export const CATEGORY_PRECEDENCE: readonly number[] = [
+export const CATEGORY_PRECEDENCE: readonly Uid[] = [
   PHYSICAL_OBJECT_UID,
   ROLE_UID,
   INFORMATION_UID,
@@ -44,9 +45,9 @@ export const CATEGORY_PRECEDENCE: readonly number[] = [
 ];
 
 export interface TaxonomyFactRow {
-  fact_uid: number | string;
-  lh_object_uid: number | string;
-  rh_object_uid: number | string;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
+  rh_object_uid: Uid;
 }
 
 /**
@@ -63,30 +64,30 @@ export interface TaxonomyFactRow {
  * duplicate facts) is kept once, with its lowest fact UID. A cycle doesn't
  * hang here; C3 reports it.
  */
-export function orderParents(
-  rows: TaxonomyFactRow[],
-): Record<string, number[]> {
+export function orderParents(rows: TaxonomyFactRow[]): Record<string, Uid[]> {
   // child → (parent → lowest defining fact UID)
-  const parents = new Map<number, Map<number, number>>();
+  const parents = new Map<Uid, Map<Uid, Uid>>();
   for (const row of rows) {
-    const child = Number(row.lh_object_uid);
-    const parent = Number(row.rh_object_uid);
-    const factUid = Number(row.fact_uid);
+    const child = row.lh_object_uid;
+    const parent = row.rh_object_uid;
+    const factUid = row.fact_uid;
     let forChild = parents.get(child);
     if (!forChild) parents.set(child, (forChild = new Map()));
     const known = forChild.get(parent);
-    if (known === undefined || factUid < known) forChild.set(parent, factUid);
+    if (known === undefined || compareUids(factUid, known) < 0) {
+      forChild.set(parent, factUid);
+    }
   }
 
   /** Memoized fold over u's parents; a node already on the stack gives `onCycle`. */
   const upward = (
-    own: (uid: number) => number,
+    own: (uid: Uid) => number,
     combine: (acc: number, parentValue: number) => number,
     onCycle: number,
   ) => {
-    const memo = new Map<number, number>();
-    const visiting = new Set<number>();
-    const value = (uid: number): number => {
+    const memo = new Map<Uid, number>();
+    const visiting = new Set<Uid>();
+    const value = (uid: Uid): number => {
       const known = memo.get(uid);
       if (known !== undefined) return known;
       if (visiting.has(uid)) return onCycle;
@@ -117,14 +118,14 @@ export function orderParents(
     0,
   );
 
-  const graph: Record<string, number[]> = {};
+  const graph: Record<string, Uid[]> = {};
   for (const [child, forChild] of parents) {
     graph[child] = [...forChild.entries()]
       .sort(
         ([parentA, factA], [parentB, factB]) =>
           category(parentA) - category(parentB) ||
           depth(parentB) - depth(parentA) ||
-          factA - factB,
+          compareUids(factA, factB),
       )
       .map(([parent]) => parent);
   }
