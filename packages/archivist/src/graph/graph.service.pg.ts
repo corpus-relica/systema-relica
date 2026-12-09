@@ -2,7 +2,6 @@ import { Injectable, Logger } from "@nestjs/common";
 import { Pool } from "pg";
 import { ConfigService } from "@nestjs/config";
 import * as queries from "./queries.pg";
-import { withNumericColumns } from "./numeric-columns";
 import {
   currentScope,
   runInScope,
@@ -10,6 +9,7 @@ import {
   ScopeMode,
   scopedQuery,
 } from "./transaction-scope";
+import { Uid } from "@relica/types";
 
 const POOL_SIZE = 20;
 
@@ -82,11 +82,11 @@ export class GraphServicePg {
    * `settings` are Postgres settings that hold for this one statement only,
    * e.g. the trigram threshold `<%` reads (#953); see queryWithSettings.
    */
-  async execQuery(
+  async execQuery<T = any>(
     queryNameOrString: string,
     params = null,
     settings?: Record<string, string>,
-  ) {
+  ): Promise<T[]> {
     // Determine if this is a query name or a raw query string
     const query = queries[queryNameOrString] || queryNameOrString;
 
@@ -101,7 +101,7 @@ export class GraphServicePg {
       const result = settings
         ? await this.queryWithSettings(query, pgParams, settings)
         : await this.query(query, pgParams);
-      return this.mapPostgresResult(result);
+      return this.mapPostgresResult<T>(result);
     } catch (error) {
       this.logger.error("PostgreSQL query error:", error);
       throw error;
@@ -316,10 +316,10 @@ export class GraphServicePg {
    * @throws Error if database query fails
    */
   async findFactByTriplet(
-    lh_object_uid: number,
-    rel_type_uid: number,
-    rh_object_uid: number,
-  ): Promise<number | undefined> {
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    rh_object_uid: Uid,
+  ): Promise<Uid | undefined> {
     const query = `
       SELECT fact_uid
       FROM facts
@@ -337,7 +337,7 @@ export class GraphServicePg {
       ]);
 
       if (result.rows.length > 0) {
-        return Number(result.rows[0].fact_uid);
+        return result.rows[0].fact_uid;
       }
 
       // No existing fact found - this is valid, will CREATE new fact
@@ -365,11 +365,11 @@ export class GraphServicePg {
    * @throws Error if field_name is not whitelisted or if database query fails
    */
   async findFactByTripletAndField(
-    lh_object_uid: number,
-    rel_type_uid: number,
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
     field_name: string,
     field_value: string,
-  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+  ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     // Whitelist of allowed field names from Fact interface
     const allowedFields = [
       "lh_object_name",
@@ -417,8 +417,8 @@ export class GraphServicePg {
       ]);
 
       if (result.rows.length > 0) {
-        const foundFactUid = Number(result.rows[0].fact_uid);
-        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        const foundFactUid = result.rows[0].fact_uid;
+        const foundRhUid = result.rows[0].rh_object_uid;
         return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
       }
 
@@ -441,8 +441,8 @@ export class GraphServicePg {
    * Used when updating root fields on existing entities
    */
   async findClassificationFact(
-    lh_object_uid: number,
-  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    lh_object_uid: Uid,
+  ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
@@ -455,8 +455,8 @@ export class GraphServicePg {
       const result = await this.query(query, [lh_object_uid]);
 
       if (result.rows.length > 0) {
-        const foundFactUid = Number(result.rows[0].fact_uid);
-        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        const foundFactUid = result.rows[0].fact_uid;
+        const foundRhUid = result.rows[0].rh_object_uid;
         return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
       }
 
@@ -482,9 +482,9 @@ export class GraphServicePg {
    * @throws Error if database query fails
    */
   async findFactByRelationship(
-    lh_object_uid: number,
-    rel_type_uid: number,
-  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+  ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
@@ -497,8 +497,8 @@ export class GraphServicePg {
       const result = await this.query(query, [lh_object_uid, rel_type_uid]);
 
       if (result.rows.length > 0) {
-        const foundFactUid = Number(result.rows[0].fact_uid);
-        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        const foundFactUid = result.rows[0].fact_uid;
+        const foundRhUid = result.rows[0].rh_object_uid;
         return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
       }
 
@@ -654,9 +654,13 @@ export class GraphServicePg {
     });
   }
 
-  private mapPostgresResult(pgResult: any): any[] {
-    // Plain objects, bigint columns as numbers for consistency
-    return pgResult.rows.map(withNumericColumns);
+  /**
+   * Rows as Postgres gives them (#30): a UID column is text and stays text
+   * (`#34E-1` is a UID; `Number()` of it is NaN). A query that counts casts
+   * its own count (`count(*)::int`), since a bigint comes back as a string.
+   */
+  private mapPostgresResult<T>(pgResult: { rows: T[] }): T[] {
+    return pgResult.rows;
   }
 
   // Transform methods for compatibility with existing code

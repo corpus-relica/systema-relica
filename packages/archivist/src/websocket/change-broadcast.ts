@@ -9,7 +9,6 @@ import {
 } from "@relica/websocket-contracts";
 
 import type { ThingChange } from "../events/thing-change-bus.service";
-import { withNumericColumns } from "../graph/numeric-columns";
 
 export type ChangeBroadcast =
   | { event: typeof FactEvents.UPDATED; payload: FactUpdatedEvent }
@@ -20,8 +19,8 @@ export type ChangeBroadcast =
       payload: CollectionUpdatedEvent;
     };
 
-const asRow = (row: Record<string, any>) =>
-  withNumericColumns(row) as ChangedFactRow;
+/** A fact row as stored: its UIDs are text, as the contract says (#30). */
+const asRow = (row: Record<string, any>) => row as ChangedFactRow;
 
 /**
  * What the gateway broadcasts for a change the services announced (#1377):

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "async_hooks";
 import type { PoolClient, QueryResult } from "pg";
+import { Uid } from "@relica/types";
 
 /**
  * A transaction scope: every Postgres statement issued inside it runs on one
@@ -37,7 +38,7 @@ export interface TransactionScope {
   /** Work to run once the transaction has committed, in order. */
   afterCommit: AfterCommitWork[];
   /** Entity UIDs handed out inside the scope, in order (UIDService). */
-  minted: number[];
+  minted: Uid[];
 }
 
 export type AfterCommitWork = () => unknown | Promise<unknown>;
@@ -85,12 +86,12 @@ export function deferToCommit(
  * Note entity UIDs handed out inside the current scope, if any, so a method
  * script can tell the things it made from the things it found (#1276).
  */
-export function noteMinted(uids: number[]): void {
+export function noteMinted(uids: Uid[]): void {
   storage.getStore()?.minted.push(...uids);
 }
 
 /** Entity UIDs handed out inside the current scope so far. */
-export function mintedInScope(): readonly number[] {
+export function mintedInScope(): readonly Uid[] {
   return storage.getStore()?.minted ?? [];
 }
 
