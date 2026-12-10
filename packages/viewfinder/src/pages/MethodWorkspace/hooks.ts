@@ -1,6 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
+import type { Uid } from "@relica/types";
 import { setupAuthInterceptors } from "../../utils/authFetch";
+import { pathUid } from "../../utils/pathUid";
 import type {
   DryRunValidation,
   MethodAuthorPreview,
@@ -58,12 +60,13 @@ export const useDefineMethod = () => {
   });
 };
 
-type UpdateParams = MethodUpdateInput & { uid: number };
+type UpdateParams = MethodUpdateInput & { uid: Uid };
 
 export const usePreviewUpdateMethod = () =>
   useMutation<MethodAuthorPreview, Error, UpdateParams>({
     mutationFn: async ({ uid, ...body }) =>
-      (await api.post(`/method/${uid}/preview-update`, body)).data.data,
+      (await api.post(`/method/${pathUid(uid)}/preview-update`, body)).data
+        .data,
   });
 
 export const useUpdateMethod = () => {
@@ -71,29 +74,30 @@ export const useUpdateMethod = () => {
   return useMutation<MethodAuthorResult, Error, UpdateParams & { key: string }>(
     {
       mutationFn: async ({ uid, ...body }) =>
-        (await api.patch(`/method/${uid}`, body)).data.data,
+        (await api.patch(`/method/${pathUid(uid)}`, body)).data.data,
       onSuccess: (result) => refreshAfter(queryClient, result),
     },
   );
 };
 
 export const usePreviewRemoveMethod = () =>
-  useMutation<MethodAuthorPreview, Error, number>({
+  useMutation<MethodAuthorPreview, Error, Uid>({
     mutationFn: async (uid) =>
-      (await api.post(`/method/${uid}/preview-remove`)).data.data,
+      (await api.post(`/method/${pathUid(uid)}/preview-remove`)).data.data,
   });
 
 export const useDeleteMethod = () => {
   const queryClient = useQueryClient();
-  return useMutation<MethodAuthorResult, Error, { uid: number; key: string }>({
+  return useMutation<MethodAuthorResult, Error, { uid: Uid; key: string }>({
     mutationFn: async ({ uid, key }) =>
-      (await api.delete(`/method/${uid}`, { params: { key } })).data.data,
+      (await api.delete(`/method/${pathUid(uid)}`, { params: { key } })).data
+        .data,
     onSuccess: (result) => refreshAfter(queryClient, result),
   });
 };
 
 interface DryRunParams {
-  entityUid: number;
+  entityUid: Uid;
   methodName: string;
   params?: Record<string, unknown>;
   dsl?: string;
@@ -117,7 +121,7 @@ export const useDryRunMethod = () => {
 };
 
 interface InvokeParams {
-  entityUid: number;
+  entityUid: Uid;
   methodName: string;
   params?: Record<string, unknown>;
 }
@@ -130,8 +134,8 @@ export interface InvokeResult {
   returnMap?: Record<string, unknown>;
   raw?: {
     returnMap?: Record<string, unknown>;
-    createdFacts?: number[];
-    deletedFacts?: number[];
+    createdFacts?: Uid[];
+    deletedFacts?: Uid[];
   };
   createdFactRows: Record<string, unknown>[];
 }

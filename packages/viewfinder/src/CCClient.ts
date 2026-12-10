@@ -1,7 +1,9 @@
 import axios from "axios";
 import { portalWs } from "./socket";
 import { NOUSActions } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 import { setupAuthInterceptors } from "./utils/authFetch";
+import { pathUid } from "./utils/pathUid";
 
 const CCAxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
@@ -20,26 +22,23 @@ export const retrieveCollections = async () => {
   return response.data;
 };
 
-export const retrieveKindModel = async (uid: number) => {
+export const retrieveKindModel = async (uid: Uid | null) => {
   if (!uid) return;
-  const response = await CCAxiosInstance.get(`/model/kind/${uid}`);
+  const response = await CCAxiosInstance.get(`/model/kind/${pathUid(uid)}`);
   console.log("RETRIEVED KIND MODEL", response.data);
   return response.data;
 };
 
-export const retrieveIndividualModel = async (uid: number) => {
+export const retrieveIndividualModel = async (uid: Uid | null) => {
   if (!uid) return;
-  const response = await CCAxiosInstance.get(`/model/individual/${uid}`);
+  const response = await CCAxiosInstance.get(
+    `/model/individual/${pathUid(uid)}`,
+  );
   return response.data.model;
 };
 
-export const retrieveModels = async (uids: number[]) => {
-  const response = await CCAxiosInstance.get(`/model/${uids}`);
-  return response.data;
-};
-
 export const updateModelDefinition = async (
-  fact_uid: number,
+  fact_uid: Uid,
   partial_definition: string,
   full_definition: string,
 ) => {
@@ -51,7 +50,7 @@ export const updateModelDefinition = async (
   return response.data;
 };
 
-export const updateModelName = async (fact_uid: number, name: string) => {
+export const updateModelName = async (fact_uid: Uid, name: string) => {
   const response = await CCAxiosInstance.put("/model/name", {
     fact_uid,
     name,
@@ -60,8 +59,8 @@ export const updateModelName = async (fact_uid: number, name: string) => {
 };
 
 export const updateModelCollection = async (
-  fact_uid: number,
-  collection_uid: number,
+  fact_uid: Uid,
+  collection_uid: Uid,
   collection_name: string,
 ) => {
   const response = await CCAxiosInstance.put("/model/collection", {
@@ -74,7 +73,7 @@ export const updateModelCollection = async (
 
 export const conjureDefinition = async (
   apiKey: string,
-  supertypeUID: number,
+  supertypeUID: Uid,
   newKindName: string,
 ) => {
   const response = await CCAxiosInstance.get(
@@ -93,7 +92,7 @@ export const conjureDefinition = async (
  * which sits under `supertypeUID` (#1111).
  */
 export const conjureDefinitionViaWebSocket = async (
-  supertypeUID: number,
+  supertypeUID: Uid,
   newKindName: string,
   newSupertype?: { name: string; definition: string },
 ): Promise<string> => {

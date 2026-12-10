@@ -35,7 +35,8 @@ const MethodWorkspace: React.FC = observer(() => {
   useEffect(() => {
     const entityUid = searchParams.get("entityUid");
     if (entityUid && methods.length > 0) {
-      const match = methods.find((m) => m.entityUid === Number(entityUid));
+      // searchParams decodes what FactPanel encoded (pathUid): the UID as text.
+      const match = methods.find((m) => m.entityUid === entityUid);
       if (match) {
         setSelected(match);
         setMode("edit");
