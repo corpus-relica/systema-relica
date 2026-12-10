@@ -5,6 +5,7 @@
  * `scripts/uid-predicates.check.js`.
  */
 import {
+  DATE_UID_RANGE,
   UID_SQL_PATTERNS,
   isDateUidSql,
   isLibraryCollectionSql,
@@ -13,6 +14,9 @@ import {
   uidOrderSql,
 } from "../uid-sql";
 import { TEMP_UID, DATE_UID } from "../uid-predicates";
+
+const escape = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 describe("the patterns", () => {
   it.each(Object.entries(UID_SQL_PATTERNS))(
@@ -32,7 +36,28 @@ describe("the patterns", () => {
 
   it("are the predicates' own", () => {
     expect(isTempUidSql("f.uid")).toBe(`(f.uid ~ '${TEMP_UID.source}')`);
-    expect(isDateUidSql("$1")).toBe(`($1 ~ '${DATE_UID.source}')`);
+    expect(isDateUidSql("$1")).toMatch(
+      new RegExp(`AND \\$1 ~ '${escape(DATE_UID.source)}'\\)$`),
+    );
+  });
+
+  it("test a date's length and range before its pattern (#35)", () => {
+    expect(isDateUidSql("f.uid")).toBe(
+      `(length(f.uid) = 8 AND f.uid COLLATE "C" BETWEEN '15000000' AND '29999999' AND f.uid ~ '${DATE_UID.source}')`,
+    );
+  });
+
+  it("put every date the pattern takes inside the range", () => {
+    for (const uid of ["15000000", "15000101", "20261001", "29999999"]) {
+      expect(DATE_UID.test(uid)).toBe(true);
+      expect(uid.length).toBe(8);
+      expect(uid >= DATE_UID_RANGE.first && uid <= DATE_UID_RANGE.last).toBe(
+        true,
+      );
+    }
+    for (const uid of ["14999999", "30000000"]) {
+      expect(DATE_UID.test(uid)).toBe(false);
+    }
   });
 });
 

@@ -62,12 +62,22 @@ export const isTempUidSql = (col: string): string =>
 export const isStoredUidSql = (col: string): string =>
   `(${isUidSql(col)} AND NOT ${isTempUidSql(col)})`;
 
+/** The first and last date UIDs, as text: what `DATE_UID` matches lies between. */
+export const DATE_UID_RANGE = { first: "15000000", last: "29999999" } as const;
+
 /**
  * `isDateUid`: 15000000 to 29999999 by shape. Whether it is a real day
  * (`isDayUid`) is checked in TypeScript only.
+ *
+ * The length and the range come first and the pattern last (#35): every
+ * fragment is one expression, so Postgres stops at the first false test,
+ * and a regular expression on every row was most of a date-rule scan's
+ * time (the embeddings count: 42 ms with the pattern alone, 28 ms like
+ * this, 20 ms on bigint, on Gellish 2020). The pattern keeps the answer
+ * exactly `isDateUid`'s, whatever the column holds.
  */
 export const isDateUidSql = (col: string): string =>
-  `(${matches(col, DATE_UID)})`;
+  `(length(${column(col)}) = 8 AND ${col} COLLATE "C" BETWEEN '${DATE_UID_RANGE.first}' AND '${DATE_UID_RANGE.last}' AND ${matches(col, DATE_UID)})`;
 
 /** `isMintedEntityUid`: 1000000000 to 1999999999. */
 export const isMintedEntityUidSql = (col: string): string =>
