@@ -19,6 +19,7 @@ import { ResolvedResult } from "../src/method-runtime/resolution/resolution.type
 import {
   e2ePool,
   e2eRedis,
+  insertFacts,
   mintKind,
   nonLibraryCollectionsSql,
 } from "../test/e2e/harness";
@@ -28,13 +29,17 @@ import { Uid } from "@relica/types";
 /**
  * Envelope role kind-authoring — content check (#850)
  *
- * Exercises the three 4714 ("conceptual playing of a role by an individual
- * thing") kind-authoring methods:
+ * Exercises the three role-grant kind-authoring methods, on Gellish 2020's
+ * 5343 "by definition being a role of an individual thing" and its subtypes
+ * (#16):
  *
- *   canPlayRole(roleKindUid)        — write `K > 4714 > Y` (player-kind-first),
- *                                     guard duplicates, validate Y ⊂ 160170
- *   removeRolePlayability(factUid)  — deprecate the 4714 fact
- *   getPlayableRoles()              — read `K > 4714 > *`
+ *   canPlayRole(roleKindUid)        — write `K > 5343 > Y` (player-kind-first),
+ *                                     guard duplicates in both stored orders,
+ *                                     validate Y ⊂ 160170
+ *   removeRolePlayability(factUid)  — deprecate the grant fact
+ *   getPlayableRoles()              — read `K > 5343 > *` (Relica's player
+ *                                     first) and `* > 5343 > K` (the
+ *                                     library's role first)
  *
  * All three are kind-targeted STATIC methods: wired to 730000 (anything) via
  * 1727 (the kind itself has the method) and invoked ON kind entities. Dispatch
@@ -60,7 +65,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
   const ANYTHING_UID = "730000"; // mount point (matches getSubtypes/getSupertypes)
   const PHYSICAL_OBJECT_UID = "730044";
   const ROLE_ROOT_UID = "160170";
-  const CAN_PLAY = "4714"; // conceptual playing of a role by an individual thing
+  const CAN_PLAY = "5343"; // by definition being a role of an individual thing (2020)
 
   // Static (1727) methods on 730000 (anything), invoked ON kind entities.
   const REQUIRED_METHODS = [
@@ -297,7 +302,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
   // canPlayRole
   // =====================================================================
 
-  it("canPlayRole writes K > 4714 > Y (player-kind-first) when invoked ON the kind", async () => {
+  it("canPlayRole writes K > 5343 > Y (player-kind-first) when invoked ON the kind", async () => {
     const result = await invoke(playerKindUid, "canPlayRole", {
       roleKindUid: testRoleUid,
     });
@@ -366,7 +371,7 @@ describe("Envelope role playability methods — content check (#850)", () => {
   // removeRolePlayability
   // =====================================================================
 
-  it("removeRolePlayability deprecates the 4714 fact", async () => {
+  it("removeRolePlayability deprecates the 5343 fact", async () => {
     expect(playabilityFactUid).toBeDefined();
 
     const result = await invoke(playerKindUid, "removeRolePlayability", {
@@ -387,5 +392,39 @@ describe("Envelope role playability methods — content check (#850)", () => {
     const result = await invoke(playerKindUid, "getPlayableRoles");
 
     expect(result.returnMap?.roles ?? []).toHaveLength(0);
+  });
+
+  // =====================================================================
+  // A grant stored the library's way: role first (#16)
+  // =====================================================================
+
+  it("reads a grant stored role first, and canPlayRole then writes nothing", async () => {
+    const libraryRoleUid = await createKind(
+      roleParentUid,
+      uniqueName("domainRole"),
+      uniqueName("libraryGranted"),
+    );
+    await insertFacts(factService, [
+      {
+        lh_object_uid: libraryRoleUid,
+        lh_object_name: uniqueName("libraryGranted"),
+        rel_type_uid: CAN_PLAY,
+        rel_type_name: "is by definition a role of a",
+        rh_object_uid: playerKindUid,
+        rh_object_name: uniqueName("PersonLike"),
+        collection_uid: collectionUid,
+      },
+    ]);
+
+    const roles = await invoke(playerKindUid, "getPlayableRoles");
+    expect(roles.returnMap?.roles ?? []).toEqual([libraryRoleUid]);
+
+    // The library's grant already says it: a player-first copy would be a
+    // duplicate (#810), so the method skips instead of failing.
+    const result = await invoke(playerKindUid, "canPlayRole", {
+      roleKindUid: libraryRoleUid,
+    });
+    expect(result.guardSkipped).toBe(true);
+    expect(result.createdFacts ?? []).toHaveLength(0);
   });
 });

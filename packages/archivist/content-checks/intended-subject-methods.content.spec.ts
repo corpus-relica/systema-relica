@@ -37,8 +37,8 @@ import { Uid, isUid } from "@relica/types";
  *   `intended being in state` ⊂ 4658 "binary relation between individual
  *   things" — a SIBLING of 5448, NOT a subtype, so every 5448 cone read
  *   (getCurrentStates/getStates) and =5448 exact read stays clean of
- *   prospective facts. Roles: 4731 → 5450 "adopter of state" (reused verbatim
- *   from 5448), 4733 → 5114 "objective" (deliberate divergence from 5448's
+ *   prospective facts. Roles: 5944 → 5450 "adopter of state" (reused verbatim
+ *   from 5448), 5945 → 5114 "objective" (deliberate divergence from 5448's
  *   5451 "adopted state" — the state is an OBJECTIVE, not an adoption).
  *   Storage is adopter-first, matching 5448: `subject > rel > goal`.
  *
@@ -358,7 +358,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
   // ==================================================================
 
   itWithTimeout(
-    "defines `intended being in state` ⊂ 4658 with 4731→5450 / 4733→5114 and the definition on the 1146 fact",
+    "defines `intended being in state` ⊂ 4658 with 5944→5450 / 5945→5114 and the definition on the 1146 fact",
     async () => {
       expect(isUid(intendedRel)).toBe(true);
 
@@ -379,17 +379,17 @@ describe("Intended-subject methods — content check (#1016)", () => {
       // vocabulary home, not the harness's arbitrary fixture collection
       expect(spec[0].collection_uid).toBe(mintCollectionUid);
 
-      // role-1 4731 → 5450 adopter of state (reused verbatim from 5448)
+      // role-1 5944 → 5450 adopter of state (reused verbatim from 5448)
       const r1 = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = '4731'",
+        "lh_object_uid = $1 AND rel_type_uid = '5944'",
         [intendedRel],
       );
       expect(r1.length).toBe(1);
       expect(r1[0].rh_object_uid).toBe(ADOPTER_OF_STATE_ROLE);
 
-      // role-2 4733 → 5114 objective (NOT 5451 adopted state)
+      // role-2 5945 → 5114 objective (NOT 5451 adopted state)
       const r2 = await queryFacts(
-        "lh_object_uid = $1 AND rel_type_uid = '4733'",
+        "lh_object_uid = $1 AND rel_type_uid = '5945'",
         [intendedRel],
       );
       expect(r2.length).toBe(1);

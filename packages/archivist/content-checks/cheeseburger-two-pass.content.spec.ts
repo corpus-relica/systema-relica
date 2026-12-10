@@ -20,7 +20,7 @@ import { Uid } from "@relica/types";
  * Burger-world re-modeled so roles are Gellish roles, not physical objects:
  *   - cook/server/diner are roles ⊂ actor (5036)
  *   - involvement relations ⊂ involvement in an occurrence (4767), occurrence-first,
- *     each requires-role-2 (4733) = the player role (mirrors 5644). The player's role
+ *     each requires-role-2 (5945) = the player role (mirrors 5644). The player's role
  *     is DERIVABLE from the relation definition — never classified on the individual.
  *   - a person plays the role; the same person can be cook, server and diner.
  *   - assembly is its own occurrence; states are cooked/assembled/eaten.
@@ -44,8 +44,8 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
   const STATE_UID = "790123";
   const ACTOR_UID = "5036"; // role anchor for cook/server/diner
   const INVOLVEMENT_UID = "4767"; // involvement in an occurrence
-  const REQ_ROLE2 = "4733"; // requires a role-2 as a
-  const CAN_PLAY = "4714"; // can have a role as a
+  const REQ_ROLE2 = "5945"; // requires a role-2 as a
+  const CAN_PLAY = "5343"; // player first, as Relica stores it // can have a role as a
   const INPUT_REL = "4785"; // involvement as input
   const OUTPUT_REL = "4786"; // involvement as output
   const PARTICIPANT_REL = "5644"; // subjectTo default involvement
@@ -232,7 +232,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       invCookUid,
       uniqueName("involvement as cook"),
       REQ_ROLE2,
-      "requires a role-2 as a",
+      "has by definition as second role a",
       cookRoleUid,
       uniqueName("cook"),
     );
@@ -240,7 +240,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       invServerUid,
       uniqueName("involvement as server"),
       REQ_ROLE2,
-      "requires a role-2 as a",
+      "has by definition as second role a",
       serverRoleUid,
       uniqueName("server"),
     );
@@ -248,7 +248,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       invDinerUid,
       uniqueName("involvement as diner"),
       REQ_ROLE2,
-      "requires a role-2 as a",
+      "has by definition as second role a",
       dinerRoleUid,
       uniqueName("diner"),
     );
@@ -258,7 +258,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       personKindUid,
       uniqueName("Person"),
       CAN_PLAY,
-      "can have a role as a",
+      "can by definition possibly play a role as a",
       cookRoleUid,
       uniqueName("cook"),
     );
@@ -266,7 +266,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       personKindUid,
       uniqueName("Person"),
       CAN_PLAY,
-      "can have a role as a",
+      "can by definition possibly play a role as a",
       serverRoleUid,
       uniqueName("server"),
     );
@@ -274,7 +274,7 @@ describe("Cheeseburger two-pass — content check (#784, re-modeled #821)", () =
       personKindUid,
       uniqueName("Person"),
       CAN_PLAY,
-      "can have a role as a",
+      "can by definition possibly play a role as a",
       dinerRoleUid,
       uniqueName("diner"),
     );

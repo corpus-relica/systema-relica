@@ -36,11 +36,14 @@ import { Uid } from "@relica/types";
  *   getRequiredRoles   on relation 2850 — the FIRST NATIVE (TS-backed) method.
  *     Surfaces #841's upward closest-first walk (unexpressible in GEL) via
  *     NATIVE_READERS → GellishBaseService.getEffectiveRequiredRoleFacts, and
- *     returns the effective 4731/4733 FACTS as fact-UID graph currency →
+ *     returns the effective 5944/5945 FACTS as fact-UID graph currency →
  *     hydrated to ResolvedFacts by the SHARED resolution layer.
- *   getPossiblePlayers on role 160170 — DSL `query: * > 4714 > $self`.
- *   getRequirers       on role 160170 — DSL, union `* > 4731 > $self` +
- *     `* > 4733 > $self` (two bindings, multi-ref return sugar).
+ *   getPossiblePlayers on role 160170 — DSL, both stored orders of a 5343
+ *     grant (and its subtypes): Relica's `* > 5343 > $self` (player first)
+ *     and the library's `$self > 5343 > *` (role first), joined under
+ *     `players` (Gellish 2020, #16).
+ *   getRequirers       on role 160170 — DSL, union `* > 5944 > $self` +
+ *     `* > 5945 > $self` (two bindings, multi-ref return sugar).
  *
  * getRequiredRoles' behaviour (fact-UID currency, closest-first walk) is a
  * platform test (src/method-runtime/__tests__/native-method.e2e.spec.ts); here
@@ -48,8 +51,10 @@ import { Uid } from "@relica/types";
  *
  * Fixture:
  *   role1, role2, lonelyRole   ⊂ 160170
- *   relR (⊂ 2850) requires role1 (4731) + role2 (4733)
- *   kindPlayer (⊂ 730044) can play role1 + role2 (4714)
+ *   relR (⊂ 2850) requires role1 (5944) + role2 (5945)
+ *   kindPlayer (⊂ 730044) can play role1 + role2 (5343, player first)
+ *   libraryRole ⊂ 160170, granted to kindPlayer the library's way:
+ *     `libraryRole > 5343 "is by definition a role of a" > kindPlayer`
  *
  * Content check (#1056): checks these methods as stored on dev, on a
  * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
@@ -70,9 +75,9 @@ describe("Role-side readers — content check (#871)", () => {
   const PHYSICAL_OBJECT_UID = "730044";
   const ROLE_ROOT_UID = "160170";
   const RELATION_ROOT_UID = "2850";
-  const REQ_ROLE1 = "4731";
-  const REQ_ROLE2 = "4733";
-  const CAN_PLAY = "4714";
+  const REQ_ROLE1 = "5944";
+  const REQ_ROLE2 = "5945";
+  const CAN_PLAY = "5343";
 
   // All three are static (1727): the kind itself has the method.
   const REQUIRED_METHODS = [
@@ -87,6 +92,7 @@ describe("Role-side readers — content check (#871)", () => {
   let role1: Uid;
   let role2: Uid;
   let lonelyRole: Uid;
+  let libraryRole: Uid;
   let kindPlayer: Uid;
   let relR: Uid;
   let relRName: string;
@@ -251,7 +257,7 @@ describe("Role-side readers — content check (#871)", () => {
       relR,
       relRName,
       REQ_ROLE1,
-      "requires role-1 as a",
+      "has by definition as first role a",
       role1,
       uniqueName("role1"),
     );
@@ -259,7 +265,7 @@ describe("Role-side readers — content check (#871)", () => {
       relR,
       relRName,
       REQ_ROLE2,
-      "requires role-2 as a",
+      "has by definition as second role a",
       role2,
       uniqueName("role2"),
     );
@@ -268,7 +274,7 @@ describe("Role-side readers — content check (#871)", () => {
       kindPlayer,
       uniqueName("kindPlayer"),
       CAN_PLAY,
-      "can play role",
+      "can by definition possibly play a role as a",
       role1,
       uniqueName("role1"),
     );
@@ -276,9 +282,24 @@ describe("Role-side readers — content check (#871)", () => {
       kindPlayer,
       uniqueName("kindPlayer"),
       CAN_PLAY,
-      "can play role",
+      "can by definition possibly play a role as a",
       role2,
       uniqueName("role2"),
+    );
+
+    // A grant stored the library's way: role first, read by its 1986 phrase.
+    libraryRole = await createKind(
+      ROLE_ROOT_UID,
+      "role",
+      uniqueName("libraryRole"),
+    );
+    await insertFact(
+      libraryRole,
+      uniqueName("libraryRole"),
+      CAN_PLAY,
+      "is by definition a role of a",
+      kindPlayer,
+      uniqueName("kindPlayer"),
     );
 
     // FactService maintained the fixture kinds' lineage caches.
@@ -333,6 +354,11 @@ describe("Role-side readers — content check (#871)", () => {
     expect(players).toContain(kindPlayer);
   }, 20000);
 
+  it("getPossiblePlayers reads a grant stored role first, as the library stores them (#16)", async () => {
+    const result = await invoke(libraryRole, "getPossiblePlayers");
+    expect(result.returnMap?.players ?? []).toEqual([kindPlayer]);
+  }, 20000);
+
   it("getPossiblePlayers on a role with no players is empty", async () => {
     const result = await invoke(lonelyRole, "getPossiblePlayers");
     const players = result.returnMap?.players;
@@ -341,13 +367,13 @@ describe("Role-side readers — content check (#871)", () => {
 
   // ---- getRequirers ----
 
-  it("getRequirers splits requiring relation kinds by 4731 / 4733", async () => {
-    // role1 is required as role-1 (4731) by relR → asRole1 = [relR], asRole2 empty
+  it("getRequirers splits requiring relation kinds by 5944 / 5945", async () => {
+    // role1 is required as role-1 (5944) by relR → asRole1 = [relR], asRole2 empty
     const r1 = await invoke(role1, "getRequirers");
     expect(r1.returnMap?.asRole1 ?? []).toContain(relR);
     expect((r1.returnMap?.asRole2 ?? []).length).toBe(0);
 
-    // role2 is required as role-2 (4733) by relR → asRole2 = [relR], asRole1 empty
+    // role2 is required as role-2 (5945) by relR → asRole2 = [relR], asRole1 empty
     const r2 = await invoke(role2, "getRequirers");
     expect((r2.returnMap?.asRole1 ?? []).length).toBe(0);
     expect(r2.returnMap?.asRole2 ?? []).toContain(relR);

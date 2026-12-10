@@ -38,8 +38,8 @@ import { Uid } from "@relica/types";
  * the individual's facts with a kindOverride).
  *
  * Fixture constructs a genuine role constraint:
- *   - relR requires role1 (4731) + role2 (4733)
- *   - kindA can play both roles (4714); kindA2 ⊂ kindA (inherits); kindB cannot
+ *   - relR requires role1 (5944) + role2 (5945)
+ *   - kindA can play both roles (5343); kindA2 ⊂ kindA (inherits); kindB cannot
  *   - individual `ind` (kindA) participates: `ind > relR > other`
  * Then:
  *   - reclassify(ind → kindA2)  → SUCCEEDS (subtype still plays role1)
@@ -72,9 +72,9 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
   const PHYSICAL_OBJECT_UID = "730044";
   const ROLE_ROOT_UID = "160170";
   const RELATION_ROOT_UID = "2850";
-  const REQ_ROLE1 = "4731";
-  const REQ_ROLE2 = "4733";
-  const CAN_PLAY = "4714";
+  const REQ_ROLE1 = "5944"; // Gellish 2020 (#16)
+  const REQ_ROLE2 = "5945";
+  const CAN_PLAY = "5343"; // player first, as Relica stores it
   const CLASSIFICATION = "1225";
 
   const REQUIRED_METHODS = [{ kindUid: ANYTHING_UID, name: "reclassify" }];
@@ -274,7 +274,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       relR,
       relRName,
       REQ_ROLE1,
-      "requires role-1 as a",
+      "has by definition as first role a",
       role1,
       uniqueName("role1"),
     );
@@ -282,7 +282,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       relR,
       relRName,
       REQ_ROLE2,
-      "requires role-2 as a",
+      "has by definition as second role a",
       role2,
       uniqueName("role2"),
     );
@@ -291,7 +291,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       kindA,
       uniqueName("KindA"),
       CAN_PLAY,
-      "can play role",
+      "can by definition possibly play a role as a",
       role1,
       uniqueName("role1"),
     );
@@ -299,7 +299,7 @@ describe("reclassify(fromKindUid, newKindUid) — content check (#868, #1262)", 
       kindA,
       uniqueName("KindA"),
       CAN_PLAY,
-      "can play role",
+      "can by definition possibly play a role as a",
       role2,
       uniqueName("role2"),
     );
