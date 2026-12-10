@@ -33,8 +33,8 @@ describe("ScopedTokenService", () => {
           provide: CollectionScopeService,
           useValue: {
             resolveForJwt: jest.fn().mockResolvedValue({
-              visibleCollections: [100, 101, 102],
-              defaultCollectionId: 100,
+              visibleCollections: ["100", "101", "102"],
+              defaultCollectionId: "100",
               activeEnvironmentId: "env-uuid-123",
             }),
           },
@@ -79,8 +79,8 @@ describe("ScopedTokenService", () => {
           userId: 42,
           email: "user@example.com",
           admin: false,
-          defaultCollectionId: 100,
-          visibleCollections: [100, 101, 102],
+          defaultCollectionId: "100",
+          visibleCollections: ["100", "101", "102"],
           environmentId: "env-uuid-123",
         }),
       );
@@ -113,15 +113,12 @@ describe("ScopedTokenService", () => {
       );
     });
 
-    it("should pass numeric defaultCollectionId and numeric array visibleCollections", async () => {
+    it("should mint defaultCollectionId and visibleCollections as UID text (#32)", async () => {
       await service.enrichAuthResponse(mockShutterResponse);
 
       const payload = shutterClient.mintScopedToken.mock.calls[0][0];
-      expect(typeof payload.defaultCollectionId).toBe("number");
-      expect(Array.isArray(payload.visibleCollections)).toBe(true);
-      payload.visibleCollections.forEach((id: unknown) => {
-        expect(typeof id).toBe("number");
-      });
+      expect(payload.defaultCollectionId).toBe("100");
+      expect(payload.visibleCollections).toEqual(["100", "101", "102"]);
     });
 
     it("should ensure defaultCollectionId is contained in visibleCollections", async () => {
@@ -137,8 +134,8 @@ describe("ScopedTokenService", () => {
 
     it("should clear defaultCollectionId if not in visibleCollections", async () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
-        visibleCollections: [200, 201],
-        defaultCollectionId: 999, // not in the list
+        visibleCollections: ["200", "201"],
+        defaultCollectionId: "999", // not in the list
         ownedCollections: [],
         activeEnvironmentId: "env-uuid-123",
       });
@@ -154,8 +151,8 @@ describe("ScopedTokenService", () => {
         new Error("Aperture unreachable"),
       );
       collectionScopeService.resolveForJwt.mockResolvedValue({
-        visibleCollections: [100, 101, 102],
-        defaultCollectionId: 100,
+        visibleCollections: ["100", "101", "102"],
+        defaultCollectionId: "100",
         ownedCollections: [],
         activeEnvironmentId: null,
       });
@@ -241,23 +238,23 @@ describe("ScopedTokenService", () => {
 
     it("should include personUid when scope resolution provides it (#1019)", async () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
-        visibleCollections: [100, 101, 102],
-        defaultCollectionId: 100,
+        visibleCollections: ["100", "101", "102"],
+        defaultCollectionId: "100",
         ownedCollections: [],
         activeEnvironmentId: "env-uuid-123",
-        personUid: 1000000081,
+        personUid: "1000000081",
       });
 
       await service.enrichAuthResponse(mockShutterResponse);
 
       const payload = shutterClient.mintScopedToken.mock.calls[0][0];
-      expect(payload.personUid).toBe(1000000081);
+      expect(payload.personUid).toBe("1000000081");
     });
 
     it("should omit personUid when unset (null) in scope resolution", async () => {
       collectionScopeService.resolveForJwt.mockResolvedValue({
-        visibleCollections: [100, 101, 102],
-        defaultCollectionId: 100,
+        visibleCollections: ["100", "101", "102"],
+        defaultCollectionId: "100",
         ownedCollections: [],
         activeEnvironmentId: "env-uuid-123",
         personUid: null,

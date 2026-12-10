@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import type { Uid } from "@relica/types";
 import { PrismSocketClient } from "@relica/websocket-clients";
 import {
   PrismEvents,
@@ -148,13 +149,13 @@ export class PrismWebSocketClientService implements OnModuleInit {
     userId: number | string;
     environmentId?: string;
     criteria: {
-      collections?: number[];
+      collections?: Uid[];
       dateRange?: {
         start?: string;
         end?: string;
       };
       creators?: string[];
-      factTypes?: number[];
+      factTypes?: Uid[];
     };
     options: {
       format: "csv" | "excel";
@@ -177,7 +178,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   async getExportCreators(exportRequest: {
     userId: number | string;
     environmentId?: string;
-    visibleCollections: number[];
+    visibleCollections: Uid[];
   }): Promise<any> {
     const result = await this.prismClient.getExportCreators(exportRequest);
     if (!result.success && result.error) {
@@ -189,7 +190,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   async getExportFactTypes(exportRequest: {
     userId: number | string;
     environmentId?: string;
-    visibleCollections: number[];
+    visibleCollections: Uid[];
   }): Promise<any> {
     const result = await this.prismClient.getExportFactTypes(exportRequest);
     if (!result.success && result.error) {

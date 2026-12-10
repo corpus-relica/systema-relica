@@ -5,6 +5,8 @@ import {
 } from "@nestjs/common";
 import { Request, Response, NextFunction } from "express";
 import { ShutterRestClientService } from "../services/shutter-rest-client.service";
+import type { Uid } from "@relica/types";
+import { uidOrNull, uidsOf } from "../uids";
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -14,11 +16,11 @@ export interface AuthenticatedRequest extends Request {
     email: string;
     jwt: string;
     isAdmin?: boolean;
-    visibleCollections?: number[];
-    defaultCollectionId?: number | null;
+    visibleCollections?: Uid[];
+    defaultCollectionId?: Uid | null;
     /** Collections the user owns, default included (#1288); interceptor-set. */
-    ownedCollections?: number[];
-    personUid?: number | null;
+    ownedCollections?: Uid[];
+    personUid?: Uid | null;
   };
 }
 
@@ -52,13 +54,19 @@ export class AuthMiddleware implements NestMiddleware {
         email: validationResult.user.email || "",
         jwt: jwt,
         isAdmin: validationResult.user.admin || false,
-        visibleCollections: Array.isArray(
-          validationResult.user.visibleCollections,
-        )
-          ? validationResult.user.visibleCollections
-          : [],
-        defaultCollectionId: validationResult.user.defaultCollectionId ?? null,
-        personUid: validationResult.user.personUid ?? null,
+        // A token's scope claims are kept only as UID text (#32): one
+        // minted before the move holds numbers, which Archivist would match
+        // against nothing. Scoped routes re-read the scope anyway
+        // (CollectionScopeInterceptor).
+        visibleCollections: uidsOf(
+          Array.isArray(validationResult.user.visibleCollections)
+            ? validationResult.user.visibleCollections
+            : [],
+        ),
+        defaultCollectionId: uidOrNull(
+          validationResult.user.defaultCollectionId,
+        ),
+        personUid: uidOrNull(validationResult.user.personUid),
       };
 
       next();

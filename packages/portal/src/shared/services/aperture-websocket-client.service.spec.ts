@@ -31,7 +31,7 @@ describe("ApertureWebSocketClientService forwarding", () => {
 
   it("forwards facts Aperture updated to the environment's room (#1377)", () => {
     const payload = {
-      facts: [{ fact_uid: 11, lh_object_name: "Richard Jones" }],
+      facts: [{ fact_uid: "11", lh_object_name: "Richard Jones" }],
       userId: "42",
       environmentId: "env-a",
     };

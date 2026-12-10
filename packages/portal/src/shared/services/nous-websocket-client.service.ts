@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import type { Uid } from "@relica/types";
 import { NOUSSocketClient } from "@relica/websocket-clients";
 import {
   NOUSEvents,
@@ -276,7 +277,7 @@ export class NousWebSocketClientService implements OnModuleInit {
   }
 
   async conjureDefinition(
-    supertypeUID: number,
+    supertypeUID: Uid,
     newKindName: string,
     jwt?: string,
     newSupertype?: { name: string; definition: string },

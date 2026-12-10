@@ -8,15 +8,17 @@ import {
 } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { DeleteScope, isDenialMessage } from "@relica/websocket-contracts";
+import { isUid, type Uid } from "@relica/types";
+import { uidOrNull, uidsOf } from "../uids";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 export interface CollectionScopeResult {
-  visibleCollections: number[];
-  defaultCollectionId: number | null;
+  visibleCollections: Uid[];
+  defaultCollectionId: Uid | null;
   /** Collections the caller owns, their default included (#1288). */
-  ownedCollections: number[];
+  ownedCollections: Uid[];
   activeEnvironmentId?: string | null;
-  personUid?: number | null;
+  personUid?: Uid | null;
 }
 
 /**
@@ -26,21 +28,13 @@ export interface CollectionScopeResult {
  * everyone but admins. Archivist enforces it.
  */
 export function toDeleteScope(session: {
-  visibleCollections?: number[] | null;
-  defaultCollectionId?: number | null;
-  ownedCollections?: number[] | null;
+  visibleCollections?: readonly unknown[] | null;
+  defaultCollectionId?: unknown;
+  ownedCollections?: readonly unknown[] | null;
   isAdmin?: boolean | null;
 }): DeleteScope {
-  const numbers = (uids?: number[] | null) =>
-    (uids ?? [])
-      .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid));
-  const defaultCollectionId =
-    session.defaultCollectionId != null &&
-    Number.isFinite(Number(session.defaultCollectionId))
-      ? Number(session.defaultCollectionId)
-      : null;
-  const visible = numbers(session.visibleCollections);
+  const defaultCollectionId = uidOrNull(session.defaultCollectionId);
+  const visible = uidsOf(session.visibleCollections);
   return {
     visibleCollections: visible,
     // An owned collection only counts once it is visible, so a stale session
@@ -48,7 +42,7 @@ export function toDeleteScope(session: {
     writableCollections: Array.from(
       new Set([
         ...(defaultCollectionId != null ? [defaultCollectionId] : []),
-        ...numbers(session.ownedCollections).filter((uid) =>
+        ...uidsOf(session.ownedCollections).filter((uid) =>
           visible.includes(uid),
         ),
       ]),
@@ -78,36 +72,28 @@ export type MarkedCollections<T> = T extends readonly (infer E)[]
 export function markCollections<T>(
   collections: T,
   session: {
-    defaultCollectionId?: number | null;
-    ownedCollections?: number[] | null;
+    defaultCollectionId?: unknown;
+    ownedCollections?: readonly unknown[] | null;
   },
 ): MarkedCollections<T> {
   if (!Array.isArray(collections)) return collections as MarkedCollections<T>;
-  const owned = new Set(
-    (session.ownedCollections ?? []).map((uid) => Number(uid)),
-  );
-  const defaultUid =
-    session.defaultCollectionId != null
-      ? Number(session.defaultCollectionId)
-      : null;
+  const owned = new Set(uidsOf(session.ownedCollections));
+  const defaultUid = uidOrNull(session.defaultCollectionId);
   return collections.map((collection: any) => ({
     ...collection,
-    isOwned: owned.has(Number(collection.uid)),
-    isDefault: defaultUid != null && Number(collection.uid) === defaultUid,
+    isOwned: owned.has(collection.uid),
+    isDefault: defaultUid != null && collection.uid === defaultUid,
   })) as MarkedCollections<T>;
 }
 
 /** The owned collections other than the default: what methods add (#1288). */
 export function ownedBesidesDefault(session: {
-  defaultCollectionId?: number | null;
-  ownedCollections?: number[] | null;
-}): number[] {
-  return (session.ownedCollections ?? [])
-    .map((uid) => Number(uid))
-    .filter(
-      (uid) =>
-        Number.isFinite(uid) && uid !== Number(session.defaultCollectionId),
-    );
+  defaultCollectionId?: unknown;
+  ownedCollections?: readonly unknown[] | null;
+}): Uid[] {
+  return uidsOf(session.ownedCollections).filter(
+    (uid) => uid !== session.defaultCollectionId,
+  );
 }
 
 /**
@@ -144,8 +130,13 @@ export class FactCreateRefusal extends Error {
  * - author_uid (#1453): the session's person UID (Gellish column 6, the UID
  *   half of author), whatever the client sent; none when the session has no
  *   person. creator_uid is left as the client stated it.
- * - collection_uid: absent means the caller's default. One that is present
- *   but not a number is refused; it used to become global.
+ * - collection_uid: absent (or null, or "") means the caller's default, and a
+ *   session with no default is refused rather than written global. One that
+ *   is present but not UID text is refused: `0` and `"0"` are no UID (#32).
+ * - global: true (#32) asks for a global fact: collection_uid goes to
+ *   Archivist as null, and Archivist decides (admins only). It can't come
+ *   with a collection_uid. The marker is removed. A client that sends null
+ *   for "not picked" so never publishes a fact by accident (#1102).
  * - collection_name, callerScope, deleteScope: dropped. Archivist names the
  *   collection from its uid, and the scope comes from the session only.
  */
@@ -153,8 +144,8 @@ export function describeFactCreate(
   fact: Record<string, any>,
   session: {
     username?: string | null;
-    defaultCollectionId?: number | null;
-    personUid?: number | null;
+    defaultCollectionId?: unknown;
+    personUid?: unknown;
   },
 ): void {
   if (!session.username) {
@@ -167,30 +158,44 @@ export function describeFactCreate(
   // Gellish column 6 (#1453): the UID half of the author pair, the session's
   // person; a client's own claim is replaced, or removed when the session has
   // none. creator_uid (column 13) is the client's to state.
-  const person = Number(session.personUid);
-  if (session.personUid != null && Number.isFinite(person)) {
+  const person = uidOrNull(session.personUid);
+  if (person != null) {
     fact.author_uid = person;
   } else {
     delete fact.author_uid;
   }
 
+  const global = fact.global;
+  delete fact.global;
+  if (global !== undefined && typeof global !== "boolean") {
+    throw new FactCreateRefusal("global must be true or false", "badRequest");
+  }
   const absent =
     fact.collection_uid === undefined ||
     fact.collection_uid === null ||
     fact.collection_uid === "";
-  if (absent) {
-    if (session.defaultCollectionId != null) {
-      fact.collection_uid = Number(session.defaultCollectionId);
-    }
-  } else {
-    const collectionUid = Number(fact.collection_uid);
-    if (!Number.isFinite(collectionUid)) {
+  if (global === true) {
+    if (!absent) {
       throw new FactCreateRefusal(
-        "collection_uid must be a collection UID",
+        "A global fact has no collection: send global: true without a collection_uid",
         "badRequest",
       );
     }
-    fact.collection_uid = collectionUid;
+    fact.collection_uid = null;
+  } else if (absent) {
+    const defaultCollectionId = uidOrNull(session.defaultCollectionId);
+    if (defaultCollectionId == null) {
+      throw new FactCreateRefusal(
+        "Your session has no default collection; name a collection_uid",
+        "badRequest",
+      );
+    }
+    fact.collection_uid = defaultCollectionId;
+  } else if (!isUid(fact.collection_uid)) {
+    throw new FactCreateRefusal(
+      'collection_uid must be a collection UID: digits as text ("1000000000")',
+      "badRequest",
+    );
   }
 
   delete fact.collection_name;
@@ -216,8 +221,8 @@ export function describeFactCreateForRest(
   fact: Record<string, any>,
   session: {
     username?: string | null;
-    defaultCollectionId?: number | null;
-    personUid?: number | null;
+    defaultCollectionId?: unknown;
+    personUid?: unknown;
   },
 ): void {
   try {
@@ -235,7 +240,7 @@ export function describeFactCreateForRest(
 /** Who runs a method (#1454), as Portal tells Archivist. */
 export interface MethodCaller {
   author: string;
-  authorUid: number | null;
+  authorUid: Uid | null;
 }
 
 /**
@@ -248,7 +253,7 @@ export interface MethodCaller {
  */
 export function describeMethodCaller(session: {
   username?: string | null;
-  personUid?: number | string | null;
+  personUid?: unknown;
 }): MethodCaller {
   if (!session.username) {
     throw new FactCreateRefusal(
@@ -256,18 +261,16 @@ export function describeMethodCaller(session: {
       "unauthorized",
     );
   }
-  const person = Number(session.personUid);
   return {
     author: session.username,
-    authorUid:
-      session.personUid != null && Number.isFinite(person) ? person : null,
+    authorUid: uidOrNull(session.personUid),
   };
 }
 
 /** REST: describeMethodCaller, with its refusal as 401. */
 export function describeMethodCallerForRest(session: {
   username?: string | null;
-  personUid?: number | string | null;
+  personUid?: unknown;
 }): MethodCaller {
   try {
     return describeMethodCaller(session);
@@ -290,12 +293,12 @@ export class CollectionScopeService {
 
   async resolveForJwt(jwt: string): Promise<CollectionScopeResult> {
     let userSettings: {
-      default_collection_id: number | null;
+      default_collection_id: Uid | null;
       active_environment_id: string | null;
-      person_uid?: number | null;
-      owned_collection_ids?: number[] | null;
+      person_uid?: Uid | null;
+      owned_collection_ids?: Uid[] | null;
     } | null = null;
-    let publicCollectionUids: number[] = [];
+    let publicCollectionUids: Uid[] = [];
 
     try {
       [userSettings, publicCollectionUids] = await Promise.all([
@@ -309,35 +312,21 @@ export class CollectionScopeService {
       );
     }
 
-    const parsedDefaultCollection =
-      userSettings?.default_collection_id != null
-        ? Number(userSettings.default_collection_id)
-        : null;
-    const defaultCollectionId =
-      parsedDefaultCollection != null &&
-      Number.isFinite(parsedDefaultCollection)
-        ? parsedDefaultCollection
-        : null;
+    // Shutter (#29) and Archivist (#30) answer UIDs as text; anything that
+    // isn't UID text is dropped, never converted (#32).
+    const defaultCollectionId = uidOrNull(userSettings?.default_collection_id);
 
     // Collections the user owns (#1288), recorded by Shutter; the default is
     // always one of them.
-    const ownedCollections = Array.from(
-      new Set([
-        ...(defaultCollectionId != null ? [defaultCollectionId] : []),
-        ...(userSettings?.owned_collection_ids ?? [])
-          .map((uid) => Number(uid))
-          .filter((uid) => Number.isFinite(uid)),
-      ]),
-    );
+    const ownedCollections = uidsOf([
+      ...(defaultCollectionId != null ? [defaultCollectionId] : []),
+      ...(userSettings?.owned_collection_ids ?? []),
+    ]);
 
-    const visibleCollections = Array.from(
-      new Set([
-        ...ownedCollections,
-        ...(publicCollectionUids || [])
-          .map((uid) => Number(uid))
-          .filter((uid) => Number.isFinite(uid)),
-      ]),
-    );
+    const visibleCollections = uidsOf([
+      ...ownedCollections,
+      ...(publicCollectionUids || []),
+    ]);
 
     if (visibleCollections.length === 0) {
       throw new ForbiddenException(
@@ -345,18 +334,12 @@ export class CollectionScopeService {
       );
     }
 
-    const parsedPersonUid =
-      userSettings?.person_uid != null ? Number(userSettings.person_uid) : null;
-
     return {
       visibleCollections,
       defaultCollectionId,
       ownedCollections,
       activeEnvironmentId: userSettings?.active_environment_id ?? null,
-      personUid:
-        parsedPersonUid != null && Number.isFinite(parsedPersonUid)
-          ? parsedPersonUid
-          : null,
+      personUid: uidOrNull(userSettings?.person_uid),
     };
   }
 }

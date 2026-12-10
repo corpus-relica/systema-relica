@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { ApertureSocketClient } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 import {
   ApertureEvents,
   PortalSystemEvents,
@@ -136,13 +137,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async selectEntity(
     userId: number,
     environmentId: string,
-    uid: number,
+    uid: Uid,
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.selectEntity(
       userId.toString(),
       environmentId,
-      uid.toString(),
+      uid,
       origin,
     );
     if (!result.success && result.error) {
@@ -154,13 +155,13 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async selectFact(
     userId: number,
     environmentId: string,
-    uid: number,
+    uid: Uid,
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.selectFact(
       userId.toString(),
       environmentId,
-      uid.toString(),
+      uid,
       origin,
     );
     if (!result.success && result.error) {
@@ -187,7 +188,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async loadEntities(environmentId: string, filters?: any): Promise<any> {
     // For now, we'll need to pass the UIDs array and userId from the filters
-    // This assumes filters contains { uids: number[], userId: number }
+    // This assumes filters contains { uids: Uid[], userId: number }
     if (!filters || !filters.uids || !filters.userId) {
       throw new Error(
         "loadEntities requires filters with uids array and userId",
@@ -207,12 +208,12 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async loadSpecializationHierarchy(
     uid: string,
     userId: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadSpecializationHierarchy(
       Number(userId),
-      Number(uid),
+      uid,
       undefined,
       visibleCollections,
       origin,
@@ -246,14 +247,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async loadAllRelatedFacts(
     userId: number,
     environmentId: string,
-    uid: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadAllRelatedFacts(
       Number(userId),
       environmentId,
-      Number(uid),
+      uid,
       visibleCollections,
       origin,
     );
@@ -267,14 +268,14 @@ export class ApertureWebSocketClientService implements OnModuleInit {
   async loadFactInstance(
     userId: number,
     environmentId: string,
-    factUid: number,
-    visibleCollections?: number[],
+    factUid: Uid,
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadFactInstance(
       Number(userId),
       environmentId,
-      Number(factUid),
+      factUid,
       visibleCollections,
       origin,
     );
@@ -286,9 +287,9 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async loadEntity(
     userId: number,
-    uid: number,
+    uid: Uid,
     environmentId?: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadEntity(
@@ -306,7 +307,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async unloadEntity(
     userId: number,
-    uid: number,
+    uid: Uid,
     environmentId?: string,
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
@@ -324,9 +325,9 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async loadSubtypesCone(
     userId: number,
-    uid: number,
+    uid: Uid,
     environmentId: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadSubtypesCone(
@@ -344,9 +345,9 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async unloadSubtypesCone(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.unloadSubtypesCone(
@@ -364,9 +365,9 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async loadMultipleEntities(
     userId: number,
-    uids: number[],
+    uids: Uid[],
     environmentId?: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const result = await this.apertureClient.loadMultipleEntities(
@@ -386,7 +387,7 @@ export class ApertureWebSocketClientService implements OnModuleInit {
 
   async unloadMultipleEntities(
     userId: number,
-    uids: number[],
+    uids: Uid[],
     environmentId?: string,
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {

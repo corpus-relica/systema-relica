@@ -3,6 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { HttpService } from "@nestjs/axios";
 import { firstValueFrom } from "rxjs";
 import { AxiosRequestConfig } from "axios";
+import type { Uid } from "@relica/types";
+import { uidsOf } from "../uids";
 
 @Injectable()
 export class ShutterRestClientService {
@@ -154,10 +156,10 @@ export class ShutterRestClientService {
     username?: string;
     email: string;
     admin: boolean;
-    defaultCollectionId: number;
-    visibleCollections: number[];
-    environmentId?: number;
-    personUid?: number;
+    defaultCollectionId: Uid | null;
+    visibleCollections: Uid[];
+    environmentId?: string;
+    personUid?: Uid;
   }): Promise<{ access_token: string }> {
     try {
       const response = await firstValueFrom(
@@ -256,10 +258,10 @@ export class ShutterRestClientService {
   }
 
   async getUserSettings(token: string): Promise<{
-    default_collection_id: number | null;
+    default_collection_id: Uid | null;
     active_environment_id: string | null;
-    person_uid: number | null;
-    owned_collection_ids?: number[];
+    person_uid: Uid | null;
+    owned_collection_ids?: Uid[];
   }> {
     try {
       const config: AxiosRequestConfig = {
@@ -285,11 +287,11 @@ export class ShutterRestClientService {
   async updateUserSettings(
     token: string,
     settings: {
-      default_collection_id?: number | null;
+      default_collection_id?: Uid | null;
       active_environment_id?: string;
     },
   ): Promise<{
-    default_collection_id: number | null;
+    default_collection_id: Uid | null;
     active_environment_id: string | null;
   }> {
     try {
@@ -323,30 +325,28 @@ export class ShutterRestClientService {
    * open only to loopback callers: Portal decides when, never a client.
    * Returns the user's owned collections afterwards.
    */
-  async addCollectionOwner(
-    userId: number,
-    collectionUid: number,
-  ): Promise<number[]> {
+  async addCollectionOwner(userId: number, collectionUid: Uid): Promise<Uid[]> {
     const response = await firstValueFrom(
       this.httpService.post(`${this.baseUrl}/api/internal/collection-owners`, {
         user_id: userId,
         collection_uid: collectionUid,
       }),
     );
-    return (response.data?.owned_collection_ids ?? []).map(Number);
+    return uidsOf(response.data?.owned_collection_ids);
   }
 
   /** Forget that a user owns a collection, after it is deleted (#1288). */
   async removeCollectionOwner(
     userId: number,
-    collectionUid: number,
-  ): Promise<number[]> {
+    collectionUid: Uid,
+  ): Promise<Uid[]> {
+    // A UID in a path is encoded: a "#" would start the URL's fragment.
     const response = await firstValueFrom(
       this.httpService.delete(
-        `${this.baseUrl}/api/internal/collection-owners/${userId}/${collectionUid}`,
+        `${this.baseUrl}/api/internal/collection-owners/${userId}/${encodeURIComponent(collectionUid)}`,
       ),
     );
-    return (response.data?.owned_collection_ids ?? []).map(Number);
+    return uidsOf(response.data?.owned_collection_ids);
   }
 
   async listUsers(adminToken: string): Promise<any> {

@@ -15,18 +15,19 @@ describe("describeMethodCaller (#1454)", () => {
     expect(
       describeMethodCaller({
         username: "benson",
-        personUid: 1000006983,
+        personUid: "1000006983",
         email: "benson@example.com",
       } as any),
-    ).toEqual({ author: "benson", authorUid: 1000006983 });
-    // a person UID held as text (a JWT claim) is a number on the wire
+    ).toEqual({ author: "benson", authorUid: "1000006983" });
+    // a # number is a UID too, kept as written (#32)
     expect(
-      describeMethodCaller({ username: "benson", personUid: "1000006983" }),
-    ).toEqual({ author: "benson", authorUid: 1000006983 });
+      describeMethodCaller({ username: "benson", personUid: "#34E-1" }),
+    ).toEqual({ author: "benson", authorUid: "#34E-1" });
   });
 
-  it("answers a null person UID when the session has none", () => {
-    for (const personUid of [undefined, null, "not a number"]) {
+  it("answers a null person UID when the session has none, or none as text", () => {
+    // a JSON number is no UID (#32): Archivist would refuse it as author_uid
+    for (const personUid of [undefined, null, "not a uid", 1000006983]) {
       expect(describeMethodCaller({ username: "benson", personUid })).toEqual({
         author: "benson",
         authorUid: null,
@@ -36,7 +37,7 @@ describe("describeMethodCaller (#1454)", () => {
 
   it("refuses a session with no username, never using the email", () => {
     for (const session of [
-      { email: "benson@example.com", personUid: 1000006983 },
+      { email: "benson@example.com", personUid: "1000006983" },
       { username: "", email: "benson@example.com" },
       { username: null },
     ]) {

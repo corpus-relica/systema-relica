@@ -7,6 +7,8 @@ import {
 } from "@relica/websocket-contracts";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 import { toDeleteScope } from "./collection-scope.service";
+import { isUid, type Uid } from "@relica/types";
+import { uidsOf } from "../uids";
 
 /** The session fields collection work needs; WS and REST both have them. */
 export interface CollectionCaller {
@@ -14,9 +16,9 @@ export interface CollectionCaller {
   username?: string | null;
   isGuest?: boolean;
   isAdmin?: boolean | null;
-  visibleCollections?: number[] | null;
-  defaultCollectionId?: number | null;
-  ownedCollections?: number[] | null;
+  visibleCollections?: Uid[] | null;
+  defaultCollectionId?: Uid | null;
+  ownedCollections?: Uid[] | null;
 }
 
 /** Thrown when a caller may not do collection work at all (guests, no user). */
@@ -24,7 +26,7 @@ export class CollectionCallerRefusal extends Error {}
 
 export type OwnershipChange = (
   userId: string,
-  collectionUid: number,
+  collectionUid: Uid,
   change: "added" | "removed",
 ) => void;
 
@@ -63,7 +65,7 @@ export class CollectionsService {
   async create(
     caller: CollectionCaller,
     input: { name: string; description?: string },
-  ): Promise<{ uid: number; name: string; description?: string }> {
+  ): Promise<{ uid: Uid; name: string; description?: string }> {
     const userId = this.requireUser(caller);
     const name = typeof input?.name === "string" ? input.name.trim() : "";
     if (!name) {
@@ -81,8 +83,8 @@ export class CollectionsService {
       description,
       author: caller.username ?? undefined,
     });
-    const uid = Number(created?.uid);
-    if (!Number.isFinite(uid)) {
+    const uid = created?.uid;
+    if (!isUid(uid)) {
       throw new Error("Archivist did not return a collection UID");
     }
 
@@ -113,13 +115,13 @@ export class CollectionsService {
   }
 
   /** Drop a collection (Archivist decides); forget its owner afterwards. */
-  async drop(caller: CollectionCaller, collectionUid: number): Promise<any> {
+  async drop(caller: CollectionCaller, collectionUid: Uid): Promise<any> {
     const userId = this.requireUser(caller);
     const result = await this.archivistClient.deleteCollection(
       collectionUid,
       toDeleteScope(caller),
     );
-    const owned = (caller.ownedCollections ?? []).map(Number);
+    const owned = uidsOf(caller.ownedCollections);
     if (owned.includes(collectionUid)) {
       try {
         await this.shutterClient.removeCollectionOwner(userId, collectionUid);
@@ -143,7 +145,7 @@ export class CollectionsService {
    */
   async empty(
     caller: CollectionCaller,
-    collectionUid: number,
+    collectionUid: Uid,
   ): Promise<CollectionEmptied> {
     this.requireUser(caller);
     return this.archivistClient.emptyCollection(
@@ -154,7 +156,7 @@ export class CollectionsService {
 
   async references(
     caller: CollectionCaller,
-    collectionUid: number,
+    collectionUid: Uid,
   ): Promise<CollectionReferences> {
     this.requireUser(caller);
     return this.archivistClient.getCollectionReferences(
@@ -175,7 +177,7 @@ export class CollectionsService {
 
   private notify(
     userId: string,
-    collectionUid: number,
+    collectionUid: Uid,
     change: "added" | "removed",
   ): void {
     for (const listener of this.listeners) {

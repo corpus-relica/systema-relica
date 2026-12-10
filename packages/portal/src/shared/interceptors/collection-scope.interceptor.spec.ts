@@ -16,9 +16,9 @@ describe("CollectionScopeInterceptor person UID (#1454)", () => {
     const request: any = { user: { ...user } };
     const interceptor = new CollectionScopeInterceptor({
       resolveForJwt: jest.fn().mockResolvedValue({
-        visibleCollections: [500],
-        defaultCollectionId: 500,
-        ownedCollections: [500],
+        visibleCollections: ["500"],
+        defaultCollectionId: "500",
+        ownedCollections: ["500"],
         activeEnvironmentId: null,
         ...scope,
       }),
@@ -35,13 +35,13 @@ describe("CollectionScopeInterceptor person UID (#1454)", () => {
   it("takes the person UID from the resolved scope when the token carries none", async () => {
     const user = await run(
       { userId: "36", username: "benson", jwt: "srt_x", personUid: null },
-      { personUid: 1000006983 },
+      { personUid: "1000006983" },
     );
     expect(user).toMatchObject({
       username: "benson",
-      personUid: 1000006983,
-      visibleCollections: [500],
-      defaultCollectionId: 500,
+      personUid: "1000006983",
+      visibleCollections: ["500"],
+      defaultCollectionId: "500",
     });
   });
 
@@ -49,11 +49,11 @@ describe("CollectionScopeInterceptor person UID (#1454)", () => {
     expect(
       (
         await run(
-          { userId: "36", jwt: "a.b.c", personUid: 1000006983 },
+          { userId: "36", jwt: "a.b.c", personUid: "1000006983" },
           { personUid: null },
         )
       ).personUid,
-    ).toBe(1000006983);
+    ).toBe("1000006983");
     // neither: null
     expect(
       (await run({ userId: "36", jwt: "a.b.c" }, { personUid: null }))

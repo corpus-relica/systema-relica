@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, Logger } from "@nestjs/common";
 import { CollectionScopeService } from "./collection-scope.service";
 import { ApertureWebSocketClientService } from "./aperture-websocket-client.service";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
+import type { Uid } from "@relica/types";
 
 export interface ShutterAuthResponse {
   access_token: string;
@@ -19,8 +20,8 @@ export interface ShutterAuthResponse {
 export interface EnrichedAuthResponse extends ShutterAuthResponse {
   access_token: string; // replaced with Shutter-minted enriched JWT
   environmentId?: string;
-  defaultCollectionId: number | null;
-  visibleCollections: number[];
+  defaultCollectionId: Uid | null;
+  visibleCollections: Uid[];
 }
 
 export interface EnrichAuthResponseOptions {
@@ -45,11 +46,11 @@ export class ScopedTokenService {
     const { access_token, user } = shutterResponse;
 
     // Resolve scope claims server-side
-    let visibleCollections: number[] = [];
-    let defaultCollectionId: number | null = null;
+    let visibleCollections: Uid[] = [];
+    let defaultCollectionId: Uid | null = null;
     let environmentId: string | undefined;
     let preferredEnvironmentId: string | null = null;
-    let personUid: number | null = null;
+    let personUid: Uid | null = null;
 
     // 1. Resolve collection scope via CollectionScopeService
     try {
@@ -122,10 +123,10 @@ export class ScopedTokenService {
       username?: string;
       email: string;
       admin: boolean;
-      defaultCollectionId: number;
-      visibleCollections: number[];
-      environmentId?: number;
-      personUid?: number;
+      defaultCollectionId: Uid | null;
+      visibleCollections: Uid[];
+      environmentId?: string;
+      personUid?: Uid;
     } = {
       sub: user.id.toString(),
       userId: user.id,
@@ -141,7 +142,7 @@ export class ScopedTokenService {
     }
 
     if (environmentId != null) {
-      mintPayload.environmentId = environmentId as unknown as number;
+      mintPayload.environmentId = environmentId;
     }
 
     if (personUid != null) {

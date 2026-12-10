@@ -35,7 +35,8 @@ export class CollectionScopeInterceptor implements NestInterceptor {
       defaultCollectionId,
       ownedCollections,
       // The person (#1454): an srt_ token's validation carries none, so
-      // take the one its user's settings name, else keep the token's
+      // take the one its user's settings name, else keep the token's (the
+      // guard has kept it only if it is UID text, #32)
       personUid: scope.personUid ?? request.user?.personUid ?? null,
     };
 
