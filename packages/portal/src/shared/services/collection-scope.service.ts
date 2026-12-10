@@ -10,6 +10,7 @@ import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { DeleteScope, isDenialMessage } from "@relica/websocket-contracts";
 import { isUid, type Uid } from "@relica/types";
 import { uidOrNull, uidsOf } from "../uids";
+import { uidRefusalMessage } from "../pipes";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 export interface CollectionScopeResult {
@@ -120,6 +121,44 @@ export class FactCreateRefusal extends Error {
 }
 
 /**
+ * The fact columns a client fills with a UID. collection_uid has its own
+ * rules (absent = the default, global: true); author_uid and successor_uid
+ * are replaced or ignored whatever the client sends.
+ */
+const FACT_UID_COLUMNS = [
+  "fact_uid",
+  "lh_object_uid",
+  "rel_type_uid",
+  "rh_object_uid",
+  "lh_role_uid",
+  "rh_role_uid",
+  "uom_uid",
+  "lh_context_uid",
+  "validity_context_uid",
+  "language_uid",
+  "creator_uid",
+] as const;
+
+/**
+ * UIDs are text (#32): each UID column a fact names is a UID as text, or
+ * null or "" (not given). A JSON number isn't one: Archivist's temp check
+ * takes text, so a number 1 was stored as the thing itself (the live check
+ * found every signup's person stored as "1"). Refused, never converted.
+ */
+function refuseNonTextUids(
+  fact: Record<string, any>,
+  columns: readonly string[],
+): void {
+  for (const column of columns) {
+    const value = fact[column];
+    if (value === undefined || value === null || value === "") continue;
+    if (!isUid(value)) {
+      throw new FactCreateRefusal(uidRefusalMessage(column), "badRequest");
+    }
+  }
+}
+
+/**
  * Describe the caller on a fact they create (#1102), in place. Archivist
  * decides where they may write, from the caller scope (toDeleteScope);
  * Portal only fills what the session knows:
@@ -139,6 +178,8 @@ export class FactCreateRefusal extends Error {
  *   for "not picked" so never publishes a fact by accident (#1102).
  * - collection_name, callerScope, deleteScope: dropped. Archivist names the
  *   collection from its uid, and the scope comes from the session only.
+ * - every other UID column (lh, rel, rh, roles, unit …): UID text, or null
+ *   or "" when not given; a JSON number is refused (#32).
  */
 export function describeFactCreate(
   fact: Record<string, any>,
@@ -154,6 +195,7 @@ export function describeFactCreate(
       "unauthorized",
     );
   }
+  refuseNonTextUids(fact, FACT_UID_COLUMNS);
   fact.author = session.username;
   // Gellish column 6 (#1453): the UID half of the author pair, the session's
   // person; a client's own claim is replaced, or removed when the session has
@@ -208,9 +250,12 @@ export function describeFactCreate(
  * scope and the collection's name are dropped, Archivist deciding from the
  * session's description and naming the collection from its UID. Nothing is
  * filled in: an absent collection_uid leaves the fact where it is, and one
- * that differs from the stored collection moves it.
+ * that differs from the stored collection moves it. The UID columns are text
+ * (#32): a number is refused as on a create (FactCreateRefusal, badRequest),
+ * and so is a collection_uid that isn't a UID (null makes a fact global).
  */
 export function describeFactUpdate(fact: Record<string, any>): void {
+  refuseNonTextUids(fact, [...FACT_UID_COLUMNS, "collection_uid"]);
   delete fact.collection_name;
   delete fact.callerScope;
   delete fact.deleteScope;
@@ -232,6 +277,18 @@ export function describeFactCreateForRest(
       throw error.reason === "unauthorized"
         ? new UnauthorizedException(error.message)
         : new BadRequestException(error.message);
+    }
+    throw error;
+  }
+}
+
+/** REST: describeFactUpdate, with its refusal as a 400. */
+export function describeFactUpdateForRest(fact: Record<string, any>): void {
+  try {
+    describeFactUpdate(fact);
+  } catch (error) {
+    if (error instanceof FactCreateRefusal) {
+      throw new BadRequestException(error.message);
     }
     throw error;
   }

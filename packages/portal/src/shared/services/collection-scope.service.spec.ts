@@ -403,3 +403,64 @@ describe("describeFactUpdate (#1051)", () => {
     expect(fact.collection_uid).toBeNull();
   });
 });
+
+// #32: a fact's UID columns are text. Portal checked only collection_uid,
+// so a client's JSON number reached Archivist, whose text column stored it
+// (the live check found a signup person stored as "1" this way). Both
+// describers refuse one, naming the column; null and "" mean not given.
+describe("the fact's UID columns are text (#32)", () => {
+  const session = {
+    username: "ada",
+    defaultCollectionId: "500",
+    personUid: "1000000081",
+  };
+
+  it.each([
+    ["lh_object_uid", 1],
+    ["rel_type_uid", 1225],
+    ["rh_object_uid", 990010],
+    ["uom_uid", 570039],
+    ["lh_role_uid", "007"],
+    ["rh_role_uid", "0"],
+  ])("a create with %s %p is refused, naming it", (column, value) => {
+    const fact: Record<string, any> = {
+      lh_object_uid: "1",
+      rel_type_uid: "1225",
+      rh_object_uid: "990010",
+      [column]: value,
+    };
+    expect(() => describeFactCreate(fact, session)).toThrow(
+      new FactCreateRefusal(
+        `${column} must be a UID: digits ("730000") or # and a number ("#34E-1")`,
+        "badRequest",
+      ),
+    );
+    expect(() => describeFactCreateForRest({ ...fact }, session)).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it("takes text UIDs, a # number, and null or empty for a column not given", () => {
+    const fact: Record<string, any> = {
+      lh_object_uid: "1",
+      rel_type_uid: "5025",
+      rh_object_uid: "#34E-1",
+      uom_uid: "570039",
+      lh_role_uid: null,
+      rh_role_uid: "",
+    };
+    expect(() => describeFactCreate(fact, session)).not.toThrow();
+  });
+
+  it("an update with a number in a UID column is refused", () => {
+    expect(() =>
+      describeFactUpdate({ fact_uid: 2000000001, full_definition: "x" }),
+    ).toThrow(FactCreateRefusal);
+    expect(() =>
+      describeFactUpdate({ fact_uid: "2000000001", rh_object_uid: 730044 }),
+    ).toThrow(/rh_object_uid must be a UID/);
+    expect(() =>
+      describeFactUpdate({ fact_uid: "2000000001", collection_uid: "0" }),
+    ).toThrow(/collection_uid must be a UID/);
+  });
+});

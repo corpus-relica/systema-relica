@@ -2422,7 +2422,15 @@ export class PortalGateway extends BaseGateway {
         if (!payload || typeof payload !== "object") {
           throw WebSocketErrors.badRequest("A fact update must be an object");
         }
-        describeFactUpdate(payload);
+        try {
+          describeFactUpdate(payload);
+        } catch (error) {
+          // a UID column that isn't text (#32)
+          if (error instanceof FactCreateRefusal) {
+            throw WebSocketErrors.badRequest(error.message);
+          }
+          throw error;
+        }
 
         const result = await this.forwardDenial(() =>
           this.archivistClient.updateFact(payload, callerScope),

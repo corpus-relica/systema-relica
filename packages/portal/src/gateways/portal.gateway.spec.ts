@@ -1422,6 +1422,23 @@ describe("PortalGateway", () => {
       expect(fact).not.toHaveProperty("collection_uid");
     });
 
+    it("refuses a number in a UID column, before Archivist (#32)", async () => {
+      const client = createClient("socket-update-number");
+      setConnectedClient(client, {
+        isGuest: false,
+        visibleCollections: ["500"],
+        defaultCollectionId: "500",
+      });
+
+      const response = await updateFact(client, {
+        fact_uid: "2000000001",
+        rh_object_uid: 730044,
+      });
+
+      expect(JSON.stringify(response)).toContain("rh_object_uid must be a UID");
+      expect(archivistClient.updateFact).not.toHaveBeenCalled();
+    });
+
     it("passes a requested move on, for Archivist to judge", async () => {
       const client = createClient("socket-update-move");
       setConnectedClient(client, {

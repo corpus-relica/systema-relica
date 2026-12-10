@@ -492,6 +492,18 @@ describe("FactsController — creates describe the caller (#1102)", () => {
     });
   });
 
+  it("submit-batch refuses a fact whose lh_object_uid is a JSON number, before writing (#32)", async () => {
+    // A number 1 isn't a temp to Archivist: it was stored as the thing itself
+    await expect(
+      controller.submitBatch(user, {
+        facts: [
+          { lh_object_uid: 1, rel_type_uid: "1225", rh_object_uid: "990010" },
+        ],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(archivistClient.submitFactBatch).not.toHaveBeenCalled();
+  });
+
   it("submit-batch answers Archivist's denial with 403", async () => {
     archivistClient.submitFactBatch.mockRejectedValueOnce(
       new Error(

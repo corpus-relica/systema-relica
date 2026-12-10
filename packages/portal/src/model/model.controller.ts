@@ -21,7 +21,7 @@ import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import {
   describeFactCreateForRest,
-  describeFactUpdate,
+  describeFactUpdateForRest,
   rethrowDenial,
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
@@ -910,7 +910,7 @@ export class ModelController {
       if (isTempUid(draft.fact_uid)) {
         describeFactCreateForRest(draft, user);
       } else {
-        describeFactUpdate(draft);
+        describeFactUpdateForRest(draft);
       }
     }
 

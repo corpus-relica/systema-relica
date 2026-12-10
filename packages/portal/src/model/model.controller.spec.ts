@@ -324,4 +324,14 @@ describe("ModelController over HTTP: UIDs are text (#32)", () => {
     expect(res.status).toBe(400);
     expect(modelService.persistDrafts).not.toHaveBeenCalled();
   });
+
+  it("persist refuses an existing draft with a number in a UID column (#32)", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/model/persist")
+      .send({ drafts: [{ fact_uid: "2000000001", rh_object_uid: 730044 }] });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain("rh_object_uid must be a UID");
+    expect(modelService.persistDrafts).not.toHaveBeenCalled();
+  });
 });
