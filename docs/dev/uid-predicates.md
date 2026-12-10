@@ -235,6 +235,28 @@ Portal sends it, and send it back as text. The rules that kept them right:
 - **Layouts**: see `packages/3d-graph-ui/docs/entity-metadata.md` (`uidSeed`,
   `compareUids`).
 
+## In the seed loader (Prism, #34)
+
+Prism's loader reads a seed file's UID cells before any UID exists, so it has its own
+numbering, and its own rule (`classifySeedUidCell`, `packages/prism/src/batch/seed-uid.ts`).
+Every UID cell is read by its **shape, as text**, before any arithmetic:
+
+- **empty** stays empty. In the collection column (50) that is no collection, so the
+  fact is global: Gellish's column 50 is "optional, default null".
+- **a temp**: 1 to `PRISM_MAX_TEMP_UID` - 1 (1000), or any negative number
+  (`-(issue×1000+n)`, #939). Only a temp-shaped cell is ever read as a number. Mapped to
+  a minted UID per file; the counters run across the corpus.
+- **a UID**: other digits, or a `#` number in its one form (MDR-003), passed through as
+  written. `#5` is the number five, never temp 5.
+- **anything else refuses the whole run**, naming file, row and column: `0` (Gellish gives
+  it no meaning, and no collection is an empty cell), `-0`, a leading zero, a `#` number
+  not in its one form (the message gives the form, `canonicalNumberUid`), other text.
+  Columns 19, 69 and 71 are checked the same way, without mapping.
+
+Seed temps are **not** `isTempUid` (the 1–99 of the modelling forms): they are cell values
+in a spreadsheet, and stay that scheme. `@{N}` tokens in method bodies are looked up by
+their text, and a body that names a `#` number keeps it as written.
+
 ## The lint rule (`eslint/uid-rules.cjs`)
 
 ESLint's built-in `no-restricted-syntax`, with the selectors in `eslint/uid-selectors.cjs`.
@@ -273,10 +295,9 @@ Each package reports unused disable directives, so a stale excuse shows up.
 
 - **`uid-rules.cjs` (error):** types, contracts, clients, constants, shutter,
   binary-fact-ui, archivist (since #30), clarity2 (since #31), portal and aperture
-  (since #32).
-- **`uid-rules-warn.cjs` (warn):** packages whose sites are still to convert. Each one's
-  text-UID issue converts the sites and then switches the package to `uid-rules.cjs`:
-  viewfinder, fact-search-ui and 3d-graph-ui (#33), prism (#34).
+  (since #32), viewfinder, fact-search-ui and 3d-graph-ui (#33), prism (#34).
+- **`uid-rules-warn.cjs` (warn):** for a package whose sites are still to convert; none
+  uses it since #34.
 
 Test files are exempt for now, through an override inside the shared files. A package
 must not set the rule's severity in its own `rules`: in eslintrc that comes after the

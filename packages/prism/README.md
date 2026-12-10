@@ -24,7 +24,7 @@ Prism runs on port 3005 and is reached only through Portal. This README is an ov
 
   The admin is made last because an account's collection and person are facts whose kinds come from the library (#1382). A record in Postgres (`setup_state`) says whether a setup started and never finished.
 - **Seeding.** `BatchService` converts each seed workbook to CSV and loads the rows into `facts`:
-  - temporary UIDs become permanent ones;
+  - every UID cell is read by its shape, as text: temporary UIDs become permanent ones, other UIDs and `#` numbers (`#34E-1`) load as written, an empty collection is global, and anything else (`0`, a leading zero, a misspelt `#` number, text) stops the run with the file, row and column (#34);
   - `@{N}` tokens in method definitions are filled in;
   - the UID counters run across the whole corpus.
 - **The caches are Archivist's.** Prism computes none. It starts Archivist's `taxonomy:rebuild` and `embeddings:backfill` jobs and polls them ([docs/cache-management.md](./docs/cache-management.md)).
@@ -92,7 +92,7 @@ Settings come from the root `.env`, then the root `.env.local`; exported variabl
 | `PRISM_SEED_XLS_DIR` | `../../seed_xls` | Seed workbooks |
 | `PRISM_CSV_OUTPUT_DIR` | `../../seed_csv` | The CSVs a seed writes |
 | `PRISM_MIN_FREE_UID`, `PRISM_MIN_FREE_FACT_UID` | `1000000000`, `2000000000` | Where seed-minted entity and fact UIDs start |
-| `PRISM_MAX_TEMP_UID` | `1000` | Integers below it in a seed's UID columns are temporary (negatives included) |
+| `PRISM_MAX_TEMP_UID` | `1000` | Positive whole numbers below it in a seed's UID columns are temporary, and so is any negative one; `0` is refused (#34) |
 | `NODE_ENV` | – | `development` turns on TypeORM logging |
 
 ## Seed files

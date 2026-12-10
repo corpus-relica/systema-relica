@@ -86,10 +86,10 @@
   - If anything loaded, setup continues past row errors. If nothing loaded, it sends `ERROR`.
 - **Foundation** (515-552, inside `seeding_db`), in order:
   1. Archivist `uid:calibrate-counters` pushes the UID sequences past the seed's UIDs.
-  2. `collection_uid` 0 becomes NULL.
-  3. "personal collection of facts" (1146 → 970178) and "public fact collections" (1225 → 1330) are created via `fact:create`.
-  4. 1227 membership facts are written for every collection classified directly as 970178.
+  2. "personal collection of facts" (1146 → 970178) and "public fact collections" (1225 → 1330) are created via `fact:create`.
+  3. 1227 membership facts are written for every collection classified directly as 970178.
   - Writes describe the caller as `SYSTEM_SETUP_SCOPE` (an admin that sees no collection: global only).
+  - UIDs are text (#34): every query binds them as parameters (a text column refuses `rel_type_uid = 1146`), and the step that rewrote collection 0 to NULL is gone (the loader refuses 0; an empty collection is NULL).
 - **Taxonomy** (768-780): `CacheService.buildTaxonomyCache`.
   - It starts Archivist's `taxonomy:rebuild-start` and polls `taxonomy:rebuild-status` every second.
   - Anything but `complete` sends `ERROR`.
@@ -111,15 +111,20 @@
   - simple `=$H$1` formulas are resolved, and saved formula results are taken, never recomputed;
   - three header rows, with the column ids on row 2;
   - it stops after 10 empty rows in a row.
+- **UID cells are read by SHAPE, as text** (`classifySeedUidCell`, `src/batch/seed-uid.ts`, #34; `docs/dev/uid-predicates.md` "In the seed loader"):
+  - empty stays empty: an empty collection (50) is NULL, no collection, global;
+  - 1 to `PRISM_MAX_TEMP_UID` - 1 (1000), or any negative number, is a temp;
+  - other digits, and a `#` number in its one form (`#34E-1`, MDR-003), pass through as written; `#5` is never temp 5;
+  - anything else fails the whole run with `SeedRowRefusedError`, naming file, row and column: `0`, `-0`, a leading zero, a `#` number not in its one form (with the form meant), other text. Columns 19, 69 and 71 are checked the same way, never mapped.
+  - The mapped columns are fact 1, lh 2, rh 15, rel 60, collection 50, uom 66 and successor 67. Seed temps are the files' own scheme, never `isTempUid` (1–99).
 - **Temp UIDs are FILE-LOCAL**:
-  - Any integer below `PRISM_MAX_TEMP_UID` (1000), negatives included, in a UID column is temporary. The columns are fact 1, lh 2, rh 15, rel 60, collection 50 and uom 66.
-  - It is remapped to a permanent UID.
+  - A temp is remapped to a permanent UID.
   - The temp→permanent mappings reset per file, so temp 600 in two files names two different entities (#790).
   - New seed blocks use negative temps, `-(issue×1000+n)` (#939).
 - **Counters are CORPUS-WIDE**: one `nextFreeUid`/`nextFreeFactUid` pair (entities from 1e9, facts from 2e9) runs across all files, so allocations never overlap (#790).
 - **`@{N}` tokens**:
   - Only method-definition rows (rel 1225, `rh_object_name` "Relica method definition") are scanned.
-  - `@{N}` in their `full_definition` becomes the permanent UID of temp N, which must come from an EARLIER row of the SAME file.
+  - `@{N}` in their `full_definition` becomes the permanent UID of temp N, which must come from an EARLIER row of the SAME file. The token is looked up by its text; a `#` number named in a body stays as written.
   - An unknown token throws `TokenSubstitutionError` and aborts the whole seed.
   - Prose definitions pass through unchanged (#790).
 - **Loading**:
