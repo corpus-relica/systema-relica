@@ -27,6 +27,20 @@ export const QUALITATIVE_VALUE: Uid = "5020";
 /** 5025 "is quantified as" (an aspect's number, with a unit). */
 export const QUANTITATIVE_VALUE: Uid = "5025";
 
+/**
+ * The role relations of the Gellish 2020 library (#16). A relation names the
+ * role each side plays with 5944 (role 1) and 5945 (role 2), stored
+ * `relation > 59xx > role`. A kind that can play a role is granted it with
+ * 5343 or one of its subtypes (5817 intrinsic, 5847 located, 5849 usage),
+ * read from the taxonomy cache: the library stores every one role first
+ * (`guarded > 5343 "is by definition a role of a" > anything`), Relica player
+ * first with the base phrase, so a reader decides the sides by the phrase.
+ * 2012's 4731, 4733 and 4714 mean something else in 2020.
+ */
+export const REQUIRES_ROLE_1: Uid = "5944";
+export const REQUIRES_ROLE_2: Uid = "5945";
+export const ROLE_GRANT: Uid = "5343";
+
 /** The roots of the quintessential categories. */
 export const PHYSICAL_OBJECT: Uid = "730044";
 export const ASPECT: Uid = "790229";
