@@ -51,8 +51,8 @@ describe("PortalGateway", () => {
     (gateway as any).connectedClients.set(client.id, {
       userId: "7",
       socket: client,
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
       ...overrides,
     });
   };
@@ -63,7 +63,7 @@ describe("PortalGateway", () => {
   ) =>
     setConnectedClient(client, {
       username: "hugo",
-      personUid: 1000000081,
+      personUid: "1000000081",
       ...overrides,
     });
 
@@ -80,7 +80,7 @@ describe("PortalGateway", () => {
       }),
       getUserSettings: jest
         .fn()
-        .mockResolvedValue({ default_collection_id: 11 }),
+        .mockResolvedValue({ default_collection_id: "11" }),
     };
 
     nousClient = {
@@ -93,7 +93,7 @@ describe("PortalGateway", () => {
       }),
       conjureDefinition: jest.fn().mockResolvedValue({
         definition: "is a car that prioritises performance",
-        metadata: { supertypeUID: 730044, newKindName: "hot hatch" },
+        metadata: { supertypeUID: "730044", newKindName: "hot hatch" },
       }),
     };
 
@@ -102,7 +102,7 @@ describe("PortalGateway", () => {
     };
 
     archivistClient = {
-      getPublicCollectionUids: jest.fn().mockResolvedValue([22, 33]),
+      getPublicCollectionUids: jest.fn().mockResolvedValue(["22", "33"]),
       executeQuery: jest.fn().mockResolvedValue({ rows: [] }),
       searchText: jest.fn().mockResolvedValue({ rows: [] }),
       searchHybrid: jest.fn().mockResolvedValue({ hits: [] }),
@@ -121,8 +121,8 @@ describe("PortalGateway", () => {
 
     collectionScopeService = {
       resolveForJwt: jest.fn().mockResolvedValue({
-        visibleCollections: [11, 22, 33],
-        defaultCollectionId: 11,
+        visibleCollections: ["11", "22", "33"],
+        defaultCollectionId: "11",
       }),
     };
 
@@ -204,8 +204,8 @@ describe("PortalGateway", () => {
       environmentId: "12",
       socketToken: "old-socket-token",
       socket: client,
-      visibleCollections: [11],
-      defaultCollectionId: 11,
+      visibleCollections: ["11"],
+      defaultCollectionId: "11",
     });
     (gateway as any).socketTokens.set("old-socket-token", {
       userId: "7",
@@ -213,8 +213,8 @@ describe("PortalGateway", () => {
     });
 
     (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
-      visibleCollections: [44, 55],
-      defaultCollectionId: 44,
+      visibleCollections: ["44", "55"],
+      defaultCollectionId: "44",
     });
     (apertureClient.getEnvironment as jest.Mock).mockResolvedValueOnce({
       id: 99,
@@ -238,8 +238,8 @@ describe("PortalGateway", () => {
       environmentId: "12",
       socketToken: "old-socket-token",
       socket: client,
-      visibleCollections: [11],
-      defaultCollectionId: 11,
+      visibleCollections: ["11"],
+      defaultCollectionId: "11",
     });
     (gateway as any).socketTokens.set("old-socket-token", {
       userId: "7",
@@ -247,8 +247,8 @@ describe("PortalGateway", () => {
     });
 
     (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
     });
     (apertureClient.getEnvironment as jest.Mock).mockResolvedValueOnce({
       id: 12,
@@ -275,8 +275,8 @@ describe("PortalGateway", () => {
       environmentId: "12",
       socketToken: "old-socket-token",
       socket: client,
-      visibleCollections: [1, 2],
-      defaultCollectionId: 1,
+      visibleCollections: ["1", "2"],
+      defaultCollectionId: "1",
     });
     (gateway as any).socketTokens.set("old-socket-token", {
       userId: "7",
@@ -284,8 +284,8 @@ describe("PortalGateway", () => {
     });
 
     (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
-      visibleCollections: [777, 888],
-      defaultCollectionId: 777,
+      visibleCollections: ["777", "888"],
+      defaultCollectionId: "777",
     });
     (apertureClient.getEnvironment as jest.Mock).mockResolvedValueOnce({
       id: 13,
@@ -298,17 +298,17 @@ describe("PortalGateway", () => {
 
     expect(response.success).toBe(true);
     const refreshedClient = (gateway as any).connectedClients.get(client.id);
-    expect(refreshedClient?.visibleCollections).toEqual([777, 888]);
-    expect(refreshedClient?.defaultCollectionId).toBe(777);
+    expect(refreshedClient?.visibleCollections).toEqual(["777", "888"]);
+    expect(refreshedClient?.defaultCollectionId).toBe("777");
   });
 
   it("stores personUid on the WS session and echoes it in the auth ack (#1019)", async () => {
     const client = createClient("socket-person-uid");
 
     (collectionScopeService.resolveForJwt as jest.Mock).mockResolvedValueOnce({
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
-      personUid: 1000000081,
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
+      personUid: "1000000081",
     });
 
     const response = await gateway.handleAuth(
@@ -318,8 +318,8 @@ describe("PortalGateway", () => {
 
     expect(response.success).toBe(true);
     const stored = (gateway as any).connectedClients.get(client.id);
-    expect(stored?.personUid).toBe(1000000081);
-    expect((response.data as any)?.personUid).toBe(1000000081);
+    expect(stored?.personUid).toBe("1000000081");
+    expect((response.data as any)?.personUid).toBe("1000000081");
   });
 
   it("stores null personUid when scope resolution has no mapping (#1019)", async () => {
@@ -345,8 +345,8 @@ describe("PortalGateway", () => {
       environmentId: "12",
       socketToken: "old-socket-token",
       socket: client,
-      visibleCollections: [11],
-      defaultCollectionId: 11,
+      visibleCollections: ["11"],
+      defaultCollectionId: "11",
     });
     (gateway as any).socketTokens.set("old-socket-token", {
       userId: "7",
@@ -589,14 +589,14 @@ describe("PortalGateway", () => {
     await gateway.handleConjureDefinition(
       client as any,
       createMessage(
-        { supertypeUID: 730044, newKindName: "hot hatch" },
+        { supertypeUID: "730044", newKindName: "hot hatch" },
         "conjure-1",
         "conjure-definition",
       ),
     );
 
     expect(nousClient.conjureDefinition).toHaveBeenCalledWith(
-      730044,
+      "730044",
       "hot hatch",
       "header.payload.signature",
       undefined,
@@ -616,14 +616,18 @@ describe("PortalGateway", () => {
     await gateway.handleConjureDefinition(
       client as any,
       createMessage(
-        { supertypeUID: 551008, newKindName: "unripe", newSupertype: ripeness },
+        {
+          supertypeUID: "551008",
+          newKindName: "unripe",
+          newSupertype: ripeness,
+        },
         "conjure-new",
         "conjure-definition",
       ),
     );
 
     expect(nousClient.conjureDefinition).toHaveBeenCalledWith(
-      551008,
+      "551008",
       "unripe",
       "header.payload.signature",
       ripeness,
@@ -637,7 +641,7 @@ describe("PortalGateway", () => {
     const response = await gateway.handleConjureDefinition(
       client as any,
       createMessage(
-        { supertypeUID: 730044, newKindName: "hot hatch" },
+        { supertypeUID: "730044", newKindName: "hot hatch" },
         "conjure-nojwt",
         "conjure-definition",
       ),
@@ -651,7 +655,7 @@ describe("PortalGateway", () => {
 
   it("injects resolved visible collections into execute-query requests", async () => {
     const client = createClient("socket-query-ok");
-    setConnectedClient(client, { visibleCollections: [101, 202] });
+    setConnectedClient(client, { visibleCollections: ["101", "202"] });
 
     const response = await gateway.handleExecuteQuery(
       client as any,
@@ -670,11 +674,11 @@ describe("PortalGateway", () => {
     expect(response.success).toBe(true);
     expect(archivistClient.executeQuery).toHaveBeenCalledWith(
       "select Fact",
-      [101, 202],
+      ["101", "202"],
       {
         page: 1,
         pageSize: 50,
-        filterOptions: { collections: [101, 202] },
+        filterOptions: { collections: ["101", "202"] },
       },
     );
   });
@@ -710,16 +714,16 @@ describe("PortalGateway", () => {
     const CREATE_DENIED =
       "Write denied: your privileges do not permit adding facts to this collection";
     const callerScope = {
-      visibleCollections: [500, 600],
-      writableCollections: [500],
-      defaultCollectionId: 500,
+      visibleCollections: ["500", "600"],
+      writableCollections: ["500"],
+      defaultCollectionId: "500",
       isAdmin: false,
     };
     const withUser = (client: any, overrides: Record<string, any> = {}) =>
       setConnectedClient(client, {
         username: "hugo",
-        visibleCollections: [500, 600],
-        defaultCollectionId: 500,
+        visibleCollections: ["500", "600"],
+        defaultCollectionId: "500",
         isGuest: false,
         ...overrides,
       });
@@ -729,15 +733,15 @@ describe("PortalGateway", () => {
       withUser(client);
 
       const payload = {
-        lh_object_uid: 1,
-        rel_type_uid: 1146,
-        rh_object_uid: 2,
+        lh_object_uid: "1",
+        rel_type_uid: "1146",
+        rh_object_uid: "2",
         author: "someone else",
         collection_name: "Everyone's Facts",
         callerScope: {
-          visibleCollections: [1],
-          writableCollections: [1],
-          defaultCollectionId: 1,
+          visibleCollections: ["1"],
+          writableCollections: ["1"],
+          defaultCollectionId: "1",
           isAdmin: true,
         },
       };
@@ -750,7 +754,7 @@ describe("PortalGateway", () => {
       expect(response.success).toBe(true);
       const [sent] = (archivistClient.createFact as jest.Mock).mock.calls[0];
       expect(sent).toMatchObject({
-        collection_uid: 500,
+        collection_uid: "500",
         author: "hugo",
         callerScope,
       });
@@ -763,7 +767,11 @@ describe("PortalGateway", () => {
 
       const response = await gateway.handleFactSubmitFact(
         client as any,
-        createMessage({ collection_uid: 500 }, "fact-submit-1", "fact/submit"),
+        createMessage(
+          { collection_uid: "500" },
+          "fact-submit-1",
+          "fact/submit",
+        ),
       );
 
       expect(response.success).toBe(false);
@@ -800,7 +808,11 @@ describe("PortalGateway", () => {
 
       const response = await gateway.handleFactCreate(
         client as any,
-        createMessage({ collection_uid: 600 }, "fact-create-2", "fact/create"),
+        createMessage(
+          { collection_uid: "600" },
+          "fact-create-2",
+          "fact/create",
+        ),
       );
 
       expect(response.success).toBe(false);
@@ -814,7 +826,7 @@ describe("PortalGateway", () => {
       await gateway.handleFactSubmitBatch(
         client as any,
         createMessage(
-          [{ relation_uid: 1 }, { relation_uid: 2, collection_uid: 600 }],
+          [{ relation_uid: "1" }, { relation_uid: "2", collection_uid: "600" }],
           "batch-1",
           "fact/submit-batch",
         ),
@@ -822,8 +834,8 @@ describe("PortalGateway", () => {
 
       expect(archivistClient.submitFactBatch).toHaveBeenCalledWith({
         facts: [
-          expect.objectContaining({ collection_uid: 500, author: "hugo" }),
-          expect.objectContaining({ collection_uid: 600, author: "hugo" }),
+          expect.objectContaining({ collection_uid: "500", author: "hugo" }),
+          expect.objectContaining({ collection_uid: "600", author: "hugo" }),
         ],
         callerScope,
       });
@@ -837,7 +849,7 @@ describe("PortalGateway", () => {
         client as any,
         createMessage(
           {
-            facts: [{ relation_uid: 1, author: "anonymous" }],
+            facts: [{ relation_uid: "1", author: "anonymous" }],
             options: { x: 1 },
           },
           "persist-1",
@@ -846,7 +858,7 @@ describe("PortalGateway", () => {
       );
 
       expect(clarityClient.persistFacts).toHaveBeenCalledWith(
-        [expect.objectContaining({ collection_uid: 500, author: "hugo" })],
+        [expect.objectContaining({ collection_uid: "500", author: "hugo" })],
         callerScope,
         { x: 1 },
       );
@@ -855,7 +867,7 @@ describe("PortalGateway", () => {
     describe("modelling/submit (#1261)", () => {
       const model = {
         modelType: "name",
-        meta: { collection: { uid: 600, name: "Owned" } },
+        meta: { collection: { uid: "600", name: "Owned" } },
       };
 
       it("hands the model to Clarity2 with the session's caller, never the payload's", async () => {
@@ -872,7 +884,7 @@ describe("PortalGateway", () => {
               model,
               previewKey: "k",
               author: "mallory",
-              visibleCollections: [1],
+              visibleCollections: ["1"],
             },
             "submit-1",
             "modelling/submit",
@@ -883,7 +895,7 @@ describe("PortalGateway", () => {
         expect(clarityClient.submitModel).toHaveBeenCalledWith({
           model,
           previewKey: "k",
-          visibleCollections: [500, 600],
+          visibleCollections: ["500", "600"],
           callerScope,
           author: "hugo",
         });
@@ -924,11 +936,11 @@ describe("PortalGateway", () => {
   });
 
   describe("model preview (#1103)", () => {
-    const model = { nature: "kind", name: "sports car", supertypes: [40018] };
+    const model = { nature: "kind", name: "sports car", supertypes: ["40018"] };
 
     it("sends the session's collections, whatever the payload claims", async () => {
       const client = createClient("socket-preview");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
       clarityClient.previewModel = jest
         .fn()
         .mockResolvedValue({ preview: { facts: [] } });
@@ -937,8 +949,8 @@ describe("PortalGateway", () => {
         client as any,
         createMessage(
           {
-            model: { ...model, visibleCollections: [1] },
-            visibleCollections: [2],
+            model: { ...model, visibleCollections: ["1"] },
+            visibleCollections: ["2"],
           },
           "preview-1",
           "modelling/preview",
@@ -947,8 +959,8 @@ describe("PortalGateway", () => {
 
       expect(response.success).toBe(true);
       expect(clarityClient.previewModel).toHaveBeenCalledWith(
-        { ...model, visibleCollections: [1] },
-        [500, 1049],
+        { ...model, visibleCollections: ["1"] },
+        ["500", "1049"],
       );
     });
 
@@ -956,7 +968,7 @@ describe("PortalGateway", () => {
       const client = createClient("socket-preview-guest");
       setConnectedClient(client, {
         isGuest: true,
-        visibleCollections: [1049],
+        visibleCollections: ["1049"],
         defaultCollectionId: null,
       });
       clarityClient.previewModel = jest
@@ -969,7 +981,7 @@ describe("PortalGateway", () => {
       );
 
       expect(response.success).toBe(true);
-      expect(clarityClient.previewModel).toHaveBeenCalledWith(model, [1049]);
+      expect(clarityClient.previewModel).toHaveBeenCalledWith(model, ["1049"]);
     });
 
     it("refuses a session with no visible collections", async () => {
@@ -1015,8 +1027,8 @@ describe("PortalGateway", () => {
 
     it("forwards an individuals filter with the session's collections", async () => {
       const client = createClient("socket-search");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
-      const filter = { type: "individuals-of", uid: 730044 };
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
+      const filter = { type: "individuals-of", uid: "730044" };
 
       const response = await search(client, {
         userId: 7,
@@ -1024,13 +1036,13 @@ describe("PortalGateway", () => {
         page: 2,
         pageSize: 25,
         filter,
-        visibleCollections: [1],
+        visibleCollections: ["1"],
       });
 
       expect(response.success).toBe(true);
       expect(archivistClient.searchText).toHaveBeenCalledWith(
         "",
-        [500, 1049],
+        ["500", "1049"],
         undefined,
         25,
         2,
@@ -1045,7 +1057,8 @@ describe("PortalGateway", () => {
       const response = await search(client, {
         userId: 7,
         searchTerm: "car",
-        filter: { type: "constraint", uid: "730044" },
+        // a JSON number is no UID (#32)
+        filter: { type: "constraint", uid: 730044 },
       });
 
       expect(response.success).toBe(false);
@@ -1070,7 +1083,7 @@ describe("PortalGateway", () => {
       const response = await search(client, {
         userId: 7,
         searchTerm: "car",
-        filter: { type: "individuals-of", uid: 730044 },
+        filter: { type: "individuals-of", uid: "730044" },
       });
 
       expect(response.success).toBe(false);
@@ -1088,28 +1101,28 @@ describe("PortalGateway", () => {
 
     it("forwards the input with the session's collections, never the payload's", async () => {
       const client = createClient("socket-hybrid");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
-      const filter = { type: "constraint", uid: 670122 };
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
+      const filter = { type: "constraint", uid: "670122" };
 
       const response = await search(client, {
         userId: 7,
         query: "car",
         filter,
-        valuesOf: 550003,
+        valuesOf: "550003",
         limit: 5,
-        visibleCollections: [1],
+        visibleCollections: ["1"],
       });
 
       expect(response.success).toBe(true);
       expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
-        { query: "car", filter, valuesOf: 550003, limit: 5 },
-        [500, 1049],
+        { query: "car", filter, valuesOf: "550003", limit: 5 },
+        ["500", "1049"],
       );
     });
 
     it("forwards vectors: false, for names only (#965)", async () => {
       const client = createClient("socket-hybrid-names-only");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
 
       const response = await search(client, {
         userId: 7,
@@ -1120,35 +1133,35 @@ describe("PortalGateway", () => {
       expect(response.success).toBe(true);
       expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
         expect.objectContaining({ query: "passenger", vectors: false }),
-        [500, 1049],
+        ["500", "1049"],
       );
     });
 
     it("narrows to a collection the session sees (#1217)", async () => {
       const client = createClient("socket-hybrid-narrow");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
 
       const response = await search(client, {
         userId: 7,
         query: "car",
-        collectionUID: 500,
+        collectionUID: "500",
       });
 
       expect(response.success).toBe(true);
       expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
-        { query: "car", collectionUID: 500 },
-        [500, 1049],
+        { query: "car", collectionUID: "500" },
+        ["500", "1049"],
       );
     });
 
     it("refuses a collection the session can't see, without searching (#1217)", async () => {
       const client = createClient("socket-hybrid-hidden");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
 
       const response = await search(client, {
         userId: 7,
         query: "car",
-        collectionUID: 4242,
+        collectionUID: "4242",
       });
 
       expect(response.success).toBe(false);
@@ -1205,7 +1218,7 @@ describe("PortalGateway", () => {
       {
         mention: "Trinity",
         want: "individual",
-        under: 990010,
+        under: "990010",
         context: {
           description: "a hacker who works with Morpheus",
           related: [{ name: "Morpheus" }],
@@ -1216,19 +1229,19 @@ describe("PortalGateway", () => {
 
     it("forwards every mention with the session's collections, never the payload's", async () => {
       const client = createClient("socket-resolve");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
 
       const response = await resolve(client, {
         userId: 7,
         mentions,
-        visibleCollections: [1],
+        visibleCollections: ["1"],
       });
 
       expect(response.success).toBe(true);
-      expect(archivistClient.resolve).toHaveBeenCalledWith(
-        { mentions },
-        [500, 1049],
-      );
+      expect(archivistClient.resolve).toHaveBeenCalledWith({ mentions }, [
+        "500",
+        "1049",
+      ]);
     });
 
     it("refuses a malformed request, an anonymous socket and a session with no collections", async () => {
@@ -1274,18 +1287,18 @@ describe("PortalGateway", () => {
 
     it("forwards every concept with the session's collections, never the payload's", async () => {
       const client = createClient("socket-suggest");
-      setConnectedClient(client, { visibleCollections: [500, 1049] });
+      setConnectedClient(client, { visibleCollections: ["500", "1049"] });
 
       const response = await suggest(client, {
         userId: 7,
         concepts,
-        visibleCollections: [1],
+        visibleCollections: ["1"],
       });
 
       expect(response.success).toBe(true);
       expect(archivistClient.suggestSupertype).toHaveBeenCalledWith(
         { concepts },
-        [500, 1049],
+        ["500", "1049"],
       );
     });
 
@@ -1312,14 +1325,14 @@ describe("PortalGateway", () => {
     const client = createClient("socket-guest-write");
     setConnectedClient(client, {
       isGuest: true,
-      visibleCollections: [500],
+      visibleCollections: ["500"],
       defaultCollectionId: null,
     });
 
     const response = await gateway.handleFactCreate(
       client as any,
       createMessage(
-        { collection_uid: 500 },
+        { collection_uid: "500" },
         "fact-create-guest",
         "fact/create",
       ),
@@ -1345,17 +1358,17 @@ describe("PortalGateway", () => {
 
     it("rejects unauthenticated sockets and guests without calling Archivist", async () => {
       const anon = await updateFact(createClient("socket-update-anon"), {
-        fact_uid: 1,
+        fact_uid: "1",
       });
       const guestClient = createClient("socket-update-guest");
       setConnectedClient(guestClient, {
         isGuest: true,
-        visibleCollections: [500],
+        visibleCollections: ["500"],
         defaultCollectionId: null,
       });
       const guest = await updateFact(guestClient, {
-        fact_uid: 1,
-        collection_uid: 500,
+        fact_uid: "1",
+        collection_uid: "500",
       });
 
       expect(anon.error).toContain("Not authenticated");
@@ -1368,28 +1381,28 @@ describe("PortalGateway", () => {
       const client = createClient("socket-update-ok");
       setConnectedClient(client, {
         isGuest: false,
-        visibleCollections: [500, 600],
-        defaultCollectionId: 500,
+        visibleCollections: ["500", "600"],
+        defaultCollectionId: "500",
       });
 
       const response = await updateFact(client, {
-        fact_uid: 1,
+        fact_uid: "1",
         rel_type_name: "is part of",
         collection_name: "Everyone's Facts",
         callerScope: {
-          visibleCollections: [999],
-          writableCollections: [999],
+          visibleCollections: ["999"],
+          writableCollections: ["999"],
           isAdmin: true,
         },
       });
 
       expect(response.success).toBe(true);
       expect(archivistClient.updateFact).toHaveBeenCalledWith(
-        { fact_uid: 1, rel_type_name: "is part of" },
+        { fact_uid: "1", rel_type_name: "is part of" },
         {
-          visibleCollections: [500, 600],
-          writableCollections: [500],
-          defaultCollectionId: 500,
+          visibleCollections: ["500", "600"],
+          writableCollections: ["500"],
+          defaultCollectionId: "500",
           isAdmin: false,
         },
       );
@@ -1399,11 +1412,11 @@ describe("PortalGateway", () => {
       const client = createClient("socket-update-stay");
       setConnectedClient(client, {
         isGuest: false,
-        visibleCollections: [500, 600],
-        defaultCollectionId: 500,
+        visibleCollections: ["500", "600"],
+        defaultCollectionId: "500",
       });
 
-      await updateFact(client, { fact_uid: 1, full_definition: "x" });
+      await updateFact(client, { fact_uid: "1", full_definition: "x" });
 
       const [fact] = (archivistClient.updateFact as jest.Mock).mock.calls[0];
       expect(fact).not.toHaveProperty("collection_uid");
@@ -1413,14 +1426,14 @@ describe("PortalGateway", () => {
       const client = createClient("socket-update-move");
       setConnectedClient(client, {
         isGuest: false,
-        visibleCollections: [500],
-        defaultCollectionId: 500,
+        visibleCollections: ["500"],
+        defaultCollectionId: "500",
       });
 
-      await updateFact(client, { fact_uid: 1, collection_uid: 0 });
+      await updateFact(client, { fact_uid: "1", collection_uid: "0" });
 
       const [fact] = (archivistClient.updateFact as jest.Mock).mock.calls[0];
-      expect(fact.collection_uid).toBe(0);
+      expect(fact.collection_uid).toBe("0");
     });
 
     it("surfaces an Archivist denial as a forbidden error, with no broadcast", async () => {
@@ -1432,7 +1445,7 @@ describe("PortalGateway", () => {
       const broadcast = jest.spyOn(gateway as any, "broadcastToEnvironment");
 
       const response = await updateFact(client, {
-        fact_uid: 1,
+        fact_uid: "1",
         full_definition: "x",
       });
 
@@ -1448,7 +1461,7 @@ describe("PortalGateway", () => {
 
   it("passes visibleCollections to getEntityCollections", async () => {
     const client = createClient("socket-collections-ok");
-    setConnectedClient(client, { visibleCollections: [101, 202] });
+    setConnectedClient(client, { visibleCollections: ["101", "202"] });
 
     const response = await gateway.handleEntityCollectionsGet(
       client as any,
@@ -1459,11 +1472,11 @@ describe("PortalGateway", () => {
     // and the caller's scope, so Archivist marks what they may write (#1102)
     expect(archivistClient.getEntityCollections).toHaveBeenCalledWith(
       true,
-      [101, 202],
+      ["101", "202"],
       {
-        visibleCollections: [101, 202],
-        writableCollections: [11],
-        defaultCollectionId: 11,
+        visibleCollections: ["101", "202"],
+        writableCollections: ["11"],
+        defaultCollectionId: "11",
         isAdmin: false,
       },
     );
@@ -1472,13 +1485,13 @@ describe("PortalGateway", () => {
   it("marks the caller's own and default collections, keeping Archivist's marks (#1312)", async () => {
     const client = createClient("socket-collections-marked");
     setConnectedClient(client, {
-      visibleCollections: [11, 202, 303],
-      ownedCollections: [11, 303],
+      visibleCollections: ["11", "202", "303"],
+      ownedCollections: ["11", "303"],
     });
     archivistClient.getEntityCollections.mockResolvedValueOnce([
-      { uid: 11, writable: true, isPublic: false },
-      { uid: 202, writable: false, isPublic: true },
-      { uid: 303, writable: true, isPublic: false },
+      { uid: "11", writable: true, isPublic: false },
+      { uid: "202", writable: false, isPublic: true },
+      { uid: "303", writable: true, isPublic: false },
     ]);
 
     const response = await gateway.handleEntityCollectionsGet(
@@ -1489,21 +1502,21 @@ describe("PortalGateway", () => {
     expect(response.success).toBe(true);
     expect(response.data).toEqual([
       {
-        uid: 11,
+        uid: "11",
         writable: true,
         isPublic: false,
         isOwned: true,
         isDefault: true,
       },
       {
-        uid: 202,
+        uid: "202",
         writable: false,
         isPublic: true,
         isOwned: false,
         isDefault: false,
       },
       {
-        uid: 303,
+        uid: "303",
         writable: true,
         isPublic: false,
         isOwned: true,
@@ -1544,7 +1557,7 @@ describe("PortalGateway", () => {
     ];
     const define = {
       name: "fx_noop",
-      kindUid: 730044,
+      kindUid: "730044",
       params: [],
       dsl: "return $self",
     };
@@ -1564,19 +1577,19 @@ describe("PortalGateway", () => {
       ),
       gateway.handleMethodPreviewUpdate(
         client,
-        createMessage({ methodEntityUid: 9, dsl: "return $self" }),
+        createMessage({ methodEntityUid: "9", dsl: "return $self" }),
       ),
       gateway.handleMethodUpdateDefinition(
         client,
-        createMessage({ methodEntityUid: 9, dsl: "return $self", key: "k" }),
+        createMessage({ methodEntityUid: "9", dsl: "return $self", key: "k" }),
       ),
       gateway.handleMethodPreviewRemove(
         client,
-        createMessage({ methodEntityUid: 9 }),
+        createMessage({ methodEntityUid: "9" }),
       ),
       gateway.handleMethodRemoveDefinition(
         client,
-        createMessage({ methodEntityUid: 9, key: "k" }),
+        createMessage({ methodEntityUid: "9", key: "k" }),
       ),
     ];
 
@@ -1600,7 +1613,7 @@ describe("PortalGateway", () => {
       const guest = createClient("socket-author-guest");
       setConnectedClient(guest, {
         isGuest: true,
-        visibleCollections: [22],
+        visibleCollections: ["22"],
         defaultCollectionId: null,
       });
       const anon = createClient("socket-author-anon");
@@ -1622,11 +1635,11 @@ describe("PortalGateway", () => {
         gateway.handleMethodDefine(client, createMessage(define)),
         gateway.handleMethodUpdateDefinition(
           client,
-          createMessage({ methodEntityUid: 9, dsl: "x" }),
+          createMessage({ methodEntityUid: "9", dsl: "x" }),
         ),
         gateway.handleMethodRemoveDefinition(
           client,
-          createMessage({ methodEntityUid: 9 }),
+          createMessage({ methodEntityUid: "9" }),
         ),
       ])) {
         expect(response.success).toBe(false);
@@ -1639,12 +1652,12 @@ describe("PortalGateway", () => {
       const client: any = createClient("socket-author-admin");
       setConnectedClient(client, { isAdmin: true });
       const scope = {
-        visibleCollections: [11, 22],
-        writableCollections: [11],
-        defaultCollectionId: 11,
+        visibleCollections: ["11", "22"],
+        writableCollections: ["11"],
+        defaultCollectionId: "11",
         isAdmin: true,
       };
-      const forged = { isAdmin: true, visibleCollections: [1] };
+      const forged = { isAdmin: true, visibleCollections: ["1"] };
 
       for (const response of await Promise.all(
         author(client).concat(
@@ -1670,22 +1683,22 @@ describe("PortalGateway", () => {
         "k",
       );
       expect(archivistClient.previewUpdateMethod).toHaveBeenCalledWith(
-        9,
+        "9",
         { dsl: "return $self" },
         scope,
       );
       expect(archivistClient.updateMethodDefinition).toHaveBeenCalledWith(
-        9,
+        "9",
         { dsl: "return $self" },
         scope,
         "k",
       );
       expect(archivistClient.previewRemoveMethod).toHaveBeenCalledWith(
-        9,
+        "9",
         scope,
       );
       expect(archivistClient.removeMethodDefinition).toHaveBeenCalledWith(
-        9,
+        "9",
         scope,
         "k",
       );
@@ -1720,18 +1733,18 @@ describe("PortalGateway", () => {
       });
       archivistClient.deleteFact = jest
         .fn()
-        .mockResolvedValue({ fact_uid: 5, success: true });
+        .mockResolvedValue({ fact_uid: "5", success: true });
       archivistClient.removeMethodDefinition = jest
         .fn()
         .mockResolvedValue({ removed: true });
     });
 
-    const deleteEntity = (client: any, uid = 42) =>
+    const deleteEntity = (client: any, uid = "42") =>
       gateway.handleDeleteEntity(
         client,
         createMessage({ uid, userId: 7 }, "del-entity", "user:deleteEntity"),
       );
-    const deleteFact = (client: any, uid = 5) =>
+    const deleteFact = (client: any, uid = "5") =>
       gateway.handleDeleteFact(
         client,
         createMessage({ uid, userId: 7 }, "del-fact", "user:deleteFact"),
@@ -1744,7 +1757,7 @@ describe("PortalGateway", () => {
       const fact = await deleteFact(client as any);
       const method = await gateway.handleMethodRemoveDefinition(
         client as any,
-        createMessage({ methodEntityUid: 9 }),
+        createMessage({ methodEntityUid: "9" }),
       );
 
       for (const response of [entity, fact, method]) {
@@ -1760,7 +1773,7 @@ describe("PortalGateway", () => {
       const client = createClient("socket-del-guest");
       setConnectedClient(client, {
         isGuest: true,
-        visibleCollections: [22],
+        visibleCollections: ["22"],
         defaultCollectionId: null,
       });
 
@@ -1778,17 +1791,17 @@ describe("PortalGateway", () => {
       const client = createClient("socket-del-user");
       setConnectedClient(client);
 
-      await deleteEntity(client as any, 42);
-      await deleteFact(client as any, 5);
+      await deleteEntity(client as any, "42");
+      await deleteFact(client as any, "5");
 
       const scope = {
-        visibleCollections: [11, 22],
-        writableCollections: [11],
-        defaultCollectionId: 11,
+        visibleCollections: ["11", "22"],
+        writableCollections: ["11"],
+        defaultCollectionId: "11",
         isAdmin: false,
       };
-      expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, scope);
-      expect(archivistClient.deleteFact).toHaveBeenCalledWith(5, scope);
+      expect(archivistClient.deleteEntity).toHaveBeenCalledWith("42", scope);
+      expect(archivistClient.deleteFact).toHaveBeenCalledWith("5", scope);
     });
 
     it("ignores any scope a client puts in the payload", async () => {
@@ -1798,20 +1811,23 @@ describe("PortalGateway", () => {
       await gateway.handleDeleteEntity(
         client as any,
         createMessage({
-          uid: 42,
+          uid: "42",
           userId: 7,
           deleteScope: {
-            visibleCollections: [999],
-            writableCollections: [999],
-            defaultCollectionId: 999,
+            visibleCollections: ["999"],
+            writableCollections: ["999"],
+            defaultCollectionId: "999",
             isAdmin: true,
           },
         }),
       );
 
       expect(archivistClient.deleteEntity).toHaveBeenCalledWith(
-        42,
-        expect.objectContaining({ isAdmin: false, writableCollections: [11] }),
+        "42",
+        expect.objectContaining({
+          isAdmin: false,
+          writableCollections: ["11"],
+        }),
       );
     });
 
@@ -1826,12 +1842,12 @@ describe("PortalGateway", () => {
         createMessage({ jwt: "a.b.c" }, "auth-admin", "auth"),
       );
 
-      await deleteEntity(client as any, 42);
+      await deleteEntity(client as any, "42");
 
-      expect(archivistClient.deleteEntity).toHaveBeenCalledWith(42, {
-        visibleCollections: [11, 22, 33],
-        writableCollections: [11],
-        defaultCollectionId: 11,
+      expect(archivistClient.deleteEntity).toHaveBeenCalledWith("42", {
+        visibleCollections: ["11", "22", "33"],
+        writableCollections: ["11"],
+        defaultCollectionId: "11",
         isAdmin: true,
       });
     });
@@ -1868,7 +1884,7 @@ describe("PortalGateway", () => {
     });
 
     describe("collection delete (#1061)", () => {
-      const deleteCollection = (client: any, payload: any = { uid: 77 }) =>
+      const deleteCollection = (client: any, payload: any = { uid: "77" }) =>
         gateway.handleEntityCollectionDelete(
           client,
           createMessage(payload, "del-coll", "entity:collection-delete"),
@@ -1886,7 +1902,7 @@ describe("PortalGateway", () => {
         const guestClient = createClient("socket-coll-guest");
         setConnectedClient(guestClient, {
           isGuest: true,
-          visibleCollections: [22],
+          visibleCollections: ["22"],
           defaultCollectionId: null,
         });
         const guest = await deleteCollection(guestClient);
@@ -1901,19 +1917,19 @@ describe("PortalGateway", () => {
         setConnectedClient(client);
 
         await deleteCollection(client, {
-          uid: 77,
+          uid: "77",
           factHandling: "clear",
           deleteScope: {
-            visibleCollections: [999],
+            visibleCollections: ["999"],
             writableCollections: [],
             isAdmin: true,
           },
         });
 
-        expect(archivistClient.deleteCollection).toHaveBeenCalledWith(77, {
-          visibleCollections: [11, 22],
-          writableCollections: [11],
-          defaultCollectionId: 11,
+        expect(archivistClient.deleteCollection).toHaveBeenCalledWith("77", {
+          visibleCollections: ["11", "22"],
+          writableCollections: ["11"],
+          defaultCollectionId: "11",
           isAdmin: false,
         });
       });
@@ -1922,32 +1938,37 @@ describe("PortalGateway", () => {
         const client = createClient("socket-coll-owned");
         const otherTab = createClient("socket-coll-owned-2");
         const owned = {
-          visibleCollections: [11, 22, 77],
-          ownedCollections: [11, 77],
+          visibleCollections: ["11", "22", "77"],
+          ownedCollections: ["11", "77"],
         };
         setConnectedClient(client, owned);
         setConnectedClient(otherTab, owned);
-        shutterClient.removeCollectionOwner = jest.fn().mockResolvedValue([11]);
+        shutterClient.removeCollectionOwner = jest
+          .fn()
+          .mockResolvedValue(["11"]);
 
-        await deleteCollection(client, { uid: 77 });
+        await deleteCollection(client, { uid: "77" });
 
         expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
-          77,
-          expect.objectContaining({ writableCollections: [11, 77] }),
+          "77",
+          expect.objectContaining({ writableCollections: ["11", "77"] }),
         );
-        expect(shutterClient.removeCollectionOwner).toHaveBeenCalledWith(7, 77);
+        expect(shutterClient.removeCollectionOwner).toHaveBeenCalledWith(
+          7,
+          "77",
+        );
         for (const socket of [client, otherTab]) {
           const data = (gateway as any).connectedClients.get(socket.id);
-          expect(data.ownedCollections).toEqual([11]);
-          expect(data.visibleCollections).toEqual([11, 22]);
+          expect(data.ownedCollections).toEqual(["11"]);
+          expect(data.visibleCollections).toEqual(["11", "22"]);
         }
       });
 
-      it("rejects a payload without a numeric uid", async () => {
+      it("rejects a uid that isn't UID text, a JSON number included (#32)", async () => {
         const client = createClient("socket-coll-bad");
         setConnectedClient(client);
 
-        const response = await deleteCollection(client, { uid: "77" });
+        const response = await deleteCollection(client, { uid: 77 });
 
         expect(response.success).toBe(false);
         expect(archivistClient.deleteCollection).not.toHaveBeenCalled();
@@ -1975,9 +1996,11 @@ describe("PortalGateway", () => {
         );
 
       beforeEach(() => {
-        archivistClient.emptyCollection = jest
-          .fn()
-          .mockResolvedValue({ uid: 77, name: "Import", deletedFactCount: 2 });
+        archivistClient.emptyCollection = jest.fn().mockResolvedValue({
+          uid: "77",
+          name: "Import",
+          deletedFactCount: "2",
+        });
       });
 
       // Nothing can be confirmed past a refusal since #1073, so a client's
@@ -1985,16 +2008,19 @@ describe("PortalGateway", () => {
       it("passes the caller's scope through, and no confirmation", async () => {
         const client = createClient("socket-coll-empty");
         setConnectedClient(client, {
-          visibleCollections: [11, 22, 77],
-          ownedCollections: [11, 77],
+          visibleCollections: ["11", "22", "77"],
+          ownedCollections: ["11", "77"],
         });
 
-        await emptyCollection(client, { uid: 77, confirmReferences: true });
+        await emptyCollection(client, { uid: "77", confirmReferences: true });
 
         expect(
           (archivistClient.emptyCollection as jest.Mock).mock.calls,
         ).toEqual([
-          [77, expect.objectContaining({ writableCollections: [11, 77] })],
+          [
+            "77",
+            expect.objectContaining({ writableCollections: ["11", "77"] }),
+          ],
         ]);
       });
     });
@@ -2009,10 +2035,10 @@ describe("PortalGateway", () => {
       beforeEach(() => {
         archivistClient.createCollection = jest
           .fn()
-          .mockResolvedValue({ uid: 88, name: "Import 3" });
+          .mockResolvedValue({ uid: "88", name: "Import 3" });
         shutterClient.addCollectionOwner = jest
           .fn()
-          .mockResolvedValue([11, 88]);
+          .mockResolvedValue(["11", "88"]);
       });
 
       it("creates it with the session's author, records the owner and updates every socket", async () => {
@@ -2020,9 +2046,9 @@ describe("PortalGateway", () => {
         const otherTab = createClient("socket-new-coll-2");
         setConnectedClient(client, {
           username: "benson",
-          ownedCollections: [11],
+          ownedCollections: ["11"],
         });
-        setConnectedClient(otherTab, { ownedCollections: [11] });
+        setConnectedClient(otherTab, { ownedCollections: ["11"] });
 
         const response = await createCollection(client, {
           name: " Import 3 ",
@@ -2035,11 +2061,11 @@ describe("PortalGateway", () => {
           description: undefined,
           author: "benson",
         });
-        expect(shutterClient.addCollectionOwner).toHaveBeenCalledWith(7, 88);
+        expect(shutterClient.addCollectionOwner).toHaveBeenCalledWith(7, "88");
         for (const socket of [client, otherTab]) {
           const data = (gateway as any).connectedClients.get(socket.id);
-          expect(data.ownedCollections).toEqual([11, 88]);
-          expect(data.visibleCollections).toEqual([11, 22, 88]);
+          expect(data.ownedCollections).toEqual(["11", "88"]);
+          expect(data.visibleCollections).toEqual(["11", "22", "88"]);
         }
       });
 
@@ -2055,8 +2081,11 @@ describe("PortalGateway", () => {
 
         expect(response.success).toBe(false);
         expect(archivistClient.deleteCollection).toHaveBeenCalledWith(
-          88,
-          expect.objectContaining({ visibleCollections: [88], isAdmin: true }),
+          "88",
+          expect.objectContaining({
+            visibleCollections: ["88"],
+            isAdmin: true,
+          }),
         );
       });
 
@@ -2076,7 +2105,7 @@ describe("PortalGateway", () => {
         "Update denied: your privileges do not permit this change";
       const updateCollection = (
         client: any,
-        payload: any = { uid: 77, name: "Renamed" },
+        payload: any = { uid: "77", name: "Renamed" },
       ) =>
         gateway.handleEntityCollectionUpdate(
           client,
@@ -2086,7 +2115,7 @@ describe("PortalGateway", () => {
       beforeEach(() => {
         archivistClient.updateCollection = jest.fn().mockResolvedValue({
           success: true,
-          collection: { uid: 77, name: "Renamed", updatedFactCount: 2 },
+          collection: { uid: "77", name: "Renamed", updatedFactCount: "2" },
         });
       });
 
@@ -2095,7 +2124,7 @@ describe("PortalGateway", () => {
         const guestClient = createClient("socket-upd-guest");
         setConnectedClient(guestClient, {
           isGuest: true,
-          visibleCollections: [22],
+          visibleCollections: ["22"],
           defaultCollectionId: null,
         });
         const guest = await updateCollection(guestClient);
@@ -2112,23 +2141,23 @@ describe("PortalGateway", () => {
         setConnectedClient(client);
 
         await updateCollection(client, {
-          uid: 77,
+          uid: "77",
           name: "Renamed",
           description: "d",
           callerScope: {
-            visibleCollections: [999],
-            writableCollections: [999],
-            defaultCollectionId: 999,
+            visibleCollections: ["999"],
+            writableCollections: ["999"],
+            defaultCollectionId: "999",
             isAdmin: true,
           },
         });
 
         expect(archivistClient.updateCollection).toHaveBeenCalledWith(
-          { uid: 77, name: "Renamed", description: "d" },
+          { uid: "77", name: "Renamed", description: "d" },
           {
-            visibleCollections: [11, 22],
-            writableCollections: [11],
-            defaultCollectionId: 11,
+            visibleCollections: ["11", "22"],
+            writableCollections: ["11"],
+            defaultCollectionId: "11",
             isAdmin: false,
           },
         );
@@ -2138,7 +2167,7 @@ describe("PortalGateway", () => {
         const client = createClient("socket-upd-bad");
         setConnectedClient(client);
 
-        const response = await updateCollection(client, { uid: 77 });
+        const response = await updateCollection(client, { uid: "77" });
 
         expect(response.success).toBe(false);
         expect(archivistClient.updateCollection).not.toHaveBeenCalled();
@@ -2164,7 +2193,7 @@ describe("PortalGateway", () => {
       let emit: jest.Mock;
       const rename = (
         client: any,
-        payload: any = { entity_uid: 42, new_name: " Gadget " },
+        payload: any = { entity_uid: "42", new_name: " Gadget " },
       ) =>
         gateway.handleEntityRename(
           client,
@@ -2176,7 +2205,7 @@ describe("PortalGateway", () => {
         gateway.server = { to: jest.fn(() => ({ emit })) } as any;
         archivistClient.renameEntity = jest.fn().mockResolvedValue({
           success: true,
-          entity_uid: 42,
+          entity_uid: "42",
           new_name: "Gadget",
         });
       });
@@ -2186,7 +2215,7 @@ describe("PortalGateway", () => {
         const guestClient = createClient("socket-ren-guest");
         setConnectedClient(guestClient, {
           isGuest: true,
-          visibleCollections: [22],
+          visibleCollections: ["22"],
           defaultCollectionId: null,
         });
         const guest = await rename(guestClient);
@@ -2201,29 +2230,29 @@ describe("PortalGateway", () => {
         setConnectedClient(client, { environmentId: "env-1" });
 
         await rename(client, {
-          entity_uid: 42,
+          entity_uid: "42",
           new_name: " Gadget ",
           callerScope: {
-            visibleCollections: [999],
-            writableCollections: [999],
-            defaultCollectionId: 999,
+            visibleCollections: ["999"],
+            writableCollections: ["999"],
+            defaultCollectionId: "999",
             isAdmin: true,
           },
         });
 
         expect(archivistClient.renameEntity).toHaveBeenCalledWith(
-          42,
+          "42",
           "Gadget",
           {
-            visibleCollections: [11, 22],
-            writableCollections: [11],
-            defaultCollectionId: 11,
+            visibleCollections: ["11", "22"],
+            writableCollections: ["11"],
+            defaultCollectionId: "11",
             isAdmin: false,
           },
         );
         expect(gateway.server.to).toHaveBeenCalledWith("env:env-1");
         expect(emit).toHaveBeenCalledWith("entity:renamed", {
-          data: { entity_uid: 42, new_name: "Gadget" },
+          data: { entity_uid: "42", new_name: "Gadget" },
         });
       });
 
@@ -2265,52 +2294,52 @@ describe("PortalGateway", () => {
       [
         "handleSelectEntity",
         "selectEntity",
-        { userId: 7, environmentId: "env-1", uid: 42 },
+        { userId: 7, environmentId: "env-1", uid: "42" },
       ],
       [
         "handleSelectFact",
         "selectFact",
-        { userId: 7, environmentId: "env-1", uid: 2000000001 },
+        { userId: 7, environmentId: "env-1", uid: "2000000001" },
       ],
       ["handleSelectNone", "selectNone", {}],
       [
         "handleLoadSpecializationHierarchy",
         "loadSpecializationHierarchy",
-        { uid: 42, userId: 7 },
+        { uid: "42", userId: 7 },
       ],
       [
         "handleGetSpecializationHierarchy",
         "loadSpecializationHierarchy",
-        { uid: 42 },
+        { uid: "42" },
       ],
-      ["handleLoadEntity", "loadEntity", { uid: 42 }],
+      ["handleLoadEntity", "loadEntity", { uid: "42" }],
       [
         "handleClearEntities",
         "clearEnvironmentEntities",
         { userId: 7, environmentId: "env-1" },
       ],
-      ["handleLoadAllRelatedFacts", "loadAllRelatedFacts", { uid: 42 }],
-      ["handleLoadFactInstance", "loadFactInstance", { factUid: 2000000001 }],
+      ["handleLoadAllRelatedFacts", "loadAllRelatedFacts", { uid: "42" }],
+      ["handleLoadFactInstance", "loadFactInstance", { factUid: "2000000001" }],
       [
         "handleLoadSubtypesCone",
         "loadSubtypesCone",
-        { uid: 42, userId: 7, environmentId: "env-1" },
+        { uid: "42", userId: 7, environmentId: "env-1" },
       ],
-      ["handleUnloadEntity", "unloadEntity", { uid: 42, userId: 7 }],
+      ["handleUnloadEntity", "unloadEntity", { uid: "42", userId: 7 }],
       [
         "handleUnloadSubtypesCone",
         "unloadSubtypesCone",
-        { uid: 42, userId: 7 },
+        { uid: "42", userId: 7 },
       ],
       [
         "handleLoadEntities",
         "loadMultipleEntities",
-        { uids: [42, 43], userId: 7 },
+        { uids: ["42", "43"], userId: 7 },
       ],
       [
         "handleUnloadEntities",
         "unloadMultipleEntities",
-        { uids: [42, 43], userId: 7, environmentId: "env-1" },
+        { uids: ["42", "43"], userId: 7, environmentId: "env-1" },
       ],
     ];
 
@@ -2339,8 +2368,8 @@ describe("PortalGateway", () => {
 
   describe("method script dry run (#1264)", () => {
     const steps = [
-      { let: "a", target: 730044, method: "create", args: { name: "A" } },
-      { target: "$a", method: "addPart", args: { partKindUid: 1 } },
+      { let: "a", target: "730044", method: "create", args: { name: "A" } },
+      { target: "$a", method: "addPart", args: { partKindUid: "1" } },
     ];
     const dryRunScript = (client: any, payload: any) =>
       gateway.handleMethodDryRunScript(
@@ -2363,38 +2392,38 @@ describe("PortalGateway", () => {
       const response = await dryRunScript(client, {
         userId: 7,
         steps,
-        collectionUid: 11,
-        visibleCollections: [1],
+        collectionUid: "11",
+        visibleCollections: ["1"],
         isAdmin: false,
       });
 
       expect(response.success).toBe(true);
       expect(archivistClient.dryRunMethodScript).toHaveBeenCalledWith({
         steps,
-        collectionUid: 11,
-        visibleCollections: [11, 22],
-        defaultCollectionId: 11,
+        collectionUid: "11",
+        visibleCollections: ["11", "22"],
+        defaultCollectionId: "11",
         ownedCollections: [],
         isAdmin: true,
         author: "hugo",
-        authorUid: 1000000081,
+        authorUid: "1000000081",
       });
     });
 
     it("lets the script write into a collection the session owns (#1288)", async () => {
       const client = createClient("socket-script-owned");
       setConnectedCaller(client, {
-        visibleCollections: [11, 22, 44],
-        ownedCollections: [11, 44],
+        visibleCollections: ["11", "22", "44"],
+        ownedCollections: ["11", "44"],
       });
 
-      await dryRunScript(client, { steps, collectionUid: 44 });
+      await dryRunScript(client, { steps, collectionUid: "44" });
 
       expect(archivistClient.dryRunMethodScript).toHaveBeenCalledWith(
         expect.objectContaining({
-          collectionUid: 44,
-          visibleCollections: [11, 22, 44],
-          ownedCollections: [44],
+          collectionUid: "44",
+          visibleCollections: ["11", "22", "44"],
+          ownedCollections: ["44"],
         }),
       );
     });
@@ -2407,7 +2436,7 @@ describe("PortalGateway", () => {
         steps: [],
         failedStep: {
           index: 0,
-          target: 730044,
+          target: "730044",
           method: "create",
           message: "x",
         },
@@ -2465,7 +2494,7 @@ describe("PortalGateway", () => {
   });
 
   describe("method script commit (#1276)", () => {
-    const steps = [{ let: "a", target: 730044, method: "create" }];
+    const steps = [{ let: "a", target: "730044", method: "create" }];
     const commitScript = (client: any, payload: any) =>
       gateway.handleMethodCommitScript(
         client as any,
@@ -2492,8 +2521,8 @@ describe("PortalGateway", () => {
       const response = await commitScript(client, {
         steps,
         key: "k1",
-        collectionUid: 11,
-        visibleCollections: [1],
+        collectionUid: "11",
+        visibleCollections: ["1"],
         isAdmin: false,
       });
 
@@ -2502,13 +2531,13 @@ describe("PortalGateway", () => {
       expect(archivistClient.commitMethodScript).toHaveBeenCalledWith({
         steps,
         key: "k1",
-        collectionUid: 11,
-        visibleCollections: [11, 22],
-        defaultCollectionId: 11,
+        collectionUid: "11",
+        visibleCollections: ["11", "22"],
+        defaultCollectionId: "11",
         ownedCollections: [],
         isAdmin: true,
         author: "hugo",
-        authorUid: 1000000081,
+        authorUid: "1000000081",
       });
     });
 
@@ -2529,8 +2558,8 @@ describe("PortalGateway", () => {
   });
 
   describe("method callers (#1454)", () => {
-    const steps = [{ target: 730044, method: "create" }];
-    const HUGO = { author: "hugo", authorUid: 1000000081 };
+    const steps = [{ target: "730044", method: "create" }];
+    const HUGO = { author: "hugo", authorUid: "1000000081" };
 
     beforeEach(() => {
       archivistClient.invokeMethod = jest.fn().mockResolvedValue({});
@@ -2554,7 +2583,7 @@ describe("PortalGateway", () => {
         gateway.handleMethodInvoke(
           client,
           createMessage(
-            { entityUid: 1, methodName: "m", params: {}, ...extra },
+            { entityUid: "1", methodName: "m", params: {}, ...extra },
             "invoke",
             "method:invoke",
           ),
@@ -2595,7 +2624,7 @@ describe("PortalGateway", () => {
       const client: any = createClient("socket-caller-claim");
       setConnectedCaller(client, { personUid: null });
 
-      await run(client, { author: "mallory", authorUid: 1 });
+      await run(client, { author: "mallory", authorUid: "1" });
 
       const expected = { author: "hugo", authorUid: null };
       expect(
@@ -2613,7 +2642,7 @@ describe("PortalGateway", () => {
       const client: any = createClient("socket-caller-none");
       setConnectedClient(client, {
         email: "hugo@example.com",
-        personUid: 1000000081,
+        personUid: "1000000081",
       });
 
       const answers = await run(client, { author: "hugo" });
@@ -2631,7 +2660,7 @@ describe("PortalGateway", () => {
     it("a library edit's preview and commit carry the admin's username and person UID", async () => {
       const admin: any = createClient("socket-caller-library");
       setConnectedCaller(admin, { isAdmin: true });
-      const edit = { kind: "rename", uid: 730044, name: "physical thing" };
+      const edit = { kind: "rename", uid: "730044", name: "physical thing" };
 
       await gateway.handleLibraryEditPreview(
         admin,
@@ -2639,7 +2668,7 @@ describe("PortalGateway", () => {
       );
       await gateway.handleLibraryEditCommit(
         admin,
-        createMessage({ edit, key: "k", authorUid: 1 }),
+        createMessage({ edit, key: "k", authorUid: "1" }),
       );
 
       expect(archivistClient.previewLibraryEdit).toHaveBeenCalledWith(
@@ -2653,7 +2682,7 @@ describe("PortalGateway", () => {
     it("a library edit by a session with no username is refused", async () => {
       const admin: any = createClient("socket-caller-library-none");
       setConnectedClient(admin, { isAdmin: true });
-      const edit = { kind: "rename", uid: 730044, name: "physical thing" };
+      const edit = { kind: "rename", uid: "730044", name: "physical thing" };
 
       const preview = await gateway.handleLibraryEditPreview(
         admin,
@@ -2689,7 +2718,7 @@ describe("PortalGateway", () => {
 
     const exportRequest = (collections?: unknown) => ({
       userId: 999,
-      visibleCollections: [99],
+      visibleCollections: ["99"],
       criteria: { collections, creators: ["hugo"] },
       options: { format: "csv", includeMetadata: false, maxRecords: 10 },
     });
@@ -2707,13 +2736,13 @@ describe("PortalGateway", () => {
 
         const response = await gateway[handler](
           client,
-          createMessage(exportRequest([22])),
+          createMessage(exportRequest(["22"])),
         );
 
         expect(response.success).toBe(true);
         expect(prismClient[method]).toHaveBeenCalledWith({
           userId: "7",
-          criteria: { collections: [22], creators: ["hugo"] },
+          criteria: { collections: ["22"], creators: ["hugo"] },
           options: { format: "csv", includeMetadata: false, maxRecords: 10 },
         });
       },
@@ -2729,7 +2758,7 @@ describe("PortalGateway", () => {
 
         expect(prismClient[method]).toHaveBeenCalledWith(
           expect.objectContaining({
-            criteria: { collections: [11, 22], creators: ["hugo"] },
+            criteria: { collections: ["11", "22"], creators: ["hugo"] },
           }),
         );
       },
@@ -2743,7 +2772,7 @@ describe("PortalGateway", () => {
 
         const response = await gateway[handler](
           client,
-          createMessage(exportRequest([22, 99])),
+          createMessage(exportRequest(["22", "99"])),
         );
 
         expect(response.success).toBe(false);
@@ -2768,7 +2797,7 @@ describe("PortalGateway", () => {
 
         expect(prismClient[method]).toHaveBeenCalledWith({
           userId: "7",
-          visibleCollections: [11, 22],
+          visibleCollections: ["11", "22"],
         });
       },
     );
@@ -2825,7 +2854,7 @@ describe("PortalGateway", () => {
       const user: any = createClient("socket-rebuild-user");
       setConnectedClient(user, { isAdmin: false });
       const guest: any = createClient("socket-rebuild-guest");
-      setConnectedClient(guest, { isGuest: true, visibleCollections: [22] });
+      setConnectedClient(guest, { isGuest: true, visibleCollections: ["22"] });
       const anon: any = createClient("socket-rebuild-anon");
 
       for (const client of [user, guest, anon]) {
@@ -2890,8 +2919,8 @@ describe("PortalGateway", () => {
           checks: [{ name: "row-counts", maxAge: 60 }],
           sweeps: ["name-drift"],
           callerScope: {
-            visibleCollections: [999],
-            writableCollections: [999],
+            visibleCollections: ["999"],
+            writableCollections: ["999"],
             isAdmin: true,
           },
         }),
@@ -2902,7 +2931,7 @@ describe("PortalGateway", () => {
         checks: [{ name: "row-counts", maxAge: 60 }],
         sweeps: ["name-drift"],
         callerScope: expect.objectContaining({
-          visibleCollections: [11, 22],
+          visibleCollections: ["11", "22"],
           isAdmin: false,
         }),
       });
@@ -2910,7 +2939,7 @@ describe("PortalGateway", () => {
 
     it("refuses a guest, an unauthenticated socket and a malformed request", async () => {
       const guest: any = createClient("socket-stats-guest");
-      setConnectedClient(guest, { isGuest: true, visibleCollections: [22] });
+      setConnectedClient(guest, { isGuest: true, visibleCollections: ["22"] });
       const anon: any = createClient("socket-stats-anon");
       const user: any = createClient("socket-stats-bad");
       setConnectedClient(user);
@@ -2956,8 +2985,8 @@ describe("PortalGateway", () => {
 
   describe("things cut off from anything (#1397)", () => {
     const claimed = {
-      visibleCollections: [999],
-      writableCollections: [999],
+      visibleCollections: ["999"],
+      writableCollections: ["999"],
       isAdmin: true,
     };
 
@@ -2986,7 +3015,7 @@ describe("PortalGateway", () => {
       expect(archivistClient.listCutOff).toHaveBeenCalledWith({
         limit: 10,
         callerScope: expect.objectContaining({
-          visibleCollections: [11, 22],
+          visibleCollections: ["11", "22"],
           isAdmin: false,
         }),
       });
@@ -2996,8 +3025,8 @@ describe("PortalGateway", () => {
       const user: any = createClient("socket-cutoff-attach");
       setConnectedClient(user, { isAdmin: false, username: "benson" });
       const payload = {
-        breakUid: 9001,
-        targetUid: 730044,
+        breakUid: "9001",
+        targetUid: "730044",
         definition: "that is collected",
         author: "someone else",
         callerScope: claimed,
@@ -3012,12 +3041,12 @@ describe("PortalGateway", () => {
           .success,
       ).toBe(true);
       const sent = {
-        breakUid: 9001,
-        targetUid: 730044,
+        breakUid: "9001",
+        targetUid: "730044",
         definition: "that is collected",
         author: "benson",
         callerScope: expect.objectContaining({
-          visibleCollections: [11, 22],
+          visibleCollections: ["11", "22"],
           isAdmin: false,
         }),
       };
@@ -3033,13 +3062,13 @@ describe("PortalGateway", () => {
       setConnectedClient(nameless);
       const user: any = createClient("socket-cutoff-bad");
       setConnectedClient(user, { username: "benson" });
-      const good = { breakUid: 9001, targetUid: 730044 };
+      const good = { breakUid: "9001", targetUid: "730044" };
 
       for (const [client, payload] of [
         [guest, good],
         [anon, good],
         [nameless, good],
-        [user, { breakUid: "9001", targetUid: 730044 }],
+        [user, { breakUid: 9001, targetUid: "730044" }],
       ]) {
         const response = await gateway.handleReconcileAttach(
           client,
@@ -3063,7 +3092,7 @@ describe("PortalGateway", () => {
 
       const response = await gateway.handleReconcileAttach(
         user,
-        createMessage({ breakUid: 9001, targetUid: 730044 }),
+        createMessage({ breakUid: "9001", targetUid: "730044" }),
       );
 
       expect(response.success).toBe(false);
@@ -3073,11 +3102,11 @@ describe("PortalGateway", () => {
 
   describe("changing the library on purpose (#1340)", () => {
     const claimed = {
-      visibleCollections: [999],
-      writableCollections: [999],
+      visibleCollections: ["999"],
+      writableCollections: ["999"],
       isAdmin: true,
     };
-    const edit = { kind: "rename", uid: 730044, name: "physical thing" };
+    const edit = { kind: "rename", uid: "730044", name: "physical thing" };
 
     beforeEach(() => {
       archivistClient.previewLibraryEdit = jest
@@ -3109,7 +3138,7 @@ describe("PortalGateway", () => {
         ).success,
       ).toBe(true);
       const callerScope = expect.objectContaining({
-        visibleCollections: [11, 22],
+        visibleCollections: ["11", "22"],
         isAdmin: true,
       });
       expect(archivistClient.previewLibraryEdit).toHaveBeenCalledWith({
@@ -3145,7 +3174,7 @@ describe("PortalGateway", () => {
       for (const [client, payload] of [
         [guest, { edit }],
         [anon, { edit }],
-        [admin, { edit: { kind: "delete", uid: 1 } }],
+        [admin, { edit: { kind: "delete", uid: "1" } }],
       ]) {
         expect(
           (
@@ -3254,6 +3283,107 @@ describe("PortalGateway", () => {
         expect(response.success).toBe(true);
       }
       expect(prismClient.isSetupComplete).not.toHaveBeenCalled();
+    });
+  });
+  // #32: the session's scope and every UID are text. Each case here was a
+  // silent failure: no error, just nothing found or the wrong environment.
+  describe("UIDs are text (#32)", () => {
+    it("unloads a cone in the session's environment, a UUID never turned into a number", async () => {
+      const client = createClient("socket-unload-cone-env");
+      setConnectedClient(client, {
+        environmentId: "2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41",
+      });
+      (apertureClient as any).unloadSubtypesCone = jest
+        .fn()
+        .mockResolvedValue({ success: true });
+
+      await gateway.handleUnloadSubtypesCone(
+        client as any,
+        createMessage({ uid: "730044", userId: 7 }),
+      );
+
+      const call = (apertureClient.unloadSubtypesCone as jest.Mock).mock
+        .calls[0];
+      expect(call[1]).toBe("730044");
+      // Number() made it NaN, and Aperture fell back to the default one
+      expect(call[2]).toBe("2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41");
+    });
+
+    it("searches in a scope that holds a # number, as written", async () => {
+      const client = createClient("socket-hybrid-hash");
+      setConnectedClient(client, { visibleCollections: ["11", "#34E-1"] });
+
+      await gateway.handleHybridSearch(
+        client as any,
+        createMessage(
+          { userId: 7, query: "car" },
+          "hybrid-hash",
+          "user:hybridSearch",
+        ),
+      );
+
+      expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
+        expect.objectContaining({ query: "car" }),
+        ["11", "#34E-1"],
+      );
+    });
+
+    it("drops a number from the session's scope instead of converting it", async () => {
+      const client = createClient("socket-numeric-scope");
+      setConnectedClient(client, { visibleCollections: [11, "22"] });
+
+      await gateway.handleHybridSearch(
+        client as any,
+        createMessage(
+          { userId: 7, query: "car" },
+          "hybrid-num",
+          "user:hybridSearch",
+        ),
+      );
+
+      expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
+        expect.anything(),
+        ["22"],
+      );
+    });
+
+    it("narrows a hybrid search by text: 44 in [11, 22, 44]", async () => {
+      const client = createClient("socket-hybrid-44");
+      setConnectedClient(client, { visibleCollections: ["11", "22", "44"] });
+
+      const narrowed = await gateway.handleHybridSearch(
+        client as any,
+        createMessage(
+          { userId: 7, query: "car", collectionUID: "44" },
+          "hybrid-44",
+          "user:hybridSearch",
+        ),
+      );
+      const hidden = await gateway.handleHybridSearch(
+        client as any,
+        createMessage(
+          { userId: 7, query: "car", collectionUID: "99" },
+          "hybrid-99",
+          "user:hybridSearch",
+        ),
+      );
+      const malformed = await gateway.handleHybridSearch(
+        client as any,
+        createMessage(
+          { userId: 7, query: "car", collectionUID: 44 },
+          "hybrid-n44",
+          "user:hybridSearch",
+        ),
+      );
+
+      expect(narrowed.success).toBe(true);
+      expect(hidden.success).toBe(false);
+      expect(malformed.success).toBe(false);
+      expect(archivistClient.searchHybrid).toHaveBeenCalledTimes(1);
+      expect(archivistClient.searchHybrid).toHaveBeenCalledWith(
+        expect.objectContaining({ collectionUID: "44" }),
+        ["11", "22", "44"],
+      );
     });
   });
 });

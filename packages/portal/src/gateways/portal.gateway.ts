@@ -101,6 +101,9 @@ import {
 } from "../shared/services/collections.service";
 import { ShutterRestClientService } from "../shared/services/shutter-rest-client.service";
 import { assertSearchableCollection } from "../search/search-filter";
+import { isUid, type Uid } from "@relica/types";
+import { uidsOf } from "../shared/uids";
+import { uidRefusalMessage } from "../shared/pipes";
 
 /**
  * The `origin` of every environment change made through this socket.
@@ -127,21 +130,21 @@ interface ConnectedClient {
   socketToken?: string;
   isGuest?: boolean;
   socket: Socket;
-  visibleCollections?: number[];
-  defaultCollectionId?: number | null;
+  visibleCollections?: Uid[];
+  defaultCollectionId?: Uid | null;
   /**
    * Collections this account owns, the default included (#1288). Resolved
    * at `auth` and kept current by Portal's own collection create and delete
    * (`updateOwnedCollections`), so a new collection is usable at once on
    * every socket of its owner.
    */
-  ownedCollections?: number[];
+  ownedCollections?: Uid[];
   /**
    * Graph individual (⊂ person 990010) representing the human behind this
    * session's account (#1019). Mirrors the REST-side req.user.personUid so
    * the two identity paths never drift; null/undefined = no mapping.
    */
-  personUid?: number | null;
+  personUid?: Uid | null;
   /** From the validated JWT's admin claim; gates deletes (#1045). */
   isAdmin?: boolean;
   /**
@@ -290,10 +293,9 @@ export class PortalGateway extends BaseGateway {
     this.server.to(`env:${environmentId}`).emit(event, message);
   }
 
-  private requireVisibleCollections(clientData: ConnectedClient): number[] {
-    const visibleCollections = (clientData.visibleCollections || [])
-      .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid));
+  private requireVisibleCollections(clientData: ConnectedClient): Uid[] {
+    // The scope is UID text (#32): a number would match nothing in Archivist.
+    const visibleCollections = uidsOf(clientData.visibleCollections);
 
     if (visibleCollections.length === 0) {
       throw WebSocketErrors.forbidden(
@@ -365,7 +367,7 @@ export class PortalGateway extends BaseGateway {
   private describeExport(
     client: Socket,
     payload: any,
-  ): { request: any; visibleCollections: number[] } {
+  ): { request: any; visibleCollections: Uid[] } {
     const clientData = this.requireAuth(client);
     const visibleCollections = this.requireVisibleCollections(clientData);
     const request = { ...(payload || {}), userId: clientData.userId };
@@ -427,13 +429,13 @@ export class PortalGateway extends BaseGateway {
    */
   private updateOwnedCollections(
     userId: string,
-    collectionUid: number,
+    collectionUid: Uid,
     change: "added" | "removed",
   ): void {
     for (const clientData of this.connectedClients.values()) {
       if (String(clientData.userId) !== String(userId)) continue;
-      const without = (uids?: number[]) =>
-        (uids ?? []).filter((uid) => Number(uid) !== collectionUid);
+      const without = (uids?: Uid[]) =>
+        (uids ?? []).filter((uid) => uid !== collectionUid);
       clientData.ownedCollections =
         change === "added"
           ? [...without(clientData.ownedCollections), collectionUid]
@@ -514,10 +516,10 @@ export class PortalGateway extends BaseGateway {
           !Number.isFinite(parsedUserId);
 
         // Resolve visible collections for this session
-        let visibleCollections: number[] = [];
-        let defaultCollectionId: number | null = null;
-        let ownedCollections: number[] = [];
-        let personUid: number | null = null;
+        let visibleCollections: Uid[] = [];
+        let defaultCollectionId: Uid | null = null;
+        let ownedCollections: Uid[] = [];
+        let personUid: Uid | null = null;
         if (isGuestSession) {
           // Guest JWTs are setup-only. They should not receive general data access.
           visibleCollections = [];
@@ -628,9 +630,7 @@ export class PortalGateway extends BaseGateway {
         try {
           const publicCollections =
             await this.archivistClient.getPublicCollectionUids();
-          const visibleCollections = (publicCollections || [])
-            .map((uid) => Number(uid))
-            .filter((uid) => Number.isFinite(uid));
+          const visibleCollections = uidsOf(publicCollections);
 
           if (visibleCollections.length === 0) {
             throw WebSocketErrors.forbidden(
@@ -821,7 +821,7 @@ export class PortalGateway extends BaseGateway {
         // Call Aperture service to load entity
         const result = await this.apertureClient.loadEntity(
           Number(clientData.userId),
-          Number(uid),
+          uid,
           clientData.environmentId,
           visibleCollections,
           USER_ORIGIN,
@@ -920,7 +920,7 @@ export class PortalGateway extends BaseGateway {
         const result = await this.apertureClient.loadFactInstance(
           Number(clientData.userId),
           clientData.environmentId,
-          Number(payload.factUid),
+          payload.factUid,
           visibleCollections,
           USER_ORIGIN,
         );
@@ -1035,9 +1035,9 @@ export class PortalGateway extends BaseGateway {
         const result = await this.apertureClient.unloadSubtypesCone(
           Number(clientData.userId),
           uid,
-          clientData.environmentId
-            ? Number(clientData.environmentId)
-            : undefined,
+          // Environment ids are UUID strings: Number() made them NaN, and
+          // Aperture fell back to the user's default environment (#32).
+          clientData.environmentId,
           visibleCollections,
           USER_ORIGIN,
         );
@@ -1077,7 +1077,7 @@ export class PortalGateway extends BaseGateway {
 
         // Archivist enforces the scope against every fact the delete removes
         const result = await this.forwardDenial(() =>
-          this.archivistClient.deleteEntity(Number(uid), deleteScope),
+          this.archivistClient.deleteEntity(uid, deleteScope),
         );
 
         if (!result) {
@@ -1115,7 +1115,7 @@ export class PortalGateway extends BaseGateway {
 
         // Archivist enforces the scope against the fact's stored collection
         const result = await this.forwardDenial(() =>
-          this.archivistClient.deleteFact(Number(factUid), deleteScope),
+          this.archivistClient.deleteFact(factUid, deleteScope),
         );
 
         if (!result) {
@@ -1201,7 +1201,7 @@ export class PortalGateway extends BaseGateway {
         // Call Aperture service to unload multiple entities
         const result = await this.apertureClient.unloadMultipleEntities(
           Number(clientData.userId),
-          uids.map((uid) => Number(uid)),
+          uids,
           clientData.environmentId,
           USER_ORIGIN,
         );
@@ -1366,9 +1366,7 @@ export class PortalGateway extends BaseGateway {
           );
         }
         const clientData = this.requireAuth(client); // Forward to Archivist for query validation (no execution)
-        const visibleCollections = (clientData.visibleCollections || [])
-          .map((uid) => Number(uid))
-          .filter((uid) => Number.isFinite(uid));
+        const visibleCollections = uidsOf(clientData.visibleCollections);
         const result = await this.archivistClient.validateQuery(
           payload.query,
           visibleCollections,
@@ -2153,8 +2151,8 @@ export class PortalGateway extends BaseGateway {
           client,
           "update collections",
         );
-        if (!payload.uid || typeof payload.uid !== "number") {
-          throw new Error("Collection UID is required and must be a number");
+        if (!isUid(payload.uid)) {
+          throw new Error(uidRefusalMessage("Collection UID"));
         }
 
         if (
@@ -2194,15 +2192,8 @@ export class PortalGateway extends BaseGateway {
         const callerScope = this.requireDeleteScope(client, "rename entities");
         const clientData = this.requireAuth(client);
 
-        if (
-          !payload.entity_uid ||
-          typeof payload.entity_uid !== "number" ||
-          !Number.isInteger(payload.entity_uid) ||
-          payload.entity_uid <= 0
-        ) {
-          throw new Error(
-            "entity_uid is required and must be a positive integer",
-          );
+        if (!isUid(payload.entity_uid)) {
+          throw new Error(uidRefusalMessage("entity_uid"));
         }
         if (
           !payload.new_name ||
@@ -2251,10 +2242,8 @@ export class PortalGateway extends BaseGateway {
         // Authenticate before looking at the payload
         const caller = this.collectionCaller(client);
 
-        if (!payload?.uid || typeof payload.uid !== "number") {
-          throw WebSocketErrors.validation(
-            "Collection UID is required and must be a number",
-          );
+        if (!isUid(payload?.uid)) {
+          throw WebSocketErrors.validation(uidRefusalMessage("Collection UID"));
         }
 
         // Archivist decides who may delete which collection (#1061, owners
@@ -2277,10 +2266,8 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const caller = this.collectionCaller(client);
-        if (!payload?.uid || typeof payload.uid !== "number") {
-          throw WebSocketErrors.validation(
-            "Collection UID is required and must be a number",
-          );
+        if (!isUid(payload?.uid)) {
+          throw WebSocketErrors.validation(uidRefusalMessage("Collection UID"));
         }
         return this.forwardDenial(() =>
           this.collectionsService.references(caller, payload.uid),
@@ -2300,10 +2287,8 @@ export class PortalGateway extends BaseGateway {
     return this.handleMessage(
       async (payload) => {
         const caller = this.collectionCaller(client);
-        if (!payload?.uid || typeof payload.uid !== "number") {
-          throw WebSocketErrors.validation(
-            "Collection UID is required and must be a number",
-          );
+        if (!isUid(payload?.uid)) {
+          throw WebSocketErrors.validation(uidRefusalMessage("Collection UID"));
         }
         // Only the uid and the confirmation come from the payload (#1314)
         return this.forwardDenial(() =>
@@ -2387,7 +2372,7 @@ export class PortalGateway extends BaseGateway {
         });
 
         const result = await this.archivistClient.getAllRelated(
-          Number(payload.uid),
+          payload.uid,
           visibleCollections,
         );
 
@@ -2473,15 +2458,11 @@ export class PortalGateway extends BaseGateway {
         // data), so this read only needs authentication (#832).
         this.requireAuth(client);
 
-        if (
-          !payload.uid ||
-          typeof payload.uid !== "number" ||
-          payload.uid <= 0
-        ) {
-          throw new Error("uid must be a positive integer");
+        if (!isUid(payload.uid)) {
+          throw new Error(uidRefusalMessage("uid"));
         }
 
-        return this.archivistClient.getRelationNames(Number(payload.uid));
+        return this.archivistClient.getRelationNames(payload.uid);
       },
       message,
       client,
@@ -2498,7 +2479,7 @@ export class PortalGateway extends BaseGateway {
         const clientData = this.requireAuth(client);
         const visibleCollections = this.requireVisibleCollections(clientData);
         const result = await this.archivistClient.getFact(
-          Number(payload.uid),
+          payload.uid,
           visibleCollections,
         );
         return result;
@@ -2660,8 +2641,8 @@ export class PortalGateway extends BaseGateway {
 
         // Validate payload
         const uid = payload?.uid;
-        if (!uid || typeof uid !== "number") {
-          throw new Error("Valid UID is required");
+        if (!isUid(uid)) {
+          throw new Error(uidRefusalMessage("uid"));
         }
 
         const clientData = this.requireAuth(client);
@@ -2695,12 +2676,9 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Valid UIDs array is required");
         }
 
-        // Validate all UIDs are numbers
-        const validUIDs = uids.filter(
-          (uid) => typeof uid === "number" && !isNaN(uid),
-        );
-        if (validUIDs.length !== uids.length) {
-          throw new Error("All UIDs must be valid numbers");
+        // UIDs are text (#32)
+        if (!uids.every(isUid)) {
+          throw new Error(uidRefusalMessage("Every uid"));
         }
 
         this.logger.debug(
@@ -2711,7 +2689,7 @@ export class PortalGateway extends BaseGateway {
         const visibleCollections = this.requireVisibleCollections(clientData);
         // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getNamesBatch(
-          validUIDs,
+          uids,
           visibleCollections,
         );
 
@@ -2738,8 +2716,8 @@ export class PortalGateway extends BaseGateway {
 
         // Validate payload
         const uid = payload?.uid;
-        if (!uid || typeof uid !== "number") {
-          throw new Error("Valid UID is required");
+        if (!isUid(uid)) {
+          throw new Error(uidRefusalMessage("uid"));
         }
 
         const clientData = this.requireAuth(client);
@@ -2775,12 +2753,9 @@ export class PortalGateway extends BaseGateway {
           throw new Error("Valid UIDs array is required");
         }
 
-        // Validate all UIDs are numbers
-        const validUIDs = uids.filter(
-          (uid) => typeof uid === "number" && !isNaN(uid),
-        );
-        if (validUIDs.length !== uids.length) {
-          throw new Error("All UIDs must be valid numbers");
+        // UIDs are text (#32)
+        if (!uids.every(isUid)) {
+          throw new Error(uidRefusalMessage("Every uid"));
         }
 
         this.logger.debug(
@@ -2791,7 +2766,7 @@ export class PortalGateway extends BaseGateway {
         const visibleCollections = this.requireVisibleCollections(clientData);
         // Forward to Clarity service
         const clarityResponse = await this.clarityClient.getDefinitionsBatch(
-          validUIDs,
+          uids,
           visibleCollections,
         );
 
@@ -2935,8 +2910,8 @@ export class PortalGateway extends BaseGateway {
 
         // Validate payload
         const uid = payload?.uid;
-        if (!uid || typeof uid !== "number") {
-          throw new Error("Valid UID is required");
+        if (!isUid(uid)) {
+          throw new Error(uidRefusalMessage("uid"));
         }
 
         const clientData = this.requireAuth(client);
@@ -2976,8 +2951,8 @@ export class PortalGateway extends BaseGateway {
 
         // Validate payload
         const uid = payload?.uid;
-        if (!uid || typeof uid !== "number") {
-          throw new Error("Valid UID is required");
+        if (!isUid(uid)) {
+          throw new Error(uidRefusalMessage("uid"));
         }
 
         const clientData = this.requireAuth(client);
@@ -3014,8 +2989,8 @@ export class PortalGateway extends BaseGateway {
         const rootUid = payload?.rootUid;
         const spec = payload?.spec;
 
-        if (typeof rootUid !== "number" || Number.isNaN(rootUid)) {
-          throw new Error("Valid rootUid is required");
+        if (!isUid(rootUid)) {
+          throw new Error(uidRefusalMessage("rootUid"));
         }
 
         if (!spec || typeof spec !== "object") {
@@ -3187,7 +3162,7 @@ export class PortalGateway extends BaseGateway {
           this.clarityClient.sessionCommit({
             sessionId: payload?.sessionId,
             previewKey: payload?.previewKey,
-            collectionUid: Number(target.collection_uid),
+            collectionUid: target.collection_uid,
             callerScope,
             author: target.author,
             ...caller,

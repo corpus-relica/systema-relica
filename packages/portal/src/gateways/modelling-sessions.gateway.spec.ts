@@ -27,8 +27,8 @@ describe("PortalGateway: modelling sessions", () => {
       userId: "7",
       username: "marc",
       socket,
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
       jwt: REAL_JWT,
       ...overrides,
     });
@@ -82,7 +82,7 @@ describe("PortalGateway: modelling sessions", () => {
       message({
         procedureId: "DNKPO",
         prefill: { "dnkpo-what": { name: "e-bike" } },
-        visibleCollections: [999],
+        visibleCollections: ["999"],
         actor: { userId: "1", kind: "agent" },
       }),
     );
@@ -92,7 +92,7 @@ describe("PortalGateway: modelling sessions", () => {
       { "dnkpo-what": { name: "e-bike" } },
       {
         actor: { userId: "7", kind: "user" },
-        readContext: { visibleCollections: [11, 22] },
+        readContext: { visibleCollections: ["11", "22"] },
       },
     );
   });
@@ -140,18 +140,18 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket);
     const response = await gateway.sessionCommit(
       socket as any,
-      message({ sessionId: "s1", previewKey: "k", collectionUid: 11 }),
+      message({ sessionId: "s1", previewKey: "k", collectionUid: "11" }),
     );
     expect(response.success).toBe(true);
     expect(clarityClient.sessionCommit).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: "s1",
         previewKey: "k",
-        collectionUid: 11,
+        collectionUid: "11",
         author: "marc",
         actor: { userId: "7", kind: "user" },
-        readContext: { visibleCollections: [11, 22] },
-        callerScope: expect.objectContaining({ writableCollections: [11] }),
+        readContext: { visibleCollections: ["11", "22"] },
+        callerScope: expect.objectContaining({ writableCollections: ["11"] }),
       }),
     );
   });
@@ -161,7 +161,7 @@ describe("PortalGateway: modelling sessions", () => {
     connect(socket);
     await gateway.sessionCommit(
       socket as any,
-      message({ sessionId: "s1", previewKey: "k", collectionUid: 11 }),
+      message({ sessionId: "s1", previewKey: "k", collectionUid: "11" }),
     );
     await gateway.sessionAbort(socket as any, message({ sessionId: "s2" }));
     expect(emitted.map((e) => e.body.data)).toEqual([
@@ -178,7 +178,7 @@ describe("PortalGateway: modelling sessions", () => {
       message({ sessionId: "s1", previewKey: "k" }),
     );
     expect(clarityClient.sessionCommit).toHaveBeenCalledWith(
-      expect.objectContaining({ collectionUid: 11 }),
+      expect.objectContaining({ collectionUid: "11" }),
     );
   });
 
