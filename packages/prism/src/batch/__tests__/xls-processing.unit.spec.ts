@@ -222,42 +222,6 @@ describe("XLS Processing Unit Tests", () => {
     });
   });
 
-  describe("Long Parsing", () => {
-    it("should parse valid numeric strings", () => {
-      const tryParseLong = (service as any).tryParseLong.bind(service);
-
-      expect(tryParseLong("123")).toBe(123);
-      expect(tryParseLong("0")).toBe(0);
-      expect(tryParseLong("-456")).toBe(-456);
-      expect(tryParseLong("1234567890")).toBe(1234567890);
-    });
-
-    it("should parse numeric strings with commas", () => {
-      const tryParseLong = (service as any).tryParseLong.bind(service);
-
-      expect(tryParseLong("1,234")).toBe(1234);
-      expect(tryParseLong("1,234,567")).toBe(1234567);
-      expect(tryParseLong("999,999,999")).toBe(999999999);
-    });
-
-    it("should return null for invalid numeric strings", () => {
-      const tryParseLong = (service as any).tryParseLong.bind(service);
-
-      expect(tryParseLong("abc")).toBeNull();
-      expect(tryParseLong("12.34")).toBe(12); // parseInt behavior
-      expect(tryParseLong("")).toBeNull();
-      expect(tryParseLong("not a number")).toBeNull();
-    });
-
-    it("should handle edge cases", () => {
-      const tryParseLong = (service as any).tryParseLong.bind(service);
-
-      expect(tryParseLong("000123")).toBe(123);
-      expect(tryParseLong("+456")).toBe(456);
-      expect(tryParseLong("  789  ")).toBe(789); // parseInt trims whitespace
-    });
-  });
-
   describe("Row Processing", () => {
     it("should skip empty rows", () => {
       const processRow = (service as any).processRow.bind(service);

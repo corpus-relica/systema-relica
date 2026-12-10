@@ -4,6 +4,7 @@ import { PostgresService } from "../database/postgres.service";
 import * as XLSX from "xlsx";
 import * as fs from "fs";
 import * as path from "path";
+import { classifySeedUidCell, SeedUidCellError } from "./seed-uid";
 
 export interface UidConfig {
   minFreeUid: number;
@@ -11,9 +12,12 @@ export interface UidConfig {
   maxTempUid: number;
 }
 
+// Temp mappings are keyed by the temp cell's text ("523", "-943001"); the
+// counters stay numbers inside the loader and become UID text only when
+// written into a cell (#34).
 export interface UidMap {
-  entityMappings: Record<number, number>;
-  factMappings: Record<number, number>;
+  entityMappings: Record<string, number>;
+  factMappings: Record<string, number>;
   nextFreeUid: number;
   nextFreeFactUid: number;
 }
@@ -77,15 +81,16 @@ export class BatchService {
     private postgresService: PostgresService,
   ) {
     this.uidConfig = {
-      minFreeUid: this.configService.get<number>(
-        "PRISM_MIN_FREE_UID",
-        1000000000,
+      // An environment value arrives as text: these are counters, not UIDs
+      minFreeUid: Number(
+        this.configService.get<number>("PRISM_MIN_FREE_UID", 1000000000),
       ),
-      minFreeFactUid: this.configService.get<number>(
-        "PRISM_MIN_FREE_FACT_UID",
-        2000000000,
+      minFreeFactUid: Number(
+        this.configService.get<number>("PRISM_MIN_FREE_FACT_UID", 2000000000),
       ),
-      maxTempUid: this.configService.get<number>("PRISM_MAX_TEMP_UID", 1000),
+      maxTempUid: Number(
+        this.configService.get<number>("PRISM_MAX_TEMP_UID", 1000),
+      ),
     };
   }
 
@@ -274,28 +279,26 @@ export class BatchService {
     }
   }
 
-  private tryParseLong(value: string): number | null {
-    try {
-      const parsed = parseInt(this.removeCommas(value), 10);
-      // Check if the result is a valid number (not NaN)
-      return isNaN(parsed) ? null : parsed;
-    } catch {
-      return null;
-    }
-  }
+  // UID columns read by shape but never mapped: validity context (19),
+  // language (69) and left context (71) always name existing things (#34).
+  private static readonly CHECKED_UID_COLUMNS = ["19", "69", "71"];
 
   /**
    * Map file-local temp UIDs in a row's UID columns to permanent UIDs.
-   * A cell value is a temp iff it parses as an integer < maxTempUid — real
-   * UIDs are always positive, so ANY negative value is a temp. Negative
-   * temps give seed authors an unbounded, collision-proof namespace; the
-   * convention for new blocks is -(issue# * 1000 + n), e.g. #943 uses
-   * -943001, -943002, ... Positive temps stay bounded by [0, maxTempUid)
-   * (the ceiling can never rise: library UID 1146 appears in UID cells).
+   * Every UID cell is read by its shape, as text (`classifySeedUidCell`,
+   * #34): a temp is 1 to maxTempUid - 1, or any negative number (real UIDs
+   * are always positive). Negative temps give seed authors an unbounded,
+   * collision-proof namespace; the convention for new blocks is
+   * -(issue# * 1000 + n), e.g. #943 uses -943001, -943002, ... Positive
+   * temps stay below maxTempUid (the ceiling can never rise: library UID
+   * 1146 appears in UID cells). A `#` number passes through as written;
+   * 0, a leading zero, a non-canonical `#` number or other text refuses
+   * the whole run. An empty cell stays empty (no collection = global).
    */
   private resolveTempUids(
     uidMap: UidMap,
     rowObject: Record<string, string>,
+    rowIdx?: number,
   ): [UidMap, Record<string, string>] {
     const { maxTempUid } = this.uidConfig;
 
@@ -332,18 +335,40 @@ export class BatchService {
       factMappings: { ...uidMap.factMappings },
     };
 
+    const classify = (idx: string) => {
+      try {
+        return classifySeedUidCell(currentRow[idx], maxTempUid);
+      } catch (error) {
+        if (error instanceof SeedUidCellError) {
+          const where = rowIdx === undefined ? "" : `row ${rowIdx}, `;
+          throw new SeedRowRefusedError(
+            `${where}column ${idx}: ${error.message}`,
+          );
+        }
+        throw error;
+      }
+    };
+
+    for (const idx of BatchService.CHECKED_UID_COLUMNS) {
+      if (idx in currentRow) classify(idx);
+    }
+
     for (const idx of uidIndices) {
       if (idx in currentRow) {
-        const rawValue = currentRow[idx];
-        const tempUid = this.tryParseLong(rawValue);
+        const cell = classify(idx);
 
-        if (tempUid !== null && tempUid < maxTempUid) {
+        if (cell.kind === "uid") {
+          currentRow[idx] = cell.uid;
+        } else if (cell.kind === "empty") {
+          currentRow[idx] = "";
+        } else {
+          const tempUid = cell.key;
           const isFactUid = idx === factUidIdx || idx === successorUidIdx;
           const mappings = isFactUid
             ? currentMap.factMappings
             : currentMap.entityMappings;
 
-          if (mappings[tempUid]) {
+          if (mappings[tempUid] !== undefined) {
             // Temp UID already mapped
             currentRow[idx] = String(mappings[tempUid]);
           } else {
@@ -415,8 +440,8 @@ export class BatchService {
     }
     return fullDef.replace(
       BatchService.FULL_DEFINITION_TOKEN,
-      (_match, tempStr: string) => {
-        const tempUid = parseInt(tempStr, 10);
+      (_match, tempUid: string) => {
+        // Looked up by the token's text, the same key as the temp cell's
         const permUid = uidMap.entityMappings[tempUid];
         if (permUid === undefined) {
           throw new TokenSubstitutionError(
@@ -484,6 +509,7 @@ export class BatchService {
       const [updatedMap, resolvedObject] = this.resolveTempUids(
         uidMap,
         rowObject,
+        rowIdx,
       );
 
       // 3b. Method-definition rows may embed @{N} temp-UID tokens in their

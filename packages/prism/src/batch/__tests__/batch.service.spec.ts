@@ -398,8 +398,9 @@ describe("BatchService", () => {
         ["col1", "col2", "col3"], // header row 0
         ["1", "2", "3"], // column IDs row 1
         ["data1", "data2", "data3"], // header row 2
-        ["value1", "value2", "value3"], // data row 0
-        ["value4", "value5", "value6"], // data row 1
+        // UID cells (columns 1 and 2) hold temps or UIDs (#34)
+        ["101", "730000", "value3"], // data row 0
+        ["102", "730044", "value6"], // data row 1
       ]);
     });
 
@@ -768,20 +769,6 @@ describe("BatchService", () => {
         // Empty cells stay empty — not literal "null"/"undefined" strings
         expect(service["formatDate"](null)).toBe("");
         expect(service["formatDate"](undefined)).toBe("");
-      });
-    });
-
-    describe("tryParseLong", () => {
-      it("should parse valid integers", () => {
-        expect(service["tryParseLong"]("123")).toBe(123);
-        expect(service["tryParseLong"]("1,000")).toBe(1000); // removes commas
-        expect(service["tryParseLong"]("0")).toBe(0);
-      });
-
-      it("should return null for invalid integers", () => {
-        expect(service["tryParseLong"]("abc")).toBeNull();
-        expect(service["tryParseLong"]("123.45")).toBe(123); // parseInt truncates
-        expect(service["tryParseLong"]("")).toBeNull();
       });
     });
   });
