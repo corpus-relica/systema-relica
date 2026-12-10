@@ -29,6 +29,7 @@
     "@nestjs/platform-socket.io": "^11.1.3",
     "@nestjs/typeorm": "^10.0.2",
     "@nestjs/websockets": "^11.1.3",
+    "@relica/types": "*",
     "@relica/websocket-clients": "*",
     "@relica/websocket-contracts": "*",
     "@types/pg": "^8.15.5",
