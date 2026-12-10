@@ -10,6 +10,7 @@ import {
 import { QueryService, QueryExecuteOptions } from "./query.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { uidsOf } from "../shared/uids";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import {
   ExecuteQueryDto,
@@ -90,9 +91,7 @@ Optionally filter results by text search on name fields:
         filterOptions: body.filterOptions,
       };
 
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       const results = await this.queryService.executeQuery(
         body.query,
         options,
@@ -143,9 +142,7 @@ Useful for validating queries before execution or providing real-time syntax fee
         throw new BadRequestException("query field is required");
       }
 
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       const result = await this.queryService.validateQuery(
         body.query,
         visibleCollections,

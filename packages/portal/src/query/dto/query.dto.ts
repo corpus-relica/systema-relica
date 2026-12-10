@@ -1,3 +1,5 @@
+import type { Uid } from "@relica/types";
+import { IsUid } from "../../shared/pipes";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsString,
@@ -67,14 +69,14 @@ export class QueryTextSearchDto {
  */
 export class QueryFilterOptionsDto {
   @ApiPropertyOptional({
-    description: "Collection UIDs to filter by",
-    example: [500001, 500002],
-    type: [Number],
+    description: "Collection UIDs to filter by, as text",
+    example: ["500001", "500002"],
+    type: [String],
   })
   @IsOptional()
   @IsArray()
-  @IsNumber({}, { each: true })
-  collections?: number[];
+  @IsUid({ each: true })
+  collections?: Uid[];
 
   @ApiPropertyOptional({
     description: "Date range filter",
@@ -96,14 +98,14 @@ export class QueryFilterOptionsDto {
   creators?: string[];
 
   @ApiPropertyOptional({
-    description: "Fact type UIDs to filter by",
-    example: [1146, 1225],
-    type: [Number],
+    description: "Fact type UIDs to filter by, as text",
+    example: ["1146", "1225"],
+    type: [String],
   })
   @IsOptional()
   @IsArray()
-  @IsNumber({}, { each: true })
-  factTypes?: number[];
+  @IsUid({ each: true })
+  factTypes?: Uid[];
 
   @ApiPropertyOptional({
     description: "Maximum number of records to return",
