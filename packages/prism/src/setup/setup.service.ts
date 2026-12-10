@@ -17,6 +17,7 @@ import {
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
 import type { DeleteScope } from "@relica/websocket-contracts";
+import { CLASSIFICATION, isUid, SPECIALIZATION, type Uid } from "@relica/types";
 import { Actor } from "xstate";
 
 /**
@@ -30,6 +31,18 @@ const SYSTEM_SETUP_SCOPE: DeleteScope = {
   writableCollections: [],
   isAdmin: true,
 };
+
+/**
+ * The library things setup's foundation hangs on (#34): UIDs are text, and
+ * every query binds them as parameters, never as number literals (a text
+ * column refuses `= 1146`).
+ */
+const COLLECTION_OF_FACTS: Uid = "970178";
+const COLLECTION_OF_INDIVIDUAL_THINGS: Uid = "1330";
+const ELEMENT_OF: Uid = "1227";
+
+/** A UID Archivist or Postgres answered, as text; anything else is none. */
+const uidOrNull = (value: unknown): Uid | null => (isUid(value) ? value : null);
 
 /** How long a status request waits for the boot check before answering. */
 const BOOT_CHECK_WAIT_MS = 5000;
@@ -508,7 +521,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
    * 1. "personal collection of facts" — specialization of "collection of facts" (970178)
    * 2. "public fact collections" — collection-of-collections classified as "collection of individual things" (1330)
    * 3. Element-of (1227) facts linking each seeded collection to "public fact collections"
-   * 4. Migrates collection_uid = 0 to NULL
    *
    * All operations are idempotent — safe to re-run.
    */
@@ -530,8 +542,9 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       `[Setup] UID counters calibrated — fact: ${uidResult?.factUidHighest}, entity: ${uidResult?.entityUidHighest}`,
     );
 
-    // Step 1: Migrate collection_uid = 0 to NULL
-    await this.migrateCollectionUidZeroToNull();
+    // A fact with no collection is global; the loader stores an empty
+    // collection cell as NULL and refuses 0 (#34), so there is nothing to
+    // migrate here any more.
 
     // Step 2: Create "personal collection of facts" specialization (if not exists)
     const personalTypeUid = await this.ensurePersonalCollectionType();
@@ -551,31 +564,15 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     console.log("[Setup] ✅ Foundation entities created successfully");
   }
 
-  private async migrateCollectionUidZeroToNull() {
-    console.log("[Setup] Migrating collection_uid = 0 to NULL...");
-    const result = await this.postgresService.query(
-      `UPDATE facts SET collection_uid = NULL, collection_name = NULL WHERE collection_uid = 0`,
-    );
-    const count = result.rowCount || 0;
-    if (count > 0) {
-      console.log(
-        `[Setup] Migrated ${count} facts from collection_uid=0 to NULL`,
-      );
-    } else {
-      console.log(
-        "[Setup] No facts with collection_uid=0 found (already clean)",
-      );
-    }
-  }
-
-  private async ensurePersonalCollectionType(): Promise<number | null> {
+  private async ensurePersonalCollectionType(): Promise<Uid | null> {
     // Check if it already exists
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'personal collection of facts'
-         AND rel_type_uid = 1146
-         AND rh_object_uid = 970178
+         AND rel_type_uid = $1
+         AND rh_object_uid = $2
        LIMIT 1`,
+      [SPECIALIZATION, COLLECTION_OF_FACTS],
     );
 
     if (existing.rows.length > 0) {
@@ -583,7 +580,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       console.log(
         `[Setup] "personal collection of facts" already exists (UID: ${uid})`,
       );
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     // Create via Archivist
@@ -591,7 +588,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       '[Setup] Creating "personal collection of facts" specialization...',
     );
     const result = await this.archivistClient.createKind(
-      970178,
+      COLLECTION_OF_FACTS,
       "collection of facts",
       "personal collection of facts",
       "A specialization of collection of facts for personal user collections",
@@ -603,21 +600,22 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       console.log(
         `[Setup] ✅ Created "personal collection of facts" (UID: ${uid})`,
       );
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     console.error("[Setup] Failed to create personal collection type:", result);
     return null;
   }
 
-  private async ensurePublicFactCollections(): Promise<number | null> {
+  private async ensurePublicFactCollections(): Promise<Uid | null> {
     // Check if it already exists
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'public fact collections'
-         AND rel_type_uid = 1225
-         AND rh_object_uid = 1330
+         AND rel_type_uid = $1
+         AND rh_object_uid = $2
        LIMIT 1`,
+      [CLASSIFICATION, COLLECTION_OF_INDIVIDUAL_THINGS],
     );
 
     if (existing.rows.length > 0) {
@@ -625,13 +623,13 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       console.log(
         `[Setup] "public fact collections" already exists (UID: ${uid})`,
       );
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     // Create via Archivist
     console.log('[Setup] Creating "public fact collections" entity...');
     const result = await this.archivistClient.createIndividual(
-      1330,
+      COLLECTION_OF_INDIVIDUAL_THINGS,
       "collection of individual things",
       "public fact collections",
       "The collection-of-collections containing all publicly visible ontology fact collections",
@@ -642,7 +640,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
     if (uid) {
       console.log(`[Setup] ✅ Created "public fact collections" (UID: ${uid})`);
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     console.error(
@@ -652,7 +650,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     return null;
   }
 
-  private async populatePublicCollectionElements(publicCollUid: number) {
+  private async populatePublicCollectionElements(publicCollUid: Uid) {
     console.log(
       "[Setup] Populating public collection element-of relationships...",
     );
@@ -665,9 +663,10 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
        FROM facts f
        JOIN facts c
          ON c.lh_object_uid = f.collection_uid
-        AND c.rel_type_uid = 1225
-        AND c.rh_object_uid = 970178
+        AND c.rel_type_uid = $1
+        AND c.rh_object_uid = $2
        WHERE f.collection_uid IS NOT NULL`,
+      [CLASSIFICATION, COLLECTION_OF_FACTS],
     );
 
     if (collections.rows.length === 0) {
@@ -678,15 +677,12 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     // Get existing element-of facts to avoid duplicates
     const existingElements = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
-       WHERE rel_type_uid = 1227
-         AND rh_object_uid = $1`,
-      [publicCollUid],
+       WHERE rel_type_uid = $1
+         AND rh_object_uid = $2`,
+      [ELEMENT_OF, publicCollUid],
     );
-    const existingUids = new Set(
-      existingElements.rows.map((r: any) => {
-        const uid = r.lh_object_uid;
-        return typeof uid === "string" ? parseInt(uid, 10) : uid;
-      }),
+    const existingUids = new Set<Uid>(
+      existingElements.rows.map((r: { lh_object_uid: Uid }) => r.lh_object_uid),
     );
 
     let created = 0;
@@ -694,10 +690,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     let failed = 0;
 
     for (const row of collections.rows) {
-      const collUid =
-        typeof row.collection_uid === "string"
-          ? parseInt(row.collection_uid, 10)
-          : row.collection_uid;
+      const collUid: Uid = row.collection_uid;
 
       if (existingUids.has(collUid)) {
         skipped++;
@@ -708,9 +701,9 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
         // Resolve collection name from its classification fact
         const nameResult = await this.postgresService.query(
           `SELECT lh_object_name FROM facts
-           WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+           WHERE lh_object_uid = $1 AND rel_type_uid = $2
            LIMIT 1`,
-          [collUid],
+          [collUid, CLASSIFICATION],
         );
         const collName =
           nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
@@ -720,7 +713,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
         await this.archivistClient.createFact({
           lh_object_uid: collUid,
           lh_object_name: collName,
-          rel_type_uid: 1227,
+          rel_type_uid: ELEMENT_OF,
           rel_type_name: "is an element of",
           rh_object_uid: publicCollUid,
           rh_object_name: "public fact collections",
