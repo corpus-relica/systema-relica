@@ -73,8 +73,8 @@ from a name — ask.
 
 ## Relations and roles
 
-A relation kind declares two role positions, role-1 (via 4731) and role-2 (via
-4733), and the entities it connects play those roles. Orientation matters and is
+A relation kind declares two role positions, role-1 (via 5944) and role-2 (via
+5945), and the entities it connects play those roles. Orientation matters and is
 frequently the opposite of the English reading — always check which side is
 which rather than assuming from a relation's name.
 
