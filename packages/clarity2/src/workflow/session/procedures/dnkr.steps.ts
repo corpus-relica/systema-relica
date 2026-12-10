@@ -55,7 +55,7 @@ export const DNKR: ProcedureDefinition = {
             defineNew(
               "DNKPO",
               "Define a new kind of physical object",
-              "{new} can by definition have a role as a {parent}",
+              "{new} can by definition possibly play a role as a {parent}",
             ),
           ],
         },

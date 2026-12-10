@@ -7,7 +7,7 @@ import { Uid } from "@relica/types";
 
 // #1113: the Kind of Relation form's payload becomes the new relation kind's
 // definition: one specialization per supertype (the library's partial/full
-// split), the roles it narrows (4731/4733), how a fact with it reads (1981
+// split), the roles it narrows (5944/5945), how a fact with it reads (1981
 // forward, 1986 inverse), which are its alternative names. Only the
 // specializations carry a definition.
 
@@ -89,7 +89,7 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
       },
       {
         lh: RELATION,
-        rel: ["4733", "requires a role-2 as a"],
+        rel: ["5945", "has by definition as second role a"],
         rh: [INSPECTOR, "inspector"],
         partial: "",
         full: undefined,
@@ -126,23 +126,23 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
     expect(rows(facts).map((r) => r.rel[0])).toEqual(["1146", "1981", "1986"]);
   });
 
-  it("writes role-1 on 4731 and role-2 on 4733, the relation first", async () => {
+  it("writes role-1 on 5944 and role-2 on 5945, the relation first", async () => {
     const facts = await writer().generateFacts(
       { ...inspection, role1: BEING_PERFORMED },
       options,
     );
 
     expect(
-      rows(facts).filter((r) => r.rel[0] === "4731" || r.rel[0] === "4733"),
+      rows(facts).filter((r) => r.rel[0] === "5944" || r.rel[0] === "5945"),
     ).toEqual([
       expect.objectContaining({
         lh: RELATION,
-        rel: ["4731", "requires a role-1 as a"],
+        rel: ["5944", "has by definition as first role a"],
         rh: [BEING_PERFORMED, "being performed"],
       }),
       expect.objectContaining({
         lh: RELATION,
-        rel: ["4733", "requires a role-2 as a"],
+        rel: ["5945", "has by definition as second role a"],
         rh: [INSPECTOR, "inspector"],
       }),
     ]);

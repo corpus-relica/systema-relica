@@ -29,7 +29,7 @@ export const DEFINING_ASPECT_RELATIONS = {
   },
   ROLE_BY_DEFINITION: {
     uid: "5343",
-    phrase: "can by definition have a role as a",
+    phrase: "can by definition possibly play a role as a",
   },
   // Written possessed-aspect first, as the method and the library do.
   QUALIFIED_BY_DEFINITION: {

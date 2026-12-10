@@ -140,7 +140,7 @@ export const DNKPO: ProcedureDefinition = {
             defineNew(
               "DNKR",
               "Define a new kind of role",
-              "{parent} can by definition have a role as a {new}",
+              "{parent} can by definition possibly play a role as a {new}",
             ),
           ],
         }),

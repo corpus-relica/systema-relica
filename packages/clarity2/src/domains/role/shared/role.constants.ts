@@ -7,16 +7,23 @@
 // docs/dev/modelling-expressions.md). The new role is always on the RH.
 export const KIND_OF_ROLE_RELATIONS = {
   SPECIALIZATION: { uid: "1146", phrase: "is a specialization of" },
-  // player > 5343 > role: the kind that by definition plays the role.
-  PLAYER: { uid: "5343", phrase: "can by definition have a role as a" },
+  // player > 5343 > role: the kind that by definition plays the role, player
+  // first with 5343's base phrase, a 6066 phrase in 2020 (read from #17).
+  PLAYER: {
+    uid: "5343",
+    phrase: "can by definition possibly play a role as a",
+  },
   // possessor > 5738 > role: for a role of an aspect ("pipe diameter").
   POSSESSOR: {
     uid: "5738",
     phrase: "has by definition as possible intrinsic aspect a",
   },
-  // relation > 4731/4733 > role: a relation that requires the role.
-  REQUIRES_ROLE_1: { uid: "4731", phrase: "requires a role-1 as a" },
-  REQUIRES_ROLE_2: { uid: "4733", phrase: "requires a role-2 as a" },
+  // relation > 5944/5945 > role (Gellish 2020, #16): a relation that requires the role.
+  REQUIRES_ROLE_1: { uid: "5944", phrase: "has by definition as first role a" },
+  REQUIRES_ROLE_2: {
+    uid: "5945",
+    phrase: "has by definition as second role a",
+  },
 } as const;
 
 // Alternative names: "'x' > rel > role", the name in lh_object_name.

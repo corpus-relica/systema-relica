@@ -7,9 +7,12 @@
 // docs/dev/modelling-expressions.md). The new relation is always on the LH.
 export const KIND_OF_RELATION_RELATIONS = {
   SPECIALIZATION: { uid: "1146", phrase: "is a specialization of" },
-  // relation > 4731/4733 > role: a role the relation narrows on that side.
-  REQUIRES_ROLE_1: { uid: "4731", phrase: "requires a role-1 as a" },
-  REQUIRES_ROLE_2: { uid: "4733", phrase: "requires a role-2 as a" },
+  // relation > 5944/5945 > role (Gellish 2020, #16): a role the relation narrows on that side.
+  REQUIRES_ROLE_1: { uid: "5944", phrase: "has by definition as first role a" },
+  REQUIRES_ROLE_2: {
+    uid: "5945",
+    phrase: "has by definition as second role a",
+  },
 } as const;
 
 // How a fact with the relation reads: "'phrase' > rel > relation", the

@@ -35,7 +35,7 @@ const MAX_ANCESTORS = 6;
 
 /** has subtypes that have as discriminating aspect a */
 const DISCRIMINATING_ASPECT = "5652";
-/** can by definition have a role as a (player first; the library stores it role first) */
+/** can by definition possibly play a role as a (player first; the library stores it role first) */
 const ROLE_BY_DEFINITION = "5343";
 
 /**

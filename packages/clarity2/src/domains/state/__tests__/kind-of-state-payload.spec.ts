@@ -158,7 +158,7 @@ describe("state writer: Kind of State payload", () => {
         "550038",
         "temperature",
         "5343",
-        "can by definition have a role as a",
+        "can by definition possibly play a role as a",
         "2",
         "temperature of an overheated state",
       ],

@@ -8,7 +8,7 @@ import { Uid } from "@relica/types";
 // #1112: the Kind of Role form's payload becomes the new role kind's
 // definition: one specialization per supertype (the library's partial/full
 // split), the kind that plays it (5343), its possessor for a role of an
-// aspect (5738), the relations that require it (4731/4733) and its
+// aspect (5738), the relations that require it (5944/5945) and its
 // alternative names.
 
 const COLLECTION = { uid: "1000006985", name: "benson's Facts" };
@@ -104,14 +104,14 @@ describe("role writer: Kind of Role payload (#1112)", () => {
       },
       {
         lh: [PERSON, "person"],
-        rel: ["5343", "can by definition have a role as a"],
+        rel: ["5343", "can by definition possibly play a role as a"],
         rh: ["1", "welding inspector"],
         partial: "",
         full: undefined,
       },
       {
         lh: [INVOLVEMENT_AS_PERFORMER, "involvement as performer"],
-        rel: ["4733", "requires a role-2 as a"],
+        rel: ["5945", "has by definition as second role a"],
         rh: ["1", "welding inspector"],
         partial: "",
         full: undefined,
@@ -145,7 +145,7 @@ describe("role writer: Kind of Role payload (#1112)", () => {
       },
       {
         lh: [DIAMETER, "diameter"],
-        rel: ["5343", "can by definition have a role as a"],
+        rel: ["5343", "can by definition possibly play a role as a"],
         rh: ["1", "trunk diameter"],
         partial: "",
         full: undefined,
@@ -216,7 +216,9 @@ describe("role writer: Kind of Role payload (#1112)", () => {
     expect(
       rows(facts).filter((r) => r.lh[0] === INVOLVEMENT_AS_PERFORMER),
     ).toEqual([
-      expect.objectContaining({ rel: ["4731", "requires a role-1 as a"] }),
+      expect.objectContaining({
+        rel: ["5944", "has by definition as first role a"],
+      }),
     ]);
   });
 

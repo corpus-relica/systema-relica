@@ -49,7 +49,7 @@ const UNTAGGED =
  * (#1113, docs/dev/modelling-expressions.md), with the new relation on the
  * LH of its definition facts and on both sides of its name facts:
  * - its specializations (1146), with the library's definition split;
- * - the roles it narrows (4731/4733); the others it inherits;
+ * - the roles it narrows (5944/5945); the others it inherits;
  * - how a fact with it reads (1981 forward, 1986 inverse): its alternative
  *   names, since a synonym is a forward phrase.
  * The Kind of Relation form is the only source of relation models.

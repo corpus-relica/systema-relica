@@ -184,7 +184,7 @@ describe("occurrence writer: Kind of Occurrence payload", () => {
         "790321",
         "operating principle",
         "5343",
-        "can by definition have a role as a",
+        "can by definition possibly play a role as a",
         "2",
         "operating principle of a hydraulic lifting",
       ],

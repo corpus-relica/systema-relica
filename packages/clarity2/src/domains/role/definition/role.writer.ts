@@ -54,7 +54,7 @@ const UNTAGGED =
  * - its specializations (1146), with the library's definition split;
  * - the kind that by definition plays it (5343);
  * - its possessor, for a role of an aspect (5738);
- * - the relations that require it (4731/4733);
+ * - the relations that require it (5944/5945);
  * - its synonyms, abbreviations and codes.
  * The Kind of Role form is the only source of role models.
  */

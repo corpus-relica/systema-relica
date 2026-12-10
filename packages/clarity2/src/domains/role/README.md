@@ -23,11 +23,11 @@ role/
 | Fact                             | Relation                                                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `NEW > 1146 > supertype`         | one per supertype, with the library's definition split (`domains/kind-definition.ts`)                   |
-| `player > 5343 > NEW`            | "can by definition have a role as a", optional                                                          |
+| `player > 5343 > NEW`            | "can by definition possibly play a role as a", optional                                                          |
 | `possessor > 5738 > NEW`         | "has by definition as possible intrinsic aspect a", for a role of an aspect ("pipe diameter"), optional |
-| `relation > 4731/4733 > NEW`     | "requires a role-1/role-2 as a", per requiring relation                                                 |
+| `relation > 5944/5945 > NEW`     | "has by definition as first/second role a", per requiring relation                                      |
 | `'alias' > 1981/1982/1983 > NEW` | synonyms, abbreviations and codes                                                                       |
 
-"Can have a role as a" (4714) is knowledge and isn't written by the kind forms. `RoleValidator.checkKindOfRole` answers the preview's validation through `RoleWriter.checkModel`.
+On Gellish 2020 (#16) the grant (5343) is the only "can play" relation; 2012's 4714 isn't written or read. `RoleValidator.checkKindOfRole` answers the preview's validation through `RoleWriter.checkModel`.
 
 The full expression table is `docs/dev/modelling-expressions.md`; the decisions are MDR-002's addendum 15–17.

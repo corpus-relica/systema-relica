@@ -192,7 +192,7 @@ describe("kind of information writer: Kind of Information payload", () => {
         "790826",
         "confidentiality",
         "5343",
-        "can by definition have a role as a",
+        "can by definition possibly play a role as a",
         "2",
         "confidentiality of a confidential report",
       ],

@@ -25,7 +25,7 @@ relation/
 | Fact                     | Relation                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------- |
 | `NEW > 1146 > supertype` | one per supertype, with the library's definition split (`domains/kind-definition.ts`) |
-| `NEW > 4731/4733 > role` | "requires a role-1/role-2 as a", only for a role it narrows                           |
+| `NEW > 5944/5945 > role` | "has by definition as first/second role a", only for a role it narrows               |
 | `'phrase' > 1981 > NEW`  | how a fact with it reads, forward ("has as inspector")                                |
 | `'phrase' > 1986 > NEW`  | and backwards ("is inspector in")                                                     |
 
