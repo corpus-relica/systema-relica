@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Environment } from "./entities/environment.entity";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class EnvironmentService {
@@ -138,9 +139,9 @@ export class EnvironmentService {
 
   async loadSpecializationHierarchy(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections: Uid[] = [],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -151,10 +152,7 @@ export class EnvironmentService {
       // Get or create the environment
       let environment: Environment;
       if (environmentId) {
-        environment = await this.findOne(
-          environmentId.toString(),
-          userId.toString(),
-        );
+        environment = await this.findOne(environmentId, userId.toString());
       } else {
         environment = await this.findDefaultForUser(userId.toString());
       }
@@ -190,8 +188,8 @@ export class EnvironmentService {
   async loadAllRelatedFacts(
     userId: number,
     environmentId: string,
-    uid: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    visibleCollections?: Uid[],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -233,21 +231,23 @@ export class EnvironmentService {
    * loaded, whatever the deletion event carried.
    */
   async evictDeleted(
-    factUids: number[],
-    entityUids: number[] = [],
+    factUids: Uid[],
+    entityUids: Uid[] = [],
   ): Promise<
     {
       environment: Environment;
-      removedFactUids: number[];
-      orphanedEntityUids: number[];
+      removedFactUids: Uid[];
+      orphanedEntityUids: Uid[];
     }[]
   > {
-    const facts = new Set(factUids.map(Number));
-    const entities = new Set(entityUids.map(Number));
+    // UIDs are text and compared as text (#32): Number("#34E-1") is NaN, and
+    // a Set holds one NaN, so every # number would count as deleted at once.
+    const facts = new Set<Uid>(factUids);
+    const entities = new Set<Uid>(entityUids);
     const deleted = (fact: any) =>
-      facts.has(Number(fact.fact_uid)) ||
-      entities.has(Number(fact.lh_object_uid)) ||
-      entities.has(Number(fact.rh_object_uid));
+      facts.has(fact.fact_uid) ||
+      entities.has(fact.lh_object_uid) ||
+      entities.has(fact.rh_object_uid);
 
     const evicted = [];
     for (const environment of await this.environmentRepository.find()) {
@@ -255,16 +255,14 @@ export class EnvironmentService {
       if (removed.length === 0) continue;
       const remaining = environment.facts.filter((fact) => !deleted(fact));
 
-      const stillReferenced = new Set<number>();
+      const stillReferenced = new Set<Uid>();
       for (const fact of remaining) {
-        stillReferenced.add(Number(fact.lh_object_uid));
-        stillReferenced.add(Number(fact.rh_object_uid));
+        stillReferenced.add(fact.lh_object_uid);
+        stillReferenced.add(fact.rh_object_uid);
       }
-      const orphaned = new Set<number>();
+      const orphaned = new Set<Uid>();
       for (const fact of removed) {
-        for (const uid of [fact.lh_object_uid, fact.rh_object_uid].map(
-          Number,
-        )) {
+        for (const uid of [fact.lh_object_uid, fact.rh_object_uid] as Uid[]) {
           if (!stillReferenced.has(uid)) orphaned.add(uid);
         }
       }
@@ -273,7 +271,7 @@ export class EnvironmentService {
       await this.saveFacts(environment);
       evicted.push({
         environment,
-        removedFactUids: removed.map((fact) => Number(fact.fact_uid)),
+        removedFactUids: removed.map((fact) => fact.fact_uid as Uid),
         orphanedEntityUids: [...orphaned],
       });
     }
@@ -293,24 +291,21 @@ export class EnvironmentService {
    */
   async applyChanges(
     patches: FactPatch[],
-    collection?: { uid: number; name: string },
+    collection?: { uid: Uid; name: string },
   ): Promise<{ environment: Environment; facts: any[] }[]> {
-    const byFact = new Map<number, Record<string, unknown>>();
+    const byFact = new Map<Uid, Record<string, unknown>>();
     for (const { fact_uid, set } of patches) {
-      byFact.set(Number(fact_uid), { ...byFact.get(Number(fact_uid)), ...set });
+      byFact.set(fact_uid, { ...byFact.get(fact_uid), ...set });
     }
-    const collectionUid = collection ? Number(collection.uid) : null;
+    const collectionUid = collection ? collection.uid : null;
     if (byFact.size === 0 && collectionUid === null) return [];
 
     const changedEnvironments = [];
     for (const environment of await this.environmentRepository.find()) {
       const changed = [];
       const facts = environment.facts.map((fact) => {
-        let next = { ...fact, ...byFact.get(Number(fact.fact_uid)) };
-        if (
-          collectionUid !== null &&
-          Number(next.collection_uid) === collectionUid
-        ) {
+        let next = { ...fact, ...byFact.get(fact.fact_uid) };
+        if (collectionUid !== null && next.collection_uid === collectionUid) {
           next = { ...next, collection_name: collection.name };
         }
         const differs = Object.keys(next).some(
@@ -345,7 +340,7 @@ export class EnvironmentService {
 
 /** Columns to set on one fact, by its UID. */
 export interface FactPatch {
-  fact_uid: number;
+  fact_uid: Uid;
   set: Record<string, unknown>;
 }
 

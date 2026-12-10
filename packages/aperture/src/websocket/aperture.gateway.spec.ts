@@ -22,7 +22,7 @@ describe("ApertureGateway", () => {
       const userId = "42";
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
-        facts: [{ fact_uid: 10 }, { fact_uid: 11 }],
+        facts: [{ fact_uid: "10" }, { fact_uid: "11" }],
       });
       environmentService.clearFacts.mockResolvedValue(undefined);
 
@@ -43,7 +43,7 @@ describe("ApertureGateway", () => {
       expect(serverEmit).toHaveBeenCalledWith(
         "aperture.facts/unloaded",
         expect.objectContaining({
-          factUids: [10, 11],
+          factUids: ["10", "11"],
           modelUids: [],
           userId: Number(userId),
           environmentId,
@@ -52,7 +52,7 @@ describe("ApertureGateway", () => {
       expect(response).toEqual(
         expect.objectContaining({
           success: true,
-          data: expect.objectContaining({ factUids: [10, 11] }),
+          data: expect.objectContaining({ factUids: ["10", "11"] }),
         }),
       );
     });
@@ -86,7 +86,7 @@ describe("ApertureGateway", () => {
       const { gateway, environmentService, serverEmit } = makeGateway();
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
-        facts: [{ fact_uid: 10 }],
+        facts: [{ fact_uid: "10" }],
       });
       environmentService.clearFacts.mockResolvedValue(undefined);
 
@@ -109,7 +109,7 @@ describe("ApertureGateway", () => {
       const { gateway, environmentService, serverEmit } = makeGateway();
       environmentService.findOne.mockResolvedValue({
         id: environmentId,
-        facts: [{ fact_uid: 10 }],
+        facts: [{ fact_uid: "10" }],
       });
       environmentService.clearFacts.mockResolvedValue(undefined);
 
@@ -142,7 +142,7 @@ describe("ApertureGateway", () => {
           payload: {
             userId: 42,
             environmentId,
-            uid: 1000000081,
+            uid: "1000000081",
             origin: "agent",
           },
         } as any,
@@ -150,7 +150,7 @@ describe("ApertureGateway", () => {
 
       expect(serverEmit).toHaveBeenCalledWith(
         "aperture.entity/selected",
-        expect.objectContaining({ uid: 1000000081, origin: "agent" }),
+        expect.objectContaining({ uid: "1000000081", origin: "agent" }),
       );
     });
 
@@ -172,8 +172,8 @@ describe("ApertureGateway", () => {
           payload: {
             userId: 42,
             environmentId,
-            entityUids: [1000000081, 1000000082],
-            visibleCollections: [500001],
+            entityUids: ["1000000081", "1000000082"],
+            visibleCollections: ["500001"],
             origin: "agent",
           },
         } as any,
@@ -185,7 +185,7 @@ describe("ApertureGateway", () => {
         expect.anything(),
         expect.objectContaining({
           payload: expect.objectContaining({
-            entityUid: 1000000081,
+            entityUid: "1000000081",
             origin: "agent",
           }),
         }),
@@ -195,7 +195,7 @@ describe("ApertureGateway", () => {
         expect.anything(),
         expect.objectContaining({
           payload: expect.objectContaining({
-            entityUid: 1000000082,
+            entityUid: "1000000082",
             origin: "agent",
           }),
         }),
@@ -203,12 +203,56 @@ describe("ApertureGateway", () => {
     });
   });
 
+  describe("entityLoad (#32)", () => {
+    it("relates the entity to a selected # number by its UID text", async () => {
+      // parseInt("#34E-1") is NaN, which found no relating facts.
+      const environmentService = {
+        findOne: jest.fn().mockResolvedValue({
+          id: "env-a",
+          selectedEntityId: "#34E-1",
+          facts: [],
+        }),
+        addFacts: jest.fn(),
+      };
+      const archivistClient = {
+        on: jest.fn(),
+        getDefinitiveFacts: jest.fn().mockResolvedValue([]),
+        getFactsRelatingEntities: jest.fn().mockResolvedValue({ facts: [] }),
+      };
+      const gateway = new ApertureGateway(
+        environmentService as any,
+        archivistClient as any,
+      );
+      (gateway as any).server = { emit: jest.fn() };
+
+      await gateway.entityLoad(
+        {} as any,
+        {
+          id: "req-9",
+          type: "aperture.entity/load",
+          payload: {
+            userId: 42,
+            environmentId: "env-a",
+            entityUid: "1000000081",
+            visibleCollections: ["500001"],
+          },
+        } as any,
+      );
+
+      expect(archivistClient.getFactsRelatingEntities).toHaveBeenCalledWith(
+        "1000000081",
+        "#34E-1",
+        ["500001"],
+      );
+    });
+  });
+
   describe("relationInstanceLoad (#948)", () => {
     const fact = {
-      fact_uid: 2000000001,
-      lh_object_uid: 100,
-      rel_type_uid: 1190,
-      rh_object_uid: 200,
+      fact_uid: "2000000001",
+      lh_object_uid: "100",
+      rel_type_uid: "1190",
+      rh_object_uid: "200",
     };
 
     const makeGateway = (archivistClientOverrides = {}) => {
@@ -250,13 +294,13 @@ describe("ApertureGateway", () => {
             userId: 42,
             environmentId,
             factUid: fact.fact_uid,
-            visibleCollections: [500001],
+            visibleCollections: ["500001"],
           },
         } as any,
       );
 
       expect(archivistClient.getFact).toHaveBeenCalledWith(fact.fact_uid, [
-        500001,
+        "500001",
       ]);
       expect(environmentService.addFacts).toHaveBeenCalledWith(
         environmentId,
@@ -342,7 +386,7 @@ describe("ApertureGateway", () => {
       (gateway as any).onGatewayInit({});
     });
 
-    const evicted = (id: string, removed: number[], orphaned: number[]) => ({
+    const evicted = (id: string, removed: string[], orphaned: string[]) => ({
       environment: { id, userId: "42" },
       removedFactUids: removed,
       orphanedEntityUids: orphaned,
@@ -350,23 +394,23 @@ describe("ApertureGateway", () => {
 
     it("evicts the deleted facts of a fact event and broadcasts once per environment", async () => {
       environmentService.evictDeleted.mockResolvedValue([
-        evicted("env-a", [10, 11], [3]),
-        evicted("env-b", [11], []),
+        evicted("env-a", ["10", "11"], ["3"]),
+        evicted("env-b", ["11"], []),
       ]);
 
       await listeners["fact:deleted"]({
-        fact_uids: [10, 11],
+        fact_uids: ["10", "11"],
         deletedFacts: [],
       });
 
       expect(environmentService.evictDeleted).toHaveBeenCalledWith(
-        [10, 11],
+        ["10", "11"],
         [],
       );
       expect(serverEmit).toHaveBeenCalledTimes(2);
       expect(serverEmit).toHaveBeenNthCalledWith(1, "aperture.facts/unloaded", {
-        factUids: [10, 11],
-        modelUids: [3],
+        factUids: ["10", "11"],
+        modelUids: ["3"],
         userId: "42",
         environmentId: "env-a",
         origin: undefined,
@@ -374,24 +418,27 @@ describe("ApertureGateway", () => {
       expect(serverEmit).toHaveBeenNthCalledWith(
         2,
         "aperture.facts/unloaded",
-        expect.objectContaining({ factUids: [11], environmentId: "env-b" }),
+        expect.objectContaining({ factUids: ["11"], environmentId: "env-b" }),
       );
     });
 
     it("evicts a deleted entity and the facts deleted with it", async () => {
       await listeners["entity:deleted"]({
-        uids: [7],
+        uids: ["7"],
         deletedFacts: [
           {
-            fact_uid: 20,
-            lh_object_uid: 7,
-            rel_type_uid: 1225,
-            rh_object_uid: 1,
+            fact_uid: "20",
+            lh_object_uid: "7",
+            rel_type_uid: "1225",
+            rh_object_uid: "1",
           },
         ],
       });
 
-      expect(environmentService.evictDeleted).toHaveBeenCalledWith([20], [7]);
+      expect(environmentService.evictDeleted).toHaveBeenCalledWith(
+        ["20"],
+        ["7"],
+      );
     });
 
     it("does nothing for an event with nothing in it", async () => {
@@ -418,11 +465,11 @@ describe("ApertureGateway", () => {
         });
 
       const first = listeners["fact:deleted"]({
-        fact_uids: [1],
+        fact_uids: ["1"],
         deletedFacts: [],
       });
       const second = listeners["fact:deleted"]({
-        fact_uids: [2],
+        fact_uids: ["2"],
         deletedFacts: [],
       });
       await new Promise((resolve) => setImmediate(resolve));
@@ -436,10 +483,10 @@ describe("ApertureGateway", () => {
       (gateway as any).logger = { error: jest.fn() };
       environmentService.evictDeleted
         .mockRejectedValueOnce(new Error("db down"))
-        .mockResolvedValueOnce([evicted("env-a", [2], [])]);
+        .mockResolvedValueOnce([evicted("env-a", ["2"], [])]);
 
-      await listeners["fact:deleted"]({ fact_uids: [1], deletedFacts: [] });
-      await listeners["fact:deleted"]({ fact_uids: [2], deletedFacts: [] });
+      await listeners["fact:deleted"]({ fact_uids: ["1"], deletedFacts: [] });
+      await listeners["fact:deleted"]({ fact_uids: ["2"], deletedFacts: [] });
 
       expect(serverEmit).toHaveBeenCalledTimes(1);
     });
@@ -477,10 +524,10 @@ describe("ApertureGateway", () => {
     });
 
     const row = {
-      fact_uid: 11,
-      lh_object_uid: 1,
-      rel_type_uid: 5138,
-      rh_object_uid: 2,
+      fact_uid: "11",
+      lh_object_uid: "1",
+      rel_type_uid: "5138",
+      rh_object_uid: "2",
       lh_object_name: "Richard Jones",
     };
 
@@ -493,7 +540,7 @@ describe("ApertureGateway", () => {
       await listeners["fact:updated"]({ fact: { ...row, fact_uid: "11" } });
 
       expect(environmentService.applyChanges).toHaveBeenCalledWith(
-        [{ fact_uid: 11, set: row }],
+        [{ fact_uid: "11", set: row }],
         undefined,
       );
       expect(serverEmit.mock.calls).toEqual([
@@ -510,12 +557,12 @@ describe("ApertureGateway", () => {
 
     it("applies a rename's per-fact changes", async () => {
       const changes = [
-        { fact_uid: 11, set: { lh_object_name: "Richard Jones" } },
-        { fact_uid: 12, set: { rh_object_name: "Richard Jones" } },
+        { fact_uid: "11", set: { lh_object_name: "Richard Jones" } },
+        { fact_uid: "12", set: { rh_object_name: "Richard Jones" } },
       ];
 
       await listeners["entity:renamed"]({
-        entity_uid: 1,
+        entity_uid: "1",
         new_name: "Richard Jones",
         changes,
       });
@@ -528,21 +575,21 @@ describe("ApertureGateway", () => {
 
     it("applies a collection update: its classification, and its name on every fact in it", async () => {
       const classification = {
-        fact_uid: 13,
-        lh_object_uid: 600,
-        rel_type_uid: 1225,
-        rh_object_uid: 970178,
+        fact_uid: "13",
+        lh_object_uid: "600",
+        rel_type_uid: "1225",
+        rh_object_uid: "970178",
       };
 
       await listeners["entity:collection-updated"]({
-        collection_uid: 600,
+        collection_uid: "600",
         collection_name: "Field notes",
         facts: [classification],
       });
 
       expect(environmentService.applyChanges).toHaveBeenCalledWith(
-        [{ fact_uid: 13, set: classification }],
-        { uid: 600, name: "Field notes" },
+        [{ fact_uid: "13", set: classification }],
+        { uid: "600", name: "Field notes" },
       );
     });
 
@@ -563,16 +610,16 @@ describe("ApertureGateway", () => {
       });
 
       expect(environmentService.applyChanges).toHaveBeenCalledWith(
-        [{ fact_uid: 11, set: row }],
+        [{ fact_uid: "11", set: row }],
         undefined,
       );
-      expect(environmentService.evictDeleted).toHaveBeenCalledWith([12], []);
+      expect(environmentService.evictDeleted).toHaveBeenCalledWith(["12"], []);
       expect(order).toEqual(["apply", "evict"]);
     });
 
     it("skips the part of a resync that is empty", async () => {
       await listeners["fact:resynced"]({ facts: [row], missing: [] });
-      await listeners["fact:resynced"]({ facts: [], missing: [12] });
+      await listeners["fact:resynced"]({ facts: [], missing: ["12"] });
       await listeners["fact:resynced"]({ facts: [], missing: [] });
 
       expect(environmentService.applyChanges).toHaveBeenCalledTimes(1);
@@ -581,7 +628,7 @@ describe("ApertureGateway", () => {
 
     it("ignores a malformed event", async () => {
       await listeners["fact:updated"]({ updatedFact: row });
-      await listeners["entity:renamed"]({ entity_uid: 1 });
+      await listeners["entity:renamed"]({ entity_uid: "1" });
       await listeners["entity:collection-updated"]({});
       await listeners["fact:resynced"]({ facts: [row] });
 
@@ -604,13 +651,13 @@ describe("ApertureGateway", () => {
       });
 
       const evicting = listeners["fact:deleted"]({
-        fact_uids: [11],
+        fact_uids: ["11"],
         deletedFacts: [],
       });
       const renaming = listeners["entity:renamed"]({
-        entity_uid: 1,
+        entity_uid: "1",
         new_name: "Richard Jones",
-        changes: [{ fact_uid: 11, set: { lh_object_name: "Richard Jones" } }],
+        changes: [{ fact_uid: "11", set: { lh_object_name: "Richard Jones" } }],
       });
       await new Promise((resolve) => setImmediate(resolve));
       release!();

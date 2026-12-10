@@ -22,6 +22,7 @@ import {
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
+import type { Uid } from "@relica/types";
 import {
   EnvironmentService,
   FactPatch,
@@ -125,10 +126,7 @@ export class ApertureGateway extends BaseGateway {
     return this.environmentChanges;
   }
 
-  private evictDeleted(
-    factUids: number[],
-    entityUids: number[],
-  ): Promise<void> {
+  private evictDeleted(factUids: Uid[], entityUids: Uid[]): Promise<void> {
     if (factUids.length === 0 && entityUids.length === 0) {
       return this.environmentChanges;
     }
@@ -137,7 +135,7 @@ export class ApertureGateway extends BaseGateway {
 
   private applyChanges(
     patches: FactPatch[],
-    collection?: { uid: number; name: string },
+    collection?: { uid: Uid; name: string },
   ): Promise<void> {
     if (patches.length === 0 && !collection) return this.environmentChanges;
     return this.serialize(() => this.runChanges(patches, collection));
@@ -145,7 +143,7 @@ export class ApertureGateway extends BaseGateway {
 
   private async runChanges(
     patches: FactPatch[],
-    collection?: { uid: number; name: string },
+    collection?: { uid: Uid; name: string },
   ): Promise<void> {
     try {
       const changed = await this.environmentService.applyChanges(
@@ -169,10 +167,7 @@ export class ApertureGateway extends BaseGateway {
     return this.environmentChanges;
   }
 
-  private async runEviction(
-    factUids: number[],
-    entityUids: number[],
-  ): Promise<void> {
+  private async runEviction(factUids: Uid[], entityUids: Uid[]): Promise<void> {
     try {
       const evicted = await this.environmentService.evictDeleted(
         factUids,
@@ -467,8 +462,8 @@ export class ApertureGateway extends BaseGateway {
 
   // Helper method to broadcast facts unloaded
   broadcastFactsUnloaded(
-    factUids: number[],
-    modelUids: number[],
+    factUids: Uid[],
+    modelUids: Uid[],
     userId: number | string,
     environmentId: string,
     origin?: EnvironmentChangeOrigin,
@@ -484,7 +479,7 @@ export class ApertureGateway extends BaseGateway {
 
   // Helper method to broadcast entity unloaded
   broadcastEntityUnloaded(
-    entityUid: number,
+    entityUid: Uid,
     userId: number | string,
     environmentId: string,
     origin?: EnvironmentChangeOrigin,
@@ -750,7 +745,7 @@ export class ApertureGateway extends BaseGateway {
         if (environment.selectedEntityId) {
           const relResult = await this.archivistClient.getFactsRelatingEntities(
             entityUid,
-            parseInt(environment.selectedEntityId),
+            environment.selectedEntityId,
             vc,
           );
           relatingFacts = relResult.facts || [];
@@ -822,7 +817,7 @@ export class ApertureGateway extends BaseGateway {
         );
 
         // Find candidate model UIDs to remove (entities referenced in removed facts)
-        const candidateModelUids = new Set<number>();
+        const candidateModelUids = new Set<Uid>();
         factsToRemove.forEach((fact: any) => {
           candidateModelUids.add(fact.lh_object_uid);
           candidateModelUids.add(fact.rh_object_uid);
@@ -958,7 +953,7 @@ export class ApertureGateway extends BaseGateway {
         );
 
         // Find candidate model UIDs to remove
-        const candidateModelUids = new Set<number>();
+        const candidateModelUids = new Set<Uid>();
         factsToRemove.forEach((fact: any) => {
           candidateModelUids.add(fact.lh_object_uid);
           candidateModelUids.add(fact.rh_object_uid);
@@ -1169,7 +1164,7 @@ export class ApertureGateway extends BaseGateway {
         );
 
         // Find candidate model UIDs to remove
-        const candidateModelUids = new Set<number>();
+        const candidateModelUids = new Set<Uid>();
         factsToRemove.forEach((fact: any) => {
           candidateModelUids.add(fact.lh_object_uid);
           candidateModelUids.add(fact.rh_object_uid);
@@ -1340,7 +1335,7 @@ export class ApertureGateway extends BaseGateway {
         // Get composition relationships from Archivist (1190 is composition relation type)
         const result = await this.archivistClient.getRecursiveRelations(
           entityUid,
-          1190,
+          "1190",
           visibleCollections,
         );
 
@@ -1398,7 +1393,7 @@ export class ApertureGateway extends BaseGateway {
         // Get incoming composition relationships from Archivist (1190 is composition relation type)
         const result = await this.archivistClient.getRecursiveRelationsTo(
           entityUid,
-          1190,
+          "1190",
           visibleCollections,
         );
 
@@ -1457,7 +1452,7 @@ export class ApertureGateway extends BaseGateway {
         // Get connection relationships from Archivist (1487 is connection relation type)
         const result = await this.archivistClient.getRecursiveRelations(
           entityUid,
-          1487,
+          "1487",
           visibleCollections,
         );
 
@@ -1515,7 +1510,7 @@ export class ApertureGateway extends BaseGateway {
         // Get incoming connection relationships from Archivist (1487 is connection relation type)
         const result = await this.archivistClient.getRecursiveRelationsTo(
           entityUid,
-          1487,
+          "1487",
           visibleCollections,
         );
 
