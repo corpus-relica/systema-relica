@@ -16,18 +16,18 @@ describe("a kind of role's panel", () => {
       <RoleKindDetails
         possible_players={[
           {
-            uid: 730067,
+            uid: "730067",
             name: "individual object",
-            grantedBy: { uid: 4546, name: "involved" },
+            grantedBy: { uid: "4546", name: "involved" },
             own: false,
-            factUid: 1006330,
+            factUid: "1006330",
           },
         ]}
         required_by={[
           {
-            relation: { uid: 4733, name: "requires a role-2 as a" },
-            thing: { uid: 5644, name: "involvement as participant" },
-            factUid: 1026358,
+            relation: { uid: "4733", name: "requires a role-2 as a" },
+            thing: { uid: "5644", name: "involvement as participant" },
+            factUid: "1026358",
           },
         ]}
         by_definition_role_of={[]}
@@ -49,7 +49,7 @@ describe("a kind of role's panel", () => {
     render(
       <RoleKindDetails
         possible_players={[]}
-        by_definition_role_of={[{ uid: 990002, name: "width" }]}
+        by_definition_role_of={[{ uid: "990002", name: "width" }]}
       />,
     );
 
@@ -62,21 +62,21 @@ describe("a kind of relation's panel", () => {
   it("names its required roles and says which ancestor declares one", () => {
     render(
       <RelationKindDetails
-        uid={5644}
+        uid="5644"
         required_roles={{
           role1: {
-            uid: 4546,
+            uid: "4546",
             name: "involved occurrence",
-            definedOn: { uid: 4767, name: "involvement in an occurrence" },
+            definedOn: { uid: "4767", name: "involvement in an occurrence" },
           },
           role2: {
-            uid: 640118,
+            uid: "640118",
             name: "participant",
-            definedOn: { uid: 5644, name: "involvement as participant" },
+            definedOn: { uid: "5644", name: "involvement as participant" },
           },
         }}
         realization_of={[
-          { uid: 4648, name: "conceptual involvement in an occurrence" },
+          { uid: "4648", name: "conceptual involvement in an occurrence" },
         ]}
         realized_by={[]}
       />,
@@ -97,9 +97,9 @@ describe("a kind of relation's panel", () => {
   it("titles a relation's phrases as readings", () => {
     const phrase = (factUid: number, rel: number, name: string) => ({
       name,
-      relation: { uid: rel, name: "" },
+      relation: { uid: String(rel), name: "" },
       language: null,
-      factUid,
+      factUid: String(factUid),
     });
     render(
       <NamesSection

@@ -8,9 +8,9 @@ import { MethodList } from "../MethodList";
 describe("the method list's author actions", () => {
   const methods: MethodDefinitionRecord[] = [
     {
-      entityUid: 9,
+      entityUid: "9",
       name: "drives",
-      kindUid: 990157,
+      kindUid: "990157",
       kindName: "social entity",
       wiringType: "instance",
       params: [],

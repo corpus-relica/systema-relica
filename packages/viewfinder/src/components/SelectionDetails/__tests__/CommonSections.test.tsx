@@ -12,12 +12,12 @@ const name = (
   factUid: number,
   rel: number,
   text: string,
-  language: { uid: number; name: string } | null = null,
+  language: { uid: string; name: string } | null = null,
 ) => ({
   name: text,
-  relation: { uid: rel, name: "" },
+  relation: { uid: String(rel), name: "" },
   language,
-  factUid,
+  factUid: String(factUid),
 });
 
 // Shaped like the models Clarity2 returns (#1227).
@@ -27,7 +27,7 @@ describe("the names section", () => {
       <NamesSection
         names={[
           name(1, 1981, "town"),
-          name(2, 1981, "ville", { uid: 910038, name: "French" }),
+          name(2, 1981, "ville", { uid: "910038", name: "French" }),
           name(3, 5523, "Mohm"),
           name(4, 1986, "is driven by"),
         ]}
@@ -64,9 +64,9 @@ describe("a kind's subtypes and individuals", () => {
   it("lists the first ones and says how many more there are", () => {
     render(
       <KindMembers
-        subtypes={[{ uid: 700009, name: "capital city" }]}
+        subtypes={[{ uid: "700009", name: "capital city" }]}
         subtypes_total={1}
-        individuals={[{ uid: 1000003765, name: "San Francisco" }]}
+        individuals={[{ uid: "1000003765", name: "San Francisco" }]}
         individuals_total={433}
       />,
     );
@@ -104,8 +104,8 @@ describe("the common part's titles", () => {
       <EntityRefList
         title="Supertypes"
         refs={[
-          { uid: 790123, name: "state" },
-          { uid: 2849, name: "plural object" },
+          { uid: "790123", name: "state" },
+          { uid: "2849", name: "plural object" },
         ]}
       />,
     );

@@ -26,12 +26,12 @@ describe("the dry run's Submit check", () => {
           validationErrors: [
             {
               index: 1,
-              fact_uid: 2000000031,
-              lh_object_uid: 1000000501,
+              fact_uid: "2000000031",
+              lh_object_uid: "1000000501",
               lh_object_name: "Trinity",
-              rel_type_uid: 5644,
+              rel_type_uid: "5644",
               rel_type_name: "has as participant",
-              rh_object_uid: 1000000502,
+              rh_object_uid: "1000000502",
               rh_object_name: "",
               field: "role2",
               message: "can't play role2 (participant)",

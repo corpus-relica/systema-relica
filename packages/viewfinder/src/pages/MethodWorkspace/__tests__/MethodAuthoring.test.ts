@@ -38,7 +38,7 @@ describe("checked method authoring on the Methods page", () => {
       outcomeNote({
         outcome: "written",
         op: "define",
-        methodEntityUid: 1,
+        methodEntityUid: "1",
         name: "drives",
         warnings: [],
       }).severity,

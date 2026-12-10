@@ -18,25 +18,25 @@ const at = (
   name: string,
   factUid = uid,
 ): {
-  relation: { uid: number; name: string };
+  relation: { uid: string; name: string };
   thing: any;
-  factUid: number;
+  factUid: string;
 } => ({
-  relation: { uid: rel, name: "" },
-  thing: { uid, name },
-  factUid,
+  relation: { uid: String(rel), name: "" },
+  thing: { uid: String(uid), name },
+  factUid: String(factUid),
 });
 
 // Shaped like dev's models (#1231).
 describe("a time's panel", () => {
   it("shows a point's time and what it is the time of", () => {
     const point = {
-      uid: 1000006736,
+      uid: "1000006736",
       name: "TheCollision - point in time",
       type: "point_in_time",
       unix_time_ms: Date.UTC(2026, 9, 1, 14, 30),
       time_of: [at(4800, 1000006709, "TheCollision")],
-      start_of: [{ uid: 5, name: "period·1" }],
+      start_of: [{ uid: "5", name: "period·1" }],
       end_of: [],
     };
     render(<TemporalAspectDetails {...point} />);
@@ -52,11 +52,11 @@ describe("a time's panel", () => {
   it("shows a period's times and tells a deadline from a period", () => {
     const start = Date.UTC(2026, 7, 22, 9, 0);
     const period = {
-      uid: 1000007007,
+      uid: "1000007007",
       name: "period·1787554798999",
       type: "period_in_time",
-      start_point: { uid: 1, unix_time_ms: start },
-      end_point: { uid: 2, unix_time_ms: start + 2 * 3600000 },
+      start_point: { uid: "1", unix_time_ms: start },
+      end_point: { uid: "2", unix_time_ms: start + 2 * 3600000 },
       duration_ms: 2 * 3600000,
       time_of: [
         at(4871, 1000006832, "Paint the roof"),
@@ -75,10 +75,10 @@ describe("a time's panel", () => {
     expect(
       whenText(
         {
-          uid: 1,
+          uid: "1",
           name: "p",
           type: "period_in_time",
-          start_point: { uid: 1, unix_time_ms: Date.UTC(2026, 6, 12, 6, 28) },
+          start_point: { uid: "1", unix_time_ms: Date.UTC(2026, 6, 12, 6, 28) },
         },
         "UTC",
       ),
@@ -86,7 +86,11 @@ describe("a time's panel", () => {
   });
 
   it("reads a date, a month and a year from the calendar", () => {
-    const date = (calendar_date: any) => ({ uid: 1, name: "d", calendar_date });
+    const date = (calendar_date: any) => ({
+      uid: "1",
+      name: "d",
+      calendar_date,
+    });
     expect(whenText(date({ year: 1978, month: 5, day: 14 }))).toBe(
       "May 14, 1978",
     );
@@ -101,7 +105,7 @@ describe("a time's panel", () => {
       <IndividualSection
         data={{
           category: "aspect",
-          uid: 19780514,
+          uid: "19780514",
           name: "05/14/1978",
           calendar_date: { year: 1978, month: 5, day: 14 },
           time_of: [at(4866, 1000000081, "Marc-Philippe")],

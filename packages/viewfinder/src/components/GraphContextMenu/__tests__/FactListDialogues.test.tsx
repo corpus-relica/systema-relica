@@ -11,11 +11,11 @@ import type { Fact } from "@relica/types";
 // empty one, shows as before.
 const fact = (uid: number, name: string | null | undefined) =>
   ({
-    fact_uid: 2000000000 + uid,
-    lh_object_uid: uid,
+    fact_uid: String(2000000000 + uid),
+    lh_object_uid: String(uid),
     lh_object_name: name,
-    rel_type_uid: 1146,
-    rh_object_uid: 730044,
+    rel_type_uid: "1146",
+    rh_object_uid: "730044",
   }) as unknown as Fact;
 
 const facts = [
@@ -31,9 +31,9 @@ const dialogues = [
     "classified",
     () => (
       <ClassifiedDialogue
-        uid={730044}
+        uid="730044"
         classified={facts}
-        existingSubtypes={[3]}
+        existingSubtypes={["3"]}
         handleClose={jest.fn()}
         handleOk={jest.fn()}
       />
@@ -43,9 +43,9 @@ const dialogues = [
     "subtypes",
     () => (
       <SubtypesDialogue
-        uid={730044}
+        uid="730044"
         subtypes={facts}
-        existingSubtypes={[3]}
+        existingSubtypes={["3"]}
         handleClose={jest.fn()}
         handleOk={jest.fn()}
       />

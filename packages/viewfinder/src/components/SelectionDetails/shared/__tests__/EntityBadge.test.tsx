@@ -5,7 +5,7 @@ import { EntityBadge } from "../EntityBadge";
 
 describe("EntityBadge", () => {
   const mockEntity = {
-    uid: 12345,
+    uid: "12345",
     name: "Test Entity",
     nature: "kind" as const,
     category: "physical-object" as const,

@@ -1,14 +1,14 @@
 import { canDeleteCollection, canEditCollection } from "../collectionRules";
 
 describe("Collections page delete and edit rules (#1061, #1288, #1312)", () => {
-  const user = { isAdmin: false, defaultCollectionId: 10 };
-  const admin = { isAdmin: true, defaultCollectionId: 10 };
+  const user = { isAdmin: false, defaultCollectionId: "10" };
+  const admin = { isAdmin: true, defaultCollectionId: "10" };
 
-  const ownedPrivate = { uid: 22, isOwned: true, isPublic: false };
-  const ownedPublic = { uid: 33, isOwned: true, isPublic: true };
-  const library = { uid: 44, isOwned: false, isPublic: true };
-  const ownDefault = { uid: 10, isOwned: true, isPublic: false };
-  const system = { uid: 1049, isOwned: false, isPublic: true };
+  const ownedPrivate = { uid: "22", isOwned: true, isPublic: false };
+  const ownedPublic = { uid: "33", isOwned: true, isPublic: true };
+  const library = { uid: "44", isOwned: false, isPublic: true };
+  const ownDefault = { uid: "10", isOwned: true, isPublic: false };
+  const system = { uid: "1049", isOwned: false, isPublic: true };
 
   it("lets a user delete a collection they own that isn't public", () => {
     expect(canDeleteCollection(ownedPrivate, user)).toBe(true);

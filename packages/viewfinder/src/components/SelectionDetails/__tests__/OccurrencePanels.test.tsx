@@ -14,9 +14,9 @@ const involved = (
   uid: number,
   name: string,
 ) => ({
-  relation: { uid: factUid, name: phrase },
-  thing: { uid, name },
-  factUid,
+  relation: { uid: String(factUid), name: phrase },
+  thing: { uid: String(uid), name },
+  factUid: String(factUid),
 });
 
 // Shaped like dev's models (#1230).
@@ -27,22 +27,22 @@ describe("an individual occurrence's panel", () => {
         involvements={[
           {
             ...involved(1, "has as participant", 1000006706, "Reyes sedan"),
-            relation: { uid: 5644, name: "has as participant" },
+            relation: { uid: "5644", name: "has as participant" },
           },
           {
             ...involved(2, "has as participant", 1000006707, "Blake pickup"),
-            relation: { uid: 5644, name: "has as participant" },
+            relation: { uid: "5644", name: "has as participant" },
           },
           involved(3, "involvement as witness", 1000006731, "Wren Alvarez"),
         ]}
         point_in_time={{
-          uid: 1000006736,
+          uid: "1000006736",
           name: "TheCollision - point in time",
           ms: Date.UTC(2026, 2, 14, 18, 42),
         }}
-        place={{ uid: 1000006708, name: "Telegraph & 27th intersection" }}
-        described_in={[{ uid: 1000006711, name: "Police Report 26-4411" }]}
-        causes={[{ uid: 1000006760, name: "Reyes cervical strain" }]}
+        place={{ uid: "1000006708", name: "Telegraph & 27th intersection" }}
+        described_in={[{ uid: "1000006711", name: "Police Report 26-4411" }]}
+        causes={[{ uid: "1000006760", name: "Reyes cervical strain" }]}
         parts={[]}
         aspects={[]}
       />,
@@ -69,15 +69,15 @@ describe("an individual occurrence's panel", () => {
     render(
       <IndividualOccurrenceDetails
         period={{
-          uid: 1000001702,
+          uid: "1000001702",
           name: "period·1781204880000",
           start_ms: start,
           end_ms: start + 120000,
           duration_ms: 120000,
         }}
-        previous={[{ uid: 1000001685, name: "ThePatty - burger cooking" }]}
-        next={[{ uid: 1000001690, name: "TheCheeseburger - serving" }]}
-        began_states={[{ uid: 1000001700, name: "TheCheeseburger - state" }]}
+        previous={[{ uid: "1000001685", name: "ThePatty - burger cooking" }]}
+        next={[{ uid: "1000001690", name: "TheCheeseburger - serving" }]}
+        began_states={[{ uid: "1000001700", name: "TheCheeseburger - state" }]}
       />,
     );
 
@@ -103,7 +103,7 @@ describe("a kind of occurrence's panel", () => {
           involved(1, "can have as input a", 550501, "electricity"),
           involved(2, "is by definition concerning a", 550500, "battery"),
         ]}
-        information_about={[{ uid: 990200, name: "incident report" }]}
+        information_about={[{ uid: "990200", name: "incident report" }]}
       />,
     );
 

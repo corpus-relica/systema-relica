@@ -19,12 +19,12 @@ describe("state kind panel", () => {
       <StateKindDetails
         definitive_kinds_of_aspects={[
           {
-            uid: 502,
+            uid: "502",
             name: "sky of a clear-weather state",
-            grantedBy: { uid: 900, name: "clear-weather state" },
+            grantedBy: { uid: "900", name: "clear-weather state" },
             own: true,
-            factUid: 1,
-            value: { uid: 910, name: "clear" },
+            factUid: "1",
+            value: { uid: "910", name: "clear" },
           },
         ]}
       />,
@@ -54,7 +54,7 @@ const END = START + (7 * 60 + 45) * 60000;
 
 describe("period text", () => {
   const period = (start: number | null, end: number | null) => ({
-    uid: 1,
+    uid: "1",
     name: "period·1",
     start_ms: start,
     end_ms: end,
@@ -91,19 +91,19 @@ describe("period text", () => {
 describe("individual state panel", () => {
   // "San Francisco - state" on dev, as Clarity2's model gives it (#1155).
   const sfState = {
-    state_of: [{ uid: 1000003765, name: "San Francisco" }],
+    state_of: [{ uid: "1000003765", name: "San Francisco" }],
     period: {
-      uid: 1000006388,
+      uid: "1000006388",
       name: "period·1783900128217",
       start_ms: START,
       end_ms: END,
       duration_ms: END - START,
     },
     previous_state: {
-      uid: 1000006331,
+      uid: "1000006331",
       name: "San Francisco - state",
       period: {
-        uid: 1000006330,
+        uid: "1000006330",
         name: "p",
         start_ms: START - 3600000,
         end_ms: START,
@@ -111,10 +111,10 @@ describe("individual state panel", () => {
       },
     },
     next_state: {
-      uid: 1000006549,
+      uid: "1000006549",
       name: "San Francisco - state",
       period: {
-        uid: 1000006548,
+        uid: "1000006548",
         name: "p",
         start_ms: END,
         end_ms: null,
@@ -122,25 +122,25 @@ describe("individual state panel", () => {
       },
     },
     began_by: {
-      uid: 1000006385,
+      uid: "1000006385",
       name: "San Francisco - state - weather change",
     },
     ended_by: null,
     aspects: [
       {
-        uid: 1000006389,
+        uid: "1000006389",
         name: "San Francisco - state-sky condition",
-        classifier: { uid: 1000004340, name: "sky condition" },
-        value: { uid: 1000004350, name: "overcast", unit: null },
+        classifier: { uid: "1000004340", name: "sky condition" },
+        value: { uid: "1000004350", name: "overcast", unit: null },
       },
       {
-        uid: 1000006390,
+        uid: "1000006390",
         name: "San Francisco - state-temperature",
-        classifier: { uid: 1000004341, name: "temperature" },
+        classifier: { uid: "1000004341", name: "temperature" },
         value: {
-          uid: 1000006397,
+          uid: "1000006397",
           name: "70.6",
-          unit: { uid: 1000004360, name: "degree Fahrenheit" },
+          unit: { uid: "1000004360", name: "degree Fahrenheit" },
         },
       },
     ],
@@ -176,13 +176,13 @@ describe("individual state panel", () => {
     render(<IndividualStateDetails {...sfState} />);
 
     fireEvent.click(screen.getByText("temperature"));
-    expect(loadInGraph).toHaveBeenCalledWith(1000006390);
+    expect(loadInGraph).toHaveBeenCalledWith("1000006390");
 
     fireEvent.click(screen.getByText(/→ .* \(7 h 45 min\)$/));
-    expect(loadInGraph).toHaveBeenCalledWith(1000006388);
+    expect(loadInGraph).toHaveBeenCalledWith("1000006388");
 
     fireEvent.click(screen.getAllByText("San Francisco - state")[1]);
-    expect(loadInGraph).toHaveBeenCalledWith(1000006549);
+    expect(loadInGraph).toHaveBeenCalledWith("1000006549");
   });
 
   it("shows None for a state of nothing, with no period or aspects ('Be fit')", () => {

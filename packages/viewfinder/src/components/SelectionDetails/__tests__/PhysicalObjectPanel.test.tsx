@@ -8,9 +8,9 @@ jest.mock("../shared/useLoadInGraph", () => ({
 }));
 
 const rel = (factUid: number, phrase: string, uid: number, name: string) => ({
-  relation: { uid: factUid, name: phrase },
-  thing: { uid, name },
-  factUid,
+  relation: { uid: String(factUid), name: phrase },
+  thing: { uid: String(uid), name },
+  factUid: String(factUid),
 });
 
 // Shaped like dev's models (#1229).
@@ -18,23 +18,23 @@ describe("an individual physical object's panel", () => {
   it("shows San Francisco's whole, current state, aspects and depiction", () => {
     render(
       <IndividualPhysicalObjectDetails
-        part_of={[{ uid: 2700848, name: "California" }]}
+        part_of={[{ uid: "2700848", name: "California" }]}
         parts={[]}
         parts_total={0}
         current_states={[
           {
-            state: { uid: 1000006549, name: "San Francisco - state" },
-            kind: { uid: 1000004334, name: "weather state" },
+            state: { uid: "1000006549", name: "San Francisco - state" },
+            kind: { uid: "1000004334", name: "weather state" },
             since_ms: Date.UTC(2026, 6, 12, 21, 32),
           },
         ]}
         states_total={11}
         aspects={[
           {
-            uid: 1000006414,
+            uid: "1000006414",
             name: "San Francisco - latitude",
-            classifier: { uid: 1, name: "latitude" },
-            value: { uid: 2, name: "37.77", unit: null },
+            classifier: { uid: "1", name: "latitude" },
+            value: { uid: "2", name: "37.77", unit: null },
           },
         ]}
         described_in={[
@@ -79,8 +79,8 @@ describe("an individual physical object's panel", () => {
     render(
       <IndividualPhysicalObjectDetails
         parts={[
-          { uid: 1000001677, name: "ThePatty" },
-          { uid: 1000001678, name: "TheCheese" },
+          { uid: "1000001677", name: "ThePatty" },
+          { uid: "1000001678", name: "TheCheese" },
         ]}
         parts_total={3}
       />,

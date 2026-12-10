@@ -21,7 +21,7 @@ const supertype: FieldSpec = {
   label: "Supertype",
   required: true,
   valueType: "entity",
-  sources: [{ kind: "search", search: { type: "constraint", uid: 730044 } }],
+  sources: [{ kind: "search", search: { type: "constraint", uid: "730044" } }],
 };
 const functions: FieldSpec = {
   id: "intended-functions",
@@ -29,7 +29,7 @@ const functions: FieldSpec = {
   required: false,
   valueType: "entity",
   many: true,
-  sources: [{ kind: "search", search: { type: "constraint", uid: 193671 } }],
+  sources: [{ kind: "search", search: { type: "constraint", uid: "193671" } }],
 };
 const aspects: FieldSpec = {
   id: "defining-aspects",
@@ -59,8 +59,8 @@ const aspects: FieldSpec = {
     },
   ],
 };
-const bicycle = { uid: 500, name: "bicycle", isDraft: false };
-const transport = { uid: 600, name: "transport", isDraft: false };
+const bicycle = { uid: "500", name: "bicycle", isDraft: false };
+const transport = { uid: "600", name: "transport", isDraft: false };
 
 describe("session values", () => {
   it("replaces a single value with an accepted proposal", () => {
@@ -98,20 +98,20 @@ describe("session values", () => {
     const search = searchOf(aspects.columns![1])!;
     expect(
       constraintOf(search, {
-        aspect: { uid: 550003, name: "colour", isDraft: false },
+        aspect: { uid: "550003", name: "colour", isDraft: false },
       }),
-    ).toBe(550003);
+    ).toBe("550003");
     expect(
       constraintOf(search, {
-        aspect: { uid: -2, name: "propulsion", isDraft: true },
+        aspect: { uid: "-2", name: "propulsion", isDraft: true },
       }),
     ).toBeUndefined();
-    expect(constraintOf(searchOf(supertype)!)).toBe(730044);
+    expect(constraintOf(searchOf(supertype)!)).toBe("730044");
   });
 
   it("opens the picker on kinds, individuals or values (#1209)", () => {
     expect(pickerOf(searchOf(supertype)!)).toBe("kinds");
-    expect(pickerOf({ type: "individuals-of", uid: 730044 })).toBe(
+    expect(pickerOf({ type: "individuals-of", uid: "730044" })).toBe(
       "individuals",
     );
     expect(pickerOf(searchOf(aspects.columns![1])!)).toBe("values");
@@ -131,7 +131,7 @@ describe("session values", () => {
   });
 
   it("describes values in plain words", () => {
-    expect(describeValue({ uid: -1, name: "hub motor", isDraft: true })).toBe(
+    expect(describeValue({ uid: "-1", name: "hub motor", isDraft: true })).toBe(
       "hub motor (new)",
     );
     expect(describeValue({ min: 0, max: "n" })).toBe("0–n");
@@ -169,20 +169,20 @@ describe("previewCsv", () => {
       warnings: [],
       facts: [
         {
-          lh_object_uid: 4,
+          lh_object_uid: "4",
           lh_object_name: "bicycle wheel",
-          rel_type_uid: 5519,
+          rel_type_uid: "5519",
           rel_type_name: "is by definition a possible part of a",
-          rh_object_uid: 19,
+          rh_object_uid: "19",
           rh_object_name: "bicycle",
           lh_cardinalities: "2,2",
         },
         {
-          lh_object_uid: 7,
+          lh_object_uid: "7",
           lh_object_name: "bicycle saddle",
-          rel_type_uid: 1146,
+          rel_type_uid: "1146",
           rel_type_name: "is a specialization of",
-          rh_object_uid: 730063,
+          rh_object_uid: "730063",
           rh_object_name: "artefact",
           partial_definition: 'the "seat", where a rider sits',
         },

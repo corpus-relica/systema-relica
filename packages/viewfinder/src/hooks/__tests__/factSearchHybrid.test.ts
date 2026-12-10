@@ -13,14 +13,14 @@ import {
 } from "../../../../fact-search-ui/src/hybrid";
 
 const hit = (overrides: Partial<HybridHit> = {}): HybridHit => ({
-  uid: 700117,
+  uid: "700117",
   name: "location",
   matchedName: "location",
-  matchedVia: 1146,
+  matchedVia: "1146",
   nature: "kind",
   category: "physical-object",
   definition: "that is a place",
-  parents: [{ uid: 730044, name: "physical object", via: 1146 }],
+  parents: [{ uid: "730044", name: "physical object", via: "1146" }],
   score: 1,
   ...overrides,
 });
@@ -33,35 +33,41 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
   });
 
   it("restricts constrained mode to the kind, with its exclusions", () => {
-    expect(hybridOptions("constrained", 790229, [970002, 160170], 20)).toEqual({
-      filter: { type: "constraint", uid: 790229, exclude: [970002, 160170] },
+    expect(
+      hybridOptions("constrained", "790229", ["970002", "160170"], 20),
+    ).toEqual({
+      filter: {
+        type: "constraint",
+        uid: "790229",
+        exclude: ["970002", "160170"],
+      },
       limit: 20,
     });
-    expect(hybridOptions("constrained", 2850, [], 40)).toEqual({
-      filter: { type: "constraint", uid: 2850 },
+    expect(hybridOptions("constrained", "2850", [], 40)).toEqual({
+      filter: { type: "constraint", uid: "2850" },
       limit: 40,
     });
   });
 
   it("asks for individuals of the kind in individuals mode", () => {
-    expect(hybridOptions("individuals", 730044, [40018], 20)).toEqual({
-      filter: { type: "individuals-of", uid: 730044, exclude: [40018] },
+    expect(hybridOptions("individuals", "730044", ["40018"], 20)).toEqual({
+      filter: { type: "individuals-of", uid: "730044", exclude: ["40018"] },
       limit: 20,
     });
   });
 
   it("asks for the kind's values, and nothing else, in values mode", () => {
-    expect(hybridOptions("values", 1733, [40018], 20)).toEqual({
-      valuesOf: 1733,
+    expect(hybridOptions("values", "1733", ["40018"], 20)).toEqual({
+      valuesOf: "1733",
       limit: 20,
     });
   });
 
   it("hands a hit back with the fact-row fields callers read", () => {
     expect(hitToResult(hit())).toMatchObject({
-      uid: 700117,
+      uid: "700117",
       name: "location",
-      lh_object_uid: 700117,
+      lh_object_uid: "700117",
       lh_object_name: "location",
       definition: "that is a place",
     });
@@ -74,12 +80,12 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
   });
 
   it.each([
-    [1981, "via synonym 'locality'"],
-    [1982, "via abbreviation 'locality'"],
-    [1983, "via code 'locality'"],
-    [1986, "via inverse phrase 'locality'"],
-    [5523, "via symbol 'locality'"],
-    [1985, "via another name 'locality'"],
+    ["1981", "via synonym 'locality'"],
+    ["1982", "via abbreviation 'locality'"],
+    ["1983", "via code 'locality'"],
+    ["1986", "via inverse phrase 'locality'"],
+    ["5523", "via symbol 'locality'"],
+    ["1985", "via another name 'locality'"],
   ])("names the relation a match came through (%p)", (via, text) => {
     expect(matchedVia(hit({ matchedName: "locality", matchedVia: via }))).toBe(
       text,
@@ -88,8 +94,8 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
 
   it("says nothing when the thing matched on its own name", () => {
     expect(matchedVia(hit())).toBeNull();
-    expect(matchedVia(hit({ matchedVia: 1225 }))).toBeNull();
-    expect(matchedVia(hit({ matchedVia: 1981 }))).toBeNull();
+    expect(matchedVia(hit({ matchedVia: "1225" }))).toBeNull();
+    expect(matchedVia(hit({ matchedVia: "1981" }))).toBeNull();
   });
 
   it("colours the pill as the graph draws the node", () => {
@@ -102,7 +108,7 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
       pillColors(hit({ nature: "individual", category: "occurrence" })),
     ).toEqual({ background: "#08090D", text: "#7fa44a", border: "#7fa44a" });
     expect(
-      pillColors(hit({ uid: 730000, category: "anything" })).background,
+      pillColors(hit({ uid: "730000", category: "anything" })).background,
     ).toBe("#fff");
     expect(pillColors(hit({ category: "unknown" })).background).toBe("#999");
   });
@@ -112,8 +118,8 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
       parentsLine(
         hit({
           parents: [
-            { uid: 730044, name: "physical object", via: 1146 },
-            { uid: 40018, name: "", via: 1146 },
+            { uid: "730044", name: "physical object", via: "1146" },
+            { uid: "40018", name: "", via: "1146" },
           ],
         }),
       ),

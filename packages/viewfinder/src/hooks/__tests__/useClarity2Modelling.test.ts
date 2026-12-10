@@ -42,10 +42,10 @@ function deferredRequests() {
 
 const values = (date: string) => ({
   date,
-  collection: { uid: 500, name: "Test Facts" },
+  collection: { uid: "500", name: "Test Facts" },
 });
 const factsFor = (date: string) => [
-  { lh_object_uid: Number(date.replace(/-/g, "")), rel_type_uid: 1225 },
+  { lh_object_uid: Number(date.replace(/-/g, "")), rel_type_uid: "1225" },
 ];
 const previewOf = (date: string, factCheck?: any) => ({
   success: true,
@@ -152,10 +152,10 @@ describe("a preview row's details (#1110)", () => {
   it("lists only the fields the fact fills in, beyond its triple", () => {
     expect(
       detailsOf({
-        lh_object_uid: 1000006814,
+        lh_object_uid: "1000006814",
         lh_object_name: "Roof",
-        rel_type_uid: 5519,
-        rh_object_uid: 1,
+        rel_type_uid: "5519",
+        rh_object_uid: "1",
         partial_definition: "",
         full_definition: undefined,
         lh_cardinalities: "1,1",
@@ -248,9 +248,9 @@ describe("the note on Archivist's check", () => {
           },
           {
             index: 2,
-            lh_object_uid: 1,
-            rel_type_uid: 1727,
-            rh_object_uid: 7,
+            lh_object_uid: "1",
+            rel_type_uid: "1727",
+            rh_object_uid: "7",
             message: "b",
           },
         ],
@@ -283,16 +283,18 @@ describe("the note on Archivist's check", () => {
 });
 
 describe("what a preview reuses (#1126)", () => {
-  const fact = (lh: number, rel: number, rh: number, rhName = "") => ({
-    lh_object_uid: lh,
+  const fact = (lh: number, rel: string, rh: string, rhName = "") => ({
+    lh_object_uid: String(lh),
     rel_type_uid: rel,
     rh_object_uid: rh,
     rh_object_name: rhName,
   });
 
   it("takes UIDs 1–99 as new and any other as existing", () => {
-    expect([1, 99, "5"].map(isNewUid)).toEqual([true, true, true]);
-    expect([0, 100, 1000006386, null].map(isNewUid)).toEqual([
+    expect(["1", "99", "5"].map(isNewUid)).toEqual([true, true, true]);
+    // A number is never a UID (#33), not even a temporary one.
+    expect([1, 99].map(isNewUid)).toEqual([false, false]);
+    expect([0, "100", "1000006386", null].map(isNewUid)).toEqual([
       false,
       false,
       false,
@@ -302,20 +304,22 @@ describe("what a preview reuses (#1126)", () => {
 
   it("finds the existing points a new period begins and ends at", () => {
     const facts = [
-      fact(1, 1225, 2064),
-      fact(1, 1384, 1000006386, "1783900128217·1000000023"),
-      fact(2, 1225, 550023),
-      fact(1, 1281, 2),
+      fact(1, "1225", "2064"),
+      fact(1, "1384", "1000006386", "1783900128217·1000000023"),
+      fact(2, "1225", "550023"),
+      fact(1, "1281", "2"),
     ];
 
     expect(existingPeriodPoints(facts)).toEqual({
-      start: { uid: 1000006386, name: "1783900128217·1000000023" },
+      start: { uid: "1000006386", name: "1783900128217·1000000023" },
       end: null,
     });
   });
 
   it("ignores an existing period's facts and finds nothing in an empty preview", () => {
-    expect(existingPeriodPoints([fact(1000000500, 1384, 1000006386)])).toEqual({
+    expect(
+      existingPeriodPoints([fact(1000000500, "1384", "1000006386")]),
+    ).toEqual({
       start: null,
       end: null,
     });
@@ -553,7 +557,7 @@ describe("useClarity2Modelling", () => {
     const calls = deferredRequests();
     const { result } = renderHook(() => useClarity2Modelling("kind-of-aspect"));
     const hue = {
-      ...kindOfAspectInitialValues({ uid: 500, name: "mine" }),
+      ...kindOfAspectInitialValues({ uid: "500", name: "mine" }),
       name: "hue",
     };
     const verdict = { valid: false, errors: ["Give the definition."] };
@@ -565,7 +569,7 @@ describe("useClarity2Modelling", () => {
     calls[0].resolve({
       success: true,
       data: {
-        preview: { facts: [{ rel_type_uid: 1146 }], validation: verdict },
+        preview: { facts: [{ rel_type_uid: "1146" }], validation: verdict },
       },
     });
     await settle();

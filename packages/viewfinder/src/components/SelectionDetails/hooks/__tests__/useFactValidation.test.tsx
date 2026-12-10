@@ -19,10 +19,10 @@ jest.mock("../../../../RLCBaseClient", () => ({
 const send = portalWs.sendRequest as jest.Mock;
 
 const fact: Fact = {
-  fact_uid: 2000000001,
-  lh_object_uid: 1000000001,
-  rel_type_uid: 1225,
-  rh_object_uid: 730044,
+  fact_uid: "2000000001",
+  lh_object_uid: "1000000001",
+  rel_type_uid: "1225",
+  rh_object_uid: "730044",
 };
 
 const validationOf = async (f: Fact | null) => {

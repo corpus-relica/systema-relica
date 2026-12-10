@@ -18,7 +18,7 @@ jest.mock("../../../context/RootStoreContext", () => ({
 jest.mock("../../../pages/Modelling/session/EntityPickerModal", () => ({
   EntityPickerModal: ({ open, onPick }: any) =>
     open ? (
-      <button onClick={() => onPick({ uid: 730000, name: "anything" })}>
+      <button onClick={() => onPick({ uid: "730000", name: "anything" })}>
         pick anything
       </button>
     ) : null,
@@ -30,7 +30,7 @@ import { editOf, offersLibraryEdits } from "../shared/libraryEdit";
 
 const send = portalWs.sendRequest as jest.Mock;
 
-let definitiveCollection = 1049;
+let definitiveCollection = "1049";
 let previewAnswer: any;
 
 function renderButton(nature: "kind" | "individual" = "kind") {
@@ -40,10 +40,10 @@ function renderButton(nature: "kind" | "individual" = "kind") {
   return render(
     <QueryClientProvider client={client}>
       <LibraryEditButton
-        uid={730044}
+        uid="730044"
         name="physical object"
         nature={nature}
-        parents={[{ uid: 730067, name: "individual object" }]}
+        parents={[{ uid: "730067", name: "individual object" }]}
       />
     </QueryClientProvider>,
   );
@@ -51,7 +51,7 @@ function renderButton(nature: "kind" | "individual" = "kind") {
 
 beforeEach(() => {
   auth.isAdmin = true;
-  definitiveCollection = 1049;
+  definitiveCollection = "1049";
   previewAnswer = (payload: any) => ({
     edit: payload.edit,
     collection: null,
@@ -66,7 +66,7 @@ beforeEach(() => {
     if (action === FactActions.GET_DEFINITIVE) {
       return [
         {
-          fact_uid: 1001541,
+          fact_uid: "1001541",
           collection_uid: definitiveCollection,
           collection_name: "facts about concepts",
         },
@@ -83,10 +83,11 @@ beforeEach(() => {
 
 describe("library edits on the panel (#1340)", () => {
   it("offers them to admins on library things only", () => {
-    expect(offersLibraryEdits(true, 1049)).toBe(true);
     expect(offersLibraryEdits(true, "1049")).toBe(true);
-    expect(offersLibraryEdits(false, 1049)).toBe(false);
-    expect(offersLibraryEdits(true, 1000000000)).toBe(false);
+    // A collection UID stored as a number is no UID (#33): never offered.
+    expect(offersLibraryEdits(true, 1049 as never)).toBe(false);
+    expect(offersLibraryEdits(false, "1049")).toBe(false);
+    expect(offersLibraryEdits(true, "1000000000")).toBe(false);
     expect(offersLibraryEdits(true, null)).toBe(false);
   });
 
@@ -94,27 +95,27 @@ describe("library edits on the panel (#1340)", () => {
     const draft = {
       kind: "move" as const,
       name: "",
-      fromUid: 1,
+      fromUid: "1",
       toUid: null,
       definition: "  ",
     };
-    expect(editOf(5, draft)).toBeNull();
-    expect(editOf(5, { ...draft, toUid: 2 })).toEqual({
+    expect(editOf("5", draft)).toBeNull();
+    expect(editOf("5", { ...draft, toUid: "2" })).toEqual({
       kind: "move",
-      uid: 5,
-      fromUid: 1,
-      toUid: 2,
+      uid: "5",
+      fromUid: "1",
+      toUid: "2",
     });
-    expect(editOf(5, { ...draft, kind: "rename", name: "  x " })).toEqual({
+    expect(editOf("5", { ...draft, kind: "rename", name: "  x " })).toEqual({
       kind: "rename",
-      uid: 5,
+      uid: "5",
       name: "x",
     });
-    expect(editOf(5, { ...draft, kind: "reclassify", toUid: 2 })).toEqual({
+    expect(editOf("5", { ...draft, kind: "reclassify", toUid: "2" })).toEqual({
       kind: "reclassify",
-      uid: 5,
-      fromKindUid: 1,
-      newKindUid: 2,
+      uid: "5",
+      fromKindUid: "1",
+      newKindUid: "2",
     });
   });
 
@@ -126,7 +127,7 @@ describe("library edits on the panel (#1340)", () => {
     unmount();
 
     auth.isAdmin = true;
-    definitiveCollection = 1000000000;
+    definitiveCollection = "1000000000";
     renderButton();
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId("library-edit-button")).toBeNull();
@@ -153,7 +154,7 @@ describe("library edits on the panel (#1340)", () => {
 
     await waitFor(() =>
       expect(send).toHaveBeenCalledWith(LibraryEditActions.COMMIT_EDIT, {
-        edit: { kind: "rename", uid: 730044, name: "physical thing" },
+        edit: { kind: "rename", uid: "730044", name: "physical thing" },
         key: "key-1",
       }),
     );
@@ -165,7 +166,7 @@ describe("library edits on the panel (#1340)", () => {
   it("keeps the commit shut while the preview refuses", async () => {
     previewAnswer = (payload: any) => ({
       edit: payload.edit,
-      collection: { uid: 1049, name: "facts about concepts" },
+      collection: { uid: "1049", name: "facts about concepts" },
       wouldCreate: [],
       wouldDelete: [],
       reasons: ["changeSupertype: that would make a cycle"],
@@ -186,7 +187,7 @@ describe("library edits on the panel (#1340)", () => {
       ),
     ).toBeInTheDocument();
     expect(send).toHaveBeenCalledWith(LibraryEditActions.PREVIEW_EDIT, {
-      edit: { kind: "move", uid: 730044, fromUid: 730067, toUid: 730000 },
+      edit: { kind: "move", uid: "730044", fromUid: "730067", toUid: "730000" },
     });
     expect(screen.getByText("Change the library")).toBeDisabled();
   });

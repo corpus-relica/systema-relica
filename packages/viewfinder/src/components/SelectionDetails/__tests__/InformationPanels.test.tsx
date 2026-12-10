@@ -16,7 +16,7 @@ describe("information panels", () => {
     render(
       <IndividualInformationDetails
         carriers={[]}
-        about={[{ uid: 1000006709, name: "TheCollision" }]}
+        about={[{ uid: "1000006709", name: "TheCollision" }]}
         output_of={[]}
         method_for_instances_of={[]}
         possessed_by={[]}
@@ -35,8 +35,8 @@ describe("information panels", () => {
     render(
       <IndividualInformationDetails
         methodDefinition={{ dsl: "" }}
-        method_for_instances_of={[{ uid: 730044, name: "physical object" }]}
-        possessed_by={[{ uid: 550023, name: "point in time" }]}
+        method_for_instances_of={[{ uid: "730044", name: "physical object" }]}
+        possessed_by={[{ uid: "550023", name: "point in time" }]}
       />,
     );
 

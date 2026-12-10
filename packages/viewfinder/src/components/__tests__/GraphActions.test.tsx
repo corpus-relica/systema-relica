@@ -21,12 +21,12 @@ import { portalSocket } from "../../socket";
 jest.mock("../../socket", () => ({ portalSocket: { send: jest.fn() } }));
 const fact = (id: number, source: number, target: number, type = 4907): Fact =>
   ({
-    fact_uid: id,
-    lh_object_uid: source,
-    rh_object_uid: target,
+    fact_uid: String(id),
+    lh_object_uid: String(source),
+    rh_object_uid: String(target),
     lh_object_name: `Entity ${source}`,
     rh_object_name: `Entity ${target}`,
-    rel_type_uid: type,
+    rel_type_uid: String(type),
     rel_type_name: `Relation ${type}`,
   }) as Fact;
 const flush = async () =>
@@ -63,10 +63,10 @@ it.each([
       environmentId: "fixture-environment",
     };
     const palette = observable.map([
-      [4907, "#55aaaa"],
-      [1146, "#aa55aa"],
+      ["4907", "#55aaaa"],
+      ["1146", "#aa55aa"],
     ]);
-    const resolve = jest.fn(async (uids: number[]) =>
+    const resolve = jest.fn(async (uids: string[]) =>
       uids.map((uid) => ({
         uid,
         nature: "individual" as const,
@@ -81,7 +81,7 @@ it.each([
           facts={data.facts}
           resolveEntities={resolve}
           layout={{ name }}
-          selectedNode={2}
+          selectedNode="2"
           selectedEdge={null}
           paletteMap={palette}
           onNodeClick={jest.fn()}
@@ -98,7 +98,7 @@ it.each([
       <RootStoreContext.Provider value={host as never}>
         <Host />
         <IndividualContextMenu
-          uid={1}
+          uid="1"
           category="physical-object"
           open
           x={0}
@@ -110,47 +110,47 @@ it.each([
       </RootStoreContext.Provider>,
     );
     await flush();
-    expect([...graphStore().nodeData.keys()]).toEqual([1, 2, 3]);
+    expect([...graphStore().nodeData.keys()]).toEqual(["1", "2", "3"]);
     expect(resolve).toHaveBeenCalledTimes(1);
     fireEvent.click(testScreen.getByRole("menuitem", { name: "show 'all'" }));
     expect(portalSocket.send).toHaveBeenLastCalledWith(
       PortalUserActions.LOAD_ALL_RELATED_FACTS,
-      { userId: 26, environmentId: "fixture-environment", uid: 1 },
+      { userId: 26, environmentId: "fixture-environment", uid: "1" },
     );
     fireEvent.click(testScreen.getByRole("menuitem", { name: "rem this" }));
     expect(portalSocket.send).toHaveBeenLastCalledWith(
       PortalUserActions.UNLOAD_ENTITIES,
-      { userId: 26, environmentId: "fixture-environment", uids: [1] },
+      { userId: 26, environmentId: "fixture-environment", uids: ["1"] },
     );
     // Sending a request alone must not preempt the server's fact membership.
-    expect([...graphStore().nodeData.keys()]).toEqual([1, 2, 3]);
-    act(() => data.removeFacts([10]));
-    expect([...graphStore().nodeData.keys()].sort()).toEqual([2, 3]);
-    expect(graphStore().selectedNode).toBe(2);
+    expect([...graphStore().nodeData.keys()]).toEqual(["1", "2", "3"]);
+    act(() => data.removeFacts(["10"]));
+    expect([...graphStore().nodeData.keys()].sort()).toEqual(["2", "3"]);
+    expect(graphStore().selectedNode).toBe("2");
     act(() => data.addFacts([fact(12, 3, 4)] as never));
     await flush();
-    expect(resolve.mock.calls[1][0]).toEqual([4]);
-    act(() => data.renameEntity(3, "Renamed"));
-    expect(graphStore().nodeData.get(3)?.name).toBe("Renamed");
+    expect(resolve.mock.calls[1][0]).toEqual(["4"]);
+    act(() => data.renameEntity("3", "Renamed"));
+    expect(graphStore().nodeData.get("3")?.name).toBe("Renamed");
     act(() => data.reExpressFact({ ...fact(12, 3, 3, 1146) } as never));
-    expect(graphStore().nodeData.has(4)).toBe(false);
-    expect(graphStore().edgeData.get(12)).toMatchObject({
-      source: 3,
-      target: 3,
-      type: 1146,
+    expect(graphStore().nodeData.has("4")).toBe(false);
+    expect(graphStore().edgeData.get("12")).toMatchObject({
+      source: "3",
+      target: "3",
+      type: "1146",
     });
-    expect(graphStore().output.edges.get(12)?.color).toBe("#aa55aa");
+    expect(graphStore().output.edges.get("12")?.color).toBe("#aa55aa");
     act(() => data.reExpressFact({ ...fact(12, 3, 2) } as never));
-    expect(graphStore().edgeData.get(12)).toMatchObject({
-      source: 3,
-      target: 2,
-      type: 4907,
+    expect(graphStore().edgeData.get("12")).toMatchObject({
+      source: "3",
+      target: "2",
+      type: "4907",
     });
-    act(() => runInAction(() => palette.set(4907, "#ff8800")));
-    expect(graphStore().output.edges.get(12)?.color).toBe("#ff8800");
+    act(() => runInAction(() => palette.set("4907", "#ff8800")));
+    expect(graphStore().output.edges.get("12")?.color).toBe("#ff8800");
     const calls = resolve.mock.calls.length;
     // Exercise the graph's real mouse-up -> UID affordance callback -> host hook.
-    act(() => graphStore().setHoveredAffordance(2, "unload"));
+    act(() => graphStore().setHoveredAffordance("2", "unload"));
     fireEvent.mouseDown(testScreen.getByTestId("graph-canvas"), {
       button: 0,
       clientX: 5,
@@ -163,9 +163,9 @@ it.each([
     });
     expect(portalSocket.send).toHaveBeenLastCalledWith(
       PortalUserActions.UNLOAD_ENTITY,
-      { userId: 26, environmentId: "fixture-environment", uid: 2 },
+      { userId: 26, environmentId: "fixture-environment", uid: "2" },
     );
-    act(() => data.removeFacts([11, 12]));
+    act(() => data.removeFacts(["11", "12"]));
     expect(graphStore().nodeData.size).toBe(0);
     expect(graphStore().positions.slotCount).toBe(0);
     await flush();
@@ -199,7 +199,7 @@ it("keeps explicit cone actions and subtype choice retrieval separate from graph
   render(
     <RootStoreContext.Provider value={host as never}>
       <KindContextMenu
-        uid={1}
+        uid="1"
         category="anything"
         open
         x={0}
@@ -223,7 +223,7 @@ it("keeps explicit cone actions and subtype choice retrieval separate from graph
   );
   expect(portalSocket.send).toHaveBeenLastCalledWith(
     PortalUserActions.LOAD_SUBTYPES_CONE,
-    { userId: 26, environmentId: "fixture-environment", uid: 1 },
+    { userId: 26, environmentId: "fixture-environment", uid: "1" },
   );
   fireEvent.click(
     testScreen.getByRole("menuitem", {
@@ -232,17 +232,17 @@ it("keeps explicit cone actions and subtype choice retrieval separate from graph
   );
   expect(portalSocket.send).toHaveBeenLastCalledWith(
     PortalUserActions.UNLOAD_SUBTYPES_CONE,
-    { userId: 26, environmentId: "fixture-environment", uid: 1 },
+    { userId: 26, environmentId: "fixture-environment", uid: "1" },
   );
   const sends = (portalSocket.send as jest.Mock).mock.calls.length;
   fireEvent.click(testScreen.getByRole("menuitem", { name: "load subtypes" }));
   await flush();
-  expect(getSubtypes).toHaveBeenCalledWith(1);
+  expect(getSubtypes).toHaveBeenCalledWith("1");
   expect(possible).toHaveBeenCalledWith([
     fact(10, 2, 1, 1146),
     fact(11, 3, 1, 1146),
   ]);
-  expect(existing).toHaveBeenCalledWith([2]);
+  expect(existing).toHaveBeenCalledWith(["2"]);
   expect(open).toHaveBeenCalledWith(true);
   expect(portalSocket.send).toHaveBeenCalledTimes(sends);
 });

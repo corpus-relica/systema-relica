@@ -16,19 +16,19 @@ describe("UIDChip", () => {
   });
 
   it("renders UID correctly", () => {
-    render(<UIDChip uid={12345} />);
+    render(<UIDChip uid="12345" />);
     expect(screen.getByText("12345")).toBeInTheDocument();
   });
 
   it("renders with label when provided", () => {
-    render(<UIDChip uid={12345} label="Entity" />);
+    render(<UIDChip uid="12345" label="Entity" />);
     expect(screen.getByText("Entity: 12345")).toBeInTheDocument();
   });
 
   it("copies UID to clipboard when clicked", async () => {
     const writeTextMock = navigator.clipboard.writeText as jest.Mock;
 
-    render(<UIDChip uid={12345} copyable={true} />);
+    render(<UIDChip uid="12345" copyable={true} />);
 
     const chip = screen.getByText("12345");
     fireEvent.click(chip);
@@ -40,7 +40,7 @@ describe("UIDChip", () => {
     const writeTextMock = navigator.clipboard.writeText as jest.Mock;
     writeTextMock.mockResolvedValue(undefined);
 
-    render(<UIDChip uid={12345} copyable={true} />);
+    render(<UIDChip uid="12345" copyable={true} />);
 
     const chip = screen.getByText("12345");
     fireEvent.click(chip);
@@ -51,7 +51,7 @@ describe("UIDChip", () => {
   });
 
   it("does not show copy functionality when disabled", () => {
-    render(<UIDChip uid={12345} copyable={false} />);
+    render(<UIDChip uid="12345" copyable={false} />);
 
     const chip = screen.getByText("12345");
     fireEvent.click(chip);
@@ -66,7 +66,7 @@ describe("UIDChip", () => {
     // Mock document.execCommand as fallback
     document.execCommand = jest.fn();
 
-    render(<UIDChip uid={12345} copyable={true} />);
+    render(<UIDChip uid="12345" copyable={true} />);
 
     const chip = screen.getByText("12345");
     fireEvent.click(chip);

@@ -12,25 +12,25 @@ beforeEach(() => loadInGraph.mockClear());
 
 const grant = (
   factUid: number,
-  role: [number, string],
-  grantor: [number, string],
+  role: [string, string],
+  grantor: [string, string],
   own = false,
 ) => ({
   uid: role[0],
   name: role[1],
   grantedBy: { uid: grantor[0], name: grantor[1] },
   own,
-  factUid,
+  factUid: String(factUid),
 });
 
 // Shaped like Clarity2's model for car on dev (#1201), abridged:
 // nearest grantor first, car itself grants none.
 const carRoles = [
-  grant(1, [7001, "reference location"], [160177, "material"]),
-  grant(2, [4293, "assembled whole"], [730044, "physical object"]),
-  grant(3, [4291, "connected"], [730044, "physical object"]),
-  grant(4, [4682, "involved"], [730067, "individual object"]),
-  grant(5, [4729, "relator"], [730000, "anything"]),
+  grant(1, ["7001", "reference location"], ["160177", "material"]),
+  grant(2, ["4293", "assembled whole"], ["730044", "physical object"]),
+  grant(3, ["4291", "connected"], ["730044", "physical object"]),
+  grant(4, ["4682", "involved"], ["730067", "individual object"]),
+  grant(5, ["4729", "relator"], ["730000", "anything"]),
 ];
 
 describe("kind of physical object panel (#1201)", () => {
@@ -58,7 +58,7 @@ describe("kind of physical object panel (#1201)", () => {
     render(
       <PhysicalObjectKindDetails
         possible_kinds_of_roles={[
-          grant(9, [99, "parked"], [670024, "car"], true),
+          grant(9, ["99", "parked"], ["670024", "car"], true),
           ...carRoles,
         ]}
       />,
@@ -86,7 +86,7 @@ describe("kind of physical object panel (#1201)", () => {
 
     fireEvent.click(screen.getByText("reference location"));
 
-    expect(loadInGraph).toHaveBeenCalledWith(7001);
+    expect(loadInGraph).toHaveBeenCalledWith("7001");
   });
 
   it("shows None for a kind with no roles", () => {
@@ -99,13 +99,13 @@ describe("kind of physical object panel (#1201)", () => {
   describe("defining aspects", () => {
     const aspect = (
       factUid: number,
-      name: [number, string],
-      grantor: [number, string],
-      value: [number, string] | null,
+      name: [string, string],
+      grantor: [string, string],
+      value: [string, string] | null,
       own = false,
     ) => ({
       ...grant(factUid, name, grantor, own),
-      value: value && { uid: value[0], name: value[1] },
+      value: value && { uid: String(value[0]), name: value[1] },
     });
 
     it("lists each defining aspect with its value, the kind's own first", () => {
@@ -115,12 +115,12 @@ describe("kind of physical object panel (#1201)", () => {
           definitive_kinds_of_aspects={[
             aspect(
               11,
-              [502, "colour of a red car"],
-              [900, "red car"],
-              [910, "red"],
+              ["502", "colour of a red car"],
+              ["900", "red car"],
+              ["910", "red"],
               true,
             ),
-            aspect(12, [503, "mass of a car"], [670024, "car"], null),
+            aspect(12, ["503", "mass of a car"], ["670024", "car"], null),
           ]}
         />,
       );

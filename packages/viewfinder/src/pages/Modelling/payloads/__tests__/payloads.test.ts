@@ -35,45 +35,45 @@ jest.mock("../../../../socket", () => ({
 // Clarity2 runs), and every field the form edits is either sent or listed as
 // deliberately not sent.
 
-const COLLECTION = { uid: 1000000000, name: "Marc's Facts" };
+const COLLECTION = { uid: "1000000000", name: "Marc's Facts" };
 
 /** A filled-in form per adopted payload, beyond its initial values. */
 const FILLED: { [K in ModellingModelType]: object } = {
   "binary-fact": {
-    left: 1000000110,
+    left: "1000000110",
     leftName: "postal area 94610",
-    relation: 1190,
+    relation: "1190",
     relationName:
       "assembly relation of a part in a whole individual physical object",
     expression: "is a part of",
-    right: 2700848,
+    right: "2700848",
     rightName: "California",
   },
   date: { date: "2026-10-01" },
   name: {
-    thing: 190142,
+    thing: "190142",
     thingName: "research and development",
-    relation: 1982,
+    relation: "1982",
     name: "R&D",
-    language: 910039,
+    language: "910039",
   },
   "individual-aspect": {
     name: "Marc's phone-mass",
-    kind: 550020,
+    kind: "550020",
     kindName: "mass",
-    possessor: 1000000099,
+    possessor: "1000000099",
     possessorName: "Marc's phone",
     value: {
       ...emptyAspectValue(),
       mode: "number",
       number: "0.21",
-      unit: 570039,
+      unit: "570039",
       unitName: "kg",
     },
   },
   "individual-occurrence": {
     name: "Tuesday jam session",
-    kinds: [1000000022],
+    kinds: ["1000000022"],
     kindNames: ["meeting"],
     description: "An evening of music at the square",
     synonyms: ["jam"],
@@ -83,76 +83,80 @@ const FILLED: { [K in ModellingModelType]: object } = {
       start: "2026-10-06T18:00",
       end: "2026-10-06T21:00",
     },
-    place: 1000004360,
+    place: "1000004360",
     placeName: "Jack London Square",
     involvements: [
       {
-        entity: 1000000081,
+        entity: "1000000081",
         entityName: "Marc-Philippe",
-        relation: 5644,
+        relation: "5644",
         relationName: "involvement as participant",
       },
     ],
-    wholes: [1000003807],
+    wholes: ["1000003807"],
     wholeNames: ["TheTuesday"],
-    previous: [1000003812],
+    previous: ["1000003812"],
     previousNames: ["StandupMeeting"],
   },
   "individual-physical-object": {
     name: "Zephyr's phone",
-    kinds: [1000000001],
+    kinds: ["1000000001"],
     kindNames: ["mobile phone"],
     description: "Zephyr's everyday phone",
     synonyms: ["Z-phone"],
     aspects: [
       {
         name: "Zephyr's phone-colour",
-        kind: 550003,
+        kind: "550003",
         kindName: "colour",
-        value: { ...emptyAspectValue(), quality: 551599, qualityName: "blue" },
+        value: {
+          ...emptyAspectValue(),
+          quality: "551599",
+          qualityName: "blue",
+        },
       },
       {
         name: "Zephyr's phone-mass",
-        kind: 550020,
+        kind: "550020",
         kindName: "mass",
         value: {
           ...emptyAspectValue(),
           mode: "number",
           number: "0.19",
-          unit: 570039,
+          unit: "570039",
           unitName: "kg",
         },
       },
     ],
     involvements: [
       {
-        occurrence: 1000000086,
+        occurrence: "1000000086",
         occurrenceName: "Phone chat, catchup",
-        relation: 5644,
+        relation: "5644",
         relationName: "involvement as participant",
       },
     ],
-    wholes: [1000000500],
+    wholes: ["1000000500"],
     wholeNames: ["Zephyr's desk set"],
   },
   "piece-of-information": {
     name: "Kitchen leak note",
-    kinds: [490217],
+    kinds: ["490217"],
     kindNames: ["note"],
     text: "Water comes through over the kitchen when it rains.",
     about: [
       {
-        subject: 1000006815,
+        subject: "1000006815",
         subjectName: "the roof",
-        relation: 5046,
+        relation: "5046",
         relationName: "inclusion of information about an individual thing",
       },
     ],
-    carriers: [1000006748],
+    carriers: ["1000006748"],
     carrierNames: ["Police Report 26-4411 printout"],
   },
   "qualify-aspect": {
-    kind: 550003,
+    kind: "550003",
     kindName: "colour",
     values: [
       { name: "teal", definition: "between green and blue" },
@@ -160,7 +164,7 @@ const FILLED: { [K in ModellingModelType]: object } = {
     ],
   },
   "qualify-information": {
-    kind: 970035,
+    kind: "970035",
     kindName: "API standard",
     values: [
       { name: "API 9999", definition: "for the testing of widget pumps" },
@@ -169,21 +173,21 @@ const FILLED: { [K in ModellingModelType]: object } = {
   },
   "individual-state": {
     name: "demoKettle - Hot State",
-    object: 1000006617,
+    object: "1000006617",
     objectName: "demoKettle",
-    kind: 1000006615,
+    kind: "1000006615",
     kindName: "Hot State",
     description: "Just boiled for tea",
     aspects: [
       {
         name: "demoKettle - Hot State-temperature",
-        kind: 550038,
+        kind: "550038",
         kindName: "temperature",
         value: {
           ...emptyAspectValue(),
           mode: "number",
           number: "100",
-          unit: 570117,
+          unit: "570117",
           unitName: "degree Celsius",
         },
       },
@@ -196,7 +200,7 @@ const FILLED: { [K in ModellingModelType]: object } = {
   },
   "kind-of-aspect": {
     name: "ripeness",
-    supertypes: [551008, 551004],
+    supertypes: ["551008", "551004"],
     supertypeNames: ["quality", "property"],
     definitions: ["that indicates how ready a fruit is", "that can be seen"],
     values: [
@@ -209,19 +213,19 @@ const FILLED: { [K in ModellingModelType]: object } = {
   },
   "kind-of-information": {
     name: "confidential incident report",
-    supertypes: [490220, 910003],
+    supertypes: ["490220", "910003"],
     supertypeNames: ["report", "record"],
     definitions: [
       "that describes an incident: what happened, and what was done about it",
       "of an incident",
     ],
-    about: [191535],
+    about: ["191535"],
     aboutNames: ["incident"],
     defining_aspects: [
       {
-        aspect: 790826,
+        aspect: "790826",
         aspectName: "confidentiality",
-        value: 0,
+        value: null,
         valueName: "",
         name: "",
         newValue: { name: "confidential", definition: "" },
@@ -233,20 +237,22 @@ const FILLED: { [K in ModellingModelType]: object } = {
   },
   "kind-of-occurrence": {
     name: "hydraulic lifting",
-    supertypes: [193904, 194407],
+    supertypes: ["193904", "194407"],
     supertypeNames: ["lifting", "washing"],
     definitions: ["that is done by a hydraulic mechanism", "that rinses"],
     defining_aspects: [
       {
-        aspect: 790321,
+        aspect: "790321",
         aspectName: "operating principle",
-        value: 911018,
+        value: "911018",
         valueName: "hydraulic",
         name: "",
         newValue: null,
       },
     ],
-    defining_involvements: [{ relation: 5530, kind: 670024, kindName: "car" }],
+    defining_involvements: [
+      { relation: "5530", kind: "670024", kindName: "car" },
+    ],
     synonyms: ["hydraulic hoisting"],
     abbreviations: [],
     codes: [],
@@ -256,13 +262,13 @@ const FILLED: { [K in ModellingModelType]: object } = {
   "kind-of-physical-object": {
     name: "red car",
     definitions: ["of which its colour is red"],
-    supertypes: [670024],
+    supertypes: ["670024"],
     supertypeNames: ["car"],
     defining_aspects: [
       {
-        aspect: 550003,
+        aspect: "550003",
         aspectName: "colour",
-        value: 551759,
+        value: "551759",
         valueName: "red",
         name: "",
         newValue: null,
@@ -270,7 +276,7 @@ const FILLED: { [K in ModellingModelType]: object } = {
     ],
     defining_components: [
       {
-        part: 1000006814,
+        part: "1000006814",
         partName: "Roof",
         perWholeMin: "1",
         perWholeMax: "1",
@@ -278,7 +284,7 @@ const FILLED: { [K in ModellingModelType]: object } = {
         perPartMax: "n",
       },
     ],
-    intended_functions: [193426],
+    intended_functions: ["193426"],
     intended_functions_names: ["transport"],
     defining_roles: [],
     defining_roles_names: [],
@@ -288,26 +294,26 @@ const FILLED: { [K in ModellingModelType]: object } = {
   },
   "kind-of-relation": {
     name: "involvement as inspector",
-    supertypes: [4761, 5687],
+    supertypes: ["4761", "5687"],
     supertypeNames: ["involvement as performer", "involvement as mechanism"],
     definitions: ["that checks the result", "that uses an instrument"],
-    role1: 0,
+    role1: null,
     role1Name: "",
-    role2: 640043,
+    role2: "640043",
     role2Name: "inspector",
     forwardPhrases: ["has as inspector", "inspection involvement"],
     inversePhrases: ["is inspector in"],
   },
   "kind-of-role": {
     name: "welding inspector",
-    supertypes: [990202, 990128],
+    supertypes: ["990202", "990128"],
     supertypeNames: ["role of a person", "organizational position"],
     definitions: ["that checks welds", "that a company fills"],
-    player: 990010,
+    player: "990010",
     playerName: "person",
-    possessor: 0,
+    possessor: null,
     possessorName: "",
-    requiring_relations: [{ relation: 4761, position: "role-2" }],
+    requiring_relations: [{ relation: "4761", position: "role-2" }],
     requiringRelationNames: ["involvement as performer"],
     synonyms: ["weld inspector"],
     abbreviations: ["WI"],
@@ -315,7 +321,7 @@ const FILLED: { [K in ModellingModelType]: object } = {
   },
   "kind-of-state": {
     name: "overheated state",
-    supertypes: [790552, 790123],
+    supertypes: ["790552", "790123"],
     supertypeNames: ["thermal state", "state"],
     definitions: [
       "in which a thing is hotter than it is designed to be",
@@ -323,9 +329,9 @@ const FILLED: { [K in ModellingModelType]: object } = {
     ],
     defining_aspects: [
       {
-        aspect: 550038,
+        aspect: "550038",
         aspectName: "temperature",
-        value: 589197,
+        value: "589197",
         valueName: "hot",
         name: "",
         newValue: null,
@@ -404,7 +410,7 @@ describe("Kind of Aspect payload (#1111)", () => {
   it("sends each supertype with its own definition, and the values as typed", () => {
     const payload = toPayload(values as any);
 
-    expect(payload.supertypes).toEqual([551008, 551004]);
+    expect(payload.supertypes).toEqual(["551008", "551004"]);
     expect(payload.definitions).toEqual([
       "that indicates how ready a fruit is",
       "that can be seen",
@@ -435,24 +441,24 @@ describe("Kind of Role payload (#1112)", () => {
   it("starts under role, with no player, possessor or requiring relation", () => {
     const payload = toPayload(initialValues(COLLECTION));
 
-    expect(payload.supertypes).toEqual([160170]);
-    expect(payload.player).toBe(0);
-    expect(payload.possessor).toBe(0);
+    expect(payload.supertypes).toEqual(["160170"]);
+    expect(payload.player).toBeNull();
+    expect(payload.possessor).toBeNull();
     expect(payload.requiring_relations).toEqual([]);
   });
 
   it("sends each supertype with its own definition, the player and the requiring relations", () => {
     const payload = toPayload(values as any);
 
-    expect(payload.supertypes).toEqual([990202, 990128]);
+    expect(payload.supertypes).toEqual(["990202", "990128"]);
     expect(payload.definitions).toEqual([
       "that checks welds",
       "that a company fills",
     ]);
-    expect(payload.player).toBe(990010);
-    expect(payload.possessor).toBe(0);
+    expect(payload.player).toBe("990010");
+    expect(payload.possessor).toBeNull();
     expect(payload.requiring_relations).toEqual([
-      { relation: 4761, position: "role-2" },
+      { relation: "4761", position: "role-2" },
     ]);
   });
 
@@ -480,21 +486,21 @@ describe("Kind of Relation payload (#1113)", () => {
   it("starts under relation, keeping both inherited roles and with no phrases", () => {
     const payload = toPayload(initialValues(COLLECTION));
 
-    expect(payload.supertypes).toEqual([2850]);
-    expect(payload.role1).toBe(0);
-    expect(payload.role2).toBe(0);
+    expect(payload.supertypes).toEqual(["2850"]);
+    expect(payload.role1).toBeNull();
+    expect(payload.role2).toBeNull();
     expect(payload.phrases).toEqual({ forward: [], inverse: [] });
   });
 
   it("sends each supertype with its own definition, the roles and the phrases", () => {
     const payload = toPayload(values as any);
 
-    expect(payload.supertypes).toEqual([4761, 5687]);
+    expect(payload.supertypes).toEqual(["4761", "5687"]);
     expect(payload.definitions).toEqual([
       "that checks the result",
       "that uses an instrument",
     ]);
-    expect([payload.role1, payload.role2]).toEqual([0, 640043]);
+    expect([payload.role1, payload.role2]).toEqual([null, "640043"]);
     expect(payload.phrases).toEqual({
       forward: ["has as inspector", "inspection involvement"],
       inverse: ["is inspector in"],
@@ -519,14 +525,14 @@ describe("Kind of Occurrence payload (#1114)", () => {
 
   it("starts under occurrence, with nothing defined by definition", () => {
     const initial = toPayload(initialValues(COLLECTION));
-    expect(initial.supertypes).toEqual([193671]);
+    expect(initial.supertypes).toEqual(["193671"]);
     expect(initial.defining_aspects).toEqual([]);
     expect(initial.defining_involvements).toEqual([]);
   });
 
   it("sends each supertype with its own definition, the named aspect and the involvements", () => {
     const payload = toPayload(values);
-    expect(payload.supertypes).toEqual([193904, 194407]);
+    expect(payload.supertypes).toEqual(["193904", "194407"]);
     expect(payload.definitions).toEqual([
       "that is done by a hydraulic mechanism",
       "that rinses",
@@ -534,13 +540,13 @@ describe("Kind of Occurrence payload (#1114)", () => {
     expect(payload.defining_aspects).toEqual([
       {
         name: "operating principle of a hydraulic lifting",
-        aspect: 790321,
-        value: 911018,
+        aspect: "790321",
+        value: "911018",
         newValue: null,
       },
     ]);
     expect(payload.defining_involvements).toEqual([
-      { relation: 5530, kind: 670024 },
+      { relation: "5530", kind: "670024" },
     ]);
   });
 
@@ -568,13 +574,13 @@ describe("Kind of State payload (#1115)", () => {
 
   it("starts under state, with nothing defined by definition", () => {
     const initial = toPayload(initialValues(COLLECTION));
-    expect(initial.supertypes).toEqual([790123]);
+    expect(initial.supertypes).toEqual(["790123"]);
     expect(initial.defining_aspects).toEqual([]);
   });
 
   it("sends each supertype with its own definition and the named aspect", () => {
     const payload = toPayload(values);
-    expect(payload.supertypes).toEqual([790552, 790123]);
+    expect(payload.supertypes).toEqual(["790552", "790123"]);
     expect(payload.definitions).toEqual([
       "in which a thing is hotter than it is designed to be",
       "that a thing should not be in",
@@ -582,8 +588,8 @@ describe("Kind of State payload (#1115)", () => {
     expect(payload.defining_aspects).toEqual([
       {
         name: "temperature of an overheated state",
-        aspect: 550038,
-        value: 589197,
+        aspect: "550038",
+        value: "589197",
         newValue: null,
       },
     ]);
@@ -611,24 +617,24 @@ describe("Kind of Information payload (#1116)", () => {
 
   it("starts under information, about nothing, with nothing defined by definition", () => {
     const initial = toPayload(initialValues(COLLECTION));
-    expect(initial.supertypes).toEqual([970002]);
+    expect(initial.supertypes).toEqual(["970002"]);
     expect(initial.about).toEqual([]);
     expect(initial.defining_aspects).toEqual([]);
   });
 
   it("sends each supertype with its own definition, what it is about and the named aspect", () => {
     const payload = toPayload(values);
-    expect(payload.supertypes).toEqual([490220, 910003]);
+    expect(payload.supertypes).toEqual(["490220", "910003"]);
     expect(payload.definitions).toEqual([
       "that describes an incident: what happened, and what was done about it",
       "of an incident",
     ]);
-    expect(payload.about).toEqual([191535]);
+    expect(payload.about).toEqual(["191535"]);
     expect(payload.defining_aspects).toEqual([
       {
         name: "confidentiality of a confidential incident report",
-        aspect: 790826,
-        value: 0,
+        aspect: "790826",
+        value: null,
         newValue: { name: "confidential", definition: "" },
       },
     ]);
@@ -658,8 +664,8 @@ describe("Kind of Physical Object payload (#1110)", () => {
     expect(toPayload(filled).defining_aspects).toEqual([
       {
         name: "colour of a red car",
-        aspect: 550003,
-        value: 551759,
+        aspect: "550003",
+        value: "551759",
         newValue: null,
       },
     ]);
@@ -678,7 +684,7 @@ describe("Kind of Physical Object payload (#1110)", () => {
       defining_aspects: [
         {
           ...filled.defining_aspects[0],
-          value: 0,
+          value: null,
           valueName: "teal",
           newValue: {
             name: "teal",
@@ -690,8 +696,8 @@ describe("Kind of Physical Object payload (#1110)", () => {
     expect(toPayload(adding).defining_aspects).toEqual([
       {
         name: "colour of a red car",
-        aspect: 550003,
-        value: 0,
+        aspect: "550003",
+        value: null,
         newValue: {
           name: "teal",
           definition: "that is between blue and green",
@@ -708,7 +714,7 @@ describe("Kind of Physical Object payload (#1110)", () => {
       }).defining_components[0];
 
     expect(counts({})).toEqual({
-      part: 1000006814,
+      part: "1000006814",
       perWhole: { min: 1, max: 1 },
       perPart: { min: 0, max: "n" },
     });
@@ -726,22 +732,22 @@ describe("Kind of Physical Object payload (#1110)", () => {
   it("sends empty picks as 0, for Clarity2 to report", () => {
     const withEmpty = {
       ...filled,
-      intended_functions: [0],
-      defining_roles: [0],
+      intended_functions: [null],
+      defining_roles: [null],
     };
     expect(toPayload(withEmpty)).toMatchObject({
-      intended_functions: [0],
-      defining_roles: [0],
+      intended_functions: [null],
+      defining_roles: [null],
     });
   });
   it("sends each supertype with its own definition (#1147)", () => {
     const payload = toPayload({
       ...filled,
-      supertypes: [670024, 730044],
+      supertypes: ["670024", "730044"],
       supertypeNames: ["car", "physical object"],
       definitions: ["of which its colour is red", "that is red"],
     });
-    expect(payload.supertypes).toEqual([670024, 730044]);
+    expect(payload.supertypes).toEqual(["670024", "730044"]);
     expect(payload.definitions).toEqual([
       "of which its colour is red",
       "that is red",
@@ -766,13 +772,13 @@ describe("Qualify Aspect payload (#1122)", () => {
 
   it("starts with no aspect and one empty value row", () => {
     const initial = toPayload(initialValues(COLLECTION));
-    expect(initial.aspect).toBe(0);
+    expect(initial.aspect).toBeNull();
     expect(initial.values).toEqual([{ name: "", definition: "" }]);
   });
 
   it("sends the picked kind as `aspect`", () => {
     expect(
-      toPayload({ ...initialValues(COLLECTION), kind: 550003 }),
+      toPayload({ ...initialValues(COLLECTION), kind: "550003" }),
     ).not.toHaveProperty("information");
   });
 
@@ -783,8 +789,8 @@ describe("Qualify Aspect payload (#1122)", () => {
     });
     expect(payload).toEqual({
       modelType: "qualify-aspect",
-      uid: 1,
-      aspect: 550003,
+      uid: "1",
+      aspect: "550003",
       values: [
         { name: "teal", definition: "between green and blue" },
         { name: "ochre", definition: "" },
@@ -799,7 +805,7 @@ describe("Qualify Information payload (#1123)", () => {
 
   it("starts with no kind and one empty value row", () => {
     const initial = toPayload(initialValues(COLLECTION));
-    expect(initial.information).toBe(0);
+    expect(initial.information).toBeNull();
     expect(initial.values).toEqual([{ name: "", definition: "" }]);
   });
 
@@ -810,8 +816,8 @@ describe("Qualify Information payload (#1123)", () => {
     });
     expect(payload).toEqual({
       modelType: "qualify-information",
-      uid: 1,
-      information: 970035,
+      uid: "1",
+      information: "970035",
       values: [
         { name: "API 9999", definition: "for the testing of widget pumps" },
         { name: "API 9998", definition: "" },
@@ -872,22 +878,22 @@ describe("Individual Aspect payload (#1118)", () => {
 
   it("starts with no owner, no kind and an empty quality", () => {
     expect(toPayload(initialValues(COLLECTION))).toMatchObject({
-      possessor: 0,
-      kind: 0,
-      value: { mode: "quality", quality: 0, newQuality: null },
+      possessor: null,
+      kind: null,
+      value: { mode: "quality", quality: null, newQuality: null },
     });
   });
 
   it("sends the owner and the kind by UID, and the number as typed with its unit", () => {
     expect(toPayload(filled)).toEqual({
       modelType: "individual-aspect",
-      uid: 1,
+      uid: "1",
       name: "Marc's phone-mass",
       nature: "individual",
       category: "aspect",
-      kind: 550020,
-      possessor: 1000000099,
-      value: { mode: "number", number: "0.21", unit: 570039 },
+      kind: "550020",
+      possessor: "1000000099",
+      value: { mode: "number", number: "0.21", unit: "570039" },
       meta: { collection: COLLECTION },
     });
   });
@@ -895,23 +901,23 @@ describe("Individual Aspect payload (#1118)", () => {
   it("sends only the chosen kind of value, and keeps 0", () => {
     const value = {
       ...emptyAspectValue(),
-      quality: 550004,
+      quality: "550004",
       qualityName: "blue",
       number: "0",
-      unit: 570039,
+      unit: "570039",
     };
     expect(aspectValuePayload({ ...value, mode: "none" })).toEqual({
       mode: "none",
     });
     expect(aspectValuePayload({ ...value, mode: "quality" })).toEqual({
       mode: "quality",
-      quality: 550004,
+      quality: "550004",
       newQuality: null,
     });
     expect(aspectValuePayload({ ...value, mode: "number" })).toEqual({
       mode: "number",
       number: "0",
-      unit: 570039,
+      unit: "570039",
     });
   });
 
@@ -919,12 +925,12 @@ describe("Individual Aspect payload (#1118)", () => {
     expect(
       aspectValuePayload({
         ...emptyAspectValue(),
-        quality: 550004,
+        quality: "550004",
         newQuality: { name: "teal", definition: "between green and blue" },
       }),
     ).toEqual({
       mode: "quality",
-      quality: 0,
+      quality: null,
       newQuality: { name: "teal", definition: "between green and blue" },
     });
   });
@@ -957,7 +963,7 @@ describe("Individual Physical Object payload (#1117)", () => {
 
   it("starts with one empty kind and no rows", () => {
     expect(toPayload(initialValues(COLLECTION))).toMatchObject({
-      kinds: [0],
+      kinds: [null],
       description: "",
       aspects: [],
       involvements: [],
@@ -968,46 +974,46 @@ describe("Individual Physical Object payload (#1117)", () => {
   it("sends the sample by UID: kinds, aspect rows, involvements and wholes", () => {
     expect(toPayload(filled)).toEqual({
       modelType: "individual-physical-object",
-      uid: 1,
+      uid: "1",
       name: "Zephyr's phone",
       nature: "individual",
       category: "physical-object",
-      kinds: [1000000001],
+      kinds: ["1000000001"],
       description: "Zephyr's everyday phone",
       alt_names: { synonyms: ["Z-phone"], abbrevs: [], codes: [] },
       aspects: [
         {
           name: "Zephyr's phone-colour",
-          kind: 550003,
-          value: { mode: "quality", quality: 551599, newQuality: null },
+          kind: "550003",
+          value: { mode: "quality", quality: "551599", newQuality: null },
         },
         {
           name: "Zephyr's phone-mass",
-          kind: 550020,
-          value: { mode: "number", number: "0.19", unit: 570039 },
+          kind: "550020",
+          value: { mode: "number", number: "0.19", unit: "570039" },
         },
       ],
-      involvements: [{ occurrence: 1000000086, relation: 5644 }],
-      wholes: [1000000500],
+      involvements: [{ occurrence: "1000000086", relation: "5644" }],
+      wholes: ["1000000500"],
       meta: { collection: COLLECTION },
     });
   });
 
   it("starts an involvement as participant, and an aspect row empty", () => {
     expect(emptyInvolvementRow()).toMatchObject({
-      occurrence: 0,
-      relation: 5644,
+      occurrence: null,
+      relation: "5644",
     });
     expect(emptyAspectRow()).toMatchObject({
       name: "",
-      kind: 0,
+      kind: null,
       value: { mode: "quality" },
     });
   });
 
   it("suggests an aspect's name from the object and its kind, until it is edited", () => {
     const row = rekindedAspectRow(emptyAspectRow(), "Zephyr's phone", {
-      uid: 550020,
+      uid: "550020",
       name: "mass",
     });
     expect(row.name).toBe("Zephyr's phone-mass");
@@ -1026,17 +1032,17 @@ describe("Individual Physical Object payload (#1117)", () => {
   it("drops a row's quality when its kind changes, keeping the mode", () => {
     const colour = (FILLED["individual-physical-object"] as any).aspects[0];
     const row = rekindedAspectRow(colour, "Zephyr's phone", {
-      uid: 550040,
+      uid: "550040",
       name: "shade",
     });
     expect(row).toMatchObject({
       name: "Zephyr's phone-shade",
-      kind: 550040,
-      value: { mode: "quality", quality: 0, qualityName: "" },
+      kind: "550040",
+      value: { mode: "quality", quality: null, qualityName: "" },
     });
     expect(
       rekindedAspectRow(colour, "Zephyr's phone", {
-        uid: 550003,
+        uid: "550003",
         name: "colour",
       }).value,
     ).toBe(colour.value);
@@ -1052,10 +1058,10 @@ describe("Individual Occurrence payload (#1119)", () => {
 
   it("starts with one empty kind, no period and no rows", () => {
     expect(toPayload(initialValues(COLLECTION))).toMatchObject({
-      kinds: [0],
+      kinds: [null],
       description: "",
       period: { mode: "none" },
-      place: 0,
+      place: null,
       involvements: [],
       parts: [],
       wholes: [],
@@ -1067,11 +1073,11 @@ describe("Individual Occurrence payload (#1119)", () => {
   it("sends the sample by UID, with a new period's times in ms", () => {
     expect(toPayload(filled)).toEqual({
       modelType: "individual-occurrence",
-      uid: 1,
+      uid: "1",
       name: "Tuesday jam session",
       nature: "individual",
       category: "occurrence",
-      kinds: [1000000022],
+      kinds: ["1000000022"],
       description: "An evening of music at the square",
       alt_names: { synonyms: ["jam"], abbrevs: [], codes: [] },
       period: {
@@ -1079,11 +1085,11 @@ describe("Individual Occurrence payload (#1119)", () => {
         start: new Date("2026-10-06T18:00").getTime(),
         end: new Date("2026-10-06T21:00").getTime(),
       },
-      place: 1000004360,
-      involvements: [{ entity: 1000000081, relation: 5644 }],
+      place: "1000004360",
+      involvements: [{ entity: "1000000081", relation: "5644" }],
       parts: [],
-      wholes: [1000003807],
-      previous: [1000003812],
+      wholes: ["1000003807"],
+      previous: ["1000003812"],
       next: [],
       meta: { collection: COLLECTION },
     });
@@ -1092,14 +1098,14 @@ describe("Individual Occurrence payload (#1119)", () => {
   it("sends only the chosen period", () => {
     const period = {
       mode: "existing" as const,
-      period: 1000006388,
+      period: "1000006388",
       periodName: "period·1783900128217",
       start: "2026-10-06T18:00",
       end: "",
     };
     expect(periodPayload(period)).toEqual({
       mode: "existing",
-      period: 1000006388,
+      period: "1000006388",
     });
     expect(periodPayload({ ...period, mode: "none" })).toEqual({
       mode: "none",
@@ -1119,7 +1125,10 @@ describe("Individual Occurrence payload (#1119)", () => {
   });
 
   it("starts an involvement as participant", () => {
-    expect(emptyInvolvedRow()).toMatchObject({ entity: 0, relation: 5644 });
+    expect(emptyInvolvedRow()).toMatchObject({
+      entity: null,
+      relation: "5644",
+    });
   });
 });
 
@@ -1133,9 +1142,9 @@ describe("Information payload (#1121)", () => {
   it("starts with one empty kind, no text and no rows", () => {
     expect(toPayload(initialValues(COLLECTION))).toEqual({
       modelType: "piece-of-information",
-      uid: 1,
+      uid: "1",
       name: "",
-      kinds: [0],
+      kinds: [null],
       text: "",
       about: [],
       carriers: [],
@@ -1146,18 +1155,18 @@ describe("Information payload (#1121)", () => {
   it("sends the sample by UID", () => {
     expect(toPayload(filled)).toEqual({
       modelType: "piece-of-information",
-      uid: 1,
+      uid: "1",
       name: "Kitchen leak note",
-      kinds: [490217],
+      kinds: ["490217"],
       text: "Water comes through over the kitchen when it rains.",
-      about: [{ subject: 1000006815, relation: 5046 }],
-      carriers: [1000006748],
+      about: [{ subject: "1000006815", relation: "5046" }],
+      carriers: ["1000006748"],
       meta: { collection: COLLECTION },
     });
   });
 
   it("starts an about row as is described in", () => {
-    expect(emptyAboutRow()).toMatchObject({ subject: 0, relation: 5046 });
+    expect(emptyAboutRow()).toMatchObject({ subject: null, relation: "5046" });
   });
 
   it("shows the text as it will be stored for the kind", () => {
@@ -1180,7 +1189,7 @@ describe("Create Temporal Entity payload (#1126)", () => {
   it("starts as a point with no time", () => {
     expect(toPayload(initialValues(COLLECTION))).toEqual({
       modelType: "temporal-entity",
-      uid: 1,
+      uid: "1",
       times: { type: "point", at: null },
       meta: { collection: COLLECTION },
     });
@@ -1219,8 +1228,8 @@ describe("Individual State payload (#1120)", () => {
 
   it("starts with no object, no kind and no aspects", () => {
     expect(toPayload(initialValues(COLLECTION))).toMatchObject({
-      object: 0,
-      kind: 0,
+      object: null,
+      kind: null,
       name: "",
       description: "",
       aspects: [],
@@ -1230,18 +1239,18 @@ describe("Individual State payload (#1120)", () => {
   it("sends the object and the kind by UID, with the name and description", () => {
     expect(toPayload(filled)).toEqual({
       modelType: "individual-state",
-      uid: 1,
+      uid: "1",
       name: "demoKettle - Hot State",
       nature: "individual",
       category: "state",
-      object: 1000006617,
-      kind: 1000006615,
+      object: "1000006617",
+      kind: "1000006615",
       description: "Just boiled for tea",
       aspects: [
         {
           name: "demoKettle - Hot State-temperature",
-          kind: 550038,
-          value: { mode: "number", number: "100", unit: 570117 },
+          kind: "550038",
+          value: { mode: "number", number: "100", unit: "570117" },
         },
       ],
       meta: { collection: COLLECTION },
@@ -1263,10 +1272,10 @@ describe("Create Binary Fact payload (#1124)", () => {
   it("starts with nothing picked", () => {
     expect(toPayload(initialValues(COLLECTION))).toEqual({
       modelType: "binary-fact",
-      left: 0,
-      relation: 0,
+      left: null,
+      relation: null,
       expression: "",
-      right: 0,
+      right: null,
       meta: { collection: COLLECTION },
     });
   });
@@ -1275,20 +1284,20 @@ describe("Create Binary Fact payload (#1124)", () => {
     expect(
       toPayload({
         ...initialValues(COLLECTION),
-        left: 2700848,
+        left: "2700848",
         leftName: "California",
-        relation: 1190,
+        relation: "1190",
         relationName: "assembly relation",
         expression: "has as part",
-        right: 1000000110,
+        right: "1000000110",
         rightName: "postal area 94610",
       }),
     ).toEqual({
       modelType: "binary-fact",
-      left: 2700848,
-      relation: 1190,
+      left: "2700848",
+      relation: "1190",
       expression: "has as part",
-      right: 1000000110,
+      right: "1000000110",
       meta: { collection: COLLECTION },
     });
   });
@@ -1300,10 +1309,10 @@ describe("Add Name payload (#1194)", () => {
   it("starts with nothing picked, in English", () => {
     expect(toPayload(initialValues(COLLECTION))).toEqual({
       modelType: "name",
-      thing: 0,
-      relation: 0,
+      thing: null,
+      relation: null,
       name: "",
-      language: 0,
+      language: null,
       meta: { collection: COLLECTION },
     });
   });
@@ -1312,18 +1321,18 @@ describe("Add Name payload (#1194)", () => {
     expect(
       toPayload({
         ...initialValues(COLLECTION),
-        thing: 2700848,
+        thing: "2700848",
         thingName: "Egypt",
-        relation: 1981,
+        relation: "1981",
         name: "ÉGYPTE ",
-        language: 910039,
+        language: "910039",
       }),
     ).toEqual({
       modelType: "name",
-      thing: 2700848,
-      relation: 1981,
+      thing: "2700848",
+      relation: "1981",
       name: "ÉGYPTE ",
-      language: 910039,
+      language: "910039",
       meta: { collection: COLLECTION },
     });
   });

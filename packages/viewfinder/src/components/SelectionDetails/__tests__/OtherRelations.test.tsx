@@ -14,14 +14,14 @@ describe("other relations", () => {
       <OtherRelations
         relations={[
           {
-            relation: { uid: 1000001, name: "is father of" },
+            relation: { uid: "1000001", name: "is father of" },
             total: 12,
             facts: [
               {
-                factUid: 1,
-                lh: { uid: 1000000091, name: "Jean-Claude" },
+                factUid: "1",
+                lh: { uid: "1000000091", name: "Jean-Claude" },
                 phrase: "is father of",
-                rh: { uid: 1000000081, name: "Marc-Philippe" },
+                rh: { uid: "1000000081", name: "Marc-Philippe" },
               },
             ],
           },

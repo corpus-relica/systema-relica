@@ -140,9 +140,9 @@ describe("individual aspect panel", () => {
   it("shows the possessor and a quality", () => {
     render(
       <IndividualAspectDetails
-        possessed_by={[{ uid: 1000004539, name: "Oakland - state" }]}
+        possessed_by={[{ uid: "1000004539", name: "Oakland - state" }]}
         qualification_value={{
-          uid: 1000004351,
+          uid: "1000004351",
           name: "overcast",
           kind: "quality",
           unit: null,
@@ -160,10 +160,10 @@ describe("individual aspect panel", () => {
       <IndividualAspectDetails
         possessed_by={[]}
         qualification_value={{
-          uid: 1000004526,
+          uid: "1000004526",
           name: "55.4",
           kind: "number",
-          unit: { uid: 1000004343, name: "degree Fahrenheit" },
+          unit: { uid: "1000004343", name: "degree Fahrenheit" },
         }}
       />,
     );
@@ -185,11 +185,11 @@ describe("individual information panel", () => {
   it("shows its status and carriers (#1186: versions and parts are on the value panel)", () => {
     render(
       <IndividualInformationDetails
-        carriers={[{ uid: 1000004362, name: "skyline.jpg" }]}
+        carriers={[{ uid: "1000004362", name: "skyline.jpg" }]}
         status={{
-          uid: 880001,
+          uid: "880001",
           name: "review status",
-          value: { uid: 1000003805, name: "under review" },
+          value: { uid: "1000003805", name: "under review" },
         }}
       />,
     );
@@ -203,7 +203,7 @@ describe("individual information panel", () => {
   it("shows a status with no value by the aspect's name", () => {
     render(
       <IndividualInformationDetails
-        status={{ uid: 880000, name: "draft status", value: null }}
+        status={{ uid: "880000", name: "draft status", value: null }}
       />,
     );
 

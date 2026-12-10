@@ -39,10 +39,10 @@ it("isolates mounted user changes and logout/relogin; preserves same-user cache 
   );
   const facts = [
     {
-      fact_uid: 10,
-      lh_object_uid: 1,
-      rh_object_uid: 2,
-      rel_type_uid: 4907,
+      fact_uid: "10",
+      lh_object_uid: "1",
+      rh_object_uid: "2",
+      rel_type_uid: "4907",
     } as Fact,
   ];
   const props: AppProps = {
@@ -77,18 +77,18 @@ it("isolates mounted user changes and logout/relogin; preserves same-user cache 
   expect(next).not.toBe(old);
   expect(old.metadataStore.size).toBe(0);
   await act(async () =>
-    responses[0]([{ uid: 1, nature: "individual", category: "state" }]),
+    responses[0]([{ uid: "1", nature: "individual", category: "state" }]),
   );
   await flush();
-  expect(next.metadataStore.get(1)).toBeUndefined();
+  expect(next.metadataStore.get("1")).toBeUndefined();
   await act(async () =>
     responses[1]([
-      { uid: 1, nature: "individual", category: "anything" },
-      { uid: 2, nature: "kind", category: "aspect" },
+      { uid: "1", nature: "individual", category: "anything" },
+      { uid: "2", nature: "kind", category: "aspect" },
     ]),
   );
   await flush();
-  expect(next.output.nodes.get(1)?.border).toBe("#C5A58D");
+  expect(next.output.nodes.get("1")?.border).toBe("#C5A58D");
   act(() => authStore.setTokens("refreshed-token"));
   view.rerender(tree([]));
   view.rerender(tree());
@@ -107,7 +107,7 @@ it("isolates mounted user changes and logout/relogin; preserves same-user cache 
   expect(resolve).toHaveBeenCalledTimes(3);
   view.unmount();
   await act(async () =>
-    responses[2]([{ uid: 1, nature: "kind", category: "state" }]),
+    responses[2]([{ uid: "1", nature: "kind", category: "state" }]),
   );
   await flush();
   expect(graphStore().metadataStore.size).toBe(0);
