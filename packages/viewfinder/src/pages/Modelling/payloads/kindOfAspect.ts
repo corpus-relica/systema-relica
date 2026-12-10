@@ -1,13 +1,19 @@
-import type { CollectionRef, NewValue, PayloadOf } from "@relica/types";
+import {
+  ASPECT,
+  type CollectionRef,
+  type NewValue,
+  type PayloadOf,
+} from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /** What the Define Kind of Aspect form edits (#1111). */
 export interface KindOfAspectFormValues {
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind";
   category: "aspect";
   /** `definitions[i]` is the "that …" clause under `supertypes[i]`. */
-  supertypes: number[];
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   definitions: string[];
   /** Values of the new aspect kind, each with an optional definition. */
@@ -21,11 +27,11 @@ export interface KindOfAspectFormValues {
 export const kindOfAspectInitialValues = (
   collection: CollectionRef,
 ): KindOfAspectFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
   nature: "kind",
   category: "aspect",
-  supertypes: [790229], // "aspect"
+  supertypes: [ASPECT], // "aspect"
   supertypeNames: ["aspect"],
   definitions: [""],
   values: [],

@@ -37,6 +37,7 @@ import {
   individualPhysicalObjectInitialValues,
 } from "../payloads/individualPhysicalObject";
 import { renamedAspectRows } from "../payloads/aspectRows";
+import { OCCURRENCE, PHYSICAL_OBJECT, type Uid } from "@relica/types";
 
 /**
  * Individual Physical Object (#1117): one physical object, e.g. "Zephyr's
@@ -52,11 +53,9 @@ import { renamedAspectRows } from "../payloads/aspectRows";
  * - Each whole is an individual physical object it is a part of.
  */
 
-const PHYSICAL_OBJECT = 730044;
-const OCCURRENCE = 193671;
-const INVOLVEMENT = 4767;
+const INVOLVEMENT = "4767";
 /** The place of an occurrence is given on the occurrence (#1119). */
-const PLACE_OF_OCCURRENCE = 5083;
+const PLACE_OF_OCCURRENCE = "5083";
 
 type Values = IndividualPhysicalObjectFormValues;
 
@@ -64,12 +63,12 @@ interface IndividualPhysicalObjectFormProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const replaced = <T,>(list: T[], index: number, item: T) =>
@@ -229,7 +228,7 @@ const IndividualPhysicalObjectForm: React.FC<
                             startIcon={<AddIcon />}
                             onClick={() =>
                               set({
-                                kinds: [...values.kinds, 0],
+                                kinds: [...values.kinds, null],
                                 kindNames: [...values.kindNames, ""],
                               })
                             }
@@ -455,7 +454,7 @@ const IndividualPhysicalObjectForm: React.FC<
                         startIcon={<AddIcon />}
                         onClick={() =>
                           set({
-                            wholes: [...values.wholes, 0],
+                            wholes: [...values.wholes, null],
                             wholeNames: [...values.wholeNames, ""],
                           })
                         }

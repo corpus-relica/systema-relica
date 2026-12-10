@@ -33,6 +33,7 @@ import DefiningAspects from "../ui/DefiningAspects";
 import { Section } from "../ui/FormParts";
 import type { KindOfStateFormValues } from "../payloads/kindOfState";
 import { kindOfStateInitialValues } from "../payloads/kindOfState";
+import { STATE, type Uid } from "@relica/types";
 
 /**
  * Define Kind of State (#1115): a new subtype of a state kind, with its
@@ -41,14 +42,12 @@ import { kindOfStateInitialValues } from "../payloads/kindOfState";
  * docs/dev/modelling-expressions.md.
  */
 
-const STATE = 790123;
-
 type Values = KindOfStateFormValues;
 
 interface KindOfStateFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: (key: string, setFieldValue: any, filter?: Uid | null) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const KindOfStateForm: React.FC<KindOfStateFormProps> = ({

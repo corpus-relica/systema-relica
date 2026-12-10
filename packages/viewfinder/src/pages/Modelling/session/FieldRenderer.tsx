@@ -15,6 +15,7 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import SearchIcon from "@mui/icons-material/Search";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import { isDraftId } from "@relica/types";
 import type {
   CellValue,
   EntityRef,
@@ -278,9 +279,9 @@ function TextInput({
                 endAdornment: (
                   <SuggestDefinition
                     supertypeUid={
-                      isEntityRef(supertype) && supertype.uid > 0
+                      isEntityRef(supertype) && !isDraftId(supertype.uid)
                         ? supertype.uid
-                        : 0
+                        : null
                     }
                     kindName={typeof kindName === "string" ? kindName : ""}
                     onSuggest={(clause) => {

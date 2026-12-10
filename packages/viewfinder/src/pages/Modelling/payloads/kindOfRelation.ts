@@ -1,19 +1,20 @@
-import type { CollectionRef, PayloadOf } from "@relica/types";
+import { type CollectionRef, type PayloadOf, RELATION } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /** What the Define Kind of Relation form edits (#1113). */
 export interface KindOfRelationFormValues {
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind";
   category: "relation";
   /** `definitions[i]` is the "that …" clause under `supertypes[i]`. */
-  supertypes: number[];
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   definitions: string[];
   /** The role the relation narrows on side 1 or 2; 0 keeps the inherited one. */
-  role1: number;
+  role1: Uid | null;
   role1Name: string;
-  role2: number;
+  role2: Uid | null;
   role2Name: string;
   /**
    * How a fact with the relation reads: "has as inspector" (1981). These are
@@ -28,16 +29,16 @@ export interface KindOfRelationFormValues {
 export const kindOfRelationInitialValues = (
   collection: CollectionRef,
 ): KindOfRelationFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
   nature: "kind",
   category: "relation",
-  supertypes: [2850], // "relation"
+  supertypes: [RELATION], // "relation"
   supertypeNames: ["relation"],
   definitions: [""],
-  role1: 0,
+  role1: null,
   role1Name: "",
-  role2: 0,
+  role2: null,
   role2Name: "",
   forwardPhrases: [],
   inversePhrases: [],

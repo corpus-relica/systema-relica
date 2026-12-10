@@ -32,6 +32,7 @@ import NewValues from "../ui/NewValues";
 import type { KindOfAspectFormValues } from "../payloads/kindOfAspect";
 import { kindOfAspectInitialValues } from "../payloads/kindOfAspect";
 import { INFORMATION_AND_ROLES } from "../pickerSettings";
+import { ASPECT, type Uid } from "@relica/types";
 
 /**
  * Define Kind of Aspect (#1111): a new subtype of an aspect kind, with its
@@ -42,14 +43,13 @@ import { INFORMATION_AND_ROLES } from "../pickerSettings";
 // The supertype picker opens on aspect, without roles and information
 // kinds, which are in that cone too and have their own forms (#1122).
 // Clarity2 refuses them as well.
-const ASPECT = 790229;
 
 type Values = KindOfAspectFormValues;
 
 interface KindOfAspectFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: (key: string, setFieldValue: any, filter?: Uid | null) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
@@ -251,7 +251,7 @@ const KindOfAspectForm: React.FC<KindOfAspectFormProps> = ({
                           rows={values.values}
                           kindName={values.name.trim()}
                           setFieldValue={setFieldValue}
-                          supertypeUid={values.supertypes.find(Boolean) ?? 0}
+                          supertypeUid={values.supertypes.find(Boolean) ?? null}
                           newSupertype={{
                             name: values.name,
                             definition:

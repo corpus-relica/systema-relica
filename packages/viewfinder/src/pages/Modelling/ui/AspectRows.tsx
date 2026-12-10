@@ -9,8 +9,7 @@ import { AspectValueFields } from "./AspectValueFields";
 import { INFORMATION_AND_ROLES, PickerOptions } from "../pickerSettings";
 import type { AspectRowFormValues } from "../payloads/aspectRows";
 import { emptyAspectRow, rekindedAspectRow } from "../payloads/aspectRows";
-
-const ASPECT = 790229;
+import { ASPECT, type Uid } from "@relica/types";
 
 const replaced = <T,>(list: T[], index: number, item: T) =>
   list.map((x, i) => (i === index ? item : x));
@@ -38,7 +37,7 @@ export const AspectRows = ({
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;

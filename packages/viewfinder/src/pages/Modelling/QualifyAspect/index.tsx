@@ -2,6 +2,7 @@ import * as React from "react";
 import QualifyForm, { QualifySettings } from "../ui/QualifyForm";
 import type { PickerOptions } from "../pickerSettings";
 import { INFORMATION_AND_ROLES } from "../pickerSettings";
+import { ASPECT, type Uid } from "@relica/types";
 
 /**
  * Qualify Aspect (#1122): the values a kind of aspect can take, e.g. black,
@@ -16,7 +17,7 @@ const SETTINGS: QualifySettings = {
   kindHeading: "Aspect",
   pickLabel: "Pick the aspect",
   placeholder: "Pick a kind of aspect, e.g. colour",
-  root: 790229, // aspect
+  root: ASPECT,
   exclude: INFORMATION_AND_ROLES,
   example: "teal",
   exampleDefinition: "between green and blue",
@@ -26,12 +27,12 @@ interface QualifyAspectProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const QualifyAspect: React.FC<QualifyAspectProps> = ({

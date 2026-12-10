@@ -22,6 +22,7 @@ import {
 } from "./SessionDrafts";
 import { acceptProposal } from "./sessionValues";
 import type { ModellingSession } from "../../../hooks/useModellingSession";
+import type { Uid } from "@relica/types";
 
 /**
  * One step of a session (#1157): what it asks, its fields, and the way on.
@@ -38,7 +39,7 @@ export function StepView({
   const { currentStep: step, resolvedFields } = viewModel;
   const busy = session.isLoading;
   const send = (event: ClientSessionEvent) => session.sendEvent(event);
-  const editDraft = (uid: number) => send({ type: "EDIT_DRAFT", uid });
+  const editDraft = (uid: Uid) => send({ type: "EDIT_DRAFT", uid });
   const editable = new Set(editableDrafts(viewModel).map((d) => d.uid));
   const defineNew = (target: DefineNewTarget) =>
     send({
@@ -69,7 +70,10 @@ export function StepView({
 
   return (
     <EditDraftContext.Provider
-      value={{ editable: busy ? new Set() : editable, onEdit: editDraft }}
+      value={{
+        editable: busy ? new Set<Uid>() : editable,
+        onEdit: editDraft,
+      }}
     >
       <Stack spacing={2}>
         <Paper variant="outlined" sx={{ p: 2 }}>

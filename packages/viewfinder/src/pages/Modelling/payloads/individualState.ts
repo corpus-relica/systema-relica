@@ -1,6 +1,7 @@
 import type { CollectionRef, PayloadOf } from "@relica/types";
 import type { AspectRowFormValues } from "./aspectRows";
 import { aspectRowsPayload } from "./aspectRows";
+import type { Uid } from "@relica/types";
 
 /**
  * What the Individual State form edits (#1120): a physical object, the kind
@@ -10,13 +11,13 @@ import { aspectRowsPayload } from "./aspectRows";
  */
 export interface IndividualStateFormValues {
   /** The state's temporary UID; its aspects and new values take the next. */
-  uid: number;
+  uid: Uid;
   name: string;
   /** The physical object in the state, e.g. demoKettle. */
-  object: number;
+  object: Uid | null;
   objectName: string;
   /** The kind of state, e.g. Hot State. */
-  kind: number;
+  kind: Uid | null;
   kindName: string;
   description: string;
   /** New aspects the state has, e.g. its temperature, 100 degC. */
@@ -27,11 +28,11 @@ export interface IndividualStateFormValues {
 export const individualStateInitialValues = (
   collection: CollectionRef,
 ): IndividualStateFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
-  object: 0,
+  object: null,
   objectName: "",
-  kind: 0,
+  kind: null,
   kindName: "",
   description: "",
   aspects: [],

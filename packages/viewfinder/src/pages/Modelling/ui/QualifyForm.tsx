@@ -36,6 +36,7 @@ import NewValues from "./NewValues";
 import type { PickerOptions } from "../pickerSettings";
 import type { QualifyFormValues } from "../payloads/qualify";
 import { qualifyInitialValues, valueDefinition } from "../payloads/qualify";
+import type { Uid } from "@relica/types";
 
 /**
  * The Qualify forms (#1122, #1123): the values a kind can take, e.g. black,
@@ -65,19 +66,19 @@ export interface QualifySettings {
   pickLabel: string;
   placeholder: string;
   /** The picker lists this kind and its subtypes … */
-  root: number;
+  root: Uid;
   /** … minus these kinds and their subtypes. */
-  exclude: number[];
+  exclude: Uid[];
   /** A sample new value, shown in the empty rows. */
   example: string;
   exampleDefinition: string;
 }
 
 interface Qualification {
-  fact_uid: number;
-  lh_object_uid: number;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   partial_definition?: string | null;
   full_definition?: string | null;
 }
@@ -87,11 +88,11 @@ interface QualifyFormProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 /** The kind's values today, each deletable. */
@@ -100,7 +101,7 @@ const ValueList = ({
   kindName,
   version,
 }: {
-  kind: number;
+  kind: Uid | null;
   kindName: string;
   /** Changes after a submit, to list the new values. */
   version: number;
@@ -127,7 +128,7 @@ const ValueList = ({
       // are the ones that qualify it.
       setRows(
         (Array.isArray(result) ? result : []).filter(
-          (q: Qualification) => Number(q.rh_object_uid) === kind,
+          (q: Qualification) => q.rh_object_uid === kind,
         ),
       );
     } catch (err) {
@@ -347,7 +348,7 @@ const QualifyForm: React.FC<QualifyFormProps> = ({
                     />
                   </Paper>
 
-                  {values.kind > 0 && (
+                  {values.kind !== null && (
                     <Paper sx={{ p: 2 }}>
                       <Typography variant="h6" gutterBottom>
                         Add values

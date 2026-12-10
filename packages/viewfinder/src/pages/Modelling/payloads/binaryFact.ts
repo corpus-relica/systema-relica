@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import type { CollectionRef, PayloadOf } from "@relica/types";
 
 /**
@@ -7,13 +8,13 @@ import type { CollectionRef, PayloadOf } from "@relica/types";
  * left), so an inverse expression swaps the sides in the preview.
  */
 export interface BinaryFactFormValues {
-  left: number;
+  left: Uid | null;
   leftName: string;
-  relation: number;
+  relation: Uid | null;
   relationName: string;
   /** The relation's name, a synonym (1981) or an inverse term (1986). */
   expression: string;
-  right: number;
+  right: Uid | null;
   rightName: string;
   collection: CollectionRef;
 }
@@ -21,12 +22,12 @@ export interface BinaryFactFormValues {
 export const binaryFactInitialValues = (
   collection: CollectionRef,
 ): BinaryFactFormValues => ({
-  left: 0,
+  left: null,
   leftName: "",
-  relation: 0,
+  relation: null,
   relationName: "",
   expression: "",
-  right: 0,
+  right: null,
   rightName: "",
   collection,
 });

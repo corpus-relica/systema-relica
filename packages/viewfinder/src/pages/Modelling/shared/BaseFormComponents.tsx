@@ -15,6 +15,7 @@ import {
   Delete as DeleteIcon,
 } from "@mui/icons-material";
 import { FieldArray } from "formik";
+import type { Uid } from "@relica/types";
 
 /**
  * Shared form components for semantic modeling
@@ -22,7 +23,7 @@ import { FieldArray } from "formik";
  */
 
 interface EntitySelectorProps {
-  uid: number | null;
+  uid: Uid | null;
   name: string;
   label: string;
   onSearch: () => void;

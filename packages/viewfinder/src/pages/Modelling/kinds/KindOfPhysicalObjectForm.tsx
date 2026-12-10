@@ -46,15 +46,17 @@ import {
   cardinalityOf,
   kindOfPhysicalObjectInitialValues,
 } from "../payloads/kindOfPhysicalObject";
+import { OCCURRENCE, PHYSICAL_OBJECT, ROLE, type Uid } from "@relica/types";
 
 // The pickers open on the kind their field means (#1110).
-const PHYSICAL_OBJECT = 730044;
-const OCCURRENCE = 193671;
-const ROLE = 160170;
 
 type Values = KindOfPhysicalObjectFormValues;
 type SetFieldValue = (field: string, value: any) => void;
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
 
 /** A count as typed: a minimum and a maximum ("n" or empty for none). */
 const Count = ({
@@ -189,7 +191,7 @@ const DefiningParts = ({
           setFieldValue("defining_components", [
             ...rows,
             {
-              part: 0,
+              part: null,
               partName: "",
               perWholeMin: "",
               perWholeMax: "",
@@ -219,7 +221,7 @@ const PickedKinds = ({
   field: "intended_functions" | "defining_roles";
   namesField: "intended_functions_names" | "defining_roles_names";
   label: string;
-  filter: number;
+  filter: Uid | null;
   values: Values;
   setFieldValue: SetFieldValue;
   handleOpen: HandleOpen;
@@ -251,7 +253,7 @@ const PickedKinds = ({
         )
       }
       onAdd={() => {
-        setFieldValue(field, [...items, 0]);
+        setFieldValue(field, [...items, null]);
         setFieldValue(namesField, [...names, ""]);
       }}
       onRemove={(index) => {
@@ -272,7 +274,7 @@ const PickedKinds = ({
 interface KindOfPhysicalObjectFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 /**

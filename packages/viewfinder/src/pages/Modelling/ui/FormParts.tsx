@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Typography, Chip, IconButton } from "@mui/material";
 import { Search as SearchIcon } from "@mui/icons-material";
+import { isUid, type Uid } from "@relica/types";
 
 /**
  * Small pieces the kind forms share (#1110, #1114): a picked entity, a
@@ -8,10 +9,10 @@ import { Search as SearchIcon } from "@mui/icons-material";
  */
 
 /** The picked entity of a fact-search result (#1104). */
-export const picked = (result: any) =>
-  result && result.lh_object_uid && result.lh_object_name
+export const picked = (result: any): { uid: Uid; name: string } | null =>
+  result && isUid(result.lh_object_uid) && result.lh_object_name
     ? {
-        uid: result.lh_object_uid as number,
+        uid: result.lh_object_uid,
         name: result.lh_object_name as string,
       }
     : null;
@@ -73,7 +74,8 @@ export const PickField = ({
   onSearch,
   disabled = false,
 }: {
-  uid: number;
+  /** Null until something is picked. */
+  uid: Uid | null;
   name: string;
   placeholder: string;
   onSearch: () => void;

@@ -22,6 +22,14 @@ import { PickField, picked } from "../ui/FormParts";
 import type { PickerOptions } from "../pickerSettings";
 import type { BinaryFactFormValues } from "../payloads/binaryFact";
 import { binaryFactInitialValues } from "../payloads/binaryFact";
+import {
+  ANYTHING,
+  CLASSIFICATION,
+  QUALIFICATION,
+  RELATION,
+  SPECIALIZATION,
+  type Uid,
+} from "@relica/types";
 
 /**
  * Create Binary Fact (#1124): one fact relating two things, kinds or
@@ -39,9 +47,12 @@ import { binaryFactInitialValues } from "../payloads/binaryFact";
  *   round, is refused.
  */
 
-const ANYTHING = 730000;
-const RELATION = 2850;
-const MADE_ELSEWHERE = [1146, 1225, 1726, 1980];
+const MADE_ELSEWHERE: Uid[] = [
+  SPECIALIZATION,
+  CLASSIFICATION,
+  QUALIFICATION,
+  "1980",
+];
 
 type Values = BinaryFactFormValues;
 
@@ -49,12 +60,12 @@ interface CreateBinaryFactProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const CreateBinaryFact: React.FC<CreateBinaryFactProps> = ({
@@ -282,11 +293,11 @@ const ExpressionField = ({
   value,
   onChange,
 }: {
-  relation: number;
+  relation: Uid | null;
   value: string;
   onChange: (expression: string) => void;
 }) => {
-  const { data, isFetching } = useRelationNames(relation || null);
+  const { data, isFetching } = useRelationNames(relation);
   const labels = Array.from(
     new Set((data?.forms ?? []).map((form) => form.label)),
   );

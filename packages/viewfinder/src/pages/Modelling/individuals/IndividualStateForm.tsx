@@ -25,6 +25,7 @@ import {
   suggestedIndividualStateName,
 } from "../payloads/individualState";
 import { renamedAspectRows } from "../payloads/aspectRows";
+import { OCCURRENCE, PHYSICAL_OBJECT, STATE, type Uid } from "@relica/types";
 
 /**
  * Individual State (#1120): one physical object is in a state of one kind,
@@ -43,22 +44,18 @@ import { renamedAspectRows } from "../payloads/aspectRows";
  * - No time and no order: how states are timed and ordered is #1191.
  */
 
-const PHYSICAL_OBJECT = 730044;
-const STATE = 790123;
-const OCCURRENCE = 193671;
-
 type Values = IndividualStateFormValues;
 
 interface IndividualStateFormProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const IndividualStateForm: React.FC<IndividualStateFormProps> = ({

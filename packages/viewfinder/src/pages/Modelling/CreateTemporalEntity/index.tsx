@@ -21,6 +21,7 @@ import { NewPeriodFields, TimeField } from "../ui/PeriodFields";
 import type { TemporalEntityFormValues } from "../payloads/temporalEntity";
 import { temporalEntityInitialValues } from "../payloads/temporalEntity";
 import { existingPeriodPoints } from "../../../hooks/modellingPreview";
+import type { Uid } from "@relica/types";
 
 /**
  * Create Temporal Entity (#1126): one point in time, or one standalone
@@ -40,7 +41,7 @@ type Values = TemporalEntityFormValues;
 interface CreateTemporalEntityProps {
   handleOpen: unknown;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const CreateTemporalEntity: React.FC<CreateTemporalEntityProps> = ({

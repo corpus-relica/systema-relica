@@ -4,6 +4,7 @@ import type {
   NewValue,
   PayloadOf,
 } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /**
  * An aspect's value as the form edits it (#1118): which kind of value, and
@@ -13,25 +14,25 @@ import type {
 export interface AspectValueFormValues {
   mode: AspectValue["mode"];
   /** An existing value of the aspect kind… */
-  quality: number;
+  quality: Uid | null;
   qualityName: string;
   /** … or a new one the form adds. */
   newQuality: NewValue | null;
   /** The number as typed. */
   number: string;
-  unit: number;
+  unit: Uid | null;
   unitName: string;
 }
 
 export interface IndividualAspectFormValues {
   /** The aspect's temporary UID; a new quality or number takes the next. */
-  uid: number;
+  uid: Uid;
   name: string;
   /** The aspect kind, e.g. mass. */
-  kind: number;
+  kind: Uid | null;
   kindName: string;
   /** The individual that has the aspect. */
-  possessor: number;
+  possessor: Uid | null;
   possessorName: string;
   value: AspectValueFormValues;
   collection: CollectionRef;
@@ -39,22 +40,22 @@ export interface IndividualAspectFormValues {
 
 export const emptyAspectValue = (): AspectValueFormValues => ({
   mode: "quality",
-  quality: 0,
+  quality: null,
   qualityName: "",
   newQuality: null,
   number: "",
-  unit: 0,
+  unit: null,
   unitName: "",
 });
 
 export const individualAspectInitialValues = (
   collection: CollectionRef,
 ): IndividualAspectFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
-  kind: 0,
+  kind: null,
   kindName: "",
-  possessor: 0,
+  possessor: null,
   possessorName: "",
   value: emptyAspectValue(),
   collection,
@@ -85,7 +86,7 @@ export const aspectValuePayload = (
       return value.newQuality
         ? {
             mode: "quality",
-            quality: 0,
+            quality: null,
             newQuality: {
               name: value.newQuality.name,
               definition: value.newQuality.definition,

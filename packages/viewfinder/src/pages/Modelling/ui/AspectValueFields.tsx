@@ -16,23 +16,25 @@ import { PickField, picked } from "./FormParts";
 import { article } from "../payloads/definitions";
 import type { AspectValueFormValues } from "../payloads/individualAspect";
 import type { PickerOptions } from "../pickerSettings";
+import { howToWriteNumber, numberUidOf, type Uid } from "@relica/types";
 
 /** The unit picker lists the values of "scale": every unit of measure is one. */
-const SCALE = 1733;
+const SCALE = "1733";
 
 type HandleOpen = (
   key: string,
   setFieldValue: any,
-  filter?: number,
+  filter?: Uid | null,
   textFilter?: string,
   options?: PickerOptions,
 ) => void;
 
-type ValueOption = { uid: number; name: string; isNew?: boolean };
+/** A new value typed in has no UID yet. */
+type ValueOption = { uid: Uid | null; name: string; isNew?: boolean };
 
 /** A value picked or typed: existing (`value`) or new (`newValue`). */
 export interface ValueChoice {
-  value: number;
+  value: Uid | null;
   valueName: string;
   newValue: { name: string; definition: string } | null;
 }
@@ -53,9 +55,9 @@ export const ValuePicker = ({
   newValue,
   onChange,
 }: {
-  aspect: number;
+  aspect: Uid | null;
   aspectName: string;
-  value: number;
+  value: Uid | null;
   valueName: string;
   newValue: ValueChoice["newValue"];
   onChange: (choice: ValueChoice) => void;
@@ -76,10 +78,10 @@ export const ValuePicker = ({
         if (!current) return;
         // Archivist answers the 1726 facts on either side; the kind's values
         // are the ones that qualify it (#1122).
-        const values = new Map<number, string>();
+        const values = new Map<Uid, string>();
         for (const fact of Array.isArray(facts) ? facts : []) {
           if (
-            Number(fact.rh_object_uid) === aspect &&
+            fact.rh_object_uid === aspect &&
             fact.lh_object_uid &&
             !values.has(fact.lh_object_uid)
           ) {
@@ -100,7 +102,7 @@ export const ValuePicker = ({
   }, [aspect]);
 
   const selected: ValueOption | null = newValue
-    ? { uid: 0, name: newValue.name, isNew: true }
+    ? { uid: null, name: newValue.name, isNew: true }
     : value
       ? { uid: value, name: valueName }
       : null;
@@ -124,7 +126,8 @@ export const ValuePicker = ({
         const known = all.some(
           (option) => option.name.toLowerCase() === typed.toLowerCase(),
         );
-        if (typed && !known) shown.push({ uid: 0, name: typed, isNew: true });
+        if (typed && !known)
+          shown.push({ uid: null, name: typed, isNew: true });
         return shown;
       }}
       renderOption={(props, option) => (
@@ -136,10 +139,10 @@ export const ValuePicker = ({
       )}
       onChange={(_event, option) => {
         if (!option) {
-          onChange({ value: 0, valueName: "", newValue: null });
+          onChange({ value: null, valueName: "", newValue: null });
         } else if (option.isNew) {
           onChange({
-            value: 0,
+            value: null,
             valueName: option.name,
             newValue: { name: option.name, definition: "" },
           });
@@ -175,7 +178,7 @@ export const NewValueDefinition = ({
   newValue,
   onChange,
 }: {
-  aspect: number;
+  aspect: Uid | null;
   aspectName: string;
   newValue: NonNullable<ValueChoice["newValue"]>;
   onChange: (definition: string) => void;
@@ -224,7 +227,7 @@ export const AspectValueFields = ({
   onChange,
   handleOpen,
 }: {
-  kind: number;
+  kind: Uid | null;
   kindName: string;
   value: AspectValueFormValues;
   onChange: (value: AspectValueFormValues) => void;
@@ -289,7 +292,14 @@ export const AspectValueFields = ({
             value={value.number}
             onChange={(e) => update({ number: e.target.value })}
             placeholder="e.g. 0.21"
-            helperText="Kept as typed"
+            // A number's UID is its written text (MDR-003), so nothing is
+            // tidied: say how to write one that can't be a number (#31).
+            error={value.number !== "" && numberUidOf(value.number) === null}
+            helperText={
+              value.number !== "" && numberUidOf(value.number) === null
+                ? howToWriteNumber(value.number)
+                : "Kept as typed: 5 and 5.0 are different numbers"
+            }
             sx={{ width: 160 }}
           />
           <Box sx={{ flex: 1 }}>
@@ -314,10 +324,10 @@ export const AspectValueFields = ({
                 )
               }
             />
-            {value.unit > 0 && (
+            {value.unit !== null && (
               <Button
                 size="small"
-                onClick={() => update({ unit: 0, unitName: "" })}
+                onClick={() => update({ unit: null, unitName: "" })}
               >
                 No unit
               </Button>

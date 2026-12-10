@@ -25,6 +25,7 @@ import {
   individualAspectInitialValues,
   suggestedIndividualAspectName,
 } from "../payloads/individualAspect";
+import { ASPECT, type Uid } from "@relica/types";
 
 /**
  * Individual Aspect (#1118): one aspect of one individual, with its value if
@@ -40,20 +41,18 @@ import {
  * - The name is suggested as "<owner>-<kind>" until it is edited.
  */
 
-const ASPECT = 790229;
-
 type Values = IndividualAspectFormValues;
 
 interface IndividualAspectFormProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const IndividualAspectForm: React.FC<IndividualAspectFormProps> = ({

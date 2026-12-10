@@ -18,6 +18,7 @@ import PreviewCheckNote from "../ui/PreviewCheckNote";
 import AutoPreview from "../ui/AutoPreview";
 import type { DateFormValues } from "../payloads/date";
 import { dateInitialValues, dateLabel } from "../payloads/date";
+import type { Uid } from "@relica/types";
 
 /**
  * Create Date (#1125): one calendar date, a period of one day whose UID is
@@ -31,7 +32,7 @@ type Values = DateFormValues;
 interface CreateDateProps {
   handleOpen: unknown;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const CreateDate: React.FC<CreateDateProps> = ({ collection }) => {

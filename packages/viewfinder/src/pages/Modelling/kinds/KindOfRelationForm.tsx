@@ -35,6 +35,7 @@ import AutoPreview from "../ui/AutoPreview";
 import SupertypeDefinitions from "../ui/SupertypeDefinitions";
 import type { KindOfRelationFormValues } from "../payloads/kindOfRelation";
 import { kindOfRelationInitialValues } from "../payloads/kindOfRelation";
+import { RELATION, ROLE, type Uid } from "@relica/types";
 
 /**
  * Define Kind of Relation (#1113): a new subtype of a relation kind, with its
@@ -44,18 +45,19 @@ import { kindOfRelationInitialValues } from "../payloads/kindOfRelation";
  * docs/dev/modelling-expressions.md.
  */
 
-const RELATION = 2850;
-const ROLE = 160170;
-
 type Values = KindOfRelationFormValues;
 type SetFieldValue = (field: string, value: any) => void;
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
 type Side = 1 | 2;
 
 interface KindOfRelationFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 /** The role one supertype passes down on a side, as a line of text. */
@@ -64,7 +66,7 @@ const InheritedRole = ({
   name,
   side,
 }: {
-  uid: number;
+  uid: Uid;
   name: string;
   side: Side;
 }) => {
@@ -100,7 +102,7 @@ const RoleSide = ({
   const name = values[nameField];
   const supertypes = values.supertypes
     .map((st, i) => ({ uid: st, name: values.supertypeNames[i] || `${st}` }))
-    .filter((st) => st.uid > 0);
+    .filter((st): st is { uid: Uid; name: string } => st.uid !== null);
 
   return (
     <Box>
@@ -128,11 +130,11 @@ const RoleSide = ({
             }
           />
         </Box>
-        {uid > 0 && (
+        {uid !== null && (
           <IconButton
             size="small"
             onClick={() => {
-              setFieldValue(field, 0);
+              setFieldValue(field, null);
               setFieldValue(nameField, "");
             }}
             aria-label={`Clear role-${side}`}
@@ -323,7 +325,7 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
           const readable =
             values.forwardPhrases.some((p) => p.trim() !== "") &&
             values.inversePhrases.some((p) => p.trim() !== "");
-          const narrowed = values.role1 > 0 || values.role2 > 0;
+          const narrowed = values.role1 !== null || values.role2 !== null;
 
           return (
             <Form>

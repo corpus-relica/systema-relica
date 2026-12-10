@@ -7,6 +7,7 @@ import {
 } from "@mui/material";
 import { AutoAwesome as AutoAwesomeIcon } from "@mui/icons-material";
 import { conjureDefinitionViaWebSocket } from "../../../CCClient";
+import type { Uid } from "@relica/types";
 
 /**
  * Asks NOUS to propose a definition for a new kind (#1110): the
@@ -25,7 +26,8 @@ export default function SuggestDefinition({
   onSuggest,
   onNote,
 }: {
-  supertypeUid: number;
+  /** Null until a supertype is picked. */
+  supertypeUid: Uid | null;
   kindName: string;
   newSupertype?: { name: string; definition: string };
   /** Receives the proposed clause. */
@@ -35,11 +37,12 @@ export default function SuggestDefinition({
 }) {
   const [busy, setBusy] = useState(false);
   const ready =
-    Boolean(supertypeUid) &&
+    supertypeUid !== null &&
     kindName.trim() !== "" &&
     (!newSupertype || newSupertype.name.trim() !== "");
 
   const suggest = async () => {
+    if (supertypeUid === null) return;
     setBusy(true);
     onNote(null);
     try {

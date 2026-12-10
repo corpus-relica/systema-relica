@@ -31,6 +31,12 @@ import {
   emptyAboutRow,
   informationInitialValues,
 } from "../payloads/information";
+import {
+  ANYTHING,
+  INFORMATION,
+  PHYSICAL_OBJECT,
+  type Uid,
+} from "@relica/types";
 
 /**
  * Information (#1121): one piece of information, e.g. the note "Kitchen
@@ -48,18 +54,15 @@ import {
  * - Each carrier is an individual physical object.
  */
 
-const INFORMATION = 970002;
-const PHYSICAL_OBJECT = 730044;
-const ANYTHING = 730000;
 /** information about an individual thing */
-const ABOUT = 1273;
+const ABOUT = "1273";
 
 type Values = InformationFormValues;
 
 type HandleOpen = (
   key: string,
   setFieldValue: any,
-  filter?: number,
+  filter?: Uid | null,
   textFilter?: string,
   options?: PickerOptions,
 ) => void;
@@ -67,7 +70,7 @@ type HandleOpen = (
 interface InformationFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const replaced = <T,>(list: T[], index: number, item: T) =>
@@ -220,7 +223,7 @@ const InformationForm: React.FC<InformationFormProps> = ({
                             startIcon={<AddIcon />}
                             onClick={() =>
                               set({
-                                kinds: [...values.kinds, 0],
+                                kinds: [...values.kinds, null],
                                 kindNames: [...values.kindNames, ""],
                               })
                             }
@@ -408,7 +411,7 @@ const InformationForm: React.FC<InformationFormProps> = ({
                         startIcon={<AddIcon />}
                         onClick={() =>
                           set({
-                            carriers: [...values.carriers, 0],
+                            carriers: [...values.carriers, null],
                             carrierNames: [...values.carrierNames, ""],
                           })
                         }

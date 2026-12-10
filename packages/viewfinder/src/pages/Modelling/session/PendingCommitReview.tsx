@@ -13,7 +13,7 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import SaveIcon from "@mui/icons-material/Save";
 import { EntityActions } from "@relica/websocket-contracts";
-import type { StepViewModel } from "@relica/types";
+import type { StepViewModel, Uid } from "@relica/types";
 import { portalWs } from "../../../socket";
 import {
   initialCollection,
@@ -42,7 +42,7 @@ export function PendingCommitReview({
     queryFn: () => portalWs.sendRequest(EntityActions.COLLECTIONS_GET, {}),
   });
   const writable = writableCollectionsOf(collectionItems);
-  const [collectionUid, setCollectionUid] = useState(0);
+  const [collectionUid, setCollectionUid] = useState<Uid | null>(null);
   useEffect(() => {
     if (collectionUid) return;
     const initial = initialCollection(writable);
@@ -84,8 +84,8 @@ export function PendingCommitReview({
           select
           size="small"
           label="Write to collection"
-          value={collectionUid || ""}
-          onChange={(e) => setCollectionUid(Number(e.target.value))}
+          value={collectionUid ?? ""}
+          onChange={(e) => setCollectionUid(e.target.value || null)}
           sx={{ maxWidth: 360 }}
         >
           {writable.map((item) => (
@@ -109,7 +109,7 @@ export function PendingCommitReview({
             color="success"
             startIcon={<SaveIcon />}
             disabled={session.isLoading || blocked || !collectionUid}
-            onClick={() => session.commit(collectionUid)}
+            onClick={() => collectionUid && session.commit(collectionUid)}
           >
             Write to the graph
           </Button>

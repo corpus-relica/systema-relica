@@ -11,11 +11,15 @@ import { PickField, picked, rowSx } from "./FormParts";
 import { NewValueDefinition, ValuePicker } from "./AspectValueFields";
 import type { DefiningAspectRow } from "../payloads/definingAspects";
 import { suggestedAspectName } from "../payloads/definingAspects";
+import { ASPECT, type Uid } from "@relica/types";
 
 // The aspect picker opens on "aspect".
-const ASPECT = 790229;
 
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
 
 /**
  * Defining aspects (#1110, #1114, #1115, #1116): an aspect kind and its
@@ -55,7 +59,7 @@ const DefiningAspects = ({
                       update(index, {
                         aspect: aspect.uid,
                         aspectName: aspect.name,
-                        value: 0,
+                        value: null,
                         valueName: "",
                         newValue: null,
                       });
@@ -116,9 +120,9 @@ const DefiningAspects = ({
           onChange([
             ...rows,
             {
-              aspect: 0,
+              aspect: null,
               aspectName: "",
-              value: 0,
+              value: null,
               valueName: "",
               name: "",
               newValue: null,

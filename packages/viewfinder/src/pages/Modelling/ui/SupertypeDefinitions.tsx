@@ -13,12 +13,13 @@ import { EntitySelector } from "../shared/BaseFormComponents";
 import SuggestDefinition from "./SuggestDefinition";
 import { article, fullDefinition } from "../payloads/definitions";
 import type { PickerOptions } from "../pickerSettings";
+import { type Uid } from "@relica/types";
 
 type SetFieldValue = (field: string, value: any) => void;
 type HandleOpen = (
   key: string,
   setFieldValue: any,
-  filter?: number,
+  filter?: Uid | null,
   textFilter?: string,
   options?: PickerOptions,
 ) => void;
@@ -43,15 +44,16 @@ export default function SupertypeDefinitions({
   example,
 }: {
   kindName: string;
-  supertypes: number[];
+  /** Null in a row whose supertype isn't picked yet. */
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   definitions: string[];
   setFieldValue: SetFieldValue;
   handleOpen: HandleOpen;
   /** The kind the supertype picker opens on. */
-  filter: number;
+  filter: Uid | null;
   /** Kinds the picker leaves out, with their subtypes (#1122). */
-  exclude?: number[];
+  exclude?: Uid[];
   /** What a supertype is a kind of, for the hints ("aspect"). */
   kindOf: string;
   /** An example clause, for the hint. */
@@ -78,7 +80,7 @@ export default function SupertypeDefinitions({
     );
 
   const add = () => {
-    setFieldValue("supertypes", [...supertypes, 0]);
+    setFieldValue("supertypes", [...supertypes, null]);
     setFieldValue("supertypeNames", [...supertypeNames, ""]);
     setFieldValue("definitions", [...definitions, ""]);
   };

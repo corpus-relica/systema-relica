@@ -6,6 +6,7 @@ import { useStores } from "../../../context/RootStoreContext";
 import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
 import { PickerKind, pickerSettings } from "../pickerSettings";
 import { picked } from "../ui/FormParts";
+import type { Uid } from "@relica/types";
 
 /**
  * The search a session field opens (#1169): the fact-search picker, limited
@@ -22,7 +23,7 @@ export function EntityPickerModal({
   onClose,
 }: {
   open: boolean;
-  constraintUid?: number;
+  constraintUid?: Uid;
   initialQuery?: string;
   picker?: PickerKind;
   onPick: (entity: EntityRef) => void;
@@ -43,7 +44,7 @@ export function EntityPickerModal({
       <Box sx={{ bgcolor: "gray", border: "2px solid #000", p: 2 }}>
         {open && (
           <FactSearchUI
-            {...pickerSettings(constraintUid ?? 0, picker)}
+            {...pickerSettings(constraintUid ?? null, picker)}
             // A bounded height lets the results scroll inside the modal.
             height="75vh"
             initialQuery={initialQuery ?? ""}

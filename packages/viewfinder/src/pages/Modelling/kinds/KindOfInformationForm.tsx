@@ -38,6 +38,7 @@ import { PickField, Section, picked, rowSx } from "../ui/FormParts";
 import type { KindOfInformationFormValues } from "../payloads/kindOfInformation";
 import { kindOfInformationInitialValues } from "../payloads/kindOfInformation";
 import { article } from "../payloads/definitions";
+import { INFORMATION, type Uid } from "@relica/types";
 
 /**
  * Define Kind of Information (#1116): a new subtype of an information kind,
@@ -46,15 +47,17 @@ import { article } from "../payloads/definitions";
  * writes is in docs/dev/modelling-expressions.md.
  */
 
-const INFORMATION = 970002;
-
 type Values = KindOfInformationFormValues;
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
 
 interface KindOfInformationFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 /**
@@ -69,13 +72,13 @@ const About = ({
   setFieldValue,
   handleOpen,
 }: {
-  about: number[];
+  about: (Uid | null)[];
   aboutNames: string[];
   kindName: string;
   setFieldValue: (field: string, value: any) => void;
   handleOpen: HandleOpen;
 }) => {
-  const set = (uids: number[], names: string[]) => {
+  const set = (uids: (Uid | null)[], names: string[]) => {
     setFieldValue("about", uids);
     setFieldValue("aboutNames", names);
   };
@@ -135,7 +138,7 @@ const About = ({
       <Button
         size="small"
         startIcon={<AddIcon />}
-        onClick={() => set([...about, 0], [...aboutNames, ""])}
+        onClick={() => set([...about, null], [...aboutNames, ""])}
         sx={{ justifyContent: "flex-start" }}
       >
         Add

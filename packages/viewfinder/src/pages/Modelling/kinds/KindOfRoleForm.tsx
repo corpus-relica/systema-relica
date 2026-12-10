@@ -43,6 +43,7 @@ import type {
   RequiredSide,
 } from "../payloads/kindOfRole";
 import { kindOfRoleInitialValues } from "../payloads/kindOfRole";
+import { ANYTHING, RELATION, ROLE, type Uid } from "@relica/types";
 
 /**
  * Define Kind of Role (#1112): a new subtype of a role kind, with its
@@ -51,20 +52,21 @@ import { kindOfRoleInitialValues } from "../payloads/kindOfRole";
  * What it writes is in docs/dev/modelling-expressions.md.
  */
 
-const ROLE = 160170;
-const RELATION = 2850;
 // Any kind can play a role or possess an aspect; Clarity2 refuses
 // individuals and values.
-const ANYTHING = 730000;
 
 type Values = KindOfRoleFormValues;
 type SetFieldValue = (field: string, value: any) => void;
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
 
 interface KindOfRoleFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const rowSx = {
@@ -74,7 +76,7 @@ const rowSx = {
   borderColor: "divider",
 };
 
-/** One optional entity: pick it, or clear it back to none (0). */
+/** One optional entity: pick it, or clear it back to none (null). */
 const OptionalEntity = ({
   field,
   label,
@@ -86,7 +88,7 @@ const OptionalEntity = ({
 }: {
   field: "player" | "possessor";
   label: string;
-  uid: number;
+  uid: Uid | null;
   name: string;
   helperText: string;
   setFieldValue: SetFieldValue;
@@ -112,11 +114,11 @@ const OptionalEntity = ({
         }
       />
     </Box>
-    {uid > 0 && (
+    {uid !== null && (
       <IconButton
         size="small"
         onClick={() => {
-          setFieldValue(field, 0);
+          setFieldValue(field, null);
           setFieldValue(`${field}Name`, "");
         }}
         aria-label={`Clear the ${field}`}
@@ -233,7 +235,7 @@ const RequiringRelations = ({
           onClick={() => {
             setFieldValue("requiring_relations", [
               ...rows,
-              { relation: 0, position: "role-1" },
+              { relation: null, position: "role-1" },
             ]);
             setFieldValue("requiringRelationNames", [...names, ""]);
           }}
@@ -353,7 +355,7 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
           const defined =
             values.name.trim() !== "" &&
             values.definitions.every((d) => d.trim() !== "");
-          const played = values.player > 0 || values.possessor > 0;
+          const played = values.player !== null || values.possessor !== null;
           const required = values.requiring_relations.length > 0;
           const hasAltNames =
             values.synonyms.length > 0 ||

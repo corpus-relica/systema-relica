@@ -10,14 +10,15 @@ import type { PickerOptions } from "../pickerSettings";
 import type { PeriodFormValues } from "../payloads/individualOccurrence";
 import { timeMs } from "../payloads/individualOccurrence";
 import type { ExistingPoint } from "../../../hooks/modellingPreview";
+import { type Uid } from "@relica/types";
 
 /** "period in time": an existing period is picked among its individuals. */
-const PERIOD_IN_TIME = 2064;
+const PERIOD_IN_TIME = "2064";
 
 type HandleOpen = (
   key: string,
   setFieldValue: any,
-  filter?: number,
+  filter?: Uid | null,
   textFilter?: string,
   options?: PickerOptions,
 ) => void;

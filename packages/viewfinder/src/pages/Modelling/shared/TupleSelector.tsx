@@ -15,6 +15,7 @@ import {
   Link as LinkIcon,
   AddCircle as AddCircleIcon,
 } from "@mui/icons-material";
+import type { Uid } from "@relica/types";
 
 /**
  * TupleSelector Component
@@ -30,8 +31,8 @@ import {
  */
 
 interface TuplePair {
-  entity: { uid: number; name: string };
-  relation: { uid: number; name: string };
+  entity: { uid: Uid | null; name: string };
+  relation: { uid: Uid | null; name: string };
 }
 
 interface TupleGroup {
@@ -68,7 +69,10 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
       ...groups,
       {
         pairs: [
-          { entity: { uid: 0, name: "" }, relation: { uid: 0, name: "" } },
+          {
+            entity: { uid: null, name: "" },
+            relation: { uid: null, name: "" },
+          },
         ],
       },
     ];
@@ -83,8 +87,8 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
   const addPair = (groupIndex: number) => {
     const newGroups = [...groups];
     newGroups[groupIndex].pairs.push({
-      entity: { uid: 0, name: "" },
-      relation: { uid: 0, name: "" },
+      entity: { uid: null, name: "" },
+      relation: { uid: null, name: "" },
     });
     onUpdate(newGroups);
   };

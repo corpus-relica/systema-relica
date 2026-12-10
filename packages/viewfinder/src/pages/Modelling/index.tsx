@@ -12,9 +12,11 @@ import { portalWs } from "../../socket";
 import { EntityActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
 import { useFactSearchUIFunctions } from "../../hooks/useFactSearchUIFunctions";
+import type { Uid } from "@relica/types";
 import {
   initialCollection,
   writableCollectionsOf,
+  type WritableCollection,
 } from "./writableCollections";
 import { PickerKind, PickerOptions, pickerSettings } from "./pickerSettings";
 // ------------------------------------------------------------
@@ -48,14 +50,14 @@ import Modal from "@mui/material/Modal";
 
 export default function BasicSelect() {
   const [form, setForm] = useState("");
-  // uid 0 = nothing chosen yet; the forms only ever write to a collection
-  // the caller may write to, never global (#1102)
-  const [collection, setCollection] = useState({ uid: 0, name: "" });
+  // Null until one is chosen; the forms only ever write to a collection the
+  // caller may write to, never global (#1102)
+  const [collection, setCollection] = useState<WritableCollection | null>(null);
   const [open, setOpen] = useState(false);
   const [sfv, setSfv] = useState<(key: string, res: any) => void>(() => {});
-  const [filter, setFilter] = useState<number>(0);
+  const [filter, setFilter] = useState<Uid | null>(null);
   const [picker, setPicker] = useState<PickerKind>("kinds");
-  const [exclude, setExclude] = useState<number[]>([]);
+  const [exclude, setExclude] = useState<Uid[]>([]);
   const [withoutValues, setWithoutValues] = useState(false);
   const [filterText, setFilterText] = useState<string>("");
   const [openKey, setOpenKey] = useState("");
@@ -93,7 +95,7 @@ export default function BasicSelect() {
 
   // Preselect the caller's default once the list arrives
   useEffect(() => {
-    if (collection.uid !== 0) return;
+    if (collection) return;
     const initial = initialCollection(writableCollections);
     if (initial) setCollection({ uid: initial.uid, name: initial.name });
   }, [collectionItems]);
@@ -109,7 +111,7 @@ export default function BasicSelect() {
   };
 
   const handleCollectionChange = (event: SelectChangeEvent) => {
-    const uid = Number(event.target.value);
+    const uid = event.target.value;
     const chosen = writableCollections.find((item) => item.uid === uid);
     if (chosen) setCollection({ uid: chosen.uid, name: chosen.name });
   };
@@ -122,7 +124,7 @@ export default function BasicSelect() {
   const handleOpen = (
     key: string,
     setFieldValue: any,
-    filter: number = 0,
+    filter: Uid | null = null,
     textFilter: string = "",
     options: PickerOptions = {},
   ) => {
@@ -141,7 +143,7 @@ export default function BasicSelect() {
   const handleClose = (res: any) => {
     console.log(res);
 
-    setFilter(0);
+    setFilter(null);
     setPicker("kinds");
     setExclude([]);
     setWithoutValues(false);
@@ -159,176 +161,181 @@ export default function BasicSelect() {
     setOpen(false);
   };
 
-  let element;
-  switch (form) {
-    // New Kind forms
-    case "kind-physical-object":
-      element = (
-        <KindOfPhysicalObjectForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "kind-aspect":
-      element = (
-        <KindOfAspectForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "kind-role":
-      element = (
-        <KindOfRoleForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "kind-relation":
-      element = (
-        <KindOfRelationForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "kind-occurrence":
-      element = (
-        <KindOfOccurrenceForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "kind-state":
-      element = (
-        <KindOfStateForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "kind-information":
-      element = (
-        <KindOfInformationForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
+  // A form writes to the chosen collection, so it is made only once there is
+  // one.
+  const formFor = (collection: WritableCollection) => {
+    let element;
+    switch (form) {
+      // New Kind forms
+      case "kind-physical-object":
+        element = (
+          <KindOfPhysicalObjectForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "kind-aspect":
+        element = (
+          <KindOfAspectForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "kind-role":
+        element = (
+          <KindOfRoleForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "kind-relation":
+        element = (
+          <KindOfRelationForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "kind-occurrence":
+        element = (
+          <KindOfOccurrenceForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "kind-state":
+        element = (
+          <KindOfStateForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "kind-information":
+        element = (
+          <KindOfInformationForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
 
-    // New Individual forms
-    case "individual-physical-object":
-      element = (
-        <IndividualPhysicalObjectForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "individual-aspect":
-      element = (
-        <IndividualAspectForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "individual-occurrence":
-      element = (
-        <IndividualOccurrenceForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "individual-state":
-      element = (
-        <IndividualStateForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create binary fact":
-      element = (
-        <CreateBinaryFact
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "information":
-      element = (
-        <InformationForm
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "qualify-information":
-      element = (
-        <QualifyInformation
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "add name":
-      element = (
-        <AddName
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create date":
-      element = (
-        <CreateDate
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "create temporal entity":
-      element = (
-        <CreateTemporalEntity
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    case "qualify-aspect":
-      element = (
-        <QualifyAspect
-          handleOpen={handleOpen}
-          handleClose={handleClose}
-          collection={collection}
-        />
-      );
-      break;
-    default:
-      element = <div>DEFAULT</div>;
-  }
+      // New Individual forms
+      case "individual-physical-object":
+        element = (
+          <IndividualPhysicalObjectForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "individual-aspect":
+        element = (
+          <IndividualAspectForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "individual-occurrence":
+        element = (
+          <IndividualOccurrenceForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "individual-state":
+        element = (
+          <IndividualStateForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "create binary fact":
+        element = (
+          <CreateBinaryFact
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "information":
+        element = (
+          <InformationForm
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "qualify-information":
+        element = (
+          <QualifyInformation
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "add name":
+        element = (
+          <AddName
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "create date":
+        element = (
+          <CreateDate
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "create temporal entity":
+        element = (
+          <CreateTemporalEntity
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      case "qualify-aspect":
+        element = (
+          <QualifyAspect
+            handleOpen={handleOpen}
+            handleClose={handleClose}
+            collection={collection}
+          />
+        );
+        break;
+      default:
+        element = <div>DEFAULT</div>;
+    }
+    return element;
+  };
 
   useEffect(() => {
     console.log("FORM: ", form);
@@ -470,12 +477,12 @@ export default function BasicSelect() {
                 <Select
                   labelId="collection-select-label"
                   id="collection-select"
-                  value={collection.uid + ""}
+                  value={collection?.uid ?? ""}
                   label="Collection of Facts"
                   onChange={handleCollectionChange}
                 >
                   {writableCollections.map((item) => (
-                    <MenuItem key={item.uid} value={item.uid + ""}>
+                    <MenuItem key={item.uid} value={item.uid}>
                       {item.name}
                     </MenuItem>
                   ))}
@@ -485,9 +492,9 @@ export default function BasicSelect() {
           </CardContent>
         </Card>
 
-        {form && collection.uid !== 0 && (
+        {form && collection && (
           <Card>
-            <CardContent>{element}</CardContent>
+            <CardContent>{formFor(collection)}</CardContent>
           </Card>
         )}
         {form && collectionItems && writableCollections.length === 0 && (

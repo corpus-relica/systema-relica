@@ -1,25 +1,26 @@
-import type { CollectionRef, PayloadOf } from "@relica/types";
+import { type CollectionRef, type PayloadOf, ROLE } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 export type RequiredSide = "role-1" | "role-2";
 
 /** What the Define Kind of Role form edits (#1112). */
 export interface KindOfRoleFormValues {
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind";
   category: "role";
   /** `definitions[i]` is the "that …" clause under `supertypes[i]`. */
-  supertypes: number[];
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   definitions: string[];
   /** The kind that by definition plays the role; 0 is none. */
-  player: number;
+  player: Uid | null;
   playerName: string;
   /** For a role of an aspect ("pipe diameter"), what it's an aspect of. */
-  possessor: number;
+  possessor: Uid | null;
   possessorName: string;
   /** Relations that require the role, each on one side. */
-  requiring_relations: { relation: number; position: RequiredSide }[];
+  requiring_relations: { relation: Uid | null; position: RequiredSide }[];
   requiringRelationNames: string[];
   synonyms: string[];
   abbreviations: string[];
@@ -30,16 +31,16 @@ export interface KindOfRoleFormValues {
 export const kindOfRoleInitialValues = (
   collection: CollectionRef,
 ): KindOfRoleFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
   nature: "kind",
   category: "role",
-  supertypes: [160170], // "role"
+  supertypes: [ROLE], // "role"
   supertypeNames: ["role"],
   definitions: [""],
-  player: 0,
+  player: null,
   playerName: "",
-  possessor: 0,
+  possessor: null,
   possessorName: "",
   requiring_relations: [],
   requiringRelationNames: [],

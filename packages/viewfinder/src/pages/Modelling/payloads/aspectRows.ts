@@ -5,6 +5,7 @@ import {
   emptyAspectValue,
   suggestedIndividualAspectName,
 } from "./individualAspect";
+import type { Uid } from "@relica/types";
 
 /**
  * An aspect an individual form creates for its individual (Individual
@@ -14,14 +15,14 @@ import {
  */
 export interface AspectRowFormValues {
   name: string;
-  kind: number;
+  kind: Uid | null;
   kindName: string;
   value: AspectValueFormValues;
 }
 
 export const emptyAspectRow = (): AspectRowFormValues => ({
   name: "",
-  kind: 0,
+  kind: null,
   kindName: "",
   value: emptyAspectValue(),
 });
@@ -49,7 +50,7 @@ export const renamedAspectRows = (
 export const rekindedAspectRow = (
   row: AspectRowFormValues,
   ownerName: string,
-  kind: { uid: number; name: string },
+  kind: { uid: Uid; name: string },
 ): AspectRowFormValues => ({
   name:
     !row.name.trim() ||

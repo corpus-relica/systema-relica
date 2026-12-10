@@ -1,4 +1,5 @@
 import type { CollectionRef, NewValue, PayloadOf } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /**
  * What a Qualify form's "Add values" part edits: Qualify Aspect (#1122) and
@@ -6,9 +7,9 @@ import type { CollectionRef, NewValue, PayloadOf } from "@relica/types";
  */
 export interface QualifyFormValues {
   /** The first new value's temporary UID; the others follow. */
-  uid: number;
+  uid: Uid;
   /** The kind whose values are added. */
-  kind: number;
+  kind: Uid | null;
   kindName: string;
   /** New values, each with an optional definition clause. */
   values: NewValue[];
@@ -18,8 +19,8 @@ export interface QualifyFormValues {
 export const qualifyInitialValues = (
   collection: CollectionRef,
 ): QualifyFormValues => ({
-  uid: 1,
-  kind: 0,
+  uid: "1",
+  kind: null,
   kindName: "",
   values: [{ name: "", definition: "" }],
   collection,

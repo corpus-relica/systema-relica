@@ -40,6 +40,7 @@ import {
   emptyInvolvedRow,
   individualOccurrenceInitialValues,
 } from "../payloads/individualOccurrence";
+import { ANYTHING, OCCURRENCE, PHYSICAL_OBJECT, type Uid } from "@relica/types";
 
 /**
  * Individual Occurrence (#1119): one occurrence, e.g. "Tuesday jam
@@ -56,19 +57,16 @@ import {
  * - Parts, wholes, previous and next are individual occurrences.
  */
 
-const OCCURRENCE = 193671;
-const PHYSICAL_OBJECT = 730044;
-const ANYTHING = 730000;
-const INVOLVEMENT = 4767;
+const INVOLVEMENT = "4767";
 /** The place has its own field. */
-const PLACE_OF_OCCURRENCE = 5083;
+const PLACE_OF_OCCURRENCE = "5083";
 
 type Values = IndividualOccurrenceFormValues;
 
 type HandleOpen = (
   key: string,
   setFieldValue: any,
-  filter?: number,
+  filter?: Uid | null,
   textFilter?: string,
   options?: PickerOptions,
 ) => void;
@@ -76,7 +74,7 @@ type HandleOpen = (
 interface IndividualOccurrenceFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const replaced = <T,>(list: T[], index: number, item: T) =>
@@ -98,9 +96,9 @@ const OccurrenceList = ({
   addLabel,
 }: {
   listKey: string;
-  uids: number[];
+  uids: (Uid | null)[];
   names: string[];
-  onChange: (uids: number[], names: string[]) => void;
+  onChange: (uids: (Uid | null)[], names: string[]) => void;
   handleOpen: HandleOpen;
   icon: React.ElementType;
   title: string;
@@ -153,7 +151,7 @@ const OccurrenceList = ({
     <Button
       size="small"
       startIcon={<AddIcon />}
-      onClick={() => onChange([...uids, 0], [...names, ""])}
+      onClick={() => onChange([...uids, "0"], [...names, ""])}
     >
       {addLabel}
     </Button>
@@ -305,7 +303,7 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                             startIcon={<AddIcon />}
                             onClick={() =>
                               set({
-                                kinds: [...values.kinds, 0],
+                                kinds: [...values.kinds, null],
                                 kindNames: [...values.kindNames, ""],
                               })
                             }
@@ -402,10 +400,10 @@ const IndividualOccurrenceForm: React.FC<IndividualOccurrenceFormProps> = ({
                             )
                           }
                         />
-                        {values.place > 0 && (
+                        {values.place !== null && (
                           <IconButton
                             size="small"
-                            onClick={() => set({ place: 0, placeName: "" })}
+                            onClick={() => set({ place: null, placeName: "" })}
                           >
                             <DeleteIcon fontSize="small" />
                           </IconButton>

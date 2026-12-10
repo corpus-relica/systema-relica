@@ -1,6 +1,7 @@
-import type { CollectionRef, PayloadOf } from "@relica/types";
+import { type CollectionRef, OCCURRENCE, type PayloadOf } from "@relica/types";
 import type { DefiningAspectRow } from "./definingAspects";
 import { definingAspectsPayload } from "./definingAspects";
+import type { Uid } from "@relica/types";
 
 /**
  * A defining involvement as the form edits it (#1114): how every occurrence
@@ -8,19 +9,19 @@ import { definingAspectsPayload } from "./definingAspects";
  * relation UID), with the kind's name for display.
  */
 export interface DefiningInvolvementRow {
-  relation: number;
-  kind: number;
+  relation: Uid | null;
+  kind: Uid | null;
   kindName: string;
 }
 
 /** What the Define Kind of Occurrence form edits (#1114). */
 export interface KindOfOccurrenceFormValues {
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind";
   category: "occurrence";
   /** `definitions[i]` is the "that …" clause under `supertypes[i]`. */
-  supertypes: number[];
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   definitions: string[];
   defining_aspects: DefiningAspectRow[];
@@ -38,11 +39,11 @@ export interface KindOfOccurrenceFormValues {
 export const kindOfOccurrenceInitialValues = (
   collection: CollectionRef,
 ): KindOfOccurrenceFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
   nature: "kind",
   category: "occurrence",
-  supertypes: [193671], // "occurrence"
+  supertypes: [OCCURRENCE], // "occurrence"
   supertypeNames: ["occurrence"],
   definitions: [""],
   defining_aspects: [],

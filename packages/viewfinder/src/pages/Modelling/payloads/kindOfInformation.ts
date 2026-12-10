@@ -1,19 +1,20 @@
-import type { CollectionRef, PayloadOf } from "@relica/types";
+import { type CollectionRef, INFORMATION, type PayloadOf } from "@relica/types";
 import type { DefiningAspectRow } from "./definingAspects";
 import { definingAspectsPayload } from "./definingAspects";
+import type { Uid } from "@relica/types";
 
 /** What the Define Kind of Information form edits (#1116). */
 export interface KindOfInformationFormValues {
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind";
   category: "information";
   /** `definitions[i]` is the "that …" clause under `supertypes[i]`. */
-  supertypes: number[];
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   definitions: string[];
   /** What every piece of it is about, by definition; `aboutNames[i]` names `about[i]`. */
-  about: number[];
+  about: (Uid | null)[];
   aboutNames: string[];
   defining_aspects: DefiningAspectRow[];
   synonyms: string[];
@@ -25,11 +26,11 @@ export interface KindOfInformationFormValues {
 export const kindOfInformationInitialValues = (
   collection: CollectionRef,
 ): KindOfInformationFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
   nature: "kind",
   category: "information",
-  supertypes: [970002], // "information"
+  supertypes: [INFORMATION], // "information"
   supertypeNames: ["information"],
   definitions: [""],
   about: [],

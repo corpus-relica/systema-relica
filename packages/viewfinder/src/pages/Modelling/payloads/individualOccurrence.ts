@@ -1,4 +1,5 @@
 import type { CollectionRef, PayloadOf, PeriodChoice } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /**
  * The period an occurrence occurs during, as the form edits it (#1119):
@@ -10,7 +11,7 @@ import type { CollectionRef, PayloadOf, PeriodChoice } from "@relica/types";
 export interface PeriodFormValues {
   mode: PeriodChoice["mode"];
   /** An existing period in time… */
-  period: number;
+  period: Uid | null;
   periodName: string;
   /** … or a new one from a start and an optional end. */
   start: string;
@@ -19,18 +20,18 @@ export interface PeriodFormValues {
 
 /** An individual involved in the occurrence, and how (participant first). */
 export interface InvolvedRowFormValues {
-  entity: number;
+  entity: Uid | null;
   entityName: string;
-  relation: number;
+  relation: Uid | null;
   relationName: string;
 }
 
 /** What the Individual Occurrence form edits (#1119). */
 export interface IndividualOccurrenceFormValues {
   /** The occurrence's temporary UID; a new period and its points take the next. */
-  uid: number;
+  uid: Uid;
   name: string;
-  kinds: number[];
+  kinds: (Uid | null)[];
   kindNames: string[];
   description: string;
   synonyms: string[];
@@ -38,35 +39,35 @@ export interface IndividualOccurrenceFormValues {
   codes: string[];
   period: PeriodFormValues;
   /** The individual physical object it takes place at. */
-  place: number;
+  place: Uid | null;
   placeName: string;
   involvements: InvolvedRowFormValues[];
   /** Occurrences that are parts of it, and that it is a part of. */
-  parts: number[];
+  parts: (Uid | null)[];
   partNames: string[];
-  wholes: number[];
+  wholes: (Uid | null)[];
   wholeNames: string[];
   /** Occurrences before and after it. */
-  previous: number[];
+  previous: (Uid | null)[];
   previousNames: string[];
-  next: number[];
+  next: (Uid | null)[];
   nextNames: string[];
   collection: CollectionRef;
 }
 
 /** "involvement as participant": how an involvement row starts. */
-export const PARTICIPANT = { uid: 5644, name: "involvement as participant" };
+export const PARTICIPANT = { uid: "5644", name: "involvement as participant" };
 
 export const emptyPeriod = (): PeriodFormValues => ({
   mode: "none",
-  period: 0,
+  period: null,
   periodName: "",
   start: "",
   end: "",
 });
 
 export const emptyInvolvedRow = (): InvolvedRowFormValues => ({
-  entity: 0,
+  entity: null,
   entityName: "",
   relation: PARTICIPANT.uid,
   relationName: PARTICIPANT.name,
@@ -75,16 +76,16 @@ export const emptyInvolvedRow = (): InvolvedRowFormValues => ({
 export const individualOccurrenceInitialValues = (
   collection: CollectionRef,
 ): IndividualOccurrenceFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
-  kinds: [0],
+  kinds: [null],
   kindNames: [""],
   description: "",
   synonyms: [],
   abbreviations: [],
   codes: [],
   period: emptyPeriod(),
-  place: 0,
+  place: null,
   placeName: "",
   involvements: [],
   parts: [],

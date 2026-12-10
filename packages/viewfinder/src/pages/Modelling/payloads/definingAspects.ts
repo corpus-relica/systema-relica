@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import type { DefiningAspect } from "@relica/types";
 import { article } from "./definitions";
 
@@ -9,9 +10,9 @@ import { article } from "./definitions";
  * instead of picking one.
  */
 export interface DefiningAspectRow {
-  aspect: number;
+  aspect: Uid | null;
   aspectName: string;
-  value: number;
+  value: Uid | null;
   valueName: string;
   name: string;
   newValue: { name: string; definition: string } | null;

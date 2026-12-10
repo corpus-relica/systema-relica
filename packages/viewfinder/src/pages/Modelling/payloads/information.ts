@@ -1,10 +1,11 @@
 import type { CollectionRef, PayloadOf } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /** Something the information is about, and how (described in first). */
 export interface AboutRowFormValues {
-  subject: number;
+  subject: Uid | null;
   subjectName: string;
-  relation: number;
+  relation: Uid | null;
   relationName: string;
 }
 
@@ -15,27 +16,27 @@ export interface AboutRowFormValues {
  */
 export interface InformationFormValues {
   /** The information's temporary UID. */
-  uid: number;
+  uid: Uid;
   name: string;
-  kinds: number[];
+  kinds: (Uid | null)[];
   kindNames: string[];
   /** Stored split, as the library does: see `fullDefinition`. */
   text: string;
   about: AboutRowFormValues[];
   /** The individual physical objects it is presented on. */
-  carriers: number[];
+  carriers: (Uid | null)[];
   carrierNames: string[];
   collection: CollectionRef;
 }
 
 /** 5046 "is described in": how an about row starts. */
 export const DESCRIBED_IN = {
-  uid: 5046,
+  uid: "5046",
   name: "inclusion of information about an individual thing",
 };
 
 export const emptyAboutRow = (): AboutRowFormValues => ({
-  subject: 0,
+  subject: null,
   subjectName: "",
   relation: DESCRIBED_IN.uid,
   relationName: DESCRIBED_IN.name,
@@ -44,9 +45,9 @@ export const emptyAboutRow = (): AboutRowFormValues => ({
 export const informationInitialValues = (
   collection: CollectionRef,
 ): InformationFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
-  kinds: [0],
+  kinds: [null],
   kindNames: [""],
   text: "",
   about: [],

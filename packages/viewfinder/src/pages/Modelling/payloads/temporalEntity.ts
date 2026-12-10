@@ -1,5 +1,6 @@
 import type { CollectionRef, PayloadOf } from "@relica/types";
 import { timeMs } from "./individualOccurrence";
+import type { Uid } from "@relica/types";
 
 /**
  * What the Create Temporal Entity form edits (#1126): a point at `start`,
@@ -8,7 +9,7 @@ import { timeMs } from "./individualOccurrence";
  */
 export interface TemporalEntityFormValues {
   /** The new point's or period's temporary UID. */
-  uid: number;
+  uid: Uid;
   type: "point" | "period";
   start: string;
   end: string;
@@ -18,7 +19,7 @@ export interface TemporalEntityFormValues {
 export const temporalEntityInitialValues = (
   collection: CollectionRef,
 ): TemporalEntityFormValues => ({
-  uid: 1,
+  uid: "1",
   type: "point",
   start: "",
   end: "",

@@ -3,6 +3,7 @@ import { Box, Button, Paper, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import type { StepViewModel } from "@relica/types";
 import { isEntityRef } from "./sessionValues";
+import type { Uid } from "@relica/types";
 
 /**
  * The things this session has defined along the way, each of them reopenable
@@ -16,7 +17,7 @@ export function SessionDrafts({
 }: {
   viewModel: StepViewModel;
   disabled?: boolean;
-  onEdit: (uid: number) => void;
+  onEdit: (uid: Uid) => void;
 }) {
   const editable = editableDrafts(viewModel);
   if (editable.length === 0) return null;
@@ -62,8 +63,8 @@ export function editableDrafts(viewModel: StepViewModel) {
  * can be reopened and how, the chips read it.
  */
 export const EditDraftContext = createContext<{
-  editable: ReadonlySet<number>;
-  onEdit: (uid: number) => void;
+  editable: ReadonlySet<Uid>;
+  onEdit: (uid: Uid) => void;
 }>({ editable: new Set(), onEdit: () => {} });
 
 /** The chip props that make a finished draft's chip open it. */

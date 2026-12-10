@@ -27,7 +27,12 @@ import {
   Groups as GroupsIcon,
 } from "@mui/icons-material";
 import { z } from "zod";
-import { DEFINING_INVOLVEMENTS, definingInvolvement } from "@relica/types";
+import {
+  DEFINING_INVOLVEMENTS,
+  OCCURRENCE,
+  Uid,
+  definingInvolvement,
+} from "@relica/types";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import { useZodValidation } from "../../../hooks/useZodValidation";
 import { AlternativeNamesSection } from "../shared/BaseFormComponents";
@@ -50,16 +55,18 @@ import { kindOfOccurrenceInitialValues } from "../payloads/kindOfOccurrence";
  * docs/dev/modelling-expressions.md.
  */
 
-const OCCURRENCE = 193671;
-
 type Values = KindOfOccurrenceFormValues;
 type SetFieldValue = (field: string, value: any) => void;
-type HandleOpen = (key: string, setFieldValue: any, filter?: number) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
 
 interface KindOfOccurrenceFormProps {
   handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 /**
@@ -84,7 +91,8 @@ const DefiningInvolvements = ({
   return (
     <Stack spacing={1}>
       {rows.map((row, index) => {
-        const involvement = definingInvolvement(row.relation);
+        const involvement =
+          row.relation === null ? undefined : definingInvolvement(row.relation);
         return (
           <Box key={index} sx={rowSx}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -94,7 +102,7 @@ const DefiningInvolvements = ({
                 label="Involved as"
                 value={row.relation || ""}
                 onChange={(e) =>
-                  update(index, { relation: Number(e.target.value) })
+                  update(index, { relation: e.target.value || null })
                 }
                 sx={{ minWidth: 150 }}
               >
@@ -147,7 +155,7 @@ const DefiningInvolvements = ({
         size="small"
         startIcon={<AddIcon />}
         onClick={() =>
-          onChange([...rows, { relation: 0, kind: 0, kindName: "" }])
+          onChange([...rows, { relation: null, kind: null, kindName: "" }])
         }
         sx={{ justifyContent: "flex-start" }}
       >

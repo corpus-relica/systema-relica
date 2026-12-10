@@ -1,21 +1,22 @@
 import type { CollectionRef, PayloadOf } from "@relica/types";
 import type { AspectRowFormValues } from "./aspectRows";
 import { aspectRowsPayload } from "./aspectRows";
+import type { Uid } from "@relica/types";
 
 /** An occurrence the object takes part in, and how (participant first). */
 export interface InvolvementRowFormValues {
-  occurrence: number;
+  occurrence: Uid | null;
   occurrenceName: string;
-  relation: number;
+  relation: Uid | null;
   relationName: string;
 }
 
 /** What the Individual Physical Object form edits (#1117). */
 export interface IndividualPhysicalObjectFormValues {
   /** The object's temporary UID; its aspects and new values take the next. */
-  uid: number;
+  uid: Uid;
   name: string;
-  kinds: number[];
+  kinds: (Uid | null)[];
   kindNames: string[];
   description: string;
   synonyms: string[];
@@ -24,16 +25,16 @@ export interface IndividualPhysicalObjectFormValues {
   aspects: AspectRowFormValues[];
   involvements: InvolvementRowFormValues[];
   /** The individual physical objects it is a part of. */
-  wholes: number[];
+  wholes: (Uid | null)[];
   wholeNames: string[];
   collection: CollectionRef;
 }
 
 /** "involvement as participant": how an involvement row starts. */
-export const PARTICIPANT = { uid: 5644, name: "involvement as participant" };
+export const PARTICIPANT = { uid: "5644", name: "involvement as participant" };
 
 export const emptyInvolvementRow = (): InvolvementRowFormValues => ({
-  occurrence: 0,
+  occurrence: null,
   occurrenceName: "",
   relation: PARTICIPANT.uid,
   relationName: PARTICIPANT.name,
@@ -42,9 +43,9 @@ export const emptyInvolvementRow = (): InvolvementRowFormValues => ({
 export const individualPhysicalObjectInitialValues = (
   collection: CollectionRef,
 ): IndividualPhysicalObjectFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
-  kinds: [0],
+  kinds: [null],
   kindNames: [""],
   description: "",
   synonyms: [],

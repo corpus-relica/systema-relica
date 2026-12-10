@@ -23,6 +23,7 @@ import { PickField, picked } from "../ui/FormParts";
 import type { PickerOptions } from "../pickerSettings";
 import type { NameFormValues } from "../payloads/name";
 import { NAME_RELATIONS, nameInitialValues } from "../payloads/name";
+import { ANYTHING, type Uid } from "@relica/types";
 
 /**
  * Add Name (#1194): one more name for a thing that already exists, kind or
@@ -38,13 +39,12 @@ import { NAME_RELATIONS, nameInitialValues } from "../payloads/name";
  *   relation, and a relation that doesn't apply to it.
  */
 
-const ANYTHING = 730000;
 /** 910035 "natural language": its values are the languages. */
-const NATURAL_LANGUAGE = 910035;
+const NATURAL_LANGUAGE = "910035";
 /** 589211 "international": the language the library's codes are in. */
-const INTERNATIONAL = { uid: 589211, name: "international" };
+const INTERNATIONAL = { uid: "589211", name: "international" };
 /** 910036 English: the default, offered as the empty choice. */
-const ENGLISH = 910036;
+const ENGLISH = "910036";
 
 type Values = NameFormValues;
 
@@ -52,12 +52,12 @@ interface AddNameProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const AddName: React.FC<AddNameProps> = ({ handleOpen, collection }) => {
@@ -159,7 +159,7 @@ const AddName: React.FC<AddNameProps> = ({ handleOpen, collection }) => {
                         label="Kind of name"
                         value={values.relation || ""}
                         onChange={(e) =>
-                          change({ relation: Number(e.target.value) })
+                          change({ relation: e.target.value || null })
                         }
                         helperText={
                           relation
@@ -276,12 +276,11 @@ const LanguageField = ({
   value,
   onChange,
 }: {
-  value: number;
-  onChange: (language: number) => void;
+  /** Null for English, the default. */
+  value: Uid | null;
+  onChange: (language: Uid | null) => void;
 }) => {
-  const [languages, setLanguages] = useState<{ uid: number; name: string }[]>(
-    [],
-  );
+  const [languages, setLanguages] = useState<{ uid: Uid; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -292,14 +291,14 @@ const LanguageField = ({
         if (!current) return;
         // Archivist answers the 1726 facts on either side; the languages
         // are the ones that qualify natural language (#1122).
-        const found = new Map<number, string>();
+        const found = new Map<Uid, string>();
         for (const fact of Array.isArray(facts) ? facts : []) {
           if (
-            Number(fact.rh_object_uid) === NATURAL_LANGUAGE &&
+            fact.rh_object_uid === NATURAL_LANGUAGE &&
             fact.lh_object_uid &&
-            Number(fact.lh_object_uid) !== ENGLISH
+            fact.lh_object_uid !== ENGLISH
           ) {
-            found.set(Number(fact.lh_object_uid), fact.lh_object_name);
+            found.set(fact.lh_object_uid, fact.lh_object_name);
           }
         }
         found.set(INTERNATIONAL.uid, INTERNATIONAL.name);
@@ -322,7 +321,7 @@ const LanguageField = ({
       fullWidth
       label="Language"
       value={value || ""}
-      onChange={(e) => onChange(Number(e.target.value) || 0)}
+      onChange={(e) => onChange(e.target.value || null)}
       error={!!error}
       helperText={error ?? "English unless you pick another"}
     >

@@ -1,6 +1,12 @@
-import type { Cardinality, CollectionRef, PayloadOf } from "@relica/types";
+import {
+  type Cardinality,
+  type CollectionRef,
+  PHYSICAL_OBJECT,
+  type PayloadOf,
+} from "@relica/types";
 import type { DefiningAspectRow } from "./definingAspects";
 import { definingAspectsPayload } from "./definingAspects";
+import type { Uid } from "@relica/types";
 
 export type { DefiningAspectRow };
 export { suggestedAspectName } from "./definingAspects";
@@ -11,7 +17,7 @@ export { suggestedAspectName } from "./definingAspects";
  * no maximum).
  */
 export interface DefiningPartRow {
-  part: number;
+  part: Uid | null;
   partName: string;
   perWholeMin: string;
   perWholeMax: string;
@@ -24,18 +30,18 @@ export interface DefiningPartRow {
  * inverse phrases name relations (#1147).
  */
 export interface KindOfPhysicalObjectFormValues {
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind";
   category: "physical-object";
   definitions: string[];
-  supertypes: number[];
+  supertypes: (Uid | null)[];
   supertypeNames: string[];
   defining_aspects: DefiningAspectRow[];
   defining_components: DefiningPartRow[];
-  intended_functions: number[];
+  intended_functions: (Uid | null)[];
   intended_functions_names: string[];
-  defining_roles: number[];
+  defining_roles: (Uid | null)[];
   defining_roles_names: string[];
   synonyms: string[];
   abbreviations: string[];
@@ -46,12 +52,12 @@ export interface KindOfPhysicalObjectFormValues {
 export const kindOfPhysicalObjectInitialValues = (
   collection: CollectionRef,
 ): KindOfPhysicalObjectFormValues => ({
-  uid: 1,
+  uid: "1",
   name: "",
   nature: "kind",
   category: "physical-object",
   definitions: [""],
-  supertypes: [730044], // "physical object"
+  supertypes: [PHYSICAL_OBJECT], // "physical object"
   supertypeNames: ["physical object"],
   defining_aspects: [],
   defining_components: [],

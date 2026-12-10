@@ -4,6 +4,7 @@ import { Add as AddIcon, Delete as DeleteIcon } from "@mui/icons-material";
 import type { NewValue } from "@relica/types";
 import SuggestDefinition from "./SuggestDefinition";
 import { fullDefinition } from "../payloads/definitions";
+import type { Uid } from "@relica/types";
 
 type SetFieldValue = (field: string, value: any) => void;
 
@@ -36,7 +37,7 @@ export default function NewValues({
   /** The kind the values qualify, for the full definition. */
   kindName: string;
   setFieldValue: SetFieldValue;
-  supertypeUid: number;
+  supertypeUid: Uid | null;
   newSupertype?: { name: string; definition: string };
   example?: string;
   exampleDefinition?: string;

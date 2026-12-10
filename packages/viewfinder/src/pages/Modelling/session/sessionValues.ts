@@ -8,6 +8,7 @@ import type {
   SearchSpec,
   SessionPreview,
 } from "@relica/types";
+import { isDraftId, isUid, type Uid } from "@relica/types";
 import type { PickerKind } from "../pickerSettings";
 
 /**
@@ -21,7 +22,8 @@ export const isEntityRef = (value: unknown): value is EntityRef =>
   !!value &&
   typeof value === "object" &&
   !Array.isArray(value) &&
-  typeof (value as EntityRef).uid === "number" &&
+  // A graph UID, or a draft's negative id (#31); both are text.
+  (isUid((value as EntityRef).uid) || isDraftId((value as EntityRef).uid)) &&
   typeof (value as EntityRef).name === "string";
 
 export const isCardinality = (
@@ -73,10 +75,12 @@ export function childProcedureOf(
 export function constraintOf(
   search: SearchSpec,
   row?: RowValue,
-): number | undefined {
+): Uid | undefined {
   if (search.fromColumn) {
     const picked = row?.[search.fromColumn];
-    return isEntityRef(picked) && picked.uid > 0 ? picked.uid : undefined;
+    return isEntityRef(picked) && !isDraftId(picked.uid)
+      ? picked.uid
+      : undefined;
   }
   return search.uid;
 }

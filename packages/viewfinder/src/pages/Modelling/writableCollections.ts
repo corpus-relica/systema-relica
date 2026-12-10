@@ -1,5 +1,6 @@
+import type { Uid } from "@relica/types";
 export interface WritableCollection {
-  uid: number;
+  uid: Uid;
   name: string;
   isDefault?: boolean;
 }

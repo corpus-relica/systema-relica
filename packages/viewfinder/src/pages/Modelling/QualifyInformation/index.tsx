@@ -1,6 +1,7 @@
 import * as React from "react";
 import QualifyForm, { QualifySettings } from "../ui/QualifyForm";
 import type { PickerOptions } from "../pickerSettings";
+import { INFORMATION, type Uid } from "@relica/types";
 
 /**
  * Qualify Information (#1123): the values a kind of information can take,
@@ -20,7 +21,7 @@ const SETTINGS: QualifySettings = {
   kindHeading: "Kind of information",
   pickLabel: "Pick the kind of information",
   placeholder: "Pick a kind of information, e.g. API standard",
-  root: 970002, // information
+  root: INFORMATION,
   exclude: [],
   example: "API 9999",
   exampleDefinition: "for the testing of widget pumps",
@@ -30,12 +31,12 @@ interface QualifyInformationProps {
   handleOpen: (
     key: string,
     setFieldValue: any,
-    filter?: number,
+    filter?: Uid | null,
     textFilter?: string,
     options?: PickerOptions,
   ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
 const QualifyInformation: React.FC<QualifyInformationProps> = ({

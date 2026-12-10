@@ -1,4 +1,5 @@
 import type { CollectionRef, PayloadOf } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 /**
  * What the Add Name form edits (#1194): the thing being named, kind or
@@ -6,11 +7,11 @@ import type { CollectionRef, PayloadOf } from "@relica/types";
  * typed and, optionally, its language (0 = English).
  */
 export interface NameFormValues {
-  thing: number;
+  thing: Uid | null;
   thingName: string;
-  relation: number;
+  relation: Uid | null;
   name: string;
-  language: number;
+  language: Uid | null;
   collection: CollectionRef;
 }
 
@@ -20,49 +21,49 @@ export interface NameFormValues {
  * same 7 and decides; change both together.
  */
 export const NAME_RELATIONS: {
-  uid: number;
+  uid: Uid;
   label: string;
   phrase: string;
   example: string;
 }[] = [
   {
-    uid: 1981,
+    uid: "1981",
     label: "Synonym",
     phrase: "is a synonym of",
     example: "tea kettle, for kettle",
   },
   {
-    uid: 1982,
+    uid: "1982",
     label: "Abbreviation",
     phrase: "is an abbreviation of",
     example: "R&D, for research and development",
   },
   {
-    uid: 1983,
+    uid: "1983",
     label: "Code",
     phrase: "is a code for",
     example: "971, for the Afghan afghani",
   },
   {
-    uid: 1984,
+    uid: "1984",
     label: "Noun form (a kind of occurrence)",
     phrase: "is a noun form of",
     example: "turn, for turning",
   },
   {
-    uid: 1985,
+    uid: "1985",
     label: "Active form (a kind of occurrence)",
     phrase: "is an active form of",
     example: "acceptance testing, for acceptance test",
   },
   {
-    uid: 1986,
+    uid: "1986",
     label: "Inverse (a kind of relation)",
     phrase: "is an inverse of",
     example: "has as part, for is a part of",
   },
   {
-    uid: 5523,
+    uid: "5523",
     label: "Symbol",
     phrase: "is a symbol for",
     example: "kg, for kilogram",
@@ -72,11 +73,11 @@ export const NAME_RELATIONS: {
 export const nameInitialValues = (
   collection: CollectionRef,
 ): NameFormValues => ({
-  thing: 0,
+  thing: null,
   thingName: "",
-  relation: 0,
+  relation: null,
   name: "",
-  language: 0,
+  language: null,
   collection,
 });
 
