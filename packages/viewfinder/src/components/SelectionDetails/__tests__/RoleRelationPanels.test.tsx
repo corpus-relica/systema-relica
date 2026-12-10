@@ -95,7 +95,7 @@ describe("a kind of relation's panel", () => {
       <NamesSection
         category="relation"
         names={[
-          phrase(1, 1981, "has as participant"),
+          phrase(1, 6066, "has as participant"),
           phrase(2, 1986, "is a participant in"),
         ]}
       />,
