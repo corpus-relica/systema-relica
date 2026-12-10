@@ -5,9 +5,9 @@ module.exports = {
     "plugin:react/jsx-runtime",
     "plugin:react-hooks/recommended",
     "prettier",
-    // No size comparisons or arithmetic on UIDs (#27): a warning until
-    // the package's own text-UID issue converts its sites, then uid-rules.cjs.
-    require.resolve("../../eslint/uid-rules-warn.cjs"),
+    // No size comparisons or arithmetic on UIDs (#27); an error since the
+    // package went to text UIDs (#33).
+    require.resolve("../../eslint/uid-rules.cjs"),
   ],
   parser: "@typescript-eslint/parser",
   plugins: ["@typescript-eslint"],
