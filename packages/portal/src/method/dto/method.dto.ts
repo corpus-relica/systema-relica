@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { IsUid } from "../../shared/pipes";
+import type { Uid } from "@relica/types";
 import {
-  IsNumber,
   IsString,
   IsOptional,
   IsObject,
@@ -14,11 +15,11 @@ import {
  */
 export class InvokeMethodDto {
   @ApiProperty({
-    description: "UID of the entity to invoke the method on",
-    example: 730044,
+    description: "UID of the entity to invoke the method on, as text",
+    example: "730044",
   })
-  @IsNumber()
-  entityUid: number;
+  @IsUid()
+  entityUid: Uid;
 
   @ApiProperty({
     description: "Name of the method to invoke",
@@ -30,9 +31,9 @@ export class InvokeMethodDto {
   @ApiPropertyOptional({
     description: "Parameters to pass to the method",
     example: {
-      aspectKindUid: 790229,
+      aspectKindUid: "790229",
       valueStr: "120",
-      unit: 920245,
+      unit: "920245",
       unitName: "cm",
     },
   })
@@ -44,11 +45,11 @@ export class InvokeMethodDto {
     description:
       "Explicit collection UID for created facts. " +
       "If omitted, falls back to user's default collection.",
-    example: 500001,
+    example: "500001",
   })
   @IsOptional()
-  @IsNumber()
-  collectionUid?: number;
+  @IsUid()
+  collectionUid?: Uid;
 }
 
 export class DefineMethodDto {
@@ -57,11 +58,11 @@ export class DefineMethodDto {
   name: string;
 
   @ApiProperty({
-    description: "UID of the kind to wire this method to",
-    example: 730044,
+    description: "UID of the kind to wire this method to, as text",
+    example: "730044",
   })
-  @IsNumber()
-  kindUid: number;
+  @IsUid()
+  kindUid: Uid;
 
   @ApiProperty({
     description: "Parameter definitions",

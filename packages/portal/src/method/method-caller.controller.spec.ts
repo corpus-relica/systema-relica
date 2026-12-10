@@ -22,13 +22,13 @@ describe("MethodController method callers (#1454)", () => {
       username: "benson",
       email: "benson@example.com",
       jwt: "a.b.c",
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
-      personUid: 1000006983,
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
+      personUid: "1000006983",
       ...extra,
     }) as any;
-  const steps = [{ target: 730044, method: "create" }];
-  const invokeBody = { entityUid: 1, methodName: "m", params: {} } as any;
+  const steps = [{ target: "730044", method: "create" }];
+  const invokeBody = { entityUid: "1", methodName: "m", params: {} } as any;
 
   /** The four calls, by the controller. */
   const calls = (user: any) =>
@@ -78,17 +78,17 @@ describe("MethodController method callers (#1454)", () => {
     expect(archivist.dryRunInvokeMethod.mock.calls[0]).toHaveLength(10);
     expect(archivist.invokeMethod.mock.calls[0][8]).toEqual({
       author: "benson",
-      authorUid: 1000006983,
+      authorUid: "1000006983",
     });
     expect(archivist.dryRunInvokeMethod.mock.calls[0][9]).toEqual({
       author: "benson",
-      authorUid: 1000006983,
+      authorUid: "1000006983",
     });
   });
 
   it("sends the session's username and person UID with invoke, dry-run, dry-run-script and commit-script", async () => {
     for (const [, call] of calls(session())) await call();
-    const caller = { author: "benson", authorUid: 1000006983 };
+    const caller = { author: "benson", authorUid: "1000006983" };
     expect(callers()).toEqual({
       invoke: caller,
       "dry-run": caller,

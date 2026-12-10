@@ -7,7 +7,6 @@ import {
   Body,
   Param,
   Query,
-  ParseIntPipe,
   UseInterceptors,
   HttpException,
   HttpStatus,
@@ -38,6 +37,8 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { UidPipe } from "../shared/pipes";
+import type { Uid } from "@relica/types";
 import {
   ADMIN_REQUIRED_MESSAGE,
   MethodCommitScriptInputSchema,
@@ -152,7 +153,7 @@ export class MethodController {
   @UseInterceptors(CollectionScopeInterceptor)
   async listMethods(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
     @Query("forIndividuals") forIndividuals?: string,
   ) {
     const visibleCollections = user?.visibleCollections || [];
@@ -304,7 +305,7 @@ export class MethodController {
       required: ["steps"],
       properties: {
         steps: { type: "array", maxItems: 500, items: { type: "object" } },
-        collectionUid: { type: "number" },
+        collectionUid: { type: "string" },
       },
     },
   })
@@ -383,7 +384,7 @@ export class MethodController {
       required: ["steps", "key"],
       properties: {
         steps: { type: "array", maxItems: 500, items: { type: "object" } },
-        collectionUid: { type: "number" },
+        collectionUid: { type: "string" },
         key: { type: "string" },
       },
     },
@@ -509,7 +510,7 @@ export class MethodController {
   @UseInterceptors(CollectionScopeInterceptor)
   async previewUpdateMethod(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
     @Body() body: UpdateMethodDefinitionDto,
   ) {
     requireAdmin(user);
@@ -535,7 +536,7 @@ export class MethodController {
   @UseInterceptors(CollectionScopeInterceptor)
   async updateMethodDefinition(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
     @Body() body: UpdateMethodDefinitionWithKeyDto,
   ) {
     requireAdmin(user);
@@ -563,7 +564,7 @@ export class MethodController {
   @UseInterceptors(CollectionScopeInterceptor)
   async previewRemoveMethod(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     requireAdmin(user);
     return authoring(() =>
@@ -587,7 +588,7 @@ export class MethodController {
   @UseInterceptors(CollectionScopeInterceptor)
   async removeMethodDefinition(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
     @Query("key") key?: string,
   ) {
     requireAdmin(user);

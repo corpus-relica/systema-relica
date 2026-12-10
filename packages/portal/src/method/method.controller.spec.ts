@@ -1,5 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { ForbiddenException, HttpException } from "@nestjs/common";
+import {
+  ForbiddenException,
+  HttpException,
+  INestApplication,
+  ValidationPipe,
+} from "@nestjs/common";
+import * as request from "supertest";
 import { MethodController } from "./method.controller";
 import { MethodService } from "./method.service";
 import { CollectionScopeService } from "../shared/services/collection-scope.service";
@@ -16,23 +22,23 @@ describe("MethodController — checked, admin-only method authoring (#1326, #132
 
   const user = (isAdmin: boolean) =>
     ({
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
       isAdmin,
     }) as any;
   const scope = (isAdmin: boolean) => ({
-    visibleCollections: [11, 22],
-    writableCollections: [11],
-    defaultCollectionId: 11,
+    visibleCollections: ["11", "22"],
+    writableCollections: ["11"],
+    defaultCollectionId: "11",
     isAdmin,
   });
   const definition = {
     name: "fx_noop",
-    kindUid: 730044,
+    kindUid: "730044",
     params: [],
     dsl: "return $self",
   } as any;
-  const written = { outcome: "written", op: "define", methodEntityUid: 9 };
+  const written = { outcome: "written", op: "define", methodEntityUid: "9" };
   const preview = { op: "define", reasons: [], warnings: [], key: "k" };
 
   beforeEach(async () => {
@@ -57,10 +63,10 @@ describe("MethodController — checked, admin-only method authoring (#1326, #132
   const allCalls = (who: any) => [
     controller.previewDefineMethod(who, definition),
     controller.defineMethod(who, { ...definition, key: "k" }),
-    controller.previewUpdateMethod(who, 9, { dsl: "x" } as any),
-    controller.updateMethodDefinition(who, 9, { dsl: "x", key: "k" } as any),
-    controller.previewRemoveMethod(who, 9),
-    controller.removeMethodDefinition(who, 9, "k"),
+    controller.previewUpdateMethod(who, "9", { dsl: "x" } as any),
+    controller.updateMethodDefinition(who, "9", { dsl: "x", key: "k" } as any),
+    controller.previewRemoveMethod(who, "9"),
+    controller.removeMethodDefinition(who, "9", "k"),
   ];
 
   it.each([
@@ -97,19 +103,19 @@ describe("MethodController — checked, admin-only method authoring (#1326, #132
     );
     expect(service.defineMethod).toHaveBeenCalledWith(fields, scope(true), "k");
     expect(service.previewUpdateMethod).toHaveBeenCalledWith(
-      9,
+      "9",
       update,
       scope(true),
     );
     expect(service.updateMethodDefinition).toHaveBeenCalledWith(
-      9,
+      "9",
       update,
       scope(true),
       "k",
     );
-    expect(service.previewRemoveMethod).toHaveBeenCalledWith(9, scope(true));
+    expect(service.previewRemoveMethod).toHaveBeenCalledWith("9", scope(true));
     expect(service.removeMethodDefinition).toHaveBeenCalledWith(
-      9,
+      "9",
       scope(true),
       "k",
     );
@@ -133,7 +139,7 @@ describe("MethodController — checked, admin-only method authoring (#1326, #132
 
   it("refuses a remove without a key with 400, asking Archivist nothing", async () => {
     const error = await controller
-      .removeMethodDefinition(user(true), 9, undefined)
+      .removeMethodDefinition(user(true), "9", undefined)
       .catch((e) => e);
     expect(error).toBeInstanceOf(HttpException);
     expect(error.getStatus()).toBe(400);
@@ -150,10 +156,10 @@ describe("MethodController — checked, admin-only method authoring (#1326, #132
         .defineMethod(user(true), { ...definition, key: "k" })
         .catch((e) => e),
       await controller
-        .previewUpdateMethod(user(true), 9, { dsl: "x" } as any)
+        .previewUpdateMethod(user(true), "9", { dsl: "x" } as any)
         .catch((e) => e),
       await controller
-        .removeMethodDefinition(user(true), 9, "k")
+        .removeMethodDefinition(user(true), "9", "k")
         .catch((e) => e),
     ]) {
       expect(error).toBeInstanceOf(ForbiddenException);
@@ -165,7 +171,7 @@ describe("MethodController — checked, admin-only method authoring (#1326, #132
       new Error("Method entity 9 not found"),
     );
     const error = await controller
-      .updateMethodDefinition(user(true), 9, { dsl: "x", key: "k" } as any)
+      .updateMethodDefinition(user(true), "9", { dsl: "x", key: "k" } as any)
       .catch((e) => e);
     expect(error).toBeInstanceOf(HttpException);
     expect(error.getStatus()).toBe(422);
@@ -182,19 +188,24 @@ describe("MethodController — POST /method/dry-run-script", () => {
   let dryRunMethodScript: jest.Mock;
 
   const user = {
-    visibleCollections: [11, 22],
-    defaultCollectionId: 11,
+    visibleCollections: ["11", "22"],
+    defaultCollectionId: "11",
     isAdmin: true,
     username: "hugo",
-    personUid: 1000000081,
+    personUid: "1000000081",
   } as any;
-  const steps = [{ let: "a", target: 730044, method: "create" }];
+  const steps = [{ let: "a", target: "730044", method: "create" }];
 
   beforeEach(async () => {
     dryRunMethodScript = jest.fn().mockResolvedValue({
       ok: false,
       steps: [],
-      failedStep: { index: 0, target: 730044, method: "create", message: "x" },
+      failedStep: {
+        index: "0",
+        target: "730044",
+        method: "create",
+        message: "x",
+      },
       wouldCreate: [],
       wouldDelete: [],
     });
@@ -211,37 +222,40 @@ describe("MethodController — POST /method/dry-run-script", () => {
   it("forwards the session scope and answers a failed step with 200", async () => {
     const response = await controller.dryRunMethodScript(user, {
       steps,
-      collectionUid: 11,
-      visibleCollections: [1],
+      collectionUid: "11",
+      visibleCollections: ["1"],
     });
 
     expect(response.success).toBe(true);
     expect(response.data.ok).toBe(false);
     expect(dryRunMethodScript).toHaveBeenCalledWith({
       steps,
-      collectionUid: 11,
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
+      collectionUid: "11",
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
       ownedCollections: [],
       isAdmin: true,
       author: "hugo",
-      authorUid: 1000000081,
+      authorUid: "1000000081",
     });
   });
 
   it("passes the collections the caller owns besides the default (#1288)", async () => {
     await controller.dryRunMethodScript(
-      { ...user, ownedCollections: [11, 44] } as any,
-      { steps, collectionUid: 44 },
+      { ...user, ownedCollections: ["11", "44"] } as any,
+      { steps, collectionUid: "44" },
     );
     expect(dryRunMethodScript).toHaveBeenLastCalledWith(
-      expect.objectContaining({ collectionUid: 44, ownedCollections: [44] }),
+      expect.objectContaining({
+        collectionUid: "44",
+        ownedCollections: ["44"],
+      }),
     );
   });
 
   it("answers a malformed script with 400, naming the field", async () => {
     const error = await controller
-      .dryRunMethodScript(user, { steps: [{ target: 1 }] })
+      .dryRunMethodScript(user, { steps: [{ target: "1" }] })
       .catch((e) => e);
 
     expect(error).toBeInstanceOf(HttpException);
@@ -280,14 +294,14 @@ describe("MethodController — POST /method/commit-script", () => {
   let commitMethodScript: jest.Mock;
 
   const user = {
-    visibleCollections: [11, 22],
-    defaultCollectionId: 11,
-    ownedCollections: [11, 44],
+    visibleCollections: ["11", "22"],
+    defaultCollectionId: "11",
+    ownedCollections: ["11", "44"],
     isAdmin: false,
     username: "benson",
     personUid: null,
   } as any;
-  const steps = [{ let: "a", target: 730044, method: "create" }];
+  const steps = [{ let: "a", target: "730044", method: "create" }];
 
   beforeEach(async () => {
     commitMethodScript = jest.fn().mockResolvedValue({
@@ -308,9 +322,9 @@ describe("MethodController — POST /method/commit-script", () => {
   it("forwards the key with the session scope and answers a refusal as data", async () => {
     const response = await controller.commitMethodScript(user, {
       steps,
-      collectionUid: 44,
+      collectionUid: "44",
       key: "k1",
-      visibleCollections: [1],
+      visibleCollections: ["1"],
       isAdmin: true,
     });
 
@@ -324,11 +338,11 @@ describe("MethodController — POST /method/commit-script", () => {
     });
     expect(commitMethodScript).toHaveBeenCalledWith({
       steps,
-      collectionUid: 44,
+      collectionUid: "44",
       key: "k1",
-      visibleCollections: [11, 22],
-      defaultCollectionId: 11,
-      ownedCollections: [44],
+      visibleCollections: ["11", "22"],
+      defaultCollectionId: "11",
+      ownedCollections: ["44"],
       isAdmin: false,
       author: "benson",
       authorUid: null,
@@ -359,14 +373,14 @@ describe("MethodController — GET /method/list/:uid", () => {
   let controller: MethodController;
   let listMethods: jest.Mock;
 
-  const user = { visibleCollections: [11, 22] } as any;
+  const user = { visibleCollections: ["11", "22"] } as any;
   const methods = [
-    { name: "getDriver", definedOn: 670122, params: [], inherited: true },
+    { name: "getDriver", definedOn: "670122", params: [], inherited: true },
   ];
 
   beforeEach(async () => {
     // Archivist's method:list answer
-    listMethods = jest.fn().mockResolvedValue({ entityUid: 7, methods });
+    listMethods = jest.fn().mockResolvedValue({ entityUid: "7", methods });
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MethodController],
       providers: [
@@ -378,24 +392,109 @@ describe("MethodController — GET /method/list/:uid", () => {
   });
 
   it("answers the methods as a list at data.methods", async () => {
-    await expect(controller.listMethods(user, 7)).resolves.toEqual({
+    await expect(controller.listMethods(user, "7")).resolves.toEqual({
       success: true,
-      data: { entityUid: 7, methods },
+      data: { entityUid: "7", methods },
     });
-    expect(listMethods).toHaveBeenCalledWith(7, [11, 22], false);
+    expect(listMethods).toHaveBeenCalledWith("7", ["11", "22"], false);
   });
 
   it("asks for a kind's individuals' methods when told", async () => {
-    await controller.listMethods(user, 7, "true");
-    expect(listMethods).toHaveBeenCalledWith(7, [11, 22], true);
+    await controller.listMethods(user, "7", "true");
+    expect(listMethods).toHaveBeenCalledWith("7", ["11", "22"], true);
   });
 
   it("answers a failure with 422", async () => {
     listMethods.mockRejectedValue(new Error("No such entity"));
 
-    const error = await controller.listMethods(user, 7).catch((e) => e);
+    const error = await controller.listMethods(user, "7").catch((e) => e);
 
     expect(error).toBeInstanceOf(HttpException);
     expect(error.getStatus()).toBe(422);
+  });
+});
+
+// #32: method routes read UIDs as text. The path goes through UidPipe; the
+// invoke body through @IsUid and the global ValidationPipe (main.ts).
+describe("MethodController over HTTP: UIDs are text (#32)", () => {
+  let app: INestApplication;
+  const methodService = {
+    listMethods: jest.fn().mockResolvedValue({ methods: [] }),
+    invokeMethod: jest.fn().mockResolvedValue({ returnMap: {} }),
+  };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [MethodController],
+      providers: [
+        { provide: MethodService, useValue: methodService },
+        {
+          provide: CollectionScopeService,
+          useValue: {
+            resolveForJwt: jest.fn().mockResolvedValue({
+              visibleCollections: ["500"],
+              defaultCollectionId: "500",
+              ownedCollections: ["500"],
+              personUid: null,
+            }),
+          },
+        },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe());
+    app.use((req, _res, next) => {
+      req.user = { userId: "7", username: "benson", jwt: "a.b.c" };
+      next();
+    });
+    await app.init();
+  });
+  afterAll(async () => app.close());
+  beforeEach(() => jest.clearAllMocks());
+
+  it("lists a # number's methods by its UID as written", async () => {
+    const res = await request(app.getHttpServer()).get("/method/list/%2334E-1");
+
+    expect(res.status).toBe(200);
+    expect(methodService.listMethods).toHaveBeenCalledWith(
+      "#34E-1",
+      ["500"],
+      false,
+    );
+  });
+
+  it("answers 400 for a list path that isn't a UID", async () => {
+    const res = await request(app.getHttpServer()).get("/method/list/1e9");
+
+    expect(res.status).toBe(400);
+    expect(methodService.listMethods).not.toHaveBeenCalled();
+  });
+
+  it("invokes with text UIDs as sent", async () => {
+    const res = await request(app.getHttpServer()).post("/method/invoke").send({
+      entityUid: "#34E-1",
+      methodName: "getEntity",
+      collectionUid: "500",
+    });
+
+    expect(res.status).toBe(201);
+    expect(methodService.invokeMethod.mock.calls[0][0]).toBe("#34E-1");
+    expect(methodService.invokeMethod.mock.calls[0][5]).toBe("500");
+  });
+
+  it.each([
+    ["a numeric entityUid", { entityUid: 730044, methodName: "create" }],
+    [
+      "a numeric collectionUid",
+      { entityUid: "730044", methodName: "create", collectionUid: 500 },
+    ],
+  ])("answers 400 for %s, invoking nothing", async (_label, body) => {
+    const res = await request(app.getHttpServer())
+      .post("/method/invoke")
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body.message)).toContain("must be a UID");
+    expect(methodService.invokeMethod).not.toHaveBeenCalled();
   });
 });
