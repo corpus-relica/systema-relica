@@ -2,16 +2,16 @@ import React, { useState, useEffect, useCallback } from "react";
 //@ts-ignore
 import { Box, FormField, TextInput } from "grommet";
 import FactTable from "./FactTable";
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 
 interface ConceptUIOpenFactSearchProps {
-  onChange?: ({ uid, name }: { uid: number; name: string }) => void;
+  onChange?: ({ uid, name }: { uid: Uid; name: string }) => void;
 }
 
 const ConceptUIOpenFactSearch = ({
   onChange,
 }: ConceptUIOpenFactSearchProps) => {
-  const [uid, setUID] = useState<number | undefined>(undefined);
+  const [uid, setUID] = useState<Uid | undefined>(undefined);
   const [name, setName] = useState("");
   const [factTableIsOpen, setFactTableIsOpen] = useState(false);
   const [border, setBorder] = React.useState<any | null>(null);

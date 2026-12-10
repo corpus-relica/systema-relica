@@ -7,26 +7,26 @@ import { Fact } from "@relica/types";
 import ConceptUI from "./components/ConceptUI";
 
 const config: FactConfig = {
-  lh: { type: "temp", uid: 1 },
-  rel: { type: "fixed", uid: 1146 },
-  rh: { type: "open", filter: { type: "subtypes_of", uid: 730044 } },
+  lh: { type: "temp", uid: "1" },
+  rel: { type: "fixed", uid: "1146" },
+  rh: { type: "open", filter: { type: "subtypes_of", uid: "730044" } },
 };
 
 const config2: FactConfig = {
-  lh: { type: "temp", uid: 101 },
-  rel: { type: "fixed", uid: 1981 },
-  rh: { type: "temp", uid: 101, name: "test" },
+  lh: { type: "temp", uid: "2" },
+  rel: { type: "fixed", uid: "1981" },
+  rh: { type: "temp", uid: "2", name: "test" },
 };
 
 const config3: FactConfig = {
-  lh: { type: "temp", uid: 101, name: "test" },
-  rel: { type: "fixed", uid: 5283 },
-  rh: { type: "open", filter: { type: "subtypes_of", uid: 1229 } },
+  lh: { type: "temp", uid: "2", name: "test" },
+  rel: { type: "fixed", uid: "5283" },
+  rh: { type: "open", filter: { type: "subtypes_of", uid: "1229" } },
 };
 
 const config4: FactConfig = {
   lh: { type: "open" },
-  rel: { type: "fixed", uid: 5283 },
+  rel: { type: "fixed", uid: "5283" },
   rh: { type: "open" },
 };
 

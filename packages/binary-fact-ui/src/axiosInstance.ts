@@ -6,7 +6,7 @@ import {
   INVERSE_FACTS_ENDPOINT,
 } from "@relica/constants";
 //@ts-ignore
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
@@ -14,7 +14,7 @@ const axiosInstance = axios.create({
 
 export default axiosInstance;
 
-export const getSpecFact = async (uid: number): Promise<Fact> => {
+export const getSpecFact = async (uid: Uid): Promise<Fact> => {
   try {
     const response = await axiosInstance.get(SPECIALIZATION_FACT_ENDPOINT, {
       params: { uid },
@@ -27,7 +27,7 @@ export const getSpecFact = async (uid: number): Promise<Fact> => {
   }
 };
 
-export const getSynFacts = async (uid: number): Promise<Fact[]> => {
+export const getSynFacts = async (uid: Uid): Promise<Fact[]> => {
   try {
     const response = await axiosInstance.get(SYNONYM_FACTS_ENDPOINT, {
       params: { uid },
@@ -41,7 +41,7 @@ export const getSynFacts = async (uid: number): Promise<Fact[]> => {
   }
 };
 
-export const getInvFacts = async (uid: number): Promise<Fact> => {
+export const getInvFacts = async (uid: Uid): Promise<Fact> => {
   try {
     const response = await axiosInstance.get(INVERSE_FACTS_ENDPOINT, {
       params: { uid },
