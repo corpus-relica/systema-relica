@@ -85,19 +85,19 @@ export class PlacementService {
       };
     }
 
-    // The whole spine goes to NOUS, which leaves the excluded kinds out the
-    // way place-eval did; this pruned one is for the search and the cards.
-    const whole = new Spine(
-      toSpineRows(
-        await this.graphService.execQuery(spineQuery, [visibleCollections]),
-      ),
+    // The whole spine's rows go to NOUS, which leaves the excluded kinds out
+    // the way place-eval did; the pruned Spine is for the search and the
+    // cards. Only the rows of the whole one are kept: on the full library its
+    // kinds would double what a placement holds while NOUS answers (#18).
+    const rows = toSpineRows(
+      await this.graphService.execQuery(spineQuery, [visibleCollections]),
     );
-    if (whole.rows.length > PLACE_MAX_SPINE_ROWS) {
+    if (rows.length > PLACE_MAX_SPINE_ROWS) {
       throw new Error(
-        `Your collections hold ${whole.rows.length} specialization facts, more than the ${PLACE_MAX_SPINE_ROWS} a placement can read`,
+        `Your collections hold ${rows.length} specialization facts, more than the ${PLACE_MAX_SPINE_ROWS} a placement can read`,
       );
     }
-    const spine = whole.withoutExcluded();
+    const spine = new Spine(rows).withoutExcluded();
     const found = await this.nearestKinds(spine, concepts, visibleCollections);
 
     const placed: PlaceResult = await this.placementClient.place({
@@ -107,7 +107,7 @@ export class PlacementService {
         found: found[i].uids,
         retrieval: found[i].retrieval,
       })),
-      spine: whole.rows,
+      spine: rows,
       excluded: EXCLUDED_FROM_PLACEMENT,
     });
 

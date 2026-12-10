@@ -121,6 +121,11 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
     );
   }, 60_000);
 
+  // A request holds the whole spine: let it go after each test (#18).
+  afterEach(() => {
+    sent.length = 0;
+  });
+
   afterAll(async () => {
     await redis?.quit();
     await pgPool?.end();
@@ -149,8 +154,10 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
   }, 60_000);
 
   it("finds the nearest kinds by meaning with no cut, and writes their cards", async () => {
-    sent.length = 0;
-    const scope = [...(await libraryCollections(pgPool)), visible];
+    // The caller's own collection is enough here: its one specialization
+    // fact, lamp > 1146 > physical object, is all the card needs, and the
+    // library's ~55,000 aren't read a second time (#18).
+    const scope = [visible];
     const out = await placement.suggest(
       {
         concepts: [
