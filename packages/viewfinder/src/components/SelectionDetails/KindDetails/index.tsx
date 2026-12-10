@@ -40,6 +40,7 @@ import { KindMembers, NamesSection } from "../shared/CommonSections";
 
 import KindSections from "./KindSections";
 import RelationUsages from "./RelationUsages";
+import { CLASSIFICATION, QUALIFICATION, SPECIALIZATION } from "@relica/types";
 
 const KindDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
@@ -184,9 +185,11 @@ const KindDetails: React.FC = () => {
     ? facts
         .filter(
           (f: any) =>
-            Number(f.lh_object_uid) === uid &&
+            f.lh_object_uid === uid &&
             // A value's definitions are on its 1726 facts (#1227).
-            [1146, 1225, 1726].includes(Number(f.rel_type_uid)) &&
+            [SPECIALIZATION, CLASSIFICATION, QUALIFICATION].includes(
+              f.rel_type_uid,
+            ) &&
             (f.partial_definition || f.full_definition),
         )
         .map((f: any) => ({
@@ -201,7 +204,7 @@ const KindDetails: React.FC = () => {
     defFacts.length > 0
       ? defFacts
       : definitions.map((def: string) => ({
-          fact_uid: 0,
+          fact_uid: null,
           full_definition: def,
           partial_definition: "",
         }));

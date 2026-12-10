@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { setupAuthInterceptors } from "../../../utils/authFetch";
+import type { Uid } from "@relica/types";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
@@ -8,7 +9,7 @@ const axiosInstance = axios.create({
 setupAuthInterceptors(axiosInstance);
 
 export interface RequiredRole {
-  uid: number;
+  uid: Uid;
   name: string;
   definedOn: number;
 }
@@ -21,7 +22,7 @@ export interface RequiredRolesResult {
 // #949: the relation kind's effective required role-1/role-2 (#841 closest-first
 // walk up the 1146 hierarchy). Unscoped ontological data — 2850 itself declares
 // relator/related, so the result is effectively never empty for real relations.
-export const useRequiredRoles = (relationUid: number | null) => {
+export const useRequiredRoles = (relationUid: Uid | null) => {
   return useQuery<RequiredRolesResult>({
     queryKey: ["requiredRoles", relationUid],
     queryFn: async () => {

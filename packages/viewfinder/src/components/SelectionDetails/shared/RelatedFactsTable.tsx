@@ -25,6 +25,7 @@ import { RelatedFactsTableProps } from "./types";
 import { panelStyles } from "./styles";
 import { UIDChip } from "./UIDChip";
 import { CollectionChips } from "./CollectionChips";
+import { compareUids, isUid, type Uid } from "@relica/types";
 
 type SortDirection = "asc" | "desc" | null;
 type SortField =
@@ -79,7 +80,11 @@ export const RelatedFactsTable: React.FC<RelatedFactsTableProps> = ({
       const aValue = a[sortField] || "";
       const bValue = b[sortField] || "";
 
-      const comparison = aValue.toString().localeCompare(bValue.toString());
+      // UIDs in UID order (#33): as text, "1000000000" sorts before "730000".
+      const comparison =
+        sortField.endsWith("_uid") && isUid(aValue) && isUid(bValue)
+          ? compareUids(aValue, bValue)
+          : aValue.toString().localeCompare(bValue.toString());
       return sortDirection === "asc" ? comparison : -comparison;
     });
   }, [filteredFacts, sortField, sortDirection]);
@@ -130,7 +135,7 @@ export const RelatedFactsTable: React.FC<RelatedFactsTableProps> = ({
     return <SortIcon fontSize="small" />;
   };
 
-  const handleFactClick = (factUid: number) => {
+  const handleFactClick = (factUid: Uid) => {
     if (onFactClick) {
       onFactClick(factUid);
     }

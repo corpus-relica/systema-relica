@@ -16,11 +16,12 @@ import { Search as SearchIcon } from "@mui/icons-material";
 import { portalSocket } from "../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../context/RootStoreContext";
+import { isUid, type Uid } from "@relica/types";
 
 export interface KindPickerDialogProps {
   open: boolean;
   onClose: () => void;
-  onSelect: (uid: number, name: string) => void;
+  onSelect: (uid: Uid, name: string) => void;
   title?: string;
 }
 
@@ -32,9 +33,7 @@ export const KindPickerDialog: React.FC<KindPickerDialogProps> = ({
 }) => {
   const rootStore = useStores();
   const [searchTerm, setSearchTerm] = useState("");
-  const [results, setResults] = useState<Array<{ uid: number; name: string }>>(
-    [],
-  );
+  const [results, setResults] = useState<Array<{ uid: Uid; name: string }>>([]);
   const [loading, setLoading] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
@@ -65,10 +64,15 @@ export const KindPickerDialog: React.FC<KindPickerDialogProps> = ({
           ? response
           : response?.data ?? response?.results ?? [];
         setResults(
-          items.slice(0, 50).map((r: any) => ({
-            uid: Number(r.uid ?? r.lh_object_uid ?? r.entity_uid),
-            name: String(r.name ?? r.lh_object_name ?? r.entity_name ?? ""),
-          })),
+          items
+            .slice(0, 50)
+            .map((r: any) => ({
+              uid: r.uid ?? r.lh_object_uid ?? r.entity_uid,
+              name: String(r.name ?? r.lh_object_name ?? r.entity_name ?? ""),
+            }))
+            .filter((r: { uid: unknown }): r is { uid: Uid; name: string } =>
+              isUid(r.uid),
+            ),
         );
       } catch {
         setResults([]);

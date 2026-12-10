@@ -2,10 +2,11 @@ import React from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { EntityRefLink, NamedRef } from "./EntityRefList";
+import type { Uid } from "@relica/types";
 
 /** One stored fact, as its sentence (#1228). */
 interface FactSentence {
-  factUid: number;
+  factUid: Uid;
   lh: NamedRef;
   phrase: string;
   rh: NamedRef;

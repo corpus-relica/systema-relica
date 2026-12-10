@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React from "react";
 import { EntityRefList, NamedRef } from "../shared/EntityRefList";
 import { Grant, GrantGroups } from "../shared/GrantGroups";
@@ -11,9 +12,9 @@ interface RoleKindDetailsProps {
 }
 
 /** Which place a requiring relation gives the role (4731 / 4733). */
-const PLACE: Record<number, string> = {
-  4731: "as role 1",
-  4733: "as role 2",
+const PLACE: Record<Uid, string> = {
+  "4731": "as role 1",
+  "4733": "as role 2",
 };
 
 /**

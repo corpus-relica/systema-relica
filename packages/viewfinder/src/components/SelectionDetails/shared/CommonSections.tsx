@@ -2,6 +2,7 @@ import React from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { EntityRefList, NamedRef } from "./EntityRefList";
+import type { Uid } from "@relica/types";
 
 /** One of a thing's names, as Clarity2 sends it (#1227). */
 export interface EntityName {
@@ -9,21 +10,21 @@ export interface EntityName {
   relation: NamedRef;
   /** The fact's language when it isn't English or international. */
   language: NamedRef | null;
-  factUid: number;
+  factUid: Uid;
   /** For a symbol, the term it stands for ("Mohm" for megaohm). */
   of?: string | null;
 }
 
 /** What each name relation's names are called on the panel. */
-const NAME_GROUPS: Record<number, string> = {
-  1981: "Synonyms",
-  1982: "Abbreviations",
-  1983: "Codes",
-  5523: "Symbols",
-  1984: "Noun forms",
-  1985: "Active forms",
-  5668: "Infinitives",
-  1986: "Inverse phrases",
+const NAME_GROUPS: Record<Uid, string> = {
+  "1981": "Synonyms",
+  "1982": "Abbreviations",
+  "1983": "Codes",
+  "5523": "Symbols",
+  "1984": "Noun forms",
+  "1985": "Active forms",
+  "5668": "Infinitives",
+  "1986": "Inverse phrases",
 };
 
 /**
@@ -34,9 +35,9 @@ const NAME_GROUPS: Record<number, string> = {
  * units by their symbol). Hidden when it has none.
  */
 /** A relation's forward and backward phrases are how its facts read (#1113). */
-const RELATION_NAME_GROUPS: Record<number, string> = {
-  1981: "Reads as",
-  1986: "Reads backward as",
+const RELATION_NAME_GROUPS: Record<Uid, string> = {
+  "1981": "Reads as",
+  "1986": "Reads backward as",
 };
 
 export const NamesSection: React.FC<{
@@ -45,7 +46,7 @@ export const NamesSection: React.FC<{
   category?: string;
 }> = ({ names, category }) => {
   if (!names || names.length === 0) return null;
-  const groups = new Map<number, EntityName[]>();
+  const groups = new Map<Uid, EntityName[]>();
   for (const name of names) {
     const rel = name.relation.uid;
     if (!groups.has(rel)) groups.set(rel, []);

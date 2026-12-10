@@ -1,3 +1,4 @@
+import { isUid, type Uid } from "@relica/types";
 import { useStore } from "react-admin";
 import { useMemo } from "react";
 import {
@@ -5,6 +6,18 @@ import {
   PanelType,
   SelectionContext,
 } from "../types/selection-state";
+
+/**
+ * The UIDs in a stored selection. react-admin keeps the selection in
+ * localStorage, so one saved before UIDs were text (#33) holds numbers:
+ * those are dropped, never converted.
+ */
+export const selectedUids = (...stored: unknown[]): Uid[] =>
+  stored
+    .flatMap((value) => (Array.isArray(value) ? value : [value]))
+    .filter(
+      (uid, index, all): uid is Uid => isUid(uid) && all.indexOf(uid) === index,
+    );
 
 /**
  * Hook to manage selection state from react-admin stores
@@ -20,15 +33,8 @@ export const useSelectionState = (): SelectionState => {
   // Compute selection state
   const selectionState = useMemo((): SelectionState => {
     // Build arrays including single selections
-    const allSelectedNodes = [
-      ...(selectedNode ? [selectedNode] : []),
-      ...selectedNodes,
-    ].filter((uid, index, self) => self.indexOf(uid) === index); // Remove duplicates
-
-    const allSelectedEdges = [
-      ...(selectedEdge ? [selectedEdge] : []),
-      ...selectedEdges,
-    ].filter((uid, index, self) => self.indexOf(uid) === index); // Remove duplicates
+    const allSelectedNodes = selectedUids(selectedNode, selectedNodes);
+    const allSelectedEdges = selectedUids(selectedEdge, selectedEdges);
 
     // Determine selection mode and panel type
     const nodeCount = allSelectedNodes.length;
@@ -106,15 +112,8 @@ export const useSelectionState = (): SelectionState => {
  * Useful for testing and external routing logic
  */
 export const determinePanelType = (context: SelectionContext): PanelType => {
-  const nodes = [
-    ...(context.selectedNode ? [context.selectedNode] : []),
-    ...(context.selectedNodes || []),
-  ].filter(Boolean);
-
-  const edges = [
-    ...(context.selectedEdge ? [context.selectedEdge] : []),
-    ...(context.selectedEdges || []),
-  ].filter(Boolean);
+  const nodes = selectedUids(context.selectedNode, context.selectedNodes);
+  const edges = selectedUids(context.selectedEdge, context.selectedEdges);
 
   const nodeCount = nodes.length;
   const edgeCount = edges.length;

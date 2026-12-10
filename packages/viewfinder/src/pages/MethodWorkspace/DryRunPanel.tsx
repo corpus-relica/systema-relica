@@ -20,6 +20,7 @@ import type {
 import { useDryRunMethod, useInvokeMethod } from "./hooks";
 import { MethodResultView } from "./MethodResultView";
 import { BORDER_SUBTLE, TEXT_PLACEHOLDER, TEXT_DISABLED } from "../../tokens";
+import { isUid, type Uid } from "@relica/types";
 
 export interface DryRunPanelProps {
   method: MethodDefinitionRecord | null;
@@ -31,7 +32,7 @@ export interface DryRunPanelProps {
 interface TestSnapshot {
   formValues: Record<string, string>;
   dsl: string;
-  entityUid: number;
+  entityUid: Uid;
   params: Record<string, unknown>;
 }
 
@@ -92,7 +93,7 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
 
   const handleRun = () => {
     const built: Record<string, unknown> = {};
-    let entityUid: number | undefined;
+    let entityUid: Uid | undefined;
 
     for (const p of params) {
       const raw = formValues[p.name]?.trim();
@@ -100,16 +101,18 @@ export const DryRunPanel: React.FC<DryRunPanelProps> = ({
         if (p.required) return;
         continue;
       }
-      const coerced =
-        p.type === "uid" || p.type === "number" ? Number(raw) : raw;
-      built[p.name] = coerced;
+      // Every param goes as the text typed (#33): Archivist refuses a UID
+      // sent as a JSON number, and reads a number from its text (3.40 is
+      // not 3.4).
+      built[p.name] = raw;
 
-      if (p.name === "entityUid") entityUid = Number(raw);
+      if (p.name === "entityUid") entityUid = raw;
     }
 
     if (!entityUid) {
-      entityUid = Number(formValues["entityUid"]?.trim());
-      if (!entityUid) return;
+      const typed = formValues["entityUid"]?.trim();
+      if (!isUid(typed)) return;
+      entityUid = typed;
     }
 
     // A new Test invalidates any previous committed result display

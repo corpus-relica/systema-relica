@@ -7,6 +7,7 @@ import type {
   StatsSweepName,
   TaxonomyRebuildStatus,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 /**
  * How stale each check may be when the dashboard asks (#1043). Cheap checks
@@ -283,7 +284,7 @@ export function collectionTotals(hours: StatsHour[]) {
   const rows = new Map<
     string,
     {
-      uid: number | null;
+      uid: Uid | null;
       name: string | null;
       created: number;
       updated: number;

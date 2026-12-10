@@ -40,6 +40,7 @@ import { NamesSection } from "../shared/CommonSections";
 import { retrieveIndividualModel } from "../../../CCClient.js";
 
 import IndividualSection from "./IndividualSection";
+import { CLASSIFICATION } from "@relica/types";
 
 const IndividualDetails: React.FC = () => {
   const [selectedNode, setSelectedNode] = useStore("selectedNode");
@@ -164,8 +165,8 @@ const IndividualDetails: React.FC = () => {
     ? facts
         .filter(
           (f: any) =>
-            Number(f.lh_object_uid) === uid &&
-            f.rel_type_uid === 1225 &&
+            f.lh_object_uid === uid &&
+            f.rel_type_uid === CLASSIFICATION &&
             (f.partial_definition || f.full_definition),
         )
         .map((f: any) => ({

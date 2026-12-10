@@ -20,6 +20,7 @@ import {
 } from "@mui/icons-material";
 import { panelStyles } from "./styles";
 import { UIDChip } from "./UIDChip";
+import type { Uid } from "@relica/types";
 
 interface ParamDef {
   name: string;
@@ -35,7 +36,7 @@ interface ReturnEntry {
 
 export interface MethodDefinitionDisplayProps {
   name: string;
-  factUid: number;
+  factUid: Uid;
   parsedDefinition: {
     dsl: string;
     params: ParamDef[];

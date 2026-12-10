@@ -1,10 +1,16 @@
 import { makeAutoObservable } from "mobx";
-import type { Fact } from "@relica/types";
+import {
+  CLASSIFICATION,
+  QUALIFICATION,
+  SPECIALIZATION,
+  type Fact,
+  type Uid,
+} from "@relica/types";
 import { Concept } from "../types";
 
 class FactDataStore {
   facts: Array<Fact> = [];
-  concepts: Map<number, Concept> = new Map();
+  concepts: Map<Uid, Concept> = new Map();
 
   constructor() {
     console.log("FactDataStore constructor");
@@ -34,22 +40,24 @@ class FactDataStore {
   };
 
   // todo: probably move this
-  findDefinitiveFacts = (termUID: number) => {
+  findDefinitiveFacts = (termUID: Uid) => {
     return this.facts.filter(
       (fact) =>
         fact.lh_object_uid === termUID &&
-        [1146, 1225, 1726].includes(fact.rel_type_uid),
+        [SPECIALIZATION, CLASSIFICATION, QUALIFICATION].includes(
+          fact.rel_type_uid,
+        ),
     );
   };
 
-  findAllRelatedFacts = (termUID: number) => {
+  findAllRelatedFacts = (termUID: Uid) => {
     return this.facts.filter(
       (fact) =>
         fact.lh_object_uid === termUID || fact.rh_object_uid === termUID,
     );
   };
 
-  findAllRelatedFactsFOAF = (termUID: number) => {
+  findAllRelatedFactsFOAF = (termUID: Uid) => {
     const relatedFacts = this.facts.filter(
       (fact) =>
         fact.lh_object_uid === termUID || fact.rh_object_uid === termUID,
@@ -65,7 +73,7 @@ class FactDataStore {
     }, []);
     // combine relatedFacts and relatedFactsFOAF
     const combinedFacts = [...relatedFacts, ...relatedFactsFOAF];
-    const tempFactUIDs = new Set<number>();
+    const tempFactUIDs = new Set<Uid>();
     const uniqueFacts = combinedFacts.filter((fact) => {
       if (tempFactUIDs.has(fact.fact_uid)) {
         return false;
@@ -77,16 +85,16 @@ class FactDataStore {
     return uniqueFacts;
   };
 
-  findFact = (factUID: number) => {
+  findFact = (factUID: Uid) => {
     return this.facts.find((fact) => fact.fact_uid === factUID);
   };
 
-  removeFact = (factUID: number) => {
+  removeFact = (factUID: Uid) => {
     console.log("removeFact", factUID);
     this.facts = this.facts.filter((fact) => fact.fact_uid !== factUID);
   };
 
-  removeFacts = (factUIDs: number[]) => {
+  removeFacts = (factUIDs: Uid[]) => {
     console.log("removeFacts", factUIDs);
     console.log("this.facts before ", this.facts.length);
     factUIDs.forEach((factUID) => {
@@ -108,7 +116,7 @@ class FactDataStore {
    * the graph-relevant name slots: lh/rh object names + rel_type_name. Replaces
    * changed fact objects (and the array) so MobX observers re-render.
    */
-  renameEntity = (entityUid: number, newName: string) => {
+  renameEntity = (entityUid: Uid, newName: string) => {
     this.facts = this.facts.map((fact) => {
       let changed = false;
       const next: Fact = { ...fact };
@@ -135,7 +143,7 @@ class FactDataStore {
    * already applied; merge it over the matching fact and replace the array so
    * MobX observers (and the graph's facts→scene sync) re-render.
    */
-  reExpressFact = (updatedFact: Partial<Fact> & { fact_uid: number }) => {
+  reExpressFact = (updatedFact: Partial<Fact> & { fact_uid: Uid }) => {
     this.facts = this.facts.map((fact) =>
       fact.fact_uid === updatedFact.fact_uid
         ? { ...fact, ...updatedFact }
@@ -151,11 +159,11 @@ class FactDataStore {
    */
   updateFacts = (updatedFacts: Array<Fact>) => {
     const byUid = new Map(
-      (updatedFacts ?? []).map((fact) => [Number(fact.fact_uid), fact]),
+      (updatedFacts ?? []).map((fact) => [fact.fact_uid, fact]),
     );
-    if (!this.facts.some((fact) => byUid.has(Number(fact.fact_uid)))) return;
+    if (!this.facts.some((fact) => byUid.has(fact.fact_uid))) return;
     this.facts = this.facts.map((fact) => {
-      const updated = byUid.get(Number(fact.fact_uid));
+      const updated = byUid.get(fact.fact_uid);
       return updated ? { ...fact, ...updated } : fact;
     });
   };
@@ -173,18 +181,18 @@ class FactDataStore {
     });
   };
 
-  removeConcept = (conceptUID: number) => {
+  removeConcept = (conceptUID: Uid) => {
     this.concepts.delete(conceptUID);
   };
 
   //
 
-  getRelTypeName = (rel_type_uid: number) => {
+  getRelTypeName = (rel_type_uid: Uid) => {
     return this.facts.find((fact) => fact.rel_type_uid === rel_type_uid)
       ?.rel_type_name;
   };
 
-  hasObject = (objectUID: number) => {
+  hasObject = (objectUID: Uid) => {
     return this.facts.some(
       (fact) =>
         fact.lh_object_uid === objectUID || fact.rh_object_uid === objectUID,

@@ -3,9 +3,10 @@ import { Box, Typography, Stack, CircularProgress } from "@mui/material";
 import { Code as CodeIcon } from "@mui/icons-material";
 import { MethodListItem } from "./MethodListItem";
 import { useEntityMethods } from "../hooks/useEntityMethods";
+import type { Uid } from "@relica/types";
 
 export interface MethodsPanelProps {
-  entityUid: number;
+  entityUid: Uid;
 }
 
 export const MethodsPanel: React.FC<MethodsPanelProps> = ({ entityUid }) => {

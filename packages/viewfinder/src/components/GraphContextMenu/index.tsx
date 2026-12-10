@@ -18,13 +18,14 @@ interface GraphContextMenuProps {
   handleClose: () => void;
   x: number;
   y: number;
-  uid: number;
+  uid: Uid | null;
   type: string;
-  relType?: number;
+  relType?: Uid | null;
   setSearchUIOpen: (isOpen: boolean) => void;
 }
 
 import { useStore, useDataProvider } from "react-admin";
+import type { Uid } from "@relica/types";
 
 const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
   const dataProvider = useDataProvider();
@@ -44,10 +45,10 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
   const [existingClassified, setExistingClassified] = useState([]);
 
   const [warnIsOpen, setWarnIsOpen] = useState(false);
-  const [uidToDelete, setUidToDelete] = useState<number | null>(null);
+  const [uidToDelete, setUidToDelete] = useState<Uid | null>(null);
 
   const [factWarnIsOpen, setFactWarnIsOpen] = useState(false);
-  const [factUidToDelete, setFactUidToDelete] = useState<number | null>(null);
+  const [factUidToDelete, setFactUidToDelete] = useState<Uid | null>(null);
 
   useEffect(() => {
     const foo = async () => {
@@ -122,7 +123,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
               y={y}
               setUidToDelete={setFactUidToDelete}
               setWarnIsOpen={setFactWarnIsOpen}
-              relType={relType || 0}
+              relType={relType ?? null}
             />,
           );
         }
@@ -192,7 +193,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
           handleClose={() => {
             setSubtypesDialogueIsOpen(false);
           }}
-          handleOk={(selected: number[], notSelected: number[]) => {
+          handleOk={(selected: Uid[], notSelected: Uid[]) => {
             setSubtypesDialogueIsOpen(false);
             const userId = authStore.userId;
             const environmentId = rootStore.environmentId;
@@ -222,7 +223,7 @@ const GraphContextMenu: React.FC<GraphContextMenuProps> = (props) => {
           handleClose={() => {
             setClassifiedDialogueIsOpen(false);
           }}
-          handleOk={(selected: number[], notSelected: number[]) => {
+          handleOk={(selected: Uid[], notSelected: Uid[]) => {
             setClassifiedDialogueIsOpen(false);
             const userId = authStore.userId;
             const environmentId = rootStore.environmentId;

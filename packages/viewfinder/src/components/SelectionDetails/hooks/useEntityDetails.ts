@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { ClarityActions } from "@relica/websocket-contracts";
 import { SemanticModel } from "@relica/clarity2/src/types/semantic-models";
+import type { Uid } from "@relica/types";
 // TODO: Import clarity socket client when available
 
 /**
  * Hook to fetch entity details using Clarity2's semantic model API
  * This will be used by entity panels to get rich semantic data
  */
-export const useEntityDetails = (uid: number | null) => {
+export const useEntityDetails = (uid: Uid | null) => {
   return useQuery({
     queryKey: ["entityDetails", uid],
     queryFn: async (): Promise<SemanticModel | null> => {
@@ -31,7 +32,7 @@ export const useEntityDetails = (uid: number | null) => {
  * Hook to fetch multiple entity details in batch
  * Used by multi-entity panels
  */
-export const useEntityDetailsBatch = (uids: number[]) => {
+export const useEntityDetailsBatch = (uids: Uid[]) => {
   return useQuery({
     queryKey: ["entityDetailsBatch", uids],
     queryFn: async (): Promise<SemanticModel[]> => {

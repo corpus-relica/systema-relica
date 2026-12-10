@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React from "react";
 import {
   Box,
@@ -18,8 +19,8 @@ import { useStore } from "react-admin";
 import { PanelChrome, UIDChip } from "../../shared";
 
 interface MixedPanelProps {
-  selectedNodes: number[];
-  selectedEdges: number[];
+  selectedNodes: Uid[];
+  selectedEdges: Uid[];
 }
 
 /**

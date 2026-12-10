@@ -1,11 +1,12 @@
+import type { Uid } from "@relica/types";
 import React from "react";
 import { Box, Typography } from "@mui/material";
 import { PanelChrome, UIDChip } from "../shared";
 import { TEXT_MUTED, SURFACE_RAISED } from "../../../tokens";
 
 interface MinimalMixedPanelProps {
-  selectedNodes: number[];
-  selectedEdges: number[];
+  selectedNodes: Uid[];
+  selectedEdges: Uid[];
 }
 
 /**

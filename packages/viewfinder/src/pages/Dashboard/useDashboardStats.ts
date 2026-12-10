@@ -18,6 +18,7 @@ import {
   REBUILD_POLL_MS,
   STATS_REQUEST,
 } from "./format";
+import type { Uid } from "@relica/types";
 
 export const STATS_QUERY_KEY = ["dashboard-stats"];
 
@@ -89,7 +90,7 @@ export function useCutOff(enabled: boolean) {
 }
 
 /** What attaching `breakUid` under `targetUid` would write and fix. */
-export function useAttachPreview(breakUid: number, targetUid: number | null) {
+export function useAttachPreview(breakUid: Uid, targetUid: Uid | null) {
   return useQuery({
     queryKey: ["dashboard-attach-preview", breakUid, targetUid],
     queryFn: async (): Promise<AttachPreview> => {

@@ -2,6 +2,7 @@
 // Based on clarity2 semantic model types
 
 import { SemanticModel } from "@relica/clarity2/src/types/semantic-models";
+import type { Uid } from "@relica/types";
 
 export interface PanelChromeProps {
   title: string | React.ReactNode;
@@ -15,7 +16,7 @@ export interface PanelChromeProps {
 
 export interface EntityBadgeProps {
   entity: {
-    uid: number;
+    uid: Uid;
     name: string;
     nature: "kind" | "individual" | "qualification";
     category: string;
@@ -25,40 +26,41 @@ export interface EntityBadgeProps {
 }
 
 export interface UIDChipProps {
-  uid: number;
+  uid: Uid;
   label?: string;
   copyable?: boolean;
 }
 
 export interface FactTripleProps {
-  leftEntity: { uid: number; name: string };
-  relation: { uid: number; name: string };
-  rightEntity: { uid: number; name: string };
+  leftEntity: { uid: Uid; name: string };
+  relation: { uid: Uid; name: string };
+  rightEntity: { uid: Uid; name: string };
   /**
    * Played roles (#949). Rendered beneath the corresponding entity badge when
    * a uid or name is present; facts without role slots render unchanged.
    */
-  leftRole?: { uid?: number | null; name?: string | null } | null;
-  rightRole?: { uid?: number | null; name?: string | null } | null;
-  factUid?: number;
-  onEntityClick?: (uid: number) => void;
+  leftRole?: { uid?: Uid | null; name?: string | null } | null;
+  rightRole?: { uid?: Uid | null; name?: string | null } | null;
+  factUid?: Uid;
+  onEntityClick?: (uid: Uid) => void;
 }
 
 export interface CollectionChipsProps {
-  collections: Array<{ uid: number; name: string }>;
+  collections: Array<{ uid: Uid; name: string }>;
   editable?: boolean;
-  onAdd?: (collectionUid: number) => void;
-  onRemove?: (collectionUid: number) => void;
+  onAdd?: (collectionUid: Uid) => void;
+  onRemove?: (collectionUid: Uid) => void;
 }
 
 export interface DefinitionDisplayProps {
   definitions: Array<{
-    fact_uid: number;
+    /** Null for a definition read from the model's text, with no fact. */
+    fact_uid: Uid | null;
     partial_definition: string;
     full_definition: string;
   }>;
   editable?: boolean;
-  onUpdate?: (factUid: number, partial: string, full: string) => void;
+  onUpdate?: (factUid: Uid, partial: string, full: string) => void;
 }
 
 export interface ValidationIndicatorProps {
@@ -79,19 +81,19 @@ export interface PropertyListProps {
 
 export interface RelatedFactsTableProps {
   facts: Array<{
-    fact_uid: number;
-    lh_object_uid: number;
+    fact_uid: Uid;
+    lh_object_uid: Uid;
     lh_object_name: string;
-    rel_type_uid: number;
+    rel_type_uid: Uid;
     rel_type_name: string;
-    rh_object_uid: number;
+    rh_object_uid: Uid;
     rh_object_name: string;
-    collection_uid?: number;
+    collection_uid?: Uid | null;
     collection_name?: string;
   }>;
   sortable?: boolean;
   filterable?: boolean;
-  onFactClick?: (factUid: number) => void;
+  onFactClick?: (factUid: Uid) => void;
   pageSize?: number;
 }
 

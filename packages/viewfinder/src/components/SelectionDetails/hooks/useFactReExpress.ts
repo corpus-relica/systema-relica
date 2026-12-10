@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { FactActions, FactEvents } from "@relica/websocket-contracts";
 import { useStores } from "../../../context/RootStoreContext";
+import { isUid, type Uid } from "@relica/types";
 
 /**
  * Re-expression payload for a single fact (#832, extended #837, #838). Sent flat
@@ -19,15 +20,15 @@ import { useStores } from "../../../context/RootStoreContext";
  * decides whether the caller may change it (#1051).
  */
 export interface ReExpressPayload {
-  rel_type_uid?: number;
+  rel_type_uid?: Uid;
   rel_type_name?: string;
-  lh_object_uid?: number;
+  lh_object_uid?: Uid;
   lh_object_name?: string;
-  rh_object_uid?: number;
+  rh_object_uid?: Uid;
   rh_object_name?: string;
-  lh_role_uid?: number | null;
+  lh_role_uid?: Uid | null;
   lh_role_name?: string | null;
-  rh_role_uid?: number | null;
+  rh_role_uid?: Uid | null;
   rh_role_name?: string | null;
 }
 
@@ -37,14 +38,14 @@ export interface ReExpressPayload {
  * currently shown in the panel; cross-tab / graph refresh is driven by the
  * `fact:updated` broadcast (which the initiating tab also receives).
  */
-export const useFactReExpressMutation = (factUid: number | null) => {
+export const useFactReExpressMutation = (factUid: Uid | null) => {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
     mutationFn: async (payload: ReExpressPayload) => {
       if (!factUid) throw new Error("No fact selected");
       return portalWs.sendRequest(FactActions.UPDATE, {
-        fact_uid: Number(factUid),
+        fact_uid: factUid,
         ...payload,
       });
     },
@@ -75,10 +76,11 @@ export const useFactUpdatedSubscription = () => {
   const { factDataStore } = useStores() as any;
 
   useEffect(() => {
-    const handler = (payload?: { fact_uid?: number } & Record<string, any>) => {
+    const handler = (payload?: { fact_uid?: Uid } & Record<string, any>) => {
       // payload is the full server fact row (Portal wraps it as { data }, the
       // socket layer unwraps message.payload || message.data before emitting).
-      if (payload && typeof payload.fact_uid === "number") {
+      // UIDs arrive as text (#33); a number check here ignored every event.
+      if (payload && isUid(payload.fact_uid)) {
         factDataStore?.reExpressFact(payload);
       }
       queryClient.invalidateQueries({ queryKey: ["factDetails"] });

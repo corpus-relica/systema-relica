@@ -13,15 +13,15 @@ import DialogTitle from "@mui/material/DialogTitle";
 
 import { observer } from "mobx-react";
 import RootStoreContext from "../../context/RootStoreContext";
-import type { Fact } from "@relica/types";
 import { entityLabel } from "../../utils/factLabels";
+import type { Fact, Uid } from "@relica/types";
 
 interface SubtypesDialogueProps {
-  uid: number;
+  uid: Uid | null;
   subtypes: Array<Fact>;
-  existingSubtypes: Array<number>;
+  existingSubtypes: Array<Uid>;
   handleClose: () => void;
-  handleOk: (selected: number[], notSelected: number[]) => void;
+  handleOk: (selected: Uid[], notSelected: Uid[]) => void;
 }
 
 const SubtypesDialogue: React.FC<SubtypesDialogueProps> = ({

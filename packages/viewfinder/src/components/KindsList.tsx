@@ -29,6 +29,7 @@ import {
   SELECTED_BG,
 } from "../tokens";
 import "@glideapps/glide-data-grid/dist/index.css";
+import type { Uid } from "@relica/types";
 
 // Every column here has an id (a Kind field) and the cell kind it shows.
 type KindColumn = GridColumn & {
@@ -37,7 +38,7 @@ type KindColumn = GridColumn & {
 };
 
 interface Kind {
-  uid: number;
+  uid: Uid;
   lh_object_name: string;
   definition?: string;
   [key: string]: any;
@@ -112,14 +113,14 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
         title: "fact_uid",
         id: "fact_uid",
         width: 80,
-        kind: GridCellKind.Number,
+        kind: GridCellKind.Text,
         group: "core",
       },
       {
         title: "lh_object_uid",
         id: "lh_object_uid",
         width: 80,
-        kind: GridCellKind.Number,
+        kind: GridCellKind.Text,
         group: "core",
       },
       {
@@ -133,7 +134,7 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
         title: "rel_type_uid",
         id: "rel_type_uid",
         width: 80,
-        kind: GridCellKind.Number,
+        kind: GridCellKind.Text,
         group: "core",
       },
       {
@@ -147,7 +148,7 @@ export const KindsList: React.FC<KindsListProps> = ({ height = 600 }) => {
         title: "rh_object_uid",
         id: "rh_object_uid",
         width: 80,
-        kind: GridCellKind.Number,
+        kind: GridCellKind.Text,
         group: "core",
       },
       {

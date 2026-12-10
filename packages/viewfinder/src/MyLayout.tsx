@@ -22,7 +22,7 @@ import { PortalSystemEvents, PrismEvents } from "@relica/websocket-contracts";
 // Payloads of the environment events this layout listens to. `origin` is
 // set by Portal (#995/#1089); absent means unknown or legacy.
 type Origin = { origin?: string };
-type UidEvent = Origin & { uid: number };
+type UidEvent = Origin & { uid: Uid };
 
 const replHeight = "40vh"; // Adjust as needed
 const chatHeight = "50vh"; // Adjust as needed
@@ -34,6 +34,7 @@ import {
   useFactUpdatedSubscription,
   useUpdatedFactsSubscription,
 } from "./components/SelectionDetails/hooks";
+import type { Uid } from "@relica/types";
 
 // const memStore = localStorageStore();
 
@@ -55,11 +56,11 @@ export const MyLayout = observer((props: any) => {
   const { addFacts, addConcepts } = factDataStore;
   const [isConnected, setIsConnected] = useState(false);
 
-  const [selectedNode, setSelectedNode] = useStore<number | null>(
+  const [selectedNode, setSelectedNode] = useStore<Uid | null>(
     "selectedNode",
     null,
   );
-  const [selectedEdge, setSelectedEdge] = useStore<number | null>(
+  const [selectedEdge, setSelectedEdge] = useStore<Uid | null>(
     "selectedEdge",
     null,
   );
@@ -199,7 +200,7 @@ export const MyLayout = observer((props: any) => {
       });
     };
 
-    const onRemFacts = (d: Origin & { factUids: number[] }) => {
+    const onRemFacts = (d: Origin & { factUids: Uid[] }) => {
       factDataStore.removeFacts(d.factUids);
       noteIfAgent(d, () => {
         const n = d.factUids?.length ?? 0;
@@ -215,8 +216,8 @@ export const MyLayout = observer((props: any) => {
       });
     };
 
-    const onRemModels = (d: { model_uids: number[] }) => {
-      d.model_uids.forEach((uid: number) => {
+    const onRemModels = (d: { model_uids: Uid[] }) => {
+      d.model_uids.forEach((uid: Uid) => {
         const key = "model:" + uid;
         // memStore.removeItem(key);
       });

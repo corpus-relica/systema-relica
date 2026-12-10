@@ -29,7 +29,7 @@ const AttachDialog: React.FC<{
   onClose: (result?: AttachResult) => void;
 }> = ({ cutOff, target, onPickAgain, onClose }) => {
   const [clause, setClause] = useState("");
-  const preview = useAttachPreview(cutOff.uid, Number(target.uid));
+  const preview = useAttachPreview(cutOff.uid, target.uid);
   const attach = useAttach();
   const refused =
     attach.data?.outcome === "refused" ? attach.data.reasons : null;
@@ -41,7 +41,7 @@ const AttachDialog: React.FC<{
     attach.mutate(
       {
         breakUid: cutOff.uid,
-        targetUid: Number(target.uid),
+        targetUid: target.uid,
         definition: clause.trim() || undefined,
       },
       {

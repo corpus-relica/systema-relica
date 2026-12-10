@@ -1,18 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { MethodActions } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 interface InvokeMethodParams {
-  entityUid: number;
+  entityUid: Uid;
   methodName: string;
   params?: Record<string, unknown>;
 }
 
 interface InvokeMethodResult {
-  createdFacts?: number[];
-  deletedFacts?: number[];
-  entityUid?: number;
-  returnMap?: Record<string, number | number[]>;
+  createdFacts?: Uid[];
+  deletedFacts?: Uid[];
+  entityUid?: Uid;
+  returnMap?: Record<string, Uid | Uid[]>;
 }
 
 export const useInvokeMethod = () => {

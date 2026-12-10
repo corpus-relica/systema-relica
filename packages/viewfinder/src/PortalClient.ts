@@ -22,6 +22,7 @@ import {
   setupStatusFailureOf,
   setupStatusOf,
 } from "./api/setupStatus";
+import type { Uid } from "@relica/types";
 
 export interface AdminUserData {
   username: string;
@@ -213,7 +214,7 @@ export const loadUserEnvironment = async (): Promise<any> => {
   }
 };
 
-export const resolveUIDs = async (uids: number[]): Promise<any> => {
+export const resolveUIDs = async (uids: Uid[]): Promise<any> => {
   try {
     console.log(`🔄 Resolving UIDs: [${uids.join(", ")}]`);
 

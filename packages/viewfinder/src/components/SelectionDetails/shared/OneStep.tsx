@@ -2,6 +2,7 @@ import React from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { EntityRefLink, NamedRef } from "./EntityRefList";
+import type { Uid } from "@relica/types";
 
 /**
  * Building blocks for one-step panel sections (#1155, #1230): a titled
@@ -77,7 +78,7 @@ export const AspectList: React.FC<{
 export interface RelatedRef {
   relation: NamedRef;
   thing: NamedRef;
-  factUid: number;
+  factUid: Uid;
 }
 
 /**

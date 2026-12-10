@@ -1,9 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { EntityActions, FactActions } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 export interface Collection {
-  uid: number;
+  uid: Uid;
   name: string;
   description?: string;
   /** Archivist's mark: the caller may write facts here (#1102, #1051). */
@@ -14,13 +15,13 @@ export interface Collection {
  * Hook to fetch the collection of an entity's definitive fact
  * Looks for classification (1225), specialization (1146), or qualification (1726) facts
  */
-export const useEntityDefinitiveFactCollection = (entityUid: number | null) => {
+export const useEntityDefinitiveFactCollection = (entityUid: Uid | null) => {
   return useQuery({
     queryKey: ["entityDefinitiveFactCollection", entityUid],
     queryFn: async (): Promise<{
-      collection_uid?: number;
+      collection_uid?: Uid;
       collection_name?: string;
-      fact_uid?: number;
+      fact_uid?: Uid;
     } | null> => {
       if (!entityUid) return null;
 
@@ -29,7 +30,7 @@ export const useEntityDefinitiveFactCollection = (entityUid: number | null) => {
         // socket; a request sent then is refused (#1340 found it).
         await portalWs.whenAuthenticated();
         const result = await portalWs.sendRequest(FactActions.GET_DEFINITIVE, {
-          uid: Number(entityUid),
+          uid: entityUid,
         });
 
         // The result should contain fact information including collection fields
@@ -103,14 +104,14 @@ export const useFactCollectionMutation = () => {
       factUid,
       collectionUid,
     }: {
-      factUid: number;
+      factUid: Uid;
       /** The collection to move the fact to; null makes it global (admins). */
-      collectionUid: number | null;
+      collectionUid: Uid | null;
     }) => {
       // Archivist names the collection from its UID and decides whether the
       // caller may move the fact there (#1051).
       const fact = {
-        fact_uid: Number(factUid),
+        fact_uid: factUid,
         collection_uid: collectionUid,
       };
 

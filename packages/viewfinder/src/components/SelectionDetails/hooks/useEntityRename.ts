@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { EntityActions, EntityEvents } from "@relica/websocket-contracts";
 import { useStores } from "../../../context/RootStoreContext";
+import { isUid, type Uid } from "@relica/types";
 
 /** The React Query caches whose answers carry entity names. */
 export const NAME_BEARING_QUERY_KEYS = [
@@ -29,11 +30,12 @@ export const useEntityRenameSubscription = () => {
   const { factDataStore } = useStores() as any;
 
   useEffect(() => {
-    const handler = (payload?: { entity_uid?: number; new_name?: string }) => {
+    const handler = (payload?: { entity_uid?: Uid; new_name?: string }) => {
       // Update the 3D graph's in-memory facts so node/edge labels change live.
       if (
         payload &&
-        typeof payload.entity_uid === "number" &&
+        // UIDs arrive as text (#33); a number check ignored every event.
+        isUid(payload.entity_uid) &&
         typeof payload.new_name === "string"
       ) {
         factDataStore?.renameEntity(payload.entity_uid, payload.new_name);
@@ -58,7 +60,7 @@ export const useEntityRenameSubscription = () => {
  * Cross-tab / broader graph refresh is handled by the `entity:renamed`
  * broadcast subscription, which the initiating tab also receives.
  */
-export const useEntityRenameMutation = (factUid: number | null) => {
+export const useEntityRenameMutation = (factUid: Uid | null) => {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
@@ -66,11 +68,11 @@ export const useEntityRenameMutation = (factUid: number | null) => {
       entityUid,
       newName,
     }: {
-      entityUid: number;
+      entityUid: Uid;
       newName: string;
     }) => {
       return portalWs.sendRequest(EntityActions.RENAME, {
-        entity_uid: Number(entityUid),
+        entity_uid: entityUid,
         new_name: newName,
       });
     },

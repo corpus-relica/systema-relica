@@ -15,23 +15,24 @@ import { PortalUserActions } from "@relica/websocket-contracts";
 import { portalSocket } from "../../../socket";
 import { useStores } from "../../../context/RootStoreContext";
 import { useInvokeMethod } from "../hooks/useInvokeMethod";
+import { isUid, type Uid } from "@relica/types";
 
 export interface InvokeMethodFormProps {
   method: MethodInfo;
-  entityUid: number;
+  entityUid: Uid;
   onClose: () => void;
 }
 
 const extractEntityInfo = (
   v: any,
 ): {
-  uid: number;
+  uid: Uid;
   name?: string;
   quintType?: string;
   nature?: string;
 } | null => {
-  if (typeof v === "number") return { uid: v };
-  if (v && typeof v === "object" && typeof v.uid === "number") {
+  if (isUid(v)) return { uid: v };
+  if (v && typeof v === "object" && isUid(v.uid)) {
     const rawName = v.model?.name;
     const name =
       rawName && typeof rawName === "object" ? rawName.value : rawName;
@@ -248,8 +249,9 @@ export const InvokeMethodForm: React.FC<InvokeMethodFormProps> = ({
         if (p.required) return;
         continue;
       }
-      params[p.name] =
-        p.type === "uid" || p.type === "number" ? Number(raw) : raw;
+      // As typed (#33): Archivist refuses a UID sent as a JSON number, and
+      // reads a number from its text (3.40 is not 3.4).
+      params[p.name] = raw;
     }
 
     mutate({ entityUid, methodName: method.name, params });

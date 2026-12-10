@@ -1,6 +1,7 @@
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { portalSocket } from "../../../socket";
 import { useStores } from "../../../context/RootStoreContext";
+import type { Uid } from "@relica/types";
 
 /**
  * Loads an entity into the graph and selects it, as a click on a name in a
@@ -8,7 +9,7 @@ import { useStores } from "../../../context/RootStoreContext";
  */
 export const useLoadInGraph = () => {
   const rootStore = useStores();
-  return (uid: number) => {
+  return (uid: Uid) => {
     const userId = rootStore.authStore.userId;
     const environmentId = rootStore.environmentId;
     portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {

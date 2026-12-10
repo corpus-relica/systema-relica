@@ -24,6 +24,7 @@ import { getSubtypes, getClassified } from "../../../RLCBaseClient";
 import { useStores } from "../../../context/RootStoreContext";
 import { useUnloadEntity } from "../../../hooks/useUnloadEntity";
 import type { Fact } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 const ADD_PARENT = "add parent";
 const RE_PARENT = "reparent";
@@ -37,7 +38,7 @@ const UNLOAD_SUBTYPES_CONE = "unload subtypes cone";
 const DELETE_THIS = "delete this!";
 
 interface KindContextMenuProps {
-  uid: number;
+  uid: Uid;
   category: string;
   open: boolean;
   handleClose: () => void;
@@ -49,7 +50,7 @@ interface KindContextMenuProps {
   setClassifiedDialogueIsOpen: (isOpen: boolean) => void;
   setPossibleClassified: (classified: any) => void;
   setExistingClassified: (classified: any) => void;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
 }
 

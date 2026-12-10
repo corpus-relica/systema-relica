@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { MethodActions, type MethodInfo } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
-export const useEntityMethods = (entityUid: number | null) => {
+export const useEntityMethods = (entityUid: Uid | null) => {
   return useQuery({
     queryKey: ["entityMethods", entityUid],
     queryFn: async (): Promise<MethodInfo[]> => {
       if (!entityUid) return [];
 
       const result = await portalWs.sendRequest(MethodActions.LIST, {
-        entityUid: Number(entityUid),
+        entityUid: entityUid,
       });
 
       if (Array.isArray(result)) {

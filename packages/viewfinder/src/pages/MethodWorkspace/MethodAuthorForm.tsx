@@ -52,6 +52,7 @@ import {
   TEXT_DISABLED,
   TEXT_MUTED,
 } from "../../tokens";
+import type { Uid } from "@relica/types";
 
 export interface MethodAuthorFormProps {
   initialValues?: MethodDefinitionRecord;
@@ -81,7 +82,7 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   const readOnly = isSystem || !canAuthor;
 
   const [name, setName] = useState(initialValues?.name ?? "");
-  const [kindUid, setKindUid] = useState<number | null>(
+  const [kindUid, setKindUid] = useState<Uid | null>(
     initialValues?.kindUid ?? null,
   );
   const [kindName, setKindName] = useState(initialValues?.kindName ?? "");
@@ -153,7 +154,8 @@ export const MethodAuthorForm: React.FC<MethodAuthorFormProps> = ({
   };
   const definition = {
     name: name.trim(),
-    kindUid: kindUid ?? 0,
+    // Sent only once a kind is picked: handleSubmit stops before then.
+    kindUid: kindUid ?? "",
     ...updates,
     isStatic: wiringType === "static",
   };

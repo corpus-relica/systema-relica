@@ -4,6 +4,7 @@ import {
   HybridSearchResult,
   PortalUserActions,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 interface WebSocketClient {
   isConnected(): boolean;
@@ -108,7 +109,7 @@ export const useFactSearchUIFunctions = (portalSocket: WebSocketClient) => {
     });
   };
 
-  const executeUidSearch = async (uid: number, options: any = {}) => {
+  const executeUidSearch = async (uid: Uid, options: any = {}) => {
     if (!portalSocket.isConnected()) {
       throw new Error("Not connected to server");
     }

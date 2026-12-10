@@ -58,7 +58,7 @@ export const DefinitionDisplay: React.FC<DefinitionDisplayProps> = ({
   };
 
   const handleSave = async () => {
-    if (onUpdate && currentDef) {
+    if (onUpdate && currentDef && currentDef.fact_uid !== null) {
       await onUpdate(currentDef.fact_uid, editPartial, editFull);
       setIsEditing(false);
       setEditPartial("");
@@ -108,7 +108,9 @@ export const DefinitionDisplay: React.FC<DefinitionDisplayProps> = ({
           >
             Definition {paginationText}
           </Typography>
-          <UIDChip uid={currentDef.fact_uid} label="Fact" />
+          {currentDef.fact_uid !== null && (
+            <UIDChip uid={currentDef.fact_uid} label="Fact" />
+          )}
         </Box>
 
         <Stack direction="row" spacing={0.5} alignItems="center">

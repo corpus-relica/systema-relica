@@ -32,9 +32,9 @@ import {
   LibraryEditKind,
   offersLibraryEdits,
 } from "./libraryEdit";
+import { ANYTHING, type Uid } from "@relica/types";
 
 /** 730000 "anything": the kind picker lists every kind below it. */
-const ANYTHING = 730000;
 
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -50,7 +50,7 @@ function useSettled<T>(value: T, ms = 400): T {
 }
 
 const LibraryEditDialog: React.FC<{
-  uid: number;
+  uid: Uid;
   name: string;
   kind: LibraryEditKind;
   /** The kind's supertypes, or the individual's kinds: what it moves from. */
@@ -127,7 +127,7 @@ const LibraryEditDialog: React.FC<{
               size="small"
               value={draft.fromUid ?? ""}
               onChange={(event) =>
-                setDraft({ ...draft, fromUid: Number(event.target.value) })
+                setDraft({ ...draft, fromUid: event.target.value || null })
               }
             >
               {parents.map((parent) => (
@@ -218,7 +218,7 @@ const LibraryEditDialog: React.FC<{
         constraintUid={ANYTHING}
         picker="kinds"
         onPick={(picked) => {
-          setDraft({ ...draft, toUid: Number(picked.uid) });
+          setDraft({ ...draft, toUid: picked.uid });
           setToName(picked.name);
           setPicking(false);
         }}
@@ -233,7 +233,7 @@ const LibraryEditDialog: React.FC<{
  * in the library. Nobody else sees it.
  */
 export const LibraryEditButton: React.FC<{
-  uid: number;
+  uid: Uid;
   name: string;
   nature: "kind" | "individual";
   parents: NamedRef[];

@@ -6,21 +6,21 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Collapse from "@mui/material/Collapse";
 import Typography from "@mui/material/Typography";
 import type { CutOffBreak } from "@relica/websocket-contracts";
-import type { EntityRef } from "@relica/types";
+import { ANYTHING, type EntityRef } from "@relica/types";
 import { FONT_MONO } from "../../tokens";
 import { EntityPickerModal } from "../Modelling/session/EntityPickerModal";
 import { STATUS_COLOR } from "./StatusCard";
 import AttachDialog from "./AttachDialog";
 import { ago, cutOffCounts } from "./format";
 import { useCutOff } from "./useDashboardStats";
+import type { Uid } from "@relica/types";
 
 /** 730000 "anything": the kind picker lists every kind below it. */
-const ANYTHING = 730000;
 
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-const label = (thing: { uid: number; name: string | null }) =>
+const label = (thing: { uid: Uid; name: string | null }) =>
   thing.name ?? `thing ${thing.uid}`;
 
 /** One break: what it is, what hangs below it, and Attach or why not. */

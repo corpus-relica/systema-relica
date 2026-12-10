@@ -5,6 +5,7 @@ import {
   InformationStatusSection,
   statusText,
 } from "../shared/InformationStatus";
+import type { Uid } from "@relica/types";
 
 /** A version in a version tree: its status and what it is a next version of. */
 interface VersionNode extends NamedRef {
@@ -13,7 +14,7 @@ interface VersionNode extends NamedRef {
 }
 
 interface ValueInformationProps {
-  uid?: number;
+  uid?: Uid;
   status?: InformationStatus | null;
   versions?: VersionNode[];
   current_versions?: NamedRef[];

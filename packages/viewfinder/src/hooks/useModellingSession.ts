@@ -21,6 +21,7 @@ import {
   stampOf,
   type StepStamp,
 } from "../pages/Modelling/session/sessionValues";
+import type { Uid } from "@relica/types";
 
 /** How long to wait for proposals before giving up on them. */
 export const SUGGESTION_TIMEOUT_MS = 150_000;
@@ -208,7 +209,7 @@ export const useModellingSession = () => {
 
   /** Write what was reviewed: the preview's key goes with it (#1163). */
   const commit = useCallback(
-    (collectionUid: number) =>
+    (collectionUid: Uid) =>
       run(async () => {
         const vm = viewModelRef.current;
         const previewKey = vm?.preview?.key;

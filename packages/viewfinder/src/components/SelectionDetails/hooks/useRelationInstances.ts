@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { setupAuthInterceptors } from "../../../utils/authFetch";
+import type { Uid } from "@relica/types";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
@@ -15,7 +16,7 @@ export interface RelationInstancesResult {
 // #948: facts USING the relation kind as predicate (rel_type_uid-anchored),
 // distinct from useEntityFacts (facts ABOUT the entity, lh/rh-anchored).
 export const useRelationInstances = (
-  relationUid: number | null,
+  relationUid: Uid | null,
   options: { includeCone: boolean; page: number; pageSize: number },
 ) => {
   const { includeCone, page, pageSize } = options;

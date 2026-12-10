@@ -6,11 +6,16 @@ import {
   IReactionDisposer,
   makeAutoObservable,
 } from "mobx";
-import type { Fact } from "@relica/types";
+import {
+  CLASSIFICATION,
+  SPECIALIZATION,
+  type Fact,
+  type Uid,
+} from "@relica/types";
 import FactDataStore from "./FactDataStore";
 
 class ColorPaletteStore {
-  paletteMap: Map<number, string> = new Map();
+  paletteMap: Map<Uid, string> = new Map();
   private factDataStore: FactDataStore;
   private disposer: IReactionDisposer;
 
@@ -28,8 +33,8 @@ class ColorPaletteStore {
 
   initPalette = () => {
     //
-    this.paletteMap.set(1146, "#8b8680");
-    this.paletteMap.set(1225, "#F0000F");
+    this.paletteMap.set(SPECIALIZATION, "#8b8680");
+    this.paletteMap.set(CLASSIFICATION, "#F0000F");
     // etc.
   };
 
@@ -38,7 +43,7 @@ class ColorPaletteStore {
       "%^&%*^&%^&*#^(&*     UPDATEPALETTE     !**(@!)(#$$#&(()))",
       facts,
     );
-    const rel_type_uids = new Set<number>();
+    const rel_type_uids = new Set<Uid>();
     facts.forEach((fact) => {
       rel_type_uids.add(fact.rel_type_uid);
     });

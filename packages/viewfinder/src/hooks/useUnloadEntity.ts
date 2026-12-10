@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { portalSocket } from "../socket";
 import { useStores } from "../context/RootStoreContext";
+import type { Uid } from "@relica/types";
 
 /**
  * #1013: the one place viewfinder asks Portal to unload entities from the
@@ -13,7 +14,7 @@ export function useUnloadEntity() {
   const { authStore } = rootStore;
 
   const unloadEntity = useCallback(
-    (uid: number) => {
+    (uid: Uid) => {
       portalSocket.send(PortalUserActions.UNLOAD_ENTITY, {
         userId: authStore.userId,
         environmentId: rootStore.environmentId,
@@ -24,7 +25,7 @@ export function useUnloadEntity() {
   );
 
   const unloadEntities = useCallback(
-    (uids: number[]) => {
+    (uids: Uid[]) => {
       portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
         userId: authStore.userId,
         environmentId: rootStore.environmentId,

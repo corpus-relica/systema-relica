@@ -5,6 +5,7 @@ import { FactTripleProps } from "./types";
 import { componentStyles } from "./styles";
 import { EntityBadge } from "./EntityBadge";
 import { UIDChip } from "./UIDChip";
+import type { Uid } from "@relica/types";
 
 /**
  * FactTriple displays facts in consistent LH→REL→RH format.
@@ -18,7 +19,7 @@ import { UIDChip } from "./UIDChip";
  */
 // Human-readable role caption; null when the role slot is empty (#949).
 const formatRole = (
-  role?: { uid?: number | null; name?: string | null } | null,
+  role?: { uid?: Uid | null; name?: string | null } | null,
 ): string | null => {
   if (!role) return null;
   const { uid, name } = role;
@@ -37,15 +38,15 @@ export const FactTriple: React.FC<FactTripleProps> = ({
   factUid,
   onEntityClick,
 }) => {
-  const handleEntityClick = (uid: number) => {
+  const handleEntityClick = (uid: Uid) => {
     if (onEntityClick) {
       onEntityClick(uid);
     }
   };
 
   const EntityComponent: React.FC<{
-    entity: { uid: number; name: string };
-    role?: { uid?: number | null; name?: string | null } | null;
+    entity: { uid: Uid; name: string };
+    role?: { uid?: Uid | null; name?: string | null } | null;
     isClickable: boolean;
   }> = ({ entity, role, isClickable }) => {
     const roleCaption = formatRole(role);
@@ -97,7 +98,7 @@ export const FactTriple: React.FC<FactTripleProps> = ({
   };
 
   const RelationComponent: React.FC<{
-    relation: { uid: number; name: string };
+    relation: { uid: Uid; name: string };
     isClickable: boolean;
   }> = ({ relation, isClickable }) => (
     <Box

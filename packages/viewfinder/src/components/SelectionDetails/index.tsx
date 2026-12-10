@@ -8,8 +8,6 @@ import { PanelType } from "./types/selection-state";
 import { NullPanel, FactPanel } from "./panels";
 import { MixedPanel } from "./panels/MixedPanel";
 
-const START_INT_UID_RANGE = 5000000000;
-
 const SelectionDetails = () => {
   const selectionState = useSelectionState();
   const { activePanel, selectedNodes, selectedEdges } = selectionState;
@@ -22,10 +20,9 @@ const SelectionDetails = () => {
       primaryNodeUid
         ? getEntityType(primaryNodeUid).then((res) => res)
         : Promise.resolve(null),
-    enabled:
-      activePanel === PanelType.ENTITY &&
-      !!primaryNodeUid &&
-      primaryNodeUid < START_INT_UID_RANGE,
+    // Any UID, a # number included (#33): the old gate (below 5e9) kept
+    // numbers out, since they were never entities then.
+    enabled: activePanel === PanelType.ENTITY && !!primaryNodeUid,
   });
 
   // Handle loading states for entity queries
@@ -44,11 +41,6 @@ const SelectionDetails = () => {
 
     case PanelType.ENTITY:
       if (!primaryNodeUid) return <NullPanel message="No entity selected" />;
-
-      // Handle integer UIDs (special case)
-      if (primaryNodeUid >= START_INT_UID_RANGE) {
-        return <NullPanel message={`Integer UID: ${primaryNodeUid}`} />;
-      }
 
       // Route to appropriate entity panel based on type
       if (data === "kind" || data === "qualification") {

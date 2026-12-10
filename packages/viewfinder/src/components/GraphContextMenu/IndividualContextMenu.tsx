@@ -13,19 +13,20 @@ import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
 import { useUnloadEntity } from "../../hooks/useUnloadEntity";
+import type { Uid } from "@relica/types";
 
 const SHOW_ALL = "show 'all'";
 const REM_THIS = "rem this";
 const DELETE_THIS = "delete this!";
 
 interface IndividualContextMenuProps {
-  uid: number;
+  uid: Uid;
   category: string;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
 }
 

@@ -5,6 +5,7 @@ import {
   NamedRef,
 } from "../shared/EntityRefList";
 import { Line, Section } from "../shared/OneStep";
+import type { Uid } from "@relica/types";
 
 /** A required role, with the relation or ancestor that declares it. */
 interface RequiredRole extends NamedRef {
@@ -12,7 +13,7 @@ interface RequiredRole extends NamedRef {
 }
 
 interface RelationKindDetailsProps {
-  uid: number;
+  uid: Uid;
   required_roles?: {
     role1: RequiredRole | null;
     role2: RequiredRole | null;
@@ -26,7 +27,7 @@ interface RelationKindDetailsProps {
 const RoleLine: React.FC<{
   label: string;
   role: RequiredRole | null | undefined;
-  uid: number;
+  uid: Uid;
 }> = ({ label, role, uid }) => (
   <Line>
     {label}:{" "}

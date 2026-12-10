@@ -2,6 +2,7 @@ import {
   isLibraryCollection,
   type LibraryEdit,
 } from "@relica/websocket-contracts";
+import { isUid, type Uid } from "@relica/types";
 
 /**
  * Changing the library on purpose (#1340): the panel's side.
@@ -26,27 +27,32 @@ export const EDIT_LABEL: Record<LibraryEditKind, string> = {
 /**
  * Whether the panel offers the library edits: to admins, for a thing whose
  * definitive fact is in a library collection (its UID below 1B). A global
- * definition isn't offered, since the edits can't write global facts yet.
+ * definition isn't offered, since the edits can't write global facts yet:
+ * `isLibraryCollection(null)` is true (global facts are library), so the
+ * null check comes first.
  */
 export function offersLibraryEdits(
   isAdmin: boolean,
   definitiveCollectionUid: unknown,
 ): boolean {
-  const uid = Number(definitiveCollectionUid ?? 0);
-  return isAdmin && uid > 0 && isLibraryCollection(uid);
+  return (
+    isAdmin &&
+    isUid(definitiveCollectionUid) &&
+    isLibraryCollection(definitiveCollectionUid)
+  );
 }
 
 /** What the dialog's fields say so far. */
 export interface EditDraft {
   kind: LibraryEditKind;
   name: string;
-  fromUid: number | null;
-  toUid: number | null;
+  fromUid: Uid | null;
+  toUid: Uid | null;
   definition: string;
 }
 
 /** The edit to preview, once the draft names everything it needs. */
-export function editOf(uid: number, draft: EditDraft): LibraryEdit | null {
+export function editOf(uid: Uid, draft: EditDraft): LibraryEdit | null {
   switch (draft.kind) {
     case "rename": {
       const name = draft.name.trim();

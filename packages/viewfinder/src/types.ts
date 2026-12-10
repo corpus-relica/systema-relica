@@ -1,6 +1,7 @@
+import type { Uid } from "@relica/types";
 export type Concept = {
-  uid: number;
-  descendants: Array<number>;
+  uid: Uid;
+  descendants: Array<Uid>;
 };
 
 export interface ChatMessage {

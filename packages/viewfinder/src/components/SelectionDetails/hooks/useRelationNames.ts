@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { FactActions } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 export interface RelationForm {
   label: string;
@@ -20,14 +21,14 @@ export interface RelationNamesResult {
  * Cached per rel_type_uid with a 5-minute stale time: a kind's surface forms
  * change only when the ontology is edited, not on every user action.
  */
-export const useRelationNames = (relTypeUid: number | null) => {
+export const useRelationNames = (relTypeUid: Uid | null) => {
   return useQuery<RelationNamesResult>({
     queryKey: ["relationNames", relTypeUid],
     queryFn: async (): Promise<RelationNamesResult> => {
       if (!relTypeUid) return { forms: [] };
       const result: any = await portalWs.sendRequest(
         FactActions.GET_RELATION_NAMES,
-        { uid: Number(relTypeUid) },
+        { uid: relTypeUid },
       );
       return {
         forms: Array.isArray(result?.forms) ? result.forms : [],

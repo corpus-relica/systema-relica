@@ -17,6 +17,7 @@ import {
 } from "@relica/constants";
 import type { Fact } from "@relica/types";
 import { setupAuthInterceptors } from "./utils/authFetch";
+import type { Uid } from "@relica/types";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
@@ -25,21 +26,21 @@ const axiosInstance = axios.create({
 // Shared auth interceptors with automatic token refresh on 401
 setupAuthInterceptors(axiosInstance);
 
-export const getSpecializationHierarchy = async (uid: number) => {
+export const getSpecializationHierarchy = async (uid: Uid) => {
   const response = await axiosInstance.get(SPECIALIZATION_HIERARCHY_ENDPOINT, {
     params: { uid },
   });
   return response.data;
 };
 
-export const getCollections = async (uid: number) => {
+export const getCollections = async (uid: Uid) => {
   const response = await axiosInstance.get(COLLECTIONS_ENDPOINT, {
     params: { uid },
   });
   return response.data;
 };
 
-export const getDefinition = async (uid: number) => {
+export const getDefinition = async (uid: Uid) => {
   const response = await axiosInstance.get(GET_DEFINITION_ENDPOINT, {
     params: { uid },
   });
@@ -72,56 +73,56 @@ export const textSearch = async (
   return response.data;
 };
 
-export const getEntityType = async (uid: number) => {
+export const getEntityType = async (uid: Uid) => {
   const result = await axiosInstance.get(ENTITY_TYPE_ENDPOINT, {
     params: { uid },
   });
   return result.data.type;
 };
 
-export const getEntityCategory = async (uid: number) => {
+export const getEntityCategory = async (uid: Uid) => {
   const type = await axiosInstance.get(ENTITY_CATEGORY_ENDPOINT, {
     params: { uid },
   });
   return type.data;
 };
 
-export const getAllRelatedFacts = async (uid: number) => {
+export const getAllRelatedFacts = async (uid: Uid) => {
   const response = await axiosInstance.get(ALL_RELATED_FACTS_ENDPOINT, {
     params: { uid },
   });
   return response.data;
 };
 
-export const getSubtypes = async (uid: number): Promise<Fact[]> => {
+export const getSubtypes = async (uid: Uid): Promise<Fact[]> => {
   const response = await axiosInstance.get(SUBTYPES_ENDPOINT, {
     params: { uid },
   });
   return response.data.subtypes;
 };
 
-export const getSubtypesCone = async (uid: number) => {
+export const getSubtypesCone = async (uid: Uid) => {
   const response = await axiosInstance.get(SUBTYPES_CONE_ENDPOINT, {
     params: { uid },
   });
   return response.data;
 };
 
-export const getClassified = async (uid: number): Promise<Fact[]> => {
+export const getClassified = async (uid: Uid): Promise<Fact[]> => {
   const response = await axiosInstance.get(CLASSIFIED_ENDPOINT, {
     params: { uid },
   });
   return response.data.facts;
 };
 
-export const getClassificationFact = async (uid: number) => {
+export const getClassificationFact = async (uid: Uid) => {
   const response = await axiosInstance.get(CLASSIFICATION_FACT_ENDPOINT, {
     params: { uid },
   });
   return response.data;
 };
 
-export const resolveUIDs = async (uids: number[]) => {
+export const resolveUIDs = async (uids: Uid[]) => {
   const response = await axiosInstance.get("/entities", {
     params: { uids: "[" + uids.join(",") + "]" },
   });
@@ -140,7 +141,7 @@ export const getEntityPrompt = async ({
   return response.data;
 };
 
-export const postEntityPrompt = async (uid: number, prompt: string) => {
+export const postEntityPrompt = async (uid: Uid, prompt: string) => {
   const response = await axiosInstance.post("/retrieveEntity/prompt", {
     uid,
     prompt,

@@ -1,3 +1,4 @@
+import { isUid } from "@relica/types";
 import React, { useState } from "react";
 import {
   Box,
@@ -104,7 +105,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     }
 
     // Handle different value types
-    if (type === "uid" && typeof value === "number") {
+    if (type === "uid" && isUid(value)) {
       return <UIDChip uid={value} />;
     }
 

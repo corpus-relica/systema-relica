@@ -21,10 +21,11 @@ import {
 } from "@mui/icons-material";
 import type { MethodInfo } from "@relica/websocket-contracts";
 import { InvokeMethodForm } from "./InvokeMethodForm";
+import type { Uid } from "@relica/types";
 
 export interface MethodListItemProps {
   method: MethodInfo;
-  entityUid: number;
+  entityUid: Uid;
 }
 
 const cellSx = {

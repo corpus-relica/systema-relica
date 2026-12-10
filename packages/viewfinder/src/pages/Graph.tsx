@@ -22,7 +22,7 @@ import Button from "@mui/material/Button";
 import Modal from "@mui/material/Modal";
 
 import GraphAndSelectionLayout from "./GraphToo";
-import type { Fact } from "@relica/types";
+import { isUid, type Fact, type Uid } from "@relica/types";
 import { entityLabel, relationLabel } from "../utils/factLabels";
 import type { AppProps } from "@relica/3d-graph-ui";
 
@@ -52,11 +52,14 @@ const Graph = observer(() => {
   const { facts } = factDataStore;
   const graphView = rootStore.graphViewStore.get(rootStore.environmentId);
 
-  const [selectedNode] = useStore<string | number | null>("selectedNode", null);
-  const [selectedEdge] = useStore<number | null>("selectedEdge", null);
+  // A selection stored before UIDs were text (#33) holds a number: dropped.
+  const [storedNode] = useStore<unknown>("selectedNode", null);
+  const [storedEdge] = useStore<unknown>("selectedEdge", null);
+  const selectedNode = isUid(storedNode) ? storedNode : null;
+  const selectedEdge = isUid(storedEdge) ? storedEdge : null;
 
   const [searchUIOpen, setSearchUIOpen] = useState(false);
-  const [filter] = useState<number>(0);
+  const [filter] = useState<Uid | null>(null);
 
   const PANEL_MIN = 240;
   const PANEL_MAX = 560;
@@ -78,7 +81,7 @@ const Graph = observer(() => {
     localStorage.setItem(STORAGE_KEY, String(panelWidth));
   }, [panelWidth]);
 
-  const selectNode = (id: number) => {
+  const selectNode = (id: Uid) => {
     const userId = authStore.userId;
     const environmentId = rootStore.environmentId;
     portalSocket.send(PortalUserActions.SELECT_ENTITY, {
@@ -89,7 +92,7 @@ const Graph = observer(() => {
   };
 
   const { unloadEntity } = useUnloadEntity();
-  const handleNodeAffordance = (uid: number, affordanceId: string) => {
+  const handleNodeAffordance = (uid: Uid, affordanceId: string) => {
     switch (affordanceId) {
       case "unload":
         unloadEntity(uid);
@@ -115,15 +118,15 @@ const Graph = observer(() => {
   const [open, setOpen] = useState(false);
   const [x, setX] = useState(0);
   const [y, setY] = useState(0);
-  const [uid, setUid] = useState<number | null>(0);
+  const [uid, setUid] = useState<Uid | null>(null);
   const [type, setType] = useState("");
-  const [relType, setRelType] = useState(0);
+  const [relType, setRelType] = useState<Uid | null>(null);
 
   const handleContextMenuTrigger = async (
-    uid: number | null,
+    uid: Uid | null,
     type: string,
     event: Parameters<AppProps["onNodeRightClick"]>[1],
-    rel_type_uid?: number,
+    rel_type_uid?: Uid,
   ) => {
     event.preventDefault();
     setX(event.clientX);
@@ -140,7 +143,7 @@ const Graph = observer(() => {
 
   // END MENU
 
-  const handleEdgeRollOver = (uid: number) => {
+  const handleEdgeRollOver = (uid: Uid) => {
     // const fact = factDataStore.facts.find((fact) => fact.fact_uid === uid);
     // const uid2 = fact?.rel_type_uid;
     // graphViewStore.hoveredLinkType = uid2;
@@ -185,7 +188,7 @@ const Graph = observer(() => {
       const allFacts = [...facts, ...groundingFacts];
 
       // Extract all unique entity UIDs
-      const entityUIDs = new Set<number>();
+      const entityUIDs = new Set<Uid>();
 
       allFacts.forEach((fact: any) => {
         if (fact.lh_object_uid) entityUIDs.add(fact.lh_object_uid);
@@ -318,7 +321,7 @@ const Graph = observer(() => {
           <XXX
             token={token}
             mode={filter ? "constrained" : "search"}
-            constraintUID={filter}
+            constraintUID={filter ?? undefined}
             constraintLabel={
               filter ? `Constrained to UID: ${filter}` : undefined
             }

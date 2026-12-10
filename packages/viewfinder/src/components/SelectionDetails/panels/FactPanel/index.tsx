@@ -48,23 +48,36 @@ import {
   useFactCollectionMutation,
 } from "../../hooks/useCollections";
 import { FactActions } from "@relica/websocket-contracts";
-import { Fact } from "@relica/types";
+import {
+  CLASSIFICATION,
+  type Fact,
+  QUALIFICATION,
+  SPECIALIZATION,
+  type Uid,
+} from "@relica/types";
 import FactSearchUI from "@relica/fact-search-ui";
 import { portalWs } from "../../../../socket";
 import { useFactSearchUIFunctions } from "../../../../hooks/useFactSearchUIFunctions";
 import { useStores } from "../../../../context/RootStoreContext";
 import { canWriteFact, moveTargets } from "./factWriteRule";
 import { factDates } from "./factDates";
+import { pathUid } from "../../../../utils/pathUid";
 
 // Relation quintessential root — its subtype cone is "all kinds of relation".
-const RELATION_ROOT_UID = 2850;
+const RELATION_ROOT_UID = "2850";
 
 /**
  * Relation types whose facts carry the entity's canonical name (or a term) in
  * lh_object_name, so the LH name is editable from this panel (#833):
  * 1146 specialization, 1225 classification, 1726, 1981 synonym, 1986 inverse.
  */
-const RENAMEABLE_REL_TYPES = new Set<number>([1146, 1225, 1726, 1981, 1986]);
+const RENAMEABLE_REL_TYPES = new Set<Uid>([
+  SPECIALIZATION,
+  CLASSIFICATION,
+  QUALIFICATION,
+  "1981",
+  "1986",
+]);
 
 /**
  * FactPanel displays comprehensive details when a user selects an edge (fact) in the graph view.
@@ -155,7 +168,7 @@ export const FactPanel: React.FC = () => {
   };
 
   // Handle entity navigation
-  const handleEntityClick = (uid: number) => {
+  const handleEntityClick = (uid: Uid) => {
     console.log("Navigate to entity:", uid);
     // TODO: Implement entity navigation
   };
@@ -178,7 +191,7 @@ export const FactPanel: React.FC = () => {
 
   // Handle definition update
   const handleDefinitionUpdate = (
-    factUid: number,
+    factUid: Uid,
     partial: string,
     full: string,
   ) => {
@@ -188,7 +201,7 @@ export const FactPanel: React.FC = () => {
 
   // Move the fact to another collection; null makes it global, which only
   // admins are offered (#1051). Archivist names the collection and decides.
-  const handleCollectionChange = (collectionUid: number | null) => {
+  const handleCollectionChange = (collectionUid: Uid | null) => {
     if (!fact || !factUid) return;
     updateFactCollection({ factUid, collectionUid });
   };
@@ -507,7 +520,7 @@ export const FactPanel: React.FC = () => {
     returns?: any[];
     description?: string;
   } | null = null;
-  if (typedFact.rel_type_uid === 1225 && typedFact.full_definition) {
+  if (typedFact.rel_type_uid === CLASSIFICATION && typedFact.full_definition) {
     try {
       const parsed =
         typeof typedFact.full_definition === "string"
@@ -880,7 +893,9 @@ export const FactPanel: React.FC = () => {
                 variant="outlined"
                 startIcon={<CodeIcon sx={{ fontSize: "0.8rem" }} />}
                 onClick={() =>
-                  navigate(`/methods?entityUid=${typedFact.lh_object_uid}`)
+                  navigate(
+                    `/methods?entityUid=${pathUid(typedFact.lh_object_uid)}`,
+                  )
                 }
                 color="info"
                 sx={{

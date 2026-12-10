@@ -7,6 +7,7 @@ import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
 import { useUnloadEntity } from "../../hooks/useUnloadEntity";
+import type { Uid } from "@relica/types";
 
 const LOAD_QUALIFIER = "load qualifier";
 const LOAD_ALL_RELATED = "load all related";
@@ -14,12 +15,12 @@ const UNLOAD_THIS = "unload this";
 const DELETE_THIS = "delete this!";
 
 interface QualificationContextMenuProps {
-  uid: number;
+  uid: Uid;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
 }
 

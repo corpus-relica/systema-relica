@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { FactActions } from "@relica/websocket-contracts";
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 import { getAllRelatedFacts } from "../../../RLCBaseClient";
 import { portalWs } from "../../../socket";
 import { errorMessageOf } from "../../../utils/ErrorHandler";
@@ -9,7 +9,7 @@ import { errorMessageOf } from "../../../utils/ErrorHandler";
  * Hook to fetch fact details using Archivist fact API
  * Returns fact data compatible with Fact interface
  */
-export const useFactDetails = (factUid: number | null) => {
+export const useFactDetails = (factUid: Uid | null) => {
   return useQuery({
     queryKey: ["factDetails", factUid],
     queryFn: async (): Promise<Fact | null> => {
@@ -20,7 +20,7 @@ export const useFactDetails = (factUid: number | null) => {
 
         // Use the new FactActions.GET endpoint via Portal
         const result = await portalWs.sendRequest(FactActions.GET, {
-          uid: Number(factUid),
+          uid: factUid,
         });
 
         console.log(`useFactDetails: Received fact data:`, result);

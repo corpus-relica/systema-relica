@@ -16,17 +16,18 @@ import { Search as SearchIcon } from "@mui/icons-material";
 import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import type { Uid } from "@relica/types";
 
 const CLEAR_ALL = "Clear all";
 const SEARCH = "Search";
 
 interface IndividualContextMenuProps {
-  // uid: number;
+  // uid: Uid;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  // setUidToDelete: (uid: number) => void;
+  // setUidToDelete: (uid: Uid) => void;
   // setWarnIsOpen: (isOpen: boolean) => void;
   setSearchUIOpen: (isOpen: boolean) => void;
 }

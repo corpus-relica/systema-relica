@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { EntityRefLink, NamedRef } from "./EntityRefList";
+import type { Uid } from "@relica/types";
 
 /**
  * Something a kind has by being that kind, granted on the kind itself or
@@ -11,7 +12,7 @@ import { EntityRefLink, NamedRef } from "./EntityRefList";
 export interface Grant extends NamedRef {
   grantedBy: NamedRef;
   own: boolean;
-  factUid: number;
+  factUid: Uid;
 }
 
 interface GrantGroupsProps<G extends Grant> {
@@ -32,7 +33,7 @@ interface Group<G> {
 
 /** The grants by grantor, in the order the grantors first appear. */
 const groupByGrantor = <G extends Grant>(grants: G[]): Group<G>[] => {
-  const groups = new Map<number, Group<G>>();
+  const groups = new Map<Uid, Group<G>>();
   for (const grant of grants) {
     const uid = grant.grantedBy.uid;
     if (!groups.has(uid)) {
@@ -62,7 +63,7 @@ export const GrantGroups = <G extends Grant>({
   hideWhenEmpty,
 }: GrantGroupsProps<G>) => {
   const groups = groupByGrantor(grants ?? []);
-  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [open, setOpen] = useState<Record<Uid, boolean>>({});
 
   if (groups.length === 0 && hideWhenEmpty) return null;
 

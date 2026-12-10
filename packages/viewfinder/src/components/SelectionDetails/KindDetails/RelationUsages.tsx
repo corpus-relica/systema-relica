@@ -18,6 +18,7 @@ import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import { portalSocket } from "../../../socket";
 import { useStores } from "../../../context/RootStoreContext";
 import { useRelationInstances } from "../hooks/useRelationInstances";
+import type { Uid } from "@relica/types";
 
 const PAGE_SIZE = 25;
 
@@ -37,7 +38,7 @@ const bodyCellSx = {
 };
 
 interface RelationUsagesProps {
-  uid: number;
+  uid: Uid;
 }
 
 // #948: paginated list of facts USING this relation kind as predicate, each
@@ -56,7 +57,7 @@ const RelationUsages: React.FC<RelationUsagesProps> = ({ uid }) => {
   const facts = data?.facts ?? [];
   const totalCount = data?.totalCount ?? 0;
 
-  const handleLoadFact = (factUid: number) => {
+  const handleLoadFact = (factUid: Uid) => {
     portalSocket.send(PortalUserActions.LOAD_FACT_INSTANCE, {
       factUid,
       userId: rootStore.authStore.userId,

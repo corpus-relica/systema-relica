@@ -8,9 +8,10 @@ import {
 import { updateModelName } from "../../../../CCClient";
 import { UIDChip, ValidationIndicator } from "../index";
 import { panelStyles } from "../styles";
+import type { Uid } from "@relica/types";
 
 interface EnhancedIndividualNameProps {
-  uid: number;
+  uid: Uid;
   name: string;
   editable?: boolean;
 }

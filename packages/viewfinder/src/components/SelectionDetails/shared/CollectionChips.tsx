@@ -16,6 +16,7 @@ import {
 } from "@mui/icons-material";
 import { CollectionChipsProps } from "./types";
 import { useAllCollections } from "../hooks/useCollections";
+import type { Uid } from "@relica/types";
 
 /**
  * CollectionChips displays and manages collection assignments for entities.
@@ -45,14 +46,14 @@ export const CollectionChips: React.FC<CollectionChipsProps> = ({
     }
   };
 
-  const handleCollectionSelect = (collectionUid: number) => {
+  const handleCollectionSelect = (collectionUid: Uid) => {
     if (onAdd) {
       onAdd(collectionUid);
     }
     setAnchorEl(null);
   };
 
-  const handleRemove = (collectionUid: number) => {
+  const handleRemove = (collectionUid: Uid) => {
     if (editable && onRemove) {
       onRemove(collectionUid);
     }

@@ -8,21 +8,22 @@ import {
   formatPeriod,
   formatPoint,
 } from "../shared/time";
+import type { Uid } from "@relica/types";
 
 interface RelatedRef {
   relation: NamedRef;
   thing: NamedRef;
-  factUid: number;
+  factUid: Uid;
 }
 
 interface TimePoint {
-  uid: number;
+  uid: Uid;
   unix_time_ms: number;
 }
 
 /** A point, a period or a date, as Clarity2's aspect reader sends it. */
 interface TemporalAspectProps {
-  uid: number;
+  uid: Uid;
   name: string;
   type?: string;
   unix_time_ms?: number | null;
@@ -44,11 +45,11 @@ export const isTemporal = (data: any): boolean =>
   data?.calendar_date != null;
 
 /** What each time anchor reads as from the time's side (#1231). */
-const TIME_OF_TITLES: Array<[number, string]> = [
-  [4872, "Period of"],
-  [4871, "Deadline of"],
-  [4800, "Time of"],
-  [4866, "Birth date of"],
+const TIME_OF_TITLES: Array<[Uid, string]> = [
+  ["4872", "Period of"],
+  ["4871", "Deadline of"],
+  ["4800", "Time of"],
+  ["4866", "Birth date of"],
 ];
 
 /** The time itself, readable (#1231). */

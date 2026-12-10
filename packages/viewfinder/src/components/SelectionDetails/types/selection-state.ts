@@ -1,4 +1,5 @@
 // Selection state management types for panel routing
+import type { Uid } from "@relica/types";
 
 export enum PanelType {
   NONE = "none", // No selection
@@ -12,17 +13,17 @@ export enum PanelType {
 
 export interface SelectionState {
   mode: "none" | "entity" | "fact" | "multi-entity" | "multi-fact" | "mixed";
-  selectedNodes: number[];
-  selectedEdges: number[];
+  selectedNodes: Uid[];
+  selectedEdges: Uid[];
   activePanel: PanelType;
 }
 
 // Helper type to determine panel type from selection
 export interface SelectionContext {
-  selectedNode?: number | null;
-  selectedEdge?: number | null;
-  selectedNodes?: number[];
-  selectedEdges?: number[];
+  selectedNode?: Uid | null;
+  selectedEdge?: Uid | null;
+  selectedNodes?: Uid[];
+  selectedEdges?: Uid[];
 }
 
 // Panel routing configuration

@@ -2,10 +2,11 @@ import React from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { useLoadInGraph } from "./useLoadInGraph";
+import type { Uid } from "@relica/types";
 
 /** A thing a model points at, with its name (#1156). */
 export interface NamedRef {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 

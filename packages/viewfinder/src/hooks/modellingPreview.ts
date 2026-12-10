@@ -3,7 +3,7 @@ import type {
   ModelValidationSummary,
   PreviewFactCheck,
 } from "@relica/websocket-contracts";
-import { isTempUid } from "@relica/types";
+import { isTempUid, isUid, type Uid } from "@relica/types";
 import { describeBatchRejection } from "../utils/batchRejection";
 
 /**
@@ -121,11 +121,11 @@ export const PREVIEW_INDEX = "__previewIndex";
  * (`@relica/types` `isTempUid`, #1263). Any other UID names an entity that
  * already exists.
  */
-export const isNewUid = (uid: unknown): boolean => isTempUid(uid);
+export const isNewUid = (uid: unknown): boolean => isUid(uid) && isTempUid(uid);
 
 /** A point a new period begins or ends at that already exists (#1126). */
 export interface ExistingPoint {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -138,15 +138,15 @@ export function existingPeriodPoints(facts: any[]): {
   start: ExistingPoint | null;
   end: ExistingPoint | null;
 } {
-  const pointOf = (rel: number): ExistingPoint | null => {
+  const pointOf = (rel: Uid): ExistingPoint | null => {
     const fact = facts.find(
-      (f) => Number(f.rel_type_uid) === rel && isNewUid(f.lh_object_uid),
+      (f) => f.rel_type_uid === rel && isNewUid(f.lh_object_uid),
     );
     return fact && !isNewUid(fact.rh_object_uid)
-      ? { uid: Number(fact.rh_object_uid), name: fact.rh_object_name }
+      ? { uid: fact.rh_object_uid, name: fact.rh_object_name }
       : null;
   };
-  return { start: pointOf(1384), end: pointOf(1281) };
+  return { start: pointOf("1384"), end: pointOf("1281") };
 }
 
 /**

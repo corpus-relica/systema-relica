@@ -21,6 +21,7 @@ import ColumnOrderControl from "../components/ColumnOrderControl";
 import { SessionGraphView } from "../components/SessionGraphView";
 import SelectionDetails from "../components/SelectionDetails";
 import { BORDER_SUBTLE } from "../tokens";
+import type { Uid } from "@relica/types";
 
 interface GraphAndSelectionProps
   extends Pick<
@@ -46,20 +47,20 @@ interface GraphAndSelectionProps
   handleClose: () => void;
   x: number;
   y: number;
-  uid: number | null;
+  uid: Uid | null;
   type: string;
-  relType: number;
+  relType: Uid | null;
   selectNode: AppProps["onNodeClick"];
   handleContextMenuTrigger: (
-    uid: number | null,
+    uid: Uid | null,
     type: string,
     event: Parameters<AppProps["onNodeRightClick"]>[1],
-    relType?: number,
+    relType?: Uid,
   ) => void;
   handleEdgeRollOver: AppProps["onEdgeRollOver"];
   handleEdgeRollOut: AppProps["onEdgeRollOut"];
   handleEdgeClick: AppProps["onEdgeClick"];
-  selectedNode: string | number | null;
+  selectedNode: Uid | null;
   setSearchUIOpen: (open: boolean) => void;
   panelCollapsed: boolean;
   onPanelToggle: () => void;
@@ -168,7 +169,7 @@ const GraphAndSelectionLayout = ({
           handleClose={handleClose}
           x={x}
           y={y}
-          uid={uid ?? 0}
+          uid={uid}
           type={type}
           relType={relType}
           setSearchUIOpen={setSearchUIOpen}
@@ -343,7 +344,7 @@ const GraphAndSelectionLayout = ({
                 fact && fact.rel_type_uid,
               );
             }}
-            selectedNode={selectedNode == null ? null : Number(selectedNode)}
+            selectedNode={selectedNode}
             selectedEdge={selectedEdge}
             paletteMap={paletteMap}
             showStats={showGraphStats}

@@ -28,10 +28,11 @@ import {
   TEXT_MUTED,
   SURFACE_RAISED,
 } from "../../tokens";
+import type { Uid } from "@relica/types";
 
 export interface MethodListProps {
   methods: MethodDefinitionRecord[];
-  selectedUid: number | null;
+  selectedUid: Uid | null;
   onSelect: (method: MethodDefinitionRecord) => void;
   onCreate: () => void;
   onDelete: (method: MethodDefinitionRecord) => void;
