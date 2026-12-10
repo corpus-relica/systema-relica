@@ -35,7 +35,7 @@ const ROLES: Record<Uid, [Uid, Uid]> = {
   "1190": ["4743", "4744"],
 };
 
-// who may play each role (the nearest 4714 grant)
+// who may play each role (the nearest grant)
 const PLAYERS: Record<Uid, Uid[]> = {
   "5606": ["730000"],
   "4552": ["730000"],

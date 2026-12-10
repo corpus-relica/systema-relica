@@ -27,8 +27,11 @@ import {
   Fact,
   REQUIRES_ROLE_1,
   REQUIRES_ROLE_2,
+  ROLE_GRANT,
   Uid,
 } from "@relica/types";
+import { FactNames } from "../fact/fact-names";
+import { roleOneOnLeft, type Readings } from "../fact/duplicates";
 
 /** A row of the entity metadata queries (`entity-metadata.query.ts`). */
 interface EntityMetadataRow {
@@ -658,48 +661,28 @@ export class GellishBaseService {
     return result;
   };
 
+  /**
+   * The roles a kind (or one of its supertypes below "anything") is granted,
+   * as player-first rows (see getPossibleRolePlayers), by fact UID. Unscoped:
+   * for `getFactsAboutKind` only.
+   */
   getPossibleRoles = async (uid: Uid) => {
-    const specH = await this._getSpecializationHierarchyInternal(uid);
-    const facts = specH.facts;
-
-    let i = 0;
-    const uniqueResults = new Set();
-
-    while (i < facts.length - 1) {
-      const fact = facts[i];
-
-      // Query for possible roles (rel_type_uid 4714 = can have role)
-      const query = `
-        SELECT * FROM facts
-        WHERE lh_object_uid = $1
-        AND rel_type_uid = '4714'
-      `;
-
-      const res = await this.graphService.execQuery<Fact>(query, [
-        fact.lh_object_uid,
-      ]);
-
-      res.forEach((item) => {
-        // Add rel_type_name from the relationship type
-        const transformedItem = {
-          ...item,
-          rel_type_name: "can have role", // This would need to be looked up properly
-        };
-        uniqueResults.add(JSON.stringify(transformedItem));
-      });
-
-      i++;
-    }
-
-    if (uniqueResults.size === 0) {
-      return [];
-    }
-
-    const transformedResult = Array.from(uniqueResults).map((item: string) =>
-      JSON.parse(item),
+    const lineage = await this.cacheService.lineageOf(uid);
+    const levels = (lineage.length > 0 ? lineage : [uid]).filter(
+      (level) => level !== "730000",
     );
-
-    return transformedResult;
+    const stored = await this.graphService.execQuery<Fact>(
+      `
+      SELECT * FROM facts
+      WHERE rel_type_uid = ANY($2::text[])
+      AND (lh_object_uid = ANY($1::text[]) OR rh_object_uid = ANY($1::text[]))
+    `,
+      [levels, await this.grantRelations()],
+    );
+    const grants = await this.playerFirst(stored);
+    return grants
+      .filter((fact) => levels.includes(fact.lh_object_uid))
+      .sort((a, b) => compareUids(a.fact_uid, b.fact_uid));
   };
 
   getPartialDefs = async (uid: Uid) => {
@@ -945,12 +928,24 @@ export class GellishBaseService {
   /**
    * The kinds that can play a role, nearest grant first (#1246): walk the
    * role's cached lineage (the role itself, then its supertypes, nearest
-   * first) and stop at the first level with any `player > 4714 > level`;
-   * a nearer grant hides the levels above it. Returns that level's raw 4714
-   * rows by fact UID: the player on the LH, the granting level on the RH.
-   * Scoped: only grants in the caller's collections (and global ones); the
-   * chain itself is the full lineage either way, so validation and the
-   * details panel walk the same levels. An empty scope reads nothing.
+   * first) and stop at the first level with any grant; a nearer grant hides
+   * the levels above it.
+   *
+   * A grant is a fact of 5343 or one of its subtypes (#16, Gellish 2020;
+   * 2012's 4714 means something else there). Role 1 is the player, role 2
+   * the role, and which end is which is read from the fact's phrase, never
+   * its position: the library stores every grant role first with an inverse
+   * phrase (`guarded > 5343 "is by definition a role of a" > anything`), and
+   * since the role's lineage reaches 730000 its right end is inside the
+   * levels too. Relica writes grants player first with the base phrase; a
+   * phrase the relation doesn't record reads as stored.
+   *
+   * Returns that level's grants by fact UID, each as a row with the player
+   * on the LH and the granting level on the RH, whichever way it is stored
+   * (the fact's own `fact_uid`, relation and collection). Scoped: only grants
+   * in the caller's collections (and global ones); the chain itself is the
+   * full lineage either way, so validation and the details panel walk the
+   * same levels. An empty scope reads nothing.
    */
   getPossibleRolePlayers = async (roleUID: Uid, visibleCollections: Uid[]) => {
     if (!visibleCollections || visibleCollections.length === 0) return [];
@@ -962,21 +957,59 @@ export class GellishBaseService {
     return this._getPossibleRolePlayersImpl(roleUID, null);
   };
 
+  /** 5343 and its subtypes, from the taxonomy cache. */
+  private grantRelations = async (): Promise<Uid[]> => [
+    ROLE_GRANT,
+    ...(await this.cacheService.allDescendantsOf(ROLE_GRANT)),
+  ];
+
+  /**
+   * `facts` with the player on the LH and the role on the RH, each fact's
+   * sides read from its phrase (see getPossibleRolePlayers).
+   */
+  private playerFirst = async (facts: Fact[]): Promise<Fact[]> => {
+    if (facts.length === 0) return [];
+    const relations = [...new Set(facts.map((f) => f.rel_type_uid))];
+    const wordings = await new FactNames(
+      this.graphService,
+      this,
+      this.cacheService,
+    ).relationWordings(
+      relations.map((rel_type_uid) => ({ rel_type_uid })),
+      null,
+    );
+    const readings: Readings = new Map(
+      [...wordings].map(([uid, wording]) => [uid, wording.readings]),
+    );
+    return facts.map((fact) =>
+      roleOneOnLeft(fact, readings)
+        ? fact
+        : {
+            ...fact,
+            lh_object_uid: fact.rh_object_uid,
+            lh_object_name: fact.rh_object_name,
+            rh_object_uid: fact.lh_object_uid,
+            rh_object_name: fact.lh_object_name,
+          },
+    );
+  };
+
   private _getPossibleRolePlayersImpl = async (
     roleUID: Uid,
     visibleCollections: Uid[] | null,
   ) => {
     const lineage = await this.cacheService.lineageOf(roleUID);
     const levels = lineage.length > 0 ? lineage : [roleUID];
-    const grants = await this.graphService.execQuery<Fact>(
+    const stored = await this.graphService.execQuery<Fact>(
       `
       SELECT * FROM facts
-      WHERE rel_type_uid = '4714'
-      AND rh_object_uid = ANY($1::text[])
+      WHERE rel_type_uid = ANY($3::text[])
+      AND (rh_object_uid = ANY($1::text[]) OR lh_object_uid = ANY($1::text[]))
       AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
     `,
-      [levels, visibleCollections],
+      [levels, visibleCollections, await this.grantRelations()],
     );
+    const grants = await this.playerFirst(stored);
     for (const level of levels) {
       const atLevel = grants.filter((fact) => fact.rh_object_uid === level);
       if (atLevel.length > 0) {

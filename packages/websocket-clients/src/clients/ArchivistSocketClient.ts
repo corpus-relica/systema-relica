@@ -836,8 +836,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   /**
    * The kinds that can play a role, nearest grant first, from grants in the
-   * caller's collections (#1246): raw 4714 rows, the player on the LH and
-   * the granting level on the RH.
+   * caller's collections (#1246): grant rows (5343 or a subtype, #16), the
+   * player on the LH and the granting level on the RH however stored.
    */
   async getPossibleRolePlayers(
     roleUid: Uid,

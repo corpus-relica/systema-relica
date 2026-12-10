@@ -802,7 +802,8 @@ export type FactUnrelateByTripleResponse = z.infer<
 >;
 
 // Required-roles query (#841): resolve a relation kind's effective required
-// role-1 (4731) and role-2 (4733), inherited up the 1146 hierarchy.
+// role-1 (5944) and role-2 (5945, Gellish 2020, #16), inherited up the 1146
+// hierarchy.
 export const FactGetRequiredRolesMessageSchema = z.object({
   uid: uidSchema,
 });
@@ -831,10 +832,12 @@ export type FactGetRequiredRolesResponse = z.infer<
 >;
 
 // Possible role players (#1246): the kinds that can play a role, nearest
-// grant first (the role's lineage, first level with any `player > 4714 >
-// level`), from grants in the caller's collections only. The caller's scope
-// is required; an empty one answers nothing. Each row is the raw 4714 fact:
-// the player on the LH, the granting level on the RH.
+// grant first (the role's lineage, first level with any grant), from grants
+// in the caller's collections only. The caller's scope is required; an empty
+// one answers nothing. A grant is a fact of 5343 or a subtype (Gellish 2020,
+// #16), read by its phrase: each row has the player on the LH and the
+// granting level on the RH whichever way the fact is stored, with the
+// fact's own fact_uid.
 export const FactGetPossibleRolePlayersMessageSchema = z.object({
   uid: uidSchema,
   visibleCollections: z.array(uidSchema),

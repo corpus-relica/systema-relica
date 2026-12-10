@@ -26,7 +26,7 @@ import { Uid } from "@relica/types";
  * classifications correctly is a content check.
  *
  * Fixture: fx_relR requires fx_role1 (5944) and fx_role2 (5945); fx_KindA can
- * play both (4714), fx_KindA2 ⊂ fx_KindA inherits that, fx_KindB can play
+ * play both (5343), fx_KindA2 ⊂ fx_KindA inherits that, fx_KindB can play
  * neither. `ind > fx_relR > other` makes an individual depend on its roles.
  */
 describe("assert: step and reclassification validator — platform E2E (#1056)", () => {
@@ -40,7 +40,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
   const RELATION_ROOT_UID = "2850";
   const REQ_ROLE1 = "5944"; // Gellish 2020 (#16)
   const REQ_ROLE2 = "5945";
-  const CAN_PLAY = "4714";
+  const CAN_PLAY = "5343"; // a role grant, player first (#16)
   const CLASSIFICATION = "1225";
 
   let kindA: Uid;
@@ -65,7 +65,7 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
   const names = new Map<Uid, string>([
     [REQ_ROLE1, "has by definition as first role a"],
     [REQ_ROLE2, "has by definition as second role a"],
-    [CAN_PLAY, "can play role"],
+    [CAN_PLAY, "can by definition possibly play a role as a"],
     [PHYSICAL_OBJECT_UID, "physical object"],
     [ROLE_ROOT_UID, "role"],
     [RELATION_ROOT_UID, "relation"],

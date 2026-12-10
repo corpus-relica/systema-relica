@@ -36,7 +36,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
   const RELATION_ROOT_UID = "2850";
   const REQ_ROLE1 = "5944"; // Gellish 2020 (#16)
   const REQ_ROLE2 = "5945";
-  const CAN_PLAY = "4714";
+  const CAN_PLAY = "5343"; // a role grant, player first (#16)
 
   let thing: Uid;
   let kindA: Uid;
@@ -46,7 +46,7 @@ describe("method dry runs: Submit's verdict — platform E2E (#1265)", () => {
   const names = new Map<Uid, string>([
     [REQ_ROLE1, "has by definition as first role a"],
     [REQ_ROLE2, "has by definition as second role a"],
-    [CAN_PLAY, "can play role"],
+    [CAN_PLAY, "can by definition possibly play a role as a"],
     [PHYSICAL_OBJECT_UID, "physical object"],
     [ROLE_ROOT_UID, "role"],
     [RELATION_ROOT_UID, "relation"],
