@@ -7,7 +7,11 @@
 --   docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expressions.check.sql
 --
 -- A role is "<uid> <name>@<relation that declares it>", found closest-first up
--- the 1146 chain. When the page changes, change the expectations here too.
+-- the 1146 chain through 5944/5945 (Gellish 2020, #16). When the page
+-- changes, change the expectations here too.
+--
+-- Not yet ported to a text-UID install (#29): it compares bigint UIDs, and
+-- only the role rows (2850, 5343, 5944, 5945) carry 2020's values.
 
 WITH RECURSIVE
 expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALUES
@@ -38,13 +42,13 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (1986, 'inverse for a term for an object', '1980', '5615 something denoted by an inverse term@1986', '4552 something denoted by a base term@1980', 'is an inverse of', NULL),
   (5523, 'symbol for a term for an object', '1980', '5618 something denoted by a symbolic term@5523', '4552 something denoted by a base term@1980', 'is a symbol for', NULL),
   (2069, 'conceptual possession of an aspect by an individual thing', '4698', '4705 conceptual possessor@2069', '4620 conceptually possessed@2069', NULL, NULL),
-  (2850, 'relation', '2852', '4729 relator@2850', '4824 related@2850', NULL, NULL),
+  (2850, 'relation', '2852', '5954 first role in a relation@2850', '5955 second role in a relation@2850', NULL, NULL),
+  -- Gellish 2020's required-role relations (#16); their forward phrases are 6066 rows
+  (5944, 'by definition being a first role in a relation', '5761', '4806 conceptual requirer of a role in relation@4732', '4620 conceptual intrinsic aspect@2069', NULL, NULL),
+  (5945, 'by definition being a second role in a relation', '5761', '4806 conceptual requirer of a role in relation@4732', '4620 conceptual intrinsic aspect@2069', NULL, NULL),
   (4648, 'conceptual involvement in an occurrence', '4900', '4766 conceptual involving occurrence@4648', '4765 conceptually involved in an occurrence@4648', 'can involve a', NULL),
   (4671, 'cause of begin of state', '1922', '3941 cause@1922', '3940 caused@1922', NULL, NULL),
   (4672, 'cause of end of state', '1922', '3941 cause@1922', '3940 caused@1922', NULL, NULL),
-  (4714, 'conceptual playing of a role by an individual thing', '2069', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', NULL, NULL),
-  (4731, 'conceptual first required role for members of a subtype of relation', '4732', '4806 conceptual requirer of a role in relation@4732', '4620 conceptually possessed@2069', NULL, NULL),
-  (4733, 'conceptual second required role for members of a subtype of relation', '4732', '4806 conceptual requirer of a role in relation@4732', '4620 conceptually possessed@2069', NULL, NULL),
   (4761, 'involvement as performer', '5687', '5529 being performed@4761', '640020 performer@4761', 'is performed by', NULL),
   (4767, 'involvement in an occurrence', '4961', '4773 involver@4767', '4546 involved@4767', NULL, NULL),
   (4785, 'involvement as input', '4767', '4773 involver@4767', '640016 input@4785', NULL, NULL),
@@ -62,7 +66,7 @@ expected_relation(uid, name, supertypes, role1, role2, phrase, inverse) AS (VALU
   (5198, 'occurrence at a date', '4871', '5210 occurred@4871', '640129 occurrence date@5198', 'occurs at', NULL),
   (5138, 'being located in a physical object', '4668', '5137 reference location@4668', '5361 located@4668', NULL, NULL),
   (5283, 'by definition being a qualification of an intrinsic aspect', '4987', '4903 conceptual compliancy criterion@4902', '4951 conceptually compliant@4902', 'is by definition qualified as', NULL),
-  (5343, 'by definition being a role of an individual thing', '4714', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', 'can by definition have a role as a', NULL),
+  (5343, 'by definition being a role of an individual thing', '5736,6024', '2078 conceptual player of a role@4714', '2077 conceptually played role@4714', NULL, 'is by definition a role of a'),
   (5444, 'inclusion of information', '4658', '5442 includer@5444', '5443 included@5444', NULL, NULL),
   (5630, 'inclusion of qualitative information in larger information', '1912', '4519 conceptual includer@1912', '4520 conceptually included@1912', 'includes as information', 'is information that is included in'),
   (5448, 'being in state', '4658', '5450 adopter of state@5448', '5451 adopted state@5448', 'is in state', NULL),
@@ -157,7 +161,7 @@ roles AS (
   SELECT DISTINCT ON (c.rel, f.rel_type_uid)
     c.rel, f.rel_type_uid AS slot, f.rh_object_uid || ' ' || f.rh_object_name || '@' || c.anc AS role
   FROM chain c
-  JOIN facts f ON f.lh_object_uid = c.anc AND f.rel_type_uid IN (4731, 4733)
+  JOIN facts f ON f.lh_object_uid = c.anc AND f.rel_type_uid IN (5944, 5945)
   ORDER BY c.rel, f.rel_type_uid, c.lvl, f.fact_uid
 ),
 defined AS (
@@ -183,8 +187,8 @@ actual_relation AS (
     ) THEN e.inverse ELSE '(no such 1986 phrase)' END AS inverse
   FROM expected_relation e
   LEFT JOIN defined d ON d.uid = e.uid
-  LEFT JOIN roles r1 ON r1.rel = e.uid AND r1.slot = 4731
-  LEFT JOIN roles r2 ON r2.rel = e.uid AND r2.slot = 4733
+  LEFT JOIN roles r1 ON r1.rel = e.uid AND r1.slot = 5944
+  LEFT JOIN roles r2 ON r2.rel = e.uid AND r2.slot = 5945
 )
 SELECT 'relation' AS what, e.uid,
   concat_ws(' · ', e.name, e.supertypes, e.role1, e.role2, e.phrase, e.inverse) AS expected,

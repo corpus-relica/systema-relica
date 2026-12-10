@@ -228,3 +228,11 @@ Met while writing the first reference import (the opening of *The Matrix*, score
       - Every number is written as the library writes its values ("148.375", "90", at most 6 decimals) and found by name, so equal numbers are one value, within one call and across a script.
       - A second unit in one coordinate system is refused: what is placed in it must keep its meaning. So is a second shape, which would make placements ambiguous.
       - The solid block, the geometric model and the positioning are relation individuals (correlations), which #1127 left until needed; Part 8 needs them.
+
+## Addendum: role relations on Gellish 2020 (#16, 2026-12-10)
+
+60. **On Gellish 2020 a relation's required roles are 5944 and 5945, and a kind's possible role is a 5343 grant.** This revises 8, 15, 17 and 19 where they name 2012's relations.
+    - **Required roles:** `relation > 5944 > role` (role 1, "has by definition as first role a") and `relation > 5945 > role` (role 2, "has by definition as second role a"), relation first, as 4731/4733 were. 2850 itself requires 5954 "first role in a relation" and 5955 "second role in a relation", both playable by anything.
+    - **Who can play a role:** 5343 "by definition being a role of an individual thing" and its subtypes (5817, 5847, 5849). Relica writes a grant player first with the base phrase, `player > 5343 "can by definition possibly play a role as a" > role` (the Kind of Role form, the defining aspects, `canPlayRole`); the library stores its grants role first with the inverse phrase ("guarded is by definition a role of a anything"). 4714 is 5343's ancestor in 2020, and nothing writes it.
+    - **Why:** the release states its roles this way (514 facts of 5944, 493 of 5945, 12,857 of the 5343 family), and 2012's 4731, 4733 and 4714 mean other things there. A grant read by its phrase counts in either order, so Archivist's player walk and the readers orient each fact by its phrase, never by its side, and the seeded readers (`getPossiblePlayers`, `getPlayableRoles`) query both stored orders.
+    - **Known gaps, as released:** six roles have no grant on their chain (990157 social entity, owner, business partner, management board, group management board, verified), and nothing names relations 1990 and 4940, so Submit refuses a fact of them. `docs/dev/role-relations.check.sql` lists anything else.

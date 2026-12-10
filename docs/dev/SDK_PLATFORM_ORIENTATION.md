@@ -252,9 +252,9 @@ These are the **real, implemented** relation type UIDs in Systema Relica:
 
 | UID | Name | Purpose |
 |-----|------|---------|
-| **4731** | requires a role-1 as a | First role in relation |
-| **4733** | requires a role-2 as a | Second role in relation |
-| **4714** | can have a role as a | Entity capable of playing role |
+| **5944** | has by definition as first role a | First role in relation (Gellish 2020; 2012: 4731) |
+| **5945** | has by definition as second role a | Second role in relation (Gellish 2020; 2012: 4733) |
+| **5343** | can by definition possibly play a role as a | Kind capable of playing the role, player first; the library stores it role first ("is by definition a role of a"). Subtypes 5817, 5847, 5849 count too (2012: 4714) |
 
 ### Occurrence Relations
 
