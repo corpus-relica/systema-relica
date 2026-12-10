@@ -109,7 +109,11 @@ const NAME_RELATIONS: Record<Uid, string> = {
 };
 
 /** The defining relations: a match through them is the thing's own name. */
-const OWN_NAME_RELATIONS: Uid[] = [SPECIALIZATION, CLASSIFICATION, QUALIFICATION];
+const OWN_NAME_RELATIONS: Uid[] = [
+  SPECIALIZATION,
+  CLASSIFICATION,
+  QUALIFICATION,
+];
 
 /**
  * "via synonym 'locality'" when the thing matched through another of its

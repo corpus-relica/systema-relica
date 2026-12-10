@@ -17,7 +17,11 @@ import {
 } from "@relica/types";
 
 /** The relations that define a thing: its own name is on their left. */
-const DEFINING_RELATIONS: Uid[] = [SPECIALIZATION, QUALIFICATION, CLASSIFICATION];
+const DEFINING_RELATIONS: Uid[] = [
+  SPECIALIZATION,
+  QUALIFICATION,
+  CLASSIFICATION,
+];
 
 interface Var {
   uid: Uid;
@@ -44,8 +48,7 @@ const QueryResultsDisplay: React.FC = observer(() => {
     const allFacts = [...queryResults.groundingFacts, ...queryResults.facts];
     const fact = toJS(allFacts).find(
       (f) =>
-        DEFINING_RELATIONS.includes(f.rel_type_uid) &&
-        f.lh_object_uid === uid,
+        DEFINING_RELATIONS.includes(f.rel_type_uid) && f.lh_object_uid === uid,
     );
     return fact
       ? fact.lh_object_uid === uid
@@ -58,8 +61,7 @@ const QueryResultsDisplay: React.FC = observer(() => {
     const allFacts = [...queryResults.groundingFacts, ...queryResults.facts];
     const fact = toJS(allFacts).find(
       (f) =>
-        DEFINING_RELATIONS.includes(f.rel_type_uid) &&
-        f.lh_object_uid === uid,
+        DEFINING_RELATIONS.includes(f.rel_type_uid) && f.lh_object_uid === uid,
     );
     return fact;
   };

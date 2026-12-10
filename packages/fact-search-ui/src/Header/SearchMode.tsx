@@ -95,8 +95,9 @@ const SearchMode: React.FC = observer(() => {
   });
 
   // Use whichever result set is active
-  const activeResults =
-    isSearchableUid(debouncedUidTerm) ? uidResults : nameResults;
+  const activeResults = isSearchableUid(debouncedUidTerm)
+    ? uidResults
+    : nameResults;
   const { facts, totalCount } = activeResults;
 
   useEffect(() => {
