@@ -1,6 +1,6 @@
 # Entity metadata for graph display
 
-`GraphView` requires `resolveEntities: (uids: number[]) => Promise<EntityMetadata[]>`
+`GraphView` requires `resolveEntities: (uids: Uid[]) => Promise<EntityMetadata[]>`
 in place of the old `categories` prop. `EntityMetadata` is the shared contract's
 `{ uid, nature, category, depth? }`; `depth` (#1401) is how many steps the entity
 stands below its category root along the longest route through the user's facts
@@ -8,6 +8,13 @@ stands below its category root along the longest route through the user's facts
 absent when unknown. Portal's route always answers it. Viewfinder supplies a stable adapter over its authenticated
 Axios client to `POST /retrieveEntities/metadata`, validates the response, and unwraps
 `entities`. The graph has no Portal, collection-scope or authentication implementation.
+
+Every UID the graph takes or hands back is text (`Uid` from `@relica/types`, #33): node
+and edge ids, `selectedNode`, `paletteMap` keys, the click and affordance callbacks, and
+the metadata. A `#` number UID ("#34E-1") is a node like any other. Layouts never read a
+UID as a number: a node's starting jitter comes from `uidSeed` (a digit UID's own value,
+any other UID a hash of its text, always finite), and an order over UIDs uses
+`compareUids`, so a layout's signature is the same whatever order nodes arrive in.
 
 Facts still determine membership: only their left/right endpoints become nodes.
 After each reconciliation, the graph requests metadata for displayed endpoints,

@@ -204,6 +204,37 @@ their own errors and answer 200 `{success: false}`. A `#` in a path is sent enco
 (`/model/%2334E-1`): Express decodes the param, and nginx's `proxy_pass` with no URI part
 passes `%23` through untouched.
 
+## In the UI (Viewfinder and its packages, #33)
+
+Viewfinder, 3d-graph-ui, fact-search-ui and binary-fact-ui hold every UID as text, as
+Portal sends it, and send it back as text. The rules that kept them right:
+
+- **Nothing picked is `null`**, never `0` or `""`. A form field, a picker's kind filter, a
+  collection choice and a row's empty pick start as `null`; a list with an empty row
+  holds `(Uid | null)[]`. `"0"` is no UID, so `uid || x` and `filter(Boolean)` aren't
+  enough to tell "picked" from "not".
+- **Shape, not size.** A value is a UID when `isUid(value)`; a modelling-session draft
+  is `isDraftId(uid)` ("-1"), never `uid > 0`. A check written as
+  `typeof uid === "number"` refuses every text UID and compiles; Portal's events
+  (`entity:renamed`, `fact:updated`) went unheard that way until #33.
+- **The defining relations are constants.** `[SPECIALIZATION, CLASSIFICATION,
+  QUALIFICATION].includes(rel)`, never `[1146, 1225, 1726]`, which matches no text UID.
+- **A UID in a URL path goes through `pathUid(uid)`** (`viewfinder/src/utils/pathUid.ts`,
+  `encodeURIComponent`): a bare `#` starts the fragment and the request leaves with the
+  UID cut off. A test (`utils/__tests__/pathUidSites.test.ts`) fails on a path template
+  that interpolates anything else. A chat entity link is written encoded,
+  `[3.4](entity:%2334E-1)`; Viewfinder accepts it raw too.
+- **Stored state from before is dropped, not converted.** react-admin keeps the
+  selection in localStorage, so an old session can hand back a number:
+  `selectedUids` (`useSelectionState.ts`) keeps only UIDs.
+- **A method form sends every param as the text typed.** Archivist refuses a UID sent as
+  a JSON number and reads a number from its text, so the form converts nothing.
+- **A number is written, not typed in.** The Individual Aspect form's number field says
+  how to write a text `numberUidOf` refuses (`howToWriteNumber`): "5" and "5.0" are two
+  numbers, and nothing tidies them.
+- **Layouts**: see `packages/3d-graph-ui/docs/entity-metadata.md` (`uidSeed`,
+  `compareUids`).
+
 ## The lint rule (`eslint/uid-rules.cjs`)
 
 ESLint's built-in `no-restricted-syntax`, with the selectors in `eslint/uid-selectors.cjs`.
