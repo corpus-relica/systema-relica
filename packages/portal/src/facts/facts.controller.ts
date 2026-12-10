@@ -6,7 +6,6 @@ import {
   HttpException,
   NotFoundException,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -33,6 +32,8 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { readUid, UidPipe } from "../shared/pipes";
+import type { Uid } from "@relica/types";
 
 @ApiTags("Facts")
 @Controller("fact")
@@ -60,25 +61,16 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getClassifiedFacts(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid") uid: string,
+    @Query("uid", UidPipe) uid: Uid,
     @Query("recursive") recursive?: string,
   ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const uidNumber = parseInt(uid, 10);
-      if (isNaN(uidNumber)) {
-        throw new BadRequestException("uid must be a valid number");
-      }
-
       // Parse recursive as boolean (handles "true", "false", "1", "0", etc.)
       const isRecursive = recursive === "true" || recursive === "1";
       const visibleCollections = user?.visibleCollections || [];
 
       const facts = await this.factsService.getClassified(
-        uidNumber,
+        uid,
         isRecursive,
         visibleCollections,
       );
@@ -106,21 +98,12 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getSubtypes(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid") uid: string,
+    @Query("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const uidNumber = parseInt(uid, 10);
-      if (isNaN(uidNumber)) {
-        throw new BadRequestException("uid must be a valid number");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const subtypes = await this.factsService.getSubtypes(
-        uidNumber,
+        uid,
         visibleCollections,
       );
 
@@ -148,7 +131,7 @@ export class FactsController {
   @ApiParam({
     name: "uid",
     description: "Entity UID to get qualifications for",
-    example: 550003,
+    example: "550003",
   })
   @ApiResponse({
     status: 200,
@@ -156,7 +139,7 @@ export class FactsController {
   })
   @UseInterceptors(CollectionScopeInterceptor)
   async getQualifications(
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
     @User() user: AuthenticatedRequest["user"],
   ) {
     try {
@@ -185,21 +168,12 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getSubtypesCone(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid") uid: string,
+    @Query("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const uidNumber = parseInt(uid, 10);
-      if (isNaN(uidNumber)) {
-        throw new BadRequestException("uid must be a valid number");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const cone = await this.factsService.getSubtypesCone(
-        uidNumber,
+        uid,
         visibleCollections,
       );
 
@@ -225,13 +199,13 @@ export class FactsController {
     name: "lh_object_uid",
     description: "Left-hand object UID",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiQuery({
     name: "rel_type_uid",
     description: "Relation type UID",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiResponse({
     status: 200,
@@ -240,31 +214,14 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getRelatedOnUIDSubtypeCone(
     @User() user: AuthenticatedRequest["user"],
-    @Query("lh_object_uid") lh_object_uid: string,
-    @Query("rel_type_uid") rel_type_uid: string,
+    @Query("lh_object_uid", UidPipe) lh_object_uid: Uid,
+    @Query("rel_type_uid", UidPipe) rel_type_uid: Uid,
   ) {
     try {
-      // Validate parameters
-      if (!lh_object_uid || !rel_type_uid) {
-        throw new BadRequestException(
-          "Both lh_object_uid and rel_type_uid parameters are required",
-        );
-      }
-
-      const lhUid = parseInt(lh_object_uid, 10);
-      const relTypeUid = parseInt(rel_type_uid, 10);
-
-      if (isNaN(lhUid)) {
-        throw new BadRequestException("lh_object_uid must be a valid number");
-      }
-      if (isNaN(relTypeUid)) {
-        throw new BadRequestException("rel_type_uid must be a valid number");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const facts = await this.factsService.getRelatedOnUIDSubtypeCone(
-        lhUid,
-        relTypeUid,
+        lh_object_uid,
+        rel_type_uid,
         visibleCollections,
       );
 
@@ -291,7 +248,7 @@ export class FactsController {
     name: "uid",
     description: "Entity UID",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiResponse({
     status: 200,
@@ -300,22 +257,12 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getAllRelated(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid") uid: string,
+    @Query("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const entityUid = parseInt(uid, 10);
-
-      if (isNaN(entityUid)) {
-        throw new BadRequestException("uid must be a valid number");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const facts = await this.factsService.getAllRelated(
-        entityUid,
+        uid,
         visibleCollections,
       );
 
@@ -344,7 +291,7 @@ export class FactsController {
     name: "uid",
     description: "Relation kind UID",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiQuery({
     name: "includeCone",
@@ -371,21 +318,12 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getRelationInstances(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid") uid: string,
+    @Query("uid", UidPipe) uid: Uid,
     @Query("includeCone") includeCone?: string,
     @Query("page") page?: string,
     @Query("pageSize") pageSize?: string,
   ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const relTypeUid = parseInt(uid, 10);
-      if (isNaN(relTypeUid)) {
-        throw new BadRequestException("uid must be a valid number");
-      }
-
       const pageNum = page !== undefined ? parseInt(page, 10) : 1;
       const pageSizeNum = pageSize !== undefined ? parseInt(pageSize, 10) : 25;
       if (isNaN(pageNum) || pageNum < 1) {
@@ -397,7 +335,7 @@ export class FactsController {
 
       const visibleCollections = user?.visibleCollections || [];
       const result = await this.factsService.getFactInstancesOfRelation(
-        relTypeUid,
+        uid,
         visibleCollections,
         {
           includeCone: includeCone !== "false",
@@ -432,26 +370,17 @@ export class FactsController {
     name: "uid",
     description: "Relation kind UID",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiResponse({
     status: 200,
     description: "Required roles retrieved successfully",
   })
-  async getRequiredRoles(@Query("uid") uid: string) {
+  async getRequiredRoles(@Query("uid", UidPipe) uid: Uid) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const relTypeUid = parseInt(uid, 10);
-      if (isNaN(relTypeUid)) {
-        throw new BadRequestException("uid must be a valid number");
-      }
-
       // Required roles are unscoped ontological data on the relation kind
       // (no visibleCollections threading — mirrors the WS client contract).
-      const result = await this.factsService.getRequiredRoles(relTypeUid);
+      const result = await this.factsService.getRequiredRoles(uid);
 
       return {
         success: true,
@@ -481,13 +410,13 @@ export class FactsController {
     name: "uid1",
     description: "UID of the first entity",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiQuery({
     name: "uid2",
     description: "UID of the second entity",
     required: true,
-    type: Number,
+    type: String,
   })
   @ApiResponse({
     status: 200,
@@ -496,30 +425,14 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getFactsRelatingEntities(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid1") uid1: string,
-    @Query("uid2") uid2: string,
+    @Query("uid1", UidPipe) uid1: Uid,
+    @Query("uid2", UidPipe) uid2: Uid,
   ) {
     try {
-      if (!uid1 || !uid2) {
-        throw new BadRequestException(
-          "Both uid1 and uid2 parameters are required",
-        );
-      }
-
-      const uid1Number = parseInt(uid1, 10);
-      const uid2Number = parseInt(uid2, 10);
-
-      if (isNaN(uid1Number)) {
-        throw new BadRequestException("uid1 must be a valid number");
-      }
-      if (isNaN(uid2Number)) {
-        throw new BadRequestException("uid2 must be a valid number");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const facts = await this.factsService.getFactsRelatingEntities(
-        uid1Number,
-        uid2Number,
+        uid1,
+        uid2,
         visibleCollections,
       );
 
@@ -629,27 +542,27 @@ export class FactsController {
       example1: {
         summary: "Simple classification (minimal)",
         value: {
-          lh_object_uid: 1000000022,
+          lh_object_uid: "1000000022",
           rel_type_uid: 1225,
-          rh_object_uid: 730044,
+          rh_object_uid: "730044",
         },
       },
       example2: {
         summary: "With definitions and collection",
         value: {
-          lh_object_uid: 1000000022,
+          lh_object_uid: "1000000022",
           rel_type_uid: 1225,
-          rh_object_uid: 730044,
+          rh_object_uid: "730044",
           partial_definition: "My custom meeting is a physical object",
-          collection_uid: 500001,
+          collection_uid: "500001",
         },
       },
       example3: {
         summary: "Comprehensive with temporal and metadata fields",
         value: {
-          lh_object_uid: 123456,
+          lh_object_uid: "123456",
           rel_type_uid: 1146,
-          rh_object_uid: 789012,
+          rh_object_uid: "789012",
           lh_object_name: "Tesla Model 3",
           rel_type_name: "is a specialization of",
           rh_object_name: "electric vehicle",
@@ -657,7 +570,7 @@ export class FactsController {
           full_definition:
             "The Tesla Model 3 is a battery electric mid-size sedan",
           effective_from: "2024-01-01",
-          collection_uid: 500001,
+          collection_uid: "500001",
           collection_name: "Vehicles",
           remarks: "Production model introduced in 2017",
           author: "System",
@@ -671,12 +584,12 @@ export class FactsController {
       properties: {
         // Required fields
         lh_object_uid: {
-          type: "number",
+          type: "string",
           description: "UID of left-hand entity",
         },
-        rel_type_uid: { type: "number", description: "UID of relation type" },
+        rel_type_uid: { type: "string", description: "UID of relation type" },
         rh_object_uid: {
-          type: "number",
+          type: "string",
           description: "UID of right-hand entity",
         },
 
@@ -704,7 +617,7 @@ export class FactsController {
           description: "Optional full definition",
         },
         collection_uid: {
-          type: "number",
+          type: "string",
           description: "Optional collection UID",
         },
         collection_name: {
@@ -713,7 +626,7 @@ export class FactsController {
         },
 
         // Optional - language
-        language_uid: { type: "number", description: "Optional language UID" },
+        language_uid: { type: "string", description: "Optional language UID" },
         language: { type: "string", description: "Optional language name" },
 
         // Optional - metadata
@@ -728,7 +641,7 @@ export class FactsController {
 
         // Optional - context fields
         lh_context_uid: {
-          type: "number",
+          type: "string",
           description: "Optional left-hand context UID",
         },
         lh_context_name: {
@@ -736,7 +649,7 @@ export class FactsController {
           description: "Optional left-hand context name",
         },
         validity_context_uid: {
-          type: "number",
+          type: "string",
           description: "Optional validity context UID",
         },
         validity_context_name: {
@@ -746,7 +659,7 @@ export class FactsController {
 
         // Optional - role fields
         lh_role_uid: {
-          type: "number",
+          type: "string",
           description: "Optional left-hand role UID",
         },
         lh_role_name: {
@@ -754,7 +667,7 @@ export class FactsController {
           description: "Optional left-hand role name",
         },
         rh_role_uid: {
-          type: "number",
+          type: "string",
           description: "Optional right-hand role UID",
         },
         rh_role_name: {
@@ -774,7 +687,7 @@ export class FactsController {
 
         // Optional - unit of measure
         uom_uid: {
-          type: "number",
+          type: "string",
           description: "Optional unit of measure UID",
         },
         uom_name: {
@@ -785,7 +698,7 @@ export class FactsController {
         // Optional - additional fields
         remarks: { type: "string", description: "Optional remarks" },
         successor_uid: {
-          type: "number",
+          type: "string",
           description:
             "Ignored: the platform sets a fact's successor when it ends (#1452)",
         },
@@ -832,17 +745,20 @@ export class FactsController {
     @User() user: AuthenticatedRequest["user"],
     @Body()
     body: {
-      lh_object_uid: number;
-      rel_type_uid: number;
-      rh_object_uid: number;
+      lh_object_uid: Uid;
+      rel_type_uid: Uid;
+      rh_object_uid: Uid;
       [key: string]: any;
     },
   ) {
     try {
-      if (!body.lh_object_uid || !body.rel_type_uid || !body.rh_object_uid) {
-        throw new BadRequestException(
-          "lh_object_uid, rel_type_uid, and rh_object_uid are required",
-        );
+      // UIDs are text (#32): a missing one, or a number, is a 400.
+      for (const field of [
+        "lh_object_uid",
+        "rel_type_uid",
+        "rh_object_uid",
+      ] as const) {
+        readUid(field, body?.[field]);
       }
 
       // Describe the caller BEFORE destructuring so the author and
@@ -910,7 +826,7 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async updateFactMetadata(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
     @Body()
     body: {
       full_definition?: string;
@@ -987,9 +903,9 @@ export class FactsController {
       example1: {
         summary: "Remove classification",
         value: {
-          lh_object_uid: 1000000022,
+          lh_object_uid: "1000000022",
           rel_type_uid: 1225,
-          rh_object_uid: 730044,
+          rh_object_uid: "730044",
         },
       },
     },
@@ -998,12 +914,12 @@ export class FactsController {
       required: ["lh_object_uid", "rel_type_uid", "rh_object_uid"],
       properties: {
         lh_object_uid: {
-          type: "number",
+          type: "string",
           description: "UID of left-hand entity",
         },
-        rel_type_uid: { type: "number", description: "UID of relation type" },
+        rel_type_uid: { type: "string", description: "UID of relation type" },
         rh_object_uid: {
-          type: "number",
+          type: "string",
           description: "UID of right-hand entity",
         },
       },
@@ -1017,7 +933,7 @@ export class FactsController {
       properties: {
         success: { type: "boolean" },
         fact_uid: {
-          type: "number",
+          type: "string",
           description: "UID of deleted fact (if found)",
         },
         message: { type: "string" },
@@ -1040,19 +956,16 @@ export class FactsController {
     @User() user: AuthenticatedRequest["user"],
     @Body()
     body: {
-      lh_object_uid: number;
-      rel_type_uid: number;
-      rh_object_uid: number;
+      lh_object_uid: Uid;
+      rel_type_uid: Uid;
+      rh_object_uid: Uid;
     },
   ) {
     try {
-      const { lh_object_uid, rel_type_uid, rh_object_uid } = body;
-
-      if (!lh_object_uid || !rel_type_uid || !rh_object_uid) {
-        throw new BadRequestException(
-          "lh_object_uid, rel_type_uid, and rh_object_uid are required",
-        );
-      }
+      // UIDs are text (#32): a missing one, or a number, is a 400.
+      const lh_object_uid = readUid("lh_object_uid", body?.lh_object_uid);
+      const rel_type_uid = readUid("rel_type_uid", body?.rel_type_uid);
+      const rh_object_uid = readUid("rh_object_uid", body?.rh_object_uid);
 
       // Not-found (including a fact the caller can't see) stays a 200 with
       // success:false; a denial becomes a 403 with the generic message.
@@ -1100,7 +1013,7 @@ export class FactsController {
   @UseInterceptors(CollectionScopeInterceptor)
   async deleteFact(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
       const result = await this.archivistClient
