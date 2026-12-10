@@ -78,7 +78,7 @@ A relation kind declares two role positions, role-1 (via 5944) and role-2 (via
 frequently the opposite of the English reading — always check which side is
 which rather than assuming from a relation's name.
 
-Relations may carry synonyms (1981) and inverse phrases (1986); an inverse
+Relations carry base phrases (6066) and inverse phrases (1986); an inverse
 phrase reverses the two sides.
 
 ## Aspects
