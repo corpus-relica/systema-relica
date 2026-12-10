@@ -257,6 +257,12 @@ Seed temps are **not** `isTempUid` (the 1–99 of the modelling forms): they are
 in a spreadsheet, and stay that scheme. `@{N}` tokens in method bodies are looked up by
 their text, and a body that names a `#` number keeps it as written.
 
+The library seeds are written by `gellish:import` (#18, [`gellish-import.md`](gellish-import.md))
+from Gellish's CSV release, which writes UIDs its own way: it removes the thousands dots
+(`862.162`), writes each `#` number in its one form (`canonicalNumberUid`), and refuses a
+UID below 1000 (a temp to the loader) or any other text, so its files hold only UIDs the
+loader passes through, and no temps.
+
 ## The lint rule (`eslint/uid-rules.cjs`)
 
 ESLint's built-in `no-restricted-syntax`, with the selectors in `eslint/uid-selectors.cjs`.

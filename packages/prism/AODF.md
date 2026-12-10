@@ -43,6 +43,7 @@
   - `ShutterClient`: `src/setup/shutter.client.ts`, setup's one call to Shutter
   - setup machine: `src/setup/setup.machine.ts` (xstate v5)
   - `BatchService`: `src/batch/batch.service.ts`, the seed loader
+  - `gellish:import`: `src/gellish-import/` (`cli.ts`, `importer.ts`), a release into seed files (#18)
   - `PostgresService`: `src/database/postgres.service.ts`. At boot it creates `setup_state` (#1382). `facts` and `entities` come only from `db/init.sql`: Prism created them too until #1383, a partial copy without the indexes and the UID sequences the system needs.
   - `UsersService`: `src/database/users/users.service.ts`, which only empties Shutter's tables on reset
   - `CacheService`: `src/cache/cache.service.ts`, which starts and polls Archivist's jobs and runs `FLUSHALL` on reset
@@ -105,6 +106,7 @@
   - `progress` is 0–100 in every state, 0 in `error` (#1383). `setup.status.spec.ts` checks every machine state against the contract's `SetupStatusSchema`.
 
 ## SEED LOADING (BatchService)
+- **The library seeds are generated** (#18): `yarn workspace @relica/prism gellish:import <release> <out dir> [--relica-from seed_xls]` (`src/gellish-import/`) turns Gellish's CSV release into `.xlsx` files the loader reads as written (no temps, UIDs and dates converted), plus `950_gellish 2020 import - moved and added rows (#18).xlsx`, and logs every change. Hand decisions for a release live in `src/gellish-import/corrections.ts`. See `docs/dev/gellish-import.md`.
 - **Flow**: `seedDatabase` → `processSeedDirectory` → `xlsToCsv` per file, in sorted order → CSVs in `PRISM_CSV_OUTPUT_DIR` → entities, then facts, into Postgres.
 - **Reading a workbook**:
   - first sheet only;
