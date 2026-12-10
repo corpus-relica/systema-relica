@@ -8,6 +8,7 @@ import {
 import { useStores } from "../context/RootStoreContext";
 import { observer } from "mobx-react-lite";
 import { ALL } from "@relica/constants";
+import { isUid } from "@relica/types";
 import { useDebounce } from "../utils";
 import { useHybridSearch } from "../useHybridSearch";
 import { HYBRID_FIRST_LIMIT } from "../hybrid";
@@ -31,6 +32,14 @@ type CollectionsMenuData = {
 };
 
 const MIN_UID_LENGTH = 3;
+
+/**
+ * Whether the UID box holds something worth searching for: a UID (digits, or a
+ * `#` number such as "#34E-1"), and for digits at least MIN_UID_LENGTH of
+ * them, so typing "73…" doesn't search on every keystroke.
+ */
+const isSearchableUid = (term: string): boolean =>
+  isUid(term) && (term.startsWith("#") || term.length >= MIN_UID_LENGTH);
 
 const SearchMode: React.FC = observer(() => {
   const rootStore = useStores();
@@ -73,20 +82,21 @@ const SearchMode: React.FC = observer(() => {
   const { data: uidResults = { facts: [], totalCount: 0 } } = useQuery({
     queryKey: ["search-uid", debouncedUidTerm, page],
     queryFn: () => {
-      const uid = Number(debouncedUidTerm);
-      if (isNaN(uid)) return { facts: [], totalCount: 0 };
+      // A UID is text, digits or a `#` number ("#34E-1"): never a number.
+      const uid = debouncedUidTerm;
+      if (!isUid(uid)) return { facts: [], totalCount: 0 };
       if (rootStore.executeUidSearch) {
         return rootStore.executeUidSearch(uid, { page, pageSize });
       }
       return performUidSearch(uid, page, pageSize);
     },
-    enabled: debouncedUidTerm.length >= MIN_UID_LENGTH && !debouncedNameTerm,
+    enabled: isSearchableUid(debouncedUidTerm) && !debouncedNameTerm,
     placeholderData: (previousData) => previousData,
   });
 
   // Use whichever result set is active
   const activeResults =
-    debouncedUidTerm.length >= MIN_UID_LENGTH ? uidResults : nameResults;
+    isSearchableUid(debouncedUidTerm) ? uidResults : nameResults;
   const { facts, totalCount } = activeResults;
 
   useEffect(() => {
@@ -120,7 +130,8 @@ const SearchMode: React.FC = observer(() => {
   };
 
   const handleUidChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const val = event.target.value.replace(/\D/g, ""); // numeric only
+    // Digits, or a `#` number such as "#34E-1": keep what was typed.
+    const val = event.target.value.trim();
     setUidTerm(val);
     if (val) setNameTerm(""); // Clear name when typing UID
     setPage(1);

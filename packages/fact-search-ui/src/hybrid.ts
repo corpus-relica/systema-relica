@@ -1,3 +1,11 @@
+import {
+  ANYTHING,
+  CLASSIFICATION,
+  QUALIFICATION,
+  SPECIALIZATION,
+  type Uid,
+} from "@relica/types";
+
 // search:hybrid in the picker (#1209): which request each mode sends, and how
 // a hit is handed back to callers that read fact rows.
 
@@ -9,17 +17,17 @@ export type PickerMode =
   | "values";
 
 export interface HybridParent {
-  uid: number;
+  uid: Uid;
   name: string;
-  via: number;
+  via: Uid;
 }
 
 /** One thing found by search:hybrid (contract `HybridSearchHitSchema`). */
 export interface HybridHit {
-  uid: number;
+  uid: Uid;
   name: string;
   matchedName: string;
-  matchedVia: number;
+  matchedVia: Uid;
   nature: string;
   category: string;
   definition: string;
@@ -29,13 +37,13 @@ export interface HybridHit {
 
 export interface HybridFilter {
   type: "constraint" | "individuals-of";
-  uid: number;
-  exclude?: number[];
+  uid: Uid;
+  exclude?: Uid[];
 }
 
 export interface HybridOptions {
   filter?: HybridFilter;
-  valuesOf?: number;
+  valuesOf?: Uid;
   limit: number;
 }
 
@@ -59,8 +67,8 @@ export const nextLimit = (limit: number): number =>
  */
 export function hybridOptions(
   mode: PickerMode,
-  constraintUID: number | undefined,
-  exclude: number[] | undefined,
+  constraintUID: Uid | undefined,
+  exclude: Uid[] | undefined,
   limit: number,
 ): HybridOptions {
   const without = exclude?.length ? { exclude } : {};
@@ -92,16 +100,16 @@ export const hitToResult = (hit: HybridHit) => ({
   lh_object_name: hit.name,
 });
 
-const NAME_RELATIONS: Record<number, string> = {
-  1981: "synonym",
-  1982: "abbreviation",
-  1983: "code",
-  1986: "inverse phrase",
-  5523: "symbol",
+const NAME_RELATIONS: Record<Uid, string> = {
+  "1981": "synonym",
+  "1982": "abbreviation",
+  "1983": "code",
+  "1986": "inverse phrase",
+  "5523": "symbol",
 };
 
 /** The defining relations: a match through them is the thing's own name. */
-const OWN_NAME_RELATIONS = [1146, 1225, 1726];
+const OWN_NAME_RELATIONS: Uid[] = [SPECIALIZATION, CLASSIFICATION, QUALIFICATION];
 
 /**
  * "via synonym 'locality'" when the thing matched through another of its
@@ -142,7 +150,7 @@ export interface PillColors {
  */
 export function pillColors(hit: HybridHit): PillColors {
   const color =
-    hit.uid === 730000 ? "#fff" : CATEGORY_COLORS[hit.category] ?? "#999";
+    hit.uid === ANYTHING ? "#fff" : CATEGORY_COLORS[hit.category] ?? "#999";
   return hit.nature === "individual"
     ? { background: "#08090D", text: color, border: color }
     : { background: color, text: "#333", border: color };

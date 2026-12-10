@@ -1,6 +1,6 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Fact } from "@relica/types";
+import type { Fact, Uid } from "@relica/types";
 import Header from "./Header";
 import Body from "./Body";
 import RootStoreContext from "./context/RootStoreContext";
@@ -14,7 +14,7 @@ export interface FactTableProps {
   callback: (fact: Fact) => void;
   filter?: {
     type: string;
-    uid: number;
+    uid: Uid;
   };
   initialQuery?: string;
   showModeToggle?: boolean;
@@ -23,9 +23,9 @@ export interface FactTableProps {
   // "values" lists the kind's values (1726), sent to search:hybrid as
   // `valuesOf` (#1209).
   mode?: "search" | "query" | "constrained" | "individuals" | "values";
-  constraintUID?: number;
+  constraintUID?: Uid;
   // Kinds left out of the constraint, with their subtypes (#1122).
-  constraintExclude?: number[];
+  constraintExclude?: Uid[];
   // Leave the kind's values (1726) out of a constrained list (#1123).
   constraintWithoutValues?: boolean;
   constraintLabel?: string;
@@ -57,7 +57,7 @@ export interface FactTableProps {
     },
   ) => Promise<any>;
   executeUidSearch?: (
-    uid: number,
+    uid: Uid,
     options?: {
       page?: number;
       pageSize?: number;

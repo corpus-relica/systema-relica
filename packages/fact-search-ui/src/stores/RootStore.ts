@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { makeAutoObservable } from "mobx";
 import {
   ExecuteHybridSearch,
@@ -9,13 +10,13 @@ import {
 export class RootStore {
   facts = [];
   totalCount = 0;
-  filter: { uid: number; type: string } | undefined;
+  filter: { uid: Uid; type: string } | undefined;
   initialQuery = "";
   queryResult = { facts: [], vars: [], groundingFacts: [] };
   mode: "search" | "query" | "constrained" | "individuals" | "values" =
     "search";
-  constraintUID?: number;
-  constraintExclude?: number[];
+  constraintUID?: Uid;
+  constraintExclude?: Uid[];
   constraintWithoutValues?: boolean;
   constraintLabel?: string;
   pageSize: 10 | 20 | 50 | 100 = 50;
@@ -44,7 +45,7 @@ export class RootStore {
     },
   ) => Promise<any>;
   executeUidSearch?: (
-    uid: number,
+    uid: Uid,
     options?: {
       page?: number;
       pageSize?: number;

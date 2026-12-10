@@ -13,6 +13,7 @@ import {
   ALL,
 } from "@relica/constants";
 import qs from "qs"; // You may need to install the 'qs' library
+import type { Uid } from "@relica/types";
 
 const PORTAL_URL =
   import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
@@ -253,7 +254,7 @@ export const performSearch = async (
   page: number,
   pageSize: number,
   filter:
-    | { type: string; uid: number; exclude?: number[]; withoutValues?: boolean }
+    | { type: string; uid: Uid; exclude?: Uid[]; withoutValues?: boolean }
     | undefined,
 ) => {
   if (typeof cancelToken != typeof undefined) {
@@ -280,7 +281,7 @@ export const performSearch = async (
 };
 
 export const performUidSearch = async (
-  uid: number,
+  uid: Uid,
   page: number,
   pageSize: number,
 ) => {
