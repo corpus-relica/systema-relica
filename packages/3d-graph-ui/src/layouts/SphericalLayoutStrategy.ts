@@ -1,5 +1,6 @@
 import createGraph, { Graph, Link } from "ngraph.graph";
 import createLayout, { Layout } from "ngraph.forcelayout";
+import { ANYTHING, SPECIALIZATION, type Uid } from "@relica/types";
 import type { EdgeData, Position } from "../types";
 import type {
   LayoutChange,
@@ -53,7 +54,7 @@ export const sphericalDefinition: LayoutDefinition<SphericalOptions> = {
 export default class SphericalLayoutStrategy implements LayoutStrategy {
   private graph: Graph = createGraph();
   private layout: Layout<Graph>;
-  private links = new Map<number, Link>();
+  private links = new Map<Uid, Link>();
   private context!: LayoutContext;
   private dirty = true;
   private positionsDirty = true;
@@ -64,7 +65,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
     });
     this.layout.simulator.addForce("specialization", () => {
       this.graph.forEachLink((link) => {
-        if ((link.data as EdgeData).type === 1146) {
+        if ((link.data as EdgeData).type === SPECIALIZATION) {
           const body = this.layout.getBody(link.fromId);
           if (body) body.force.y -= 0.1;
         }
@@ -86,7 +87,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
     if (!change.graph) return false;
     this.positionsDirty = true;
     this.graph.beginUpdate();
-    const added: number[] = [];
+    const added: Uid[] = [];
     try {
       for (const [uid, link] of this.links) {
         const edge = this.context.edges.get(uid);
@@ -101,10 +102,10 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
           this.links.delete(uid);
         }
       }
-      const removed: number[] = [];
+      const removed: Uid[] = [];
       this.graph.forEachNode((node) => {
-        if (!this.context.nodes.has(Number(node.id)))
-          removed.push(Number(node.id));
+        if (!this.context.nodes.has(node.id as Uid))
+          removed.push(node.id as Uid);
       });
       removed.forEach((uid) => this.graph.removeNode(uid));
       // Layout's bodies are created by graph's endUpdate event. Seed after it.
@@ -125,7 +126,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
       this.graph.endUpdate();
     }
     for (const uid of added) {
-      if (uid === 730000) {
+      if (uid === ANYTHING) {
         this.layout.pinNode(this.graph.getNode(uid)!, true);
         this.layout.setNodePosition(uid, 0, 25, 0);
         continue;
@@ -156,7 +157,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
       const radius =
         this.options.radius - Math.max(0, this.options.nodeScale - 1) * 1.618;
       const distance = Math.hypot(p.x, p.y, p.z || 0);
-      if (distance > radius && Number(node.id) !== 730000) {
+      if (distance > radius && node.id !== ANYTHING) {
         const factor = radius / distance;
         this.layout.setNodePosition(
           node.id,
@@ -177,7 +178,7 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
     if (this.positionsDirty)
       this.graph.forEachNode((node) => {
         const p = this.layout.getNodePosition(node.id);
-        target.position(Number(node.id), { x: p.x, y: p.y, z: p.z || 0 });
+        target.position(node.id as Uid, { x: p.x, y: p.y, z: p.z || 0 });
       });
     this.positionsDirty = false;
     if (!this.dirty) return;
@@ -203,10 +204,10 @@ export default class SphericalLayoutStrategy implements LayoutStrategy {
     this.dirty = false;
   }
   capture() {
-    const positions = new Map<number, Position>();
+    const positions = new Map<Uid, Position>();
     this.graph.forEachNode((node) => {
       const p = this.layout.getNodePosition(node.id);
-      positions.set(Number(node.id), { x: p.x, y: p.y, z: p.z || 0 });
+      positions.set(node.id as Uid, { x: p.x, y: p.y, z: p.z || 0 });
     });
     return { positions };
   }

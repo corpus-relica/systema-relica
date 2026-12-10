@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React from "react";
 import * as THREE from "three";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -54,7 +55,7 @@ jest.mock("@react-three/drei", () => {
     ),
     Plane: (props: {
       args: number[];
-      userData: { uid: number };
+      userData: { uid: Uid };
       visible?: boolean;
       "material-color": string;
     }) => (
@@ -100,18 +101,18 @@ afterEach(cleanup);
 
 it("keeps individual border, dark backing and category text through hover and selection", () => {
   const store = new RootStore();
-  store.addNode({ id: 1, name: "test", val: 0.25 });
+  store.addNode({ id: "1", name: "test", val: 0.25 });
   store.start();
   store.setIsRunning(false);
   store.metadataStore.replace([
-    { uid: 1, nature: "individual", category: "physical-object" },
+    { uid: "1", nature: "individual", category: "physical-object" },
   ]);
   const tree = (hovered = false) => (
     <RootStoreContext.Provider value={store}>
       <NodeLabel
-        id={1}
+        id="1"
         name="Marc"
-        appearance={store.output.nodes.get(1)!}
+        appearance={store.output.nodes.get("1")!}
         hovered={hovered}
       />
     </RootStoreContext.Provider>
@@ -136,7 +137,7 @@ it("keeps individual border, dark backing and category text through hover and se
   );
   view.rerender(tree(true));
   expect(screen.getByTestId("affordance")).toBeTruthy();
-  act(() => store.setSelectedNode(1));
+  act(() => store.setSelectedNode("1"));
   expect(screen.getByTestId("text").textContent).toBe("1 : Marc");
   expect(screen.getByTestId("text").getAttribute("data-font-size")).toBe("1.5");
   expect(screen.getByTestId("backing").getAttribute("data-visible")).toBe(
@@ -151,10 +152,10 @@ it("keeps individual border, dark backing and category text through hover and se
 
 it("keeps kinds filled and tan readable, including selection; pending labels stay neutral", () => {
   const store = new RootStore();
-  store.addNode({ id: 1, name: "test", val: 0.25 });
+  store.addNode({ id: "1", name: "test", val: 0.25 });
   store.start();
   store.setIsRunning(false);
-  expect(store.output.nodes.get(1)!).toEqual({
+  expect(store.output.nodes.get("1")!).toEqual({
     background: "#999",
     text: "#333",
     border: null,
@@ -162,14 +163,14 @@ it("keeps kinds filled and tan readable, including selection; pending labels sta
     extent: 1.618,
   });
   store.metadataStore.replace([
-    { uid: 1, nature: "kind", category: "anything" },
+    { uid: "1", nature: "kind", category: "anything" },
   ]);
   render(
     <RootStoreContext.Provider value={store}>
       <NodeLabel
-        id={1}
+        id="1"
         name="concept"
-        appearance={store.output.nodes.get(1)!}
+        appearance={store.output.nodes.get("1")!}
         hovered={false}
       />
     </RootStoreContext.Provider>,
@@ -179,7 +180,7 @@ it("keeps kinds filled and tan readable, including selection; pending labels sta
   );
   expect(screen.getByTestId("text").getAttribute("data-color")).toBe("#333");
   expect(screen.queryByTestId("border")).toBeNull();
-  act(() => store.setSelectedNode(1));
+  act(() => store.setSelectedNode("1"));
   expect(screen.getByTestId("backing").getAttribute("data-visible")).toBe(
     "true",
   );
@@ -190,17 +191,21 @@ it("keeps kinds filled and tan readable, including selection; pending labels sta
 
 it("applies strategy label scale while selection leaves physical extent unchanged", () => {
   const store = new RootStore();
-  store.addNode({ id: 1, name: "scaled", val: 0.25 });
+  store.addNode({ id: "1", name: "scaled", val: 0.25 });
   store.start();
   store.setIsRunning(false);
-  const appearance = { ...store.output.nodes.get(1)!, scale: 2, extent: 3.236 };
+  const appearance = {
+    ...store.output.nodes.get("1")!,
+    scale: 2,
+    extent: 3.236,
+  };
   render(
     <RootStoreContext.Provider value={store}>
-      <NodeLabel id={1} name="scaled" hovered={false} appearance={appearance} />
+      <NodeLabel id="1" name="scaled" hovered={false} appearance={appearance} />
     </RootStoreContext.Provider>,
   );
   expect(screen.getByTestId("text").getAttribute("data-font-size")).toBe("1.1");
-  act(() => store.setSelectedNode(1));
+  act(() => store.setSelectedNode("1"));
   expect(screen.getByTestId("text").getAttribute("data-font-size")).toBe("3");
   expect(appearance.extent).toBe(3.236);
   expect(store.isRunning).toBe(false);

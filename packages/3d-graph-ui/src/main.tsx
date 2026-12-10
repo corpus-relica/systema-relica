@@ -2,15 +2,15 @@ import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import type { Fact } from "@relica/types";
+import type { Fact, Uid } from "@relica/types";
 import { EntityMetadata, ResolveEntities } from "./types";
 
 // Explicit metadata for this demo; no descendant-cone initialization or Portal.
 const demoMetadata: EntityMetadata[] = [
-  { uid: 730000, nature: "anything", category: "anything" },
-  { uid: 1, nature: "kind", category: "anything" },
-  { uid: 2, nature: "kind", category: "anything" },
-  { uid: 3, nature: "individual", category: "anything" },
+  { uid: "730000", nature: "anything", category: "anything" },
+  { uid: "1", nature: "kind", category: "anything" },
+  { uid: "2", nature: "kind", category: "anything" },
+  { uid: "3", nature: "individual", category: "anything" },
 ];
 const resolveEntities: ResolveEntities = async (uids) => {
   const requested = new Set(uids);
@@ -19,18 +19,18 @@ const resolveEntities: ResolveEntities = async (uids) => {
 
 const graphFacts: Array<Fact> = [
   {
-    fact_uid: 1,
-    language_uid: 1,
+    fact_uid: "1",
+    language_uid: "1",
     language: "English",
-    collection_uid: 1,
+    collection_uid: "1",
     collection_name: "collection name",
-    lh_context_uid: 1,
+    lh_context_uid: "1",
     lh_context_name: "context name",
-    lh_object_uid: 1,
+    lh_object_uid: "1",
     lh_object_name: "object name",
-    rel_type_uid: 1146,
+    rel_type_uid: "1146",
     rel_type_name: "is a specialization of",
-    rh_object_uid: 730000,
+    rh_object_uid: "730000",
     rh_object_name: "anything",
     author: "marc christophe",
     effective_from: "09-25-2023",
@@ -42,18 +42,18 @@ const graphFacts: Array<Fact> = [
     full_definition: "you suck a whole lot",
   },
   {
-    fact_uid: 2,
-    language_uid: 1,
+    fact_uid: "2",
+    language_uid: "1",
     language: "English",
-    collection_uid: 1,
+    collection_uid: "1",
     collection_name: "collection name",
-    lh_context_uid: 1,
+    lh_context_uid: "1",
     lh_context_name: "context name",
-    lh_object_uid: 2,
+    lh_object_uid: "2",
     lh_object_name: "foobarbaz quux",
-    rel_type_uid: 1146,
+    rel_type_uid: "1146",
     rel_type_name: "is a specialization of",
-    rh_object_uid: 1,
+    rh_object_uid: "1",
     rh_object_name: "object name",
     author: "marc christophe",
     effective_from: "09-25-2023",
@@ -65,18 +65,18 @@ const graphFacts: Array<Fact> = [
     full_definition: "you suck a whole lot",
   },
   {
-    fact_uid: 3,
-    language_uid: 1,
+    fact_uid: "3",
+    language_uid: "1",
     language: "English",
-    collection_uid: 1,
+    collection_uid: "1",
     collection_name: "collection name",
-    lh_context_uid: 1,
+    lh_context_uid: "1",
     lh_context_name: "context name",
-    lh_object_uid: 3,
+    lh_object_uid: "3",
     lh_object_name: "'killroy'",
-    rel_type_uid: 1225,
+    rel_type_uid: "1225",
     rel_type_name: "is classified as",
-    rh_object_uid: 2,
+    rh_object_uid: "2",
     rh_object_name: "foobarbaz quuz",
     author: "marc christophe",
     effective_from: "02-06-2024",
@@ -88,18 +88,18 @@ const graphFacts: Array<Fact> = [
     full_definition: "you suck a whole lot",
   },
   {
-    fact_uid: 4,
-    language_uid: 1,
+    fact_uid: "4",
+    language_uid: "1",
     language: "English",
-    collection_uid: 1,
+    collection_uid: "1",
     collection_name: "collection name",
-    lh_context_uid: 1,
+    lh_context_uid: "1",
     lh_context_name: "context name",
-    lh_object_uid: 3,
+    lh_object_uid: "3",
     lh_object_name: "'the damage-uh''",
-    rel_type_uid: 1981,
+    rel_type_uid: "1981",
     rel_type_name: "is a synonym of",
-    rh_object_uid: 3,
+    rh_object_uid: "3",
     rh_object_name: "'killroy'",
     author: "marc christophe",
     effective_from: "02-06-2024",
@@ -111,18 +111,18 @@ const graphFacts: Array<Fact> = [
     full_definition: "is known on the street by name",
   },
   {
-    fact_uid: 5,
-    language_uid: 1,
+    fact_uid: "5",
+    language_uid: "1",
     language: "English",
-    collection_uid: 1,
+    collection_uid: "1",
     collection_name: "collection name",
-    lh_context_uid: 1,
+    lh_context_uid: "1",
     lh_context_name: "context name",
-    lh_object_uid: 3,
+    lh_object_uid: "3",
     lh_object_name: "'mr nice guy''",
-    rel_type_uid: 1986,
+    rel_type_uid: "1986",
     rel_type_name: "is an inverse of",
-    rh_object_uid: 3,
+    rh_object_uid: "3",
     rh_object_name: "'killroy'",
     author: "marc christophe",
     effective_from: "02-07-2024",
@@ -135,8 +135,8 @@ const graphFacts: Array<Fact> = [
   },
 ];
 
-// const nodeNames = new Set<number>();
-// const relNames = new Set<number>();
+// const nodeNames = new Set<Uid>();
+// const relNames = new Set<Uid>();
 
 // graphFacts.forEach(([from, rel, to]) => {
 //   nodeNames.add(from);
@@ -159,12 +159,12 @@ const graphFacts: Array<Fact> = [
 const rootElement = document.getElementById("root");
 let root: ReactDOM.Root | null = null;
 
-let paletteMap = new Map<number, string>();
-paletteMap.set(1146, "#ff0000");
+let paletteMap = new Map<Uid, string>();
+paletteMap.set("1146", "#ff0000");
 
 const Harness = ({ facts }: { facts: Array<Fact> }) => {
-  const [selectedNode, setSelectedNode] = useState<number>(1);
-  const [selectedEdge, setSelectedEdge] = useState<number>(1);
+  const [selectedNode, setSelectedNode] = useState<Uid | null>("1");
+  const [selectedEdge, setSelectedEdge] = useState<Uid | null>("1");
 
   return (
     <React.StrictMode>

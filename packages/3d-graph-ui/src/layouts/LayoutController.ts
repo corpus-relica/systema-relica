@@ -1,3 +1,4 @@
+import { compareUids, type Uid } from "@relica/types";
 import { makeObservable, observable, runInAction } from "mobx";
 import PositionStore from "../stores/PositionStore";
 import type { Position } from "../types";
@@ -44,7 +45,7 @@ export default class LayoutController {
   private key = "";
   private retained: SavedLayouts = new Map();
   private targets = new PositionStore();
-  private origins: Map<number, Position> | null = null;
+  private origins: Map<Uid, Position> | null = null;
   private transitionElapsed = 0;
   private sourceBounds = { center: { x: 0, y: 0, z: 0 }, radius: 0 };
   private targetBounds = this.sourceBounds;
@@ -101,26 +102,24 @@ export default class LayoutController {
   }
   private signature() {
     return JSON.stringify([
-      [...this.context.nodes.keys()]
-        .sort((a, b) => a - b)
-        .map((uid) => {
-          const metadata = this.context.metadata.get(uid);
-          // Nature too: it picks a quintessential node's tree (#1400).
-          return [uid, metadata?.category ?? null, metadata?.nature ?? null];
-        }),
+      [...this.context.nodes.keys()].sort(compareUids).map((uid) => {
+        const metadata = this.context.metadata.get(uid);
+        // Nature too: it picks a quintessential node's tree (#1400).
+        return [uid, metadata?.category ?? null, metadata?.nature ?? null];
+      }),
       [...this.context.edges.values()]
-        .sort((a, b) => a.id - b.id)
+        .sort((a, b) => compareUids(a.id, b.id))
         .map((e) => [e.id, e.source, e.target, e.type]),
     ]);
   }
   private compatible(signature: string) {
     const [oldNodes, oldEdges] = JSON.parse(signature) as [
-      [number, string | null, string | null][],
-      number[][],
+      [Uid, string | null, string | null][],
+      Uid[][],
     ];
     const [nodes, edges] = JSON.parse(this.signature()) as [
-      [number, string | null, string | null][],
-      number[][],
+      [Uid, string | null, string | null][],
+      Uid[][],
     ];
     // On remount metadata may still be pending. Preserve the saved arrangement;
     // arriving metadata goes through the strategy's normal physical update path.
@@ -166,8 +165,8 @@ export default class LayoutController {
   private elapsed = 0;
   private batchDepth = 0;
   private pending = emptyChange();
-  private pendingEdges = new Map<number, EdgeChange>();
-  private pendingAnchors = new Map<number, number>();
+  private pendingEdges = new Map<Uid, EdgeChange>();
+  private pendingAnchors = new Map<Uid, Uid>();
   private invalidate: (() => void) | null = null;
   constructor(
     readonly registry: LayoutRegistry,

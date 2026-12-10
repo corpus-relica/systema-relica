@@ -63,7 +63,7 @@ describe("two trees (#1400)", () => {
       categories.map((category) => ({ nature, category })),
     ),
   )("puts a $nature of category $category in its nature's tree", (m) => {
-    const metadata = { uid: 1, ...m } as EntityMetadata;
+    const metadata = { uid: "1", ...m } as EntityMetadata;
     const expected =
       m.nature !== "individual"
         ? `concept:${m.category}`
@@ -79,10 +79,10 @@ describe("two trees (#1400)", () => {
 
   it("has no compartment for a role individual or an individual in no category (#1401)", () => {
     expect(
-      compartmentOf({ uid: 1, nature: "individual", category: "role" }),
+      compartmentOf({ uid: "1", nature: "individual", category: "role" }),
     ).toBeUndefined();
     expect(
-      compartmentOf({ uid: 1, nature: "individual", category: "anything" }),
+      compartmentOf({ uid: "1", nature: "individual", category: "anything" }),
     ).toBeUndefined();
   });
 

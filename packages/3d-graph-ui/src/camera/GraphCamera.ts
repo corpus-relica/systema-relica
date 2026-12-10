@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { PerspectiveCamera, Vector3 } from "three";
 import type LayoutController from "../layouts/LayoutController";
 import type { LayoutBounds } from "../layouts/types";
@@ -22,7 +23,7 @@ export interface CameraControls {
 /** Camera motion shares the controller clock but never starts/stops physics. */
 export default class GraphCamera {
   private mode: "fit" | "focus" | null = null;
-  private selected: number | null = null;
+  private selected: Uid | null = null;
   private destination = new Vector3();
   private target = new Vector3();
   private direction = new Vector3(1, 0.65, 1).normalize();
@@ -39,7 +40,7 @@ export default class GraphCamera {
     this.mode = "fit";
     this.controller.requestCamera();
   }
-  focus(uid: number | null) {
+  focus(uid: Uid | null) {
     // Aim at the raw node: on the view axis its projected position is identical.
     this.selected = uid;
     this.mode = uid === null ? null : "focus";

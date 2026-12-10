@@ -16,40 +16,40 @@ describe("RootStore hovered affordance", () => {
   });
 
   it("setHoveredAffordance records uid + id without touching hoveredNode", () => {
-    store.setHoveredNode(42);
-    store.setHoveredAffordance(42, "unload");
-    expect(store.hoveredAffordance).toEqual({ uid: 42, id: "unload" });
-    expect(store.hoveredNode).toBe(42);
+    store.setHoveredNode("42");
+    store.setHoveredAffordance("42", "unload");
+    expect(store.hoveredAffordance).toEqual({ uid: "42", id: "unload" });
+    expect(store.hoveredNode).toBe("42");
   });
 
   it("setHoveredAffordance is identity-stable for a repeated same hit", () => {
-    store.setHoveredAffordance(42, "unload");
+    store.setHoveredAffordance("42", "unload");
     const first = store.hoveredAffordance;
-    store.setHoveredAffordance(42, "unload");
+    store.setHoveredAffordance("42", "unload");
     expect(store.hoveredAffordance).toBe(first);
   });
 
   it("setHoveredAffordance replaces on a different icon or node", () => {
-    store.setHoveredAffordance(42, "unload");
-    store.setHoveredAffordance(42, "pin");
-    expect(store.hoveredAffordance).toEqual({ uid: 42, id: "pin" });
-    store.setHoveredAffordance(7, "pin");
-    expect(store.hoveredAffordance).toEqual({ uid: 7, id: "pin" });
+    store.setHoveredAffordance("42", "unload");
+    store.setHoveredAffordance("42", "pin");
+    expect(store.hoveredAffordance).toEqual({ uid: "42", id: "pin" });
+    store.setHoveredAffordance("7", "pin");
+    expect(store.hoveredAffordance).toEqual({ uid: "7", id: "pin" });
   });
 
   it("unsetHoveredAffordance clears the affordance but leaves hoveredNode", () => {
-    store.setHoveredNode(42);
-    store.setHoveredAffordance(42, "unload");
+    store.setHoveredNode("42");
+    store.setHoveredAffordance("42", "unload");
     store.unsetHoveredAffordance();
     expect(store.hoveredAffordance).toBeNull();
-    expect(store.hoveredNode).toBe(42);
+    expect(store.hoveredNode).toBe("42");
   });
 
   it("unsetHoveredNode does not implicitly clear the affordance (renderer owns that)", () => {
-    store.setHoveredNode(42);
-    store.setHoveredAffordance(42, "unload");
+    store.setHoveredNode("42");
+    store.setHoveredAffordance("42", "unload");
     store.unsetHoveredNode();
-    expect(store.hoveredAffordance).toEqual({ uid: 42, id: "unload" });
+    expect(store.hoveredAffordance).toEqual({ uid: "42", id: "unload" });
   });
 
   it("isPointerOnAffordanceStrip is false with no strip mounted", () => {
@@ -70,15 +70,15 @@ describe("RootStore hovered affordance", () => {
   it("unregistering the strip (unmount under pointer) cannot leave hover wedged", () => {
     const el = document.createElement("div");
     el.matches = (() => true) as typeof el.matches;
-    store.setHoveredNode(42);
+    store.setHoveredNode("42");
     store.setAffordanceStripElement(el);
-    store.setHoveredAffordance(42, "unload");
+    store.setHoveredAffordance("42", "unload");
     expect(store.isPointerOnAffordanceStrip()).toBe(true);
     // strip torn down without any pointerleave — the label was unloaded
     store.setAffordanceStripElement(null);
     expect(store.isPointerOnAffordanceStrip()).toBe(false);
     expect(store.hoveredAffordance).toBeNull();
-    expect(store.hoveredNode).toBe(42);
+    expect(store.hoveredNode).toBe("42");
   });
 
   it("setNodeAffordances stores the config and normalizes null/undefined to []", () => {

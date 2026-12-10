@@ -1,3 +1,14 @@
+import {
+  ANYTHING,
+  ASPECT,
+  INFORMATION,
+  OCCURRENCE,
+  PHYSICAL_OBJECT,
+  RELATION,
+  ROLE,
+  STATE,
+  type Uid,
+} from "@relica/types";
 import type { EdgeData, EntityMetadata, Position } from "../types";
 import { CATEGORY_COLORS, entityAppearance } from "./entityAppearance";
 import PlaneSolver from "./PlaneSolver";
@@ -30,15 +41,15 @@ import type {
 } from "./types";
 
 type Category = EntityMetadata["category"];
-const ROOTS: Readonly<Record<Category, number>> = Object.freeze({
-  "physical-object": 730044,
-  aspect: 790229,
-  information: 970002,
-  role: 160170,
-  relation: 2850,
-  state: 790123,
-  occurrence: 193671,
-  anything: 730000,
+const ROOTS: Readonly<Record<Category, Uid>> = Object.freeze({
+  "physical-object": PHYSICAL_OBJECT,
+  aspect: ASPECT,
+  information: INFORMATION,
+  role: ROLE,
+  relation: RELATION,
+  state: STATE,
+  occurrence: OCCURRENCE,
+  anything: ANYTHING,
 });
 const ORDER = Object.freeze(Object.keys(ROOTS) as Category[]);
 /**
@@ -222,17 +233,17 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
   private context!: LayoutContext;
   private planes = new Map<Compartment, PlaneSolver>();
   // Undefined is pending metadata, not the valid compartment `anything`.
-  private membership = new Map<number, Compartment | undefined>();
-  private pending = new Map<number, Position>();
-  private seeds = new Map<number, Position>();
-  private edges = new Map<number, Readonly<EdgeData>>();
-  private incident = new Map<number, Set<number>>();
-  private crossingEdges = new Map<number, Readonly<EdgeData>>();
-  private crossingDegree = new Map<number, number>();
+  private membership = new Map<Uid, Compartment | undefined>();
+  private pending = new Map<Uid, Position>();
+  private seeds = new Map<Uid, Position>();
+  private edges = new Map<Uid, Readonly<EdgeData>>();
+  private incident = new Map<Uid, Set<Uid>>();
+  private crossingEdges = new Map<Uid, Readonly<EdgeData>>();
+  private crossingDegree = new Map<Uid, number>();
   private coupledPlanes = new Set<PlaneSolver>();
-  private edgePlanes = new Map<number, Compartment>();
+  private edgePlanes = new Map<Uid, Compartment>();
   /** Each placed node's height above its compartment's centre (#1401). */
-  private heights = new Map<number, number>();
+  private heights = new Map<Uid, number>();
   private readonly band: number;
   private dirty = true;
   private pendingDirty = true;
@@ -298,7 +309,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     });
     this.seeds.clear();
   }
-  private position(uid: number) {
+  private position(uid: Uid) {
     const compartment = this.membership.get(uid);
     return compartment
       ? this.planes.get(compartment)!.position(uid)
@@ -338,7 +349,7 @@ export default class QuintessentialLayoutStrategy implements LayoutStrategy {
     this.dirty = true;
     if (!change.graph && !change.metadata.length) return false;
     let physical = false;
-    const affectedEdges = new Set<number>();
+    const affectedEdges = new Set<Uid>();
     // Full final-graph scan only at a graph batch boundary; metadata-only updates
     // use incident IDs. Unchanged solvers/bodies/springs are retained.
     if (change.graph) {

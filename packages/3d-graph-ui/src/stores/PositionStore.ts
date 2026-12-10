@@ -1,17 +1,18 @@
+import type { Uid } from "@relica/types";
 import type { Position } from "../types";
 
 /** Dense, non-observable displayed coordinates shared by every renderer. */
 export default class PositionStore {
   positions = new Float32Array(256 * 3);
   positionsVersion = 0;
-  private slots = new Map<number, number>();
-  private uids: number[] = [];
+  private slots = new Map<Uid, number>();
+  private uids: Uid[] = [];
   get slotCount() {
     return this.uids.length;
   }
-  slotOf = (uid: number) => this.slots.get(uid);
+  slotOf = (uid: Uid) => this.slots.get(uid);
   uidAt = (slot: number) => this.uids[slot];
-  add(uid: number) {
+  add(uid: Uid) {
     if (this.slots.has(uid)) return;
     const slot = this.uids.length;
     if (slot * 3 >= this.positions.length) {
@@ -24,7 +25,7 @@ export default class PositionStore {
     this.positions.fill(0, slot * 3, slot * 3 + 3);
     this.positionsVersion++;
   }
-  remove(uid: number) {
+  remove(uid: Uid) {
     const slot = this.slots.get(uid);
     if (slot === undefined) return;
     const last = this.uids.length - 1;
@@ -37,7 +38,7 @@ export default class PositionStore {
     this.slots.delete(uid);
     this.positionsVersion++;
   }
-  write(uid: number, p: Position) {
+  write(uid: Uid, p: Position) {
     const slot = this.slots.get(uid);
     if (slot === undefined) return;
     if (
@@ -59,7 +60,7 @@ export default class PositionStore {
     this.positions[i + 2] = p.z;
     this.positionsVersion++;
   }
-  getPositionOf = (uid: number): Position | null => {
+  getPositionOf = (uid: Uid): Position | null => {
     const slot = this.slots.get(uid);
     if (slot === undefined) return null;
     const i = slot * 3;
@@ -69,7 +70,7 @@ export default class PositionStore {
       z: this.positions[i + 2],
     };
   };
-  capture(): Map<number, Position> {
+  capture(): Map<Uid, Position> {
     return new Map(this.uids.map((uid) => [uid, this.getPositionOf(uid)!]));
   }
 }

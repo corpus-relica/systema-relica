@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useEffect, useState, useRef } from "react";
 
 import { Canvas, useThree } from "@react-three/fiber";
@@ -26,16 +27,16 @@ export interface AppProps {
   cameraLens?: boolean | import("./camera/CameraDepthLens").CameraLensMode;
   /** Match distance fading to the host surface behind the transparent canvas. */
   distanceFadeColor?: string;
-  onNodeClick: (id: number) => void | null;
+  onNodeClick: (id: Uid) => void | null;
   onStageClick: () => void | null;
-  onNodeRightClick: (uid: number | null, e: MouseEvent) => void | null;
-  onEdgeRollOver?: (id: number) => void | null;
-  onEdgeRollOut?: (id: number) => void | null;
-  onEdgeClick?: (id: number) => void | null;
-  onEdgeRightClick?: (uid: number | null, e: MouseEvent) => void | null;
-  selectedNode: number | null;
-  selectedEdge: number | null;
-  paletteMap: Map<number, string> | null;
+  onNodeRightClick: (uid: Uid | null, e: MouseEvent) => void | null;
+  onEdgeRollOver?: (id: Uid) => void | null;
+  onEdgeRollOut?: (id: Uid) => void | null;
+  onEdgeClick?: (id: Uid) => void | null;
+  onEdgeRightClick?: (uid: Uid | null, e: MouseEvent) => void | null;
+  selectedNode: Uid | null;
+  selectedEdge: Uid | null;
+  paletteMap: Map<Uid, string> | null;
   /** Mount the drei FPS/stats widget (default: false) */
   showStats?: boolean;
   /**
@@ -45,7 +46,7 @@ export interface AppProps {
    */
   nodeAffordances?: NodeAffordance[];
   onNodeAffordance?: (
-    uid: number,
+    uid: Uid,
     affordanceId: string,
     e: MouseEvent,
   ) => void | null;
@@ -206,8 +207,8 @@ const App: React.FC<AppProps> = observer(
         // facts.find() inside per-edge and per-node loops (O(E×F + N×F)), and it
         // fires on nearly every FactDataStore mutation (the facts array identity
         // is replaced wholesale upstream).
-        const factUids = new Set<number>();
-        const endpointUids = new Set<number>();
+        const factUids = new Set<Uid>();
+        const endpointUids = new Set<Uid>();
         facts.forEach((fact: Fact) => {
           factUids.add(fact.fact_uid);
           endpointUids.add(fact.lh_object_uid);

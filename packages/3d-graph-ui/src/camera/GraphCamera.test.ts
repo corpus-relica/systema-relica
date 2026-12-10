@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { PerspectiveCamera, Vector3 } from "three";
 import GraphCamera, { fitDistance } from "./GraphCamera";
 import LayoutController from "../layouts/LayoutController";
@@ -11,8 +12,8 @@ function fixture() {
   const registry = new LayoutRegistry();
   registry.register(sphericalDefinition);
   registry.register(quintessentialDefinition);
-  const nodes = new Map<number, NodeData>([
-    [1, { id: 1, name: "one", val: 1 }],
+  const nodes = new Map<Uid, NodeData>([
+    ["1", { id: "1", name: "one", val: 1 }],
   ]);
   const controller = new LayoutController(
     registry,
@@ -69,21 +70,21 @@ it("fits full default plane extent and portrait viewports with bounds-based clip
 it("focuses origin and moving displayed nodes without resuming physics, and respects interruption", () => {
   const s = fixture();
   s.controller.setReducedMotion(true);
-  s.controller.positions.write(1, { x: 0, y: 0, z: 0 });
-  s.driver.focus(1);
+  s.controller.positions.write("1", { x: 0, y: 0, z: 0 });
+  s.driver.focus("1");
   s.driver.step(1 / 60);
   expect(s.camera.position.length()).toBe(20);
   expect(s.controller.state).toBe("paused");
-  s.controller.positions.write(1, { x: 12, y: 30, z: 2 });
+  s.controller.positions.write("1", { x: 12, y: 30, z: 2 });
   s.driver.step(1 / 60);
   expect(s.controls.target.toArray()).toEqual([12, 30, 2]);
   s.driver.interrupt();
   const before = s.camera.position.clone();
-  s.controller.positions.write(1, { x: 90, y: 70, z: 0 });
+  s.controller.positions.write("1", { x: 90, y: 70, z: 0 });
   s.driver.step(1 / 60);
   expect(s.camera.position.equals(before)).toBe(true);
-  s.driver.focus(1);
-  s.controller.positions.remove(1);
+  s.driver.focus("1");
+  s.controller.positions.remove("1");
   expect(s.driver.step(1 / 60)).toBe(false);
   expect(s.camera.position.equals(before)).toBe(true);
   s.controller.dispose();
@@ -112,7 +113,7 @@ it.each(["depth", "center"] as const)(
     s.controller.setReducedMotion(true);
     s.controller.activate("spherical");
     s.controller.pause();
-    s.controller.positions.write(1, { x: 10, y: 0, z: 30 });
+    s.controller.positions.write("1", { x: 10, y: 0, z: 30 });
     const source = s.controller.positions.capture(),
       revision = s.controller.positions.positionsVersion;
     const lens = new CameraDepthLens(
@@ -131,12 +132,12 @@ it.each(["depth", "center"] as const)(
     s.controls.update();
     driver.step(1 / 60);
     expect(lens.positions.capture()).not.toEqual(source);
-    driver.focus(1);
+    driver.focus("1");
     driver.step(1 / 60);
     expect(s.controls.target.toArray()).toEqual([10, 0, 30]);
     expect(s.camera.position.distanceTo(s.controls.target)).toBeCloseTo(20);
     // The focused point stays at the control target even with the view lens.
-    const focused = lens.positions.getPositionOf(1)!;
+    const focused = lens.positions.getPositionOf("1")!;
     expect(focused.x).toBeCloseTo(10);
     expect(focused.y).toBeCloseTo(0);
     expect(focused.z).toBeCloseTo(30);
@@ -156,7 +157,7 @@ it.each(["depth", "center"] as const)(
     s.camera.position.set(60, 0, 0);
     s.controls.update();
     driver.step(1 / 60);
-    expect(lens.positions.getPositionOf(1)!.x).toBe(10);
+    expect(lens.positions.getPositionOf("1")!.x).toBe(10);
     expect(s.controller.positions.capture()).toEqual(source);
     expect(s.controller.positions.positionsVersion).toBe(revision);
     expect(s.controller.state).toBe("paused");

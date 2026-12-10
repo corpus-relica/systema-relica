@@ -1,6 +1,7 @@
+import type { Uid } from "@relica/types";
 import type { EntityMetadata } from "@relica/websocket-contracts";
 export type { EntityMetadata } from "@relica/websocket-contracts";
-export type ResolveEntities = (uids: number[]) => Promise<EntityMetadata[]>;
+export type ResolveEntities = (uids: Uid[]) => Promise<EntityMetadata[]>;
 
 export interface Position {
   x: number;
@@ -11,17 +12,17 @@ export interface Position {
 // Per-frame positions live in the shared PositionStore typed array
 // (getPositionOf/slotOf) since #908 — node/edge data is structure only.
 export interface NodeData {
-  id: number;
+  id: Uid;
   name: string;
   val: number;
 }
 
 export interface EdgeData {
-  id: number;
-  type: number;
+  id: Uid;
+  type: Uid;
   label: string;
-  source: number;
-  target: number;
+  source: Uid;
+  target: Uid;
 }
 
 import type { ReactNode } from "react";
@@ -37,7 +38,7 @@ export interface NodeAffordance {
 }
 
 export interface HoveredAffordance {
-  uid: number;
+  uid: Uid;
   id: string;
 }
 

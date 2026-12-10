@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useEffect, useRef } from "react";
 import { Html } from "@react-three/drei";
 import { observer } from "mobx-react";
@@ -5,7 +6,7 @@ import RootStoreContext, { useStores } from "./context/RootStoreContext";
 import { NodeAffordance } from "./types";
 
 export interface AffordanceStripProps {
-  uid: number;
+  uid: Uid;
   labelWidth: number;
   labelHeight: number;
 }
@@ -56,7 +57,7 @@ const AffordanceStrip: React.FC<AffordanceStripProps> = observer(
 // from the parent's commit), so the element registration effect lives here
 // where the ref is guaranteed populated on mount and the cleanup runs on the
 // strip's own unmount — including the unload-under-pointer case.
-const StripContent: React.FC<{ uid: number }> = observer(({ uid }) => {
+const StripContent: React.FC<{ uid: Uid }> = observer(({ uid }) => {
   const {
     nodeAffordances,
     hoveredAffordance,

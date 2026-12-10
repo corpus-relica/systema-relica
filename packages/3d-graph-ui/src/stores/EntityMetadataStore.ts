@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { action, makeObservable, observable, runInAction } from "mobx";
 import {
   ENTITY_METADATA_BATCH_LIMIT,
@@ -12,10 +13,10 @@ type Entry = { status: Status; data?: EntityMetadata };
 
 /** Semantic data only: this store never inserts graph nodes, edges or facts. */
 export default class EntityMetadataStore {
-  private entries = observable.map<number, Entry>([], { deep: false });
-  private displayed = new Set<number>();
-  private inactive = new Map<number, true>();
-  private inFlight = new Set<number>();
+  private entries = observable.map<Uid, Entry>([], { deep: false });
+  private displayed = new Set<Uid>();
+  private inactive = new Map<Uid, true>();
+  private inFlight = new Set<Uid>();
   private resolver: ResolveEntities | null = null;
   private running = false;
   private epoch = 0;
@@ -37,10 +38,8 @@ export default class EntityMetadataStore {
     });
   }
 
-  get = (uid: number): EntityMetadata | undefined =>
-    this.entries.get(uid)?.data;
-  getStatus = (uid: number): Status | undefined =>
-    this.entries.get(uid)?.status;
+  get = (uid: Uid): EntityMetadata | undefined => this.entries.get(uid)?.data;
+  getStatus = (uid: Uid): Status | undefined => this.entries.get(uid)?.status;
   get size() {
     return this.entries.size;
   }
@@ -66,7 +65,7 @@ export default class EntityMetadataStore {
     // Their epoch prevents publication, including after StrictMode restarts.
   };
 
-  syncDisplayed = (uids: Iterable<number>) => {
+  syncDisplayed = (uids: Iterable<Uid>) => {
     const next = new Set(uids);
     for (const uid of this.displayed) {
       if (!next.has(uid)) {
@@ -105,7 +104,7 @@ export default class EntityMetadataStore {
   };
 
   /** Retry explicitly; preserve known data while refreshing or on failure. */
-  refresh = (uids: Iterable<number>) => {
+  refresh = (uids: Iterable<Uid>) => {
     for (const uid of new Set(uids)) {
       if (this.displayed.has(uid)) {
         this.entries.set(uid, { status: "queued", data: this.get(uid) });
@@ -119,7 +118,7 @@ export default class EntityMetadataStore {
 
   private prune = () => {
     while (this.inactive.size > this.inactiveLimit) {
-      const uid = this.inactive.keys().next().value as number;
+      const uid = this.inactive.keys().next().value as Uid;
       this.inactive.delete(uid);
       this.entries.delete(uid);
     }
@@ -141,7 +140,7 @@ export default class EntityMetadataStore {
   private pump = () => {
     if (!this.running || !this.resolver) return;
     while (this.requests < METADATA_CONCURRENCY) {
-      const batch = new Map<number, Entry>();
+      const batch = new Map<Uid, Entry>();
       for (const uid of this.displayed) {
         const entry = this.entries.get(uid);
         if (entry?.status !== "queued" || this.inFlight.has(uid)) continue;
@@ -183,9 +182,9 @@ export default class EntityMetadataStore {
   };
 
   private settle = (
-    batch: Map<number, Entry>,
+    batch: Map<Uid, Entry>,
     epoch: number,
-    result?: Map<number, EntityMetadata>,
+    result?: Map<Uid, EntityMetadata>,
   ) => {
     if (!this.running || epoch !== this.epoch) return;
     for (const [uid, pending] of batch) {

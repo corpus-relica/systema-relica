@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import type {
   EdgeData,
   EntityMetadata,
@@ -45,16 +46,16 @@ export interface LayoutTube {
   wallOpacity: number;
 }
 export interface LayoutGraph {
-  nodes: ReadonlyMap<number, Readonly<NodeData>>;
-  edges: ReadonlyMap<number, Readonly<EdgeData>>;
+  nodes: ReadonlyMap<Uid, Readonly<NodeData>>;
+  edges: ReadonlyMap<Uid, Readonly<EdgeData>>;
 }
 export interface LayoutContext extends LayoutGraph {
-  metadata: { get(uid: number): EntityMetadata | undefined };
-  palette: () => ReadonlyMap<number, string>;
-  seeds: ReadonlyMap<number, Position>;
+  metadata: { get(uid: Uid): EntityMetadata | undefined };
+  palette: () => ReadonlyMap<Uid, string>;
+  seeds: ReadonlyMap<Uid, Position>;
 }
 export interface EdgeChange {
-  uid: number;
+  uid: Uid;
   before?: Readonly<EdgeData>;
   after?: Readonly<EdgeData>;
 }
@@ -62,19 +63,19 @@ export interface LayoutChange {
   edgeChanges?: readonly EdgeChange[];
   graph: boolean;
   labels: boolean;
-  metadata: readonly number[];
+  metadata: readonly Uid[];
   theme: boolean;
   /** New nodes may reference an earlier node in this same batch. */
-  anchors: ReadonlyMap<number, number>;
+  anchors: ReadonlyMap<Uid, Uid>;
 }
 export interface LayoutOutputWriter {
-  position(uid: number, position: Position): void;
-  node(uid: number, appearance: NodeAppearance): void;
-  edge(uid: number, appearance: EdgeAppearance): void;
+  position(uid: Uid, position: Position): void;
+  node(uid: Uid, appearance: NodeAppearance): void;
+  edge(uid: Uid, appearance: EdgeAppearance): void;
   scene(bounds: LayoutBounds, guides: readonly LayoutGuide[]): void;
 }
 export interface LayoutCheckpoint {
-  positions: ReadonlyMap<number, Position>;
+  positions: ReadonlyMap<Uid, Position>;
 }
 export interface LayoutStrategy {
   initialize(context: LayoutContext): void;

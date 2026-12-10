@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { Billboard, Plane, Text } from "@react-three/drei";
@@ -7,7 +8,7 @@ import AffordanceStrip from "./AffordanceStrip";
 import type { NodeAppearance } from "./layouts/types";
 
 export interface NodeLabelProps {
-  id: number;
+  id: Uid;
   name: string;
   appearance: NodeAppearance;
   hovered: boolean;

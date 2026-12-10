@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import * as THREE from "three";
 import type { EdgeData, Position } from "./types";
 import type LayoutOutput from "./layouts/LayoutOutput";
@@ -35,14 +36,14 @@ export function writeProjectedLinks(
   edges: readonly EdgeData[],
   count: number,
   output: LayoutOutput,
-  hovered: number | null,
-  selected: number | null,
+  hovered: Uid | null,
+  selected: Uid | null,
   shaft: THREE.InstancedMesh,
   hit: THREE.InstancedMesh,
   cone: THREE.InstancedMesh,
   alpha: THREE.InstancedBufferAttribute[],
-  hoveredNode: number | null,
-  selectedNode: number | null,
+  hoveredNode: Uid | null,
+  selectedNode: Uid | null,
   projection: CameraDepthLens,
 ) {
   let translucent = false;

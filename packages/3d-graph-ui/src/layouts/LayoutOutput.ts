@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { makeAutoObservable, observable } from "mobx";
 import PositionStore from "../stores/PositionStore";
 import type {
@@ -10,8 +11,8 @@ import type {
 } from "./types";
 
 export default class LayoutOutput implements LayoutOutputWriter {
-  nodes = observable.map<number, NodeAppearance>([], { deep: false });
-  edges = observable.map<number, EdgeAppearance>([], { deep: false });
+  nodes = observable.map<Uid, NodeAppearance>([], { deep: false });
+  edges = observable.map<Uid, EdgeAppearance>([], { deep: false });
   bounds: LayoutBounds = { center: { x: 0, y: 0, z: 0 }, radius: 0 };
   guides: readonly LayoutGuide[] = [];
   revision = 0;
@@ -27,9 +28,9 @@ export default class LayoutOutput implements LayoutOutputWriter {
       edges: false,
     });
   }
-  position = (uid: number, p: { x: number; y: number; z: number }) =>
+  position = (uid: Uid, p: { x: number; y: number; z: number }) =>
     this.positions.write(uid, p);
-  node(uid: number, value: NodeAppearance) {
+  node(uid: Uid, value: NodeAppearance) {
     if (!this.graph.nodes.has(uid)) return;
     if (
       !Number.isFinite(value.scale) ||
@@ -42,7 +43,7 @@ export default class LayoutOutput implements LayoutOutputWriter {
     this.nodes.set(uid, { ...value });
     this.revision++;
   }
-  edge(uid: number, value: EdgeAppearance) {
+  edge(uid: Uid, value: EdgeAppearance) {
     if (!this.graph.edges.has(uid)) return;
     if (
       !Number.isFinite(value.width) ||

@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { makeAutoObservable, observable, reaction } from "mobx";
 import type { Fact } from "@relica/types";
 import {
@@ -45,13 +46,13 @@ class RootStore {
     return this.layoutController.state === "running";
   }
 
-  nodeData: Map<number, NodeData>;
-  edgeData: Map<number, EdgeData> = new Map();
+  nodeData: Map<Uid, NodeData>;
+  edgeData: Map<Uid, EdgeData> = new Map();
 
-  hoveredLink: number | null = null;
-  hoveredNode: number | null = null;
-  selectedNode: number | null = null;
-  selectedEdge: number | null = null;
+  hoveredLink: Uid | null = null;
+  hoveredNode: Uid | null = null;
+  selectedNode: Uid | null = null;
+  selectedEdge: Uid | null = null;
 
   // #1013: which label icon the pointer is over (set by the strip's DOM
   // pointer events). Read by App's mouse-up to route the click.
@@ -72,7 +73,7 @@ class RootStore {
   // from GraphRenderer), same route as paletteMap.
   nodeAffordances: NodeAffordance[] = [];
 
-  paletteMap: Map<number, string> = new Map();
+  paletteMap: Map<Uid, string> = new Map();
 
   metadataStore = new EntityMetadataStore();
 
@@ -80,7 +81,7 @@ class RootStore {
   // owns which labels exist, the imperative frame loop owns where they are.
   // Per-mount (NOT module-level) so two graph instances can't collide.
   labelGroups: Map<
-    number,
+    Uid,
     {
       position: { set(x: number, y: number, z: number): void };
       scale?: { setScalar(value: number): void };
@@ -90,7 +91,7 @@ class RootStore {
   // #908 Task 7: same contract for unary/self-loop cluster groups (one per
   // node with self-loops), keyed by the node uid.
   unaryGroups: Map<
-    number,
+    Uid,
     {
       position: { set(x: number, y: number, z: number): void };
       scale?: { setScalar(value: number): void };
@@ -108,7 +109,7 @@ class RootStore {
       // @ts-ignore private lifecycle handle is not observable
       stopMetadataReaction: false,
     });
-    this.nodeData = observable.map<number, NodeData>();
+    this.nodeData = observable.map<Uid, NodeData>();
     const registry = new LayoutRegistry();
     registry.register(sphericalDefinition);
     registry.register(quintessentialDefinition);
@@ -135,7 +136,7 @@ class RootStore {
     }
   };
 
-  addNode = (node: NodeData, nearUid?: number) => {
+  addNode = (node: NodeData, nearUid?: Uid) => {
     if (!this.nodeData.has(node.id)) {
       this.nodeData.set(node.id, node);
       this.positions.add(node.id);
@@ -147,7 +148,7 @@ class RootStore {
     }
   };
 
-  removeNode = (id: number) => {
+  removeNode = (id: Uid) => {
     if (!this.nodeData.delete(id)) return;
     this.positions.remove(id);
     this.layoutController.change({ graph: true });
@@ -173,7 +174,7 @@ class RootStore {
     }
   };
 
-  removeEdge = (id: number) => {
+  removeEdge = (id: Uid) => {
     const before = this.edgeData.get(id);
     if (!before) return;
     this.edgeData.delete(id);
@@ -185,7 +186,7 @@ class RootStore {
 
   // Update an existing node's display name (e.g. after an entity rename) so the
   // label re-renders without removing/re-adding the node and losing its layout.
-  updateNodeName = (id: number, name: string) => {
+  updateNodeName = (id: Uid, name: string) => {
     const node = this.nodeData.get(id);
     if (node && node.name !== name) {
       this.nodeData.set(id, Object.assign({}, node, { name }));
@@ -194,7 +195,7 @@ class RootStore {
   };
 
   // Update an existing edge's label (e.g. after a relation kind is renamed).
-  updateEdgeLabel = (id: number, label: string) => {
+  updateEdgeLabel = (id: Uid, label: string) => {
     const edge = this.edgeData.get(id);
     if (edge && edge.label !== label) {
       this.edgeData.set(id, Object.assign({}, edge, { label }));
@@ -205,11 +206,11 @@ class RootStore {
   // Report the complete before/after edge in the batch. Each strategy updates
   // its physics and appearance from the same current graph data.
   reExpressEdge = (
-    id: number,
+    id: Uid,
     label: string,
-    source: number,
-    target: number,
-    type?: number,
+    source: Uid,
+    target: Uid,
+    type?: Uid,
   ) => {
     const edge = this.edgeData.get(id);
     if (!edge) return;
@@ -263,11 +264,11 @@ class RootStore {
     this.layoutController.setInvalidate(fn);
   wake = () => this.layoutController.wake();
 
-  setSelectedNode = (id: number | null) => {
+  setSelectedNode = (id: Uid | null) => {
     this.selectedNode = id;
   };
 
-  setHoveredNode = (id: number | null) => {
+  setHoveredNode = (id: Uid | null) => {
     this.hoveredNode = id;
   };
 
@@ -275,11 +276,11 @@ class RootStore {
     this.hoveredNode = null;
   };
 
-  setSelectedEdge = (id: number | null) => {
+  setSelectedEdge = (id: Uid | null) => {
     this.selectedEdge = id;
   };
 
-  setHoveredLink = (id: number | null) => {
+  setHoveredLink = (id: Uid | null) => {
     this.hoveredLink = id;
   };
 
@@ -287,7 +288,7 @@ class RootStore {
     this.hoveredLink = null;
   };
 
-  setHoveredAffordance = (uid: number, id: string) => {
+  setHoveredAffordance = (uid: Uid, id: string) => {
     const cur = this.hoveredAffordance;
     if (cur && cur.uid === uid && cur.id === id) return;
     this.hoveredAffordance = { uid, id };
@@ -316,8 +317,8 @@ class RootStore {
     else this.layoutController.pause();
   };
 
-  setPaletteMap = (palette: Map<number, string> | null) => {
-    const next = palette ?? new Map<number, string>();
+  setPaletteMap = (palette: Map<Uid, string> | null) => {
+    const next = palette ?? new Map<Uid, string>();
     if (
       next.size === this.paletteMap.size &&
       [...next].every(([uid, color]) => this.paletteMap.get(uid) === color)

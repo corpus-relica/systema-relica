@@ -1,3 +1,4 @@
+import { ANYTHING, type Uid } from "@relica/types";
 import type { EntityMetadata } from "../types";
 import type { NodeAppearance } from "./types";
 
@@ -16,12 +17,12 @@ export const CATEGORY_COLORS: Readonly<
 
 /** Shared semantic label vocabulary; each strategy chooses when/how to use it. */
 export function entityAppearance(
-  uid: number,
+  uid: Uid,
   data: EntityMetadata | undefined,
   scale: number,
 ): NodeAppearance {
   const color =
-    uid === 730000 ? "#fff" : data ? CATEGORY_COLORS[data.category] : "#999";
+    uid === ANYTHING ? "#fff" : data ? CATEGORY_COLORS[data.category] : "#999";
   return {
     ...(data?.nature === "individual"
       ? { background: "#08090D", text: color, border: color }

@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useRef, useEffect } from "react";
 import * as THREE from "three";
 import { Torus, Billboard, Text } from "@react-three/drei";
@@ -32,7 +33,7 @@ export interface UnaryLinkProps {
   pos: [number, number, number];
   linksLength: number;
   idx: number;
-  id: number;
+  id: Uid;
   offset: number;
   label: string;
   appearance: EdgeAppearance;
@@ -49,7 +50,7 @@ const TEXT_POSITION = new THREE.Vector3(0, 0, TEXT_Z_OFFSET);
 // (UnaryLink) render node-relative at [0,0,0]. Self-loops are rare, so they
 // stay per-object; only their per-frame position leaves React.
 export const UnaryCluster: React.FC<{
-  nodeUid: number;
+  nodeUid: Uid;
   children: React.ReactNode;
 }> = ({ nodeUid, children }) => {
   const rootStore = useStores();

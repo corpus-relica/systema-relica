@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import * as THREE from "three";
 import { writeLinkInstances } from "./LinksInstanced";
 import { instanceOpacityMaterial } from "./instanceOpacity";
@@ -15,13 +16,13 @@ it.each(["depth", "center"] as const)(
   "projects existing edge geometry and picking through %s lens without writing layout positions",
   (mode) => {
     const raw = new PositionStore();
-    const nodes = new Map<number, NodeData>(
-      [1, 2, 3].map((id) => [id, { id, name: "", val: 1 }]),
+    const nodes = new Map<Uid, NodeData>(
+      ["1", "2", "3"].map((id) => [id, { id, name: "", val: 1 }]),
     );
     nodes.forEach((node) => raw.add(node.id));
-    raw.write(1, { x: 42, y: -24, z: 0 });
-    raw.write(2, { x: 42, y: 24, z: 0 });
-    raw.write(3, { x: 0, y: 40, z: 0 });
+    raw.write("1", { x: 42, y: -24, z: 0 });
+    raw.write("2", { x: 42, y: 24, z: 0 });
+    raw.write("3", { x: 0, y: 40, z: 0 });
     const original = raw.capture(),
       sourceRevision = raw.positionsVersion;
     const lens = new CameraDepthLens(raw, () => ({
@@ -35,10 +36,16 @@ it.each(["depth", "center"] as const)(
       { x: 0, y: -Math.SQRT1_2, z: -Math.SQRT1_2 },
       180,
     );
-    const edge: EdgeData = { id: 91, source: 1, target: 2, type: 1, label: "" };
+    const edge: EdgeData = {
+      id: "91",
+      source: "1",
+      target: "2",
+      type: "1",
+      label: "",
+    };
     const output = new LayoutOutput(raw, {
       nodes,
-      edges: new Map([[91, edge]]),
+      edges: new Map([["91", edge]]),
     });
     for (const uid of nodes.keys())
       output.node(uid, {
@@ -48,7 +55,7 @@ it.each(["depth", "center"] as const)(
         text: "white",
         border: null,
       });
-    output.edge(91, { width: 0.05, color: "lime", opacity: 1 });
+    output.edge("91", { width: 0.05, color: "lime", opacity: 1 });
     const mesh = (count: number) =>
       new THREE.InstancedMesh(
         new THREE.CylinderGeometry(1, 1, 1, 4),
@@ -85,8 +92,8 @@ it.each(["depth", "center"] as const)(
     matrix.decompose(center, rotation, size);
     const middle = lens.project({ x: 42, y: 0, z: 0 });
     const chordMiddle = new THREE.Vector3()
-      .copy(lens.positions.getPositionOf(1)!)
-      .add(new THREE.Vector3().copy(lens.positions.getPositionOf(2)!))
+      .copy(lens.positions.getPositionOf("1")!)
+      .add(new THREE.Vector3().copy(lens.positions.getPositionOf("2")!))
       .multiplyScalar(0.5);
     expect(
       new THREE.Vector3().copy(middle).distanceTo(chordMiddle),
@@ -98,12 +105,12 @@ it.each(["depth", "center"] as const)(
       new THREE.Vector3(0, 0, -1),
     ).intersectObject(hit);
     expect(hits.length).toBeGreaterThan(0);
-    expect(linkUidAt([edge], hits[0].instanceId!, CURVE_SEGMENTS)).toBe(91);
+    expect(linkUidAt([edge], hits[0].instanceId!, CURVE_SEGMENTS)).toBe("91");
     cone.getMatrixAt(0, matrix);
     matrix.decompose(center, rotation, size);
     expect(
       center.distanceTo(
-        new THREE.Vector3().copy(lens.positions.getPositionOf(2)!),
+        new THREE.Vector3().copy(lens.positions.getPositionOf("2")!),
       ),
     ).toBeLessThan(1e-4);
     expect(raw.capture()).toEqual(original);
@@ -117,28 +124,28 @@ it.each(["depth", "center"] as const)(
 
 it("writes variable extent, width and opacity into real instanced geometry; picking follows dense removal", () => {
   const positions = new PositionStore();
-  const nodes = new Map<number, NodeData>(
-    [1, 2, 3].map((id) => [id, { id, name: String(id), val: 0.25 }]),
+  const nodes = new Map<Uid, NodeData>(
+    ["1", "2", "3"].map((id) => [id, { id, name: String(id), val: 0.25 }]),
   );
   nodes.forEach((n) => positions.add(n.id));
-  positions.write(1, { x: 0, y: 0, z: 0 });
-  positions.write(2, { x: 10, y: 0, z: 0 });
-  positions.write(3, { x: 20, y: 0, z: 0 });
-  const edges = new Map<number, EdgeData>([
-    [10, { id: 10, source: 1, target: 2, type: 1, label: "" }],
-    [11, { id: 11, source: 2, target: 3, type: 1, label: "" }],
+  positions.write("1", { x: 0, y: 0, z: 0 });
+  positions.write("2", { x: 10, y: 0, z: 0 });
+  positions.write("3", { x: 20, y: 0, z: 0 });
+  const edges = new Map<Uid, EdgeData>([
+    ["10", { id: "10", source: "1", target: "2", type: "1", label: "" }],
+    ["11", { id: "11", source: "2", target: "3", type: "1", label: "" }],
   ]);
   const output = new LayoutOutput(positions, { nodes, edges });
   for (const uid of nodes.keys())
     output.node(uid, {
       scale: 1,
-      extent: uid,
+      extent: Number(uid),
       background: "blue",
       text: "white",
       border: null,
     });
-  output.edge(10, { width: 0.2, color: "lime", opacity: 0.25 });
-  output.edge(11, { width: 0.1, color: "red", opacity: 1 });
+  output.edge("10", { width: 0.2, color: "lime", opacity: 0.25 });
+  output.edge("11", { width: 0.1, color: "red", opacity: 1 });
   const shaft = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(1, 1, 1, 3),
     instanceOpacityMaterial(),
@@ -186,16 +193,16 @@ it("writes variable extent, width and opacity into real instanced geometry; pick
   shaft.getColorAt(0, color);
   expect(color.getHexString()).toBe("00ff00");
   // Middle UID removal swaps tail into its slot. Re-expression keeps the fact UID.
-  positions.remove(2);
-  nodes.delete(2);
-  list[0] = { ...list[0], target: 3 };
+  positions.remove("2");
+  nodes.delete("2");
+  list[0] = { ...list[0], target: "3" };
   shaft.computeBoundingSphere();
   writeLinkInstances(
     list,
     1,
     positions,
     output,
-    10,
+    "10",
     null,
     shaft,
     hit,
@@ -238,14 +245,14 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
   const { quintessentialDefinition } = await import(
     "./layouts/QuintessentialLayoutStrategy"
   );
-  const nodes = new Map<number, NodeData>(
-    [1, 2].map((id) => [id, { id, name: "", val: 0.25 }]),
+  const nodes = new Map<Uid, NodeData>(
+    ["1", "2"].map((id) => [id, { id, name: "", val: 0.25 }]),
   );
   const fact: EdgeData = {
-    id: 123,
-    source: 1,
-    target: 2,
-    type: 4907,
+    id: "123",
+    source: "1",
+    target: "2",
+    type: "4907",
     label: "crossing",
   };
   const edges = new Map([[fact.id, fact]]);
@@ -259,11 +266,11 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
     nodes,
     edges,
     metadata: new Map([
-      [1, { uid: 1, nature: "individual", category: "physical-object" }],
-      [2, { uid: 2, nature: "kind", category: "occurrence" }],
+      ["1", { uid: "1", nature: "individual", category: "physical-object" }],
+      ["2", { uid: "2", nature: "kind", category: "occurrence" }],
     ]),
-    seeds: new Map([1, 2].map((uid) => [uid, { x: 0, y: 0, z: 0 }])),
-    palette: () => new Map([[4907, "lime"]]),
+    seeds: new Map(["1", "2"].map((uid) => [uid, { x: 0, y: 0, z: 0 }])),
+    palette: () => new Map([["4907", "lime"]]),
   });
   strategy.writeOutput(output);
   const shaft = new THREE.InstancedMesh(
@@ -303,8 +310,8 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
   shaft.getMatrixAt(0, transform);
   transform.decompose(center, rotation, scale);
   // The two ends sit in different compartments; the shaft spans them.
-  const a = new THREE.Vector3().copy(positions.getPositionOf(1)!),
-    b = new THREE.Vector3().copy(positions.getPositionOf(2)!);
+  const a = new THREE.Vector3().copy(positions.getPositionOf("1")!),
+    b = new THREE.Vector3().copy(positions.getPositionOf("2")!);
   const middle = a.clone().add(b).multiplyScalar(0.5);
   expect(a.y).not.toBe(b.y);
   expect(center.distanceTo(middle)).toBeLessThan(1e-3);
@@ -319,14 +326,14 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
     across.clone().negate(),
   ).intersectObject(hit);
   expect(hits.length).toBeGreaterThan(0);
-  expect([fact][hits[0].instanceId!].id).toBe(123);
+  expect([fact][hits[0].instanceId!].id).toBe("123");
   writeLinkInstances(
     [fact],
     1,
     positions,
     output,
     null,
-    123,
+    "123",
     shaft,
     hit,
     cone,
@@ -345,16 +352,16 @@ it("renders and raycasts a crossing fact directly from quintessential output", a
 
 it("draws a faint edge fully while either end is hovered or selected (#1401)", () => {
   const positions = new PositionStore();
-  const nodes = new Map<number, NodeData>(
-    [1, 2, 3].map((id) => [id, { id, name: String(id), val: 0.25 }]),
+  const nodes = new Map<Uid, NodeData>(
+    ["1", "2", "3"].map((id) => [id, { id, name: String(id), val: 0.25 }]),
   );
   nodes.forEach((n) => positions.add(n.id));
-  positions.write(1, { x: 0, y: 0, z: 0 });
-  positions.write(2, { x: 10, y: 0, z: 0 });
-  positions.write(3, { x: 20, y: 0, z: 0 });
-  const edges = new Map<number, EdgeData>([
-    [10, { id: 10, source: 1, target: 2, type: 1, label: "" }],
-    [11, { id: 11, source: 2, target: 3, type: 1, label: "" }],
+  positions.write("1", { x: 0, y: 0, z: 0 });
+  positions.write("2", { x: 10, y: 0, z: 0 });
+  positions.write("3", { x: 20, y: 0, z: 0 });
+  const edges = new Map<Uid, EdgeData>([
+    ["10", { id: "10", source: "1", target: "2", type: "1", label: "" }],
+    ["11", { id: "11", source: "2", target: "3", type: "1", label: "" }],
   ]);
   const output = new LayoutOutput(positions, { nodes, edges });
   for (const uid of nodes.keys())
@@ -365,8 +372,8 @@ it("draws a faint edge fully while either end is hovered or selected (#1401)", (
       text: "white",
       border: null,
     });
-  output.edge(10, { width: 0.05, color: "lime", opacity: 0.2 });
-  output.edge(11, { width: 0.05, color: "red", opacity: 0.2 });
+  output.edge("10", { width: 0.05, color: "lime", opacity: 0.2 });
+  output.edge("11", { width: 0.05, color: "red", opacity: 0.2 });
   const mesh = (material: THREE.Material) =>
     new THREE.InstancedMesh(
       new THREE.CylinderGeometry(1, 1, 1, 3),
@@ -379,7 +386,7 @@ it("draws a faint edge fully while either end is hovered or selected (#1401)", (
   const alpha = [0, 1].map(
     () => new THREE.InstancedBufferAttribute(new Float32Array(2), 1),
   );
-  const write = (hoveredNode: number | null, selectedNode: number | null) => {
+  const write = (hoveredNode: Uid | null, selectedNode: Uid | null) => {
     writeLinkInstances(
       [...edges.values()],
       2,
@@ -402,10 +409,10 @@ it("draws a faint edge fully while either end is hovered or selected (#1401)", (
     Math.fround(0.2),
   ]);
   // Hovering node 1 shows its edge, shaft and arrowhead, not the other one.
-  expect(write(1, null)).toEqual([1, Math.fround(0.2), 1]);
+  expect(write("1", null)).toEqual([1, Math.fround(0.2), 1]);
   // Either end counts; selection counts like hover.
-  expect(write(null, 3)).toEqual([Math.fround(0.2), 1, Math.fround(0.2)]);
-  expect(write(2, null)).toEqual([1, 1, 1]);
+  expect(write(null, "3")).toEqual([Math.fround(0.2), 1, Math.fround(0.2)]);
+  expect(write("2", null)).toEqual([1, 1, 1]);
   // Shown fully, not thickened.
   const matrix = new THREE.Matrix4(),
     position = new THREE.Vector3(),

@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import LayoutController, { FrameScheduler } from "./LayoutController";
 import LayoutRegistry from "./LayoutRegistry";
 import { sphericalDefinition } from "./SphericalLayoutStrategy";
@@ -8,6 +9,9 @@ import type {
   LayoutChange,
   LayoutOutputWriter,
 } from "./types";
+
+/** The fixtures' UIDs are digits; a position made from one reads its value. */
+const valueOf = (uid: Uid) => Number(uid);
 
 class TestStrategy implements LayoutStrategy {
   context!: LayoutContext;
@@ -31,7 +35,11 @@ class TestStrategy implements LayoutStrategy {
     for (const uid of this.context.nodes.keys()) {
       writer.position(
         uid,
-        this.context.seeds.get(uid) ?? { x: uid * 2 + this.offset, y: 7, z: 9 },
+        this.context.seeds.get(uid) ?? {
+          x: valueOf(uid) * 2 + this.offset,
+          y: 7,
+          z: 9,
+        },
       );
       writer.node(uid, {
         background: "blue",
@@ -60,7 +68,7 @@ class TestStrategy implements LayoutStrategy {
       positions: new Map(
         [...this.context.nodes.keys()].map((uid) => [
           uid,
-          { x: 100 + uid, y: 7, z: 9 },
+          { x: 100 + valueOf(uid), y: 7, z: 9 },
         ]),
       ),
     };
@@ -82,8 +90,8 @@ function setup() {
       callbacks.delete(id);
     },
   };
-  const nodes = new Map<number, NodeData>();
-  const edges = new Map<number, EdgeData>();
+  const nodes = new Map<Uid, NodeData>();
+  const edges = new Map<Uid, EdgeData>();
   const registry = new LayoutRegistry();
   registry.register(sphericalDefinition);
   const instances: TestStrategy[] = [];
@@ -110,7 +118,7 @@ function setup() {
     },
     frames,
   );
-  const add = (uid: number) => {
+  const add = (uid: Uid) => {
     nodes.set(uid, { id: uid, name: String(uid), val: 0.25 });
     controller.positions.add(uid);
     controller.change({ graph: true });
@@ -134,22 +142,22 @@ function setup() {
 }
 it("accepts a registered strategy with positions, sizes, colors, opacity, bounds and guides", () => {
   const s = setup();
-  s.add(1);
-  s.add(2);
-  s.edges.set(10, {
-    id: 10,
-    source: 1,
-    target: 2,
-    type: 1146,
+  s.add("1");
+  s.add("2");
+  s.edges.set("10", {
+    id: "10",
+    source: "1",
+    target: "2",
+    type: "1146",
     label: "subtype",
   });
   s.controller.activate("test");
-  expect(s.controller.output.nodes.get(1)).toMatchObject({
+  expect(s.controller.output.nodes.get("1")).toMatchObject({
     scale: 2,
     border: "lime",
     extent: 3,
   });
-  expect(s.controller.output.edges.get(10)).toEqual({
+  expect(s.controller.output.edges.get("10")).toEqual({
     color: "lime",
     width: 0.3,
     opacity: 0.4,
@@ -164,13 +172,13 @@ it("batches graph mutations, retains style-only pause, and validates before repl
   const s = setup();
   s.controller.activate("test");
   s.controller.beginUpdate();
-  s.add(1);
-  s.add(2);
+  s.add("1");
+  s.add("2");
   s.controller.endUpdate();
   expect(s.instances[0].changes).toHaveLength(1);
   expect(s.callbacks.size).toBe(1);
   s.controller.pause();
-  s.controller.change({ labels: true, metadata: [1], theme: true });
+  s.controller.change({ labels: true, metadata: ["1"], theme: true });
   expect(s.controller.state).toBe("paused");
   expect(s.callbacks.size).toBe(0);
   s.controller.activate("test", { offset: 0 });
@@ -182,7 +190,7 @@ it("batches graph mutations, retains style-only pause, and validates before repl
 });
 it("normalizes display cadence, distinguishes convergence/budget and retires callbacks on stop", () => {
   const s = setup();
-  s.add(1);
+  s.add("1");
   s.controller.activate("test");
   s.tick();
   const before = s.instances[0].steps;
@@ -209,19 +217,42 @@ it("normalizes display cadence, distinguishes convergence/budget and retires cal
 it("retains compatible surviving checkpoint UIDs without sharing state across instances", () => {
   const s = setup();
   s.controller.setReducedMotion(true);
-  s.add(1);
-  s.add(2);
+  s.add("1");
+  s.add("2");
   s.controller.activate("test");
   s.controller.activate("test", { offset: 5 });
-  s.nodes.delete(1);
-  s.controller.positions.remove(1);
+  s.nodes.delete("1");
+  s.controller.positions.remove("1");
   s.controller.change({ graph: true });
   s.controller.activate("test");
-  expect(s.controller.positions.getPositionOf(2)?.x).toBe(102);
-  expect(s.controller.positions.getPositionOf(1)).toBeNull();
-  expect(s.controller.output.nodes.has(1)).toBe(false);
+  expect(s.controller.positions.getPositionOf("2")?.x).toBe(102);
+  expect(s.controller.positions.getPositionOf("1")).toBeNull();
+  expect(s.controller.output.nodes.has("1")).toBe(false);
   const other = setup();
   expect(other.controller.positions.slotCount).toBe(0);
   s.controller.dispose();
   other.controller.dispose();
+});
+it("describes a graph the same way whatever order its things arrived in (#33)", () => {
+  // The signature sorted UIDs with a - b: NaN for a # number, so a saved
+  // view's graph read as a different graph and was never restored.
+  const signatureOf = (uids: Uid[]) => {
+    const s = setup();
+    uids.forEach(s.add);
+    const text = (
+      s.controller as unknown as { signature(): string }
+    ).signature();
+    s.controller.dispose();
+    return text;
+  };
+  const uids = ["9", "10", "#34E-1", "730000", "#340E-2"];
+  const forward = signatureOf(uids);
+  expect(signatureOf([...uids].reverse())).toBe(forward);
+  expect(JSON.parse(forward)[0].map(([uid]: [Uid]) => uid)).toEqual([
+    "9",
+    "10",
+    "730000",
+    "#34E-1",
+    "#340E-2",
+  ]);
 });

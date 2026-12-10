@@ -2,6 +2,18 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { observable, runInAction } from "mobx";
 import App from "./src/App";
+import {
+  ANYTHING,
+  ASPECT,
+  INFORMATION,
+  OCCURRENCE,
+  PHYSICAL_OBJECT,
+  RELATION,
+  ROLE,
+  STATE,
+  SPECIALIZATION,
+  type Uid,
+} from "@relica/types";
 import { snapshot, wake, pause } from "./probe";
 declare const __BEFORE__: boolean;
 const count = Math.min(
@@ -18,31 +30,45 @@ const categories = [
   "occurrence",
   "anything",
 ];
-const roots = [730044, 790229, 970002, 160170, 2850, 790123, 193671, 730000];
+const roots = [
+  PHYSICAL_OBJECT,
+  ASPECT,
+  INFORMATION,
+  ROLE,
+  RELATION,
+  STATE,
+  OCCURRENCE,
+  ANYTHING,
+];
+// Some other relation for the chain links.
+const NEXT: Uid = "4907";
 const metadata = new Map(),
   facts: any[] = [];
-for (let uid = 1; uid <= count; uid++) {
+// The fixture counts its things 1, 2, 3 … and names each by its count as
+// text: a UID is text (#33).
+for (let n = 1; n <= count; n++) {
+  const uid = String(n);
   metadata.set(uid, {
     uid,
-    nature: uid % 3 === 0 ? "individual" : "kind",
-    category: categories[(uid - 1) % 8],
+    nature: n % 3 === 0 ? "individual" : "kind",
+    category: categories[(n - 1) % 8],
   });
-  const add = (id: number, target: number, type: number) =>
+  const add = (id: number, target: number, type: Uid) =>
     facts.push({
-      fact_uid: id,
+      fact_uid: String(id),
       lh_object_uid: uid,
-      rh_object_uid: target,
+      rh_object_uid: String(target),
       rel_type_uid: type,
       lh_object_name: "Entity " + uid,
       rh_object_name: "Entity " + target,
-      rel_type_name: String(type),
+      rel_type_name: type,
     });
-  if (uid + 8 <= count) add(uid, uid + 8, 1146);
-  if (uid < count) add(count + uid, uid + 1, 4907);
+  if (n + 8 <= count) add(n, n + 8, SPECIALIZATION);
+  if (n < count) add(count + n, n + 1, NEXT);
 }
-const palette = observable.map([
-  [1146, "#bbaadd"],
-  [4907, "#55aaaa"],
+const palette = observable.map<Uid, string>([
+  [SPECIALIZATION, "#bbaadd"],
+  [NEXT, "#55aaaa"],
 ]);
 const cones = categories.map((name, i) => ({
   uid: roots[i],
@@ -57,13 +83,13 @@ function Fixture() {
   );
   const [lensMode, setLensMode] = useState<"depth" | "center">("depth");
   const [name, setName] = useState("spherical"),
-    [selected, setSelected] = useState<number | null>(null),
+    [selected, setSelected] = useState<Uid | null>(null),
     [shown, setShown] = useState(true),
     [data, setData] = useState(facts),
     [report, setReport] = useState("Ready"),
     [calls, setCalls] = useState(0),
     [busy, setBusy] = useState(false);
-  const resolve = React.useCallback(async (uids: number[]) => {
+  const resolve = React.useCallback(async (uids: Uid[]) => {
     setCalls((n) => n + 1);
     return uids.map((uid) => metadata.get(uid));
   }, []);

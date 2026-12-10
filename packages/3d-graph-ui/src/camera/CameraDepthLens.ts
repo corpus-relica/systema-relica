@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import PositionStore from "../stores/PositionStore";
 import type { Position } from "../types";
 import type { LayoutBounds } from "../layouts/types";
@@ -161,14 +162,14 @@ export default class CameraDepthLens {
       z: p.z + (p.z - this.eye.z - this.forward.z * depth) * extra,
     };
   }
-  scaleAt(uid: number) {
+  scaleAt(uid: Uid) {
     const p = this.source.getPositionOf(uid);
     return this.enabled && p ? this.gain(p, this.depth(p)) : 1;
   }
   sync() {
     if (!this.dirty && this.sourceVersion === this.source.positionsVersion)
       return;
-    const present = new Set<number>();
+    const present = new Set<Uid>();
     for (let slot = 0; slot < this.source.slotCount; slot++) {
       const uid = this.source.uidAt(slot);
       present.add(uid);

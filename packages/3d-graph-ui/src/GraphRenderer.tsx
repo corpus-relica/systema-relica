@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useRef, useEffect } from "react";
 // @ts-ignore
 import * as THREE from "three";
@@ -18,6 +19,7 @@ import LayoutGuides from "./LayoutGuides";
 import { edgeInteraction } from "./interactionAppearance";
 
 import useMouseRaycast from "./useMouseRaycast";
+import { uidFraction } from "./uidSeed";
 
 type GroupedEdges = {
   [key: string]: EdgeData[];
@@ -76,7 +78,7 @@ const GraphRenderer: React.FC = observer(() => {
         // they stamp userData.resolveUid(instanceId) instead of a per-object
         // userData.uid; per-object pieces (labels, unary links) keep .uid.
         const ud = intersected.object.userData;
-        const uid: number | undefined =
+        const uid: Uid | undefined =
           typeof ud.resolveUid === "function" && intersected.instanceId != null
             ? ud.resolveUid(intersected.instanceId)
             : ud.uid;
@@ -142,7 +144,8 @@ const GraphRenderer: React.FC = observer(() => {
             hovered,
             selectedEdge === id,
           );
-          const offset = parseFloat("0." + source);
+          // A stable offset per node: "0." + a UID is NaN for "#34E-1" (#33).
+          const offset = uidFraction(source);
           return (
             <UnaryLink
               hovered={hovered}

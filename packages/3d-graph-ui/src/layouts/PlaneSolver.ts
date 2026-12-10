@@ -1,6 +1,8 @@
+import type { Uid } from "@relica/types";
 import createGraph, { Graph, Link } from "ngraph.graph";
 import createLayout, { Layout } from "ngraph.forcelayout";
 import type { EdgeData, Position } from "../types";
+import { uidSeed } from "../uidSeed";
 
 /** How much of the way to its height a node glides each step. */
 const HEIGHT_EASE = 0.2;
@@ -23,11 +25,11 @@ const VERTICAL_CENTRING = 0.03;
 export default class PlaneSolver {
   private graph: Graph = createGraph();
   private layout: Layout<Graph>;
-  private links = new Map<number, Link>();
-  private additions = new Map<number, { x: number; z: number; y: number }>();
-  private horizontalForces = new Map<number, { x: number; z: number }>();
-  private heights = new Map<number, { target: number; current: number }>();
-  private previous = new Map<number, { x: number; y: number; z: number }>();
+  private links = new Map<Uid, Link>();
+  private additions = new Map<Uid, { x: number; z: number; y: number }>();
+  private horizontalForces = new Map<Uid, { x: number; z: number }>();
+  private heights = new Map<Uid, { target: number; current: number }>();
+  private previous = new Map<Uid, { x: number; y: number; z: number }>();
   awake = false;
   private stableTicks = 0;
   private dirty = false;
@@ -36,7 +38,7 @@ export default class PlaneSolver {
   constructor(
     readonly center: Position,
     /** Null for a compartment with no root of its own (the individuals'). */
-    private rootUid: number | null,
+    private rootUid: Uid | null,
     private radius: number,
     private scale: number,
     /** How far above or below the centre a free node may stand, or null. */
@@ -58,7 +60,7 @@ export default class PlaneSolver {
         body.force.y -= 0.006 * body.pos.y;
         if (this.band !== null)
           body.force.z = body.force.z! - VERTICAL_CENTRING * body.pos.z!;
-        const pull = this.horizontalForces.get(Number(node.id));
+        const pull = this.horizontalForces.get(node.id as Uid);
         if (pull) {
           body.force.x += pull.x;
           body.force.y += pull.z;
@@ -88,11 +90,11 @@ export default class PlaneSolver {
     this.stableTicks = 0;
     this.dirty = true;
   }
-  add(uid: number, seed?: Position, anchor?: number) {
+  add(uid: Uid, seed?: Position, anchor?: Uid) {
     if (this.graph.getNode(uid)) return;
     // Stable UID jitter makes independent fixtures repeatable and avoids stacking
     // new nodes at precisely the same position. Crossing anchors are not passed in.
-    const angle = (uid * 2.399963229728653) % (Math.PI * 2);
+    const angle = (uidSeed(uid) * 2.399963229728653) % (Math.PI * 2);
     const near = anchor === undefined ? undefined : this.local(anchor);
     const distance = Math.min(this.radius * 0.25, 5 * this.scale);
     const band = this.band ?? 0;
@@ -111,7 +113,7 @@ export default class PlaneSolver {
     this.additions.set(uid, start);
     this.wake();
   }
-  remove(uid: number) {
+  remove(uid: Uid) {
     if (!this.graph.getNode(uid)) return;
     // Drop our fact index as well as ngraph's automatically removed links.
     for (const link of Array.from(this.graph.getLinks(uid) ?? []))
@@ -127,7 +129,7 @@ export default class PlaneSolver {
    * Stand a node `height` above the centre (below, if negative). A node
    * added in this update stands there at once; one already standing glides.
    */
-  setHeight(uid: number, height: number) {
+  setHeight(uid: Uid, height: number) {
     // A free node finds its own height.
     if (this.band !== null || !this.graph.getNode(uid)) return;
     if (this.additions.has(uid)) {
@@ -139,7 +141,7 @@ export default class PlaneSolver {
     this.heights.set(uid, { target: height, current: entry?.current ?? 0 });
     this.wake();
   }
-  removeEdge(uid: number) {
+  removeEdge(uid: Uid) {
     const link = this.links.get(uid);
     if (!link) return false;
     this.graph.removeLink(link);
@@ -165,18 +167,18 @@ export default class PlaneSolver {
     return true;
   }
   /** Offset from the centre, in the horizontal plane. */
-  local(uid: number): { x: number; z: number } | undefined {
+  local(uid: Uid): { x: number; z: number } | undefined {
     const seed = this.additions.get(uid);
     if (seed) return { x: seed.x, z: seed.z };
     if (!this.graph.getNode(uid)) return undefined;
     const p = this.layout.getNodePosition(uid);
     return { x: p.x, z: p.y };
   }
-  private height(uid: number) {
+  private height(uid: Uid) {
     if (this.band === null) return this.heights.get(uid)?.current ?? 0;
     return this.additions.get(uid)?.y ?? this.layout.getNodePosition(uid).z!;
   }
-  position(uid: number): Position | undefined {
+  position(uid: Uid): Position | undefined {
     const p = this.local(uid);
     return (
       p && {
@@ -186,7 +188,7 @@ export default class PlaneSolver {
       }
     );
   }
-  private constrain(uid: number) {
+  private constrain(uid: Uid) {
     const body = this.layout.getBody(uid)!;
     if (body.isPinned) {
       body.velocity.x = body.velocity.y = 0;
@@ -218,7 +220,7 @@ export default class PlaneSolver {
   clearHorizontalForces() {
     for (const force of this.horizontalForces.values()) force.x = force.z = 0;
   }
-  addHorizontalForce(uid: number, x: number, z: number) {
+  addHorizontalForce(uid: Uid, x: number, z: number) {
     let force = this.horizontalForces.get(uid);
     if (!force) this.horizontalForces.set(uid, (force = { x: 0, z: 0 }));
     force.x += x;
@@ -227,7 +229,7 @@ export default class PlaneSolver {
   step(coupled = false) {
     if ((!this.awake && !coupled) || this.disposed) return false;
     this.graph.forEachNode((node) => {
-      const uid = Number(node.id),
+      const uid = node.id as Uid,
         p = this.layout.getNodePosition(uid);
       let old = this.previous.get(uid);
       if (!old) this.previous.set(uid, (old = { x: 0, y: 0, z: 0 }));
@@ -246,7 +248,7 @@ export default class PlaneSolver {
       maxMotion = Math.max(maxMotion, Math.abs(move));
     }
     this.graph.forEachNode((node) => {
-      const uid = Number(node.id);
+      const uid = node.id as Uid;
       this.constrain(uid);
       const body = this.layout.getBody(uid)!,
         old = this.previous.get(uid)!;
@@ -265,10 +267,10 @@ export default class PlaneSolver {
     this.dirty = true;
     return true;
   }
-  writePositions(write: (uid: number, position: Position) => void) {
+  writePositions(write: (uid: Uid, position: Position) => void) {
     if (!this.dirty) return;
     this.graph.forEachNode((node) =>
-      write(Number(node.id), this.position(Number(node.id))!),
+      write(node.id as Uid, this.position(node.id as Uid)!),
     );
     this.dirty = false;
   }

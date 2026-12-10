@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import UnaryLink from "./UnaryLink";
@@ -5,7 +6,7 @@ jest.mock("@react-three/drei", () => ({
   Torus: (props: {
     args: number[];
     children?: React.ReactElement;
-    userData: { uid: number };
+    userData: { uid: Uid };
     visible?: boolean;
   }) => (
     <div
@@ -27,7 +28,7 @@ it("uses strategy width/opacity and node extent for a self-loop with a separate 
   try {
     render(
       <UnaryLink
-        id={5}
+        id="5"
         idx={0}
         linksLength={1}
         offset={0}

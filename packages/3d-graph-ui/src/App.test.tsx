@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { graphStore } from "./__tests__/graph-harness";
 import React from "react";
 import { observable, runInAction } from "mobx";
@@ -32,7 +33,12 @@ const inDisc = (
   return !!p && Math.hypot(p.x - c.x, p.z - c.z) <= 42;
 };
 
-const fact = (uid: number, lh = 1, rh = 2, type = 4907): Fact =>
+const fact = (
+  uid: Uid,
+  lh: Uid = "1",
+  rh: Uid = "2",
+  type: Uid = "4907",
+): Fact =>
   ({
     fact_uid: uid,
     lh_object_uid: lh,
@@ -44,7 +50,7 @@ const fact = (uid: number, lh = 1, rh = 2, type = 4907): Fact =>
   }) as Fact;
 const props = (
   resolveEntities: AppProps["resolveEntities"],
-  facts = [fact(10)],
+  facts = [fact("10")],
 ): AppProps => ({
   resolveEntities,
   facts,
@@ -53,7 +59,7 @@ const props = (
   onStageClick: jest.fn(),
   selectedNode: null,
   selectedEdge: null,
-  paletteMap: new Map([[4907, "#123456"]]),
+  paletteMap: new Map([["4907", "#123456"]]),
 });
 const flush = async () => {
   await act(async () => {
@@ -83,24 +89,24 @@ it("colors classification-absent individuals after metadata, with identical grap
   await flush();
   const store = graphStore();
   store.setIsRunning(false);
-  expect(resolve).toHaveBeenCalledWith([1, 2]);
+  expect(resolve).toHaveBeenCalledWith(["1", "2"]);
   expect(store.nodeData.size).toBe(2);
   expect(store.edgeData.size).toBe(1);
   expect(screen.getByTestId("graph-colors").textContent).toContain("#999");
   await act(async () =>
     complete([
-      { uid: 1, nature: "individual", category: "physical-object" },
-      { uid: 2, nature: "individual", category: "state" },
-      { uid: 99, nature: "kind", category: "aspect" }, // never requested; must not enter cache/scene
+      { uid: "1", nature: "individual", category: "physical-object" },
+      { uid: "2", nature: "individual", category: "state" },
+      { uid: "99", nature: "kind", category: "aspect" }, // never requested; must not enter cache/scene
     ]),
   );
   await flush();
   expect(screen.getByTestId("graph-colors").textContent).toBe(
-    '[[1,"#8d70c9"],[2,"#607D8B"]]',
+    '[["1","#8d70c9"],["2","#607D8B"]]',
   );
-  expect([...store.nodeData.keys()]).toEqual([1, 2]);
-  expect([...store.edgeData.keys()]).toEqual([10]);
-  expect(store.metadataStore.get(99)).toBeUndefined();
+  expect([...store.nodeData.keys()]).toEqual(["1", "2"]);
+  expect([...store.edgeData.keys()]).toEqual(["10"]);
+  expect(store.metadataStore.get("99")).toBeUndefined();
   expect(store.isRunning).toBe(false);
 });
 
@@ -117,29 +123,29 @@ it("reconciles remove, re-expression and names without metadata recreating remov
   await flush();
   const original = complete;
   const changed = {
-    ...fact(10, 2, 3, 1981),
+    ...fact("10", "2", "3", "1981"),
     lh_object_name: "Renamed",
     rel_type_name: "synonym",
   };
   view.rerender(<App {...base} facts={[changed]} />);
   await flush();
   await act(async () =>
-    original([{ uid: 1, nature: "individual", category: "state" }]),
+    original([{ uid: "1", nature: "individual", category: "state" }]),
   );
   await flush();
   const store = graphStore();
-  expect([...store.nodeData.keys()]).toEqual([2, 3]);
-  expect(store.nodeData.get(2)?.name).toBe("Renamed");
-  expect(store.edgeData.get(10)).toMatchObject({
-    source: 2,
-    target: 3,
-    type: 1981,
+  expect([...store.nodeData.keys()]).toEqual(["2", "3"]);
+  expect(store.nodeData.get("2")?.name).toBe("Renamed");
+  expect(store.edgeData.get("10")).toMatchObject({
+    source: "2",
+    target: "3",
+    type: "1981",
     label: "synonym",
   });
   view.rerender(<App {...base} facts={[]} />);
   await flush();
   await act(async () =>
-    complete([{ uid: 3, nature: "kind", category: "anything" }]),
+    complete([{ uid: "3", nature: "kind", category: "anything" }]),
   );
   await flush();
   expect(store.nodeData.size).toBe(0);
@@ -148,9 +154,9 @@ it("reconciles remove, re-expression and names without metadata recreating remov
 
 it("labels an end or relation with no name 'Entity N' / 'Relation N' and never lets it blank a label (#1371)", async () => {
   const resolve = jest.fn(async () => [] as EntityMetadata[]);
-  const named = fact(10); // 1 "Individual" > owns > 2 "Endpoint"
+  const named = fact("10"); // 1 "Individual" > owns > 2 "Endpoint"
   const bare = {
-    ...fact(11, 2, 3),
+    ...fact("11", "2", "3"),
     lh_object_name: undefined,
     rh_object_name: null, // Archivist can send a NULL name
     rel_type_name: undefined,
@@ -159,11 +165,11 @@ it("labels an end or relation with no name 'Entity N' / 'Relation N' and never l
   const view = render(<App {...base} facts={[named, bare]} />);
   await flush();
   const store = graphStore();
-  expect(store.nodeData.get(1)?.name).toBe("Individual");
-  expect(store.nodeData.get(2)?.name).toBe("Endpoint"); // fact 10's label kept
-  expect(store.nodeData.get(3)?.name).toBe("Entity 3");
-  expect(store.edgeData.get(10)?.label).toBe("owns");
-  expect(store.edgeData.get(11)?.label).toBe("Relation 4907");
+  expect(store.nodeData.get("1")?.name).toBe("Individual");
+  expect(store.nodeData.get("2")?.name).toBe("Endpoint"); // fact 10's label kept
+  expect(store.nodeData.get("3")?.name).toBe("Entity 3");
+  expect(store.edgeData.get("10")?.label).toBe("owns");
+  expect(store.edgeData.get("11")?.label).toBe("Relation 4907");
 
   // A name that is there, even an empty one, shows as it is.
   view.rerender(
@@ -173,18 +179,18 @@ it("labels an end or relation with no name 'Entity N' / 'Relation N' and never l
     />,
   );
   await flush();
-  expect(store.nodeData.get(3)?.name).toBe("");
-  expect(store.edgeData.get(11)?.label).toBe("has");
+  expect(store.nodeData.get("3")?.name).toBe("");
+  expect(store.edgeData.get("11")?.label).toBe("has");
 
   // The bare fact again: the edge has only its own name, the node keeps "".
   view.rerender(<App {...base} facts={[named, bare]} />);
   await flush();
-  expect(store.nodeData.get(3)?.name).toBe("");
-  expect(store.edgeData.get(11)?.label).toBe("Relation 4907");
+  expect(store.nodeData.get("3")?.name).toBe("");
+  expect(store.edgeData.get("11")?.label).toBe("Relation 4907");
 });
 
 it("StrictMode replay works, repeated facts/resolver identities reuse cache, and unmount retires responses", async () => {
-  const resolve = jest.fn(async (uids: number[]) =>
+  const resolve = jest.fn(async (uids: Uid[]) =>
     uids.map((uid) => ({
       uid,
       nature: "kind" as const,
@@ -211,7 +217,7 @@ it("StrictMode replay works, repeated facts/resolver identities reuse cache, and
   );
   await flush();
   expect(resolve).toHaveBeenCalledTimes(1);
-  expect(store.output.nodes.get(1)?.background).toBe("#C5A58D");
+  expect(store.output.nodes.get("1")?.background).toBe("#C5A58D");
   view.unmount();
   expect(store.metadataStore.size).toBe(0);
 });
@@ -236,20 +242,20 @@ it("preserves colors for every resolved category and root while failed requests 
     state: "#607D8B",
     anything: "#C5A58D",
   };
-  expect(store.output.nodes.get(1)?.background).toBe("#999");
-  act(() => store.addNode({ id: 730000, name: "anything", val: 0.25 }));
-  expect(store.output.nodes.get(730000)?.background).toBe("#fff");
+  expect(store.output.nodes.get("1")?.background).toBe("#999");
+  act(() => store.addNode({ id: "730000", name: "anything", val: 0.25 }));
+  expect(store.output.nodes.get("730000")?.background).toBe("#fff");
   for (const [category, color] of Object.entries(palette)) {
     act(() =>
       store.metadataStore.replace([
         {
-          uid: 1,
+          uid: "1",
           nature: "qualification",
           category: category as EntityMetadata["category"],
         },
       ]),
     );
-    expect(store.output.nodes.get(1)?.background).toBe(color);
+    expect(store.output.nodes.get("1")?.background).toBe(color);
   }
 });
 
@@ -275,7 +281,7 @@ it("uses a registered strategy through unchanged reconciliation and never reload
       step: () => ({ changed: false, stable: true }),
       writeOutput: (writer) => {
         for (const uid of context.nodes.keys()) {
-          writer.position(uid, { x: uid * 10, y: 22, z: 33 });
+          writer.position(uid, { x: Number(uid) * 10, y: 22, z: 33 });
           writer.node(uid, {
             background: "#123abc",
             text: "white",
@@ -297,9 +303,9 @@ it("uses a registered strategy through unchanged reconciliation and never reload
     store.layoutController.activate("fixture");
   });
   expect(screen.getByTestId("graph-colors").textContent).toContain("#123abc");
-  expect(store.positions.getPositionOf(1)).toEqual({ x: 10, y: 22, z: 33 });
-  expect(store.output.nodes.get(1)?.scale).toBe(2);
-  expect(store.output.edges.get(10)).toEqual({
+  expect(store.positions.getPositionOf("1")).toEqual({ x: 10, y: 22, z: 33 });
+  expect(store.output.nodes.get("1")?.scale).toBe(2);
+  expect(store.output.edges.get("10")).toEqual({
     color: "lime",
     width: 0.2,
     opacity: 0.3,
@@ -312,20 +318,20 @@ it("uses a registered strategy through unchanged reconciliation and never reload
     />,
   );
   expect(updates).not.toHaveBeenCalled();
-  view.rerender(<App {...base} facts={[fact(10, 2, 3, 1146)]} />);
+  view.rerender(<App {...base} facts={[fact("10", "2", "3", "1146")]} />);
   expect(updates).toHaveBeenCalledTimes(1);
   expect(updates.mock.calls[0][0]).toMatchObject({
     graph: true,
     edgeChanges: [
       {
-        uid: 10,
-        before: { source: 1, target: 2 },
-        after: { source: 2, target: 3, type: 1146 },
+        uid: "10",
+        before: { source: "1", target: "2" },
+        after: { source: "2", target: "3", type: "1146" },
       },
     ],
   });
-  expect(store.positions.getPositionOf(1)).toBeNull();
-  expect(store.positions.getPositionOf(3)).toEqual({ x: 30, y: 22, z: 33 });
+  expect(store.positions.getPositionOf("1")).toBeNull();
+  expect(store.positions.getPositionOf("3")).toEqual({ x: 30, y: 22, z: 33 });
   await flush();
   expect(resolve).toHaveBeenCalledTimes(2); // Initial endpoints, then newly displayed 3 only.
   view.unmount();
@@ -341,9 +347,9 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
       }),
   );
   const base = props(resolve, [
-    fact(10, 1, 2),
-    fact(11, 2, 3, 1146),
-    fact(12, 3, 3),
+    fact("10", "1", "2"),
+    fact("11", "2", "3", "1146"),
+    fact("12", "3", "3"),
   ]);
   const onEdgeClick = jest.fn();
   const view = render(<App {...base} onEdgeClick={onEdgeClick} />);
@@ -355,32 +361,34 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
   });
   expect(resolve).toHaveBeenCalledTimes(1);
   expect(store.output.guides).toHaveLength(14);
-  expect([...store.nodeData.keys()]).toEqual([1, 2, 3]);
+  expect([...store.nodeData.keys()]).toEqual(["1", "2", "3"]);
   await act(async () =>
     complete([
-      { uid: 1, nature: "individual", category: "physical-object" },
-      { uid: 2, nature: "kind", category: "physical-object" },
-      { uid: 3, nature: "qualification", category: "aspect" },
+      { uid: "1", nature: "individual", category: "physical-object" },
+      { uid: "2", nature: "kind", category: "physical-object" },
+      { uid: "3", nature: "qualification", category: "aspect" },
     ]),
   );
   await flush();
-  expect(store.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
-  expect(store.positions.getPositionOf(2)?.y).toBe(PHYSICAL_Y);
-  expect(store.positions.getPositionOf(3)?.y).toBe(ASPECT_Y);
-  expect(inDisc(store.positions.getPositionOf(3), "concept:aspect")).toBe(true);
+  expect(store.positions.getPositionOf("1")?.y).toBe(PHYSICAL_Y);
+  expect(store.positions.getPositionOf("2")?.y).toBe(PHYSICAL_Y);
+  expect(store.positions.getPositionOf("3")?.y).toBe(ASPECT_Y);
+  expect(inDisc(store.positions.getPositionOf("3"), "concept:aspect")).toBe(
+    true,
+  );
   // The individual sits in its own tree, its kind in the concepts'.
   expect(
-    inDisc(store.positions.getPositionOf(1), "individual:physical-object"),
+    inDisc(store.positions.getPositionOf("1"), "individual:physical-object"),
   ).toBe(true);
   expect(
-    inDisc(store.positions.getPositionOf(2), "concept:physical-object"),
+    inDisc(store.positions.getPositionOf("2"), "concept:physical-object"),
   ).toBe(true);
-  expect(store.output.nodes.get(1)?.border).toBe(
-    store.output.nodes.get(2)?.background,
+  expect(store.output.nodes.get("1")?.border).toBe(
+    store.output.nodes.get("2")?.background,
   );
-  expect(store.output.edges.get(10)?.opacity).toBe(0.2);
-  expect(store.output.edges.get(11)?.opacity).toBe(0.2);
-  expect(store.output.edges.get(12)?.opacity).toBe(1);
+  expect(store.output.edges.get("10")?.opacity).toBe(0.2);
+  expect(store.output.edges.get("11")?.opacity).toBe(0.2);
+  expect(store.output.edges.get("12")?.opacity).toBe(1);
   act(() => store.layoutController.pause());
   const before = store.positions.capture();
   view.rerender(
@@ -393,37 +401,37 @@ it("runs quintessential through facts reconciliation, delayed metadata and uncha
   expect(store.layoutController.state).toBe("paused");
   expect(store.positions.capture()).toEqual(before);
   // App's existing UID callbacks see the same IDs in the new layout.
-  act(() => store.setHoveredNode(1));
+  act(() => store.setHoveredNode("1"));
   const container = screen.getByTestId("graph-canvas");
   fireEvent.mouseDown(container, { button: 0 });
   fireEvent.mouseUp(container, { button: 0 });
-  expect(base.onNodeClick).toHaveBeenCalledWith(1);
+  expect(base.onNodeClick).toHaveBeenCalledWith("1");
   act(() => {
     store.unsetHoveredNode();
-    store.setHoveredLink(11);
+    store.setHoveredLink("11");
   });
   fireEvent.mouseDown(container, { button: 0 });
   fireEvent.mouseUp(container, { button: 0 });
-  expect(onEdgeClick).toHaveBeenCalledWith(11);
+  expect(onEdgeClick).toHaveBeenCalledWith("11");
   act(() =>
     store.metadataStore.replace([
-      { uid: 3, nature: "qualification", category: "physical-object" },
+      { uid: "3", nature: "qualification", category: "physical-object" },
     ]),
   );
-  expect(store.positions.getPositionOf(3)?.y).toBe(PHYSICAL_Y);
+  expect(store.positions.getPositionOf("3")?.y).toBe(PHYSICAL_Y);
   expect(
-    inDisc(store.positions.getPositionOf(3), "concept:physical-object"),
+    inDisc(store.positions.getPositionOf("3"), "concept:physical-object"),
   ).toBe(true);
-  expect(store.output.edges.get(11)?.opacity).toBe(1);
-  view.rerender(<App {...base} facts={[fact(11, 2, 2, 1981)]} />);
+  expect(store.output.edges.get("11")?.opacity).toBe(1);
+  view.rerender(<App {...base} facts={[fact("11", "2", "2", "1981")]} />);
   await flush();
-  expect([...store.nodeData.keys()]).toEqual([2]);
+  expect([...store.nodeData.keys()]).toEqual(["2"]);
   expect(store.positions.slotCount).toBe(1);
-  expect([...store.edgeData.keys()]).toEqual([11]);
-  expect(store.edgeData.get(11)).toMatchObject({
-    source: 2,
-    target: 2,
-    type: 1981,
+  expect([...store.edgeData.keys()]).toEqual(["11"]);
+  expect(store.edgeData.get("11")).toMatchObject({
+    source: "2",
+    target: "2",
+    type: "1981",
   });
   expect(resolve).toHaveBeenCalledTimes(1);
   view.unmount();
@@ -437,7 +445,7 @@ it("controls layout through props without facts reload, supports remount checkpo
   );
   const state = new LayoutViewState();
   const nextView = new LayoutViewState();
-  const resolve = jest.fn(async (uids: number[]) =>
+  const resolve = jest.fn(async (uids: Uid[]) =>
     uids.map((uid) => ({
       uid,
       nature: "individual" as const,
@@ -446,13 +454,13 @@ it("controls layout through props without facts reload, supports remount checkpo
   );
   const base = props(resolve);
   const tree = (name: string, viewState = state) => (
-    <App {...base} selectedNode={1} layout={{ name }} viewState={viewState} />
+    <App {...base} selectedNode="1" layout={{ name }} viewState={viewState} />
   );
   const view = render(tree("quintessential"));
   await flush();
   const originalStore = graphStore();
   expect(originalStore.output.guides).toHaveLength(14);
-  expect(originalStore.positions.getPositionOf(1)?.y).toBe(PHYSICAL_Y);
+  expect(originalStore.positions.getPositionOf("1")?.y).toBe(PHYSICAL_Y);
   const revision = originalStore.layoutController.layoutRevision;
   view.rerender(tree("quintessential"));
   await flush();
@@ -460,7 +468,7 @@ it("controls layout through props without facts reload, supports remount checkpo
   view.rerender(tree("spherical"));
   await flush();
   expect(graphStore()).toBe(originalStore);
-  expect(originalStore.selectedNode).toBe(1);
+  expect(originalStore.selectedNode).toBe("1");
   expect(resolve).toHaveBeenCalledTimes(1);
   act(() => {
     originalStore.layoutController.setReducedMotion(true);
@@ -485,40 +493,42 @@ it("controls layout through props without facts reload, supports remount checkpo
 it.each(["spherical", "quintessential"])(
   "updates %s edge colors when the host mutates its existing observable palette",
   async (name) => {
-    const resolve = jest.fn(async (uids: number[]) =>
+    const resolve = jest.fn(async (uids: Uid[]) =>
       uids.map((uid) => ({
         uid,
         nature: "individual" as const,
         category: "physical-object" as const,
       })),
     );
-    const palette = observable.map<number, string>();
+    const palette = observable.map<Uid, string>();
     const base = { ...props(resolve), layout: { name }, paletteMap: palette };
     const view = render(<App {...base} />);
     await flush();
     const store = graphStore();
     act(() => store.layoutController.pause());
     const positions = store.positions.capture();
-    expect(store.output.edges.get(10)?.color).toBe("white");
-    act(() => runInAction(() => palette.set(4907, "#54b9bd")));
+    expect(store.output.edges.get("10")?.color).toBe("white");
+    act(() => runInAction(() => palette.set("4907", "#54b9bd")));
     await flush();
-    expect(store.output.edges.get(10)?.color).toBe("#54b9bd");
-    act(() => runInAction(() => palette.set(4907, "#e2a3c3")));
+    expect(store.output.edges.get("10")?.color).toBe("#54b9bd");
+    act(() => runInAction(() => palette.set("4907", "#e2a3c3")));
     await flush();
-    expect(store.output.edges.get(10)?.color).toBe("#e2a3c3");
+    expect(store.output.edges.get("10")?.color).toBe("#e2a3c3");
     expect(store.positions.capture()).toEqual(positions);
     expect(store.layoutController.state).toBe("paused");
     expect(resolve).toHaveBeenCalledTimes(1);
-    view.rerender(<App {...base} paletteMap={new Map([[4907, "#123456"]])} />);
+    view.rerender(
+      <App {...base} paletteMap={new Map([["4907", "#123456"]])} />,
+    );
     await flush();
-    act(() => runInAction(() => palette.set(4907, "#ffffff")));
+    act(() => runInAction(() => palette.set("4907", "#ffffff")));
     await flush();
-    expect(store.output.edges.get(10)?.color).toBe("#123456");
+    expect(store.output.edges.get("10")?.color).toBe("#123456");
     view.rerender(<App {...base} />);
     await flush();
-    expect(store.paletteMap.get(4907)).toBe("#ffffff");
+    expect(store.paletteMap.get("4907")).toBe("#ffffff");
     view.unmount();
-    act(() => runInAction(() => palette.set(4907, "#000000")));
-    expect(store.paletteMap.get(4907)).toBe("#ffffff");
+    act(() => runInAction(() => palette.set("4907", "#000000")));
+    expect(store.paletteMap.get("4907")).toBe("#ffffff");
   },
 );

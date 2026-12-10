@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useRef, useState, useMemo, useEffect } from "react";
 import * as THREE from "three";
 import { observer } from "mobx-react";
@@ -58,14 +59,14 @@ export function writeLinkInstances(
   count: number,
   positions: PositionStore,
   output: LayoutOutput,
-  hoveredLink: number | null,
-  selectedEdge: number | null,
+  hoveredLink: Uid | null,
+  selectedEdge: Uid | null,
   shaft: THREE.InstancedMesh,
   hit: THREE.InstancedMesh,
   cone: THREE.InstancedMesh,
   alpha: THREE.InstancedBufferAttribute[],
-  hoveredNode: number | null = null,
-  selectedNode: number | null = null,
+  hoveredNode: Uid | null = null,
+  selectedNode: Uid | null = null,
   projection?: CameraDepthLens,
 ) {
   if (projection?.enabled) {
@@ -273,10 +274,10 @@ const LinksInstanced: React.FC = observer(() => {
   const lastOutputRevision = useRef(-1);
   const lastVersion = useRef(-1);
   const lastLensRevision = useRef(-1);
-  const lastHovered = useRef<number | null>(null);
-  const lastSelected = useRef<number | null>(null);
-  const lastHoveredNode = useRef<number | null>(null);
-  const lastSelectedNode = useRef<number | null>(null);
+  const lastHovered = useRef<Uid | null>(null);
+  const lastSelected = useRef<Uid | null>(null);
+  const lastHoveredNode = useRef<Uid | null>(null);
+  const lastSelectedNode = useRef<Uid | null>(null);
 
   useFrame(() => {
     const shaft = shaftRef.current;
@@ -382,47 +383,45 @@ const LinksInstanced: React.FC = observer(() => {
 // Hover/selection label for ONE binary edge — the only per-edge React piece
 // left. Position follows the edge midpoint imperatively (ref + useFrame), so
 // label text/mount is React's job but per-frame motion never re-renders.
-export const LinkLabel: React.FC<{ uid: number | null }> = observer(
-  ({ uid }) => {
-    const { edgeData, positions, cameraLens, viewProjection } = useStores();
-    const groupRef = useRef<THREE.Group>(null);
+export const LinkLabel: React.FC<{ uid: Uid | null }> = observer(({ uid }) => {
+  const { edgeData, positions, cameraLens, viewProjection } = useStores();
+  const groupRef = useRef<THREE.Group>(null);
 
-    const edge = uid != null ? edgeData.get(uid) : undefined;
+  const edge = uid != null ? edgeData.get(uid) : undefined;
 
-    useFrame(() => {
-      if (!groupRef.current || !edge) return;
-      const s = positions.slotOf(edge.source);
-      const t = positions.slotOf(edge.target);
-      if (s === undefined || t === undefined) return;
-      const P = positions.positions;
-      const middle = {
-        x: (P[s * 3] + P[t * 3]) * 0.5,
-        y: (P[s * 3 + 1] + P[t * 3 + 1]) * 0.5,
-        z: (P[s * 3 + 2] + P[t * 3 + 2]) * 0.5,
-      };
-      const p = cameraLens ? viewProjection.project(middle) : middle;
-      groupRef.current.position.set(p.x, p.y, p.z);
-    });
+  useFrame(() => {
+    if (!groupRef.current || !edge) return;
+    const s = positions.slotOf(edge.source);
+    const t = positions.slotOf(edge.target);
+    if (s === undefined || t === undefined) return;
+    const P = positions.positions;
+    const middle = {
+      x: (P[s * 3] + P[t * 3]) * 0.5,
+      y: (P[s * 3 + 1] + P[t * 3 + 1]) * 0.5,
+      z: (P[s * 3 + 2] + P[t * 3 + 2]) * 0.5,
+    };
+    const p = cameraLens ? viewProjection.project(middle) : middle;
+    groupRef.current.position.set(p.x, p.y, p.z);
+  });
 
-    if (!edge || edge.source === edge.target) return null;
+  if (!edge || edge.source === edge.target) return null;
 
-    const userData = { uid: edge.id, type: "link" };
+  const userData = { uid: edge.id, type: "link" };
 
-    return (
-      <Billboard ref={groupRef} follow>
-        <Text
-          userData={userData}
-          fontSize={TEXT_FONT_SIZE}
-          color={TEXT_HIGHLIGHT_COLOR}
-          anchorX="center"
-          anchorY="middle"
-          position={[0, 0, TEXT_Z_OFFSET]}
-        >
-          {edge.label}
-        </Text>
-      </Billboard>
-    );
-  },
-);
+  return (
+    <Billboard ref={groupRef} follow>
+      <Text
+        userData={userData}
+        fontSize={TEXT_FONT_SIZE}
+        color={TEXT_HIGHLIGHT_COLOR}
+        anchorX="center"
+        anchorY="middle"
+        position={[0, 0, TEXT_Z_OFFSET]}
+      >
+        {edge.label}
+      </Text>
+    </Billboard>
+  );
+});
 
 export default LinksInstanced;

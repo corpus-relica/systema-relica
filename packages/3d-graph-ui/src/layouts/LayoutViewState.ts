@@ -1,8 +1,9 @@
+import type { Uid } from "@relica/types";
 import type { Position } from "../types";
 import type { LayoutRunState } from "./LayoutController";
 
 export interface SavedLayout {
-  positions: Map<number, Position>;
+  positions: Map<Uid, Position>;
   signature: string;
   state: LayoutRunState;
 }
