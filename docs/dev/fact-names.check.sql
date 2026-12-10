@@ -4,7 +4,8 @@
 --     row, both ends the same thing, may leave its left side to the name
 --     itself; a symbol row, 5523, its right side to the symbol), and
 --   - no fact stores a relation's formal name (its 1146 name) where the
---     relation has a forward phrase (1981) the fact's collection can read
+--     relation has a forward phrase (6066 on Gellish 2020, #17; 1981 on
+--     2012, so a 6066 one first) the fact's collection can read
 --     (global, public, or the fact's own), which is what the forms and
 --     Archivist's writers store. The 13 relations whose library tags are
 --     swapped are left out: they keep the formal name until #1146. For 1985
@@ -48,13 +49,14 @@ formal_names AS (
                 AND d.lh_object_name = f.rel_type_name
     CROSS JOIN LATERAL (
       SELECT btrim(s.lh_object_name) AS phrase FROM facts s
-       WHERE s.rel_type_uid = CASE WHEN f.rel_type_uid = 1985 THEN 1986 ELSE 1981 END
+       WHERE CASE WHEN f.rel_type_uid = 1985 THEN s.rel_type_uid = 1986
+                  ELSE s.rel_type_uid IN (6066, 1981) END
          AND s.lh_object_uid = f.rel_type_uid
          AND s.rh_object_uid = f.rel_type_uid AND btrim(s.lh_object_name) <> ''
          AND (s.collection_uid IS NULL
               OR s.collection_uid IN (SELECT uid FROM public_collections)
               OR s.collection_uid = f.collection_uid)
-       ORDER BY s.fact_uid LIMIT 1
+       ORDER BY s.rel_type_uid = 1981, s.fact_uid LIMIT 1
     ) p
    WHERE f.rel_type_uid NOT IN (SELECT uid FROM swapped_tags)
      AND p.phrase <> f.rel_type_name

@@ -237,6 +237,7 @@ These are the **real, implemented** relation type UIDs in Systema Relica:
 |-----|------|---------|
 | **1225** | is | Entity definition/naming (definitive fact) |
 | **1981** | is a synonym of | Alternative name relationship |
+| **6066** | is a base phrase for | A relation's forward reading phrase (Gellish 2020; 1981 on 2012) |
 | **1986** | inverse phrase | Bidirectional relation semantics |
 
 ### Aspect Relations

@@ -314,7 +314,7 @@ A real `MethodRuntimeService.invoke` writes all or nothing: `GraphServicePg.runC
 
 Every fact Archivist writes carries its names: `FactNames.complete` (`src/fact/fact-names.ts`) runs in `submitBinaryFact`, `submitBinaryFacts`, `relateByTriple` and `checkBatch`, so methods, Portal creates, MCP and Clarity2 persist all get it.
 
-- **The relation** is named by the forms' reading phrase (`@relica/types` `relationReadings`, the rule Clarity2's forms and readers use, #1124/#1248): its first phrase reading the stored role first (1981, lowest fact UID; for 5138 and its subtypes still the 1981 phrase), counting global and public phrases and those in the writer's own collections (a `null` scope adds none, like migration 014, so `fact:validateBatch` and `fact:submitBatch` agree), else its name. An empty name gets it, and so does a sent FORMAL name (a 1146 name): both read the same way round. Any other sent name is kept (synonyms, the forms' phrases). The 13 swapped-tag relations keep the formal name: `simpleValidateBinaryFact` reads their role-1-first phrase, tagged 1986, as inverse (until #1146).
+- **The relation** is named by the forms' reading phrase (`@relica/types` `relationReadings`, the rule Clarity2's forms and readers use, #1124/#1248): its first phrase reading the stored role first (lowest fact UID; Gellish 2020's 6066 base phrases read role 1 first and 1986 role 2 first, #17; for 5138 and its subtypes, stored role 2 first, the first 1986 phrase "is located in", and for 4692, 5880, 5895 and 5896, whose tags are still 2012's, the first 6066), counting global and public phrases and those in the writer's own collections (a `null` scope adds none, like migration 014, so `fact:validateBatch` and `fact:submitBatch` agree), else its name. An empty name gets it, and so does a sent FORMAL name (a 1146 name) or a 1981 name of the relation (a noun name on 2020, "part-whole relation"): they read in no direction. Any other sent name is kept (synonyms, the forms' phrases). The 13 swapped-tag relations keep the formal name: `simpleValidateBinaryFact` reads their role-1-first phrase, tagged 1986, as inverse (until #1146).
 - **The things**: an empty left/right name gets the thing's name from another fact of the batch, its defining names (`getNames`), else any name it carries. A name row (both ends the same thing) keeps its left side, the name; a symbol row (5523) its right side, the symbol. Temporary UIDs 1–100 are the writer's to name.
 - **Method fact steps send no relation name** (the interpreter used to send `getNames()[0]`, the formal name); method definitions are named here too.
 - **Check**: `docs/dev/fact-names.check.sql` (no rows = clean); migration 014 fixed the rows written before.
@@ -408,7 +408,7 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
   3. Keep, for a relation with both `ends` known, only the relations whose roles the ends can play (`fitsEnds`).
   4. Write an evidence card for each (`evidence-card.ts`).
   5. Ask NOUS's judge (`JudgeClient` → `nous.ai/judge`).
-  6. For a matched relation, say which wording it used (`relation-reading.ts`, through `@relica/types` `relationReadings`; 5138 and its subtypes read their name and 1981 role 2 first).
+  6. For a matched relation, say which wording it used (`relation-reading.ts`, through `@relica/types` `relationReadings`; `via` is "name", "6066" or "1986"; 5138 and its subtypes read their 1986 phrases role 2 first, 4692, 5880, 5895 and 5896 their 6066 ones).
 - **Reads** go through `ResolveReads` (`reads.ts`): one `memoised` instance per call, already scoped, so a batch's mentions share their reads, and the nets and cards are unit-tested on a fake graph (`__tests__/fake-reads.ts`).
 - **The nets:**
   - **Name:** `search:hybrid` on the mention and its variants (`mention-normalise.ts`), with `searchFilterOf(want, under)` (`want-filter.ts`):
@@ -426,7 +426,7 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
   - **Cross:** the batch's other mentions' top 2 candidates' neighbours.
   - **Ranking** (`CandidatePool`): name hits first in their order, the rest by how many nets found them, cut at `RESOLVE_MAX_CANDIDATES` (8). In the lab the other nets added evidence, not recall, which is why each card's `signals.foundBy` lists them.
 - **A card** holds:
-  - names (1981/1982/1983/1986 self-rows, 5523 symbols);
+  - names (1981/1982/1983/6066/1986 self-rows, 5523 symbols);
   - nature, category, definition, collection;
   - kinds and kind chain;
   - for a relation: readings and required roles;

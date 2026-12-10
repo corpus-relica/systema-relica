@@ -1,8 +1,8 @@
 -- Checks docs/dev/modelling-expressions.md against the database (#1108).
 -- Read-only. Prints only mismatches: no rows means every relation and kind the
 -- page cites still has the name, supertype, required roles and phrases it says
--- (a forward 1981 phrase, and for a relation the page cites by its inverse
--- 1986 phrase, that one).
+-- (a forward phrase: 6066 on Gellish 2020, #17, 1981 on 2012; and for a
+-- relation the page cites by its inverse 1986 phrase, that one).
 --
 --   docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expressions.check.sql
 --
@@ -178,8 +178,8 @@ actual_relation AS (
     CASE WHEN e.phrase IS NULL OR EXISTS (
       SELECT 1 FROM facts f
       WHERE f.lh_object_uid = e.uid AND f.rh_object_uid = e.uid
-        AND f.rel_type_uid = 1981 AND f.lh_object_name = e.phrase
-    ) THEN e.phrase ELSE '(no such 1981 phrase)' END AS phrase,
+        AND f.rel_type_uid IN (6066, 1981) AND f.lh_object_name = e.phrase
+    ) THEN e.phrase ELSE '(no such forward phrase)' END AS phrase,
     CASE WHEN e.inverse IS NULL OR EXISTS (
       SELECT 1 FROM facts f
       WHERE f.lh_object_uid = e.uid AND f.rh_object_uid = e.uid
