@@ -20,7 +20,7 @@ import { Uid } from "@relica/types";
  *
  * `fx_requiredRoles` is a static method whose definition names the existing
  * NATIVE_READERS key `getRequiredRoles`. The reader is platform code: it
- * walks the 1146 hierarchy closest-first for the 4731 / 4733 required-role
+ * walks the 1146 hierarchy closest-first for the 5944 / 5945 required-role
  * facts. Dispatch must call it instead of the interpreter, and its returnMap
  * must be graph currency: fact UIDs that the real resolver hydrates into
  * ResolvedFacts, like a DSL method's.
@@ -38,10 +38,10 @@ describe("native method dispatch — platform E2E (#1056)", () => {
 
   const ROLE_ROOT_UID = "160170";
   const RELATION_ROOT_UID = "2850";
-  const REQ_ROLE1 = "4731";
-  const REQ_ROLE2 = "4733";
-  const RELATOR = "4729"; // 2850's own required role-1
-  const RELATED = "4824"; // 2850's own required role-2
+  const REQ_ROLE1 = "5944"; // Gellish 2020 (#16)
+  const REQ_ROLE2 = "5945";
+  const RELATOR = "5954"; // 2850's own required role-1 (2020)
+  const RELATED = "5955"; // 2850's own required role-2 (2020)
 
   const METHOD = "fx_requiredRoles";
 

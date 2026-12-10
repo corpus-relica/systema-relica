@@ -233,7 +233,7 @@ const versionTreeOf = (ctx: MethodContext) =>
 export const NATIVE_READERS: Record<string, NativeReader> = {
   /**
    * Surface #841's required-role resolver as a dispatchable envelope method on
-   * relation kinds (2850). Returns the EFFECTIVE 4731 / 4733 required-role FACTS
+   * relation kinds (2850). Returns the EFFECTIVE 5944 / 5945 required-role FACTS
    * as fact-UID refs → hydrated to ResolvedFacts (role kind = rh, defining
    * ancestor = lh, slot = rel). #841's public {uid,name,definedOn} shape is left
    * untouched (its clarity2 consumer depends on it); this reads the shared walk.

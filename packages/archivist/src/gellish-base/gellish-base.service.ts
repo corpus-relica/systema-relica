@@ -22,7 +22,13 @@ import { GraphServicePg } from "../graph/graph.service.pg";
 import type { StoredFactRow } from "../graph/fact-row";
 import { CacheService, TAXONOMY_REL_TYPES } from "../cache/cache.service";
 import { byFactUid, byUid } from "../graph/uid-order";
-import { compareUids, Fact, Uid } from "@relica/types";
+import {
+  compareUids,
+  Fact,
+  REQUIRES_ROLE_1,
+  REQUIRES_ROLE_2,
+  Uid,
+} from "@relica/types";
 
 /** A row of the entity metadata queries (`entity-metadata.query.ts`). */
 interface EntityMetadataRow {
@@ -802,11 +808,11 @@ export class GellishBaseService {
   getRequiredRole = async (relationUID: Uid, roleIndex: number) => {
     const specH = await this._getSpecializationHierarchyInternal(relationUID);
 
-    // Query for required role1 (4731) or role2 (4733)
-    const relTypeUid: Uid = roleIndex === 1 ? "4731" : "4733";
+    // Required role 1 (5944) or role 2 (5945), Gellish 2020 (#16)
+    const relTypeUid: Uid = roleIndex === 1 ? REQUIRES_ROLE_1 : REQUIRES_ROLE_2;
 
     let i = 0;
-    let result = [];
+    let result: Fact[] = [];
     // NB: bound is `< length` (not `length - 1`) so the TOPMOST ancestor is
     // queried — a role declared only high up (e.g. on the relation root) was
     // previously skipped, returning null (and crashing validation.service which
@@ -846,7 +852,7 @@ export class GellishBaseService {
    * Resolve a relation kind's EFFECTIVE required roles (#841).
    *
    * Walks the relation's 1146 specialization hierarchy closest-first and, for
-   * role-1 (4731) and role-2 (4733) INDEPENDENTLY, takes the closest ancestor
+   * role-1 (5944) and role-2 (5945) INDEPENDENTLY, takes the closest ancestor
    * that declares the role — so role-1 and role-2 may resolve from DIFFERENT
    * ancestors at different heights. Returns a clean shape: the resolved role
    * kind (uid + name) plus `definedOn` (the ancestor uid that declared it).
@@ -885,8 +891,8 @@ export class GellishBaseService {
 
   /**
    * The shared closest-first walk behind #841's getRequiredRoles — returns the
-   * EFFECTIVE required-role FACT ROWS (raw, incl. fact_uid) for role-1 (4731)
-   * and role-2 (4733), resolved INDEPENDENTLY up the 1146 hierarchy (closest
+   * EFFECTIVE required-role FACT ROWS (raw, incl. fact_uid) for role-1 (5944)
+   * and role-2 (5945), resolved INDEPENDENTLY up the 1146 hierarchy (closest
    * ancestor that declares each wins; either may sit on a different ancestor or
    * on the relation itself).
    *
@@ -919,7 +925,7 @@ export class GellishBaseService {
       if (!role1Fact) {
         const r1 = await this.graphService.execQuery<Fact>(query, [
           ancestorUid,
-          "4731",
+          REQUIRES_ROLE_1,
         ]);
         if (r1.length > 0) role1Fact = r1[0];
       }
@@ -927,7 +933,7 @@ export class GellishBaseService {
       if (!role2Fact) {
         const r2 = await this.graphService.execQuery<Fact>(query, [
           ancestorUid,
-          "4733",
+          REQUIRES_ROLE_2,
         ]);
         if (r2.length > 0) role2Fact = r2[0];
       }
@@ -980,34 +986,26 @@ export class GellishBaseService {
     return [];
   };
 
+  /**
+   * The relations that require this role or one of its supertypes, nearest
+   * level first: the `relation > 5944|5945 > level` rows (#16). Stops at
+   * the first level with any.
+   */
   getRequiringRelations = async (roleUID: Uid) => {
-    const specH = await this._getSpecializationHierarchyInternal(roleUID);
-    const facts = specH.facts;
-
-    let i = 0;
-    let result = [];
-    while (i < facts.length - 1 && result.length === 0) {
-      const fact = facts[i];
-
-      // Query for relations requiring this role (rel_type_uid 5343 or 5344)
-      const query = `
+    const lineage = await this.cacheService.lineageOf(roleUID);
+    for (const level of lineage.length > 0 ? lineage : [roleUID]) {
+      const result = await this.graphService.execQuery<Fact>(
+        `
         SELECT * FROM facts
         WHERE rh_object_uid = $1
-        AND rel_type_uid IN ('5343', '5344')
-      `;
-
-      const res = await this.graphService.execQuery<Fact>(query, [
-        fact.lh_object_uid,
-      ]);
-      result = [...result, ...res];
-      i++;
+        AND rel_type_uid IN ($2, $3)
+        ORDER BY ${byFactUid()}
+      `,
+        [level, REQUIRES_ROLE_1, REQUIRES_ROLE_2],
+      );
+      if (result.length > 0) return result;
     }
-
-    if (result.length === 0) {
-      return [];
-    }
-
-    return result;
+    return [];
   };
 
   getFact = async (factUID: Uid, visibleCollections: Uid[]) => {

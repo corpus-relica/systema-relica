@@ -707,51 +707,11 @@ export const classificationFact = `
     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
-// Required role 1
-// $2: visibleCollections (text[] | null)
-export const requiredRole1 = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = '4731'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Required role 2
-// $2: visibleCollections (text[] | null)
-export const requiredRole2 = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = '4733'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Relations requiring a specific role
-// $2: visibleCollections (text[] | null)
-export const requiringRelations = `
-  SELECT * FROM facts
-  WHERE (rel_type_uid = '4731' OR rel_type_uid = '4733') AND rh_object_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
 // Get fact by fact_uid
 // $2: visibleCollections (text[] | null)
 export const factFromFactUID = `
   SELECT * FROM facts
   WHERE fact_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Possible role players
-// $2: visibleCollections (text[] | null)
-export const possibleRolePlayers = `
-  SELECT * FROM facts
-  WHERE rel_type_uid = '4714' AND rh_object_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Possible roles
-// $2: visibleCollections (text[] | null)
-export const possibleRoles = `
-  SELECT * FROM facts
-  WHERE rel_type_uid = '4714' AND lh_object_uid = $1
     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 

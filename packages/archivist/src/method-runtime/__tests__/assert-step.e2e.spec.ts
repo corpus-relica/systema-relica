@@ -25,7 +25,7 @@ import { Uid } from "@relica/types";
  * FactService.validateReclassification); whether the real `reclassify` swaps
  * classifications correctly is a content check.
  *
- * Fixture: fx_relR requires fx_role1 (4731) and fx_role2 (4733); fx_KindA can
+ * Fixture: fx_relR requires fx_role1 (5944) and fx_role2 (5945); fx_KindA can
  * play both (4714), fx_KindA2 ⊂ fx_KindA inherits that, fx_KindB can play
  * neither. `ind > fx_relR > other` makes an individual depend on its roles.
  */
@@ -38,8 +38,8 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
   const PHYSICAL_OBJECT_UID = "730044";
   const ROLE_ROOT_UID = "160170";
   const RELATION_ROOT_UID = "2850";
-  const REQ_ROLE1 = "4731";
-  const REQ_ROLE2 = "4733";
+  const REQ_ROLE1 = "5944"; // Gellish 2020 (#16)
+  const REQ_ROLE2 = "5945";
   const CAN_PLAY = "4714";
   const CLASSIFICATION = "1225";
 
@@ -63,8 +63,8 @@ describe("assert: step and reclassification validator — platform E2E (#1056)",
   // Name columns matter: the validator reads a fact's relation phrase to
   // decide its orientation, so fixture facts carry real names.
   const names = new Map<Uid, string>([
-    [REQ_ROLE1, "requires role-1 as a"],
-    [REQ_ROLE2, "requires role-2 as a"],
+    [REQ_ROLE1, "has by definition as first role a"],
+    [REQ_ROLE2, "has by definition as second role a"],
     [CAN_PLAY, "can play role"],
     [PHYSICAL_OBJECT_UID, "physical object"],
     [ROLE_ROOT_UID, "role"],

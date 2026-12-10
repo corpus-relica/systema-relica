@@ -31,9 +31,10 @@ export const CATEGORY_UIDs = [
 //
 // 1146 - is a specialization of
 export const SPECIAL_REL_UID = "1146"; // subtyping relation
-// 4731 - requires a role-1 as a
-// 4733 - requires a role-2 as a
-// 4714 - can have a role as a
+// 5944 - has by definition as first role a (2012: 4731)
+// 5945 - has by definition as second role a (2012: 4733)
+// 5343 - can by definition possibly play a role as a (2012: 4714; the
+//        library stores it role first, "is by definition a role of a")
 // 1981 - is a synonym of
 // 1986 - is an inverse of
 

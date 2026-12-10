@@ -36,8 +36,8 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
   const PHYSICAL_OBJECT_UID = "730044";
   const ROLE_ROOT_UID = "160170";
   const RELATION_ROOT_UID = "2850";
-  const REQ_ROLE1 = "4731";
-  const REQ_ROLE2 = "4733";
+  const REQ_ROLE1 = "5944"; // Gellish 2020 (#16)
+  const REQ_ROLE2 = "5945";
   const CAN_PLAY = "4714";
 
   let thing: Uid;
@@ -46,8 +46,8 @@ describe("a real invoke passes Submit's check — platform E2E (#1266)", () => {
   let relR: Uid;
 
   const names = new Map<Uid, string>([
-    [REQ_ROLE1, "requires role-1 as a"],
-    [REQ_ROLE2, "requires role-2 as a"],
+    [REQ_ROLE1, "has by definition as first role a"],
+    [REQ_ROLE2, "has by definition as second role a"],
     [CAN_PLAY, "can play role"],
     [PHYSICAL_OBJECT_UID, "physical object"],
     [ROLE_ROOT_UID, "role"],
