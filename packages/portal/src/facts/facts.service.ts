@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class FactsService {
@@ -8,9 +9,9 @@ export class FactsService {
   constructor(private readonly archivistClient: ArchivistSocketClient) {}
 
   async getClassified(
-    uid: number,
+    uid: Uid,
     recursive: boolean = false,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ) {
     try {
       if (recursive) {
@@ -33,7 +34,7 @@ export class FactsService {
     }
   }
 
-  async getQualifications(uid: number, visibleCollections: number[]) {
+  async getQualifications(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.archivistClient.getQualifications(
         uid,
@@ -45,7 +46,7 @@ export class FactsService {
     }
   }
 
-  async getSubtypes(uid: number, visibleCollections: number[]) {
+  async getSubtypes(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.archivistClient.getSubtypes(uid, visibleCollections);
     } catch (error) {
@@ -54,7 +55,7 @@ export class FactsService {
     }
   }
 
-  async getSubtypesCone(uid: number, visibleCollections: number[]) {
+  async getSubtypesCone(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.archivistClient.getSubtypesCone(
         uid,
@@ -67,9 +68,9 @@ export class FactsService {
   }
 
   async getRelatedOnUIDSubtypeCone(
-    lh_object_uid: number,
-    rel_type_uid: number,
-    visibleCollections: number[],
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    visibleCollections: Uid[],
   ) {
     try {
       return await this.archivistClient.getRelatedOnUIDSubtypeCone(
@@ -86,7 +87,7 @@ export class FactsService {
     }
   }
 
-  async getAllRelated(uid: number, visibleCollections: number[]) {
+  async getAllRelated(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.archivistClient.getAllRelated(uid, visibleCollections);
     } catch (error) {
@@ -99,8 +100,8 @@ export class FactsService {
   }
 
   async getFactInstancesOfRelation(
-    relTypeUid: number,
-    visibleCollections: number[],
+    relTypeUid: Uid,
+    visibleCollections: Uid[],
     options: { includeCone?: boolean; page?: number; pageSize?: number } = {},
   ) {
     try {
@@ -118,7 +119,7 @@ export class FactsService {
     }
   }
 
-  async getRequiredRoles(relTypeUid: number) {
+  async getRequiredRoles(relTypeUid: Uid) {
     try {
       return await this.archivistClient.getRequiredRoles(relTypeUid);
     } catch (error) {
@@ -131,9 +132,9 @@ export class FactsService {
   }
 
   async getFactsRelatingEntities(
-    uid1: number,
-    uid2: number,
-    visibleCollections: number[],
+    uid1: Uid,
+    uid2: Uid,
+    visibleCollections: Uid[],
   ) {
     try {
       return await this.archivistClient.getFactsRelatingEntities(

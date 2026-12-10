@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import type { EnvironmentChangeOrigin } from "@relica/websocket-contracts";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
+import type { Uid } from "@relica/types";
 
 /**
  * Environment management for the agent (#995, ADR-027).
@@ -66,8 +67,8 @@ export class EnvironmentManagementService {
    * followed by empty reads on every common one.
    */
   private async assertVisible(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<void> {
     const result = await this.archivistClient.getDefinitiveFacts(
       uid,
@@ -89,13 +90,13 @@ export class EnvironmentManagementService {
 
   /** Refuse to select a nonexistent or out-of-scope fact. */
   private async assertFactVisible(
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<void> {
     const result = await this.archivistClient.getFact(uid, visibleCollections);
     const fact = result?.fact ?? result?.data ?? result;
 
-    if (String(fact?.fact_uid) !== String(uid)) {
+    if (fact?.fact_uid !== uid) {
       throw new NotFoundException(
         `Fact ${uid} is not in your visible collections`,
       );
@@ -106,8 +107,8 @@ export class EnvironmentManagementService {
 
   async loadEntity(
     userId: string,
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.loadEntity(
@@ -121,8 +122,8 @@ export class EnvironmentManagementService {
 
   async loadEntities(
     userId: string,
-    uids: number[],
-    visibleCollections: number[],
+    uids: Uid[],
+    visibleCollections: Uid[],
   ): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.loadMultipleEntities(
@@ -136,8 +137,8 @@ export class EnvironmentManagementService {
 
   async loadAllRelatedFacts(
     userId: string,
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.loadAllRelatedFacts(
@@ -151,8 +152,8 @@ export class EnvironmentManagementService {
 
   async loadSubtypesCone(
     userId: string,
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.loadSubtypesCone(
@@ -166,7 +167,7 @@ export class EnvironmentManagementService {
 
   // -- unloads -------------------------------------------------------------
 
-  async unloadEntity(userId: string, uid: number): Promise<any> {
+  async unloadEntity(userId: string, uid: Uid): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.unloadEntity(
       Number(userId),
@@ -176,7 +177,7 @@ export class EnvironmentManagementService {
     );
   }
 
-  async unloadEntities(userId: string, uids: number[]): Promise<any> {
+  async unloadEntities(userId: string, uids: Uid[]): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.unloadMultipleEntities(
       Number(userId),
@@ -190,8 +191,8 @@ export class EnvironmentManagementService {
 
   async selectEntity(
     userId: string,
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any> {
     await this.assertVisible(uid, visibleCollections);
     const environmentId = await this.resolveEnvironmentId(userId);
@@ -205,8 +206,8 @@ export class EnvironmentManagementService {
 
   async selectFact(
     userId: string,
-    uid: number,
-    visibleCollections: number[],
+    uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<any> {
     await this.assertFactVisible(uid, visibleCollections);
     const environmentId = await this.resolveEnvironmentId(userId);

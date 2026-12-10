@@ -8,6 +8,7 @@ import {
   type SubmitModelPayload,
   type SubmitModelResult,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class ModelService {
@@ -18,7 +19,7 @@ export class ModelService {
     private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
-  async getModel(uid: number, visibleCollections: number[]) {
+  async getModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.clarityClient.getModel(uid, visibleCollections);
     } catch (error) {
@@ -27,7 +28,7 @@ export class ModelService {
     }
   }
 
-  async getKindModel(uid: number, visibleCollections: number[]) {
+  async getKindModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.clarityClient.getKindModel(uid, visibleCollections);
     } catch (error) {
@@ -36,7 +37,7 @@ export class ModelService {
     }
   }
 
-  async getIndividualModel(uid: number, visibleCollections: number[]) {
+  async getIndividualModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Retrieving individual model for UID: ${uid}`);
       return await this.clarityClient.getIndividualModel(
@@ -52,7 +53,7 @@ export class ModelService {
     }
   }
 
-  async getClassifiedModels(uid: number, visibleCollections: number[]) {
+  async getClassifiedModels(uid: Uid, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Retrieving classified models for kind UID: ${uid}`);
 
@@ -75,7 +76,7 @@ export class ModelService {
     }
   }
 
-  async getLocationInTimeModel(uid: number, visibleCollections: number[]) {
+  async getLocationInTimeModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       this.logger.debug(
         `Retrieving location-in-time model for individual UID: ${uid}`,
@@ -100,7 +101,7 @@ export class ModelService {
     }
   }
 
-  async previewModel(model: any, visibleCollections: number[]) {
+  async previewModel(model: any, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Previewing semantic model`);
 
@@ -120,7 +121,7 @@ export class ModelService {
     }
   }
 
-  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
+  async fetchPull(rootUid: Uid, spec: any, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 

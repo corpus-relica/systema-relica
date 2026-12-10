@@ -12,6 +12,7 @@ import {
   MethodDryRunScriptPayload,
   MethodUpdateInput,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class MethodService {
@@ -30,15 +31,15 @@ export class MethodService {
   }
 
   async dryRunInvokeMethod(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     dsl?: string,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     // Who runs it (#1454): Archivist refuses a call without one
     caller?: MethodCaller,
   ) {
@@ -92,8 +93,8 @@ export class MethodService {
   }
 
   async listMethods(
-    entityUid: number,
-    visibleCollections: number[],
+    entityUid: Uid,
+    visibleCollections: Uid[],
     forIndividuals = false,
   ) {
     try {
@@ -113,14 +114,14 @@ export class MethodService {
   }
 
   async invokeMethod(
-    entityUid: number,
+    entityUid: Uid,
     methodName: string,
     params: Record<string, unknown>,
-    visibleCollections: number[],
-    defaultCollectionId?: number | null,
-    collectionUid?: number,
+    visibleCollections: Uid[],
+    defaultCollectionId?: Uid | null,
+    collectionUid?: Uid,
     isAdmin = false,
-    ownedCollections: number[] = [],
+    ownedCollections: Uid[] = [],
     caller?: MethodCaller,
   ) {
     try {
@@ -175,7 +176,7 @@ export class MethodService {
   }
 
   async previewUpdateMethod(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     updates: MethodUpdateInput,
     callerScope: DeleteScope,
   ): Promise<MethodAuthorPreview> {
@@ -187,7 +188,7 @@ export class MethodService {
   }
 
   async updateMethodDefinition(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     updates: MethodUpdateInput,
     callerScope: DeleteScope,
     key: string,
@@ -210,7 +211,7 @@ export class MethodService {
   }
 
   async previewRemoveMethod(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     deleteScope: DeleteScope,
   ): Promise<MethodAuthorPreview> {
     return this.archivistClient.previewRemoveMethod(
@@ -220,7 +221,7 @@ export class MethodService {
   }
 
   async removeMethodDefinition(
-    methodEntityUid: number,
+    methodEntityUid: Uid,
     deleteScope: DeleteScope,
     key: string,
   ): Promise<MethodAuthorResult> {

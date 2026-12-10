@@ -1,17 +1,18 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 
 export interface QueryExecuteOptions {
   page?: number;
   pageSize?: number;
   filterOptions?: {
-    collections?: number[];
+    collections?: Uid[];
     dateRange?: {
       start?: string;
       end?: string;
     };
     creators?: string[];
-    factTypes?: number[];
+    factTypes?: Uid[];
     maxRecords?: number;
     /** Text search filter for name fields */
     search?: {
@@ -31,7 +32,7 @@ export class QueryService {
   async executeQuery(
     query: string,
     options?: QueryExecuteOptions,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ) {
     try {
       this.logger.debug(`Executing GEL query: ${query.substring(0, 100)}...`);
@@ -57,7 +58,7 @@ export class QueryService {
     }
   }
 
-  async validateQuery(query: string, visibleCollections?: number[]) {
+  async validateQuery(query: string, visibleCollections?: Uid[]) {
     try {
       this.logger.debug(`Validating GEL query: ${query.substring(0, 100)}...`);
       const scopedCollections = (visibleCollections || []).filter((uid) =>

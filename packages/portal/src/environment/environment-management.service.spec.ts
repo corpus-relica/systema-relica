@@ -4,7 +4,7 @@ import { EnvironmentManagementService } from "./environment-management.service";
 describe("EnvironmentManagementService (#995)", () => {
   const ENV_ID = "2f6fc924-6e6c-4b0c-bf83-c298b2e5cf41";
   const USER_ID = "42";
-  const SCOPE = [500001, 500002];
+  const SCOPE = ["500001", "500002"];
 
   const makeService = (
     overrides: {
@@ -26,8 +26,8 @@ describe("EnvironmentManagementService (#995)", () => {
       ...overrides.aperture,
     };
     const archivistClient = {
-      getDefinitiveFacts: jest.fn().mockResolvedValue([{ fact_uid: 1 }]),
-      getFact: jest.fn().mockResolvedValue({ fact_uid: 2000000001 }),
+      getDefinitiveFacts: jest.fn().mockResolvedValue([{ fact_uid: "1" }]),
+      getFact: jest.fn().mockResolvedValue({ fact_uid: "2000000001" }),
       ...overrides.archivist,
     };
     const service = new EnvironmentManagementService(
@@ -43,27 +43,27 @@ describe("EnvironmentManagementService (#995)", () => {
     it("stamps every mutation as the agent's", async () => {
       const { service, apertureClient } = makeService();
 
-      await service.loadEntity(USER_ID, 1000000081, SCOPE);
-      await service.unloadEntity(USER_ID, 1000000081);
-      await service.unloadEntities(USER_ID, [1000000081]);
+      await service.loadEntity(USER_ID, "1000000081", SCOPE);
+      await service.unloadEntity(USER_ID, "1000000081");
+      await service.unloadEntities(USER_ID, ["1000000081"]);
       await service.clearEnvironment(USER_ID);
 
       expect(apertureClient.loadEntity).toHaveBeenCalledWith(
         42,
-        1000000081,
+        "1000000081",
         ENV_ID,
         SCOPE,
         "agent",
       );
       expect(apertureClient.unloadEntity).toHaveBeenCalledWith(
         42,
-        1000000081,
+        "1000000081",
         ENV_ID,
         "agent",
       );
       expect(apertureClient.unloadMultipleEntities).toHaveBeenCalledWith(
         42,
-        [1000000081],
+        ["1000000081"],
         ENV_ID,
         "agent",
       );
@@ -79,11 +79,11 @@ describe("EnvironmentManagementService (#995)", () => {
     it("threads the caller's scope into loads", async () => {
       const { service, apertureClient } = makeService();
 
-      await service.loadSubtypesCone(USER_ID, 730044, SCOPE);
+      await service.loadSubtypesCone(USER_ID, "730044", SCOPE);
 
       expect(apertureClient.loadSubtypesCone).toHaveBeenCalledWith(
         42,
-        730044,
+        "730044",
         ENV_ID,
         SCOPE,
         "agent",
@@ -96,11 +96,11 @@ describe("EnvironmentManagementService (#995)", () => {
       // this codebase, so it must not be reintroduced here.
       const { service, apertureClient } = makeService();
 
-      await service.loadEntity(USER_ID, 1000000081, []);
+      await service.loadEntity(USER_ID, "1000000081", []);
 
       expect(apertureClient.loadEntity).toHaveBeenCalledWith(
         42,
-        1000000081,
+        "1000000081",
         ENV_ID,
         [],
         "agent",
@@ -112,16 +112,16 @@ describe("EnvironmentManagementService (#995)", () => {
     it("selects an entity the caller can see", async () => {
       const { service, apertureClient, archivistClient } = makeService();
 
-      await service.selectEntity(USER_ID, 1000000081, SCOPE);
+      await service.selectEntity(USER_ID, "1000000081", SCOPE);
 
       expect(archivistClient.getDefinitiveFacts).toHaveBeenCalledWith(
-        1000000081,
+        "1000000081",
         SCOPE,
       );
       expect(apertureClient.selectEntity).toHaveBeenCalledWith(
         42,
         ENV_ID,
-        1000000081,
+        "1000000081",
         "agent",
       );
     });
@@ -135,7 +135,7 @@ describe("EnvironmentManagementService (#995)", () => {
       });
 
       await expect(
-        service.selectEntity(USER_ID, 1000000081, SCOPE),
+        service.selectEntity(USER_ID, "1000000081", SCOPE),
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(apertureClient.selectEntity).not.toHaveBeenCalled();
@@ -153,7 +153,7 @@ describe("EnvironmentManagementService (#995)", () => {
       });
 
       await expect(
-        service.selectEntity(USER_ID, 1000000081, SCOPE),
+        service.selectEntity(USER_ID, "1000000081", SCOPE),
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(apertureClient.selectEntity).not.toHaveBeenCalled();
@@ -162,14 +162,14 @@ describe("EnvironmentManagementService (#995)", () => {
     it("selects a fact visible in the caller's collections", async () => {
       const { service, apertureClient, archivistClient } = makeService();
 
-      await service.selectFact(USER_ID, 2000000001, SCOPE);
+      await service.selectFact(USER_ID, "2000000001", SCOPE);
 
       expect(archivistClient.getDefinitiveFacts).not.toHaveBeenCalled();
-      expect(archivistClient.getFact).toHaveBeenCalledWith(2000000001, SCOPE);
+      expect(archivistClient.getFact).toHaveBeenCalledWith("2000000001", SCOPE);
       expect(apertureClient.selectFact).toHaveBeenCalledWith(
         42,
         ENV_ID,
-        2000000001,
+        "2000000001",
         "agent",
       );
     });
@@ -180,7 +180,7 @@ describe("EnvironmentManagementService (#995)", () => {
       });
 
       await expect(
-        service.selectFact(USER_ID, 2000000001, SCOPE),
+        service.selectFact(USER_ID, "2000000001", SCOPE),
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(apertureClient.selectFact).not.toHaveBeenCalled();
@@ -194,7 +194,7 @@ describe("EnvironmentManagementService (#995)", () => {
       });
 
       await expect(
-        service.selectFact(USER_ID, 2000000001, SCOPE),
+        service.selectFact(USER_ID, "2000000001", SCOPE),
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(apertureClient.selectFact).not.toHaveBeenCalled();

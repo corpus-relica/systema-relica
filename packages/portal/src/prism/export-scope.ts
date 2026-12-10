@@ -1,4 +1,5 @@
 import { WebSocketErrors } from "@relica/websocket-contracts/server";
+import { isUid, type Uid } from "@relica/types";
 
 /**
  * The refusal of an export that asks for a collection outside the caller's
@@ -18,8 +19,8 @@ export const EXPORT_HIDDEN_COLLECTION_MESSAGE =
  */
 export function scopeExportCollections(
   requested: unknown,
-  visible: number[],
-): number[] {
+  visible: Uid[],
+): Uid[] {
   if (visible.length === 0) {
     throw WebSocketErrors.forbidden(
       "No visible collections resolved for this session",
@@ -35,9 +36,11 @@ export function scopeExportCollections(
     return [...visible];
   }
 
-  const asked = requested.map((uid) => Number(uid));
-  if (asked.some((uid) => !visible.includes(uid))) {
+  // UIDs are text (#32): a number, or anything that isn't UID text, is in
+  // nobody's scope, so it refuses the export like a hidden collection.
+  const asked = requested as unknown[];
+  if (asked.some((uid) => !isUid(uid) || !visible.includes(uid))) {
     throw WebSocketErrors.forbidden(EXPORT_HIDDEN_COLLECTION_MESSAGE);
   }
-  return [...new Set(asked)];
+  return [...new Set(asked as Uid[])];
 }

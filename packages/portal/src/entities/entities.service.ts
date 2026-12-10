@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
 import { DeleteScope } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class EntitiesService {
@@ -8,7 +9,7 @@ export class EntitiesService {
 
   constructor(private readonly archivistClient: ArchivistSocketClient) {}
 
-  async resolveUIDs(uids: number[], visibleCollections?: number[]) {
+  async resolveUIDs(uids: Uid[], visibleCollections?: Uid[]) {
     try {
       return await this.archivistClient.resolveUIDs(uids, visibleCollections);
     } catch (error) {
@@ -18,8 +19,8 @@ export class EntitiesService {
   }
 
   async getEntitiesMetadata(
-    uids: number[],
-    visibleCollections: number[],
+    uids: Uid[],
+    visibleCollections: Uid[],
     options: { depth?: boolean } = {},
   ) {
     return this.archivistClient.getEntitiesMetadata(
@@ -29,7 +30,7 @@ export class EntitiesService {
     );
   }
 
-  async getEntityType(uid: number) {
+  async getEntityType(uid: Uid) {
     try {
       return await this.archivistClient.getEntityType(uid);
     } catch (error) {
@@ -38,7 +39,7 @@ export class EntitiesService {
     }
   }
 
-  async getEntityCategory(uid: number, visibleCollections?: number[]) {
+  async getEntityCategory(uid: Uid, visibleCollections?: Uid[]) {
     try {
       return await this.archivistClient.getEntityCategory(
         uid,
@@ -55,7 +56,7 @@ export class EntitiesService {
    * Archivist marks each `writable` (#1102, #1312).
    */
   async getEntityCollections(
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
     callerScope?: DeleteScope,
   ) {
     try {
@@ -70,7 +71,7 @@ export class EntitiesService {
     }
   }
 
-  async deleteEntities(uids: number[], deleteScope: DeleteScope) {
+  async deleteEntities(uids: Uid[], deleteScope: DeleteScope) {
     try {
       return await this.archivistClient.deleteEntities(uids, deleteScope);
     } catch (error) {
@@ -82,7 +83,7 @@ export class EntitiesService {
     }
   }
 
-  async getSpecializationHierarchy(uid: number, visibleCollections?: number[]) {
+  async getSpecializationHierarchy(uid: Uid, visibleCollections?: Uid[]) {
     try {
       this.logger.debug(`Retrieving specialization hierarchy for UID: ${uid}`);
       return await this.archivistClient.getSpecializationHierarchy(
