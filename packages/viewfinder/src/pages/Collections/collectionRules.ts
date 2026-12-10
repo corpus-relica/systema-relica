@@ -1,16 +1,18 @@
+import type { Uid } from "@relica/types";
+
 /** Collections nobody may delete or edit (#1061). */
-export const SYSTEM_COLLECTIONS = [1049, 970178];
+export const SYSTEM_COLLECTIONS: Uid[] = ["1049", "970178"];
 
 /** A listed collection's marks: Portal's from the session (#1288), Archivist's (#1312). */
 export interface MarkedCollection {
-  uid: number | string;
+  uid: Uid;
   isOwned?: boolean;
   isPublic?: boolean;
 }
 
 export interface CollectionCaller {
   isAdmin: boolean;
-  defaultCollectionId?: number | string | null;
+  defaultCollectionId?: Uid | null;
 }
 
 const isCallerDefault = (
@@ -18,7 +20,7 @@ const isCallerDefault = (
   caller: CollectionCaller,
 ) =>
   caller.defaultCollectionId != null &&
-  Number(collection.uid) === Number(caller.defaultCollectionId);
+  collection.uid === caller.defaultCollectionId;
 
 /**
  * Mirrors Archivist's drop rule (`mayDropOrEmpty`, #1061, #1288), which still
@@ -30,7 +32,7 @@ export function canDeleteCollection(
   collection: MarkedCollection,
   caller: CollectionCaller,
 ): boolean {
-  if (SYSTEM_COLLECTIONS.includes(Number(collection.uid))) return false;
+  if (SYSTEM_COLLECTIONS.includes(collection.uid)) return false;
   if (isCallerDefault(collection, caller)) return false;
   if (caller.isAdmin) return true;
   return collection.isOwned === true && collection.isPublic !== true;
@@ -46,7 +48,7 @@ export function canEditCollection(
   caller: CollectionCaller,
 ): boolean {
   return (
-    !SYSTEM_COLLECTIONS.includes(Number(collection.uid)) &&
+    !SYSTEM_COLLECTIONS.includes(collection.uid) &&
     (caller.isAdmin ||
       collection.isOwned === true ||
       isCallerDefault(collection, caller))

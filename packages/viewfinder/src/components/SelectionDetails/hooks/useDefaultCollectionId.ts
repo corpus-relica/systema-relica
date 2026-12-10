@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import { useQuery } from "@tanstack/react-query";
 import { getUserSettings } from "../../../utils/defaultCollectionUtils";
 
@@ -6,7 +7,7 @@ import { getUserSettings } from "../../../utils/defaultCollectionUtils";
  * mirror Archivist's write rules in the UI, e.g. who sees the rename pencil
  * (#1074); Archivist still decides.
  */
-export const useDefaultCollectionId = (): number | null => {
+export const useDefaultCollectionId = (): Uid | null => {
   const { data } = useQuery({
     queryKey: ["userSettings", "defaultCollectionId"],
     queryFn: async () => (await getUserSettings()).defaultCollectionId,
@@ -20,7 +21,7 @@ export const useDefaultCollectionId = (): number | null => {
  * settings. Like the default, it only mirrors Archivist's write rules in the
  * UI; Archivist still decides.
  */
-export const useOwnedCollectionIds = (): number[] => {
+export const useOwnedCollectionIds = (): Uid[] => {
   const { data } = useQuery({
     queryKey: ["userSettings", "ownedCollectionIds"],
     queryFn: async () => (await getUserSettings()).ownedCollectionIds ?? [],

@@ -56,6 +56,7 @@ import {
   CreateTokenRequest,
   CreateTokenResponse,
   ListTokensResponse,
+  Uid,
 } from "@relica/types";
 import { portalWs } from "../socket";
 import { authFetch } from "../utils/authFetch";
@@ -66,6 +67,7 @@ import {
   PrismEvents,
 } from "@relica/websocket-contracts";
 import { GelQueryEditor } from "../components/export";
+import { SHUTTER_API_URL } from "../utils/shutterUrl";
 
 const OPEN_AI_API_KEY = "openai_api_key";
 const ANTHROPIC_API_KEY = "anthropic_api_key";
@@ -116,11 +118,11 @@ const Settings = observer(() => {
   });
   const [selectedCreators, setSelectedCreators] = useState<string[]>([]);
   const [selectedFactTypes, setSelectedFactTypes] = useState<
-    { uid: number; name: string }[]
+    { uid: Uid; name: string }[]
   >([]);
   const [availableCreators, setAvailableCreators] = useState<string[]>([]);
   const [availableFactTypes, setAvailableFactTypes] = useState<
-    { uid: number; name: string }[]
+    { uid: Uid; name: string }[]
   >([]);
   const [isLoadingFilters, setIsLoadingFilters] = useState(false);
   const [exportPreview, setExportPreview] = useState<{
@@ -228,7 +230,7 @@ const Settings = observer(() => {
     setExportPreview(null);
 
     try {
-      const collectionIds = selectedCollections.map((c) => parseInt(c.uid));
+      const collectionIds = selectedCollections.map((c): Uid => c.uid);
 
       const response = await portalWs.sendRequest(
         PortalUserActions.GET_EXPORT_PREVIEW,
@@ -432,7 +434,7 @@ const Settings = observer(() => {
     setExportStatus("Starting export...");
 
     try {
-      const collectionIds = selectedCollections.map((c) => parseInt(c.uid));
+      const collectionIds = selectedCollections.map((c): Uid => c.uid);
 
       const response = await portalWs.sendRequest(
         PortalUserActions.START_BULK_EXPORT,
@@ -542,7 +544,7 @@ const Settings = observer(() => {
 
     setIsLoadingTokens(true);
     try {
-      const response = await authFetch(`http://localhost:3004/api/tokens`);
+      const response = await authFetch(`${SHUTTER_API_URL}/api/tokens`);
 
       if (response.ok) {
         const data: ListTokensResponse = await response.json();
@@ -569,13 +571,10 @@ const Settings = observer(() => {
     }
 
     try {
-      const response = await authFetch(
-        `http://localhost:3004/api/tokens/create`,
-        {
-          method: "POST",
-          body: JSON.stringify({ name: newTokenName.trim() }),
-        },
-      );
+      const response = await authFetch(`${SHUTTER_API_URL}/api/tokens/create`, {
+        method: "POST",
+        body: JSON.stringify({ name: newTokenName.trim() }),
+      });
 
       if (response.ok) {
         const data: CreateTokenResponse = await response.json();
@@ -602,7 +601,7 @@ const Settings = observer(() => {
 
     try {
       const response = await authFetch(
-        `http://localhost:3004/api/tokens/${tokenId}`,
+        `${SHUTTER_API_URL}/api/tokens/${tokenId}`,
         { method: "DELETE" },
       );
 

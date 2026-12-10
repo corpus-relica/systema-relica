@@ -13,11 +13,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Formik, Form } from "formik";
 import { portalWs } from "../../socket";
 import { EntityActions } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 interface CreateCollectionProps {
   handleOpen?: (key: string, setFieldValue: any, filter?: number) => void;
   handleClose?: (res: any) => void;
-  collection?: { uid: number; name: string };
+  collection?: { uid: Uid; name: string };
   onSuccess?: () => void; // New prop for standalone usage
 }
 

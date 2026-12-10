@@ -10,10 +10,11 @@ import {
 } from "@mui/material";
 import { Folder as CollectionIcon } from "@mui/icons-material";
 import { Collection, useAllCollections } from "../hooks/useCollections";
+import { isUid, type Uid } from "@relica/types";
 
 interface CollectionDropdownProps {
-  selectedCollectionUid?: number | null;
-  onChange: (collectionUid: number | null) => void;
+  selectedCollectionUid?: Uid | null;
+  onChange: (collectionUid: Uid | null) => void;
   disabled?: boolean;
   label?: string;
   /** The collections to offer; every collection the caller sees if absent. */
@@ -42,7 +43,7 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
   const handleChange = (event: any) => {
     const value = event.target.value;
     // Handle empty value as null (no collection)
-    const collectionUid = value === "" ? null : Number(value);
+    const collectionUid: Uid | null = isUid(value) ? value : null;
     onChange(collectionUid);
   };
 

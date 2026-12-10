@@ -45,9 +45,11 @@ import {
   canDeleteCollection as canDeleteRule,
   canEditCollection as canEditRule,
 } from "./collectionRules";
+import { isUid, type Uid } from "@relica/types";
+import { SHUTTER_API_URL } from "../../utils/shutterUrl";
 
 interface Collection {
-  uid: number;
+  uid: Uid;
   name: string;
   description?: string;
   factCount?: number;
@@ -90,13 +92,11 @@ const Collections: React.FC = () => {
   const [isDeletingCollection, setIsDeletingCollection] = useState(false);
 
   // Collection preferences
-  const [localDefaultCollectionId, setLocalDefaultCollectionId] = useState<
-    number | null
-  >(null);
+  const [localDefaultCollectionId, setLocalDefaultCollectionId] =
+    useState<Uid | null>(null);
   // The saved default (localDefaultCollectionId is also the settings form's pending choice)
-  const [savedDefaultCollectionId, setSavedDefaultCollectionId] = useState<
-    number | null
-  >(null);
+  const [savedDefaultCollectionId, setSavedDefaultCollectionId] =
+    useState<Uid | null>(null);
   const [isLoadingUserSettings, setIsLoadingUserSettings] = useState(false);
 
   // Search/filter
@@ -186,14 +186,17 @@ const Collections: React.FC = () => {
 
     setIsLoadingUserSettings(true);
     try {
-      const response = await authFetch(
-        `http://localhost:3004/api/user-settings`,
-      );
+      const response = await authFetch(`${SHUTTER_API_URL}/api/user-settings`);
 
       if (response.ok) {
         const data = await response.json();
-        setLocalDefaultCollectionId(data.default_collection_id);
-        setSavedDefaultCollectionId(data.default_collection_id);
+        // Shutter answers the default as text since #29; anything else
+        // (an older Shutter's number) reads as none.
+        const saved = isUid(data.default_collection_id)
+          ? data.default_collection_id
+          : null;
+        setLocalDefaultCollectionId(saved);
+        setSavedDefaultCollectionId(saved);
       } else {
         console.warn("Failed to load user settings:", response.status);
       }
@@ -208,15 +211,12 @@ const Collections: React.FC = () => {
     if (!authStore.token) return;
 
     try {
-      const response = await authFetch(
-        `http://localhost:3004/api/user-settings`,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            default_collection_id: localDefaultCollectionId,
-          }),
-        },
-      );
+      const response = await authFetch(`${SHUTTER_API_URL}/api/user-settings`, {
+        method: "PUT",
+        body: JSON.stringify({
+          default_collection_id: localDefaultCollectionId,
+        }),
+      });
 
       if (response.ok) {
         showSnackbar("Collection settings saved successfully", "success");
@@ -507,7 +507,7 @@ const Collections: React.FC = () => {
               null
             }
             onChange={(event, newValue) =>
-              setLocalDefaultCollectionId(newValue?.uid || null)
+              setLocalDefaultCollectionId(newValue?.uid ?? null)
             }
             loading={isLoadingCollections || isLoadingUserSettings}
             disabled={isLoadingUserSettings}
@@ -580,7 +580,6 @@ const Collections: React.FC = () => {
             <CreateCollection
               handleOpen={() => {}} // Not used in standalone mode
               handleClose={() => {}} // Not used in standalone mode
-              collection={{ uid: 0, name: "None" }} // Not used in standalone mode
               onSuccess={() => {
                 setSelectedView("list");
                 refetchCollections();

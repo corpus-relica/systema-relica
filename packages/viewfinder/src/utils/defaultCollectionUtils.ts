@@ -1,15 +1,17 @@
 import { portalWs } from "../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { authFetch } from "./authFetch";
+import { isUid, type Uid } from "@relica/types";
+import { SHUTTER_API_URL } from "./shutterUrl";
 
 export interface CollectionSettings {
-  defaultCollectionId: number | null;
+  defaultCollectionId: Uid | null;
   /** Collections the user owns, the default included (#1288). */
-  ownedCollectionIds?: number[];
+  ownedCollectionIds?: Uid[];
 }
 
 export interface Collection {
-  uid: number;
+  uid: Uid;
   name: string;
 }
 
@@ -24,13 +26,17 @@ export const getUserSettings = async (): Promise<CollectionSettings> => {
       return { defaultCollectionId: null };
     }
 
-    const response = await authFetch(`http://localhost:3004/api/user-settings`);
+    const response = await authFetch(`${SHUTTER_API_URL}/api/user-settings`);
 
     if (response.ok) {
       const data = await response.json();
       return {
-        defaultCollectionId: data.default_collection_id,
-        ownedCollectionIds: (data.owned_collection_ids ?? []).map(Number),
+        // Text since #29; anything else (an older Shutter's numbers) is
+        // dropped, never converted.
+        defaultCollectionId: isUid(data.default_collection_id)
+          ? data.default_collection_id
+          : null,
+        ownedCollectionIds: (data.owned_collection_ids ?? []).filter(isUid),
       };
     }
   } catch (error) {
@@ -113,7 +119,7 @@ export const getDefaultCollectionForFact = async (
  * This is used to verify a collection exists and get its name
  */
 export const getCollectionById = async (
-  collectionId: number,
+  collectionId: Uid,
   userId: number,
   environmentId?: string,
 ): Promise<Collection | null> => {
@@ -145,7 +151,7 @@ export const getCollectionById = async (
 export const getCollectionForFactCreation = async (
   userId: number,
   environmentId?: string,
-): Promise<{ collection_uid: number; collection_name: string } | null> => {
+): Promise<{ collection_uid: Uid; collection_name: string } | null> => {
   try {
     const defaultCollection = await getDefaultCollectionForFact(
       userId,
@@ -178,7 +184,7 @@ export const clearDefaultCollectionSetting = async (): Promise<void> => {
     const token = localStorage.getItem("access_token");
     if (!token) return;
 
-    await authFetch(`http://localhost:3004/api/user-settings`, {
+    await authFetch(`${SHUTTER_API_URL}/api/user-settings`, {
       method: "PUT",
       body: JSON.stringify({
         default_collection_id: null,
