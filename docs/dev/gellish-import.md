@@ -97,6 +97,12 @@ Two runs on the same release write the same rows and the same log.
 added, 35 skipped (20 ignore, 7 by hand, 7 incomplete, 1 the same fact again); 117,726
 rows in the seed files. 97 facts are stated twice.
 
+The release puts 2,153 things under two categories that don't nest (prescription under
+information and relation, drawing under information and physical object, and others). They
+are accepted as released, with no import decision removing them (#20): the reasons are in
+`docs/dev/non-nesting-kinds.md`, and `docs/dev/non-nesting-kinds.check.sql` lists them, so a
+later import that changes them shows up there.
+
 The specs (`packages/prism/src/gellish-import/__tests__/`) run on a small release written
 the release's way. With `GELLISH_2020_RELEASE` naming the zip, one more checks these
 counts on the real release; it needs `NODE_OPTIONS=--max-old-space-size=1024` (ts-jest
