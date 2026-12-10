@@ -132,7 +132,7 @@ const OptionalEntity = ({
 
 /**
  * The relations that require the new role, each on side 1 or side 2
- * (relation > 4731/4733 > role).
+ * (relation > 5944/5945 > role).
  */
 const RequiringRelations = ({
   values,

@@ -9,7 +9,7 @@ jest.mock("../shared/useLoadInGraph", () => ({
   useLoadInGraph: () => loadInGraph,
 }));
 
-// Shaped like dev's models (#1232).
+// Shaped like the models on Gellish 2020 (#1232, #16).
 describe("a kind of role's panel", () => {
   it("shows participant's inherited players and the relation that requires it", () => {
     render(
@@ -25,12 +25,14 @@ describe("a kind of role's panel", () => {
         ]}
         required_by={[
           {
-            relation: { uid: "4733", name: "requires a role-2 as a" },
+            relation: {
+              uid: "5945",
+              name: "has by definition as second role a",
+            },
             thing: { uid: "5644", name: "involvement as participant" },
             factUid: "1026358",
           },
         ]}
-        by_definition_role_of={[]}
       />,
     );
 
@@ -43,18 +45,6 @@ describe("a kind of role's panel", () => {
     expect(
       screen.queryByText("By definition a role of"),
     ).not.toBeInTheDocument();
-  });
-
-  it("lists what a role is by definition a role of", () => {
-    render(
-      <RoleKindDetails
-        possible_players={[]}
-        by_definition_role_of={[{ uid: "990002", name: "width" }]}
-      />,
-    );
-
-    expect(screen.getByText("By definition a role of")).toBeInTheDocument();
-    expect(screen.getByText("width")).toBeInTheDocument();
   });
 });
 
