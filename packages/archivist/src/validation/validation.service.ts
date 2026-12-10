@@ -411,6 +411,17 @@ export class ValidationService {
     const role1 = await this.gellishBaseService.getRequiredRole1(rel_type_uid);
     const role2 = await this.gellishBaseService.getRequiredRole2(rel_type_uid);
 
+    // A relation that declares no role on its chain (5944/5945) isn't a kind
+    // of relation: refuse its fact rather than reading a role off null (#16).
+    // On the 2020 library, 1990 and 4940 are such relations.
+    if (!role1 || !role2) {
+      return {
+        isValid: false,
+        message: `Relation "${rel_type_name}" (${rel_type_uid}) has no required role ${role1 ? 2 : 1}: it is not a kind of relation (2850), so a fact of it can't be checked.`,
+        field: "rel" as const,
+      };
+    }
+
     // When the relation is expressed using its inverse name, the lh/rh positions
     // are semantically swapped: lh plays role2 and rh plays role1.
     const lhRole = isInverseRelation ? role2 : role1;
