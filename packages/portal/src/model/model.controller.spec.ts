@@ -9,13 +9,18 @@ import {
 } from "@relica/websocket-contracts";
 import { Reflector } from "@nestjs/core";
 import { INTERCEPTORS_METADATA } from "@nestjs/common/constants";
+import { Test } from "@nestjs/testing";
+import { INestApplication } from "@nestjs/common";
+import * as request from "supertest";
 import { ModelController } from "./model.controller";
+import { ModelService } from "./model.service";
+import { CollectionScopeService } from "../shared/services/collection-scope.service";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 
 // #1103: POST /model/preview sends the caller's collections, resolved from the
 // token by CollectionScopeInterceptor, so Clarity2 can name referenced entities.
 describe("ModelController — POST /model/preview", () => {
-  const model = { nature: "kind", name: "sports car", supertypes: [40018] };
+  const model = { nature: "kind", name: "sports car", supertypes: ["40018"] };
   let modelService: { previewModel: jest.Mock };
   let controller: ModelController;
 
@@ -35,18 +40,18 @@ describe("ModelController — POST /model/preview", () => {
   });
 
   it("sends the caller's collections, not the model's", async () => {
-    const claimed = { ...model, visibleCollections: [1] };
+    const claimed = { ...model, visibleCollections: ["1"] };
 
     const result = await controller.previewModel(
-      { visibleCollections: [500, 1049] } as any,
+      { visibleCollections: ["500", "1049"] } as any,
       { model: claimed },
     );
 
     expect(result).toEqual({ facts: [] });
-    expect(modelService.previewModel).toHaveBeenCalledWith(
-      claimed,
-      [500, 1049],
-    );
+    expect(modelService.previewModel).toHaveBeenCalledWith(claimed, [
+      "500",
+      "1049",
+    ]);
   });
 
   it("refuses a caller with no visible collections", async () => {
@@ -62,13 +67,13 @@ describe("ModelController — POST /model/preview", () => {
 describe("ModelController — POST /model/submit", () => {
   const model = {
     modelType: "name",
-    meta: { collection: { uid: 1000006985, name: "benson's Facts" } },
+    meta: { collection: { uid: "1000006985", name: "benson's Facts" } },
   };
   const user = {
     username: "benson",
-    visibleCollections: [1000006985, 1049],
-    defaultCollectionId: 1000006985,
-    ownedCollections: [1000006985],
+    visibleCollections: ["1000006985", "1049"],
+    defaultCollectionId: "1000006985",
+    ownedCollections: ["1000006985"],
     isAdmin: false,
   };
   let modelService: { submitModel: jest.Mock };
@@ -101,11 +106,11 @@ describe("ModelController — POST /model/submit", () => {
     expect(modelService.submitModel).toHaveBeenCalledWith({
       model,
       previewKey: "k",
-      visibleCollections: [1000006985, 1049],
+      visibleCollections: ["1000006985", "1049"],
       callerScope: {
-        visibleCollections: [1000006985, 1049],
-        writableCollections: [1000006985],
-        defaultCollectionId: 1000006985,
+        visibleCollections: ["1000006985", "1049"],
+        writableCollections: ["1000006985"],
+        defaultCollectionId: "1000006985",
         isAdmin: false,
       },
       author: "benson",
@@ -160,9 +165,9 @@ describe("ModelController — POST /model/submit", () => {
 describe("ModelController — POST /model/persist", () => {
   const user = {
     username: "benson",
-    visibleCollections: [500, 1049],
-    defaultCollectionId: 500,
-    ownedCollections: [500],
+    visibleCollections: ["500", "1049"],
+    defaultCollectionId: "500",
+    ownedCollections: ["500"],
     isAdmin: false,
   };
   let modelService: { persistDrafts: jest.Mock };
@@ -178,10 +183,10 @@ describe("ModelController — POST /model/persist", () => {
   });
 
   const existing = (extra: Record<string, unknown> = {}) => ({
-    fact_uid: 2000000001,
-    lh_object_uid: 1001,
-    rel_type_uid: 5935,
-    rh_object_uid: 1002,
+    fact_uid: "2000000001",
+    lh_object_uid: "1001",
+    rel_type_uid: "5935",
+    rh_object_uid: "1002",
     full_definition: "edited",
     ...extra,
   });
@@ -200,17 +205,17 @@ describe("ModelController — POST /model/persist", () => {
     const [[draft], scope] = modelService.persistDrafts.mock.calls[0];
     expect(draft).toEqual(existing());
     expect(scope).toEqual(
-      expect.objectContaining({ writableCollections: [500], isAdmin: false }),
+      expect.objectContaining({ writableCollections: ["500"], isAdmin: false }),
     );
   });
 
   it("still describes a new draft as a create", async () => {
     await controller.persistFacts(user as any, {
-      drafts: [{ ...existing(), fact_uid: 1 }],
+      drafts: [{ ...existing(), fact_uid: "1" }],
     });
 
     const [[draft]] = modelService.persistDrafts.mock.calls[0];
-    expect(draft).toMatchObject({ author: "benson", collection_uid: 500 });
+    expect(draft).toMatchObject({ author: "benson", collection_uid: "500" });
   });
 
   it.each([UPDATE_DENIED_MESSAGE, CREATE_DENIED_MESSAGE])(
@@ -228,6 +233,95 @@ describe("ModelController — POST /model/persist", () => {
     await expect(
       controller.persistFacts(user as any, { drafts: [null] }),
     ).rejects.toBeInstanceOf(BadRequestException);
+    expect(modelService.persistDrafts).not.toHaveBeenCalled();
+  });
+});
+
+// #32: the model routes read UIDs as text. Express decodes %23 in a path
+// segment, so /model/%2334E-1 asks for the number 3.4.
+describe("ModelController over HTTP: UIDs are text (#32)", () => {
+  let app: INestApplication;
+  const modelService = {
+    getModel: jest.fn().mockResolvedValue({ model: { uid: "#34E-1" } }),
+    getKindModel: jest.fn().mockResolvedValue({ model: {} }),
+    fetchPull: jest.fn().mockResolvedValue({ data: { result: {} } }),
+    persistDrafts: jest.fn().mockResolvedValue({ data: {} }),
+  };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [ModelController],
+      providers: [
+        { provide: ModelService, useValue: modelService },
+        {
+          provide: CollectionScopeService,
+          useValue: {
+            resolveForJwt: jest.fn().mockResolvedValue({
+              visibleCollections: ["500"],
+              defaultCollectionId: "500",
+            }),
+          },
+        },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    app.use((req, _res, next) => {
+      req.user = { jwt: "a.b.c", username: "benson" };
+      next();
+    });
+    await app.init();
+  });
+  afterAll(async () => app.close());
+  beforeEach(() => jest.clearAllMocks());
+
+  it("answers /model/%2334E-1 with the number 3.4's model", async () => {
+    const res = await request(app.getHttpServer()).get("/model/%2334E-1");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, model: { uid: "#34E-1" } });
+    expect(modelService.getModel).toHaveBeenCalledWith("#34E-1", ["500"]);
+  });
+
+  it("reads a digit UID as text", async () => {
+    await request(app.getHttpServer()).get("/model/kind/730044");
+
+    expect(modelService.getKindModel).toHaveBeenCalledWith("730044", ["500"]);
+  });
+
+  it.each(["/model/0", "/model/007", "/model/car", "/model/%233.4"])(
+    "answers 400 for GET %s",
+    async (path) => {
+      const res = await request(app.getHttpServer()).get(path);
+
+      expect(res.status).toBe(400);
+      expect(modelService.getModel).not.toHaveBeenCalled();
+    },
+  );
+
+  it("pull takes rootUid as text and refuses a JSON number", async () => {
+    const ok = await request(app.getHttpServer())
+      .post("/model/pull")
+      .send({ rootUid: "#34E-1", spec: { _via: "1225" } });
+    const refused = await request(app.getHttpServer())
+      .post("/model/pull")
+      .send({ rootUid: 1000000022, spec: {} });
+
+    expect(ok.status).toBe(201);
+    expect(modelService.fetchPull).toHaveBeenCalledWith(
+      "#34E-1",
+      { _via: "1225" },
+      ["500"],
+    );
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain("rootUid must be a UID");
+  });
+
+  it("persist refuses a draft whose fact_uid is a JSON number, before writing", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/model/persist")
+      .send({ drafts: [{ fact_uid: 5, lh_object_uid: "1001" }] });
+
+    expect(res.status).toBe(400);
     expect(modelService.persistDrafts).not.toHaveBeenCalled();
   });
 });

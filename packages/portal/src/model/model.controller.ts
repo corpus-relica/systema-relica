@@ -6,7 +6,6 @@ import {
   Get,
   Post,
   Param,
-  ParseIntPipe,
   UseInterceptors,
 } from "@nestjs/common";
 import {
@@ -27,6 +26,8 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { readUid, UidPipe } from "../shared/pipes";
+import type { Uid } from "@relica/types";
 import { ModelService } from "./model.service";
 
 @ApiTags("Model")
@@ -44,7 +45,7 @@ export class ModelController {
   @ApiParam({
     name: "uid",
     description: "UID of the entity to retrieve model for",
-    type: "number",
+    type: "string",
   })
   @ApiResponse({
     status: 200,
@@ -71,13 +72,9 @@ export class ModelController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getModel(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid || uid <= 0) {
-        throw new BadRequestException("Valid UID parameter is required");
-      }
-
       console.log(
         `Retrieving model for UID: ${uid}, user:`,
         user?.userId || "anonymous",
@@ -119,7 +116,7 @@ export class ModelController {
   @ApiParam({
     name: "uid",
     description: "UID of the kind entity",
-    type: "number",
+    type: "string",
   })
   @ApiResponse({
     status: 200,
@@ -146,13 +143,9 @@ export class ModelController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getKindModel(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid || uid <= 0) {
-        throw new BadRequestException("Valid UID parameter is required");
-      }
-
       console.log(
         `Retrieving kind model for UID: ${uid}, user:`,
         user?.userId || "anonymous",
@@ -194,7 +187,7 @@ export class ModelController {
   @ApiParam({
     name: "uid",
     description: "UID of the individual entity",
-    type: "number",
+    type: "string",
   })
   @ApiResponse({
     status: 200,
@@ -221,13 +214,9 @@ export class ModelController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getIndividualModel(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid || uid <= 0) {
-        throw new BadRequestException("Valid UID parameter is required");
-      }
-
       console.log(
         `Retrieving individual model for UID: ${uid}, user:`,
         user?.userId || "anonymous",
@@ -267,7 +256,7 @@ export class ModelController {
   @ApiParam({
     name: "uid",
     description: "UID of the kind to retrieve classified models for",
-    type: "number",
+    type: "string",
   })
   @ApiResponse({
     status: 200,
@@ -296,13 +285,9 @@ export class ModelController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getClassifiedModels(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid || uid <= 0) {
-        throw new BadRequestException("Valid UID parameter is required");
-      }
-
       console.log(
         `Retrieving classified models for kind ${uid}, user:`,
         user?.userId || "anonymous",
@@ -346,7 +331,7 @@ export class ModelController {
   @ApiParam({
     name: "uid",
     description: "UID of the individual temporal entity",
-    type: "number",
+    type: "string",
   })
   @ApiResponse({
     status: 200,
@@ -378,13 +363,9 @@ export class ModelController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getLocationInTimeModel(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid || uid <= 0) {
-        throw new BadRequestException("Valid UID parameter is required");
-      }
-
       console.log(
         `Retrieving temporal model for individual ${uid}, user:`,
         user?.userId || "anonymous",
@@ -601,7 +582,7 @@ export class ModelController {
       simpleExample: {
         summary: "Simple pull - just name (Meeting individual)",
         value: {
-          rootUid: 1000000022,
+          rootUid: "1000000022",
           spec: {
             name: { _field: "lh_object_name" },
           },
@@ -610,11 +591,11 @@ export class ModelController {
       fullExample: {
         summary: "Full pull - name and classification (Meeting individual)",
         value: {
-          rootUid: 1000000022,
+          rootUid: "1000000022",
           spec: {
             name: { _field: "lh_object_name" },
             kind: {
-              _via: 1225,
+              _via: "1225",
               name: { _field: "rh_object_name" },
             },
           },
@@ -623,7 +604,7 @@ export class ModelController {
       physicalObjectExample: {
         summary: "Pull physical object kind",
         value: {
-          rootUid: 730044,
+          rootUid: "730044",
           spec: {
             name: { _field: "lh_object_name" },
           },
@@ -635,9 +616,9 @@ export class ModelController {
       required: ["rootUid", "spec"],
       properties: {
         rootUid: {
-          type: "number",
-          description: "UID of the root entity to pull",
-          example: 1000000022,
+          type: "string",
+          description: "UID of the root entity to pull, as text",
+          example: "1000000022",
         },
         spec: {
           type: "object",
@@ -645,7 +626,7 @@ export class ModelController {
             "Pull specification defining the shape of data to retrieve",
           example: {
             name: { _field: "lh_object_name" },
-            kind: { _via: 1225, name: { _field: "rh_object_name" } },
+            kind: { _via: "1225", name: { _field: "rh_object_name" } },
           },
         },
       },
@@ -663,18 +644,18 @@ export class ModelController {
           type: "object",
           description: "Shaped object matching the spec",
           properties: {
-            _uid: { type: "number", example: 1000000022 },
+            _uid: { type: "string", example: "1000000022" },
             _taxonomy: {
               type: "array",
-              items: { type: "number" },
+              items: { type: "string" },
               description:
                 "Array of type UIDs from specific to general (e.g., [Meeting, Occurrence, ...])",
-              example: [1000000022, 730000, 1],
+              example: ["1000000022", "193671", "730000"],
             },
             name: {
               type: "object",
               properties: {
-                _factUid: { type: "number" },
+                _factUid: { type: "string" },
                 value: { type: "string", example: "Team Standup" },
               },
             },
@@ -691,14 +672,11 @@ export class ModelController {
   @UseInterceptors(CollectionScopeInterceptor)
   async executePull(
     @User() user: AuthenticatedRequest["user"],
-    @Body() body: { rootUid?: number; spec?: any },
+    @Body() body: { rootUid?: Uid; spec?: any },
   ) {
-    const rootUid = body?.rootUid;
+    // UIDs are text (#32): a JSON number is a 400
+    const rootUid = readUid("rootUid", body?.rootUid);
     const spec = body?.spec;
-
-    if (typeof rootUid !== "number" || Number.isNaN(rootUid) || rootUid <= 0) {
-      throw new BadRequestException("Valid numeric rootUid is required");
-    }
 
     if (!spec || typeof spec !== "object") {
       throw new BadRequestException("Spec object is required");
@@ -735,7 +713,7 @@ export class ModelController {
         summary: "Create simple individual (Meeting)",
         value: {
           spec: {
-            _kind: 730000,
+            _kind: "193671",
             name: { _field: "lh_object_name" },
           },
           payload: {
@@ -747,10 +725,10 @@ export class ModelController {
         summary: "Create individual with classification",
         value: {
           spec: {
-            _kind: 730000,
+            _kind: "193671",
             name: { _field: "lh_object_name" },
             kind: {
-              _via: 1225,
+              _via: "1225",
               name: { _field: "rh_object_name" },
             },
           },
@@ -764,14 +742,14 @@ export class ModelController {
         summary: "With collection context",
         value: {
           spec: {
-            _kind: 730000,
+            _kind: "193671",
             name: { _field: "lh_object_name" },
           },
           payload: {
             name: "Daily Sync",
           },
           options: {
-            collectionUid: 500001,
+            collectionUid: "500001",
             collectionName: "Project Meetings",
           },
         },
@@ -787,10 +765,10 @@ export class ModelController {
             "Push specification defining how to transform the payload into facts",
           properties: {
             _kind: {
-              type: "number",
+              type: "string",
               description:
-                "UID of the kind this individual belongs to (e.g., 730000 for occurrence)",
-              example: 730000,
+                "UID of the kind this individual belongs to, as text (e.g., 193671 for occurrence)",
+              example: "193671",
             },
             name: {
               type: "object",
@@ -817,7 +795,7 @@ export class ModelController {
           description: "Optional configuration for scaffolding",
           properties: {
             collectionUid: {
-              type: "number",
+              type: "string",
               description: "UID of collection to associate facts with",
             },
             collectionName: {
@@ -841,9 +819,9 @@ export class ModelController {
           items: {
             type: "object",
             properties: {
-              lh_object_uid: { type: "number" },
-              rel_type_uid: { type: "number" },
-              rh_object_uid: { type: "number" },
+              lh_object_uid: { type: "string" },
+              rel_type_uid: { type: "string" },
+              rh_object_uid: { type: "string" },
               lh_object_name: { type: "string" },
               rel_type_name: { type: "string" },
               rh_object_name: { type: "string" },
@@ -926,6 +904,9 @@ export class ModelController {
       if (!draft || typeof draft !== "object") {
         throw new BadRequestException("Each draft must be an object");
       }
+      // UIDs are text (#32): "1"-"99" is a new fact, any other UID an
+      // existing one; a JSON number is neither, and a 400.
+      readUid("fact_uid", draft.fact_uid);
       if (isTempUid(draft.fact_uid)) {
         describeFactCreateForRest(draft, user);
       } else {
