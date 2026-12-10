@@ -6,25 +6,25 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
-import { ArrayNotEmpty, IsArray, IsInt } from "class-validator";
-import { Type } from "class-transformer";
+import { ArrayNotEmpty, IsArray } from "class-validator";
+import type { Uid } from "@relica/types";
+import { IsUid } from "../shared/pipes";
 import { EnvironmentManagementService } from "./environment-management.service";
 import { User } from "../shared/decorators/user.decorator";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 
+// UIDs are text (#32): a JSON number is a 400.
 class UidDto {
-  @Type(() => Number)
-  @IsInt()
-  uid: number;
+  @IsUid()
+  uid: Uid;
 }
 
 class UidsDto {
   @IsArray()
   @ArrayNotEmpty()
-  @Type(() => Number)
-  @IsInt({ each: true })
-  uids: number[];
+  @IsUid({ each: true })
+  uids: Uid[];
 }
 
 /**
@@ -47,7 +47,7 @@ export class EnvironmentManagementController {
 
   private auth(user: AuthenticatedRequest["user"]): {
     userId: string;
-    visibleCollections: number[];
+    visibleCollections: Uid[];
   } {
     if (!user?.userId) {
       throw new UnauthorizedException("Authentication required");
