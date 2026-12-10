@@ -36,7 +36,7 @@ export const SPECIAL_REL_UID = "1146"; // subtyping relation
 // 5343 - can by definition possibly play a role as a (2012: 4714; the
 //        library stores it role first, "is by definition a role of a")
 // 1981 - is a synonym of
-// 1986 - is an inverse of
+// 1986 - is an inverse phrase for (2020; "is an inverse of" on 2012)
 
 /*
 (ns glsh-bcknd.bootstrapping)

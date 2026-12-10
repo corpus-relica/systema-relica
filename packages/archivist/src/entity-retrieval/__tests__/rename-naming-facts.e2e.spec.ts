@@ -150,7 +150,12 @@ describe("entity rename keeps naming facts — E2E (#1450)", () => {
     { label: "1983 code", rel: "1983", phrase: "is a code for" },
     { label: "1984 noun form", rel: "1984", phrase: "is a noun form of" },
     { label: "1985 active form", rel: "1985", phrase: "is an active form of" },
-    { label: "1986 inverse phrase", rel: "1986", phrase: "is an inverse of" },
+    { label: "6066 base phrase", rel: "6066", phrase: "is a base phrase for" },
+    {
+      label: "1986 inverse phrase",
+      rel: "1986",
+      phrase: "is an inverse phrase for",
+    },
     { label: "5522 sameness of a term", rel: "5522", phrase: "is the same as" },
     {
       label: "5523 is symbolised by",
