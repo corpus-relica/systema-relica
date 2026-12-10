@@ -135,6 +135,11 @@ export class RowRules {
     return { fate: "keep" };
   }
 
+  /** Where the release already states this fact, if it does. */
+  stated(key: RowKey): { factUid: string; at: Origin } | undefined {
+    return this.triples.get(tripleOf(key));
+  }
+
   private noteTriple(triple: string, factUid: string, at: Origin) {
     const first = this.triples.get(triple);
     if (first) {

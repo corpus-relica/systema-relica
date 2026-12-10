@@ -89,23 +89,24 @@ const SKIPPED_FACTS: Record<string, string> = {
  * any UID below 1000 as a file-local temp (seed-uid.ts), so collection 100
  * ("domeinwoordenboek Wegen", 12 facts in roles of aspects) would become a
  * new collection that nothing defines. It gets a free library UID next to
- * the release's other undefined collections (862232, 862233), and a
- * definition (ADDED_ROWS).
+ * the release's own 862231–862234, and a definition (ADDED_ROWS).
  */
 const COLLECTION_RENUMBERING: Record<string, { uid: string; reason: string }> =
   {
     "100": {
       uid: "862235",
       reason:
-        "UIDs below 1000 are seed temps to the loader; 862235 is unused in the release, next to the other undefined collections 862232 and 862233",
+        "UIDs below 1000 are seed temps to the loader; 862235 is unused in the release, next to its collections 862231-862233",
     },
   };
 
 /**
- * Rows the import adds: the definitions of collections the release uses
- * but never defines. Prism setup makes public only the collections
- * classified as 970178 (setup.service.ts populatePublicCollectionElements),
- * so without these about 33,000 facts would load and be visible to nobody.
+ * Rows the import adds: the definition of the collection the release uses
+ * but doesn't define (collection 100, renumbered). Prism setup makes public
+ * only the collections classified as 970178 (setup.service.ts
+ * populatePublicCollectionElements), so without it its facts would load and
+ * be visible to nobody. Every other collection the release uses has such a
+ * row, and an added row the release already states stops the import.
  * Written the way the release defines its 71 other collections (e.g. fact
  * 1495396), in collection 970267, by Relica, status proposed.
  */
@@ -130,24 +131,6 @@ const collectionDefinition = (uid: string, name: string, about: string) => ({
 });
 
 const ADDED_ROWS: AddedRow[] = [
-  {
-    reason:
-      "defines collection 862232, used by 32,310 facts and defined nowhere in the release",
-    cells: collectionDefinition(
-      "862232",
-      "facts about intrinsic aspects",
-      "one or more intrinsic aspects",
-    ),
-  },
-  {
-    reason:
-      "defines collection 862233, used by 688 facts and defined nowhere in the release",
-    cells: collectionDefinition(
-      "862233",
-      "facts about aspects at a location",
-      "one or more aspects at a location",
-    ),
-  },
   {
     reason:
       "defines collection 862235 (100 in the release), used by 12 facts and defined nowhere",

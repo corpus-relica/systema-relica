@@ -591,11 +591,28 @@ describe("Gellish import (#18)", () => {
     await expect(
       run({ decisions: { ...DECISIONS, skippedFacts: { "9999999": "gone" } } }),
     ).rejects.toThrow(
-      /match nothing in this release \(made for the test release\): skip of fact 9999999/,
+      /don't fit this release \(made for the test release\): skip of fact 9999999/,
     );
-    // The July 2020 decisions are the default, and match nothing here
+    // The July 2020 decisions are the default, and don't fit here
     await expect(run({ decisions: undefined })).rejects.toThrow(
       /made for the Gellish English dictionary, July 2020/,
+    );
+  });
+
+  it("refuses an added row the release already states", async () => {
+    const repeat = {
+      reason: "a definition the release has",
+      cells: fact({
+        "2": "1260",
+        "101": "composition",
+        "60": "1146",
+        "15": "4658",
+      }),
+    };
+    await expect(
+      run({ decisions: { ...DECISIONS, addedRows: [repeat] } }),
+    ).rejects.toThrow(
+      /added row 1260 > 1146 > 4658, which the release states as fact 1001369 \(Formal language definition base row 4\)/,
     );
   });
 
@@ -648,7 +665,7 @@ describe("Gellish import (#18)", () => {
 const onRelease = process.env.GELLISH_2020_RELEASE ? describe : describe.skip;
 
 onRelease("Gellish import of the July 2020 release (#18)", () => {
-  it("reads 117,760 rows and writes 117,728 into the seed files", async () => {
+  it("reads 117,760 rows and writes 117,726 into the seed files", async () => {
     jest.spyOn(console, "log").mockImplementation(() => undefined);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gellish-2020-"));
     try {
@@ -663,9 +680,9 @@ onRelease("Gellish import of the July 2020 release (#18)", () => {
         blank: 0,
         written: 117675,
         moved: 50,
-        added: 3,
+        added: 1,
         skipped: 35,
-        rowsInSeeds: 117728,
+        rowsInSeeds: 117726,
       });
       expect(s.totals.changes).toMatchObject({
         "uid-thousands-dot": 35218,

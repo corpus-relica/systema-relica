@@ -147,7 +147,7 @@ describe("Gellish import rows (#18)", () => {
       const to = JULY_2020.collectionRenumbering["100"].uid;
       expect(classifySeedUidCell(to, 1000)).toEqual({ kind: "uid", uid: to });
       const defined = JULY_2020.addedRows.map((r) => r.cells["2"]);
-      expect(defined).toEqual(["862232", "862233", to]);
+      expect(defined).toEqual([to]);
     });
 
     it("add collection definitions shaped as the release's own: 1225 to 970178, in 970267, proposed by Relica", () => {

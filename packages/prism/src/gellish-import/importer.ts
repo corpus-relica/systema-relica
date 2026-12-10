@@ -600,9 +600,25 @@ export async function importRelease(
       .filter((c) => !usedRenumbering.has(c))
       .map((c) => `collection ${c}`),
   ];
+  // An added row the release already states is stale too
+  for (const add of ADDED_ROWS) {
+    const c = add.cells;
+    const already = rules.stated({
+      factUid: "",
+      lh: c["2"] ?? "",
+      rel: c["60"] ?? "",
+      rh: c["15"] ?? "",
+      lhName: c["101"] ?? "",
+      status: "",
+    });
+    if (already)
+      unused.push(
+        `added row ${c["2"]} > ${c["60"]} > ${c["15"]}, which the release states as fact ${already.factUid} (${already.at.file} row ${already.at.row})`,
+      );
+  }
   if (unused.length > 0) {
     throw new ImportError(
-      `hand decisions that match nothing in this release (made for the ${decisions.release}): ${unused.join("; ")}`,
+      `hand decisions that don't fit this release (made for the ${decisions.release}): ${unused.join("; ")}`,
     );
   }
 

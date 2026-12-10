@@ -73,11 +73,11 @@ Archivist's duplicate rule does (#810).
 `packages/prism/src/gellish-import/corrections.ts` holds what one particular row or cell
 needs, each with its reason, as an `ImportDecisions` value (`JULY_2020`, the default):
 corrected cells (three number typos; fact 1790249's successor, blanked as in the 2012 seed,
-#1453), facts left out, collections renumbered (100 → 862235), and rows added (definitions
-of the three collections the release uses but never defines, so setup makes their facts
-public). **An entry that matches nothing in the release stops the import**, so a later
-release can't be imported with stale decisions: write that release's own `ImportDecisions`
-and pass it in.
+#1453), facts left out, collections renumbered (100 → 862235), and rows added (the
+definition of 862235, the one collection the release uses but doesn't define, so setup
+makes its facts public). **An entry that matches nothing in the release, or an added row
+the release already states, stops the import**, so a later release can't be imported with
+stale decisions: write that release's own `ImportDecisions` and pass it in.
 
 ## The log
 
@@ -93,8 +93,8 @@ Two runs on the same release write the same rows and the same log.
 
 ## The July 2020 release
 
-117,760 rows read; 117,675 kept, 50 moved (33 with no fact UID, 17 on a taken one), 3
-added, 35 skipped (20 ignore, 7 by hand, 7 incomplete, 1 the same fact again); 117,728
+117,760 rows read; 117,675 kept, 50 moved (33 with no fact UID, 17 on a taken one), 1
+added, 35 skipped (20 ignore, 7 by hand, 7 incomplete, 1 the same fact again); 117,726
 rows in the seed files. 97 facts are stated twice.
 
 The specs (`packages/prism/src/gellish-import/__tests__/`) run on a small release written
