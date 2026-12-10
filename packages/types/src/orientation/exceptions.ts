@@ -1,8 +1,9 @@
 /**
  * Fact orientation exceptions (#1248): the relations whose stored facts
  * can't be read by the usual rule. The usual rule: a relation's name and
- * its forward phrases (1981) read role 1 first, its backward phrases (1986)
- * role 2 first, so a fact's stored phrase says which end plays role 1.
+ * its base phrases (6066, #17) read role 1 first, its inverse phrases
+ * (1986) role 2 first, so a fact's stored phrase says which end plays
+ * role 1.
  * Relica stores every fact it writes with role 1 on the left (#1124).
  *
  * Not listed, on purpose: relations whose library facts are stored in the
@@ -17,19 +18,30 @@
  * How a listed relation departs from the usual rule.
  * - `tags-swapped`: the facts agree with the roles, but the library tagged
  *   the phrases the wrong way round: its 1986 phrases read role 1 first and
- *   its 1981 phrases role 2 first. The name still reads role 1 first.
+ *   its 6066 phrases role 2 first. The name still reads role 1 first.
  * - `stored-role-2-first`: the facts are stored with role 2 on the left, on
- *   purpose, and the wording (name, 1981) reads that way too. A stored
- *   fact's phrase is ignored: role 2 is always on the left.
+ *   purpose; the phrases are tagged by the roles (6066 reads role 1 first,
+ *   1986 role 2 first), and Relica writes the first 1986 one. The name reads
+ *   in the stored order. A stored fact's phrase is ignored: role 2 is
+ *   always on the left.
+ * - `stored-role-2-first-tags-swapped`: stored like `stored-role-2-first`,
+ *   but the library tagged the phrases the other way (the 2012 way, #17):
+ *   its 6066 phrases read role 2 first, and Relica writes the first one.
  */
 import type { Uid } from "../uid";
 
-export type OrientationExceptionKind = "tags-swapped" | "stored-role-2-first";
+export type OrientationExceptionKind =
+  | "tags-swapped"
+  | "stored-role-2-first"
+  | "stored-role-2-first-tags-swapped";
 
 export interface OrientationException {
   relation: Uid;
   kind: OrientationExceptionKind;
-  /** The relation's subtypes follow it too. */
+  /**
+   * The relation's subtypes follow it too, unless a subtype has an entry of
+   * its own.
+   */
   subtypes: boolean;
   reason: string;
   /** The issue that retires the entry. */
@@ -68,7 +80,25 @@ export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
     kind: "stored-role-2-first",
     subtypes: true,
     reason:
-      "'being located in a physical object' inherits its roles from 4668 (role 1 reference location, role 2 located), but its facts are stored located first ('Marc's computer is located in Marc's desk'), as its name and 1981 phrase read; kept by the 2026-07-18 convention, since flipping the facts breaks Sightcone's location reads and swapping 4668's roles breaks 'having as landmark'. Its subtypes, e.g. 'residing in', follow it.",
+      "'being located in a physical object' inherits its roles from 4668 (role 1 reference location, role 2 located), but its facts are stored located first ('Marc's computer is located in Marc's desk'), as the library's 26 facts are, under its 1986 phrase 'is located in'; kept by the 2026-07-18 convention, since flipping the facts breaks Sightcone's location reads and swapping 4668's roles breaks 'having as landmark'. Gellish 2020 tags its phrases by the roles (6066 'is a location that includes'). Its subtypes, e.g. 'residing in a place', follow it.",
     retiredBy: "#969",
   },
+  ...[
+    // containment: role 1 container, role 2 content; 6066 'is contained by'
+    "4692",
+    // moving through, inward into, outward out of (roles from 4668): 6066
+    // 'is moving through', 'is flowing into', 'is exported from'
+    "5880",
+    "5895",
+    "5896",
+  ].map(
+    (relation): OrientationException => ({
+      relation,
+      kind: "stored-role-2-first-tags-swapped",
+      subtypes: false,
+      reason:
+        "A subtype of 5138, stored located first like it, whose Gellish 2020 base phrase (6066) reads the located thing first, against its roles: the library kept 2012's tags here and fixed them on 5138 (#17).",
+      retiredBy: "#969",
+    }),
+  ),
 ];
