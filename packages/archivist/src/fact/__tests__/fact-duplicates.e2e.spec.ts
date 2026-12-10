@@ -40,6 +40,8 @@ describe("duplicate facts — E2E (#810)", () => {
   let kind: Uid;
   let room: Uid;
   let flat: Uid;
+  /** 1190's first inverse phrase, from the clone ("is an assembly of" on Gellish 2020). */
+  let inversePhrase: string;
 
   const name = (label: string) => `${token} ${label}`;
 
@@ -74,6 +76,14 @@ describe("duplicate facts — E2E (#810)", () => {
 
   beforeAll(async () => {
     pgPool = e2ePool();
+    inversePhrase = (
+      await pgPool.query(
+        `SELECT lh_object_name FROM facts
+          WHERE rel_type_uid = '1986' AND lh_object_uid = $1 AND rh_object_uid = $1
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
+        [PART_OF],
+      )
+    ).rows[0].lh_object_name;
     redis = e2eRedis();
     const services = await buildMethodServices(redis);
     graphService = services.graphService;
@@ -131,7 +141,7 @@ describe("duplicate facts — E2E (#810)", () => {
   it("refuses it read the other way round (the inverse phrase, sides swapped)", async () => {
     await expect(
       factService.submitBinaryFact(
-        { ...partOf(flat, room), rel_type_name: "has as part" },
+        { ...partOf(flat, room), rel_type_name: inversePhrase },
         scope,
       ),
     ).rejects.toBeInstanceOf(DuplicateFactError);
@@ -215,7 +225,7 @@ describe("duplicate facts — E2E (#810)", () => {
 
   it("checkBatch reports what submit would refuse", async () => {
     const result = await factService.checkBatch(
-      [{ ...partOf(flat, room), rel_type_name: "has as part" }],
+      [{ ...partOf(flat, room), rel_type_name: inversePhrase }],
       [own],
       [own],
     );

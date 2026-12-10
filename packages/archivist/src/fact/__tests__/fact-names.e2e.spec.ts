@@ -38,13 +38,16 @@ describe("fact names at write time — platform E2E (#1109)", () => {
     `$thing > ${CLASSIFICATION} > $self`,
   ].join("\n");
 
-  /** The relation's first forward phrase and its formal name, from the clone. */
+  /**
+   * The relation's first forward phrase (its first 6066 base phrase on
+   * Gellish 2020, #17) and its formal name, from the clone.
+   */
   const wordingOf = async (relation: Uid) => {
     const [phrase] = (
       await pgPool.query(
         `SELECT lh_object_name, collection_uid FROM facts
-          WHERE rel_type_uid = '1981' AND lh_object_uid = $1 AND rh_object_uid = $1
-          ORDER BY fact_uid LIMIT 1`,
+          WHERE rel_type_uid = '6066' AND lh_object_uid = $1 AND rh_object_uid = $1
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
         [relation],
       )
     ).rows;
@@ -52,7 +55,7 @@ describe("fact names at write time — platform E2E (#1109)", () => {
       await pgPool.query(
         `SELECT lh_object_name FROM facts
           WHERE rel_type_uid = '1146' AND lh_object_uid = $1
-          ORDER BY fact_uid LIMIT 1`,
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
         [relation],
       )
     ).rows;
@@ -141,11 +144,11 @@ describe("fact names at write time — platform E2E (#1109)", () => {
       await pgPool.query(
         `SELECT lh_object_name FROM facts
           WHERE rel_type_uid = '1986' AND lh_object_uid = $1 AND rh_object_uid = $1
-          ORDER BY fact_uid LIMIT 1`,
+          ORDER BY length(fact_uid), fact_uid LIMIT 1`,
         [CLASSIFICATION],
       )
     ).rows;
-    const draft = (relName: string, name: string, temp: number) => ({
+    const draft = (relName: string, name: string, temp: Uid) => ({
       lh_object_uid: temp,
       lh_object_name: name,
       rel_type_uid: CLASSIFICATION,
@@ -154,8 +157,8 @@ describe("fact names at write time — platform E2E (#1109)", () => {
       rh_object_name: "",
       collection_uid: collectionUid,
     });
-    const sent = [draft(formal, "fx cup", 1), draft("", "fx mug", 2)];
-    if (inverse) sent.push(draft(inverse.lh_object_name, "fx jug", 3));
+    const sent = [draft(formal, "fx cup", "1"), draft("", "fx mug", "2")];
+    if (inverse) sent.push(draft(inverse.lh_object_name, "fx jug", "3"));
 
     const { facts } = await s.factService.submitBinaryFacts(sent, null);
 
