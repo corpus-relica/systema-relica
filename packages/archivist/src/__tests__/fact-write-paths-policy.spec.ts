@@ -66,11 +66,6 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
     follows:
       "the setup reset's TRUNCATE of facts and fact_history (#1453): setup then reseeds, rebuilds the caches and backfills embeddings",
   },
-  "prism/src/setup/setup.service.ts": {
-    count: 1,
-    follows:
-      "collection_uid 0 to NULL during setup: the embeddings backfill follows",
-  },
 };
 
 /** Files using a write template from `graph/queries.pg.ts`, by template. */
