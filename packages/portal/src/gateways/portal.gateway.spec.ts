@@ -1430,10 +1430,19 @@ describe("PortalGateway", () => {
         defaultCollectionId: "500",
       });
 
-      await updateFact(client, { fact_uid: "1", collection_uid: "0" });
+      await updateFact(client, {
+        fact_uid: "2000000001",
+        collection_uid: "600",
+      });
+      // null asks to make the fact global (admins only): "0" no longer does (#32)
+      await updateFact(client, {
+        fact_uid: "2000000001",
+        collection_uid: null,
+      });
 
-      const [fact] = (archivistClient.updateFact as jest.Mock).mock.calls[0];
-      expect(fact.collection_uid).toBe("0");
+      const calls = (archivistClient.updateFact as jest.Mock).mock.calls;
+      expect(calls[0][0].collection_uid).toBe("600");
+      expect(calls[1][0].collection_uid).toBeNull();
     });
 
     it("surfaces an Archivist denial as a forbidden error, with no broadcast", async () => {

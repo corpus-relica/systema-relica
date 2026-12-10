@@ -13,8 +13,8 @@ describe("AuthController", () => {
     token_type: "Bearer",
     expires_in: 900,
     environmentId: "env-uuid-123",
-    defaultCollectionId: 100,
-    visibleCollections: [100, 101],
+    defaultCollectionId: "100",
+    visibleCollections: ["100", "101"],
     user: {
       id: 42,
       email: "user@example.com",
