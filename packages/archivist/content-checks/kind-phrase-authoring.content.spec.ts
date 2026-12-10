@@ -38,6 +38,9 @@ import { Uid } from "@relica/types";
  *     Synonyms are universal (DB: 58% of 1981 facts are NON-relations —
  *     aspects, physical objects, occurrences), so mounted on the root so it
  *     dispatches on every kind. Mirrors #870's universal `owns` mount.
+ *   addAlias(phrase, relationUid 6066) on anything 730000 — a relation's
+ *     forward phrase, a 6066 base phrase on Gellish 2020 (#17), for a kind
+ *     of relation only.
  *
  * Both facts are SELF-REFERENTIAL: `lh_object_uid = rh_object_uid = kind`,
  * with the NEW phrase in `lh_object_name` and the forward/canonical phrase in
@@ -74,10 +77,12 @@ describe("Kind phrase-authoring — content check (#872)", () => {
   const ANYTHING_UID = "730000";
   const INVERSE_PHRASE_REL = "1986";
   const SYNONYM_REL = "1981";
+  const BASE_PHRASE_REL = "6066";
 
   const REQUIRED_METHODS = [
     { kindUid: RELATION_ROOT_UID, name: "addInversePhrase" },
     { kindUid: ANYTHING_UID, name: "addSynonym" },
+    { kindUid: ANYTHING_UID, name: "addAlias" },
   ];
 
   let collectionUid: Uid;
@@ -248,7 +253,8 @@ describe("Kind phrase-authoring — content check (#872)", () => {
 
   const fetchFact = async (factUid: Uid) => {
     const rows = await pgPool.query(
-      `SELECT lh_object_uid, lh_object_name, rel_type_uid, rh_object_uid, rh_object_name
+      `SELECT lh_object_uid, lh_object_name, rel_type_uid, rel_type_name,
+              rh_object_uid, rh_object_name
        FROM facts WHERE fact_uid = $1`,
       [factUid],
     );
@@ -268,6 +274,36 @@ describe("Kind phrase-authoring — content check (#872)", () => {
     expect(fact.rh_object_uid).toBe(relR); // self-referential
     expect(fact.lh_object_name).toBe(phrase); // the NEW inverse phrase
     expect(fact.rh_object_name).toBe(relRName); // forward/canonical phrase
+  }, 20000);
+
+  // ---- addAlias with a forward phrase (6066, Gellish 2020, #17) ----
+
+  it("addAlias gives a relation kind a forward phrase: a self-referential 6066 fact, named the library's way", async () => {
+    const phrase = uniqueName("is a forward-test of");
+    const result = await invoke(relR, "addAlias", {
+      phrase,
+      relationUid: BASE_PHRASE_REL,
+    });
+
+    expect(result.createdFacts).toHaveLength(1);
+    const fact = await fetchFact(result.createdFacts[0]);
+    expect(fact).toMatchObject({
+      rel_type_uid: BASE_PHRASE_REL,
+      rel_type_name: "is a base phrase for",
+      lh_object_uid: relR,
+      lh_object_name: phrase,
+      rh_object_uid: relR,
+      rh_object_name: relRName,
+    });
+  }, 20000);
+
+  it("addAlias refuses a forward phrase for a kind that isn't a relation", async () => {
+    await expect(
+      invoke(poP, "addAlias", {
+        phrase: uniqueName("is a po-phrase of"),
+        relationUid: BASE_PHRASE_REL,
+      }),
+    ).rejects.toThrow(/A forward phrase is a name for a kind of relation/);
   }, 20000);
 
   // ---- addSynonym on a relation kind (dispatched from 730000) ----

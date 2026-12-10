@@ -101,6 +101,7 @@ const NAME_RELATIONS = new Map<
   ["1983", { label: "A code", names: "anything" }],
   ["1984", { label: "A noun form", names: "kind of occurrence" }],
   ["1985", { label: "An active form", names: "kind of occurrence" }],
+  ["6066", { label: "A forward phrase", names: "kind of relation" }],
   ["1986", { label: "An inverse", names: "kind of relation" }],
   ["5523", { label: "A symbol", names: "anything" }],
 ]);
@@ -985,7 +986,8 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
    * #1269 `addAlias`: `assert: nameMayBeGiven($self, $relationUid)`. The name
    * relations and rules of the Add Name form (#1194): a synonym, abbreviation,
    * code or symbol names anything; a noun or active form only a kind of
-   * occurrence; an inverse only a kind of relation. A `languageUid` param, when
+   * occurrence; a forward phrase (6066, #17) or an inverse only a kind of
+   * relation. A `languageUid` param, when
    * given, must be a language (a value of 910035 natural language, or 589211
    * "international").
    */
@@ -996,7 +998,7 @@ export const ASSERT_VALIDATORS: Record<string, AssertValidator> = {
     if (!relation) {
       return {
         valid: false,
-        message: `${await thingLabel(ctx, relUid)} isn't a name relation: a synonym (1981), an abbreviation (1982), a code (1983), a noun form (1984), an active form (1985), an inverse (1986) or a symbol (5523)`,
+        message: `${await thingLabel(ctx, relUid)} isn't a name relation: a synonym (1981), an abbreviation (1982), a code (1983), a noun form (1984), an active form (1985), a forward phrase (6066), an inverse (1986) or a symbol (5523)`,
       };
     }
     if (relation.names !== "anything") {

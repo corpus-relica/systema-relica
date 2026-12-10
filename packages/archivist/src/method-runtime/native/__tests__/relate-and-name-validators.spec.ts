@@ -232,6 +232,17 @@ describe("nameMayBeGiven (#1269)", () => {
     });
   });
 
+  it("gives a forward phrase (6066) only to a kind of relation (#17)", async () => {
+    const { ctx } = makeCtx();
+    await expect(mayBeGiven(ctx, ["20", "6066"])).resolves.toEqual({
+      valid: true,
+    });
+    await expect(mayBeGiven(ctx, ["10", "6066"])).resolves.toEqual({
+      valid: false,
+      message: `A forward phrase is a name for a kind of relation, and "Trinity" (10) isn't one`,
+    });
+  });
+
   it("gives a noun or active form only to a kind of occurrence", async () => {
     const { ctx } = makeCtx();
     await expect(mayBeGiven(ctx, ["21", "1984"])).resolves.toEqual({
