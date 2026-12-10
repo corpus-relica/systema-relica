@@ -212,9 +212,11 @@ const useModelling = (modelType: ModellingModelType) => {
           ClarityActions.SUBMIT_MODEL,
           { model, ...(previewKey ? { previewKey } : {}) },
         );
-        const result: SubmitModelResult | undefined = response?.data;
-        if (response?.success === false || !result) {
-          throw new Error(response?.error || "The submit failed");
+        // sendRequest already unwraps Portal's envelope: the answer is the
+        // SubmitModelResult itself, never under another `data`.
+        const result = response as SubmitModelResult | undefined;
+        if (!result?.outcome) {
+          throw new Error("The submit failed");
         }
         if (result.outcome === "written") {
           setStaged(null);

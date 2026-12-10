@@ -451,12 +451,10 @@ describe("useClarity2Modelling", () => {
     expect(calls[1].payload).toEqual({
       model: mapFormToModel(values("2026-09-28"), "date"),
     });
-    calls[1].resolve({
-      success: true,
-      data: { success: true, outcome: "written", factIds: [1] },
-    });
+    // What sendRequest resolves: Portal's `data`, the result itself.
+    calls[1].resolve({ success: true, outcome: "written", factIds: ["1"] });
     await act(async () => {
-      await expect(persisted).resolves.toMatchObject({ factIds: [1] });
+      await expect(persisted).resolves.toMatchObject({ factIds: ["1"] });
     });
     expect(result.current.previewFacts).toEqual([]);
   });
@@ -481,14 +479,11 @@ describe("useClarity2Modelling", () => {
     });
     expect(calls[1].payload.previewKey).toBe("k1");
     calls[1].resolve({
-      success: true,
-      data: {
-        success: false,
-        outcome: "refused",
-        message:
-          "Nothing was written:\nWhat this would write changed since you reviewed it: preview it again",
-        reasons: [],
-      },
+      success: false,
+      outcome: "refused",
+      message:
+        "Nothing was written:\nWhat this would write changed since you reviewed it: preview it again",
+      reasons: [],
     });
     await act(async () => {
       await expect(submitted).rejects.toThrow("changed since you reviewed it");
@@ -514,8 +509,9 @@ describe("useClarity2Modelling", () => {
       submitted = result.current.submitModel(values("2026-09-28"));
     });
     calls[1].resolve({
-      success: true,
-      data: { success: false, outcome: "uncertain", message: "may have" },
+      success: false,
+      outcome: "uncertain",
+      message: "may have",
     });
     await act(async () => {
       await expect(submitted).rejects.toThrow("may have");
