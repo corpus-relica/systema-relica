@@ -104,6 +104,7 @@ const NAME_RELATIONS: Record<Uid, string> = {
   "1981": "synonym",
   "1982": "abbreviation",
   "1983": "code",
+  "6066": "phrase",
   "1986": "inverse phrase",
   "5523": "symbol",
 };

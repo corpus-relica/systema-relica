@@ -18,7 +18,7 @@ export interface NameFormValues {
 /**
  * The kinds of name the form offers, with the phrase each is written with.
  * Clarity2's `NAME_RELATIONS` (`relational/name/name.writer.ts`) holds the
- * same 7 and decides; change both together.
+ * same 8 and decides; change both together.
  */
 export const NAME_RELATIONS: {
   uid: Uid;
@@ -57,9 +57,15 @@ export const NAME_RELATIONS: {
     example: "acceptance testing, for acceptance test",
   },
   {
+    uid: "6066",
+    label: "Forward phrase (a kind of relation)",
+    phrase: "is a base phrase for",
+    example: "is a piece of, for assembly of a part in a whole",
+  },
+  {
     uid: "1986",
     label: "Inverse (a kind of relation)",
-    phrase: "is an inverse of",
+    phrase: "is an inverse phrase for",
     example: "has as part, for is a part of",
   },
   {

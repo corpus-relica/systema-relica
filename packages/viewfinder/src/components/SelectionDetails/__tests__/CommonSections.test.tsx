@@ -53,6 +53,23 @@ describe("the names section", () => {
     expect(screen.getByText("for megaohm")).toBeInTheDocument();
   });
 
+  it("titles a relation's base and inverse phrases as its readings, its 1981 names as synonyms (#17)", () => {
+    render(
+      <NamesSection
+        category="relation"
+        names={[
+          name(1, 6066, "is a part of"),
+          name(2, 1986, "has as part"),
+          name(3, 1981, "part-whole relation"),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Reads as")).toBeInTheDocument();
+    expect(screen.getByText("Reads backward as")).toBeInTheDocument();
+    expect(screen.getByText("Synonyms")).toBeInTheDocument();
+  });
+
   it("is hidden when the thing has no other names", () => {
     const { container } = render(<NamesSection names={[]} />);
 

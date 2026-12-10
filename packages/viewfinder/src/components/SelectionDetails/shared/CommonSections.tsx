@@ -24,6 +24,7 @@ const NAME_GROUPS: Record<Uid, string> = {
   "1984": "Noun forms",
   "1985": "Active forms",
   "5668": "Infinitives",
+  "6066": "Base phrases",
   "1986": "Inverse phrases",
 };
 
@@ -34,9 +35,13 @@ const NAME_GROUPS: Record<Uid, string> = {
  * English, and a symbol's term ("Mohm for megaohm": the library names most
  * units by their symbol). Hidden when it has none.
  */
-/** A relation's forward and backward phrases are how its facts read (#1113). */
+/**
+ * A relation's forward and backward phrases are how its facts read (#1113):
+ * its base phrases (6066) and inverse phrases (1986) on Gellish 2020 (#17).
+ * Its 1981 synonyms are other names for it ("part-whole relation").
+ */
 const RELATION_NAME_GROUPS: Record<Uid, string> = {
-  "1981": "Reads as",
+  "6066": "Reads as",
   "1986": "Reads backward as",
 };
 

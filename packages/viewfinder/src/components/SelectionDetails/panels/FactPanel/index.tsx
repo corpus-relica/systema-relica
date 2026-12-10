@@ -69,13 +69,15 @@ const RELATION_ROOT_UID = "2850";
 /**
  * Relation types whose facts carry the entity's canonical name (or a term) in
  * lh_object_name, so the LH name is editable from this panel (#833):
- * 1146 specialization, 1225 classification, 1726, 1981 synonym, 1986 inverse.
+ * 1146 specialization, 1225 classification, 1726, 1981 synonym, 6066 base
+ * phrase (#17), 1986 inverse.
  */
 const RENAMEABLE_REL_TYPES = new Set<Uid>([
   SPECIALIZATION,
   CLASSIFICATION,
   QUALIFICATION,
   "1981",
+  "6066",
   "1986",
 ]);
 
