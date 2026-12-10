@@ -164,8 +164,9 @@ describe("Gellish import rows (#18)", () => {
       }
     });
 
-    it("skip seven facts by hand, each with a reason", () => {
+    it("skip eight facts by hand, each with a reason", () => {
       expect(Object.keys(JULY_2020.skippedFacts).sort()).toEqual([
+        "1195634",
         "1700178",
         "1700312",
         "1700319",

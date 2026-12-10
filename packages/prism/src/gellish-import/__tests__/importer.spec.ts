@@ -665,7 +665,7 @@ describe("Gellish import (#18)", () => {
 const onRelease = process.env.GELLISH_2020_RELEASE ? describe : describe.skip;
 
 onRelease("Gellish import of the July 2020 release (#18)", () => {
-  it("reads 117,760 rows and writes 117,726 into the seed files", async () => {
+  it("reads 117,760 rows and writes 117,725 into the seed files", async () => {
     jest.spyOn(console, "log").mockImplementation(() => undefined);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gellish-2020-"));
     try {
@@ -678,11 +678,11 @@ onRelease("Gellish import of the July 2020 release (#18)", () => {
       expect(s.totals).toMatchObject({
         read: 117760,
         blank: 0,
-        written: 117675,
+        written: 117674,
         moved: 50,
         added: 1,
-        skipped: 35,
-        rowsInSeeds: 117726,
+        skipped: 36,
+        rowsInSeeds: 117725,
       });
       expect(s.totals.changes).toMatchObject({
         "uid-thousands-dot": 35218,

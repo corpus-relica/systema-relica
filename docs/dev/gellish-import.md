@@ -93,9 +93,10 @@ Two runs on the same release write the same rows and the same log.
 
 ## The July 2020 release
 
-117,760 rows read; 117,675 kept, 50 moved (33 with no fact UID, 17 on a taken one), 1
-added, 35 skipped (20 ignore, 7 by hand, 7 incomplete, 1 the same fact again); 117,726
-rows in the seed files. 97 facts are stated twice.
+117,760 rows read; 117,674 kept, 50 moved (33 with no fact UID, 17 on a taken one), 1
+added, 36 skipped (20 ignore, 8 by hand, 7 incomplete, 1 the same fact again); 117,725
+rows in the seed files. One of the 8 by hand is 1195634 "ending is a kind of terminating",
+which made ending and terminating each other's only supertype (#19). 97 facts are stated twice.
 
 The release puts 2,153 things under two categories that don't nest (prescription under
 information and relation, drawing under information and physical object, and others). They
