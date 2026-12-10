@@ -46,7 +46,7 @@ export const ENGLISH: Uid = "910036";
 export const NUMBER_KINDS = {
   /** 920245 natural number: a positive integer. */
   natural: "920245",
-  /** 920005 integer number: zero or a negative integer. */
+  /** 920005 whole number ("integer number" in 2012): zero or a negative integer. */
   integer: "920005",
   /** 928233 to 928236 rational number with one to four decimals. */
   decimals: { 1: "928233", 2: "928234", 3: "928235", 4: "928236" },

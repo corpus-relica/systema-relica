@@ -6,17 +6,24 @@ They come from two sources, under different terms.
 
 ## Gellish dictionary-taxonomy (Andries van Renssen)
 
+These are the **July 2020 release** of the Gellish English dictionary, as published on
+[gellish.net](https://www.gellish.net/) in CSV, turned into seed files by `gellish:import`
+(#18, [`docs/dev/gellish-import.md`](../docs/dev/gellish-import.md)), which logs every
+change it makes. The release's rules file (`rules - logical consequence relations`) is
+left out.
+
 | Files | Contents |
 |---|---|
-| `000_TOPini.xlsx` | Gellish upper ontology (core definition of the language) |
-| `001`–`003`, `010`–`012`, `030`–`032` | Gellish taxonomic dictionary sections |
-| `033`–`035` (library taxonomy closures) | Selections from the Gellish taxonomic dictionary, extracted to close gaps in the sections above |
+| `000_Formal language definition base.xlsx` | Gellish upper ontology (the definition of the language) |
+| `001_units of measures & currencies.xlsx`, `002_extended language definition.xlsx` | Units and currencies; the language's extended definitions |
+| `003`–`018` | Gellish domain dictionaries, one file per release file |
+| `950_gellish 2020 import - moved and added rows (#18).xlsx` | Release rows that need a new fact UID (no fact UID, or one an earlier fact has), and the definition of collection 862235 (`100` in the release), the one row Relica adds |
 
 **Gellish** is a formal language and taxonomic dictionary created by **Dr. Andries van Renssen**. See [gellish.net](https://www.gellish.net/).
 
 These files are **not** covered by this repository's AGPL-3.0 license. They remain the work of Andries van Renssen and are included under his permission, given in writing to Ad Specmentis Foundation (March 21, 2025): commercial products based on Gellish may include part or the whole of the Gellish taxonomic dictionary, provided they include a proper reference to Gellish. This section is that reference.
 
-Some of these files have been corrected for use in Relica (for example `000`, issue #843, and `030`, issue #1210). The repository history records each change.
+The import corrects a few cells by hand (three number typos, one successor) and leaves out seven rows; `packages/prism/src/gellish-import/corrections.ts` lists each with its reason. Everything else is converted mechanically (UIDs, dates), and the import's log records every cell it changed.
 
 If you want to reuse the Gellish dictionary outside Systema Relica, get it, and its terms, from the source: [gellish.net](https://www.gellish.net/).
 
@@ -26,6 +33,13 @@ If you want to reuse the Gellish dictionary outside Systema Relica, get it, and 
 |---|---|
 | `099_systema relica - Individuals.xlsx` | Individuals the platform itself needs |
 | `199_SHRDLUR.xlsx` | Example model |
-| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica |
+| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. The two "library taxonomy closure" files were written against the 2012 library and are re-derived against 2020 in #19. |
 
 These are © Ad Specmentis Foundation and licensed under the [AGPL-3.0](../LICENSE), like the rest of the repository.
+
+## Before #16, #17, #19 and #21 land
+
+The library moved from Gellish's October 2012 files to the July 2020 release in #18.
+Relica's own seeds (099, 199, 900) still name some 2012 things, so a fresh install from
+these files loads and reads, but its writes are refused until #16, #17, #19 and #21 bring
+Relica's methods, vocabulary and closures over to 2020.

@@ -5,6 +5,7 @@ Licensed under the GNU Affero General Public License v3.0 (see LICENSE).
 This product is built on Gellish, a formal language and taxonomic dictionary
 created by Dr. Andries van Renssen (https://www.gellish.net/).
 
-The Gellish dictionary-taxonomy files in seed_xls/ are the work of Andries van
-Renssen. They are not covered by this repository's AGPL-3.0 license and are
-included with his permission. See seed_xls/README.md.
+The Gellish dictionary-taxonomy files in seed_xls/ (from the July 2020 release
+of the Gellish English dictionary) are the work of Andries van Renssen. They are
+not covered by this repository's AGPL-3.0 license and are included with his
+permission. See seed_xls/README.md.

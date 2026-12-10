@@ -2,8 +2,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as XLSX from "xlsx";
-import { execFileSync } from "child_process";
 import { BatchService, utcMidnight } from "../batch.service";
+import { classifySeedUidCell } from "../seed-uid";
 
 /**
  * #1452: what the seed loader puts in the history columns. Column 9 (start
@@ -480,11 +480,10 @@ describe("Seed loader history columns (#1452)", () => {
     process.env.SEED_REAL_FILES === "1" ? describe : describe.skip;
 
   onRealFiles("on the real seed files", () => {
-    const file032 = "032_mathematics & shapes - Dictionary-Taxonomy.xls";
-    const file010 =
-      "010_activities & events & processes - Dictionary-Taxonomy.xls";
-    const file030 =
-      "030_aspects & properties & qualities & laws - Dictionary-Taxonomy.xlsx";
+    // The Gellish 2020 library files, as gellish:import writes them (#18)
+    const fileMaths = "010_mathematics & shapes.xlsx";
+    const fileActivities = "003_activities & events & processes.xlsx";
+    const fileAspects = "004_aspects & properties & qualities & laws.xlsx";
     const LONG = 120000;
 
     // Each workbook is parsed once, and only by the cases that need it, so
@@ -509,7 +508,7 @@ describe("Seed loader history columns (#1452)", () => {
     it(
       "fact 1910946 loads with its dictionary date and no date of latest change",
       async () => {
-        const params = (await run(file032)).byFact(1910946);
+        const params = (await run(fileMaths)).byFact(1910946);
         expect(params).toBeDefined();
         expect(params[P.effectiveFrom]).toBe(utc("1996-01-25"));
         expect(params[P.latestUpdate]).toBeNull();
@@ -518,9 +517,9 @@ describe("Seed loader history columns (#1452)", () => {
     );
 
     it(
-      "every row of file 032 loads and none is skipped",
+      "every row of mathematics & shapes loads and none is skipped",
       async () => {
-        const { facts, inserts } = await run(file032);
+        const { facts, inserts } = await run(fileMaths);
         expect(facts.skipped).toBe(0);
         expect(facts.loaded).toBeGreaterThan(8000);
         expect(facts.loaded).toBe(inserts.length);
@@ -531,7 +530,7 @@ describe("Seed loader history columns (#1452)", () => {
     it(
       "definitions of facts 1005738 and 1910629 keep their commas (#38)",
       async () => {
-        const { byFact, facts } = await run(file032);
+        const { byFact, facts } = await run(fileMaths);
         expect(facts.skipped).toBe(0);
         const array = byFact(1005738);
         expect(array).toBeDefined();
@@ -550,7 +549,7 @@ describe("Seed loader history columns (#1452)", () => {
     it(
       "fact 1195220 loads with an empty effective_from",
       async () => {
-        const params = (await run(file010)).byFact(1195220);
+        const params = (await run(fileActivities)).byFact(1195220);
         expect(params).toBeDefined();
         expect(params[P.effectiveFrom]).toBeNull();
         expect(params[P.latestUpdate]).toBe(utc("2007-01-22"));
@@ -561,7 +560,7 @@ describe("Seed loader history columns (#1452)", () => {
     it(
       "fact 1790249 loads with no successor (#1453)",
       async () => {
-        const params = (await run(file030)).byFact(1790249);
+        const params = (await run(fileAspects)).byFact(1790249);
         expect(params).toBeDefined();
         expect(params[P.successorUid]).toBeNull();
       },
@@ -608,49 +607,42 @@ describe("Seed loader history columns (#1452)", () => {
     );
 
     it(
-      "seed 030 differs from its base only in fact 1790249's successor (#1453)",
-      async () => {
-        const ref = process.env.SEED_BASE_REF || "develop-ts";
-        const base = path.join(
-          os.tmpdir(),
-          `seed-030-base-${process.pid}.xlsx`,
-        );
-        fs.writeFileSync(
-          base,
-          execFileSync("git", ["show", `${ref}:seed_xls/${file030}`], {
-            cwd: REPO_ROOT,
-            maxBuffer: 64 * 1024 * 1024,
-          }),
-        );
-        try {
-          const { parse } = require("csv-parse/sync");
-          const csvOf = (xls: string, name: string) => {
-            const out = path.join(csvDir, name);
-            const service = new BatchService(configWith(), {} as any);
-            expect((service as any).xlsToCsv(xls, out).success).toBe(true);
-            return parse(fs.readFileSync(out, "utf8"), { relax_quotes: true });
-          };
-          const before: string[][] = csvOf(base, "030-base.csv");
-          const after: string[][] = csvOf(
-            path.join(SEED_DIR, file030),
-            "030-now.csv",
+      "no library file holds a temp, so none shifts the UIDs Relica's seeds are given (#18)",
+      () => {
+        const temps: string[] = [];
+        for (const file of fs.readdirSync(SEED_DIR).sort()) {
+          // Library files sort before 099; Relica's (099 and up) use temps
+          if (!/^0[0-8][0-9]_.*\.xlsx?$/i.test(file)) continue;
+          let book: XLSX.WorkBook | null = XLSX.readFile(
+            path.join(SEED_DIR, file),
+            {
+              sheets: 0,
+              dense: true,
+              cellText: false,
+              cellFormula: false,
+              cellHTML: false,
+              cellStyles: false,
+              cellNF: false,
+            },
           );
-          expect(after.length).toBe(before.length);
-          const header = after[0];
-          const changes: string[] = [];
-          after.forEach((row, r) => {
-            row.forEach((cell, c) => {
-              if (cell !== before[r][c]) {
-                changes.push(
-                  `${row[header.indexOf("1")]}:${header[c]}:${before[r][c]}->${cell}`,
-                );
-              }
-            });
+          const rows: any[][] = XLSX.utils.sheet_to_json(
+            book.Sheets[book.SheetNames[0]],
+            { header: 1, raw: true },
+          );
+          book = null;
+          const ids = (rows[1] ?? []).map((v) => String(v ?? ""));
+          const columns = ["1", "2", "15", "50", "60", "66", "67"]
+            .map((id) => ids.indexOf(id))
+            .filter((c) => c !== -1);
+          rows.slice(3).forEach((row, i) => {
+            for (const c of columns) {
+              const cell = String(row[c] ?? "").trim();
+              if (cell && classifySeedUidCell(cell, 1000).kind === "temp")
+                temps.push(`${file} row ${i + 4} column ${ids[c]}: ${cell}`);
+            }
           });
-          expect(changes).toEqual(["1790249:67:1910686->"]);
-        } finally {
-          fs.rmSync(base, { force: true });
         }
+        expect(temps).toEqual([]);
       },
       LONG,
     );
