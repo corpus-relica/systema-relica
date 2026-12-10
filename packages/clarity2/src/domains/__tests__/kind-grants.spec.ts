@@ -72,7 +72,7 @@ describe("grantsOf (#1251)", () => {
   });
 
   it("leaves out a fact in which the kind plays role 2", () => {
-    // coal > "can have a role as a" > fuel, sampled for the kind fuel:
+    // coal > 5343 > fuel (player first), sampled for the kind fuel:
     // fuel is the role there, not a player of one.
     const FUEL = "1900975806";
     const grants = grantsOf(
@@ -80,13 +80,13 @@ describe("grantsOf (#1251)", () => {
         fact(
           "2000017754",
           ["1900975805", "coal"],
-          ["4714", "can have a role as a"],
+          ["5343", "can by definition possibly play a role as a"],
           [FUEL, "fuel"],
         ),
         fact(
           "7",
           [PHYSICAL_OBJECT, "physical object"],
-          ["4714", "can have a role as a"],
+          ["5343", "can by definition possibly play a role as a"],
           ["4291", "connected"],
         ),
       ],

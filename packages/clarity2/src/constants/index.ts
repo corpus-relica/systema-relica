@@ -1,18 +1,3 @@
-// Port from Clojure clarity service constants
-// Source: packages_clj/clarity/src/io/relica/clarity/services/semantic_model_service.clj
-
-export const RELATION_UID_TO_SEMANTIC = {
-  "1146": "specialization-of",
-  "1225": "classification",
-  "1981": "synonym",
-  "1986": "inverse",
-  "4731": "required-role-1",
-  "4733": "required-role-2",
-  "4714": "possible-role",
-  "5025": "value",
-  "5644": "involves",
-} as const;
-
 export const ASPECT_RELATION_UIDS = {
   QUALITATIVE_ASPECT: "2070",
   QUANTITATIVE_ASPECT: "5848",

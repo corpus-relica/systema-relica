@@ -216,13 +216,12 @@ export const ValueModelSchema = EntityBaseSchema.extend({
 export const KindOfRoleSchema = KindOfEntitySchema.extend({
   category: z.literal("role"),
   // #1232: the kinds that can play it, from the nearest level of its chain
-  // that grants any (player > 4714 > level, Archivist's walk, #1246); the
-  // relations that require it (relation > 4731 / 4733 > role); the kinds it
-  // is by definition a role of (5343, read by its phrase: the library stores
-  // 25 of 27 role first).
+  // that grants any (5343 and its subtypes, read by phrase, Archivist's walk,
+  // #1246, #16), and the relations that require it (relation > 5944 / 5945 >
+  // role). On Gellish 2020 "by definition a role of" (5343) is the grant
+  // itself, so it is no longer a list of its own.
   possible_players: z.array(KindGrantSchema).optional(),
   required_by: z.array(RelatedRefSchema).optional(),
-  by_definition_role_of: z.array(NamedRefSchema).optional(),
 });
 
 // ============================================================================

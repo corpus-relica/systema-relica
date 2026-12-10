@@ -9,12 +9,12 @@ import {
   relationsIn,
 } from "../../one-step";
 import type { RequiredRole } from "@relica/types";
-import { Uid } from "@relica/types";
+import { REQUIRES_ROLE_1, REQUIRES_ROLE_2, Uid } from "@relica/types";
 
 /** "can be a realization of a": realization > 5091 > conceptual relation. */
 const REALIZATION_OF = "5091";
-/** The relation (role 1) requires a role (role 2): relation > 4731 / 4733 > role. */
-const REQUIRED_ROLES = ["4731", "4733"];
+/** The relation (role 1) requires a role (role 2): relation > 5944 / 5945 > role (#16). */
+const REQUIRED_ROLES = [REQUIRES_ROLE_1, REQUIRES_ROLE_2];
 
 /**
  * Relation Definition Reader

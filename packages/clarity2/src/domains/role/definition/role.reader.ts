@@ -9,33 +9,30 @@ import {
   loadReadings,
   otherEnd,
   otherRelations,
-  relatedAs,
   relationsIn,
 } from "../../one-step";
-import type { KindGrant, NamedRef, RelatedRef } from "@relica/types";
-import { Uid } from "@relica/types";
+import type { KindGrant, RelatedRef } from "@relica/types";
+import {
+  REQUIRES_ROLE_1,
+  REQUIRES_ROLE_2,
+  ROLE_GRANT,
+  Uid,
+} from "@relica/types";
 
-/** "can be a role played by": player > 4714 > role. */
-const CAN_PLAY = "4714";
-/** A relation's required roles: relation > 4731 / 4733 > role. */
-const REQUIRES_ROLE = ["4731", "4733"] as const;
-/**
- * "can by definition have a role as a": the player (role 1) and the role
- * (role 2); the library stores 25 of its 27 facts role first, with the
- * backward phrase, so they are read by phrase (#1248).
- */
-const BY_DEFINITION_ROLE = "5343";
+/** A relation's required roles: relation > 5944 / 5945 > role (#16). */
+const REQUIRES_ROLE = [REQUIRES_ROLE_1, REQUIRES_ROLE_2] as const;
 
 /**
  * The kinds that can play the role (#1232), from Archivist's one walk
- * (#1246, `getPossibleRolePlayers`): its rows are the 4714 grants of the
- * nearest level of the role's chain that has any, the player on the LH and
- * the granting level on the RH. Listed once per player, by name.
+ * (#1246, `getPossibleRolePlayers`): its rows are the grants (5343 and its
+ * subtypes, #16) of the nearest level of the role's chain that has any,
+ * read by phrase, the player on the LH and the granting level on the RH.
+ * Listed once per player, by name.
  */
 export function playersFrom(uid: Uid, grants: any[]): KindGrant[] {
   const seen = new Set<Uid>();
-  // orientation-policy: Archivist's role-player walk answers its 4714 rows
-  // player on the left, granting level on the right (#1246).
+  // orientation-policy: Archivist's role-player walk answers its grant rows
+  // player on the left, granting level on the right (#1246, #16).
   return grants
     .filter((f) => {
       const player = f.lh_object_uid;
@@ -57,8 +54,8 @@ export function playersFrom(uid: Uid, grants: any[]): KindGrant[] {
 }
 
 /**
- * The relations that require the role: 4731 / 4733 with the role as their
- * role 2 (relation > 4731 / 4733 > role).
+ * The relations that require the role: 5944 / 5945 with the role as their
+ * role 2 (relation > 5944 / 5945 > role).
  */
 export function requiredBy(
   uid: Uid,
@@ -81,25 +78,12 @@ export function requiredBy(
 }
 
 /**
- * What the role is by definition a role of: the player of each 5343 fact
- * in which the role plays role 2, whichever way it is stored (the library's
- * "line width is by definition a role of a width", Relica's "colour can by
- * definition have a role as a colour of a red test car").
- */
-export function byDefinitionRoleOf(
-  uid: Uid,
-  facts: any[],
-  book: ReadingsBook = asStoredBook(),
-): NamedRef[] {
-  return relatedAs(uid, facts, BY_DEFINITION_ROLE, 2, book);
-}
-
-/**
  * Role Reader
  * A kind of role's model (#1232): the common kind model, the kinds that can
- * play it (inherited, nearest grant first), the relations that require it,
- * and what it is by definition a role of. Roles are never instantiated
- * (lore), so there is no individual reader.
+ * play it (inherited, nearest grant first) and the relations that require
+ * it. On Gellish 2020 "by definition a role of" (5343) IS the grant, so it
+ * is no longer listed apart (#16). Roles are never instantiated (lore), so
+ * there is no individual reader.
  */
 @Injectable()
 export class RoleReader {
@@ -117,18 +101,19 @@ export class RoleReader {
     try {
       this.logger.debug(`Retrieving kind of role model for UID: ${uid}`);
 
-      const [baseModel, grants, facts] = await Promise.all([
+      const [baseModel, grants, facts, grantRelations] = await Promise.all([
         this.entityModelService.retrieveKindOfEntityModel(
           uid,
           visibleCollections,
         ),
         this.archivistService.getPossibleRolePlayers(uid, visibleCollections),
         this.archivistService.getAllRelatedFacts(uid, visibleCollections),
+        this.archivistService.getConeUids(ROLE_GRANT, visibleCollections),
       ]);
 
       const book = await loadReadings(
         this.archivistService,
-        relationsIn(facts, CAN_PLAY, REQUIRES_ROLE, BY_DEFINITION_ROLE),
+        relationsIn(facts, [...grantRelations], REQUIRES_ROLE),
         visibleCollections,
       );
 
@@ -137,13 +122,12 @@ export class RoleReader {
         category: "role",
         possible_players: playersFrom(uid, grants),
         required_by: requiredBy(uid, facts, book),
-        by_definition_role_of: byDefinitionRoleOf(uid, facts, book),
         other_relations: otherRelations(
           uid,
           facts,
           [
             {
-              rels: [CAN_PLAY, ...REQUIRES_ROLE, BY_DEFINITION_ROLE],
+              rels: [...grantRelations, ...REQUIRES_ROLE],
               plays: 2,
             },
           ],

@@ -14,7 +14,7 @@ import {
  * - `definitions[i]` is the discriminator clause ("that …") of the
  *   specialization of `supertypes[i]`.
  * - `role1` / `role2` narrow the role the new relation inherits on that side
- *   (4731/4733). null keeps the inherited role.
+ *   (5944/5945). null keeps the inherited role.
  * - `phrases` are how a fact with the relation reads: forward (1981) and
  *   inverse (1986). A relation has no other alternative names on the form:
  *   a synonym is a forward phrase, the same 1981 fact.

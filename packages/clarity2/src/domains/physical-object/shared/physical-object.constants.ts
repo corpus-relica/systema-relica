@@ -18,9 +18,6 @@ export const PHYSICAL_OBJECT_RELATION_UIDS = {
   CLASSIFICATION_UID: "1225", // "is classified as a"
   HAS_ASPECT_UID: "1727", // "possession of an aspect by an individual thing" ("has as aspect")
 
-  // Kind relations the reader queries (defining aspects: domains/kind-grants.ts)
-  CAN_HAVE_ROLE_REL_TYPE_UID: "4714", // "conceptual playing of a role" ("can have a role as a")
-
   // Naming relations
   SYNONYM_UID: "1981", // "is a synonym of"
   CODE_UID: "1983", // "is a code for"

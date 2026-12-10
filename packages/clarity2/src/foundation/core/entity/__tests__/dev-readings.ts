@@ -139,6 +139,20 @@ export const DEV_PHRASES: [Uid, string, string[], string[]][] = [
     ["requires a role-2 as a", "requires as second role a"],
     ["is a second required role in a"],
   ],
+  // Gellish 2020's required-role relations (#16). Their forward phrases
+  // are 6066 rows there, which nothing reads until #17.
+  [
+    "5944",
+    "by definition being a first role in a relation",
+    [],
+    ["is by definition a first role in a"],
+  ],
+  [
+    "5945",
+    "by definition being a second role in a relation",
+    [],
+    ["is by definition a second role in a"],
+  ],
   [
     "4760",
     "involvement as concerned",

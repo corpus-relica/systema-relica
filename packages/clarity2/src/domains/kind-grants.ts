@@ -1,6 +1,7 @@
 /**
  * What a kind has by being that kind, granted on the kind itself or on a
- * supertype: its possible roles (4714) and its defining aspects (#1201).
+ * supertype: its possible roles (5343 and its subtypes, Gellish 2020, #16)
+ * and its defining aspects (#1201).
  * Read here for every kind reader that shows them (physical object, state
  * #1155, occurrence #1230), so the grants are named, ordered and valued one
  * way. The facts are written by `defining-aspect.ts`.
@@ -15,7 +16,6 @@
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import type { DefiningAspectGrant, KindGrant, NamedRef } from "@relica/types";
 import { ASPECT_RELATION_UIDS } from "../constants";
-import { PHYSICAL_OBJECT_RELATION_UIDS } from "./physical-object/shared/physical-object.constants";
 import {
   type ReadingsBook,
   endRef,
@@ -23,7 +23,7 @@ import {
   loadReadings,
   relationsIn,
 } from "./one-step";
-import { Uid, compareUids } from "@relica/types";
+import { ROLE_GRANT, Uid, compareUids } from "@relica/types";
 
 /**
  * The relations a kind has an aspect by definition with, the kind as role
@@ -37,9 +37,6 @@ export const DEFINING_ASPECT_REL_UIDS = [
 
 /** "is by definition qualified as": the aspect (role 1) and its value. */
 export const QUALIFIED_BY_DEFINITION_UID = "5283";
-
-/** "can have a role as a": the player kind (role 1) and the role. */
-const CAN_HAVE_ROLE = PHYSICAL_OBJECT_RELATION_UIDS.CAN_HAVE_ROLE_REL_TYPE_UID;
 
 /**
  * The kind, then its supertypes, nearest first: the order grants are listed
@@ -103,21 +100,31 @@ export function grantsOf(
   );
 }
 
-/** A kind's possible roles (4714), its own and its supertypes'. */
+/**
+ * A kind's possible roles, its own and its supertypes': the grants of 5343
+ * and its subtypes (#16), the player kind role 1 and the role role 2. The
+ * library stores them role first, Relica player first; the book reads each
+ * by its phrase.
+ */
 export async function possibleRolesOf(
   archivistService: ArchivistService,
   uid: Uid,
   nearestFirst: Uid[],
   visibleCollections: Uid[],
 ): Promise<KindGrant[]> {
-  const sample = await archivistService.getCoreSample(
-    uid,
-    CAN_HAVE_ROLE,
-    visibleCollections,
-  );
+  const grantRelations = [
+    ...(await archivistService.getConeUids(ROLE_GRANT, visibleCollections)),
+  ];
+  const sample = (
+    await Promise.all(
+      grantRelations.map((rel) =>
+        archivistService.getCoreSample(uid, rel, visibleCollections),
+      ),
+    )
+  ).flat();
   const book = await loadReadings(
     archivistService,
-    relationsIn(sample, CAN_HAVE_ROLE),
+    relationsIn(sample, grantRelations),
     visibleCollections,
   );
   return grantsOf(sample, uid, nearestFirst, book);

@@ -17,7 +17,7 @@ import {
  *   `possessor` the kind it is by definition an intrinsic aspect of (5738),
  *   for a role of an aspect such as "pipe diameter". null is none.
  * - Each of `requiring_relations` is a relation kind that requires the new
- *   role on its first or second side (4731/4733). A null UID is a row whose
+ *   role on its first or second side (5944/5945). A null UID is a row whose
  *   pick is still empty.
  */
 export const KindOfRolePayloadSchema = z.strictObject({

@@ -642,8 +642,9 @@ export class ArchivistService {
    */
   /**
    * The kinds that can play a role, nearest grant first (#1246): Archivist's
-   * one walk, from grants in the caller's collections. Raw 4714 rows, the
-   * player on the LH and the granting level on the RH. Errors propagate.
+   * one walk, from grants in the caller's collections. Grant rows (5343 and
+   * its subtypes, #16, read by phrase), the player on the LH and the
+   * granting level on the RH. Errors propagate.
    */
   async getPossibleRolePlayers(
     roleUid: Uid,

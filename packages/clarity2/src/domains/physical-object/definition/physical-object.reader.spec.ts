@@ -6,12 +6,12 @@ import { expectReadModel } from "../../../types/__tests__/expect-read-model";
 import { devReadings } from "../../../foundation/core/entity/__tests__/dev-readings";
 import { Uid } from "@relica/types";
 
-const CAN_HAVE_ROLE = "4714";
+const CAN_HAVE_ROLE = "5343"; // a role grant (Gellish 2020, #16)
 const INTRINSIC_ASPECT = "5738";
 const QUALITATIVE_ASPECT = "2070";
 const QUALIFIED_BY_DEFINITION = "5283";
 
-/** A core-sample row: `grantor > rel > granted` (4714 unless given). */
+/** A core-sample row: `grantor > rel > granted` (5343 unless given). */
 const grant = (
   factUid: Uid,
   grantor: [Uid, string],

@@ -1,14 +1,7 @@
-import {
-  RoleReader,
-  byDefinitionRoleOf,
-  playersFrom,
-  requiredBy,
-} from "./role.reader";
+import { RoleReader, playersFrom, requiredBy } from "./role.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { expectReadModel } from "../../../types/__tests__/expect-read-model";
-import { bookFrom } from "../../../foundation/core/entity/readings-book";
-import { relationReadings } from "../../../foundation/core/entity/relation-readings";
 import { Uid } from "@relica/types";
 
 const PARTICIPANT = "640118";
@@ -29,13 +22,14 @@ const row = (
   rh_object_name: rh[1],
 });
 
-// Dev's rows: participant has no grant of its own; "involved" grants it to
-// "individual object" (fact 1006330); 5644 requires it as role 2.
+// Gellish 2020 rows (#16): participant has no grant of its own; "involved"
+// grants it to "individual object" (5343, stored role first; Archivist's
+// walk answers it player first); 5644 requires it as role 2 (5945).
 const participantFacts = [
   row(
     "1026358",
     ["5644", "involvement as participant"],
-    ["4733", "requires a role-2 as a"],
+    ["5945", "has by definition as second role a"],
     [PARTICIPANT, "participant"],
   ),
 ];
@@ -43,7 +37,7 @@ const involvedFacts = [
   row(
     "1006330",
     ["730067", "individual object"],
-    ["4714", "can be a role of a"],
+    ["5343", "is by definition a role of a"],
     [INVOLVED, "involved"],
   ),
 ];
@@ -51,7 +45,7 @@ const relatorFacts = [
   row(
     "1006236",
     ["730000", "anything"],
-    ["4714", "can be a role of a"],
+    ["5343", "is by definition a role of a"],
     ["4729", "relator"],
   ),
 ];
@@ -86,43 +80,14 @@ describe("playersFrom (#1232, #1246)", () => {
   });
 });
 
-describe("requiredBy and byDefinitionRoleOf (#1232)", () => {
+describe("requiredBy (#1232)", () => {
   it("lists the relations that require the role, with which place", () => {
     expect(requiredBy(PARTICIPANT, participantFacts)).toEqual([
       {
-        relation: { uid: "4733", name: "requires a role-2 as a" },
+        relation: { uid: "5945", name: "has by definition as second role a" },
         thing: { uid: "5644", name: "involvement as participant" },
         factUid: "1026358",
       },
-    ]);
-  });
-
-  it("reads 5343 by its phrase: the library's role first, Relica's player first (#1248)", () => {
-    const book = bookFrom([
-      relationReadings(
-        "5343",
-        "by definition being a role of an individual thing",
-        ["can by definition have a role as a"],
-        ["is by definition a role of a"],
-      ),
-    ]);
-    const facts = [
-      row(
-        "1",
-        ["990001", "line width"],
-        ["5343", "is by definition a role of a"],
-        ["990002", "width"],
-      ),
-      row(
-        "2",
-        ["990003", "colour"],
-        ["5343", "can by definition have a role as a"],
-        ["990001", "line width"],
-      ),
-    ];
-    expect(byDefinitionRoleOf("990001", facts, book)).toEqual([
-      { uid: "990002", name: "width" },
-      { uid: "990003", name: "colour" },
     ]);
   });
 });
@@ -133,6 +98,9 @@ describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
       getPossibleRolePlayers: jest.fn().mockResolvedValue(involvedFacts),
       getAllRelatedFacts: jest.fn(async (uid: Uid) =>
         uid === PARTICIPANT ? participantFacts : [],
+      ),
+      getConeUids: jest.fn(
+        async (uid: Uid) => new Set([uid, "5817", "5847", "5849"]),
       ),
     };
     const reader = new RoleReader(
@@ -161,6 +129,7 @@ describe("RoleReader.retrieveKindOfRoleModel (#1232)", () => {
       { uid: "730067", grantedBy: { uid: INVOLVED } },
     ]);
     expect(model.required_by).toHaveLength(1);
-    expect(model.by_definition_role_of).toEqual([]);
+    expect(model).not.toHaveProperty("by_definition_role_of");
+    expect(archivist.getConeUids).toHaveBeenCalledWith("5343", ["1"]);
   });
 });
