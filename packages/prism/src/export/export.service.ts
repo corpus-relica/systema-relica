@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { isUid, type Uid } from "@relica/types";
 import {
   ExportCriteria,
   ExportResult,
@@ -255,7 +256,7 @@ export class ExportService {
   // Data provider methods for filtering options, read from the caller's
   // collections (#1381)
   async getAvailableCreators(
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<{ creator: string }[]> {
     const result = await this.archivistClient.getFactMetadataUniqueValues(
       "author",
@@ -266,8 +267,8 @@ export class ExportService {
   }
 
   async getAvailableFactTypes(
-    visibleCollections: number[],
-  ): Promise<{ uid: number; name: string }[]> {
+    visibleCollections: Uid[],
+  ): Promise<{ uid: Uid; name: string }[]> {
     const result = await this.archivistClient.getFactMetadataUniqueValues(
       "rel_type",
       visibleCollections,
@@ -289,18 +290,26 @@ export class ExportService {
  * created_at (Gellish column 22), never effective_from, which is when it
  * became true (#1451); a fact without one is left blank, not dated now.
  */
-function toExportRow(fact: any): FactExportData & { collection_uid: number } {
+function toExportRow(
+  fact: any,
+): FactExportData & { collection_uid: Uid | null } {
   return {
-    fact_uid: fact.fact_uid || 0,
-    lh_object_uid: fact.lh_object_uid || 0,
+    fact_uid: uidText(fact.fact_uid),
+    lh_object_uid: uidText(fact.lh_object_uid),
     lh_object_name: fact.lh_object_name || "Unknown",
-    rel_type_uid: fact.rel_type_uid || 0,
+    rel_type_uid: uidText(fact.rel_type_uid),
     rel_type_name: fact.rel_type_name || "Unknown",
-    rh_object_uid: fact.rh_object_uid || 0,
+    rh_object_uid: uidText(fact.rh_object_uid),
     rh_object_name: fact.rh_object_name || "Unknown",
     created_at: fact.created_at ? String(fact.created_at) : "",
     created_by: fact.author || fact.created_by || "Unknown",
-    collection_uid: fact.collection_uid || 0,
+    // No collection is global: null, never 0 (#34)
+    collection_uid: isUid(fact.collection_uid) ? fact.collection_uid : null,
     collection_name: fact.collection_name || "Unknown",
   };
+}
+
+/** A UID as Archivist answered it (text, #30); a missing one is blank. */
+function uidText(value: unknown): Uid {
+  return isUid(value) ? value : "";
 }

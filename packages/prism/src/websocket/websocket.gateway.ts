@@ -16,6 +16,20 @@ import {
   PortalUserActions,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
+import { isUid, type Uid } from "@relica/types";
+
+/**
+ * A list of UIDs from the payload, refused unless every entry is UID text
+ * (#34): Portal sends text and refuses numbers (#32), so anything else is a
+ * caller error, never converted. Absent stays absent.
+ */
+function uidListOf(value: unknown, field: string): Uid[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || !value.every(isUid)) {
+    throw new Error(`Invalid field: ${field} must be a list of UIDs`);
+  }
+  return value;
+}
 
 @Injectable()
 @WebSocketGateway(BaseGateway.createGatewayConfig())
@@ -237,10 +251,11 @@ export class PrismWebSocketGateway extends BaseGateway {
           userId,
           environmentId,
           customGelQuery: criteria.customGelQuery,
-          collections: criteria.collections || [],
+          collections:
+            uidListOf(criteria.collections, "criteria.collections") ?? [],
           dateRange: criteria.dateRange,
           creators: criteria.creators,
-          factTypes: criteria.factTypes,
+          factTypes: uidListOf(criteria.factTypes, "criteria.factTypes"),
           format: options.format,
           includeMetadata: options.includeMetadata ?? true,
           maxRecords: Math.min(options.maxRecords || 10000, 10000), // Enforce 10K limit
@@ -297,6 +312,7 @@ export class PrismWebSocketGateway extends BaseGateway {
         if (!Array.isArray(visibleCollections)) {
           throw new Error("Missing required field: visibleCollections");
         }
+        uidListOf(visibleCollections, "visibleCollections");
 
         this.logger.log(`Getting export creators for user ${userId}`);
 
@@ -330,6 +346,7 @@ export class PrismWebSocketGateway extends BaseGateway {
         if (!Array.isArray(visibleCollections)) {
           throw new Error("Missing required field: visibleCollections");
         }
+        uidListOf(visibleCollections, "visibleCollections");
 
         this.logger.log(`Getting export fact types for user ${userId}`);
 
@@ -363,6 +380,10 @@ export class PrismWebSocketGateway extends BaseGateway {
           criteria,
         });
 
+        if (criteria) {
+          uidListOf(criteria.collections, "criteria.collections");
+          uidListOf(criteria.factTypes, "criteria.factTypes");
+        }
         const preview = await this.exportService.getExportPreview(
           criteria || {},
         );

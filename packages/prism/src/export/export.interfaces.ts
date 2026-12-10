@@ -1,13 +1,16 @@
+import type { Uid } from "@relica/types";
+
+// UIDs are text (#34); userId is Shutter's account id, not a UID.
 export interface ExportCriteria {
   userId: number;
   environmentId?: string;
-  collections: number[];
+  collections: Uid[];
   dateRange?: {
     start?: string; // ISO date string
     end?: string; // ISO date string
   };
   creators?: string[]; // User IDs/names
-  factTypes?: number[]; // Relationship type UIDs
+  factTypes?: Uid[]; // Relationship type UIDs
   customGelQuery?: string; // Custom GEL query for advanced filtering
   format: "csv" | "excel";
   includeMetadata: boolean;
@@ -29,12 +32,12 @@ export interface ExportResult {
 }
 
 export interface FactExportData {
-  fact_uid: number;
-  lh_object_uid: number;
+  fact_uid: Uid;
+  lh_object_uid: Uid;
   lh_object_name: string;
-  rel_type_uid: number;
+  rel_type_uid: Uid;
   rel_type_name: string;
-  rh_object_uid: number;
+  rh_object_uid: Uid;
   rh_object_name: string;
   created_at: string;
   created_by: string;

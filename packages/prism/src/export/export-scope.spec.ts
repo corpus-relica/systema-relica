@@ -34,12 +34,15 @@ describe("Export option lists — caller's collections (#1381)", () => {
     async (handler, field) => {
       const response: any = await gateway[handler](
         {} as any,
-        request({ userId: 7, visibleCollections: [11, 22] }) as any,
+        request({ userId: 7, visibleCollections: ["11", "22"] }) as any,
       );
 
       expect(response.success).toBe(true);
       expect(response.data).toEqual({ success: true, data: ["benson"] });
-      expect(getFactMetadataUniqueValues).toHaveBeenCalledWith(field, [11, 22]);
+      expect(getFactMetadataUniqueValues).toHaveBeenCalledWith(field, [
+        "11",
+        "22",
+      ]);
     },
   );
 
@@ -53,6 +56,20 @@ describe("Export option lists — caller's collections (#1381)", () => {
 
       expect(response.success).toBe(false);
       expect(response.error).toBe("Missing required field: visibleCollections");
+      expect(getFactMetadataUniqueValues).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["handleGetExportCreators", "handleGetExportFactTypes"] as const)(
+    "%s refuses collections that aren't UID text (#34)",
+    async (handler) => {
+      for (const visibleCollections of [[11, 22], ["0"], ["abc"], "11"]) {
+        const response: any = await gateway[handler](
+          {} as any,
+          request({ userId: 7, visibleCollections }) as any,
+        );
+        expect(response.success).toBe(false);
+      }
       expect(getFactMetadataUniqueValues).not.toHaveBeenCalled();
     },
   );
