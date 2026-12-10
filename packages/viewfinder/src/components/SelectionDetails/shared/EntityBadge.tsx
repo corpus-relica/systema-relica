@@ -103,7 +103,8 @@ export const EntityBadge: React.FC<EntityBadgeProps> = ({
         {name}
       </Typography>
 
-      {/* Show UID in development or for debugging */}
+      {/* Show UID in development or for debugging. As it is: a number's UID
+          already starts with # (#34E-1), so no # is added. */}
       {process.env.NODE_ENV === "development" && (
         <Typography
           variant="body2"
@@ -114,7 +115,7 @@ export const EntityBadge: React.FC<EntityBadgeProps> = ({
             fontFamily: "monospace",
           }}
         >
-          #{uid}
+          {uid}
         </Typography>
       )}
     </Box>
