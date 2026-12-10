@@ -41,6 +41,7 @@ const NAMES: Record<Uid, string> = {
   "1984": "noun name for term for a kind of occurrence",
   "1985": "active name for a term for a kind of occurrence",
   "1986": "inverse for a term for an object",
+  "6066": "base phrase for a term for a kind of relation",
   "5523": "symbol for a term for an object",
   "4691": "translation of a term for an object",
 };
@@ -143,7 +144,8 @@ describe("name writer (#1194)", () => {
     expect(await phrase("1983")).toBe("is a code for");
     expect(await phrase("1984", TESTING)).toBe("is a noun form of");
     expect(await phrase("1985", TESTING)).toBe("is an active form of");
-    expect(await phrase("1986", PART_OF)).toBe("is an inverse of");
+    expect(await phrase("6066", PART_OF)).toBe("is a base phrase for");
+    expect(await phrase("1986", PART_OF)).toBe("is an inverse phrase for");
     expect(await phrase("5523")).toBe("is a symbol for");
   });
 
@@ -169,7 +171,7 @@ describe("name writer (#1194)", () => {
     expect(english).not.toHaveProperty("language");
   });
 
-  it("writes nothing until the thing, one of the 7 relations and a name are given", async () => {
+  it("writes nothing until the thing, one of the 8 relations and a name are given", async () => {
     const none = async (p: PayloadOf<"name">) =>
       writer().generateFacts(p, options);
 
@@ -214,9 +216,9 @@ describe("name checks (#1194)", () => {
     ]);
   });
 
-  it("offers only the 7 naming relations", async () => {
+  it("offers only the 8 naming relations", async () => {
     expect((await check(payload(RND, "4691", "R and D"))).errors).toEqual([
-      "translation of a term for an object (4691) isn't one of the names this form adds: a synonym, an abbreviation, a code, a noun form, an active form, an inverse or a symbol.",
+      "translation of a term for an object (4691) isn't one of the names this form adds: a synonym, an abbreviation, a code, a noun form, an active form, a forward phrase, an inverse or a symbol.",
     ]);
   });
 
@@ -246,6 +248,15 @@ describe("name checks (#1194)", () => {
       (await check(payload(RND, "1986", "is developed by"))).errors,
     ).toEqual([
       "An inverse is a name for a kind of relation, and research and development isn't one.",
+    ]);
+  });
+
+  it("gives a forward phrase (6066) only to a kind of relation (#17)", async () => {
+    expect((await check(payload(PART_OF, "6066", "is a piece of"))).valid).toBe(
+      true,
+    );
+    expect((await check(payload(RND, "6066", "develops"))).errors).toEqual([
+      "A forward phrase is a name for a kind of relation, and research and development isn't one.",
     ]);
   });
 

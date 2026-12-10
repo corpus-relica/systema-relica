@@ -30,12 +30,14 @@ const UNTAGGED =
 type Names = "anything" | "kind of relation" | "kind of occurrence";
 
 /**
- * The naming relations Add Name offers (#1194): the 7 under 1980 "alias for
- * a term for an object" that the library uses. Each is written with the
+ * The naming relations Add Name offers (#1194): the 8 under 1980 "alias for
+ * a term for an object" that the library uses, 6066 (a relation's forward
+ * phrase on Gellish 2020) among them since #17. Each is written with the
  * phrase the library's facts use, so 1985 takes its swapped "is an active
- * form of" (as Kind of Occurrence writes it, #1114) and 5523 takes its
- * forward phrase: the typed name is the symbol ("kg" for kilogram), while
- * the library's own 5523 facts give a unit named by its symbol its long name.
+ * form of" (as Kind of Occurrence writes it, #1114), 1986 Gellish 2020's
+ * "is an inverse phrase for", and 5523 its forward phrase: the typed name
+ * is the symbol ("kg" for kilogram), while the library's own 5523 facts
+ * give a unit named by its symbol its long name.
  */
 export const NAME_RELATIONS: ReadonlyMap<
   Uid,
@@ -71,10 +73,18 @@ export const NAME_RELATIONS: ReadonlyMap<
     },
   ],
   [
+    "6066",
+    {
+      label: "a forward phrase",
+      phrase: "is a base phrase for",
+      names: "kind of relation",
+    },
+  ],
+  [
     "1986",
     {
       label: "an inverse",
-      phrase: "is an inverse of",
+      phrase: "is an inverse phrase for",
       names: "kind of relation",
     },
   ],
@@ -130,7 +140,7 @@ export function nameErrors(
     const relationName =
       lookup.names.get(model.relation) ?? `${model.relation}`;
     errors.push(
-      `${relationName} (${model.relation}) isn't one of the names this form adds: a synonym, an abbreviation, a code, a noun form, an active form, an inverse or a symbol.`,
+      `${relationName} (${model.relation}) isn't one of the names this form adds: a synonym, an abbreviation, a code, a noun form, an active form, a forward phrase, an inverse or a symbol.`,
     );
   } else {
     const { nature, category } = lookup.thing ?? {};

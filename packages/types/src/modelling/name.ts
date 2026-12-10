@@ -10,7 +10,8 @@ import { ModellingMetaSchema, PickSchema } from "./common";
  * - `thing`: the kind or individual being named (null while not picked).
  * - `relation`: the kind of name, one of the naming relations under 1980
  *   (synonym 1981, abbreviation 1982, code 1983, noun form 1984, active form
- *   1985, inverse 1986, symbol 5523), null while not picked.
+ *   1985, a relation's forward phrase 6066, inverse 1986, symbol 5523), null
+ *   while not picked.
  * - `name`: the new name as typed, "" while not given.
  * - `language`: the name's language, a value of 910035 natural language or
  *   589211 international; null = not picked, which is English.
