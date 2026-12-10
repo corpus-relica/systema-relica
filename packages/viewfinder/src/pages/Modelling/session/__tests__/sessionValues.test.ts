@@ -3,6 +3,7 @@ import {
   acceptProposal,
   constraintOf,
   describeValue,
+  isEntityRef,
   parseCardinality,
   pickerOf,
   previewCsv,
@@ -107,6 +108,19 @@ describe("session values", () => {
       }),
     ).toBeUndefined();
     expect(constraintOf(searchOf(supertype)!)).toBe("730044");
+  });
+
+  // #33: a pick's UID is text; a draft's is negative text (#31). The old
+  // checks (`typeof uid === "number"`, `uid > 0`) refused every text pick.
+  it("takes a picked # number and tells it from a draft", () => {
+    const three = { uid: "#34E-1", name: "3.4", isDraft: false };
+    expect(isEntityRef(three)).toBe(true);
+    expect(isEntityRef({ uid: "-1", name: "new", isDraft: true })).toBe(true);
+    expect(isEntityRef({ uid: 730044, name: "physical object" })).toBe(false);
+    expect(isEntityRef({ uid: "007", name: "bond" })).toBe(false);
+    expect(
+      constraintOf(searchOf(aspects.columns![1])!, { aspect: three }),
+    ).toBe("#34E-1");
   });
 
   it("opens the picker on kinds, individuals or values (#1209)", () => {

@@ -14,7 +14,6 @@ const admin = { ...user, isAdmin: true };
 describe("canWriteFact (#1051)", () => {
   it("lets a user change facts in their default and owned collections", () => {
     expect(canWriteFact({ collection_uid: "500" }, user)).toBe(true);
-    expect(canWriteFact({ collection_uid: "500" }, user)).toBe(true);
     expect(canWriteFact({ collection_uid: "510" }, user)).toBe(true);
   });
 
@@ -22,6 +21,12 @@ describe("canWriteFact (#1051)", () => {
     for (const collection_uid of ["600", 0, null, undefined]) {
       expect(canWriteFact({ collection_uid }, user)).toBe(false);
     }
+  });
+
+  it("never takes a collection UID that isn't text as the user's (#33)", () => {
+    // A number is no UID: it isn't converted, so 500 isn't the default "500".
+    expect(canWriteFact({ collection_uid: 500 }, user)).toBe(false);
+    expect(canWriteFact({ collection_uid: 510 }, user)).toBe(false);
   });
 
   it("refuses a user with no default a global fact", () => {

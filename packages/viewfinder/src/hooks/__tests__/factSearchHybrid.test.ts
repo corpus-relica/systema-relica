@@ -1,5 +1,6 @@
 // fact-search-ui has no test runner of its own; its pure search:hybrid
 // helpers are tested here, from source (#1209).
+import { picked } from "../../pages/Modelling/ui/FormParts";
 import {
   HYBRID_FIRST_LIMIT,
   HYBRID_MAX_LIMIT,
@@ -125,5 +126,26 @@ describe("fact-search-ui search:hybrid helpers (#1209)", () => {
       ),
     ).toBe("under: physical object, 40018");
     expect(parentsLine(hit({ parents: [] }))).toBeNull();
+  });
+});
+
+// #33: a hit's UID is text, a # number's included, and the Modelling pickers
+// take the pick by its left-hand UID.
+describe("a # number hit (#33)", () => {
+  it("is picked by its UID as written", () => {
+    const three = hit({
+      uid: "#34E-1",
+      name: "3.4",
+      matchedName: "3.4",
+      matchedVia: "1726",
+      nature: "qualification",
+    });
+    expect(hitToResult(three)).toMatchObject({
+      lh_object_uid: "#34E-1",
+      lh_object_name: "3.4",
+    });
+    expect(picked(hitToResult(three))).toEqual({ uid: "#34E-1", name: "3.4" });
+    // A value's own 1726 is its own name, not "another name".
+    expect(matchedVia(three)).toBeNull();
   });
 });
