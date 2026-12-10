@@ -64,7 +64,7 @@ import {
   MethodAuthorResult,
   METHOD_AUTHOR_UNCERTAIN_MESSAGE,
 } from "@relica/websocket-contracts";
-import type { Uid } from "@relica/types";
+import { tempUid, type Uid } from "@relica/types";
 
 /**
  * The method dry runs check every fact they would write with Submit's
@@ -267,9 +267,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     callerScope: DeleteScope,
   ): Promise<any> {
     const payload = {
-      lh_object_uid: 1, // temporary UID will be assigned by system
+      // the new thing: a temporary UID, text like every UID (#32); a JSON
+      // number 1 isn't a temp to Archivist and was stored as the thing itself
+      lh_object_uid: tempUid(1),
       rh_object_uid: parentUID,
-      rel_type_uid: 1146, // specialization relationship
+      rel_type_uid: "1146", // specialization
       lh_object_name: name,
       rh_object_name: parentName,
       rel_type_name: "is a specialization of",
@@ -290,9 +292,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     callerScope: DeleteScope,
   ): Promise<any> {
     const payload: Record<string, unknown> = {
-      lh_object_uid: 1, // temporary UID will be assigned by system
+      // the new thing: a temporary UID, text like every UID (#32); a JSON
+      // number 1 isn't a temp to Archivist and was stored as the thing itself
+      lh_object_uid: tempUid(1),
       rh_object_uid: kindUID,
-      rel_type_uid: 1225, // classification relationship
+      rel_type_uid: "1225", // classification
       lh_object_name: name,
       rh_object_name: kindName,
       rel_type_name: "is classified as a",
@@ -737,38 +741,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       },
     };
     return this.sendRequestMessage(DefinitionActions.UPDATE, payload);
-  }
-
-  async submitCollection(
-    fact_uid: Uid,
-    collection_uid: Uid,
-    collection_name: string,
-  ): Promise<any> {
-    const payload = {
-      facts: [
-        {
-          lh_object_uid: fact_uid,
-          rh_object_uid: collection_uid,
-          rel_type_uid: 1, // Placeholder - would need appropriate relation type
-          collection_name,
-        },
-      ],
-    };
-    return this.sendRequestMessage(FactActions.SUBMIT_BATCH, payload);
-  }
-
-  async submitName(fact_uid: Uid, name: string): Promise<any> {
-    const payload = {
-      facts: [
-        {
-          lh_object_uid: fact_uid,
-          rh_object_uid: 1, // Placeholder - entity being named
-          rel_type_uid: 1, // Placeholder - would need appropriate relation type
-          name,
-        },
-      ],
-    };
-    return this.sendRequestMessage(FactActions.SUBMIT_BATCH, payload);
   }
 
   async validateFact(factData: any): Promise<any> {
