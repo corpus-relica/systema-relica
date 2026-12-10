@@ -5,9 +5,9 @@ module.exports = {
     "eslint:recommended",
     "plugin:@typescript-eslint/recommended",
     "plugin:react-hooks/recommended",
-    // No size comparisons or arithmetic on UIDs (#27): a warning until
-    // the package's own text-UID issue converts its sites, then uid-rules.cjs.
-    require.resolve("../../eslint/uid-rules-warn.cjs"),
+    // No size comparisons or arithmetic on UIDs (#27); an error since the
+    // package went to text UIDs (#33).
+    require.resolve("../../eslint/uid-rules.cjs"),
   ],
   ignorePatterns: [
     "dist",
