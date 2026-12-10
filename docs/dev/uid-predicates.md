@@ -182,6 +182,28 @@ takes `nextval(...)::text`.
   and are never run on one (`db/migrations/README.md`, "A text install"). Shutter refuses
   to start on a database whose `user_settings` UID columns are still whole numbers.
 
+## At the HTTP edge (Portal, #32)
+
+A UID that arrives over HTTP is checked where it arrives, with `isUid`, and refused with
+a 400 that names the field. It is never converted: `"007"`, `"0"`, a JSON number and
+padded text are all refused. Portal's helpers live in `packages/portal/src/shared/pipes/`
+and `src/shared/uids.ts`:
+
+- `@Param("uid", UidPipe)`, `@Query("x", OptionalUidPipe)` (absent is `undefined`),
+  `@Query("uids", UidListPipe)` (a comma list or a repeated param, at least one);
+- `readUid(name, value, required?)` and `readUidList(name, value)` for a field of a body;
+- `@IsUid()` / `@IsUid({ each: true })` on a DTO field, under the global `ValidationPipe`;
+- `uidRefusalMessage(name)`: `x must be a UID: digits ("730000") or # and a number
+  ("#34E-1")`, the one wording;
+- `uidsOf(values)` keeps the text UIDs of a list (a session's scope, a token's claims) and
+  drops the rest, `uidOrNull(value)` the same for one value. They are for values Portal
+  holds, never for what a client sent, which is refused instead.
+
+A pipe runs before the handler, so a malformed UID is a real 400 even on routes that catch
+their own errors and answer 200 `{success: false}`. A `#` in a path is sent encoded
+(`/model/%2334E-1`): Express decodes the param, and nginx's `proxy_pass` with no URI part
+passes `%23` through untouched.
+
 ## The lint rule (`eslint/uid-rules.cjs`)
 
 ESLint's built-in `no-restricted-syntax`, with the selectors in `eslint/uid-selectors.cjs`.
@@ -219,11 +241,11 @@ Each package reports unused disable directives, so a stale excuse shows up.
 **Where it runs.** Every package extends one of two shared files:
 
 - **`uid-rules.cjs` (error):** types, contracts, clients, constants, shutter,
-  binary-fact-ui, archivist (since #30) and clarity2 (since #31).
+  binary-fact-ui, archivist (since #30), clarity2 (since #31), portal and aperture
+  (since #32).
 - **`uid-rules-warn.cjs` (warn):** packages whose sites are still to convert. Each one's
   text-UID issue converts the sites and then switches the package to `uid-rules.cjs`:
-  portal and aperture (#32), viewfinder, fact-search-ui and 3d-graph-ui
-  (#33), prism (#34).
+  viewfinder, fact-search-ui and 3d-graph-ui (#33), prism (#34).
 
 Test files are exempt for now, through an override inside the shared files. A package
 must not set the rule's severity in its own `rules`: in eslintrc that comes after the

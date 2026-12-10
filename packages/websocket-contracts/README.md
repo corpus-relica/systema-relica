@@ -28,7 +28,7 @@ interface BaseMessage {
 
 ### UIDs are text
 
-Every UID in a contract is a `Uid` (TypeScript) or `uidSchema` (Zod), both from `@relica/types` (#26); there is no other copy. A UID is text in one of two shapes: digits (`"730000"`, at most `"9007199254740991"`) or `#` and a number as written (`"#34E-1"` is 3.4, `"#340E-2"` is 3.40; #28, [MDR-003](../../docs/dev/MDR/MDR-003-gellish-number-uids.md)). `uidSchema` is strict: a JSON number, `"0"`, a leading zero, a negative, a name or padded text is refused, never converted, and so is a `#` number that isn't in its canonical form (`"#007"`, `"#-0"`, `"#1E+6"`). A form's pick that is still empty is `null`, never 0, and a fact with no collection (`collection_uid: null`) is global.
+Every UID in a contract is a `Uid` (TypeScript) or `uidSchema` (Zod), both from `@relica/types` (#26); there is no other copy. A UID is text in one of two shapes: digits (`"730000"`, at most `"9007199254740991"`) or `#` and a number as written (`"#34E-1"` is 3.4, `"#340E-2"` is 3.40; #28, [MDR-003](../../docs/dev/MDR/MDR-003-gellish-number-uids.md)). `uidSchema` is strict: a JSON number, `"0"`, a leading zero, a negative, a name or padded text is refused, never converted, and so is a `#` number that isn't in its canonical form (`"#007"`, `"#-0"`, `"#1E+6"`). A form's pick that is still empty is `null`, never 0, and a fact with no collection (`collection_uid: null`) is global. Through Portal, a create with no `collection_uid` goes to the caller's default and a global one is asked for with `global: true` (#32, see Fact updates and creates below). A UID in a URL path is encoded: `GET /model/%2334E-1`, since a bare `#` starts the fragment and the UID is cut off.
 
 Never compare UIDs by size or turn them into numbers: "1000000000" sorts before "730000" as text, and `Number("#34E-1")` is NaN. Ask `@relica/types`' predicates instead (`isTempUid`, `isLibraryCollection`, `isDateUid`, `isMintedFactUid`, `compareUids` …), or their SQL twins; a lint rule flags the rest (#27, [`docs/dev/uid-predicates.md`](../../docs/dev/uid-predicates.md)).
 
@@ -349,13 +349,12 @@ When adding a new logical domain (e.g., `auth`, `workflow`, `reporting`):
 ```typescript
 import { FactActions, FactSchema, FactSubmitBatchMessageSchema } from '@relica/websocket-contracts';
 
-// Single fact submission
+// Single fact submission (UIDs are text; Archivist names the collection from its UID)
 const singleFactMessage = {
-  lh_object_uid: 123456,
-  rel_type_uid: 1146,
-  rh_object_uid: 789012,
-  collection_uid: 500001,
-  collection_name: 'Vehicles',
+  lh_object_uid: '123456',
+  rel_type_uid: '1146',
+  rh_object_uid: '789012',
+  collection_uid: '500001',
   partial_definition: 'A car is a vehicle'
 };
 
@@ -366,19 +365,17 @@ socket.emit(FactActions.SUBMIT_FACT, singleFactMessage);
 const batchMessage = {
   facts: [
     {
-      lh_object_uid: 123456,
-      rel_type_uid: 1146,
-      rh_object_uid: 789012,
-      collection_uid: 500001,
-      collection_name: 'Vehicles',
+      lh_object_uid: '123456',
+      rel_type_uid: '1146',
+      rh_object_uid: '789012',
+      collection_uid: '500001',
       partial_definition: 'A car is a vehicle'
     },
     {
-      lh_object_uid: 234567,
-      rel_type_uid: 1146,
-      rh_object_uid: 789012,
-      collection_uid: 500001,
-      collection_name: 'Vehicles',
+      lh_object_uid: '234567',
+      rel_type_uid: '1146',
+      rh_object_uid: '789012',
+      collection_uid: '500001',
       partial_definition: 'A truck is a vehicle'
     }
   ]
@@ -474,7 +471,10 @@ A delete is refused when it would leave a thing with **no defining fact** (1146/
 
 An entity delete (`user:deleteEntity`, `POST /entities/delete`, a method's `delete:` step) also deletes the thing's **period, its points and their time values** when nothing else uses them and the caller may delete them (#1392); anything shared, still used or out of the caller's reach stays, and the delete goes ahead. `entity:deleted`'s `uids` names everything that went.
 
-## ✏️ Fact updates
+## ✏️ Fact updates and creates
+
+A fact CREATE through Portal (`POST /fact/submit-batch`, `/fact/relate`, a new draft of `POST /model/persist`, WS `fact:create`, `fact:submitFact`, `fact:submitBatch`) is described from the session (#1102, `describeFactCreate`): `author` is the session's username and `author_uid` its person, a client's `collection_name` and scope are dropped, and the collection is read this way (#32): absent, `null` or `""` means the caller's default; `global: true` asks for a global fact (no collection; Archivist allows admins only, a user gets the create denial), and with a `collection_uid` beside it is refused (400); `"0"`, `0` or any other non-UID is refused (400). Every other UID column a client fills (`lh_object_uid`, `rel_type_uid`, `rh_object_uid`, roles, unit, contexts, language, `creator_uid`) must be UID text, or `null`/`""` for not given, on a create and on an update (400 / WS bad request): Archivist's fact writes don't refuse a JSON number, and its temporary-UID check takes text, so a number `1` used to be stored as the thing itself. `global` is not part of any schema: Portal removes it before Archivist sees the fact.
+
 
 `fact:update` (`FactUpdateMessageSchema`), `fact:upsert` and `fact:upsertBatch` (#1051) are FLAT: the fact's UID and the columns to change, with the `callerScope` Portal builds from the session (the batch carries one, at top level, for all its `updates`). Archivist decides on the fact's STORED collection with the delete rule: a user changes facts in their default and owned collections, an admin in any collection they see and global ones. A `collection_uid` other than the stored one moves the fact and needs the target allowed too, so only admins make a fact global; an absent one leaves the fact where it is, and `collection_name` follows the UID. A fact the caller can't see answers as not found; one they may not change, `UPDATE_DENIED_MESSAGE` (Portal: 403 or forbidden). A payload without `callerScope` is refused. Clients send no collection on a re-expression (`FactReExpressMessageSchema`), and `POST /model/persist` decides its existing-fact drafts the same way.
 

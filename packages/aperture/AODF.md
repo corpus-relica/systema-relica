@@ -65,6 +65,15 @@
   - Check environment fact collections for missing/stale data
   - Verify PostgreSQL environment persistence and user isolation
 
+## UIDS ARE TEXT (#32)
+
+Aperture holds every UID as the one `Uid` type of `@relica/types` (#26): digits or `#` and a number as written (`"#34E-1"`). A stored environment's facts are Archivist's rows, UIDs as text (#30), and Aperture compares them as text: no `Number()`, `parseInt` or number-keyed `Set`/`Map`. The UID lint rule is an error here.
+
+- **Evictions and rewrites compare text with text** (`EnvironmentService.evictDeleted`, `applyChanges`). They used to key their sets by `Number(uid)`: `Number("#34E-1")` is NaN and a `Set` holds one NaN, so deleting any `#` number evicted every fact that mentioned any `#` number. The removed fact UIDs go out on `aperture.facts/unloaded` as text.
+- **The selected entity and fact are text** (`selected_entity_id`, `selected_fact_id`), and an entity load passes the selected UID on as it is (it used `parseInt`, NaN for a `#` number, and found no relating facts).
+- **Environment ids are UUID text** in the contract (`EnvironmentIdSchema` takes no number) and in `ApertureSocketClient` (about twenty signatures typed it a number, which made Portal pass NaN, and a `findOne` miss falls back to the user's default environment with no error).
+- Relation literals (1190, 1487) are written as text. The specs use `#` number cases that fail on the old code.
+
 ## API SURFACE
 ### WebSocket API
 - **Port**: 3007 (or APERTURE_PORT environment variable)
