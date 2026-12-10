@@ -7,7 +7,6 @@ import {
   HttpException,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Post,
   UseInterceptors,
 } from "@nestjs/common";
@@ -25,6 +24,8 @@ import {
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { UidPipe } from "../shared/pipes";
+import type { Uid } from "@relica/types";
 import {
   CollectionCaller,
   CollectionCallerRefusal,
@@ -78,7 +79,7 @@ export class CollectionsController {
   })
   async references(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     return answer(() =>
       this.collectionsService.references(callerOf(user), uid),
@@ -97,7 +98,7 @@ export class CollectionsController {
   })
   async empty(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     return answer(() => this.collectionsService.empty(callerOf(user), uid));
   }
@@ -116,7 +117,7 @@ export class CollectionsController {
   })
   async drop(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     return answer(() => this.collectionsService.drop(callerOf(user), uid));
   }
