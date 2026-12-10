@@ -500,7 +500,7 @@ Portal adds the session's `visibleCollections`. A hidden `under` or related UID 
 
 **The answer** (`ResolveResultSchema`) holds `judge` and one `answers` entry per mention, in order.
 - **Per mention:**
-  - `verdict`: `matched` (with `uid`, and for a relation `reading` `{first: role1 | role2, phrase, via: name | 1981 | 1986}`, absent when the mention is none of its wordings and not clearly nearer one direction's), `probably-new` or `ambiguous`;
+  - `verdict`: `matched` (with `uid`, and for a relation `reading` `{first: role1 | role2, phrase, via: name | 6066 | 1986}`, absent when the mention is none of its wordings and not clearly nearer one direction's), `probably-new` or `ambiguous`;
   - the judge's `probability`, and `newProbability`, its probability for "a new thing" whatever the verdict (#1310: with each candidate's `probability` it lets a caller try another cut-off);
   - `candidates`: up to 8, each with its evidence card (`EvidenceCardSchema`: names, nature, category, definition, collection, kinds and chain, a relation's readings and roles, up to 10 facts as sentences, and signals such as `foundBy`);
   - search's `retrieval`.

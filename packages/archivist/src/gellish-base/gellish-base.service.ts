@@ -25,6 +25,7 @@ import { byFactUid, byUid } from "../graph/uid-order";
 import {
   compareUids,
   Fact,
+  FORWARD_PHRASE,
   REQUIRES_ROLE_1,
   REQUIRES_ROLE_2,
   ROLE_GRANT,
@@ -732,6 +733,22 @@ export class GellishBaseService {
     return result;
   };
 
+  /**
+   * A relation's base phrases (6066, Gellish 2020, #17), lowest fact UID
+   * first: how its facts read role 1 first ("is classified as a").
+   * Unscoped, like the other names `getNamesWithInverses` reads.
+   */
+  _getBasePhrasesInternal = async (uid: Uid): Promise<string[]> => {
+    const rows = await this.graphService.execQuery<{ lh_object_name: string }>(
+      `SELECT lh_object_name FROM facts
+        WHERE lh_object_uid = $1 AND rh_object_uid = $1
+          AND rel_type_uid = '${FORWARD_PHRASE}'
+        ORDER BY ${byFactUid()}`,
+      [uid],
+    );
+    return rows.map((row) => row.lh_object_name);
+  };
+
   getNames = async (uid: Uid): Promise<string[]> => {
     const result = await this.getNamesWithInverses(uid);
     return result.allNames;
@@ -753,6 +770,7 @@ export class GellishBaseService {
     const classFactNames = classFact.map((x) => x.lh_object_name);
     const synonyms = await this._getSynonymsInternal(uid);
     const synonymsNames = synonyms.map((x) => x.lh_object_name);
+    const basePhraseNames = await this._getBasePhrasesInternal(uid);
     // Also check qualification facts (1726) — entities like qualitative aspects
     // are only named via 1726 relations, not 1146/1225/1981
     const qualFacts = await this.graphService.execQuery<Fact>(
@@ -773,13 +791,15 @@ export class GellishBaseService {
       }
     }
 
-    // A thing's own defining names first, then its synonyms: callers take
-    // [0] as THE name, and a value (1726 only) with a synonym was named by the
-    // synonym ("francais" for French, 376 values on dev, #1269).
+    // A thing's own defining names first, then a relation's base phrases,
+    // then its synonyms: callers take [0] as THE name, and a value (1726
+    // only) with a synonym was named by the synonym ("francais" for French,
+    // 376 values on dev, #1269).
     const forwardNames = [
       ...specFactNames,
       ...classFactNames,
       ...qualFactNames,
+      ...basePhraseNames,
       ...synonymsNames,
     ];
     const inverseNames = new Set(inverseNamesList);

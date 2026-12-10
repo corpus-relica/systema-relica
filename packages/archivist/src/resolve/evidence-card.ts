@@ -9,7 +9,7 @@ import { compareUids, Uid } from "@relica/types";
 /** At most this many facts on a card. */
 export const CARD_FACTS = 10;
 const SUBTYPES = 5;
-const NAMING = new Set<Uid>(["1981", "1982", "1983", "1986"]);
+const NAMING = new Set<Uid>(["1981", "1982", "1983", "1986", "6066"]);
 const SYMBOL: Uid = "5523";
 const DEFINING = new Set<Uid>(["1146", "1225", "1726"]);
 /** Facts that describe a thing: aspects, place, occurrences, ownership, parts, values, time. */

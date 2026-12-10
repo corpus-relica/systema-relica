@@ -13,6 +13,7 @@ describe("GellishBaseService.getNames order", () => {
     syn?: string[];
     qual?: string[];
     inv?: string[];
+    base?: string[];
   }) {
     const svc = new GellishBaseService(
       { execQuery: jest.fn(async () => named(rows.qual ?? [])) } as any,
@@ -27,6 +28,7 @@ describe("GellishBaseService.getNames order", () => {
     svc._getSynonymsInternal = jest.fn(async () =>
       named(rows.syn ?? []),
     ) as any;
+    svc._getBasePhrasesInternal = jest.fn(async () => rows.base ?? []) as any;
     svc._getInversesInternal = jest.fn(async () =>
       (rows.inv ?? []).map((n) => ({
         lh_object_name: n,
@@ -55,5 +57,23 @@ describe("GellishBaseService.getNames order", () => {
     expect(
       await service({ cls: ["Zephyr"], syn: ["Z"] }).getNames("2"),
     ).toEqual(["Zephyr", "Z"]);
+  });
+
+  it("lists a relation's base phrases (6066) after its name, before its other names (#17)", async () => {
+    const svc = service({
+      spec: ["classification of an individual thing"],
+      base: ["is classified as a", "is an"],
+      syn: ["classification"],
+      inv: ["is a classifier of"],
+    });
+    const { allNames, inverseNames } = await svc.getNamesWithInverses("1225");
+    expect(allNames).toEqual([
+      "classification of an individual thing",
+      "is classified as a",
+      "is an",
+      "classification",
+      "is a classifier of",
+    ]);
+    expect([...inverseNames]).toEqual(["is a classifier of"]);
   });
 });

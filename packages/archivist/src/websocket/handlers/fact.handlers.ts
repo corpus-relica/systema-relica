@@ -419,14 +419,14 @@ export class FactHandlers {
 
   /**
    * Relation-names read (#832): returns a relation KIND's surface forms as a
-   * stable, de-duplicated ordered list — canonical + synonyms (forward) then
-   * inverse phrases — for the edge-name cycling UI.
+   * stable, de-duplicated ordered list — canonical, base phrases (6066) and
+   * synonyms (forward), then inverse phrases — for the edge-name cycling UI.
    *
    * Sourced from `getNamesWithInverses`, which resolves the canonical name from
-   * the kind's 1146/1225 definitional facts (plus 1981 synonyms and 1986 inverse
-   * phrases). This is the ontological name resolver (collection-global), so the
-   * list always includes the canonical form regardless of the fact's current
-   * (possibly re-expressed) rel_type_name.
+   * the kind's 1146/1225 definitional facts (plus 6066 base phrases, 1981
+   * synonyms and 1986 inverse phrases). This is the ontological name resolver
+   * (collection-global), so the list always includes the canonical form
+   * regardless of the fact's current (possibly re-expressed) rel_type_name.
    */
   async handleGetRelationNames(
     data: { uid: Uid; visibleCollections?: Uid[] },

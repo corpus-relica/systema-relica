@@ -86,9 +86,10 @@ describe("evidenceCard", () => {
       things: {
         [uid]: { name, meta: { nature: "kind", category: "relation" } },
       },
+      // Gellish 2020 (#17): a 6066 base phrase and a 1986 inverse phrase.
       facts: [
-        [uid, "1981", "is located in", uid],
-        [uid, "1986", "is the location of", uid],
+        [uid, "6066", "is the location of", uid],
+        [uid, "1986", "is located in", uid],
       ],
       cones: { 5138: ["5139"] },
     });
@@ -100,8 +101,8 @@ describe("evidenceCard", () => {
         context: {},
       });
       expect(card.readings).toEqual({
-        role1First: ["assembly relation", "is located in"],
-        role2First: ["is the location of"],
+        role1First: ["assembly relation", "is the location of"],
+        role2First: ["is located in"],
       });
       expect(card.roles).toEqual({ role1: null, role2: null });
       expect(card.names.sort()).toEqual([

@@ -14,6 +14,10 @@ describe("readingOf", () => {
         name: "being located in a physical object",
         meta: { nature: "kind", category: "relation" },
       },
+      4692: {
+        name: "containment of an individual physical object",
+        meta: { nature: "kind", category: "relation" },
+      },
       5530: {
         name: "concerning",
         meta: { nature: "kind", category: "relation" },
@@ -27,18 +31,23 @@ describe("readingOf", () => {
         meta: { nature: "kind", category: "relation" },
       },
     },
+    // Gellish 2020's phrases (#17): 6066 base phrases, 1986 inverse phrases.
     facts: [
-      ["1190", "1981", "is a part of", "1190"],
+      ["1190", "6066", "is a part of", "1190"],
       ["1190", "1986", "has as part", "1190"],
-      ["5138", "1981", "is located in", "5138"],
-      ["5138", "1986", "is the location of", "5138"],
-      ["5530", "1981", "is concerned in", "5530"],
+      ["1190", "1981", "part-whole relation", "1190"], // a name, no reading
+      ["5138", "6066", "is a location that includes", "5138"],
+      ["5138", "1986", "is located in", "5138"],
+      ["4692", "6066", "is contained by", "4692"],
+      ["4692", "1986", "is container of", "4692"],
+      ["5530", "6066", "is concerned in", "5530"],
       ["5530", "1986", "is by definition concerning a", "5530"],
-      ["5287", "1981", "is a father of", "5287"],
+      ["5287", "6066", "is a father of", "5287"],
       ["5287", "1986", "has as father", "5287"],
-      ["990125", "1981", "is married with", "990125"],
+      ["990125", "6066", "is married with", "990125"],
       ["990125", "1986", "is married by", "990125"],
     ],
+    cones: { 5138: ["4692"] },
   };
   const reads = fakeReads(graph);
   const name = (uid: Uid) => graph.things[uid].name;
@@ -49,7 +58,7 @@ describe("readingOf", () => {
     ).toEqual({
       first: "role1",
       phrase: "is a part of",
-      via: "1981",
+      via: "6066",
     });
     expect(await readingOf(reads, "1190", name("1190"), "has as part")).toEqual(
       {
@@ -60,14 +69,30 @@ describe("readingOf", () => {
     );
   });
 
-  it("reads 5138's forward phrase role 2 first (the located thing is role 2)", async () => {
+  it("reads 5138's inverse phrase role 2 first (the located thing is role 2)", async () => {
     expect(
       await readingOf(reads, "5138", name("5138"), "is located in"),
     ).toEqual({
       first: "role2",
       phrase: "is located in",
-      via: "1981",
+      via: "1986",
     });
+  });
+
+  it("reads 4692's base phrase role 2 first: it kept 2012's tags (#17)", async () => {
+    expect(
+      await readingOf(reads, "4692", name("4692"), "is contained by"),
+    ).toEqual({
+      first: "role2",
+      phrase: "is contained by",
+      via: "6066",
+    });
+  });
+
+  it("never reads a relation's other name (1981) as a reading (#17)", async () => {
+    expect(
+      await readingOf(reads, "1190", name("1190"), "part-whole relation"),
+    ).toBeUndefined();
   });
 
   it("follows the swapped tags", async () => {
@@ -98,7 +123,7 @@ describe("readingOf", () => {
     ).toBeUndefined();
     expect(
       await readingOf(reads, "990125", name("990125"), "Is Married  With"),
-    ).toMatchObject({ first: "role1", via: "1981" });
+    ).toMatchObject({ first: "role1", via: "6066" });
   });
 });
 

@@ -1,4 +1,5 @@
 import {
+  ALTERNATIVE_NAME,
   BACKWARD_PHRASE,
   FORWARD_PHRASE,
   ORIENTATION_EXCEPTIONS,
@@ -25,9 +26,10 @@ import { byFactUid } from "../graph/uid-order";
  * the first phrase that reads the stored role first (lowest fact UID),
  * else the relation's name.
  *
- * A name the writer sent is kept, except a relation's formal name, which
- * becomes its phrase (both read the same way round, so the meaning is
- * unchanged). The 13 relations whose library tags are swapped keep their
+ * A name the writer sent is kept, except a relation's formal name or one
+ * of its other names (1981 on a relation, e.g. "part-whole relation", #17),
+ * which becomes its phrase (they read no particular way round, and Relica
+ * writes facts in the stored order, so the meaning is unchanged). The 13 relations whose library tags are swapped keep their
  * formal name: Archivist's validation reads their role-1-first phrase,
  * tagged 1986, as inverse (until #1146).
  */
@@ -49,7 +51,10 @@ const isTemp = (uid: Uid) => isTempUid(uid);
 
 /** A relation's names and phrases, from the graph and the batch. */
 interface RelationWording {
-  /** Its formal names: the left-hand names of its 1146 facts. */
+  /**
+   * Its names that are no reading: the left-hand names of its 1146 facts
+   * and its 1981 names (#17).
+   */
   formal: Set<string>;
   /** What a fact of it is stored with. */
   preferred: string;
@@ -57,14 +62,15 @@ interface RelationWording {
   readings: RelationReadings;
 }
 
-// The relations' 1146 names (any collection: the name is the name) and
-// their 1981/1986 phrases (self-referential rows), in fact UID order.
+// The relations' 1146 names (any collection: the name is the name), their
+// 6066/1986 phrases and their 1981 names (self-referential rows), in fact
+// UID order.
 export const relationWordingQuery = `
   SELECT lh_object_uid AS uid, rel_type_uid, lh_object_name AS name, collection_uid
   FROM facts
   WHERE lh_object_uid = ANY($1::text[])
     AND (rel_type_uid = '${SPECIALIZATION}'
-      OR (rel_type_uid IN ('${FORWARD_PHRASE}', '${BACKWARD_PHRASE}')
+      OR (rel_type_uid IN ('${FORWARD_PHRASE}', '${BACKWARD_PHRASE}', '${ALTERNATIVE_NAME}')
           AND rh_object_uid = lh_object_uid))
   ORDER BY ${byFactUid()}
 `;
@@ -164,7 +170,8 @@ export class FactNames {
         (f) =>
           f.rel_type_uid === SPECIALIZATION ||
           ((f.rel_type_uid === FORWARD_PHRASE ||
-            f.rel_type_uid === BACKWARD_PHRASE) &&
+            f.rel_type_uid === BACKWARD_PHRASE ||
+            f.rel_type_uid === ALTERNATIVE_NAME) &&
             f.lh_object_uid === f.rh_object_uid),
       )
       .map((f) => ({
@@ -193,20 +200,21 @@ export class FactNames {
       const of = (rel: Uid) =>
         rows.filter((r) => r.rel_type_uid === rel).map((r) => text(r.name));
       const formal = of(SPECIALIZATION);
-      const synonyms = of(FORWARD_PHRASE);
-      const inverses = of(BACKWARD_PHRASE);
-      if (!formal.length && !synonyms.length) continue;
+      const others = of(ALTERNATIVE_NAME);
+      const forward = of(FORWARD_PHRASE);
+      const backward = of(BACKWARD_PHRASE);
+      if (!formal.length && !forward.length) continue;
       const kind = NAME_TAGS_SWAPPED.has(relation)
         ? "name-tags-swapped"
         : kinds.get(relation);
-      const name = formal[0] ?? synonyms[0];
+      const name = formal[0] ?? forward[0];
       wordings.set(relation, {
-        formal: new Set(formal),
+        formal: new Set([...formal, ...others]),
         readings: relationReadings(
           relation,
           name,
-          synonyms,
-          inverses,
+          forward,
+          backward,
           kinds.get(relation),
         ),
         preferred:
@@ -215,8 +223,8 @@ export class FactNames {
             : relationReadings(
                 relation,
                 name,
-                synonyms,
-                inverses,
+                forward,
+                backward,
                 kind === "name-tags-swapped" ? "tags-swapped" : kind,
               ).preferred,
       });

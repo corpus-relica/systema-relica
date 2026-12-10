@@ -129,14 +129,14 @@ export type ResolveNet = z.infer<typeof ResolveNetSchema>;
 
 /**
  * Which end a relation's matched wording puts first (#1248): its name and
- * 1981 phrases read role 1 first, its 1986 phrases role 2 first, with
- * `@relica/types`' orientation exceptions (5138 reads role 2 first).
+ * 6066 base phrases read role 1 first, its 1986 inverse phrases role 2
+ * first (#17), with `@relica/types`' orientation exceptions.
  */
 export const ResolveReadingSchema = z.object({
   first: z.enum(["role1", "role2"]),
   /** The wording that matched the mention. */
   phrase: z.string(),
-  via: z.enum(["name", "1981", "1986"]),
+  via: z.enum(["name", "6066", "1986"]),
 });
 
 export type ResolveReading = z.infer<typeof ResolveReadingSchema>;

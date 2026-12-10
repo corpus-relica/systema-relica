@@ -40,21 +40,29 @@ const phrase = (
   text: string,
   fu: Uid | null,
   coll: Uid | null = null,
-) => fact(rel, text, "1981", rel, "", fu, coll);
+) => fact(rel, text, "6066", rel, "", fu, coll);
 const inverse = (rel: Uid, text: string, fu: Uid) =>
   fact(rel, text, "1986", rel, "", fu);
+/** Another name of the relation (1981 on a relation, #17): no reading. */
+const otherName = (rel: Uid, text: string, fu: Uid) =>
+  fact(rel, text, "1981", rel, "", fu);
 
 const GRAPH: Row[] = [
   kind("1225", "classification of an individual thing", "10"),
   phrase("1225", "is classified as a", "11"),
+  otherName("1225", "classification", "12"),
   kind("1254", "composition of an occurrence", "20"), // no phrase
   kind("5530", "by definition being involved as concerned", "30"),
   phrase("5530", "is by definition intended as indergoer of a", "31"),
   inverse("5530", "is by definition concerning a", "32"),
   kind("5138", "being located in a physical object", "40"),
-  phrase("5138", "is located in", "41"),
-  inverse("5138", "is a location with in it", "42"),
+  phrase("5138", "is a location that includes", "41"),
+  inverse("5138", "is located in", "42"),
   kind("5139", "residing in", "45"), // a subtype of 5138
+  // A subtype of 5138 with 2012's tags, an entry of its own (#17).
+  kind("4692", "containment of an individual physical object", "36"),
+  phrase("4692", "is contained by", "37"),
+  inverse("4692", "is container of", "38"),
   kind("1985", "active name for a term for a kind of occurrence", "46"),
   phrase("1985", "is a passive form of", "47"),
   inverse("1985", "is an active form of", "48"),
@@ -75,7 +83,7 @@ function harness() {
         (f) =>
           uids.includes(f.lh_object_uid) &&
           (f.rel_type_uid === "1146" ||
-            (["1981", "1986"].includes(f.rel_type_uid) &&
+            (["6066", "1986", "1981"].includes(f.rel_type_uid) &&
               f.rh_object_uid === f.lh_object_uid)),
       )
         .sort((a, b) => compareUids(a.fact_uid, b.fact_uid))
@@ -109,7 +117,7 @@ function harness() {
     return named ? [named.lh_object_name] : [];
   });
   const allDescendantsOf = jest.fn(async (uid: Uid) =>
-    uid === "5138" ? ["5139"] : [],
+    uid === "5138" ? ["5139", "4692"] : [],
   );
   return {
     names: new FactNames(
@@ -191,12 +199,20 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
     const facts = [
       write("5138", "being located in a physical object"),
       write("5139"),
+      write("4692"),
     ];
     await harness().names.complete(facts, null);
     expect(facts.map((f) => f.rel_type_name)).toEqual([
       "is located in",
       "residing in",
+      "is contained by",
     ]);
+  });
+
+  it("turns a relation's other name (1981) into its phrase (#17)", async () => {
+    const facts = [write("1225", "classification")];
+    await harness().names.complete(facts, null);
+    expect(facts[0].rel_type_name).toBe("is classified as a");
   });
 
   it("names an active form by its role-1-first phrase, tagged inverse", async () => {

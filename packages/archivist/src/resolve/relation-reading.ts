@@ -1,5 +1,8 @@
 import {
+  BACKWARD_PHRASE,
+  FORWARD_PHRASE,
   compareUids,
+  exceptionKindOf,
   relationReadings,
   type RelationReadings,
   Uid,
@@ -17,7 +20,7 @@ export async function readingsOf(
   reads: ResolveReads,
   uid: Uid,
   name: string,
-): Promise<RelationReadings & { synonyms: string[]; inverses: string[] }> {
+): Promise<RelationReadings & { forward: string[]; backward: string[] }> {
   const facts = await reads.factsOf(uid);
   const phrases = (rel: Uid) =>
     facts
@@ -29,20 +32,21 @@ export async function readingsOf(
       )
       .sort((a, b) => compareUids(a.fact_uid, b.fact_uid))
       .map((f) => f.lh_object_name);
-  const synonyms = phrases("1981");
-  const inverses = phrases("1986");
-  // 5138 and its subtypes read their name and 1981 phrases role 2 first.
+  const forward = phrases(FORWARD_PHRASE);
+  const backward = phrases(BACKWARD_PHRASE);
+  // 5138 and its subtypes are stored role 2 first; a subtype with an entry
+  // of its own (4692, 5880 …) reads by that entry.
   const under5138 = (await reads.coneOf(LOCATION)).has(uid);
   return {
     ...relationReadings(
       uid,
       name,
-      synonyms,
-      inverses,
-      under5138 ? "stored-role-2-first" : undefined,
+      forward,
+      backward,
+      exceptionKindOf(uid) ?? (under5138 ? "stored-role-2-first" : undefined),
     ),
-    synonyms,
-    inverses,
+    forward,
+    backward,
   };
 }
 
@@ -71,8 +75,8 @@ export async function readingOf(
   const r = await readingsOf(reads, uid, name);
   const m = mention.trim().replace(/\s+/g, " ").toLowerCase();
   const wordings = [...r.role1First, ...r.role2First].filter(Boolean);
-  const via = (phrase: string) =>
-    phrase === name ? "name" : r.synonyms.includes(phrase) ? "1981" : "1986";
+  const via = (phrase: string): ResolveReading["via"] =>
+    phrase === name ? "name" : r.forward.includes(phrase) ? "6066" : "1986";
   const reading = (phrase: string): ResolveReading => ({
     first: r.role1First.includes(phrase) ? "role1" : "role2",
     phrase,

@@ -46,7 +46,7 @@ export function fakeReads(g: FakeGraph): ResolveReads & { calls: string[] } {
   let n = 1;
   // A name fact relates a thing to itself, the name on the left (#1124).
   const naming = (lh: Uid, rel: Uid, rh: Uid) =>
-    lh === rh && ["1981", "1982", "1983", "1986"].includes(rel);
+    lh === rh && ["1981", "1982", "1983", "1986", "6066"].includes(rel);
   const rows: FactRow[] = g.facts.map(([lh, rel, phrase, rh]) => ({
     fact_uid: String(2000000000 + n++),
     lh_object_uid: lh,
