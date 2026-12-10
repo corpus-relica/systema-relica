@@ -10,13 +10,15 @@ import {
   SearchFilterSchema,
   hybridSearchHiddenCollectionMessage,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 /**
  * The `filter` query parameter of GET /generalSearch/text as a typed search
  * filter (#1104), or undefined when absent. It arrives as a nested query
  * object (`filter[type]=…&filter[uid]=…&filter[exclude][]=…&
- * filter[withoutValues]=true`, with strings) or as a JSON string. Anything
- * else is a 400.
+ * filter[withoutValues]=true`, with strings) or as a JSON string. UIDs are
+ * text and stay as sent (#32): a JSON number, or text that isn't a UID, is
+ * refused. Anything else is a 400.
  */
 export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
@@ -36,22 +38,16 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
       exclude?: unknown;
       withoutValues?: unknown;
     };
-    const asNumber = (value: unknown) =>
-      typeof value === "string" && value.trim() !== "" ? Number(value) : value;
     const asBoolean = (value: unknown) =>
       value === "true" ? true : value === "false" ? false : value;
     candidate = {
       type,
-      uid: asNumber(uid),
+      uid,
       // Kinds to leave out (#1122); a query string may send a single one.
       ...(exclude === undefined
         ? {}
         : {
-            exclude: Array.isArray(exclude)
-              ? exclude.map(asNumber)
-              : typeof exclude === "string"
-                ? [asNumber(exclude)]
-                : exclude,
+            exclude: typeof exclude === "string" ? [exclude] : exclude,
           }),
       // Leave out values (#1123).
       ...(withoutValues === undefined
@@ -63,7 +59,7 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
   const parsed = SearchFilterSchema.safeParse(candidate);
   if (!parsed.success) {
     throw new BadRequestException(
-      'filter must be { type: "constraint" | "individuals-of", uid: positive integer, exclude?: positive integers, withoutValues?: boolean }',
+      'filter must be { type: "constraint" | "individuals-of", uid: a UID as text, exclude?: UIDs as text, withoutValues?: boolean }; a UID is digits ("730000") or # and a number ("#34E-1")',
     );
   }
   return parsed.data;
@@ -73,8 +69,8 @@ export function parseSearchFilterParam(raw: unknown): SearchFilter | undefined {
  * GET /generalSearch/hybrid's query parameters as search:hybrid input (#959):
  * `query`, `filter` (as for /generalSearch/text), `valuesOf` (a kind UID),
  * `collectionUID` (#1217), `limit` (1–100) and `vectors` ("false": names
- * only, #965), numbers and booleans arriving as strings. Anything malformed
- * is a 400.
+ * only, #965), `limit` and booleans arriving as strings. UIDs stay text
+ * (#32). Anything malformed is a 400.
  */
 /** A resolve request's body (#1309), or 400 naming what's wrong. */
 export function parseResolveBody(body: unknown): ResolveInput {
@@ -122,10 +118,10 @@ export function parseHybridSearchParams(params: {
     ...(filter ? { filter } : {}),
     ...(params.valuesOf === undefined || params.valuesOf === ""
       ? {}
-      : { valuesOf: asNumber(params.valuesOf) }),
+      : { valuesOf: params.valuesOf }),
     ...(params.collectionUID === undefined || params.collectionUID === ""
       ? {}
-      : { collectionUID: asNumber(params.collectionUID) }),
+      : { collectionUID: params.collectionUID }),
     ...(params.limit === undefined || params.limit === ""
       ? {}
       : { limit: asNumber(params.limit) }),
@@ -149,7 +145,7 @@ export function parseHybridSearchParams(params: {
  */
 export function assertSearchableCollection(
   input: HybridSearchInput,
-  visibleCollections: number[],
+  visibleCollections: readonly Uid[],
 ): void {
   const { collectionUID } = input;
   if (collectionUID != null && !visibleCollections.includes(collectionUID)) {

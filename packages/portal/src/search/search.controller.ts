@@ -27,6 +27,10 @@ import {
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { OptionalUidPipe, UidPipe } from "../shared/pipes";
+import { uidsOf } from "../shared/uids";
+import type { Uid } from "@relica/types";
+import { hybridSearchHiddenCollectionMessage } from "@relica/websocket-contracts";
 
 @ApiTags("Search")
 @Controller()
@@ -70,28 +74,26 @@ export class SearchController {
   async searchText(
     @User() user: AuthenticatedRequest["user"],
     @Query("searchTerm") searchTerm: string,
-    @Query("collectionUID") collectionUID?: number | string,
+    @Query("collectionUID", OptionalUidPipe) collectionUID?: Uid,
     @Query("page") page?: number | string,
     @Query("pageSize") pageSize?: number | string,
     @Query("filter") searchFilter?: unknown,
   ) {
+    // A malformed filter or collection UID is a 400 (#32), before the search.
+    const filter = parseSearchFilterParam(searchFilter);
     try {
       if (!searchTerm) {
         throw new BadRequestException("query parameter is required");
       }
-      const filter = parseSearchFilterParam(searchFilter);
 
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
-      const requestedCollectionUid =
-        collectionUID !== undefined ? Number(collectionUID) : null;
-      const scopedCollectionUid =
-        requestedCollectionUid != null &&
-        Number.isFinite(requestedCollectionUid) &&
-        visibleCollections.includes(requestedCollectionUid)
-          ? requestedCollectionUid
-          : undefined;
+      const visibleCollections = uidsOf(user?.visibleCollections);
+      // Narrowed to a collection the caller can't see: refused as data, as
+      // the hybrid search does (#1217); it used to search them all (#32).
+      if (collectionUID && !visibleCollections.includes(collectionUID)) {
+        throw new BadRequestException(
+          hybridSearchHiddenCollectionMessage(collectionUID),
+        );
+      }
 
       const pageSizeNum = pageSize !== undefined ? Number(pageSize) : NaN;
       const pageNum = page !== undefined ? Number(page) : NaN;
@@ -102,7 +104,7 @@ export class SearchController {
       const results = await this.searchService.searchText(
         searchTerm,
         visibleCollections,
-        scopedCollectionUid,
+        collectionUID,
         limitNum,
         safePageNum,
         filter,
@@ -165,11 +167,13 @@ export class SearchController {
     @User() user: AuthenticatedRequest["user"],
     @Query("query") query?: string,
     @Query("filter") filter?: unknown,
-    @Query("valuesOf") valuesOf?: string,
+    @Query("valuesOf", OptionalUidPipe) valuesOf?: Uid,
     @Query("limit") limit?: string,
-    @Query("collectionUID") collectionUID?: string,
+    @Query("collectionUID", OptionalUidPipe) collectionUID?: Uid,
     @Query("vectors") vectors?: string,
   ) {
+    // A malformed filter, kind or collection UID is a 400 (#32).
+    parseSearchFilterParam(filter);
     try {
       const input = parseHybridSearchParams({
         query,
@@ -179,9 +183,7 @@ export class SearchController {
         limit,
         vectors,
       });
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       // No collections, nothing to search: never an unscoped query.
       if (!visibleCollections.length)
         return { hits: [], retrieval: { vectors: "skipped" } };
@@ -223,9 +225,7 @@ export class SearchController {
   ) {
     try {
       const input = parseResolveBody(body);
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       return await this.searchService.resolve(input, visibleCollections);
     } catch (error) {
       return {
@@ -263,9 +263,7 @@ export class SearchController {
   ) {
     try {
       const input = parseSuggestSupertypeBody(body);
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       return await this.searchService.suggestSupertype(
         input,
         visibleCollections,
@@ -286,16 +284,10 @@ export class SearchController {
   @UseInterceptors(CollectionScopeInterceptor)
   async searchByUid(
     @User() user: AuthenticatedRequest["user"],
-    @Query("uid") uid: string,
+    @Query("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid) {
-        throw new BadRequestException("uid parameter is required");
-      }
-
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((collectionUid) => Number(collectionUid))
-        .filter((collectionUid) => Number.isFinite(collectionUid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
 
       const entity = await this.searchService.searchUid(
         uid,

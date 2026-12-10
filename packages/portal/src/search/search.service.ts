@@ -82,7 +82,7 @@ export class SearchService {
     }
   }
 
-  async searchUid(uid: string, visibleCollections: Uid[]) {
+  async searchUid(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.archivistClient.searchUid(uid, visibleCollections);
     } catch (error) {
