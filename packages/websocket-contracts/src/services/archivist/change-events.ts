@@ -11,8 +11,8 @@ import { uidSchema } from "@relica/types";
  * and `EntityEvents.COLLECTION_UPDATED`. Aperture applies them to the fact
  * copies its environments hold.
  *
- * Every UID column comes through as a number, as Archivist's read paths
- * answer it. Like deletions, they carry no `origin` (#995).
+ * Every UID column comes through as text, as stored (#30). Like deletions,
+ * they carry no `origin` (#995).
  */
 
 /** A fact row as rewritten: the triple is checked, the rest passed through. */

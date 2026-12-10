@@ -105,9 +105,9 @@ const BaseUserPayloadSchema = z.object({
   userId: z.number(),
 });
 
-// Environments are UUID-backed today. Numeric IDs remain accepted on the wire
-// for legacy callers while clients migrate to the canonical string form.
-const EnvironmentIdSchema = z.union([z.string(), z.number()]);
+// Environments are UUIDs: text, never a number (`Number(uuid)` is NaN, and
+// Aperture's lookup would quietly fall back to the default environment).
+const EnvironmentIdSchema = z.string();
 
 // `origin` lives on the base rather than on each mutating request because
 // there are two dozen of them (entity, subtype, classification, composition,

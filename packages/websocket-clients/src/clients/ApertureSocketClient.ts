@@ -94,7 +94,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async selectEntity(
     userId: string,
     environmentId: string,
-    uid: string,
+    uid: Uid,
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = { userId, environmentId, uid, origin };
@@ -104,7 +104,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async selectFact(
     userId: string,
     environmentId: string,
-    uid: string,
+    uid: Uid,
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = { userId, environmentId, uid, origin };
@@ -219,7 +219,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadSpecializationHierarchy(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
@@ -239,7 +239,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadSpecializationFact(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -261,7 +261,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadSubtypes(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -293,7 +293,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async unloadSubtypesCone(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
     origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
@@ -317,7 +317,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadClassified(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -335,7 +335,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadClassificationFact(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -357,7 +357,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadComposition(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -372,7 +372,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadCompositionIn(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -394,7 +394,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadConnections(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -409,7 +409,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadConnectionsIn(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -428,7 +428,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadRequiredRoles(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
@@ -446,7 +446,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadRolePlayers(
     userId: number,
     uid: Uid,
-    environmentId?: number,
+    environmentId?: string,
     visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
