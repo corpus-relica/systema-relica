@@ -40,7 +40,7 @@ const bookFor5343 = (): Promise<ReadingsBook> =>
       getFactsWithExactRelation: async (uid: Uid, rel: Uid) =>
         uid !== ROLE_OF
           ? []
-          : rel === "1981"
+          : rel === "6066"
             ? [phrase(ROLE_OF, "can by definition have a role as a")]
             : [phrase(ROLE_OF, "is by definition a role of a")],
       getDefinitiveFactsBatch: async () => [],

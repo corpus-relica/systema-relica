@@ -63,14 +63,14 @@ const phrase = (fact_uid: Uid, rel: Uid, text: string, of: Uid) => ({
 });
 
 const PHRASES = [
-  phrase("1004307", "1981", "is a part of", PART_OF),
-  phrase("1007195", "1981", "is part of", PART_OF),
+  phrase("1004307", "6066", "is a part of", PART_OF),
+  phrase("1007195", "6066", "is part of", PART_OF),
   phrase("1004235", "1986", "is an assembly of", PART_OF),
   phrase("1004617", "1986", "is a whole of", PART_OF),
   phrase("1007650", "1986", "has as part", PART_OF),
   phrase(
     "1009860",
-    "1981",
+    "6066",
     "is by definition intended as indergoer of a",
     CONCERNING,
   ),
@@ -268,12 +268,13 @@ describe("orient (#1124)", () => {
   });
 
   // #1248: 5138 is stored located first on purpose (role 2 on the left),
-  // as its name and 1981 phrase read; Create Binary Fact keeps doing so.
+  // under its 1986 phrase on Gellish 2020 (#17); Create Binary Fact keeps
+  // doing so.
   const located = relationReadings(
     "5138",
     "being located in a physical object",
+    ["is a location that includes"],
     ["is located in"],
-    ["is a location with in it"],
   );
 
   it("stores a 5138 fact located first, as written or swapped (#1248)", () => {
@@ -283,7 +284,7 @@ describe("orient (#1124)", () => {
       phrase: "is located in",
       rh: "2",
     });
-    expect(orient("2", "is a location with in it", "1", located)).toEqual({
+    expect(orient("2", "is a location that includes", "1", located)).toEqual({
       lh: "1",
       phrase: "is located in",
       rh: "2",
@@ -294,8 +295,8 @@ describe("orient (#1124)", () => {
     const residing = relationReadings(
       "1000006595",
       "residing in",
-      [],
       ["is residence of"],
+      [],
       "stored-role-2-first",
     );
     expect(orient("1", "residing in", "2", residing)).toEqual({
@@ -307,6 +308,20 @@ describe("orient (#1124)", () => {
       lh: "1",
       phrase: "residing in",
       rh: "2",
+    });
+  });
+
+  it("stores 4692 content first under its base phrase: it kept 2012's tags (#17)", () => {
+    const contained = relationReadings(
+      "4692",
+      "containment of an individual physical object",
+      ["is contained by"],
+      ["is container of", "contains"],
+    );
+    expect(orient("vase", "contains", "keys", contained)).toEqual({
+      lh: "keys",
+      phrase: "is contained by",
+      rh: "vase",
     });
   });
 

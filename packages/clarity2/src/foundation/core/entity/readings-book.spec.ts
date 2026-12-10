@@ -22,12 +22,12 @@ const phraseFact = (fact_uid: Uid, relation: Uid, phrase: string) => ({
 
 const PHRASES: Record<Uid, Record<Uid, any[]>> = {
   [PART_OF]: {
-    "1981": [phraseFact("2", PART_OF, "is a part of")],
+    "6066": [phraseFact("2", PART_OF, "is a part of")],
     "1986": [phraseFact("3", PART_OF, "has as part")],
   },
   [RESIDING_IN]: {
-    "1981": [],
-    "1986": [phraseFact("4", RESIDING_IN, "is residence of")],
+    "6066": [phraseFact("4", RESIDING_IN, "is residence of")],
+    "1986": [],
   },
 };
 
@@ -63,7 +63,7 @@ describe("loadReadings (#1248)", () => {
     expect(a.getFactsWithExactRelation).toHaveBeenCalledTimes(2);
     expect(a.getFactsWithExactRelation).toHaveBeenCalledWith(
       PART_OF,
-      "1981",
+      "6066",
       SCOPE,
     );
   });

@@ -7,7 +7,7 @@ import { Uid } from "@relica/types";
 
 // #1113: the Kind of Relation form's payload becomes the new relation kind's
 // definition: one specialization per supertype (the library's partial/full
-// split), the roles it narrows (5944/5945), how a fact with it reads (1981
+// split), the roles it narrows (5944/5945), how a fact with it reads (6066
 // forward, 1986 inverse), which are its alternative names. Only the
 // specializations carry a definition.
 
@@ -96,14 +96,14 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
       },
       {
         lh: ["1", "has as inspector"],
-        rel: ["1981", "is a synonym of"],
+        rel: ["6066", "is a base phrase for"],
         rh: RELATION,
         partial: "",
         full: undefined,
       },
       {
         lh: ["1", "is inspector in"],
-        rel: ["1986", "is an inverse of"],
+        rel: ["1986", "is an inverse phrase for"],
         rh: RELATION,
         partial: "",
         full: undefined,
@@ -123,7 +123,7 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
       options,
     );
 
-    expect(rows(facts).map((r) => r.rel[0])).toEqual(["1146", "1981", "1986"]);
+    expect(rows(facts).map((r) => r.rel[0])).toEqual(["1146", "6066", "1986"]);
   });
 
   it("writes role-1 on 5944 and role-2 on 5945, the relation first", async () => {
@@ -208,9 +208,9 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
 
     expect(rows(facts).map((r) => [r.lh[1], r.rel[0]])).toEqual([
       ["involvement as inspector", "1146"],
-      ["has as inspector", "1981"],
-      ["is inspected by", "1981"],
-      ["inspection involvement", "1981"],
+      ["has as inspector", "6066"],
+      ["is inspected by", "6066"],
+      ["inspection involvement", "6066"],
       ["is inspector in", "1986"],
       ["inspects", "1986"],
     ]);
@@ -238,7 +238,7 @@ describe("relation writer: Kind of Relation payload (#1113)", () => {
         "1146",
         [INVOLVEMENT_AS_PERFORMER, "involvement as performer"],
       ],
-      [["1", "has as inspector"], "1981", RELATION],
+      [["1", "has as inspector"], "6066", RELATION],
     ]);
   });
 

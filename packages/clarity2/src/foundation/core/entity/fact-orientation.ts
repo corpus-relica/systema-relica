@@ -11,7 +11,7 @@ import { Uid } from "@relica/types";
 export type OrientationBasis =
   /** A `stored-role-2-first` relation (5138): role 2 is on the left. */
   | "stored-role-2-first"
-  /** The stored phrase reads role 1 first (the name, usually a 1981). */
+  /** The stored phrase reads role 1 first (the name, usually a 6066). */
   | "role-1-first-phrase"
   /** The stored phrase reads role 2 first (usually a 1986): stored inverse. */
   | "role-2-first-phrase"

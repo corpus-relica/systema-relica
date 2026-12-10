@@ -16,7 +16,7 @@ import { Uid } from "@relica/types";
 type PhraseSource = Pick<ArchivistService, "getFactsWithExactRelation">;
 
 /**
- * The relation's first forward phrase (its 1981 with the lowest fact UID,
+ * The relation's first forward phrase (its 6066 with the lowest fact UID,
  * in the caller's collections), e.g. 5644 "has as participant", or `name`
  * when it has none (11 of the 50 involvement relations; 1254 "composition
  * of an occurrence"). Archivist accepts the name and every phrase, so all

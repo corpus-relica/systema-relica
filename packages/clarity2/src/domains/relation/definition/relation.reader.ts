@@ -21,7 +21,7 @@ const REQUIRED_ROLES = [REQUIRES_ROLE_1, REQUIRES_ROLE_2];
  * A kind of relation's model: the common kind model, its required roles
  * (#841: inherited up the 1146 hierarchy; #1232: named, with the kind that
  * declares each), and its realizations both ways (5091). Its reading
- * phrases (1981 forward, 1986 backward) are its names (#1113, #1227).
+ * phrases (6066 forward, 1986 backward, #17) are its names (#1113, #1227).
  */
 @Injectable()
 export class RelationReader {

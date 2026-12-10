@@ -1,13 +1,15 @@
 /**
  * The names and phrases dev records for the relations the readers read
- * (#1248), in fact UID order: [relation, name, 1981 phrases, 1986 phrases].
+ * (#1248), in fact UID order: [relation, name, forward phrases, backward
+ * phrases]. Dev's 2012 phrases, given as Gellish 2020 records them (#17):
+ * the forward ones as 6066 base phrases; 5138's as 2020 tags them.
  * Reader specs plug `devReadings()` into their Archivist mock so their
  * facts read the way dev reads them. Regenerate from dev if a relation's
  * phrases change.
  */
 import { type ReadingsBook, bookFrom } from "../readings-book";
 import { relationReadings } from "../relation-readings";
-import { Uid } from "@relica/types";
+import { BACKWARD_PHRASE, FORWARD_PHRASE, Uid } from "@relica/types";
 
 export const DEV_PHRASES: [Uid, string, string[], string[]][] = [
   [
@@ -264,8 +266,8 @@ export const DEV_PHRASES: [Uid, string, string[], string[]][] = [
   [
     "5138",
     "being located in a physical object",
-    ["is located in"],
-    ["is a location with in it"],
+    ["is a location that includes", "is the location of"],
+    ["is located in", "is present in", "is situated in"],
   ],
   [
     "5283",
@@ -395,8 +397,10 @@ export function devReadings(subtypesOf5138: Uid[] = []) {
     getFactsWithExactRelation: jest.fn(
       async (uid: Uid, rel: Uid, _scope?: Uid[]) => {
         const row = byUid.get(uid);
-        if (!row || (rel !== "1981" && rel !== "1986")) return [];
-        const phrases = rel === "1981" ? row[2] : row[3];
+        if (!row || (rel !== FORWARD_PHRASE && rel !== BACKWARD_PHRASE)) {
+          return [];
+        }
+        const phrases = rel === FORWARD_PHRASE ? row[2] : row[3];
         return phrases.map((p, i) => phraseFact(row[0], p, `${rel}0${i}`));
       },
     ),

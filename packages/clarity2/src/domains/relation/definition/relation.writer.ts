@@ -50,8 +50,9 @@ const UNTAGGED =
  * LH of its definition facts and on both sides of its name facts:
  * - its specializations (1146), with the library's definition split;
  * - the roles it narrows (5944/5945); the others it inherits;
- * - how a fact with it reads (1981 forward, 1986 inverse): its alternative
- *   names, since a synonym is a forward phrase.
+ * - how a fact with it reads: its base phrases (6066, role 1 first) and
+ *   inverse phrases (1986, role 2 first), Gellish 2020's names for them
+ *   (#17).
  * The Kind of Relation form is the only source of relation models.
  */
 @Injectable()

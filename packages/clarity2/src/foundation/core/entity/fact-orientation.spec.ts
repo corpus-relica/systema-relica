@@ -62,8 +62,8 @@ const OUTPUT = relationReadings(
 const LOCATED_IN = relationReadings(
   "5138",
   "being located in a physical object",
+  ["is a location that includes"],
   ["is located in"],
-  ["is a location with in it"],
 );
 const LANDMARK = relationReadings(
   "1000004331",

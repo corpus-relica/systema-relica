@@ -33,7 +33,7 @@ const NAMES: Record<Uid, string> = {
   [ABOUT]: "information about an individual thing",
   [SPECIFICATION]: "specification of an individual thing",
 };
-// Each relation's 1981 phrases, as Archivist answers them.
+// Each relation's 6066 base phrases, as Archivist answers them.
 const PHRASES: Record<Uid, { fact_uid: Uid; phrase: string }[]> = {
   [DESCRIBED_IN]: [{ fact_uid: "1007790", phrase: "is described in" }],
   [ABOUT]: [{ fact_uid: "1004244", phrase: "is described by information" }],
@@ -66,7 +66,7 @@ const archivist = {
       return (PHRASES[uid] ?? []).map(({ fact_uid, phrase }) => ({
         fact_uid,
         lh_object_name: phrase,
-        rel_type_uid: "1981",
+        rel_type_uid: "6066",
         rh_object_uid: uid,
       }));
     },
@@ -189,9 +189,9 @@ describe("piece-of-information writer (#1121)", () => {
     ]);
     // #1248: the readings take both phrase lists.
     expect(phraseLookups).toEqual([
-      [ABOUT, "1981", [COLLECTION.uid]],
+      [ABOUT, "6066", [COLLECTION.uid]],
       [ABOUT, "1986", [COLLECTION.uid]],
-      [SPECIFICATION, "1981", [COLLECTION.uid]],
+      [SPECIFICATION, "6066", [COLLECTION.uid]],
       [SPECIFICATION, "1986", [COLLECTION.uid]],
     ]);
   });

@@ -16,11 +16,12 @@ export const KIND_OF_RELATION_RELATIONS = {
 } as const;
 
 // How a fact with the relation reads: "'phrase' > rel > relation", the
-// phrase in lh_object_name, as the library stores them. These are the
-// relation's alternative names: a synonym is a forward phrase.
+// phrase in lh_object_name, as Gellish 2020 stores them (#17): a base phrase
+// (6066) reads role 1 first, an inverse phrase (1986) role 2 first. Each is
+// written with the phrase the library records for it.
 export const RELATION_PHRASE_RELATIONS = {
-  forward: { uid: "1981", phrase: "is a synonym of" },
-  inverse: { uid: "1986", phrase: "is an inverse of" },
+  forward: { uid: "6066", phrase: "is a base phrase for" },
+  inverse: { uid: "1986", phrase: "is an inverse phrase for" },
 } as const;
 
 // Model type identifiers

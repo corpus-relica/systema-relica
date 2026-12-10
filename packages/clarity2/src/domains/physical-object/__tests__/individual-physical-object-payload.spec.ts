@@ -50,7 +50,7 @@ const NAMES: Record<Uid, string> = {
 // The numbers the caller already sees classified (MDR-003: a number's UID is
 // its written value, #31).
 const CLASSIFIED: Record<Uid, Uid[]> = { "#19E-2": ["928234"] };
-// Forward phrases (1981) by relation; the cook has none.
+// Forward phrases (6066) by relation; the cook has none.
 const PHRASES: Record<Uid, { fact_uid: Uid; name: string }[]> = {
   [PARTICIPANT]: [{ fact_uid: "1001", name: "has as participant" }],
   "4761": [
@@ -109,7 +109,7 @@ const writer = () =>
             fact_uid: p.fact_uid,
             lh_object_uid: uid,
             lh_object_name: p.name,
-            rel_type_uid: "1981",
+            rel_type_uid: "6066",
             rh_object_uid: uid,
           }));
         },
@@ -364,9 +364,9 @@ describe("individual-physical-object writer (#1117)", () => {
     ]);
     // #1248: the readings take both phrase lists.
     expect(phraseLookups).toEqual([
-      ["4761", "1981", [COLLECTION.uid]],
+      ["4761", "6066", [COLLECTION.uid]],
       ["4761", "1986", [COLLECTION.uid]],
-      [COOK, "1981", [COLLECTION.uid]],
+      [COOK, "6066", [COLLECTION.uid]],
       [COOK, "1986", [COLLECTION.uid]],
     ]);
   });

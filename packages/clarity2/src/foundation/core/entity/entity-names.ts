@@ -14,6 +14,7 @@ export const NAME_RELATION_ORDER = [
   "1984", // noun form
   "1985", // active form
   "5668", // infinitive
+  "6066", // base phrase (a relation's forward reading, #17)
   "1986", // inverse phrase
 ] as const satisfies readonly Uid[];
 

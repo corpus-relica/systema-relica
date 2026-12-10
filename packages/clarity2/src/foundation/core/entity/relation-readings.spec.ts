@@ -23,7 +23,7 @@ describe("the orientation exceptions", () => {
     expect(new Set(relations).size).toBe(relations.length);
   });
 
-  it("are the 13 swapped-tag relations checked in #1124, and 5138 with its subtypes", () => {
+  it("are the 13 swapped-tag relations checked in #1124, 5138 with its subtypes, and its subtypes with 2012's tags (#17)", () => {
     expect([...SWAPPED_TAGS].sort()).toEqual(
       [
         "5017",
@@ -44,6 +44,11 @@ describe("the orientation exceptions", () => {
     expect(
       ORIENTATION_EXCEPTIONS.filter((e) => e.kind === "stored-role-2-first"),
     ).toEqual([expect.objectContaining({ relation: "5138", subtypes: true })]);
+    expect(
+      ORIENTATION_EXCEPTIONS.filter(
+        (e) => e.kind === "stored-role-2-first-tags-swapped",
+      ).map((e) => e.relation),
+    ).toEqual(["4692", "5880", "5895", "5896"]);
   });
 
   it("leave out relations whose phrase already says which end is which", () => {
@@ -84,10 +89,10 @@ describe("phraseFrom (#1248)", () => {
     const located = relationReadings(
       "5138",
       "being located in a physical object",
+      ["is a location that includes"],
       ["is located in"],
-      ["is a location with in it"],
     );
     expect(phraseFrom(located, 2)).toBe("is located in");
-    expect(phraseFrom(located, 1)).toBe("is a location with in it");
+    expect(phraseFrom(located, 1)).toBe("is a location that includes");
   });
 });

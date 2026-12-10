@@ -49,7 +49,7 @@ export const bookFrom = (readings: RelationReadings[]): ReadingsBook =>
   bookOf(new Map(readings.map((r) => [r.relation, r])));
 
 /**
- * Looks up `relations`' names (one batch) and 1981/1986 phrases (two reads
+ * Looks up `relations`' names (one batch) and 6066/1986 phrases (two reads
  * each), in the caller's collections, and the subtypes of each exception
  * that covers its subtypes (5138: one read). A failed lookup degrades to
  * reading as stored, which is what every reader did before #1248.
