@@ -13,7 +13,6 @@ import {
   Query,
   Body,
   Param,
-  ParseIntPipe,
   BadRequestException,
   HttpException,
   UseInterceptors,
@@ -35,6 +34,8 @@ import {
   toDeleteScope,
 } from "../shared/services/collection-scope.service";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
+import { readUidList, UidListPipe, UidPipe } from "../shared/pipes";
+import type { Uid } from "@relica/types";
 import {
   ENTITY_TYPE_ENDPOINT,
   ENTITY_CATEGORY_ENDPOINT,
@@ -83,11 +84,7 @@ export class EntitiesController {
         uids: {
           type: "array",
           maxItems: ENTITY_METADATA_BATCH_LIMIT,
-          items: {
-            type: "integer",
-            minimum: 1,
-            maximum: Number.MAX_SAFE_INTEGER,
-          },
+          items: { type: "string", example: "730044" },
         },
       },
     },
@@ -104,7 +101,7 @@ export class EntitiesController {
             type: "object",
             required: ["uid", "nature", "category"],
             properties: {
-              uid: { type: "integer" },
+              uid: { type: "string" },
               nature: { type: "string", enum: EntityNatureSchema.options },
               category: { type: "string", enum: EntityCategorySchema.options },
               depth: { type: "integer", minimum: 0 },
@@ -130,9 +127,9 @@ export class EntitiesController {
     const parsed = EntitiesMetadataInputSchema.safeParse(body);
     if (!parsed.success)
       throw new BadRequestException(
-        "uids must contain at most " +
+        "uids must be a list of at most " +
           ENTITY_METADATA_BATCH_LIMIT +
-          " positive safe integers",
+          ' UIDs as text: digits ("730000") or # and a number ("#34E-1")',
       );
     try {
       // The graph is this route's caller, and it places kinds by depth (#1401).
@@ -153,34 +150,17 @@ export class EntitiesController {
   @ApiBearerAuth()
   @ApiQuery({
     name: "uids",
-    description: "Comma-separated list of UIDs",
+    description:
+      'UIDs as text, comma-separated (730044,#34E-1) or a JSON array of strings (["730044","#34E-1"])',
     required: true,
   })
   @ApiResponse({ status: 200, description: "Entities resolved successfully" })
-  async resolveEntitiesGet(@User() user: any, @Query("uids") uids: string) {
+  @ApiResponse({ status: 400, description: "uids missing, or not UID text" })
+  async resolveEntitiesGet(
+    @User() user: any,
+    @Query("uids", UidListPipe) uidArray: Uid[],
+  ) {
     try {
-      if (!uids) {
-        throw new BadRequestException("uids query parameter is required");
-      }
-
-      // Parse the UIDs parameter (expecting format "[1,2,3]" or "1,2,3")
-      let uidArray: number[];
-
-      if (uids.startsWith("[") && uids.endsWith("]")) {
-        // Remove brackets and parse as JSON
-        uidArray = JSON.parse(uids);
-      } else {
-        // Split by comma and parse each number
-        uidArray = uids.split(",").map((uid) => parseInt(uid.trim(), 10));
-      }
-
-      // Validate that all UIDs are valid numbers
-      if (uidArray.some((uid) => isNaN(uid))) {
-        throw new BadRequestException(
-          "Invalid UID format. All UIDs must be valid numbers.",
-        );
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const result = await this.entitiesService.resolveUIDs(
         uidArray,
@@ -212,29 +192,19 @@ export class EntitiesController {
     schema: {
       type: "object",
       properties: {
-        uids: { type: "array", items: { type: "number" } },
+        uids: { type: "array", items: { type: "string" } },
       },
       required: ["uids"],
     },
   })
   @ApiResponse({ status: 200, description: "Entities resolved successfully" })
-  async resolveEntitiesPost(
-    @User() user: any,
-    @Body() body: { uids: number[] },
-  ) {
+  async resolveEntitiesPost(@User() user: any, @Body() body: { uids: Uid[] }) {
+    // UIDs are text (#32): a missing list, or a UID that isn't text, is a 400.
+    const uids = readUidList("uids", body?.uids);
     try {
-      if (!body.uids || !Array.isArray(body.uids)) {
-        throw new BadRequestException("uids array is required in request body");
-      }
-
-      // Validate that all UIDs are valid numbers
-      if (body.uids.some((uid) => typeof uid !== "number" || isNaN(uid))) {
-        throw new BadRequestException("All UIDs must be valid numbers");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const entities = await this.entitiesService.resolveUIDs(
-        body.uids,
+        uids,
         visibleCollections,
       );
 
@@ -258,12 +228,9 @@ export class EntitiesController {
     status: 200,
     description: "Entity type retrieved successfully",
   })
-  async retrieveEntityType(
-    @User() user: any,
-    @Query("uid") uid: number, // Optional query parameter to filter by kind
-  ) {
+  async retrieveEntityType(@User() user: any, @Query("uid", UidPipe) uid: Uid) {
     try {
-      const entityType = await this.entitiesService.getEntityType(+uid);
+      const entityType = await this.entitiesService.getEntityType(uid);
       return entityType;
     } catch (error) {
       return {
@@ -284,12 +251,12 @@ export class EntitiesController {
   })
   async retrieveEntityCategory(
     @User() user: any,
-    @Query("uid") uid: number, // Optional query parameter to filter by kind
+    @Query("uid", UidPipe) uid: Uid,
   ) {
     try {
       const visibleCollections = user?.visibleCollections || [];
       const entityCat = await this.entitiesService.getEntityCategory(
-        +uid,
+        uid,
         visibleCollections,
       );
       return entityCat;
@@ -340,8 +307,8 @@ export class EntitiesController {
       properties: {
         uids: {
           type: "array",
-          items: { type: "number" },
-          description: "Array of entity UIDs to delete",
+          items: { type: "string" },
+          description: "Array of entity UIDs to delete, as text",
         },
       },
       required: ["uids"],
@@ -358,29 +325,20 @@ export class EntitiesController {
   @UseInterceptors(CollectionScopeInterceptor)
   async deleteEntities(
     @User() user: AuthenticatedRequest["user"],
-    @Body() body: { uids: number[] },
+    @Body() body: { uids: Uid[] },
   ) {
     try {
-      if (!body.uids || !Array.isArray(body.uids)) {
-        throw new BadRequestException("uids array is required in request body");
-      }
-
-      if (body.uids.length === 0) {
-        throw new BadRequestException("uids array cannot be empty");
-      }
-
-      // Validate that all UIDs are valid numbers
-      if (body.uids.some((uid) => typeof uid !== "number" || isNaN(uid))) {
-        throw new BadRequestException("All UIDs must be valid numbers");
-      }
+      // UIDs are text (#32): an empty or missing list, or a UID that isn't
+      // text, is a 400 before anything is deleted.
+      const uids = readUidList("uids", body?.uids);
 
       const result = await this.entitiesService
-        .deleteEntities(body.uids, toDeleteScope(user ?? {}))
+        .deleteEntities(uids, toDeleteScope(user ?? {}))
         .catch(rethrowDenial);
 
       return {
         success: true,
-        deletedUids: body.uids,
+        deletedUids: uids,
         result,
       };
     } catch (error) {
@@ -422,7 +380,7 @@ export class EntitiesController {
               type: "array",
               items: {
                 type: "object",
-                properties: { uid: { type: "number" } },
+                properties: { uid: { type: "string" } },
               },
               description:
                 "Entities in the hierarchy, ordered from specific to general",
@@ -443,13 +401,9 @@ export class EntitiesController {
   @UseInterceptors(CollectionScopeInterceptor)
   async getSpecializationHierarchy(
     @User() user: AuthenticatedRequest["user"],
-    @Param("uid", ParseIntPipe) uid: number,
+    @Param("uid", UidPipe) uid: Uid,
   ) {
     try {
-      if (!uid || uid <= 0) {
-        throw new BadRequestException("Valid UID parameter is required");
-      }
-
       const visibleCollections = user?.visibleCollections || [];
       const result = await this.entitiesService.getSpecializationHierarchy(
         uid,
