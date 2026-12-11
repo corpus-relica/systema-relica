@@ -27,6 +27,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
   let pgPool: Pool;
   let redis: Redis;
   let typeDetector: TypeDetectorService;
+  let cache: CacheService;
   let servicesReady = false;
   let methodDefKindUid: Uid;
 
@@ -63,6 +64,7 @@ describe("Relica method definition — meta-ontology E2E", () => {
         null as any,
       );
       const cacheService = new CacheService(redis, linearizationService);
+      cache = cacheService;
       const gellishBaseService = new GellishBaseService(
         graphService,
         cacheService,
@@ -141,6 +143,10 @@ describe("Relica method definition — meta-ontology E2E", () => {
     }
   });
 
+  // #22: read the whole lineage, not one supertype per step. On Gellish
+  // 2020 procedure's supertype prescription (493740) has two, a higher order
+  // relation (5517) and information (970002), and the first of them leads to
+  // relation, not to aspect.
   it("supertype chain reaches aspect (790229)", async () => {
     if (!servicesReady) return;
 
@@ -151,21 +157,11 @@ describe("Relica method definition — meta-ontology E2E", () => {
       "790229", // aspect
     ];
 
-    let currentUid = methodDefKindUid;
-    const visited: Uid[] = [];
+    const lineage = await cache.lineageOf(methodDefKindUid);
 
-    for (let i = 0; i < 10; i++) {
-      const result = await pgPool.query(
-        `SELECT rh_object_uid FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
-        [currentUid],
-      );
-      if (result.rows.length === 0) break;
-      currentUid = result.rows[0].rh_object_uid;
-      visited.push(currentUid);
-    }
-
+    expect(lineage[0]).toBe(methodDefKindUid);
     for (const uid of expectedChain) {
-      expect(visited).toContain(uid);
+      expect(lineage).toContain(uid);
     }
   });
 });
