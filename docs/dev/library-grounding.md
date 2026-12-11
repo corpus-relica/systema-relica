@@ -44,8 +44,11 @@ aspect and occurrence); they are decided with the other accepted ones (#20).
 - **Kinds C3 can't order.** 4838 qualitative bounding of an aspect, 1772 positioning in a
   property space, three equipment kinds (100032 crystalliser, 520073 cyclone separator,
   520084 distillation column) and the kinds below them reach 730000, but their supertypes
-  can't be put in one order Relica's lineage accepts. That is Relica's ordering meeting
-  multiple inheritance, not a gap in the library, and #46 gives them a lineage.
+  can't be put in one order C3 accepts. That is Relica's ordering meeting multiple
+  inheritance, not a gap in the library. Since #46 Archivist gives them a fallback lineage
+  (the kind first, every kind before its supertypes, Relica's parent order otherwise; see
+  `packages/archivist/AODF.md`, "Kinds C3 can't order"), and the rebuild lists them as
+  `c3Fallbacks`.
 - **Kinds placed through 1146's subtypes.** Eight manufacturer's products are placed only by
   5396 "is a model of", which the caches don't read: #45.
 

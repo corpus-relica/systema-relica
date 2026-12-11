@@ -70,7 +70,7 @@
   - Key files: `test/jest-e2e.json`, `test/e2e/{template,global-setup,global-teardown,clone-environment,setup-file,harness}.ts`.
 - **Taxonomy caches** (#1047): `rlc:entity:<uid>:lineage` (list) and `rlc:entity:<uid>:subtypes` (set) mirror the 1146/1726 facts and are **correct by construction**.
   - Invariant:
-    - for every lh X of a 1146/1726 fact, `lineage(X) = calculateLineage(X)` (X first, then its C3-ordered ancestors, unscoped);
+    - for every lh X of a 1146/1726 fact, `lineage(X) = calculateLineage(X)` (X first, then its C3-ordered ancestors, unscoped; see "Kinds C3 can't order" below);
     - no other entity has a lineage key;
     - `subtypes(A) = { X : A ∈ lineage(X), X ≠ A }`.
   - Every write that creates, deletes or changes a 1146/1726 fact calls `CacheService.reconcile(uids)` **after COMMIT**, with the lh of the affected facts (old and new side):
@@ -86,8 +86,14 @@
     - it computes every lineage with the same code, writing nothing, and fails the job on any query error;
     - it writes lineages, then swaps each subtypes set in;
     - it removes keys nothing implies.
-    - Entities with no C3 lineage are reported and get no key.
+    - Entities whose hierarchy has a cycle get no lineage and no key, and are reported as `c3Errors`; kinds ordered by the fallback below are reported as `c3Fallbacks` (the rebuild's status and its last-rebuild record, reconcile's summary, Prism's log, the dashboard card). Only `c3Errors` make the dashboard's last-rebuild check warn.
     - It takes about 24 s on dev-sized data. Not for routine repair; writes made during a run can be overwritten.
+- **Kinds C3 can't order** (#46, `src/linearization/fallback-lineage.ts`): Gellish gives a kind a SET of supertypes, and their order is Relica's (`orderParents`: category, longest route from the root, defining fact UID, #1059). C3 also needs every parent's own lineage to agree on the order of the ancestors they share; when two disagree, c3-linearization answers "cannot find C3-linearization", and `LinearizationService` uses `fallbackLineage` instead (`lineageWithOrder` says which order it used):
+  - the kind first, and every ancestor after all of its subtypes among the kind's ancestors;
+  - among the ancestors that may come next, the one a depth-first walk from the kind through the ordered parents meets first, so the nearest, category-first parent's chain comes first and the kind's first quintessential root is its category, as with C3;
+  - deterministic: it reads only the ordered parents.
+  - It gives up C3's monotonicity (a kind's lineage keeping each parent's own order), which matters only when one method name is mounted on two of the kind's ancestors. Lineages C3 can build are unchanged, and a cycle ("circular dependency found") still throws `LineageC3Error`.
+  - On a fresh Gellish 2020 install, 19 of 72,781 kinds: 4838 qualitative bounding of an aspect and three below it, 1772 positioning in a property space and three below it (including the positionings `placeIn` writes), and 11 equipment kinds (crystalliser, cyclone separator, distillation column and their subtypes).
 - **Entity embeddings** (#963): `entity_embeddings` (migration 008) holds one embedding per thing, `vector(1536)` with an HNSW cosine index, plus the model id and a hash of the text it was made from. `search:hybrid` reads it for meaning matches (#965, under Name search); writes keep it fresh (#964, below).
   - Text (`src/embedding/embed-text.ts` `composeEmbedText`): `name (other names): full definition`, or `name (other names): is a <parents>` without one; up to 8 names from the 1980 family (a symbol and its full name both count); 2000-char cap; sha256 per text. The parts come from `embedTextPartsQuery`, which reads **public and global facts only**, so a private synonym on a library kind never shapes a vector other users search; a thing with no public or global defining fact reads the collections its defining facts are in.
   - Which things: the lh of every 1146/1225/1726 fact, minus what `search:hybrid` never fuzzy-matches (`src/search/never-fuzzy.ts`, shared): date UIDs, individuals of temporal kinds, values of number kinds. About 26,700 on dev.
