@@ -61,7 +61,8 @@ describe("kind-taking methods check the kind's category — content check (#1268
   const RELATION = "2850";
   const OCCURRENCE = "193671";
   const STATE = "790123";
-  const ASPECT = "790229";
+  /** On Gellish 2020 only a characteristic plays 5025's first role, so the aspect kind is one. */
+  const CHARACTERISTIC = "790183";
   const INFORMATION = "970002";
   const CITY = "700008";
   const WIND_DIRECTION = "553777";
@@ -164,7 +165,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     poKind = await kind("gadget", PHYSICAL_OBJECT);
     occurrenceKind = await kind("tinkering", OCCURRENCE);
     stateKind = await kind("being warm", STATE);
-    aspectKind = await kind("sheen", ASPECT);
+    aspectKind = await kind("sheen", CHARACTERISTIC);
     informationKind = await kind("memo", INFORMATION);
     upperKind = await kind("upper notion", ANYTHING);
 

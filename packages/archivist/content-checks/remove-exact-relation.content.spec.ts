@@ -488,15 +488,16 @@ describe("Remove methods delete their exact relation only — content check (#12
   });
 
   describe("#1315: removeAspect takes the aspect, and keeps a number something else uses", () => {
-    const ASPECT = "790229";
-    let heft: Uid; // an aspect kind
+    /** On Gellish 2020 only a characteristic plays 5025's first role (quantified characteristic). */
+    const CHARACTERISTIC = "790183";
+    let heft: Uid; // an aspect kind, a characteristic
     let otherCollection: Uid;
 
     beforeAll(async () => {
       heft = (
         await mintKind(s.factService, {
           name: named("heft"),
-          parentUid: ASPECT,
+          parentUid: CHARACTERISTIC,
           collectionUid,
         })
       ).uid;

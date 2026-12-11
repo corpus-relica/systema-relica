@@ -86,7 +86,8 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
   const STATE_UID = "790123"; // mount (2069 instance) — mirrors setOccurrenceBegin/End/Point
   const OCCURRENCE_UID = "193671"; // ⊂ 790123
   const POINT_IN_TIME_UID = "550023";
-  const MS_UNIT_UID = "1000000023";
+  /** Relica's "time in milliseconds" (under 4690), found by name: its UID is seed-allocated. */
+  let MS_UNIT_UID: Uid;
 
   const REQUIRED_METHODS = [
     { kindUid: STATE_UID, name: "reanchorBegin" },
@@ -164,6 +165,18 @@ describe("reanchor{Begin,End,Point} — content check (#883)", () => {
       throw new Error("Content check: no collection found in the dev snapshot");
     }
     collectionUid = collRows.rows[0].collection_uid;
+
+    const msRows = await pgPool.query(
+      `SELECT lh_object_uid FROM facts
+        WHERE rel_type_uid = '1146' AND rh_object_uid = '4690'
+          AND lh_object_name = 'time in milliseconds'`,
+    );
+    if (msRows.rows.length !== 1) {
+      throw new Error(
+        `Content check: expected one "time in milliseconds" under 4690 in the dev snapshot, found ${msRows.rows.length}`,
+      );
+    }
+    MS_UNIT_UID = msRows.rows[0].lh_object_uid;
 
     const configService = new ConfigService();
     graphService = new GraphServicePg(configService);

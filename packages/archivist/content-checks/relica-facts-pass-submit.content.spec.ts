@@ -24,6 +24,11 @@ import {
  * without Submit's check (MethodAuthorService), and a mount on 730000
  * "anything" or 2850 "relation" isn't an aspect possession Gellish 2020's
  * roles allow: it is Relica's convention for "this kind has this method".
+ * Left out too: a collection's classification (`collection > 1225 > 970178
+ * "collection of ideas"` or a kind of it). Relica's collection code writes
+ * it directly (SubmissionService), and on Gellish 2020 970178 is a plural
+ * object under "concept", not an individual thing, so 1225's first role
+ * refuses it; the library classifies its own 78 collections the same way.
  *
  * The check runs as an admin who sees every collection, so Relica's own
  * relation phrases count. Duplicates are not looked for (a stored fact would
@@ -67,6 +72,9 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
                    WHERE m.rel_type_uid = '1225' AND k.rel_type_uid = '1146'
                      AND k.lh_object_name = 'Relica method definition'
                      AND k.rh_object_uid = '911621'))
+            AND NOT (rel_type_uid = '1225' AND (rh_object_uid = '970178' OR rh_object_uid IN (
+                  SELECT lh_object_uid FROM facts
+                   WHERE rel_type_uid = '1146' AND rh_object_uid = '970178')))
           ORDER BY length(fact_uid), fact_uid`,
       )
     ).rows;

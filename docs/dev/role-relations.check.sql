@@ -17,18 +17,18 @@
 --                              4731, 4733 or 4714
 --   role-without-grant         a role 5944/5945 name with no grant of the 5343
 --                              family anywhere on its 1146 chain, besides the
---                              five known below
+--                              four known below
 --   unrecorded-grant-phrase    a 5343-family fact whose phrase is neither the
 --                              relation's name nor one of its 1981, 1986 or
 --                              6066 phrases (the walk would read it as stored)
 --
 -- Known roles without a grant, as released (left so; the release is the
--- source): 990157 social entity (a kind 6316/6317 name as a role), 6440
--- business partner (under legal entity and social entity), 6458 management
--- board and 6470 group management board (under organisation), 790378
--- verified (an assessment status). The release leaves 640082 owner without
--- one too; Relica grants it to social entity, since its ownership methods
--- need it (seed `900_role grants, Relica-authored (#21)`).
+-- source): 990157 social entity (a kind 6316/6317 name as a role), 6458
+-- management board and 6470 group management board (under organisation),
+-- 790378 verified (an assessment status). The release leaves 640082 owner
+-- and 6440 business partner (a kind of owner) without one too; Relica grants
+-- owner to social entity, since its ownership methods need it, and business
+-- partner inherits it (seed `900_role grants, Relica-authored (#21)`).
 
 WITH RECURSIVE
 grant_rels(uid) AS (
@@ -69,7 +69,7 @@ UNION ALL
 SELECT 'role-without-grant', r.role,
        (SELECT lh_object_name FROM facts WHERE lh_object_uid = r.role AND rel_type_uid = '1146' LIMIT 1)
   FROM named_roles r
- WHERE r.role NOT IN ('990157', '6440', '6458', '6470', '790378')
+ WHERE r.role NOT IN ('990157', '6458', '6470', '790378')
    AND NOT EXISTS (SELECT 1 FROM chains c JOIN grant_roles g ON g.role = c.level
                     WHERE c.role = r.role)
 UNION ALL

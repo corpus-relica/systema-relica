@@ -60,6 +60,8 @@ import { withRealValidation } from "../test/e2e/method-services";
  */
 
 const ASPECT_ROOT_UID = "790229";
+/** On Gellish 2020 only a characteristic plays 5025's first role (quantified characteristic). */
+const CHARACTERISTIC_UID = "790183";
 const PHYSICAL_OBJECT_UID = "730044";
 const ANYTHING_UID = "730000";
 const QUALIFICATION_REL = "5020"; // is qualified as
@@ -100,7 +102,7 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
   // Fixture ontology
   let widgetKindUid: Uid; // ⊂ 730044 physical object
   let priorityKindUid: Uid; // ⊂ 790229 aspect (qualified)
-  let temperatureKindUid: Uid; // ⊂ 790229 aspect (quantified)
+  let temperatureKindUid: Uid; // ⊂ 790183 characteristic ⊂ aspect (quantified)
   let highUid: Uid; // qualification vocabulary of priority
   let lowUid: Uid;
   let unitUid: Uid; // UoM entity
@@ -305,8 +307,8 @@ describe("Envelope aspect instance methods — content check (#848)", () => {
       uniqueName("priority"),
     );
     temperatureKindUid = await createKind(
-      ASPECT_ROOT_UID,
-      "aspect",
+      CHARACTERISTIC_UID,
+      "characteristic",
       uniqueName("temperature"),
     );
 
