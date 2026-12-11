@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from ..transport import PortalRestClient
+from ..transport.errors import PortalError
+from ..uids import UID_DESCRIPTION, is_uid, not_a_uid_message
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +90,36 @@ class ToolRegistry:
         tool = self.get(name)
         args = arguments or {}
         logger.debug("tool %s(%s)", name, ", ".join(sorted(args)))
+        check_uid_arguments(tool, args)
         return await tool.handler(ctx, **args)
+
+
+class ToolArgumentError(PortalError):
+    """A tool was called with an argument it can't send, e.g. a UID as a number.
+
+    A `PortalError`, so the tool bridge answers it to the model as a failed call
+    (which it can correct) instead of ending the turn."""
+
+
+def check_uid_arguments(tool: Tool, args: Dict[str, Any]) -> None:
+    """Refuse a UID argument that isn't UID text (#36).
+
+    Never converted: Portal refuses a UID sent as a JSON number (#32), and a
+    quiet `str(730044)` here would hide a model that has the format wrong. The
+    message says how to send it, so the model can call again."""
+    properties = tool.parameters.get("properties", {})
+    for key, value in args.items():
+        schema = properties.get(key)
+        if value is None or not isinstance(schema, dict):
+            continue
+        if is_uid_schema(schema) and not is_uid(value):
+            raise ToolArgumentError(not_a_uid_message(key, value))
+        if is_uid_schema(schema.get("items")):
+            if not isinstance(value, list):
+                raise ToolArgumentError(f"{key} must be a list of UIDs. {UID_DESCRIPTION}")
+            for item in value:
+                if not is_uid(item):
+                    raise ToolArgumentError(not_a_uid_message(f"each of {key}", item))
 
 
 def tool(
@@ -118,9 +149,27 @@ def tool(
     return decorate
 
 
+def uid_param(description: str) -> Dict[str, Any]:
+    """A UID parameter: text, described with what a UID looks like (#36).
+
+    The registry knows a UID parameter by that wording (`is_uid_schema`) and
+    refuses a value that isn't UID text, so every UID parameter is made here."""
+    return {"type": "string", "description": f"{description} {UID_DESCRIPTION}"}
+
+
+def uids_param(description: str) -> Dict[str, Any]:
+    """A list of UIDs, each one text."""
+    return {"type": "array", "items": uid_param("A UID."), "description": description}
+
+
+def is_uid_schema(schema: Any) -> bool:
+    return (
+        isinstance(schema, dict)
+        and schema.get("type") == "string"
+        and str(schema.get("description", "")).endswith(UID_DESCRIPTION)
+    )
+
+
 # Reusable parameter fragments — UIDs are the graph's universal currency, so
 # describing them once keeps the descriptions consistent across tools.
-UID_PARAM = {
-    "type": "integer",
-    "description": "The UID of the entity (a Relica entity identifier).",
-}
+UID_PARAM = uid_param("The UID of the entity (a Relica entity identifier).")

@@ -30,14 +30,15 @@ import json
 from typing import Any, Dict, Optional
 
 from ..environment.projection import compact_fact, distill_all
-from .registry import ToolContext, ToolRegistry, UID_PARAM, tool
+from ..uids import path_uid
+from .registry import ToolContext, ToolRegistry, UID_PARAM, tool, uid_param
 from .shaping import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
     MAX_RESULT_CHARS,
     cone_order,
     distinct_subtypes,
-    number_of,
+    uid_key,
     page,
 )
 
@@ -87,20 +88,14 @@ SEARCH_MAX_LIMIT = 25
                 f"({SEARCH_DEFAULT_LIMIT} if omitted)."
             ),
         },
-        "kindUID": {
-            "type": "integer",
-            "description": (
-                "Only this kind and its subtypes (kinds, not individuals). "
-                "E.g. 730044 for kinds of physical object."
-            ),
-        },
-        "valuesOf": {
-            "type": "integer",
-            "description": (
-                "Search the values of this kind and its subtypes instead of "
-                "leaving values out. E.g. 1733 (scale) for units of measure."
-            ),
-        },
+        "kindUID": uid_param(
+            "Only this kind and its subtypes (kinds, not individuals). "
+            "E.g. \"730044\" for kinds of physical object."
+        ),
+        "valuesOf": uid_param(
+            "Search the values of this kind and its subtypes instead of "
+            "leaving values out. E.g. \"1733\" (scale) for units of measure."
+        ),
     },
     required=["searchTerm"],
 )
@@ -108,8 +103,8 @@ async def search_text(
     ctx: ToolContext,
     searchTerm: str,
     limit: int = None,
-    kindUID: int = None,
-    valuesOf: int = None,
+    kindUID: str = None,
+    valuesOf: str = None,
 ) -> Any:
     limit = SEARCH_DEFAULT_LIMIT if limit is None else limit
     result = await ctx.rest.get(
@@ -175,7 +170,7 @@ def with_found(result: Any) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def search_by_uid(ctx: ToolContext, uid: int) -> Any:
+async def search_by_uid(ctx: ToolContext, uid: str) -> Any:
     return await ctx.rest.get("/generalSearch/uid", ctx.jwt, params={"uid": uid})
 
 
@@ -197,7 +192,7 @@ async def search_by_uid(ctx: ToolContext, uid: int) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def get_entity_category(ctx: ToolContext, uid: int) -> Any:
+async def get_entity_category(ctx: ToolContext, uid: str) -> Any:
     return await ctx.rest.get("/retrieveEntity/category", ctx.jwt, params={"uid": uid})
 
 
@@ -213,7 +208,7 @@ async def get_entity_category(ctx: ToolContext, uid: int) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def get_entity_type(ctx: ToolContext, uid: int) -> Any:
+async def get_entity_type(ctx: ToolContext, uid: str) -> Any:
     return await ctx.rest.get("/retrieveEntity/type", ctx.jwt, params={"uid": uid})
 
 
@@ -229,8 +224,8 @@ async def get_entity_type(ctx: ToolContext, uid: int) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def get_model(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.get(f"/model/{uid}", ctx.jwt)
+async def get_model(ctx: ToolContext, uid: str) -> Any:
+    return await ctx.rest.get(f"/model/{path_uid(uid)}", ctx.jwt)
 
 
 # --------------------------------------------------------------------------
@@ -249,8 +244,8 @@ async def get_model(ctx: ToolContext, uid: int) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def get_specialization_hierarchy(ctx: ToolContext, uid: int) -> Any:
-    return await ctx.rest.get(f"/entities/specialization-hierarchy/{uid}", ctx.jwt)
+async def get_specialization_hierarchy(ctx: ToolContext, uid: str) -> Any:
+    return await ctx.rest.get(f"/entities/specialization-hierarchy/{path_uid(uid)}", ctx.jwt)
 
 
 @tool(
@@ -285,7 +280,7 @@ async def get_specialization_hierarchy(ctx: ToolContext, uid: int) -> Any:
     required=["uid"],
 )
 async def get_subtypes_cone(
-    ctx: ToolContext, uid: int, limit: int = None, offset: int = None
+    ctx: ToolContext, uid: str, limit: int = None, offset: int = None
 ) -> Any:
     body = await ctx.rest.get("/fact/subtypes-cone", ctx.jwt, params={"uid": uid})
     if not isinstance(body, dict) or not isinstance(body.get("cone"), list):
@@ -344,7 +339,7 @@ async def get_subtypes_cone(
     required=["uid"],
 )
 async def get_all_related_facts(
-    ctx: ToolContext, uid: int, limit: int = None, offset: int = None
+    ctx: ToolContext, uid: str, limit: int = None, offset: int = None
 ) -> Any:
     body = await ctx.rest.get("/fact/all-related", ctx.jwt, params={"uid": uid})
     if not isinstance(body, dict) or not isinstance(body.get("facts"), list):
@@ -355,7 +350,7 @@ async def get_all_related_facts(
     # often means by (unlike a cone row).
     rows = sorted(
         (compact_fact(f) for f in body["facts"] if isinstance(f, dict)),
-        key=lambda f: (number_of(f.get("rel_type_uid")), number_of(f.get("fact_uid"))),
+        key=lambda f: (uid_key(f.get("rel_type_uid")), uid_key(f.get("fact_uid"))),
     )
     kept, meta = page(rows, limit, offset)
     return {**body, "facts": kept, **meta}
@@ -453,9 +448,9 @@ async def validate_query(ctx: ToolContext, query: str) -> Any:
     },
     required=["uid"],
 )
-async def list_methods(ctx: ToolContext, uid: int, forIndividuals: bool = False) -> Any:
+async def list_methods(ctx: ToolContext, uid: str, forIndividuals: bool = False) -> Any:
     params = {"forIndividuals": "true"} if forIndividuals else None
-    return await ctx.rest.get(f"/method/list/{uid}", ctx.jwt, params=params)
+    return await ctx.rest.get(f"/method/list/{path_uid(uid)}", ctx.jwt, params=params)
 
 
 # --------------------------------------------------------------------------
@@ -504,7 +499,7 @@ async def get_environment_facts(
     # seven, so the agent is shown one shape everywhere.
     facts = sorted(
         distill_all(env.get("facts") or []),
-        key=lambda f: number_of(f.get("fact_uid")),
+        key=lambda f: uid_key(f.get("fact_uid")),
     )
     kept, meta = page(facts, limit, offset)
     return {"facts": kept, **meta}

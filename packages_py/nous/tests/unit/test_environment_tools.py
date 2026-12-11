@@ -89,14 +89,14 @@ class TestTransport:
         # away. Over REST no such route exists.
         registry = build_agent_registry()
         args = {
-            "load_entity": {"uid": 1},
-            "load_entities": {"uids": [1, 2]},
-            "load_all_related_facts": {"uid": 1},
-            "load_subtypes_cone": {"uid": 1},
-            "unload_entity": {"uid": 1},
-            "unload_entities": {"uids": [1, 2]},
-            "select_entity": {"uid": 1},
-            "select_fact": {"uid": 2000000001},
+            "load_entity": {"uid": "1"},
+            "load_entities": {"uids": ["1", "2"]},
+            "load_all_related_facts": {"uid": "1"},
+            "load_subtypes_cone": {"uid": "1"},
+            "unload_entity": {"uid": "1"},
+            "unload_entities": {"uids": ["1", "2"]},
+            "select_entity": {"uid": "1"},
+            "select_fact": {"uid": "2000000001"},
             "clear_environment": {},
         }
 
@@ -114,7 +114,7 @@ class TestTransport:
     async def test_credential_rides_the_call(self, ctx, rest):
         # Two users' turns overlap. A credential held anywhere longer-lived
         # would let one user's scope move another user's environment.
-        await build_agent_registry().invoke("load_entity", ctx, {"uid": 42})
+        await build_agent_registry().invoke("load_entity", ctx, {"uid": "42"})
         assert rest.post.await_args.args[1] == "jwt-abc"
 
 
@@ -125,7 +125,7 @@ class TestResultsCarryTheChangeNotTheEnvironment:
 
     APERTURE_ANSWER = {
         "success": True,
-        "facts": [{"fact_uid": 5, "lh_object_uid": 1, "rel_type_uid": 1190, "rh_object_uid": 2}],
+        "facts": [{"fact_uid": "5", "lh_object_uid": "1", "rel_type_uid": "1190", "rh_object_uid": "2"}],
         "environment": {
             "id": "env-1",
             "facts": [{"fact_uid": i} for i in range(77)],
@@ -140,7 +140,7 @@ class TestResultsCarryTheChangeNotTheEnvironment:
 
         for name in EXPECTED_ENVIRONMENT:
             tool = registry.get(name)
-            args = {key: ([1] if spec.get("type") == "array" else 1)
+            args = {key: (["1"] if spec.get("type") == "array" else "1")
                     for key, spec in tool.parameters["properties"].items()}
             result = await registry.invoke(name, ctx, args)
 
@@ -157,12 +157,12 @@ class TestResultsCarryTheChangeNotTheEnvironment:
 
         loaded = [
             {
-                "fact_uid": 2_000_000_000 + i,
-                "lh_object_uid": 1_000 + i,
+                "fact_uid": str(2000000000 + i),
+                "lh_object_uid": str(1000 + i),
                 "lh_object_name": f"kind {i}",
-                "rel_type_uid": 1146,
+                "rel_type_uid": "1146",
                 "rel_type_name": "is a specialization of",
-                "rh_object_uid": 970002,
+                "rh_object_uid": "970002",
                 "rh_object_name": "information",
                 "partial_definition": "a definition " * 20,
             }
@@ -170,10 +170,10 @@ class TestResultsCarryTheChangeNotTheEnvironment:
         ]
         rest.post = AsyncMock(return_value={"success": True, "facts": loaded})
 
-        result = await build_agent_registry().invoke("load_subtypes_cone", ctx, {"uid": 970002})
+        result = await build_agent_registry().invoke("load_subtypes_cone", ctx, {"uid": "970002"})
 
         assert len(result["facts"]) == LOAD_ECHO_LIMIT
-        assert result["facts"][0]["fact_uid"] == 2_000_000_000
+        assert result["facts"][0]["fact_uid"] == "2000000000"
         assert result["totalCount"] == 4_000
         assert result["truncated"] is True
         assert "loaded 4000 facts" in result["note"]
@@ -185,7 +185,7 @@ class TestResultsCarryTheChangeNotTheEnvironment:
         rest.post = AsyncMock(
             return_value={"success": True, "facts": [{"fact_uid": i} for i in range(80)]}
         )
-        result = await build_agent_registry().invoke("unload_entity", ctx, {"uid": 1})
+        result = await build_agent_registry().invoke("unload_entity", ctx, {"uid": "1"})
         assert "unloaded 80 facts" in result["note"]
 
     def test_a_nested_answer_is_trimmed_too(self):

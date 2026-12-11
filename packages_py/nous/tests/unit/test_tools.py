@@ -117,16 +117,16 @@ class TestCredentialHandling:
         # under default-deny, read nothing and report an empty graph.
         minimal = {
             "search_text": {"searchTerm": "car"},
-            "search_by_uid": {"uid": 1},
-            "get_entity_category": {"uid": 1},
-            "get_entity_type": {"uid": 1},
-            "get_model": {"uid": 1},
-            "get_specialization_hierarchy": {"uid": 1},
-            "get_subtypes_cone": {"uid": 1},
-            "get_all_related_facts": {"uid": 1},
+            "search_by_uid": {"uid": "1"},
+            "get_entity_category": {"uid": "1"},
+            "get_entity_type": {"uid": "1"},
+            "get_model": {"uid": "1"},
+            "get_specialization_hierarchy": {"uid": "1"},
+            "get_subtypes_cone": {"uid": "1"},
+            "get_all_related_facts": {"uid": "1"},
             "execute_query": {"query": "?1 > 1146 > 730044"},
             "validate_query": {"query": "?1 > 1146 > 730044"},
-            "list_methods": {"uid": 1},
+            "list_methods": {"uid": "1"},
             "get_environment_facts": {},  # the caller's identity IS the argument
         }
         assert set(minimal) == EXPECTED  # keeps this list honest as tools change
@@ -143,8 +143,8 @@ class TestCredentialHandling:
             assert call.args[1] == "jwt-abc", name
 
     async def test_two_contexts_do_not_share_a_credential(self, registry, rest):
-        await registry.invoke("get_model", ToolContext(rest=rest, jwt="jwt-A"), {"uid": 1})
-        await registry.invoke("get_model", ToolContext(rest=rest, jwt="jwt-B"), {"uid": 1})
+        await registry.invoke("get_model", ToolContext(rest=rest, jwt="jwt-A"), {"uid": "1"})
+        await registry.invoke("get_model", ToolContext(rest=rest, jwt="jwt-B"), {"uid": "1"})
 
         assert [c.args[1] for c in rest.get.call_args_list] == ["jwt-A", "jwt-B"]
 
@@ -155,25 +155,25 @@ class TestEndpointMapping:
         await registry.invoke(
             "search_text",
             ctx,
-            {"searchTerm": "car", "kindUID": 730044, "valuesOf": 1733, "limit": 5},
+            {"searchTerm": "car", "kindUID": "730044", "valuesOf": "1733", "limit": 5},
         )
         path, _jwt = rest.get.call_args.args
         assert path == "/generalSearch/hybrid"
         params = rest.get.call_args.kwargs["params"]
         assert params["query"] == "car"
         assert params["limit"] == 5
-        assert params["valuesOf"] == 1733
+        assert params["valuesOf"] == "1733"
         # A JSON string: httpx can't send a nested object as a query parameter.
-        assert json.loads(params["filter"]) == {"type": "constraint", "uid": 730044}
+        assert json.loads(params["filter"]) == {"type": "constraint", "uid": "730044"}
 
     async def test_search_text_says_how_each_hit_was_found(self, registry, rest, ctx):
         # #965: `sources` (two scores) becomes one word the model can use.
         rest.get.return_value = {
             "hits": [
-                {"uid": 1, "name": "automobile", "sources": {"trgm": 1, "vector": 0.62}},
-                {"uid": 2, "name": "car", "sources": {"vector": 0.53}},
-                {"uid": 3, "name": "automotive", "sources": {"trgm": 0.55}},
-                {"uid": 4, "name": "no scores", "sources": {}},
+                {"uid": "1", "name": "automobile", "sources": {"trgm": 1, "vector": 0.62}},
+                {"uid": "2", "name": "car", "sources": {"vector": 0.53}},
+                {"uid": "3", "name": "automotive", "sources": {"trgm": 0.55}},
+                {"uid": "4", "name": "no scores", "sources": {}},
             ],
             "retrieval": {"vectors": "used"},
         }
@@ -222,16 +222,16 @@ class TestEndpointMapping:
             ("list_methods", "/method/list/730044"),
         ]:
             rest.get.reset_mock()
-            await registry.invoke(name, ctx, {"uid": 730044})
+            await registry.invoke(name, ctx, {"uid": "730044"})
             assert rest.get.call_args.args[0] == path
 
     async def test_list_methods_asks_for_a_kinds_individuals_only_when_told(
         self, registry, rest, ctx
     ):
-        await registry.invoke("list_methods", ctx, {"uid": 670024})
+        await registry.invoke("list_methods", ctx, {"uid": "670024"})
         assert rest.get.call_args.kwargs["params"] is None
         await registry.invoke(
-            "list_methods", ctx, {"uid": 670024, "forIndividuals": True}
+            "list_methods", ctx, {"uid": "670024", "forIndividuals": True}
         )
         assert rest.get.call_args.kwargs["params"] == {"forIndividuals": "true"}
 
@@ -244,9 +244,9 @@ class TestEndpointMapping:
             ("search_by_uid", "/generalSearch/uid"),
         ]:
             rest.get.reset_mock()
-            await registry.invoke(name, ctx, {"uid": 730044})
+            await registry.invoke(name, ctx, {"uid": "730044"})
             assert rest.get.call_args.args[0] == path
-            assert rest.get.call_args.kwargs["params"]["uid"] == 730044
+            assert rest.get.call_args.kwargs["params"]["uid"] == "730044"
 
     async def test_posted_tools_send_bodies(self, registry, rest, ctx):
         await registry.invoke("validate_query", ctx, {"query": "?1 > 1146 > 730044"})
@@ -278,22 +278,22 @@ class TestPassthrough:
     async def test_small_answers_are_returned_unshaped(self, registry, rest, ctx):
         # get_model and the lookups are bounded on the server and carry
         # structure a projection would destroy (#999): every field stays.
-        payload = {"uid": 1, "name": "car", "category": "physical object", "facts": [{"fact_uid": 1}]}
+        payload = {"uid": "1", "name": "car", "category": "physical object", "facts": [{"fact_uid": "1"}]}
         rest.get = AsyncMock(return_value=payload)
 
         for name in ("get_model", "get_entity_category", "get_entity_type", "search_by_uid"):
-            assert await registry.invoke(name, ctx, {"uid": 1}) is payload, name
+            assert await registry.invoke(name, ctx, {"uid": "1"}) is payload, name
 
 
 def spec_row(fact_uid, sub, sup, **extra):
     """A raw 1146 row as Portal answers it, extra columns included."""
     return {
-        "fact_uid": fact_uid,
-        "lh_object_uid": sub,
+        "fact_uid": str(fact_uid),
+        "lh_object_uid": str(sub),
         "lh_object_name": f"kind {sub}",
-        "rel_type_uid": 1146,
+        "rel_type_uid": "1146",
         "rel_type_name": "is a specialization of",
-        "rh_object_uid": sup,
+        "rh_object_uid": str(sup),
         "rh_object_name": f"kind {sup}",
         "partial_definition": "that is a kind with a fairly long definition " * 3,
         "author": "someone@example.com",
@@ -316,7 +316,7 @@ def wide_cone(root, n):
 class TestSubtypesCone:
     """#999: the 970002 cone was 3.7 MB, four times the model's window."""
 
-    ROOT = 970002
+    ROOT = "970002"
 
     async def answer(self, registry, rest, ctx, rows, **args):
         rest.get = AsyncMock(return_value={"success": True, "cone": rows})
@@ -379,7 +379,7 @@ class TestSubtypesCone:
 
     async def test_an_answer_without_a_cone_passes_through(self, registry, rest, ctx):
         rest.get = AsyncMock(return_value={"success": True})
-        assert await registry.invoke("get_subtypes_cone", ctx, {"uid": 1}) == {"success": True}
+        assert await registry.invoke("get_subtypes_cone", ctx, {"uid": "1"}) == {"success": True}
 
 
 class TestEnvironmentFactsTool:
@@ -400,19 +400,19 @@ class TestEnvironmentFactsTool:
         rest.get = AsyncMock(
             return_value={
                 "id": 12,
-                "selectedEntityId": 730044,
+                "selectedEntityId": "730044",
                 "facts": [
                     {
-                        "fact_uid": 2000000566,
-                        "lh_object_uid": 900001,
+                        "fact_uid": "2000000566",
+                        "lh_object_uid": "900001",
                         "lh_object_name": "car",
-                        "rel_type_uid": 1146,
+                        "rel_type_uid": "1146",
                         "rel_type_name": "is a specialization of",
-                        "rh_object_uid": 730044,
+                        "rh_object_uid": "730044",
                         "rh_object_name": "physical object",
                         # The 29 fields that must NOT survive.
                         "author": "Marc Christophe",
-                        "language_uid": 910036,
+                        "language_uid": "910036",
                         "effective_from": "2026-07-02T04:08:55.292Z",
                         "lh_cardinalities": None,
                         "successor_uid": None,
@@ -428,7 +428,7 @@ class TestEnvironmentFactsTool:
         assert result["totalCount"] == 1
         fact = result["facts"][0]
         assert fact["lh_object_name"] == "car"
-        assert fact["rel_type_uid"] == 1146
+        assert fact["rel_type_uid"] == "1146"
         for dropped in ("author", "language_uid", "effective_from",
                         "lh_cardinalities", "successor_uid"):
             assert dropped not in fact
@@ -439,7 +439,7 @@ class TestEnvironmentFactsTool:
 
         rest = MagicMock()
         rest.get = AsyncMock(
-            return_value={"environment": {"facts": [{"fact_uid": 1}]}}
+            return_value={"environment": {"facts": [{"fact_uid": "1"}]}}
         )
 
         result = await get_environment_facts.handler(
@@ -466,12 +466,12 @@ class TestEnvironmentFactsTool:
         return {
             "facts": [
                 {
-                    "fact_uid": 2_000_000_000 + i,
-                    "lh_object_uid": 1_000 + i,
+                    "fact_uid": str(2000000000 + i),
+                    "lh_object_uid": str(1000 + i),
                     "lh_object_name": f"kind of information {i}",
-                    "rel_type_uid": 1146,
+                    "rel_type_uid": "1146",
                     "rel_type_name": "is a specialization of",
-                    "rh_object_uid": 970002,
+                    "rh_object_uid": "970002",
                     "rh_object_name": "information",
                     "author": "someone@example.com",
                 }
@@ -494,20 +494,20 @@ class TestEnvironmentFactsTool:
         assert first["totalCount"] == 4_000
         assert len(first["facts"]) == 100
         assert size_of(first) <= MAX_RESULT_CHARS
-        assert first["facts"][0]["fact_uid"] == 2_000_000_000  # oldest first
+        assert first["facts"][0]["fact_uid"] == "2000000000"  # oldest first
 
         second = await get_environment_facts.handler(ctx, offset=first["nextOffset"])
-        assert second["facts"][0]["fact_uid"] == 2_000_000_100
+        assert second["facts"][0]["fact_uid"] == "2000000100"
 
 
 def related_row(fact_uid, rel, **extra):
     return {
-        "fact_uid": fact_uid,
-        "lh_object_uid": 700008,
+        "fact_uid": str(fact_uid),
+        "lh_object_uid": "700008",
         "lh_object_name": "city",
-        "rel_type_uid": rel,
+        "rel_type_uid": str(rel),
         "rel_type_name": f"relation {rel}",
-        "rh_object_uid": 9_000 + fact_uid,
+        "rh_object_uid": str(9000 + fact_uid),
         "rh_object_name": f"thing {fact_uid}",
         "author": "someone@example.com",
         **extra,
@@ -520,17 +520,17 @@ class TestAllRelatedFacts:
 
     async def answer(self, registry, rest, ctx, rows, **args):
         rest.get = AsyncMock(return_value={"success": True, "facts": rows})
-        return await registry.invoke("get_all_related_facts", ctx, {"uid": 700008, **args})
+        return await registry.invoke("get_all_related_facts", ctx, {"uid": "700008", **args})
 
     async def test_facts_are_grouped_by_relation_then_fact(self, registry, rest, ctx):
         rows = [related_row(3, 5025), related_row(1, 1225), related_row(2, 5025), related_row(4, 1225)]
         result = await self.answer(registry, rest, ctx, rows)
         assert [(f["rel_type_uid"], f["fact_uid"]) for f in result["facts"]] == [
-            (1225, 1), (1225, 4), (5025, 2), (5025, 3)
+            ("1225", "1"), ("1225", "4"), ("5025", "2"), ("5025", "3")
         ]
 
     async def test_rows_keep_their_meaning_and_lose_the_bookkeeping(self, registry, rest, ctx):
-        rows = [related_row(1, 5025, uom_uid=570423, uom_name="metre", partial_definition="")]
+        rows = [related_row(1, 5025, uom_uid="570423", uom_name="metre", partial_definition="")]
         fact = (await self.answer(registry, rest, ctx, rows))["facts"][0]
         assert fact["uom_name"] == "metre"
         assert "author" not in fact and "partial_definition" not in fact
@@ -551,7 +551,7 @@ class TestAllRelatedFacts:
             if "nextOffset" not in result:
                 break
             offset = result["nextOffset"]
-        assert sorted(seen) == list(range(442))
+        assert sorted(seen, key=int) == [str(i) for i in range(442)]
         assert len(seen) == 442
 
     async def test_long_definitions_stop_a_page_early_and_say_so(self, registry, rest, ctx):
@@ -562,3 +562,54 @@ class TestAllRelatedFacts:
         assert size_of(result) <= MAX_RESULT_CHARS
         assert result["shown"] < 100
         assert result["nextOffset"] == result["shown"]
+
+
+@pytest.mark.asyncio
+class TestUidsAreText:
+    """#36: every UID is text, digits or a `#` number; Portal refuses a number."""
+
+    async def test_every_uid_parameter_is_text(self, registry):
+        from src.tools.build import build_agent_registry
+        from src.tools.registry import is_uid_schema
+
+        for tool in build_agent_registry().all():
+            for name, schema in tool.parameters["properties"].items():
+                if is_uid_schema(schema) or is_uid_schema(schema.get("items")):
+                    continue
+                assert schema.get("type") != "integer" or name in {
+                    "limit", "offset", "page", "pageSize", "start", "count", "end",
+                }, f"{tool.name}.{name} is an integer"
+
+    async def test_a_uid_sent_as_a_number_is_refused_and_says_how(self, registry, rest, ctx):
+        from src.tools.registry import ToolArgumentError
+
+        with pytest.raises(ToolArgumentError, match=r'send "730044" in quotes'):
+            await registry.invoke("get_model", ctx, {"uid": 730044})
+        rest.get.assert_not_awaited()
+
+    async def test_a_list_with_a_number_is_refused(self, ctx):
+        from src.tools.build import build_agent_registry
+        from src.tools.registry import ToolArgumentError
+
+        with pytest.raises(ToolArgumentError):
+            await build_agent_registry().invoke("load_entities", ctx, {"uids": ["730044", 2850]})
+
+    async def test_a_number_uid_is_encoded_in_the_path(self, registry, rest, ctx):
+        for name, path in [
+            ("get_model", "/model/%2334E-1"),
+            ("get_specialization_hierarchy", "/entities/specialization-hierarchy/%2334E-1"),
+            ("list_methods", "/method/list/%2334E-1"),
+        ]:
+            await registry.invoke(name, ctx, {"uid": "#34E-1"})
+            assert rest.get.call_args.args[0] == path
+
+    async def test_a_number_uid_goes_as_text_in_a_query(self, registry, rest, ctx):
+        # httpx encodes a query parameter's `#` itself.
+        await registry.invoke("search_by_uid", ctx, {"uid": "#34E-1"})
+        assert rest.get.call_args.kwargs["params"] == {"uid": "#34E-1"}
+
+    async def test_a_cone_with_a_number_uid_orders_it_after_digit_uids(self, registry, rest, ctx):
+        rows = [spec_row("3", "#34E-1", "730000"), spec_row("2", "1000000000", "730000"), spec_row("1", "730044", "730000")]
+        rest.get = AsyncMock(return_value={"success": True, "cone": rows})
+        result = await registry.invoke("get_subtypes_cone", ctx, {"uid": "730000"})
+        assert [r["lh_object_uid"] for r in result["cone"]] == ["730044", "1000000000", "#34E-1"]

@@ -329,3 +329,19 @@ class TestTurnBudget:
 
         # ... while Bob's turn, bound at the same time, still has all of his.
         assert (await bob.ainvoke({"searchTerm": "x"}))["text"] == "x" * 30_000
+
+
+@pytest.mark.asyncio
+async def test_a_uid_sent_as_a_number_comes_back_to_the_model_as_a_failed_call():
+    # #36: the model can correct itself; the turn goes on.
+    from src.tools.registry import UID_PARAM, tool
+
+    @tool(name="get_model", description="d", properties={"uid": UID_PARAM}, required=["uid"])
+    async def get_model(ctx, uid):
+        return {"uid": uid}
+
+    bound = bind_tools(ToolRegistry([get_model]), ctx_for())[0]
+    result = await bound.ainvoke({"uid": 730044})
+    assert result.startswith(TOOL_ERROR_PREFIX)
+    assert '"730044"' in result
+    assert await bound.ainvoke({"uid": "730044"}) == {"uid": "730044"}

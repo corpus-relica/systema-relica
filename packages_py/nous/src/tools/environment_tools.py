@@ -29,14 +29,10 @@ holds" stands, and `get_environment_facts` reads it a page at a time.
 from typing import Any, Dict, List
 
 from ..environment.projection import distill_all
-from .registry import ToolContext, ToolRegistry, UID_PARAM, tool
+from .registry import ToolContext, ToolRegistry, UID_PARAM, tool, uid_param, uids_param
 from .shaping import LOAD_ECHO_LIMIT
 
-UIDS_PARAM = {
-    "type": "array",
-    "items": {"type": "integer"},
-    "description": "UIDs of the entities.",
-}
+UIDS_PARAM = uids_param("UIDs of the entities.")
 
 
 def without_environment(result: Any) -> Any:
@@ -118,7 +114,7 @@ async def _change(ctx: ToolContext, path: str, body: Dict[str, Any]) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def load_entity(ctx: ToolContext, uid: int) -> Any:
+async def load_entity(ctx: ToolContext, uid: str) -> Any:
     return await _change(ctx, "/environment/load-entity", {"uid": uid})
 
 
@@ -133,7 +129,7 @@ async def load_entity(ctx: ToolContext, uid: int) -> Any:
     properties={"uids": UIDS_PARAM},
     required=["uids"],
 )
-async def load_entities(ctx: ToolContext, uids: List[int]) -> Any:
+async def load_entities(ctx: ToolContext, uids: List[str]) -> Any:
     return await _change(ctx, "/environment/load-entities", {"uids": uids})
 
 
@@ -151,7 +147,7 @@ async def load_entities(ctx: ToolContext, uids: List[int]) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def load_all_related_facts(ctx: ToolContext, uid: int) -> Any:
+async def load_all_related_facts(ctx: ToolContext, uid: str) -> Any:
     return await _change(ctx, "/environment/load-all-related-facts", {"uid": uid})
 
 
@@ -171,7 +167,7 @@ async def load_all_related_facts(ctx: ToolContext, uid: int) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def load_subtypes_cone(ctx: ToolContext, uid: int) -> Any:
+async def load_subtypes_cone(ctx: ToolContext, uid: str) -> Any:
     return await _change(ctx, "/environment/load-subtypes-cone", {"uid": uid})
 
 
@@ -190,7 +186,7 @@ async def load_subtypes_cone(ctx: ToolContext, uid: int) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def unload_entity(ctx: ToolContext, uid: int) -> Any:
+async def unload_entity(ctx: ToolContext, uid: str) -> Any:
     return await _change(ctx, "/environment/unload-entity", {"uid": uid})
 
 
@@ -204,7 +200,7 @@ async def unload_entity(ctx: ToolContext, uid: int) -> Any:
     properties={"uids": UIDS_PARAM},
     required=["uids"],
 )
-async def unload_entities(ctx: ToolContext, uids: List[int]) -> Any:
+async def unload_entities(ctx: ToolContext, uids: List[str]) -> Any:
     return await _change(ctx, "/environment/unload-entities", {"uids": uids})
 
 
@@ -225,7 +221,7 @@ async def unload_entities(ctx: ToolContext, uids: List[int]) -> Any:
     properties={"uid": UID_PARAM},
     required=["uid"],
 )
-async def select_entity(ctx: ToolContext, uid: int) -> Any:
+async def select_entity(ctx: ToolContext, uid: str) -> Any:
     return await _change(ctx, "/environment/select-entity", {"uid": uid})
 
 
@@ -237,14 +233,11 @@ async def select_entity(ctx: ToolContext, uid: int) -> Any:
         "particular statement in the graph."
     ),
     properties={
-        "uid": {
-            "type": "integer",
-            "description": "The fact's UID (a fact_uid, not an entity UID).",
-        }
+        "uid": uid_param("The fact's UID (a fact_uid, not an entity UID).")
     },
     required=["uid"],
 )
-async def select_fact(ctx: ToolContext, uid: int) -> Any:
+async def select_fact(ctx: ToolContext, uid: str) -> Any:
     return await _change(ctx, "/environment/select-fact", {"uid": uid})
 
 

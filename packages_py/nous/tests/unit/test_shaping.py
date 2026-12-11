@@ -23,12 +23,12 @@ from src.tools.shaping import (
 def spec(fact_uid, sub, sup):
     """A 1146 row: `sub` is a specialization of `sup`."""
     return {
-        "fact_uid": fact_uid,
-        "lh_object_uid": sub,
+        "fact_uid": str(fact_uid),
+        "lh_object_uid": str(sub),
         "lh_object_name": f"kind {sub}",
-        "rel_type_uid": 1146,
+        "rel_type_uid": "1146",
         "rel_type_name": "is a specialization of",
-        "rh_object_uid": sup,
+        "rh_object_uid": str(sup),
         "rh_object_name": f"kind {sup}",
     }
 
@@ -116,7 +116,7 @@ class TestPage:
 
 
 class TestConeOrder:
-    ROOT = 100
+    ROOT = "100"
 
     def tree(self):
         return [
@@ -132,17 +132,17 @@ class TestConeOrder:
     def test_nearest_subtypes_come_first(self):
         ordered = cone_order(self.tree(), self.ROOT)
         subs = [r["lh_object_uid"] for r in ordered]
-        assert subs[:2] == [200, 210]
-        assert subs.index(300) < subs.index(400)
+        assert subs[:2] == ["200", "210"]
+        assert subs.index("300") < subs.index("400")
 
     def test_unreached_subtypes_come_last(self):
         ordered = cone_order(self.tree(), self.ROOT)
-        assert ordered[-1]["lh_object_uid"] == 500
+        assert ordered[-1]["lh_object_uid"] == "500"
 
     def test_one_subtype_s_rows_sit_together_by_supertype_then_fact(self):
         ordered = cone_order(self.tree(), self.ROOT)
-        threes = [(r["rh_object_uid"], r["fact_uid"]) for r in ordered if r["lh_object_uid"] == 300]
-        assert threes == [(200, 9), (210, 8), (300, 4)]
+        threes = [(r["rh_object_uid"], r["fact_uid"]) for r in ordered if r["lh_object_uid"] == "300"]
+        assert threes == [("200", "9"), ("210", "8"), ("300", "4")]
 
     def test_arrival_order_never_changes_the_result(self):
         expected = cone_order(self.tree(), self.ROOT)
@@ -151,9 +151,11 @@ class TestConeOrder:
             random.Random(seed).shuffle(shuffled)
             assert cone_order(shuffled, self.ROOT) == expected
 
-    def test_uids_as_text_order_as_numbers(self):
-        rows = [spec(2, "20", "100"), spec(1, "3", "100")]
-        assert [r["lh_object_uid"] for r in cone_order(rows, 100)] == ["3", "20"]
+    def test_uids_order_lowest_first_not_as_text(self):
+        # #36: UIDs are text, and "20" < "3" as text; a `#` number sorts after
+        # every digit UID, and nothing is turned into a number on the way.
+        rows = [spec(3, "#34E-1", "100"), spec(2, "20", "100"), spec(1, "3", "100")]
+        assert [r["lh_object_uid"] for r in cone_order(rows, "100")] == ["3", "20", "#34E-1"]
 
     def test_distinct_subtypes_counts_kinds_not_rows(self):
         assert distinct_subtypes(self.tree()) == 5

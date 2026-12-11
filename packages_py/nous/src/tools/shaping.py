@@ -24,6 +24,8 @@ The numbers live here, once, and the bridge imports them.
 import json
 from typing import Any, Dict, List, Sequence, Tuple
 
+from ..uids import uid_order
+
 # Items in a page when the model does not say, and the most it may ask for.
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 300
@@ -127,12 +129,13 @@ def page(
     return kept, meta
 
 
-def number_of(value: Any) -> int:
-    """A UID as a number for sorting; Portal sends some as text."""
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 0
+def uid_key(value: Any) -> Tuple[int, int, str]:
+    """A UID's place in "lowest UID first" order, for sorting (#36).
+
+    UIDs are text (digits, or `#` numbers such as "#34E-1"), so neither text
+    order ("1000000000" before "730000") nor `int()` (which fails on a `#`
+    number) is right; see `src.uids.uid_order`."""
+    return uid_order(value)
 
 
 def cone_order(rows: Sequence[Dict[str, Any]], root_uid: Any) -> List[Dict[str, Any]]:
@@ -149,12 +152,10 @@ def cone_order(rows: Sequence[Dict[str, Any]], root_uid: Any) -> List[Dict[str, 
     The order depends only on WHICH rows there are, never on the order they
     arrived in, so the same graph pages the same way every time.
     """
-    root = number_of(root_uid)
-    below: Dict[int, List[int]] = {}
+    root = root_uid
+    below: Dict[Any, List[Any]] = {}
     for row in rows:
-        below.setdefault(number_of(row.get("rh_object_uid")), []).append(
-            number_of(row.get("lh_object_uid"))
-        )
+        below.setdefault(row.get("rh_object_uid"), []).append(row.get("lh_object_uid"))
 
     step = {root: 0}
     frontier = [root]
@@ -167,15 +168,15 @@ def cone_order(rows: Sequence[Dict[str, Any]], root_uid: Any) -> List[Dict[str, 
                     following.append(sub)
         frontier = following
 
-    def key(row: Dict[str, Any]) -> Tuple[int, int, int, int, int]:
-        sub = number_of(row.get("lh_object_uid"))
+    def key(row: Dict[str, Any]) -> Tuple[Any, ...]:
+        sub = row.get("lh_object_uid")
         reached = sub in step
         return (
             0 if reached else 1,
             step.get(sub, 0),
-            sub,
-            number_of(row.get("rh_object_uid")),
-            number_of(row.get("fact_uid")),
+            uid_key(sub),
+            uid_key(row.get("rh_object_uid")),
+            uid_key(row.get("fact_uid")),
         )
 
     return sorted(rows, key=key)
