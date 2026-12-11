@@ -32,7 +32,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.smoke]
 # 730044 "physical object" — a quintessential root. It exists in every seeded
 # corpus and has a large subtype cone, so "empty" is unambiguously wrong rather
 # than merely unlucky.
-ANCHOR_UID = 730044
+ANCHOR_UID = "730044"
 ANCHOR_NAME = "physical object"
 
 
@@ -218,14 +218,14 @@ class TestEveryToolReturnsRealData:
         # #999: the 970002 cone was 3.7 MB in one answer.
         from src.tools.shaping import MAX_RESULT_CHARS, size_of
 
-        first = await registry.invoke("get_subtypes_cone", ctx, {"uid": 970002, "limit": 300})
+        first = await registry.invoke("get_subtypes_cone", ctx, {"uid": "970002", "limit": 300})
         assert_real_data(first, "get_subtypes_cone")
         assert size_of(first) <= MAX_RESULT_CHARS
         assert first["truncated"] is True
         assert first["totalCount"] > len(first["cone"])
 
         second = await registry.invoke(
-            "get_subtypes_cone", ctx, {"uid": 970002, "limit": 300, "offset": first["nextOffset"]}
+            "get_subtypes_cone", ctx, {"uid": "970002", "limit": 300, "offset": first["nextOffset"]}
         )
         assert second["offset"] == first["nextOffset"]
         firsts = {row["fact_uid"] for row in first["cone"]}

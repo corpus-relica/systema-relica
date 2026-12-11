@@ -51,13 +51,17 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.golden]
 
 # 970002 "information" — the largest cone a user is likely to ask about (about
 # 3,600 facts), and the read that ended every Haiku turn that made it (#999).
-BIG_CONE_UID = 970002
+BIG_CONE_UID = "970002"
 BIG_CONE_NAME = "information"
 
 # 730044 "physical object" — a quintessential root. Present in every seeded
 # corpus with a large subtype cone, so an empty or missing answer about it is
 # unambiguously wrong rather than merely unlucky.
-ANCHOR_UID = 730044
+ANCHOR_UID = "730044"
+
+# A UID as text in an answer or a tool result: digits, or # and a number
+# ("#34E-1"), the way NOUS writes and reads them (#36).
+UID_IN_TEXT = r"(?<![\w#])(#-?\d+(?:E-\d+)?|\d{4,12})\b"
 ANCHOR_NAME = "physical object"
 
 # The load tests need a small INDIVIDUAL, not the root kind above. Asking the
@@ -163,7 +167,7 @@ class Asker:
 
     def uids_in(self, text: str):
         """Every plausible UID the answer mentions."""
-        return {int(m) for m in re.findall(r"\b(\d{4,12})\b", text)}
+        return set(re.findall(UID_IN_TEXT, text))
 
     @property
     def uids_seen(self):
@@ -171,11 +175,9 @@ class Asker:
         seen = set()
         for step in self.steps:
             if step.kind == "tool_result" and step.result:
-                seen |= {int(m) for m in re.findall(r"\b(\d{4,12})\b", str(step.result))}
+                seen |= set(re.findall(UID_IN_TEXT, str(step.result)))
             if step.kind == "tool_call" and step.args:
-                seen |= {
-                    int(m) for m in re.findall(r"\b(\d{4,12})\b", str(step.args))
-                }
+                seen |= set(re.findall(UID_IN_TEXT, str(step.args)))
         return seen
 
 
@@ -243,7 +245,7 @@ class TestGoldenQuestions:
         # about WHY — whether it named the wrong entity, hedged, or answered
         # about something already in the environment — and this one does fail
         # occasionally.
-        assert str(ANCHOR_UID) in answer, (
+        assert ANCHOR_UID in answer, (
             f"expected UID {ANCHOR_UID} in the answer; got: {answer[:400]}"
         )
         # It had to look it up — the UID is not in the question.
@@ -340,8 +342,8 @@ class TestGoldenQuestions:
                 "payload": {
                     "facts": [
                         {
-                            "fact_uid": 90_000 + i,
-                            "rel_type_uid": 1146,
+                            "fact_uid": str(90_000 + i),
+                            "rel_type_uid": "1146",
                             "rel_type_name": "is a specialization of",
                             "rh_object_name": ANCHOR_NAME,
                         }
