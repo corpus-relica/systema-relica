@@ -125,7 +125,21 @@ describe("re-attaching a thing cut off from anything — E2E (#1397)", () => {
          ORDER BY ${byUid("collection_uid")}`,
       )
     ).rows.map((row): Uid => row.collection_uid);
-    [own, shared, hidden] = collections;
+    // #22: none of the three may define a target the tests attach under
+    // (on Gellish 2020, 1045 defines relation and 1047 correlation), or
+    // hiding it makes the target unseen and the attach is denied.
+    const targetHomes = new Set(
+      (
+        await pgPool.query(
+          `SELECT DISTINCT collection_uid FROM facts
+           WHERE lh_object_uid = ANY($1::text[])
+             AND rel_type_uid IN ('1146', '1225', '1726')
+             AND collection_uid IS NOT NULL`,
+          [[PHYSICAL_OBJECT, ROLE, RELATION, CORRELATION]],
+        )
+      ).rows.map((row): Uid => row.collection_uid),
+    );
+    [own, shared, hidden] = collections.filter((uid) => !targetHomes.has(uid));
     scope = {
       visibleCollections: collections.filter((uid) => uid !== hidden),
       writableCollections: [own],
