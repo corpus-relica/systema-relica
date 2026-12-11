@@ -83,7 +83,7 @@ $self > ${rel} > $other`;
     expect(wrong.key).toBeUndefined();
     expect(wrong.reasons).toEqual([
       expect.stringMatching(
-        /^Things of fx_happening \(\d+\) can't play 'triggering' \(4604\), role 1 of relation 2026/,
+        /^Things of fx_happening \(\d+\) can't play 'triggerer' \(4604\), role 1 of relation 2026/,
       ),
     ]);
 
@@ -114,7 +114,7 @@ $self > ${rel} > $other`;
     );
     expect(preview.reasons).toEqual([]);
     expect(preview.warnings).toEqual([
-      `Relation ${vague} declares no role 1 of its own, only 'relator' of relation 2850, which anything may play: any kind passes the mount check for it`,
+      `Relation ${vague} declares no role 1 of its own, only 'first role in a relation' of relation 2850, which anything may play: any kind passes the mount check for it`,
     ]);
     expect(preview.key).toBeDefined();
   }, 30000);
