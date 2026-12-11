@@ -38,7 +38,10 @@ export const TaxonomyReconcileRequestSchema = BaseRequestSchema.extend({
 
 export const TaxonomyReconcileSummarySchema = z.object({
   entities: z.number(),
+  /** Entities with no lineage (their hierarchy has a cycle); their key was dropped. */
   c3Errors: z.array(uidSchema),
+  /** Entities C3 couldn't order, given the fallback lineage instead (#46). */
+  c3Fallbacks: z.array(uidSchema),
   failed: z.array(uidSchema),
 });
 
@@ -53,8 +56,10 @@ export const TaxonomyRebuildStatusSchema = z.object({
   processed: z.number(),
   total: z.number(),
   progress: z.number(),
-  /** Entities with no C3 lineage: they get no lineage key. */
+  /** Entities with no lineage (their hierarchy has a cycle): no lineage key. */
   c3Errors: z.array(uidSchema),
+  /** Entities C3 couldn't order, given the fallback lineage instead (#46). */
+  c3Fallbacks: z.array(uidSchema),
   lineageKeys: z.number().optional(),
   subtypesKeys: z.number().optional(),
   staleKeysRemoved: z.number().optional(),

@@ -4,6 +4,7 @@ import {
   STATS_CHECKS,
   StatsActions,
   StatsGetPayloadSchema,
+  StatsLastRebuildSchema,
   StatsRunSweepPayloadSchema,
   StatsSnapshotSchema,
 } from "../stats";
@@ -121,11 +122,29 @@ describe("dashboard stats contract (#1043)", () => {
         total: 1000,
         progress: 7,
         c3Errors: [],
+        c3Fallbacks: [],
       },
     });
     expect(snapshot.rebuild.status).toBe("running");
     expect(snapshot.checks["taxonomy-coverage"]).toBeUndefined();
     expect(snapshot.sweeps["rootless-kinds"]).toBeUndefined();
     expect(snapshot.sweeps["name-drift"]).toBeNull();
+  });
+
+  it("reads a last-rebuild record stored before #46 as no fallbacks", () => {
+    const stored = {
+      status: "complete",
+      startedAt: "2026-12-01T10:00:00.000Z",
+      finishedAt: "2026-12-01T10:05:00.000Z",
+      lineageKeys: 72762,
+      subtypesKeys: 9000,
+      c3Errors: 19,
+      error: null,
+    };
+    expect(StatsLastRebuildSchema.parse(stored).c3Fallbacks).toBe(0);
+    expect(
+      StatsLastRebuildSchema.parse({ ...stored, c3Errors: 0, c3Fallbacks: 19 })
+        .c3Fallbacks,
+    ).toBe(19);
   });
 });

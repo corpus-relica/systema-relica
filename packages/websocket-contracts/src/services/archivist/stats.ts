@@ -180,8 +180,13 @@ export const StatsLastRebuildSchema = z.object({
   finishedAt: z.string(),
   lineageKeys: z.number().nullable(),
   subtypesKeys: z.number().nullable(),
-  /** Entities with no C3 lineage. */
+  /** Entities with no lineage (their hierarchy has a cycle). */
   c3Errors: z.number(),
+  /**
+   * Entities C3 couldn't order, given the fallback lineage instead (#46).
+   * A record stored before #46 has none.
+   */
+  c3Fallbacks: z.number().default(0),
   error: z.string().nullable(),
 });
 
