@@ -1,5 +1,6 @@
 """The socket side of `nous.ai/place` (#1427): answered in the ack, failures as data."""
 
+import importlib
 import json
 import os
 
@@ -50,6 +51,23 @@ async def test_it_answers_placements_with_the_model_and_cut_off(monkeypatch):
     assert out["placements"][0]["status"] == "confident"
     assert out["placements"][0]["candidates"][0]["uid"] == 103
     json.dumps(out)  # the ack is plain JSON
+
+
+@pytest.fixture
+def default_config(monkeypatch):
+    """The config as NOUS loads it with no PLACEMENT_CALIBRATED set."""
+    monkeypatch.delenv("PLACEMENT_CALIBRATED", raising=False)
+    importlib.reload(socketio_server.config)
+    yield socketio_server.config
+    monkeypatch.undo()
+    importlib.reload(socketio_server.config)
+
+
+@pytest.mark.asyncio
+async def test_by_default_the_answer_is_not_calibrated(default_config):
+    # Nothing is measured on Gellish 2020 yet (#23, #49).
+    out = await server_with(truth_factory).handle_place_direct("sid", request(concepts=[CONCEPT], spine=SPINE))
+    assert out["ok"] is True and out["calibrated"] is False
 
 
 @pytest.mark.asyncio

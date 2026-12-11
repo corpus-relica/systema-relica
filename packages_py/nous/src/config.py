@@ -80,10 +80,13 @@ EMBED_DEADLINE_SECONDS = float(os.getenv('EMBED_DEADLINE_SECONDS') or '25')
 # means (ctx `resolve-eval/DECISIONS.md`). Jev through TypeSafe's own API
 # (TYPESAFE_API_KEY), pinned: the cut-off is tuned per version. `openai` uses the
 # Decisions API (gpt-6-luna, OPENAI_API_KEY), the lab's comparison. #1310
-# measured jev-1.13.0 at 0.75 on its frozen set's hold-out (ctx `resolve-eval/
-# runs/holdout-set3.md`), so `calibrated` defaults to true for exactly that pair
-# and false for any other model or cut-off. Read with `or`, as above.
-CALIBRATED_JUDGES = {('jev-1.13.0', 0.75)}
+# measured jev-1.13.0 at 0.75 on resolve-eval set 3's hold-out (ctx `resolve-eval/
+# runs/holdout-set3.md`), on the Gellish 2012 library.
+# That setting is not measured on the Gellish 2020 library, so since #23 nothing is
+# calibrated and `calibrated` is false by default for every model and cut-off;
+# #49 re-measures, and adds a pair here only where its hold-out supports it.
+# JUDGE_CALIBRATED overrides it. Read with `or`, as above.
+CALIBRATED_JUDGES: set[tuple[str, float]] = set()
 JUDGE_PROVIDER = os.getenv('JUDGE_PROVIDER') or 'typesafe'
 JUDGE_MODEL = os.getenv('JUDGE_MODEL') or ('gpt-6-luna' if JUDGE_PROVIDER == 'openai' else 'jev-1.13.0')
 JUDGE_CUTOFF = float(os.getenv('JUDGE_CUTOFF') or '0.75')
@@ -99,12 +102,15 @@ JUDGE_DEADLINE_SECONDS = float(os.getenv('JUDGE_DEADLINE_SECONDS') or '20')
 # `confident` at PLACEMENT_CUTOFF. The operator chose jev-1.13.0 at 0.9 on place-eval
 # set 4's tune split, with the "to occur" verb tree left out of the spine. #1427 measured
 # it on the set's hold-out, three runs: 82-85% of 39 acceptable or better, 6 wrong,
-# confident right 10 of 13 (ctx `place-eval/runs/holdout-set4.md`), so `calibrated`
-# defaults to true for exactly that pair. That was the Gellish 2012 library: 2020 has no
-# verb tree, so nothing is left out since #21, and re-measuring on 2020 is #23. A change
-# to the questions (services/placer/questions.py) or the retrieval is a re-run on a new
-# set, as a new model or cut-off is.
-CALIBRATED_PLACEMENTS = {('jev-1.13.0', 0.9)}
+# confident right 10 of 13 (ctx `place-eval/runs/holdout-set4.md`), on the Gellish 2012
+# library. That setting is not measured on the Gellish 2020 library
+# (no verb tree there, so nothing is left out since #21; a different spine and different
+# definitions), so since #23 nothing is calibrated and `calibrated` is false by default;
+# #49 re-measures, and adds a pair here only where its hold-out supports it.
+# PLACEMENT_CALIBRATED overrides it. A change to the questions
+# (services/placer/questions.py) or the retrieval is a re-run on a new set, as a new
+# model or cut-off is.
+CALIBRATED_PLACEMENTS: set[tuple[str, float]] = set()
 PLACEMENT_PROVIDER = os.getenv('PLACEMENT_PROVIDER') or 'typesafe'
 PLACEMENT_MODEL = os.getenv('PLACEMENT_MODEL') or 'jev-1.13.0'
 PLACEMENT_CUTOFF = float(os.getenv('PLACEMENT_CUTOFF') or '0.9')

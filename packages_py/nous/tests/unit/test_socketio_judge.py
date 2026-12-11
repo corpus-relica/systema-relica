@@ -1,6 +1,7 @@
 """The socket side of `nous.ai/judge` (#1309): answered in the ack, failures as data."""
 
 import asyncio
+import importlib
 
 import pytest
 
@@ -50,6 +51,23 @@ async def test_it_answers_judgements_with_the_model_and_cut_off(monkeypatch):
     assert out["ok"] is True
     assert out["model"] == "jev-stub" and out["calibrated"] is False
     assert out["judgements"][0]["verdict"] == "matched" and out["judgements"][0]["uid"] == 7
+
+
+@pytest.fixture
+def default_config(monkeypatch):
+    """The config as NOUS loads it with no JUDGE_CALIBRATED set."""
+    monkeypatch.delenv("JUDGE_CALIBRATED", raising=False)
+    importlib.reload(socketio_server.config)
+    yield socketio_server.config
+    monkeypatch.undo()
+    importlib.reload(socketio_server.config)
+
+
+@pytest.mark.asyncio
+async def test_by_default_the_answer_is_not_calibrated(default_config):
+    # Nothing is measured on Gellish 2020 yet (#23, #49).
+    out = await server_with(StubJudge()).handle_judge_direct("sid", request(items=[ITEM]))
+    assert out["ok"] is True and out["calibrated"] is False
 
 
 @pytest.mark.asyncio
