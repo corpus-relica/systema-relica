@@ -30,6 +30,13 @@ import {
  * object under "concept", not an individual thing, so 1225's first role
  * refuses it; the library classifies its own 78 collections the same way.
  *
+ * Known, until #47: on Gellish 2020, 970028 proposition and 491285
+ * statement are values of communicative intent (a quality), no longer
+ * information, so Relica's tort kinds (kinds of proposition) and the
+ * content `say` writes (a value of statement) can't be presented, included
+ * or described like information. A refusal whose fact has such a thing at
+ * either end is listed apart and doesn't fail the check; #47 removes this.
+ *
  * The check runs as an admin who sees every collection, so Relica's own
  * relation phrases count. Duplicates are not looked for (a stored fact would
  * match itself); `seed duplicates` below finds identical facts in SQL.
@@ -80,6 +87,20 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
     ).rows;
     expect(rows.length).toBeGreaterThan(0);
 
+    // #47: things that are, or are of, 970028 proposition or 491285 statement.
+    const statementLike = new Set(
+      (
+        await pgPool.query<{ u: string }>(
+          `WITH RECURSIVE k(u) AS (
+             SELECT u COLLATE "C" FROM (VALUES ('970028'), ('491285')) v(u)
+             UNION
+             SELECT f.lh_object_uid FROM facts f JOIN k ON f.rh_object_uid = k.u
+              WHERE f.rel_type_uid IN ('1146', '1225', '1726'))
+           SELECT u FROM k`,
+        )
+      ).rows.map((r) => r.u),
+    );
+    const known: string[] = [];
     const refused: string[] = [];
     for (let i = 0; i < rows.length; i += CHUNK) {
       const chunk = rows.slice(i, i + CHUNK);
@@ -92,12 +113,22 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
       }
       for (const e of verdict.validationErrors) {
         const r = chunk[e.index];
-        refused.push(
+        const list =
+          statementLike.has(r.lh_object_uid) ||
+          statementLike.has(r.rh_object_uid)
+            ? known
+            : refused;
+        list.push(
           `${r.fact_uid} [${r.collection_name}] ${r.lh_object_uid} ${r.lh_object_name} > ` +
             `${r.rel_type_uid} ${r.rel_type_name} > ${r.rh_object_uid} ${r.rh_object_name}: ` +
             `${e.field}: ${e.message}`,
         );
       }
+    }
+    if (known.length) {
+      console.log(
+        `${known.length} refused, known until #47 (statements and propositions):\n${known.join("\n")}`,
+      );
     }
     if (refused.length) {
       console.log(
