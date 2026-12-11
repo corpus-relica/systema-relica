@@ -542,15 +542,12 @@ class NOUSSocketIOServer:
         payload = data.get("payload") if isinstance(data, dict) else None
         concepts = payload.get("concepts") if isinstance(payload, dict) else None
         spine = payload.get("spine") if isinstance(payload, dict) else None
-        excluded = (payload.get("excluded") if isinstance(payload, dict) else None) or []
         if not isinstance(concepts, list) or not concepts:
             return self._embed_failure("invalid", "A place request needs at least one concept")
         if len(concepts) > PLACE_MAX_CONCEPTS:
             return self._embed_failure("invalid", f"{len(concepts)} concepts is more than the {PLACE_MAX_CONCEPTS} one request may carry")
         if not isinstance(spine, list) or len(spine) > PLACE_MAX_SPINE_ROWS:
             return self._embed_failure("invalid", f"A place request needs a spine of at most {PLACE_MAX_SPINE_ROWS} rows")
-        if not isinstance(excluded, list) or any(not isinstance(u, int) for u in excluded):
-            return self._embed_failure("invalid", "`excluded` is a list of kind UIDs")
         if any(not isinstance(r, list) or len(r) != 5 for r in spine):
             return self._embed_failure("invalid", "Each spine row is [kind, name, supertype, supertype's name, definition]")
         for c in concepts:
@@ -568,7 +565,6 @@ class NOUSSocketIOServer:
                     concept_seconds=config.PLACEMENT_CONCEPT_SECONDS,
                     call_seconds=config.PLACEMENT_DEADLINE_SECONDS,
                     concurrency=config.PLACEMENT_CONCURRENCY,
-                    excluded=excluded,
                 ),
                 timeout=config.PLACEMENT_DEADLINE_SECONDS + 1,
             )

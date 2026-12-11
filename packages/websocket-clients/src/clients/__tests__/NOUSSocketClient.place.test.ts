@@ -24,7 +24,6 @@ describe("NOUSSocketClient.place", () => {
       string,
       string,
     ][],
-    excluded: ["192806"],
   };
 
   it("throws NOUSUnavailableError without queueing when disconnected", async () => {

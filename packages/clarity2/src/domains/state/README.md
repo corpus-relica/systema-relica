@@ -45,7 +45,7 @@ Viewfinder shows both in the details panel (`KindDetails/State.tsx`, `Individual
 | `supertype > 5652 > aspect kind`, `A > 1146 > 4289`, `NEW > 5738 > A`, `aspect kind > 5343 > A`, `A > 5283 > value` (and a new value's `value > 1726 > aspect kind`) | a defining aspect, as Kind of Physical Object writes it (`domains/defining-aspect.ts`): "every overheated state's temperature is hot" |
 | `'name' > 1981/1982/1983 > NEW`                                                                                                                                      | synonyms, abbreviations and codes, with no definition                                                                                 |
 
-A supertype must be a kind of state that isn't an occurrence: an occurrence is a kind of state in Gellish, but it has its own form, and `getEntitiesMetadata` reports it as "occurrence". The library's verbs under 192806 "to occur" are accepted. The form has no values list: a state you can be in is its own kind, defined by an aspect value ("open door state": position = open).
+A supertype must be a kind of state that isn't an occurrence: an occurrence is a kind of state in Gellish, but it has its own form, and `getEntitiesMetadata` reports it as "occurrence". Gellish 2012's verbs under 192806 "to occur" were accepted; the 2020 library has no such verb tree (#21). The form has no values list: a state you can be in is its own kind, defined by an aspect value ("open door state": position = open).
 
 `StateValidator.checkKindOfState` answers the preview's validation through `StateWriter.checkModel`. A model without the payload tag is refused.
 

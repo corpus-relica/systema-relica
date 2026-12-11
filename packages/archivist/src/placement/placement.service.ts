@@ -29,12 +29,7 @@ import {
   nearestKindsQuery,
   RETRIEVE_K,
 } from "./retrieval";
-import {
-  EXCLUDED_FROM_PLACEMENT,
-  Spine,
-  spineQuery,
-  toSpineRows,
-} from "./spine";
+import { Spine, spineQuery, toSpineRows } from "./spine";
 import { Uid } from "@relica/types";
 
 const ANYTHING = "730000";
@@ -85,10 +80,10 @@ export class PlacementService {
       };
     }
 
-    // The whole spine's rows go to NOUS, which leaves the excluded kinds out
-    // the way place-eval did; the pruned Spine is for the search and the
-    // cards. Only the rows of the whole one are kept: on the full library its
-    // kinds would double what a placement holds while NOUS answers (#18).
+    // The spine's rows go to NOUS, and the Spine built from them is for the
+    // search and the cards. Placement leaves no kind out since #21: the 2012
+    // verb tree it left out (192806 "to occur", #1426) isn't in the 2020
+    // library.
     const rows = toSpineRows(
       await this.graphService.execQuery(spineQuery, [visibleCollections]),
     );
@@ -97,7 +92,7 @@ export class PlacementService {
         `Your collections hold ${rows.length} specialization facts, more than the ${PLACE_MAX_SPINE_ROWS} a placement can read`,
       );
     }
-    const spine = new Spine(rows).withoutExcluded();
+    const spine = new Spine(rows);
     const found = await this.nearestKinds(spine, concepts, visibleCollections);
 
     const placed: PlaceResult = await this.placementClient.place({
@@ -108,7 +103,6 @@ export class PlacementService {
         retrieval: found[i].retrieval,
       })),
       spine: rows,
-      excluded: EXCLUDED_FROM_PLACEMENT,
     });
 
     if (isPlaceFailure(placed)) {

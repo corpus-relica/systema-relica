@@ -26,15 +26,6 @@ export const spineQuery = `
   ORDER BY ${byFactUid()}
 `;
 
-/**
- * Left out of every placement (#1426, operator, Checkpoint 2): 192806 "to
- * occur", the library's 1,269 "to …" verb kinds (category state). They sit
- * beside their occurrence twins and pull event concepts onto the verb; on
- * place-eval set 4's tune split leaving them out took 71 to 81 of 93
- * acceptable. Part of the calibrated setting: a change here is a re-run.
- */
-export const EXCLUDED_FROM_PLACEMENT: Uid[] = ["192806"];
-
 /** Most-specific first, as `_getCategoryImpl` (the roots nest). */
 const CATEGORY_ROOTS: Array<[SupertypeCard["category"], Uid]> = [
   ["physical-object", "730044"],
@@ -102,34 +93,6 @@ export class Spine {
 
   childrenOf(uid: Uid): Uid[] {
     return this.children.get(uid) ?? [];
-  }
-
-  /** `uid` and every kind left with no surviving supertype once it goes (place-eval's `gone_with`). */
-  goneWith(uid: Uid): Set<Uid> {
-    const gone = new Set<Uid>([uid]);
-    const queue = [uid];
-    while (queue.length) {
-      for (const c of this.childrenOf(queue.pop()!)) {
-        if (gone.has(c)) continue;
-        const parents = this.kinds.get(c)!.parents;
-        if (parents.every((p) => gone.has(p) || !this.kinds.has(p))) {
-          gone.add(c);
-          queue.push(c);
-        }
-      }
-    }
-    return gone;
-  }
-
-  /** The spine without the excluded kinds and what they leave without a supertype. */
-  withoutExcluded(excluded = EXCLUDED_FROM_PLACEMENT): Spine {
-    const gone = new Set<Uid>();
-    for (const uid of excluded)
-      if (this.has(uid)) for (const g of this.goneWith(uid)) gone.add(g);
-    if (!gone.size) return this;
-    return new Spine(
-      this.rows.filter(([lh, , rh]) => !gone.has(lh) && !gone.has(rh)),
-    );
   }
 
   /** Distance up to each ancestor. */

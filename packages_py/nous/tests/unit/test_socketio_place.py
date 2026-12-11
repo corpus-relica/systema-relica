@@ -59,7 +59,6 @@ async def test_a_bad_request_is_invalid_data():
     assert (await srv.handle_place_direct("sid", request(concepts=[CONCEPT] * 11, spine=SPINE)))["code"] == "invalid"
     assert (await srv.handle_place_direct("sid", request(concepts=[CONCEPT])))["code"] == "invalid"
     assert (await srv.handle_place_direct("sid", request(concepts=[CONCEPT], spine=[[1, "x"]])))["code"] == "invalid"
-    assert (await srv.handle_place_direct("sid", request(concepts=[CONCEPT], spine=SPINE, excluded="x")))["code"] == "invalid"
     assert (await srv.handle_place_direct("sid", request(concepts=[{"term": "x"}], spine=SPINE)))["code"] == "invalid"
     many = dict(CONCEPT, found=list(range(41)))
     assert (await srv.handle_place_direct("sid", request(concepts=[many], spine=SPINE)))["code"] == "invalid"

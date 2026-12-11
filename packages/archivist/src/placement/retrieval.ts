@@ -9,7 +9,7 @@ import { Uid } from "@relica/types";
  *   "word: definition", with NO similarity cut. search:hybrid keeps meaning
  *   matches only at cosine ≥ 0.35, which a definition-length query clears for
  *   about 5 kinds; the walk needs about 24 to start from.
- * Both keep only kinds of the (pruned) spine, so nothing excluded comes back.
+ * Both keep only kinds of the spine.
  */
 
 /** How many nearest kinds the placer starts from (place-eval's RETRIEVE_K). */

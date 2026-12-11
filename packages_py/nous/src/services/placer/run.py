@@ -63,23 +63,19 @@ def failed(reason):
     return {"status": "review", "candidates": [], "existsAs": [], "senseTraps": [], "failed": reason}
 
 
-def spine_taxonomy(spine, excluded=()):
-    """The whole spine, then each excluded kind left out with what it orphans: in this
-    order, as place-eval measured it (`Taxonomy.load(...).without(VERBS)`). Pruning the
-    rows first would move some kinds among their siblings, and the questions with them."""
+def spine_taxonomy(spine):
+    """The whole spine. Place-eval left the 2012 "to occur" verb tree out of it; Gellish
+    2020 has no such tree, so nothing is left out since #21."""
     tax = Taxonomy.from_rows(spine)
-    for uid in excluded:
-        if tax.has(uid):
-            tax = tax.without(uid)
     tax.genus("")  # the name index, built before concepts are placed in parallel
     return tax
 
 
 async def place_concepts(judge_factory, concepts, spine, cutoff, *, concept_seconds, call_seconds,
-                         concurrency, excluded=()):
+                         concurrency):
     """One placement per concept, in order. A concept the judge couldn't place is `review`
     with `failed`; the call itself fails only when the judge isn't configured."""
-    tax = spine_taxonomy(spine, excluded)
+    tax = spine_taxonomy(spine)
     call_deadline = time.monotonic() + call_seconds
     gate = asyncio.Semaphore(concurrency)
 

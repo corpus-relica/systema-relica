@@ -262,13 +262,10 @@ export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
  * Place new concepts under existing kinds (#1427). Stateless like JUDGE:
  * Archivist sends the spine it read under the caller's scope (every 1146 fact
  * as `[kind, kind's name, supertype, supertype's name, definition]`, by fact
- * UID), the kinds to leave out with what they orphan (`excluded`: the "to
- * occur" verb tree), and each concept's nearest kinds (`found`, best first,
- * none of them left out). NOUS builds the whole spine first and leaves the
- * excluded kinds out after, as place-eval measured it: pruning the rows first
- * reorders some kinds' subtypes, which changes the questions. NOUS's placer
- * walks the spine with its judge; it reads no graph data and keeps nothing
- * between calls. The questions, thresholds and status rules are NOUS's (ctx
+ * UID) and each concept's nearest kinds (`found`, best first). No kind is
+ * left out since #21: the 2012 "to occur" verb tree place-eval left out isn't
+ * in the 2020 library. NOUS's placer walks the spine with its judge; it reads
+ * no graph data and keeps nothing between calls. The questions, thresholds and status rules are NOUS's (ctx
  * `place-eval/`).
  */
 export const PLACE_MAX_SPINE_ROWS = 60000;
@@ -298,7 +295,6 @@ export const NOUSPlaceRequestSchema = z.object({
     .min(1, "At least one concept is required")
     .max(SUGGEST_SUPERTYPE_MAX_CONCEPTS),
   spine: z.array(NOUSPlaceSpineRowSchema).max(PLACE_MAX_SPINE_ROWS),
-  excluded: z.array(uidSchema).max(20),
 });
 
 /**

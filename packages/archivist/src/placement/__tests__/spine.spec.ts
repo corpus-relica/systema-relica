@@ -3,19 +3,18 @@ import { Spine } from "../spine";
 import { mergeRanks } from "../retrieval";
 
 /**
- * #1427: the spine is built as place-eval's taxonomy (#1426) is, and the verb
- * tree goes with everything it leaves without a supertype, nothing else.
+ * #1427: the spine is built as place-eval's taxonomy (#1426) is. Since #21 no
+ * kind is left out of it (2020 has no "to occur" verb tree to leave out).
  */
 const ROWS: NOUSPlaceSpineRow[] = [
   ["730044", "physical object", "730000", "anything", "that occupies space"],
   ["790123", "state", "730000", "anything", ""],
-  ["192806", "to occur", "790123", "state", "that happens"],
-  ["501", "to enter", "192806", "to occur", "to go in"],
-  ["502", "to walk", "192806", "to occur", ""],
-  ["503", "to stroll", "502", "to walk", ""],
-  // a verb kind with a second supertype outside the tree stays, without the verb link
-  ["504", "to pass", "192806", "to occur", "to go by"],
-  ["504", "to pass", "790123", "state", "that passes"],
+  ["501", "entering", "790123", "state", "that goes in"],
+  ["502", "walking", "790123", "state", ""],
+  ["503", "strolling", "502", "walking", ""],
+  // a kind with two supertypes is a child of both
+  ["504", "passing", "501", "entering", "that goes by"],
+  ["504", "passing", "790123", "state", "that passes"],
   ["101", "artefact", "730044", "physical object", "that is made"],
   ["102", "lamp", "101", "artefact", "that emits light"],
   ["103", "oil lamp", "102", "lamp", ""],
@@ -27,32 +26,9 @@ describe("placement spine", () => {
 
   it("keeps the rows' order for children", () => {
     expect(spine.childrenOf("102")).toEqual(["103", "104"]);
-    expect(spine.childrenOf("192806")).toEqual(["501", "502", "504"]);
-  });
-
-  it("leaves out the verb tree and what it orphans, as place-eval's gone_with", () => {
-    expect([...spine.goneWith("192806")].sort()).toEqual([
-      "192806",
-      "501",
-      "502",
-      "503",
-    ]);
-    const pruned = spine.withoutExcluded();
-    for (const uid of ["192806", "501", "502", "503"])
-      expect(pruned.has(uid)).toBe(false);
-    expect(pruned.has("504")).toBe(true);
-    expect(pruned.kinds.get("504")!.parents).toEqual(["790123"]);
-    expect(pruned.kinds.get("504")!.defs).toEqual([
-      { parent: "790123", text: "that passes" },
-    ]);
-    expect(pruned.rows).toHaveLength(ROWS.length - 5);
-  });
-
-  it("does nothing when the caller can't see the verb tree", () => {
-    const noVerbs = new Spine(
-      ROWS.filter(([lh, , rh]) => lh !== "192806" && rh !== "192806"),
-    );
-    expect(noVerbs.withoutExcluded()).toBe(noVerbs);
+    expect(spine.childrenOf("790123")).toEqual(["501", "502", "504"]);
+    expect(spine.childrenOf("501")).toEqual(["504"]);
+    expect(spine.kinds.get("504")!.parents).toEqual(["501", "790123"]);
   });
 
   it("writes a card from the spine", () => {

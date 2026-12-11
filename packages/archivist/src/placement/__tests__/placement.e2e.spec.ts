@@ -131,7 +131,7 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
     await pgPool?.end();
   });
 
-  it("reads the caller's spine and leaves the verb tree out of the search", async () => {
+  it("reads the caller's spine and leaves no kind out of it (#21)", async () => {
     sent.length = 0;
     const scope = [...(await libraryCollections(pgPool)), visible];
     await placement.suggest(
@@ -145,11 +145,11 @@ describe("search:suggest-supertype — E2E (#1427)", () => {
     const kinds = new Set(sent[0].spine.map(([lh]) => lh));
     expect(kinds.has(lamp)).toBe(true);
     expect(kinds.has(hidden)).toBe(false);
-    // the whole spine goes, with the verb tree to leave out; none of it is found
-    expect(kinds.has("192806")).toBe(true);
-    expect(sent[0].excluded).toEqual(["192806"]);
-    expect(sent[0].concepts[0].found).not.toContain("191162"); // "to enter", under "to occur"
-    expect(kinds.has("194126")).toBe(true); // "entering", an occurrence
+    // the whole spine goes and nothing is left out: Gellish 2020 has no "to
+    // occur" verb tree (192806) for placement to leave out, as 2012 had
+    expect(sent[0]).not.toHaveProperty("excluded");
+    expect(kinds.has("192806")).toBe(false);
+    expect(kinds.has("191162")).toBe(true); // "entering", an occurrence
     expect(sent[0].spine.length).toBeGreaterThan(10_000);
   }, 60_000);
 

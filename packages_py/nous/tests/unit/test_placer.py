@@ -180,12 +180,11 @@ async def test_a_judge_out_of_time_ends_that_concept():
         judge.ask({}, {"q": {}})
 
 
-def test_excluded_kinds_go_after_the_spine_is_built():
+def test_the_spine_keeps_every_kind():
+    # #21: no kind is left out (Gellish 2020 has no "to occur" verb tree)
     from src.services.placer.run import spine_taxonomy
-    rows = [[900, "to occur", 730000, "anything", ""], [901, "to shine", 900, "to occur", ""],
-            [902, "glowing", 901, "to shine", ""], [902, "glowing", 103, "lamp", "that glows"]] + SPINE
-    tax = spine_taxonomy(rows, [900])
-    assert not tax.has(900) and not tax.has(901)
-    assert tax.get(902)["parents"] == [103]
-    # 902 was first seen in a left-out row, and keeps its place among lamp's subtypes
-    assert [c["uid"] for c in tax.children_of(103)][0] == 902
+    rows = [[900, "occurring", 730000, "anything", ""], [901, "shining", 900, "occurring", ""],
+            [902, "glowing", 901, "shining", ""], [902, "glowing", 103, "lamp", "that glows"]] + SPINE
+    tax = spine_taxonomy(rows)
+    assert tax.has(900) and tax.has(901)
+    assert tax.get(902)["parents"] == [901, 103]

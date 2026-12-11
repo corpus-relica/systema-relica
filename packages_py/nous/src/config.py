@@ -97,12 +97,13 @@ JUDGE_DEADLINE_SECONDS = float(os.getenv('JUDGE_DEADLINE_SECONDS') or '20')
 # The placer (#1427): which existing kinds a new concept is a kind of. Jev walks the
 # caller's 1146 spine (services/placer, from ctx `place-eval/`, #1426); a placement is
 # `confident` at PLACEMENT_CUTOFF. The operator chose jev-1.13.0 at 0.9 on place-eval
-# set 4's tune split, with the "to occur" verb tree left out of the spine (Archivist's
-# EXCLUDED_FROM_PLACEMENT). #1427 measured it on the set's hold-out, three runs: 82-85%
-# of 39 acceptable or better, 6 wrong, confident right 10 of 13 (ctx `place-eval/runs/
-# holdout-set4.md`), so `calibrated` defaults to true for exactly that pair. A change to
-# the questions (services/placer/questions.py), the retrieval or the excluded tree is a
-# re-run on a new set, as a new model or cut-off is.
+# set 4's tune split, with the "to occur" verb tree left out of the spine. #1427 measured
+# it on the set's hold-out, three runs: 82-85% of 39 acceptable or better, 6 wrong,
+# confident right 10 of 13 (ctx `place-eval/runs/holdout-set4.md`), so `calibrated`
+# defaults to true for exactly that pair. That was the Gellish 2012 library: 2020 has no
+# verb tree, so nothing is left out since #21, and re-measuring on 2020 is #23. A change
+# to the questions (services/placer/questions.py) or the retrieval is a re-run on a new
+# set, as a new model or cut-off is.
 CALIBRATED_PLACEMENTS = {('jev-1.13.0', 0.9)}
 PLACEMENT_PROVIDER = os.getenv('PLACEMENT_PROVIDER') or 'typesafe'
 PLACEMENT_MODEL = os.getenv('PLACEMENT_MODEL') or 'jev-1.13.0'

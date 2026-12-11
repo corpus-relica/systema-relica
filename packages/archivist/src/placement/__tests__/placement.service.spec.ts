@@ -8,8 +8,6 @@ import { Uid } from "@relica/types";
  */
 const SPINE_ROWS = [
   ["730044", "physical object", "730000", "anything", ""],
-  ["192806", "to occur", "730000", "anything", ""],
-  ["501", "to shine", "192806", "to occur", ""],
   ["101", "artefact", "730044", "physical object", ""],
   ["102", "lamp", "101", "artefact", "that emits light"],
   ["103", "oil lamp", "102", "lamp", ""],
@@ -87,10 +85,10 @@ function make(opts: { place?: any; embed?: any; hits?: Uid[] } = {}) {
 }
 
 describe("PlacementService", () => {
-  it("sends NOUS the whole spine, the verb tree to leave out, and each concept's nearest kinds", async () => {
+  it("sends NOUS the whole spine and each concept's nearest kinds, and leaves no kind out (#21)", async () => {
     const { service, sent, search, graph } = make();
     await service.suggest({ concepts: [concept] }, ["1049"]);
-    const { spine, concepts, excluded } = sent[0];
+    const { spine, concepts } = sent[0];
     expect(spine).toHaveLength(SPINE_ROWS.length);
     expect(spine["0"]).toEqual([
       "730044",
@@ -99,8 +97,8 @@ describe("PlacementService", () => {
       "anything",
       "",
     ]);
-    expect(excluded).toEqual(["192806"]);
-    // names: hidden or excluded kinds dropped; merged with meaning
+    expect(sent[0]).not.toHaveProperty("excluded");
+    // names: kinds outside the caller's spine dropped; merged with meaning
     expect(concepts[0].found).toEqual(["102", "101"]);
     expect(concepts[0].retrieval).toEqual({ vectors: "used" });
     expect(search.searchHybrid).toHaveBeenCalledWith(
@@ -111,7 +109,7 @@ describe("PlacementService", () => {
       },
       ["1049"],
     );
-    // the meaning scan is limited to the pruned spine's kinds
+    // the meaning scan is limited to the spine's kinds
     const knn = graph.execQuery.mock.calls.find(([q]) =>
       q.includes("entity_embeddings"),
     );

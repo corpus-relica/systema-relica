@@ -149,7 +149,6 @@ describe("nous.ai/place and user:suggestSupertype contracts", () => {
         ["730110", "lamp", "730050", "device", "that emits light"],
         ["730050", "device", "730044", "physical object", ""],
       ],
-      excluded: ["192806"],
     };
     expect(NOUSPlaceRequestSchema.safeParse(request).success).toBe(true);
     expect(PLACE_MAX_SPINE_ROWS).toBeGreaterThan(16600);
