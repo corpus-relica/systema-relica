@@ -23,7 +23,7 @@ left out.
 
 These files are **not** covered by this repository's AGPL-3.0 license. They remain the work of Andries van Renssen and are included under his permission, given in writing to Ad Specmentis Foundation (March 21, 2025): commercial products based on Gellish may include part or the whole of the Gellish taxonomic dictionary, provided they include a proper reference to Gellish. This section is that reference.
 
-The import corrects a few cells by hand (three number typos, one successor) and leaves out seven rows; `packages/prism/src/gellish-import/corrections.ts` lists each with its reason. Everything else is converted mechanically (UIDs, dates), and the import's log records every cell it changed.
+The import corrects a few cells by hand (three number typos, one successor) and leaves out eight rows (one closes a loop, #19); `packages/prism/src/gellish-import/corrections.ts` lists each with its reason. Everything else is converted mechanically (UIDs, dates), and the import's log records every cell it changed.
 
 If you want to reuse the Gellish dictionary outside Systema Relica, get it, and its terms, from the source: [gellish.net](https://www.gellish.net/).
 
@@ -33,7 +33,7 @@ If you want to reuse the Gellish dictionary outside Systema Relica, get it, and 
 |---|---|
 | `099_systema relica - Individuals.xlsx` | Individuals the platform itself needs |
 | `199_SHRDLUR.xlsx` | Example model |
-| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. The two "library taxonomy closure" files were written against the 2012 library and are re-derived against 2020 in #19. |
+| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym. |
 
 These are © Ad Specmentis Foundation and licensed under the [AGPL-3.0](../LICENSE), like the rest of the repository.
 
