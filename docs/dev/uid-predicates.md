@@ -253,6 +253,11 @@ Every UID cell is read by its **shape, as text**, before any arithmetic:
   not in its one form (the message gives the form, `canonicalNumberUid`), other text.
   Columns 19, 69 and 71 are checked the same way, without mapping.
 
+A row is named by the spreadsheet's own row number (the first data row is row 4, #15). A
+row whose fact, left object, relation or right object cell is empty, and a fact UID that
+two rows of the run share, refuse the run too (#15), after every file is read, together
+with the run's other problems.
+
 Seed temps are **not** `isTempUid` (the 1–99 of the modelling forms): they are cell values
 in a spreadsheet, and stay that scheme. `@{N}` tokens in method bodies are looked up by
 their text, and a body that names a `#` number keeps it as written.

@@ -26,7 +26,8 @@ Prism runs on port 3005 and is reached only through Portal. This README is an ov
 - **Seeding.** `BatchService` converts each seed workbook to CSV and loads the rows into `facts`:
   - every UID cell is read by its shape, as text: temporary UIDs become permanent ones, other UIDs and `#` numbers (`#34E-1`) load as written, an empty collection is global, and anything else (`0`, a leading zero, a misspelt `#` number, text) stops the run with the file, row and column (#34);
   - `@{N}` tokens in method definitions are filled in;
-  - the UID counters run across the whole corpus.
+  - the UID counters run across the whole corpus;
+  - a broken file or row stops the run, naming the file and the row or column: a missing column, a file with no data rows, an empty fact, left, right or relation UID, a fact UID used twice, a failed insert (#15). Nothing is inserted until every file is checked, and the log reports rows read, loaded and refused per file. Blank rows inside the data are skipped and counted.
 - **The caches are Archivist's.** Prism computes none. It starts Archivist's `taxonomy:rebuild` and `embeddings:backfill` jobs and polls them ([docs/cache-management.md](./docs/cache-management.md)).
 - **Reset.** It empties the graph (with its embeddings and the setup record), every Redis database, the environments and the users, then goes back to the start of setup. The UID sequences are kept, so no UID is handed out twice.
 - **Export.** It exports facts to CSV or Excel through Archivist, for the Settings page.

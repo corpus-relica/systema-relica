@@ -75,44 +75,44 @@
   - `unfinished` sends `BOOT_FOUND_UNFINISHED` (`idle → error`, "Setup didn't finish. Press Try again …"). It never resumes by itself.
   - `empty`, or a failed check, stays `idle`.
   - It runs in `onApplicationBootstrap`, never `onModuleInit`, because Postgres isn't connected yet in `onModuleInit`.
-- **DB check** (`checkDatabaseActivity`, 339-364), on `inspectSetup`:
+- **DB check** (`checkDatabaseActivity`, 352-377), on `inspectSetup`:
   - `complete` → `setup_complete`.
   - `unfinished`: it empties what that setup wrote, as Reset does (`emptySystem`; any failure is an error and nothing loads), then answers empty. A setup only starts on an empty database, so everything there is that setup's, the admin included: the admin is made just before the record is marked complete, so a crash in between leaves it behind, and Shutter would refuse every retry.
   - empty → `seeding_db` when the machine still holds credentials (a Try again in the same run), else `awaiting_user_credentials` (after a restart they're gone).
   - a failed check → `error`, "Database check failed: <reason>" (e.g. the missing tables); Try again checks again.
-- **Credentials** (`submitCredentials` 830-842, `validateCredentials` 405-439): checked when sent, so the form shows the reason: username at least 4 characters, an email that passes `isEmail` (as Shutter's DTO checks it), password at least 8. Refused outside `awaiting_user_credentials`.
+- **Credentials** (`submitCredentials` 794-806, `validateCredentials` 418-452): checked when sent, so the form shows the reason: username at least 4 characters, an email that passes `isEmail` (as Shutter's DTO checks it), password at least 8. Refused outside `awaiting_user_credentials`.
   - Held in the machine's context, in memory only, until the admin is made, then dropped. The logs redact the password (`loggable`, `sendEvent`).
-- **Seeding** (441-504): marks the record started, then `BatchService.seedDatabase`.
+- **Seeding** (454-487): marks the record started, then `BatchService.seedDatabase`.
   - It skips when the database holds data.
-  - If anything loaded, setup continues past row errors. If nothing loaded, it sends `ERROR`.
-- **Foundation** (515-552, inside `seeding_db`), in order:
+  - A refused seed run sends `ERROR` with the loader's own message ("Database seeding failed: Seed file …, row …: …"), even when earlier files loaded (#15); Try again empties what loaded, since the record says the setup is unfinished.
+- **Foundation** (497-535, inside `seeding_db`), in order:
   1. Archivist `uid:calibrate-counters` pushes the UID sequences past the seed's UIDs.
   2. "personal collection of facts" (1146 → 970178) and "public fact collections" (1225 → 1330) are created via `fact:create`.
   3. 1227 membership facts are written for every collection classified directly as 970178.
   - Writes describe the caller as `SYSTEM_SETUP_SCOPE` (an admin that sees no collection: global only).
   - UIDs are text (#34): every query binds them as parameters (a text column refuses `rel_type_uid = 1146`), and the step that rewrote collection 0 to NULL is gone (the loader refuses 0; an empty collection is NULL).
-- **Taxonomy** (768-780): `CacheService.buildTaxonomyCache`.
+- **Taxonomy** (732-744): `CacheService.buildTaxonomyCache`.
   - It starts Archivist's `taxonomy:rebuild-start` and polls `taxonomy:rebuild-status` every second.
   - Anything but `complete` sends `ERROR`.
   - It fails at once when the Archivist socket isn't connected.
-- **Embeddings** (787-796): `buildEmbeddings` starts `embeddings:backfill-start` and polls while the job is `running` or `waiting`. A failure sends `EMBEDDINGS_SKIPPED`; it never fails setup.
-- **Admin user** (`createAdminUserActivity`, 371-398), the last step:
+- **Embeddings** (751-760): `buildEmbeddings` starts `embeddings:backfill-start` and polls while the job is `running` or `waiting`. A failure sends `EMBEDDINGS_SKIPPED`; it never fails setup.
+- **Admin user** (`createAdminUserActivity`, 384-411), the last step:
   - `ShutterClient.createFirstAdmin` calls Shutter's loopback-only `POST api/internal/first-admin`, which makes the account exactly as `POST /api/users` does (user, personal collection, person named after the username, environment, settings owning the default; rolled back on failure) and refuses once any account exists.
   - Then `markSetupComplete`, then `USER_CREATION_SUCCESS`.
   - A refusal, or no answer within 60 s, sends `ERROR` with Shutter's reason; Try again runs setup again.
   - Prism no longer writes Shutter's tables (only reset empties them).
-- **Status** (`formatStateForClient`, 151-185):
+- **Status** (`formatStateForClient`, 164-198):
   - Shape: `{status, stage, message, progress, error, timestamp}`, broadcast on every transition.
   - `progress` is 0–100 in every state, 0 in `error` (#1383). `setup.status.spec.ts` checks every machine state against the contract's `SetupStatusSchema`.
 
 ## SEED LOADING (BatchService)
 - **The library seeds are generated** (#18): `yarn workspace @relica/prism gellish:import <release> <out dir> [--relica-from seed_xls]` (`src/gellish-import/`) turns Gellish's CSV release into `.xlsx` files the loader reads as written (no temps, UIDs and dates converted), plus `950_gellish 2020 import - moved and added rows (#18).xlsx`, and logs every change. Hand decisions for a release live in `src/gellish-import/corrections.ts`. See `docs/dev/gellish-import.md`.
-- **Flow**: `seedDatabase` → `processSeedDirectory` → `xlsToCsv` per file, in sorted order → CSVs in `PRISM_CSV_OUTPUT_DIR` → entities, then facts, into Postgres.
+- **Flow**: `seedDatabase` → `prepareSeedFiles` → `xlsToCsv` per file, in sorted order → CSVs in `PRISM_CSV_OUTPUT_DIR` → every file checked → entities, then facts, into Postgres, file by file.
 - **Reading a workbook**:
   - first sheet only;
   - simple `=$H$1` formulas are resolved, and saved formula results are taken, never recomputed;
-  - three header rows, with the column ids on row 2;
-  - it stops after 10 empty rows in a row.
+  - three header rows, with the column ids on row 2, so the first data row is row 4: every message gives a row by the spreadsheet's own number (#15);
+  - a blank row inside the data is skipped and counted (`blankRows`, the rule "blank row"), however many come together; the rows after it load. Blank rows at the end of the sheet are ignored. (The loader used to stop reading after 10 blank rows in a row; `rowsAfterBlankRun10` counts the rows it would have dropped.)
 - **UID cells are read by SHAPE, as text** (`classifySeedUidCell`, `src/batch/seed-uid.ts`, #34; `docs/dev/uid-predicates.md` "In the seed loader"):
   - empty stays empty: an empty collection (50) is NULL, no collection, global;
   - 1 to `PRISM_MAX_TEMP_UID` - 1 (1000), or any negative number, is a temp;
@@ -129,15 +129,22 @@
   - `@{N}` in their `full_definition` becomes the permanent UID of temp N, which must come from an EARLIER row of the SAME file. The token is looked up by its text; a `#` number named in a body stays as written.
   - An unknown token throws `TokenSubstitutionError` and aborts the whole seed.
   - Prose definitions pass through unchanged (#790).
+- **A broken file or row fails the run, never silently** (#15). Nothing is inserted until every file is converted and checked; the problems the files show are reported together, in one `SeedLoadError` (up to 10 in its message, all in the log), each naming the file and the row or column:
+  - a file that can't be read, or has no data rows;
+  - a column of `SEED_REQUIRED_COLUMNS` (`src/batch/seed-columns.ts`, also the Gellish import's list) the file doesn't have;
+  - a row with an empty fact (1), left object (2), relation (60) or right object (15) UID (`SEED_ESSENTIAL_UID_COLUMNS`);
+  - a fact UID an earlier row of the run already has, naming both rows.
+  The refusals of #34 (UID cells), #1452 (statuses) and #790 (`@{N}` tokens) still stop the run at the first one, and so does a row that can't be read for any other reason (`processRow` returns null only for a blank row).
 - **Loading**:
-  - Entities go in as placeholder rows (`Entity_<uid>`).
-  - Facts go in one row at a time, `ON CONFLICT (fact_uid) DO NOTHING`.
+  - Entities go in as placeholder rows (`Entity_<uid>`), each once per file, `ON CONFLICT (uid) DO NOTHING`: an entity an earlier file inserted is counted as already present (the rule "entity already present"), never as loaded or refused. The `entities` table is written only here.
+  - Facts go in one row at a time, `ON CONFLICT (fact_uid) DO NOTHING`, and the insert's row count is read: 0 means the fact UID is already taken in the database, which refuses the run; it is never counted as loaded. A failed insert refuses the run with the database's reason. Rows loaded before a refusal stay; Try again empties them.
   - Role columns are always null, and `approval_status` defaults to `"pending"`.
   - Columns 9 and 10 load only when the cell is a calendar day (`dateOrBlank`, #1452), passed as the day at UTC midnight (#1453); a seed row with status replaced, history or deleted fails the run (#1452); column 67 maps temp successors through the fact mappings.
-  - A conflict counts as loaded and an insert error as skipped. Both are silent apart from the counts, so check a new seed file at the loader's read path.
+- **The report** (`statistics.files`, `SeedFileReport`, logged one line per file, for a refused run too): rows read, facts loaded, rows refused, blank rows skipped, rows after a 10-blank run, entities inserted and already present; `statistics.totals` sums them. A run succeeds only when every row read loaded.
+- **Checking the real seeds**: `SEED_REAL_FILES=1 NODE_OPTIONS='--max-old-space-size=1024' yarn workspace @relica/prism test src/batch/__tests__/seed-real-files.spec.ts` runs the loader over `seed_xls/` against a stub of Postgres and expects every row of every file loaded, none refused (on its own, at 1024 MB: the largest workbook takes ~360 MB to read).
 
 ## RESET
-`resetSystem` (`setup.service.ts:889-930`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (851-887) runs every step even if one fails, and reports the failures. It answers `{success, message, errors?}`, where `errors` names each step that failed (e.g. `Redis: …`); the gateway sends it as it is (#1383, `setup.reset.spec.ts`):
+`resetSystem` (`setup.service.ts:853-894`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (815-851) runs every step even if one fails, and reports the failures. It answers `{success, message, errors?}`, where `errors` names each step that failed (e.g. `Redis: …`); the gateway sends it as it is (#1383, `setup.reset.spec.ts`):
 1. `clearDatabase`, in one transaction: `TRUNCATE facts CASCADE; TRUNCATE fact_history; TRUNCATE entities CASCADE` (#1453), then `entity_embeddings` (no foreign key to facts) and `setup_state`, each only if its table exists (`entity_embeddings` comes from migration 008, applied by hand).
 2. Redis `FLUSHALL`, which clears every Redis database.
 3. Aperture `aperture.environment/clear-all`.
@@ -195,7 +202,7 @@ Prism computes no caches. Archivist owns the taxonomy caches and `entity_embeddi
 - **Setup ends in `error` at `creating_admin_user`**: the message has Shutter's reason. Shutter down: start it and Try again. "first admin can only be made while no account exists": an account was there before setup started; reset.
 - **`building_taxonomy_cache` fails at once**: Prism's Archivist socket isn't connected. Start Archivist, then restart Prism.
 - **Embeddings skipped**: NOUS was down or had no key. Run `yarn workspace @relica/archivist embeddings:backfill` later.
-- **Seed rows missing**: check the loaded/skipped counts in the log. A `fact_uid` clash or a failed insert is skipped silently.
+- **Setup fails at `seeding_db` with "Seed file …, row …"**: a seed file is broken there; the message names the file, the row (the spreadsheet's own number) or column, and why. Fix the file (library files through `corrections.ts` and `gellish:import`, never by hand) and press Try again. The log's report lists rows read, loaded and refused per file.
 
 ---
 *For the WebSocket API, see docs/websocket-api.md and the contract in `websocket-contracts/src/services/prism.ts`.*
