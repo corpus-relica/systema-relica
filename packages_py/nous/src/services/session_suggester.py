@@ -37,6 +37,7 @@ from ..agent.model import build_model, cache_control as configured_cache_control
 from ..agent.prompt import SEMANTIC_GROUNDING
 from ..agent.tool_bridge import bind_tools
 from ..tools import ToolContext, ToolRegistry, build_registry
+from ..uids import is_draft_id, is_uid
 from .definition_generator import to_clause
 
 logger = logging.getLogger(__name__)
@@ -107,8 +108,8 @@ the person sees it.
   it fits, what its nearest siblings are.
 - Confidence: 0.8 or more only when name, definition and lineage all fit; about
   0.5 when plausible. Below 0.3, do not propose it.
-- Entities defined earlier in this session (drafts, negative UIDs) may be
-  proposed for a field that takes drafts.
+- Entities defined earlier in this session (drafts, whose ids are negative
+  text such as "-1") may be proposed for a field that takes drafts.
 
 ## Names: look before anything new
 
@@ -156,10 +157,10 @@ JSON object and nothing else:
   "proposals": [
     {
       "fieldId": "supertype",
-      "value": {"uid": 123, "name": "vehicle"},
+      "value": {"uid": "123", "name": "vehicle"},
       "confidence": 0.8,
       "reasons": "…",
-      "alternatives": [{"value": {"uid": 456, "name": "…"}, "reasons": "…"}]
+      "alternatives": [{"value": {"uid": "456", "name": "…"}, "reasons": "…"}]
     },
     {"fieldId": "definition", "value": "that …", "confidence": 0.6, "reasons": "…", "alternatives": []}
   ],
@@ -169,7 +170,8 @@ JSON object and nothing else:
   "explanations": ["…"]
 }
 
-A text value is a string; an entity value is {"uid", "name"}. For a cell of a
+A text value is a string; an entity value is {"uid", "name"}, its uid text as
+the step and the tools give it ("730044", "#34E-1", a draft's "-1"). For a cell of a
 row field, add "row" (0-based; the next free index for a new row) and
 "column" (the column's id). Use field ids exactly as the step gives them, and
 propose only for the current step. An empty list is a fine answer: propose
@@ -367,12 +369,23 @@ def render_step(view_model: Dict[str, Any]) -> str:
 # --------------------------------------------------------------------------
 
 
-def _as_uid(value: Any) -> Optional[int]:
+def _as_uid(value: Any) -> Optional[str]:
+    """A UID or a draft's id, as text (#36), else None.
+
+    Clarity2 sends both as text: a UID as digits or a `#` number ("#34E-1"),
+    a draft (an entity defined earlier in this session) as negative text
+    ("-1", #31). A number is neither: Clarity2 refuses one where a UID goes,
+    so it is never converted."""
+    return value if is_uid(value) or is_draft_id(value) else None
+
+
+def _as_row(value: Any) -> Optional[int]:
+    """A table field's row index, 0 and up; an index, not a UID."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return value
-    if isinstance(value, str) and re.fullmatch(r"-?\d+", value.strip()):
+        return value if value >= 0 else None
+    if isinstance(value, str) and re.fullmatch(r"\d+", value.strip()):
         return int(value.strip())
     return None
 
@@ -390,7 +403,7 @@ _ENTITY_UID_KEYS = {
 }
 
 
-def collect_uids(value: Any, into: Dict[int, Optional[str]]) -> None:
+def collect_uids(value: Any, into: Dict[str, Optional[str]]) -> None:
     """Every UID in a tool result, with the name that sits next to it.
 
     Keyed on the entity-UID field names (`uid`, `lh_object_uid`,
@@ -419,10 +432,10 @@ def collect_uids(value: Any, into: Dict[int, Optional[str]]) -> None:
             collect_uids(item, into)
 
 
-def seed_from_view_model(view_model: Dict[str, Any]) -> Dict[int, Optional[str]]:
+def seed_from_view_model(view_model: Dict[str, Any]) -> Dict[str, Optional[str]]:
     """The entities the step itself lists: Clarity2 read them from the graph,
     so the model may propose them without reading them again."""
-    seen: Dict[int, Optional[str]] = {}
+    seen: Dict[str, Optional[str]] = {}
 
     def add_ref(ref: Any) -> None:
         if isinstance(ref, dict) and _as_uid(ref.get("uid")) is not None and not ref.get("isDraft"):
@@ -471,7 +484,7 @@ class _RecordingRegistry:
     what one run saw must not count as seen for another person's run.
     """
 
-    def __init__(self, registry: ToolRegistry, seen: Dict[int, Optional[str]]):
+    def __init__(self, registry: ToolRegistry, seen: Dict[str, Optional[str]]):
         self._registry = registry
         self._seen = seen
 
@@ -542,7 +555,7 @@ Value = Union[Dict[str, Any], str]
 class _Validator:
     """Checks one answer against one step."""
 
-    def __init__(self, view_model: Dict[str, Any], seen: Dict[int, Optional[str]]):
+    def __init__(self, view_model: Dict[str, Any], seen: Dict[str, Optional[str]]):
         self.view_model = view_model
         self.seen = seen
         self.fields = {
@@ -570,8 +583,8 @@ class _Validator:
         column_id = raw.get("column")
         if not columns:
             return (raw["fieldId"], None, None, field) if column_id in (None, "") else None
-        row = _as_uid(raw.get("row"))
-        if column_id not in columns or row is None or row < 0:
+        row = _as_row(raw.get("row"))
+        if column_id not in columns or row is None:
             return None
         return raw["fieldId"], row, column_id, columns[column_id]
 
@@ -608,8 +621,8 @@ class _Validator:
                 if not takes:
                     return None
                 return {"uid": uid, "name": draft.get("name") or "", "isDraft": True}
-            if uid < 0:
-                return None
+            if is_draft_id(uid):
+                return None  # a draft this field can't take, or no longer there
             if uid not in self.seen:
                 return None
             model_name = raw.get("name") if isinstance(raw, dict) else None
@@ -723,7 +736,7 @@ def _value_key(value: Value) -> Any:
 def validate_answer(
     answer: Dict[str, Any],
     view_model: Dict[str, Any],
-    seen: Dict[int, Optional[str]],
+    seen: Dict[str, Optional[str]],
 ) -> Dict[str, Any]:
     """StepSuggestions from the model's answer, keeping only what holds up.
 
@@ -750,7 +763,7 @@ def validate_answer(
     }
 
 
-def _constraint_uids(spec: Dict[str, Any]) -> List[int]:
+def _constraint_uids(spec: Dict[str, Any]) -> List[str]:
     """The roots of the spec's "kinds under X" searches."""
     uids = []
     for source in spec.get("sources") or []:
@@ -787,9 +800,9 @@ async def keep_within_constraints(
     whole. When the lineage cannot be read, the value is kept: it is a
     proposal, and Clarity2 checks the person's choice at preview anyway.
     """
-    lineages: Dict[int, Optional[Set[int]]] = {}
+    lineages: Dict[str, Optional[Set[str]]] = {}
 
-    async def lineage(uid: int) -> Optional[Set[int]]:
+    async def lineage(uid: str) -> Optional[Set[str]]:
         if uid not in lineages:
             try:
                 hierarchy = await registry.invoke("get_specialization_hierarchy", ctx, {"uid": uid})
@@ -797,7 +810,7 @@ async def keep_within_constraints(
                 body = hierarchy or {}
                 if isinstance(body, dict) and isinstance(body.get("data"), dict):
                     body = body["data"]
-                uids: Dict[int, Optional[str]] = {}
+                uids: Dict[str, Optional[str]] = {}
                 collect_uids(body.get("facts") or [], uids)
                 collect_uids(body.get("entities") or [], uids)
                 # Nothing read is not "under nothing": unknown, so kept.
@@ -807,7 +820,7 @@ async def keep_within_constraints(
                 lineages[uid] = None
         return lineages[uid]
 
-    async def fits(value: Value, roots: List[int]) -> bool:
+    async def fits(value: Value, roots: List[str]) -> bool:
         if not isinstance(value, dict) or value.get("isDraft") or value["uid"] in roots:
             return True
         found = await lineage(value["uid"])

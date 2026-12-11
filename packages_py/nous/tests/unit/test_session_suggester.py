@@ -32,10 +32,10 @@ from src.services.session_suggester import (
 from src.tools import Tool, ToolContext, ToolRegistry, build_registry
 from src.tools.environment_tools import ENVIRONMENT_TOOLS
 
-PHYSICAL_OBJECT = 730044
-BICYCLE = 1000123
-VEHICLE = 1000456
-BICYCLE_IN_ANOTHER_SENSE = 1000789
+PHYSICAL_OBJECT = "730044"
+BICYCLE = "1000123"
+VEHICLE = "1000456"
+BICYCLE_IN_ANOTHER_SENSE = "1000789"
 
 
 def what_it_is_view_model(**overrides):
@@ -130,7 +130,7 @@ def what_it_is_view_model(**overrides):
         ],
         "drafts": [
             {
-                "uid": -1,
+                "uid": "-1",
                 "name": "cargo e-bike",
                 "category": "physical-object",
                 "procedureId": "DNKPO",
@@ -159,7 +159,7 @@ def defining_aspects_view_model():
                 "required": True,
                 "valueType": "entity",
                 "sources": [
-                    {"kind": "search", "search": {"type": "constraint", "uid": 790229}},
+                    {"kind": "search", "search": {"type": "constraint", "uid": "790229"}},
                     {"kind": "child-procedure", "procedureId": "DNKA"},
                 ],
             },
@@ -264,10 +264,10 @@ class TestSeen:
             {
                 "facts": [
                     {
-                        "fact_uid": 2000001,
+                        "fact_uid": "2000001",
                         "lh_object_uid": BICYCLE,
                         "lh_object_name": "bicycle",
-                        "rel_type_uid": 1146,
+                        "rel_type_uid": "1146",
                         "rh_object_uid": VEHICLE,
                         "rh_object_name": "vehicle",
                     }
@@ -286,22 +286,23 @@ class TestSeen:
     def test_a_fact_or_collection_uid_is_not_an_entity_seen(self):
         seen = {}
         collect_uids(
-            {"fact_uid": 2000001, "collection_uid": 1000000000, "lh_object_uid": BICYCLE},
+            {"fact_uid": "2000001", "collection_uid": "1000000000", "lh_object_uid": BICYCLE},
             seen,
         )
         assert set(seen) == {BICYCLE}
 
     def test_lists_of_uids_are_collected(self):
         seen = {}
-        collect_uids({"uids": [1, 2, "3"]}, seen)
-        assert set(seen) == {1, 2, 3}
+        # #36: UIDs are text; a number is not one, so it is never "seen".
+        collect_uids({"uids": ["1", "2", 3, "#34E-1"]}, seen)
+        assert set(seen) == {"1", "2", "#34E-1"}
 
     def test_the_step_seeds_its_own_entities(self):
         seen = seed_from_view_model(what_it_is_view_model())
 
         assert seen[VEHICLE] == "vehicle"  # a candidate
         assert PHYSICAL_OBJECT in seen  # the search root, itself in the cone
-        assert -1 not in seen  # drafts are checked separately
+        assert "-1" not in seen  # drafts are checked separately
 
 
 # --------------------------------------------------------------------------
@@ -338,7 +339,7 @@ class TestValidateProposals:
         result = validate(
             {
                 "proposals": [
-                    {"fieldId": "supertype", "value": {"uid": 424242, "name": "bicycle"}},
+                    {"fieldId": "supertype", "value": {"uid": "424242", "name": "bicycle"}},
                 ]
             }
         )
@@ -355,14 +356,30 @@ class TestValidateProposals:
             "isDraft": False,
         }
 
+    def test_a_number_uid_a_tool_returned_is_kept_as_text(self):
+        # #36: a # number is a UID like any other, and never becomes an int.
+        result = validate(
+            {"proposals": [{"fieldId": "supertype", "value": {"uid": "#34E-1"}}]},
+            seen={"#34E-1": "3.4"},
+        )
+        assert result["proposals"][0]["value"] == {"uid": "#34E-1", "name": "3.4", "isDraft": False}
+
+    def test_a_uid_written_as_a_number_is_dropped(self):
+        # Clarity2 refuses a number where a UID goes; the suggester never converts one.
+        result = validate(
+            {"proposals": [{"fieldId": "supertype", "value": {"uid": int(BICYCLE)}}]},
+            seen={BICYCLE: "bicycle"},
+        )
+        assert result["proposals"] == []
+
     def test_a_candidate_the_step_offered_needs_no_read(self):
         result = validate({"proposals": [{"fieldId": "supertype", "value": {"uid": VEHICLE}}]})
         assert result["proposals"][0]["value"]["name"] == "vehicle"
 
     def test_a_draft_is_allowed_where_the_field_takes_drafts(self):
-        result = validate({"proposals": [{"fieldId": "supertype", "value": {"uid": -1}}]})
+        result = validate({"proposals": [{"fieldId": "supertype", "value": {"uid": "-1"}}]})
         assert result["proposals"][0]["value"] == {
-            "uid": -1,
+            "uid": "-1",
             "name": "cargo e-bike",
             "isDraft": True,
         }
@@ -371,15 +388,15 @@ class TestValidateProposals:
         vm = what_it_is_view_model()
         vm["activeFrame"] = {"frameId": "f1"}
         vm["drafts"] = [
-            {"uid": -1, "name": "e-bike", "category": "physical-object",
+            {"uid": "-1", "name": "e-bike", "category": "physical-object",
              "procedureId": "DNKPO", "createdByFrameId": "f1", "complete": False},
-            {"uid": -2, "name": "hub motor", "category": "physical-object",
+            {"uid": "-2", "name": "hub motor", "category": "physical-object",
              "procedureId": "DNKPO", "createdByFrameId": "f2", "complete": False},
         ]
         result = validate(
             {"proposals": [
-                {"fieldId": "supertype", "value": {"uid": -1}},
-                {"fieldId": "supertype", "value": {"uid": -2}},
+                {"fieldId": "supertype", "value": {"uid": "-1"}},
+                {"fieldId": "supertype", "value": {"uid": "-2"}},
             ]},
             vm=vm,
         )
@@ -438,7 +455,7 @@ class TestValidateProposals:
                         "value": {"uid": BICYCLE},
                         "alternatives": [
                             {"value": {"uid": VEHICLE}, "reasons": "broader"},
-                            {"value": {"uid": 424242}},  # never read
+                            {"value": {"uid": "424242"}},  # never read
                             {"value": {"uid": BICYCLE}},  # the proposal itself
                             {"value": {"uid": VEHICLE}},  # twice
                         ],
@@ -555,7 +572,7 @@ def hierarchy_registry(lineages, fails=()):
             "success": True,
             "data": {
                 "facts": [
-                    {"lh_object_uid": lh, "rel_type_uid": 1146, "rh_object_uid": rh}
+                    {"lh_object_uid": lh, "rel_type_uid": "1146", "rh_object_uid": rh}
                     for lh, rh in zip(chain, chain[1:])
                 ]
             },
@@ -595,7 +612,7 @@ class TestKeepWithinConstraints:
             seen={BICYCLE: "bicycle", BICYCLE_IN_ANOTHER_SENSE: "bicycle"},
         )
         registry = hierarchy_registry(
-            {BICYCLE: [VEHICLE, PHYSICAL_OBJECT, 730000], BICYCLE_IN_ANOTHER_SENSE: [790229, 730000]}
+            {BICYCLE: [VEHICLE, PHYSICAL_OBJECT, "730000"], BICYCLE_IN_ANOTHER_SENSE: ["790229", "730000"]}
         )
 
         result = await keep_within_constraints(suggestions, vm, registry, ctx())
@@ -624,7 +641,7 @@ class TestKeepWithinConstraints:
             {
                 "proposals": [
                     {"fieldId": "supertype", "value": {"uid": PHYSICAL_OBJECT}},
-                    {"fieldId": "supertype", "value": {"uid": -1}},
+                    {"fieldId": "supertype", "value": {"uid": "-1"}},
                 ]
             }
         )
@@ -652,18 +669,18 @@ def graph_registry():
                     "uid": BICYCLE,
                     "name": "bicycle",
                     "matchedName": "bicycle",
-                    "matchedVia": 1146,
+                    "matchedVia": "1146",
                     "nature": "kind",
                     "category": "physical-object",
                     "definition": "",
-                    "parents": [{"uid": VEHICLE, "name": "vehicle", "via": 1146}],
+                    "parents": [{"uid": VEHICLE, "name": "vehicle", "via": "1146"}],
                     "score": 1,
                     "sources": {"trgm": 1},
                 }
             ]
         }
 
-    registry = hierarchy_registry({BICYCLE: [VEHICLE, PHYSICAL_OBJECT, 730000]})
+    registry = hierarchy_registry({BICYCLE: [VEHICLE, PHYSICAL_OBJECT, "730000"]})
     registry.register(
         Tool(
             name="search_text",
@@ -707,9 +724,9 @@ def scripted_graph(monkeypatch, answer, call_search=True, raises=None, captured=
 
 ANSWER = """{
   "proposals": [
-    {"fieldId": "supertype", "value": {"uid": 1000123, "name": "bicycle"}, "confidence": 0.9,
+    {"fieldId": "supertype", "value": {"uid": "1000123", "name": "bicycle"}, "confidence": 0.9,
      "reasons": "An e-bike is a bicycle with a motor.", "alternatives": []},
-    {"fieldId": "supertype", "value": {"uid": 5555555, "name": "made up"}, "confidence": 0.9,
+    {"fieldId": "supertype", "value": {"uid": "5555555", "name": "made up"}, "confidence": 0.9,
      "reasons": "invented", "alternatives": []}
   ],
   "hints": [],
