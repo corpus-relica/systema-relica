@@ -145,14 +145,14 @@ describe("graph methods for document import — content check (#1269, #1274, #12
     );
     if (vdu.rows.length === 0) {
       throw new Error(
-        "Content check: no 'visual display unit' under display in the dev snapshot (migration 018)",
+        "Content check: no 'visual display unit' under display in the database checked (the Gellish 2020 library has it)",
       );
     }
 
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }
@@ -165,7 +165,7 @@ describe("graph methods for document import — content check (#1269, #1274, #12
     );
     if (lang.rows.length === 0) {
       throw new Error(
-        "Content check: no language 'French' in the dev snapshot",
+        "Content check: no language 'French' in the database checked",
       );
     }
     french = lang.rows[0].lh_object_uid;

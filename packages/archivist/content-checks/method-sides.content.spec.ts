@@ -139,7 +139,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     ]) {
       if (!sidesOf.has(name)) {
         throw new Error(
-          `Content check: method '${name}' is not in the dev snapshot`,
+          `Content check: method '${name}' is not in the database checked`,
         );
       }
     }
@@ -306,7 +306,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     );
     if (value.rows.length === 0 || relation.rows.length === 0) {
       throw new Error(
-        "Content check: no intention value 'active' or no 'intended being in state' in the dev snapshot",
+        "Content check: no intention value 'active' or no 'intended being in state' in the database checked",
       );
     }
     const active = value.rows[0].lh_object_uid;

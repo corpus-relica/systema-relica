@@ -128,7 +128,7 @@ describe("numbers as values — content check (#28)", () => {
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid as any, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }
@@ -148,7 +148,7 @@ describe("numbers as values — content check (#28)", () => {
     );
     if (measured.length === 0) {
       throw new Error(
-        "Content check: no quantitative aspect in the dev snapshot to take an aspect kind from",
+        "Content check: no quantitative aspect in the database checked to take an aspect kind from",
       );
     }
     aspectKindUid = String(measured[0].aspect_kind_uid);

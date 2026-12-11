@@ -34,7 +34,7 @@ describe("Seed method definitions — content check", () => {
     );
     if (kindResult.rows.length === 0) {
       throw new Error(
-        "Content check: the Relica method definition kind is not in the dev snapshot",
+        "Content check: the Relica method definition kind is not in the database checked",
       );
     }
     methodDefKindUid = kindResult.rows[0].lh_object_uid;

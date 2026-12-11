@@ -181,7 +181,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     );
     if (res.rows.length === 0) {
       throw new Error(
-        `Content check: relation kind '${INTENDED_REL_NAME}' ⊂ ${BINARY_INDIVIDUAL_REL} is not defined in the dev snapshot`,
+        `Content check: relation kind '${INTENDED_REL_NAME}' ⊂ ${BINARY_INDIVIDUAL_REL} is not defined in the database checked`,
       );
     }
     return res.rows[0].lh_object_uid;
@@ -221,7 +221,9 @@ describe("Intended-subject methods — content check (#1016)", () => {
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
-      throw new Error("Content check: no collection found in the dev snapshot");
+      throw new Error(
+        "Content check: no collection found in the database checked",
+      );
     }
     collectionUid = collRows.rows[0].collection_uid;
 
@@ -271,7 +273,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     const defKindUid = await registry.resolveMethodDefKindUid();
     if (!defKindUid) {
       throw new Error(
-        "Content check: Relica method definition kind not found in the dev snapshot",
+        "Content check: Relica method definition kind not found in the database checked",
       );
     }
 
@@ -297,7 +299,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }

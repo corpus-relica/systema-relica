@@ -153,7 +153,7 @@ describe("kind-taking methods check the kind's category — content check (#1268
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }
@@ -202,7 +202,9 @@ describe("kind-taking methods check the kind's category — content check (#1268
       [CITY],
     );
     if (city.rows.length === 0) {
-      throw new Error("Content check: no city 'Oakland' in the dev snapshot");
+      throw new Error(
+        "Content check: no city 'Oakland' in the database checked",
+      );
     }
     oakland = city.rows[0].lh_object_uid;
   }, 60000);

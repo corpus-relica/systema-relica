@@ -66,7 +66,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }
@@ -87,7 +87,7 @@ describe("Aspect methods on State entities — content check (#689)", () => {
     );
     if (aspectRows.rows.length === 0) {
       throw new Error(
-        "Content check: no qualified aspect in the dev snapshot to take an aspect kind and value from",
+        "Content check: no qualified aspect in the database checked to take an aspect kind and value from",
       );
     }
     aspectKindUid = aspectRows.rows[0].aspect_kind_uid;

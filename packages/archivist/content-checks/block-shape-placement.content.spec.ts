@@ -156,7 +156,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
     for (const name of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(PHYSICAL_OBJECT, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${PHYSICAL_OBJECT} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${PHYSICAL_OBJECT} in the database checked`,
         );
       }
     }

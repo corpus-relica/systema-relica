@@ -129,7 +129,9 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
 
     const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
     if (collRows.rows.length === 0) {
-      throw new Error("Content check: no collection found in the dev snapshot");
+      throw new Error(
+        "Content check: no collection found in the database checked",
+      );
     }
     collectionUid = collRows.rows[0].collection_uid;
 
@@ -198,7 +200,7 @@ describe("getCurrentStates envelope method — content check (#849)", () => {
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }

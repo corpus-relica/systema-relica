@@ -241,7 +241,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     );
     if (collRows.rows.length === 0) {
       throw new Error(
-        `Content check: tort collection ${TORT_COLLECTION_UID} not found in the dev snapshot`,
+        `Content check: tort collection ${TORT_COLLECTION_UID} not found in the database checked`,
       );
     }
     collectionUid = TORT_COLLECTION_UID;
@@ -292,7 +292,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     const defKindUid = await registry.resolveMethodDefKindUid();
     if (!defKindUid) {
       throw new Error(
-        "Content check: Relica method definition kind not found in the dev snapshot",
+        "Content check: Relica method definition kind not found in the database checked",
       );
     }
 
@@ -318,7 +318,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }
@@ -332,7 +332,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
     );
     if (!bearsOn) {
       throw new Error(
-        "Content check: evidentiary family (is evidence bearing on ⊂ 5516) not found in the dev snapshot",
+        "Content check: evidentiary family (is evidence bearing on ⊂ 5516) not found in the database checked",
       );
     }
     const supports = await resolveKind("supports", bearsOn);
@@ -369,7 +369,7 @@ describe("Tort evidentiary methods — content check (#979)", () => {
       !carKind
     ) {
       throw new Error(
-        "Content check: #979 taxonomy incomplete in the dev snapshot",
+        "Content check: #979 taxonomy incomplete in the database checked",
       );
     }
     uids = {

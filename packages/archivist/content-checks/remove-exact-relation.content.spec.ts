@@ -163,7 +163,7 @@ describe("Remove methods delete their exact relation only — content check (#12
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }

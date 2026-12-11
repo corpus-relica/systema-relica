@@ -144,7 +144,7 @@ describe("Where the reviewed methods are mounted — content check (#1302)", () 
     for (const { name, on } of MOUNTS) {
       if (!(await s.registry.lookup(on, name))) {
         throw new Error(
-          `Content check: method '${name}' is not mounted on ${on} in the dev snapshot`,
+          `Content check: method '${name}' is not mounted on ${on} in the database checked`,
         );
       }
     }

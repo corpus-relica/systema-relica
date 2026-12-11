@@ -153,7 +153,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
     for (const { kindUid, name } of REQUIRED_METHODS) {
       if (!(await s.registry.lookup(kindUid, name))) {
         throw new Error(
-          `Content check: method '${name}' is not defined on ${kindUid} in the dev snapshot`,
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
         );
       }
     }
@@ -169,7 +169,7 @@ describe("Atomic occurrence write methods — content check (#690)", () => {
     ).rows;
     if (!unit) {
       throw new Error(
-        "Content check: no 'time in milliseconds' kind under 4690 in the dev snapshot",
+        "Content check: no 'time in milliseconds' kind under 4690 in the database checked",
       );
     }
     TIME_IN_MS_UID = unit.lh_object_uid;
