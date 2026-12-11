@@ -460,23 +460,9 @@ async function hasClassification(
   const key = composeRelationKey(false, entityUid, classRelUid);
   const classFacts = indexed.byRelation.get(key) ?? [];
 
-  // DEBUG: Log for timestamp values (type 1000000023)
-  if (typeUid === "1000000023" && classFacts.length === 0) {
-    console.warn(
-      `[CLASSIFICATION] Entity ${entityUid} has NO classification facts for rel ${classRelUid}`,
-    );
-  }
-
   // Check if entity is classified as requested type OR a subtype of it
   for (const fact of classFacts) {
     const actualType = fact.rh_object_uid;
-
-    // DEBUG: Log for timestamp values
-    if (typeUid === "1000000023") {
-      console.log(
-        `[CLASSIFICATION] Entity ${entityUid} classified as ${actualType} (${fact.rh_object_name}), need ${typeUid}`,
-      );
-    }
 
     // Direct match
     if (actualType === typeUid) {
@@ -486,10 +472,6 @@ async function hasClassification(
     // Check lineage: if actualType's ancestors include typeUid, it's a subtype
     try {
       const lineage = await cacheService.lineageOf(actualType);
-
-      if (typeUid === "1000000023") {
-        console.log(`[CLASSIFICATION] Lineage of ${actualType}:`, lineage);
-      }
 
       if (lineage.includes(typeUid)) {
         return true;

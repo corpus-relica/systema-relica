@@ -151,7 +151,9 @@ export const INDIVIDUAL_OCCURRENCE_SPEC: PullSpec = {
       value: {
         _via: "5025",
         _field: "rh_object_name",
-        _type: ["1726", "1000000023"],
+        // a value of a representation of time (Relica's "time in milliseconds" is one;
+        // its own UID is seed-allocated, so the pull matches by lineage)
+        _type: ["1726", "4690"],
       },
     },
     end_point: {
@@ -161,7 +163,9 @@ export const INDIVIDUAL_OCCURRENCE_SPEC: PullSpec = {
       value: {
         _via: "5025",
         _field: "rh_object_name",
-        _type: ["1726", "1000000023"],
+        // a value of a representation of time (Relica's "time in milliseconds" is one;
+        // its own UID is seed-allocated, so the pull matches by lineage)
+        _type: ["1726", "4690"],
       },
     },
   },
