@@ -10,8 +10,8 @@ export const INFORMATION_UID = "970002";
 
 export const INFORMATION_RELATION_UIDS = {
   // 5630 "inclusion of qualitative information in larger information" —
-  // whole > 5630 "includes as information" > piece (role 1 is 1912's
-  // conceptual includer): how a piece stored as a value is part of a larger
+  // whole > 5630 "includes as information" > piece (stored role 2 first:
+  // on Gellish 2020 role 1 is the part, "included"; #21): how a piece stored as a value is part of a larger
   // one (Part 4 §7.1.3; #1186)
   INCLUDES_AS_INFORMATION: "5630",
   // 1393 "is a next version of" — version-first: newer > 1393 > older (#863),

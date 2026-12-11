@@ -228,13 +228,14 @@ export class ModelReader {
       about: relatedAs(uid, related, aboutRels, 2, book),
       carriers: relatedAs(uid, related, PRESENTED_ON, 2, book),
       status,
-      // whole > 5630 > piece: the whole plays role 1, the includer.
-      includes: relatedAs(uid, related, INFO.INCLUDES_AS_INFORMATION, 1, book),
+      // whole > 5630 > piece, stored whole first: on Gellish 2020 the
+      // whole plays role 2, the includer, and the piece role 1 (#21).
+      includes: relatedAs(uid, related, INFO.INCLUDES_AS_INFORMATION, 2, book),
       included_in: relatedAs(
         uid,
         related,
         INFO.INCLUDES_AS_INFORMATION,
-        2,
+        1,
         book,
       ),
       output_of: relatedAs(uid, related, INFO.OUTPUT_OF, 2, book),

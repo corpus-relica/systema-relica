@@ -101,4 +101,14 @@ export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
       retiredBy: "#969",
     }),
   ),
+  {
+    // inclusion of information: role 1 included (the part), role 2 includer
+    // (the whole); 6066 'includes as information'
+    relation: "5630",
+    kind: "stored-role-2-first-tags-swapped",
+    subtypes: false,
+    reason:
+      "Gellish 2020 gives 5630 role 1 'included' (the part) and role 2 'includer' (the whole), 2012's order reversed, but keeps its base phrase (6066) 'includes as information', which reads the whole first. Relica stores these facts whole first with that phrase, as MDR-002 and the information methods write them (#1186), so they are stored role 2 first (#21).",
+    retiredBy: "#1146",
+  },
 ];

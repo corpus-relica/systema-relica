@@ -87,6 +87,20 @@ describe("a relation's readings on Gellish 2020 (#17)", () => {
     expect(phraseFrom(r, 2)).toBe("is contained by");
   });
 
+  it("reads 5630 whole first: on Gellish 2020 its role 1 is the part (#21)", () => {
+    const r = relationReadings(
+      "5630",
+      "inclusion of qualitative information in a larger quantity of information",
+      ["includes as information", "includes by definition"],
+      ["is information that is included in", "is by definition included in"],
+    );
+    expect(exceptionKindOf("5630")).toBe("stored-role-2-first-tags-swapped");
+    expect(r.stored).toBe(2);
+    expect(r.preferred).toBe("includes as information");
+    expect(phraseFrom(r, 2)).toBe("includes as information");
+    expect(phraseFrom(r, 1)).toBe("is information that is included in");
+  });
+
   it("gives 5880 and its two subtypes their own entries, so they don't take 5138's", () => {
     for (const relation of ["4692", "5880", "5895", "5896"]) {
       const entry = ORIENTATION_EXCEPTIONS.find((e) => e.relation === relation);

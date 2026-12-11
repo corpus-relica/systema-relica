@@ -78,7 +78,7 @@ export const exceptionKindOf = (
  *   role 2 first;
  * - `stored-role-2-first` (5138): facts are stored role 2 first, so the
  *   name reads role 2 first and the preferred phrase is the first 1986 one;
- * - `stored-role-2-first-tags-swapped` (4692, 5880 …): stored role 2
+ * - `stored-role-2-first-tags-swapped` (4692, 5880 …, 5630): stored role 2
  *   first, and the library tagged the phrases the other way: the 6066
  *   phrases read role 2 first, the 1986 ones role 1 first.
  * `kind` defaults to the relation's own entry; pass it for a subtype of a

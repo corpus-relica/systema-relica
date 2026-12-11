@@ -23,7 +23,7 @@ describe("the orientation exceptions", () => {
     expect(new Set(relations).size).toBe(relations.length);
   });
 
-  it("are the 13 swapped-tag relations checked in #1124, 5138 with its subtypes, and its subtypes with 2012's tags (#17)", () => {
+  it("are the 13 swapped-tag relations checked in #1124, 5138 with its subtypes, its subtypes with 2012's tags (#17), and 5630 (#21)", () => {
     expect([...SWAPPED_TAGS].sort()).toEqual(
       [
         "5017",
@@ -48,7 +48,7 @@ describe("the orientation exceptions", () => {
       ORIENTATION_EXCEPTIONS.filter(
         (e) => e.kind === "stored-role-2-first-tags-swapped",
       ).map((e) => e.relation),
-    ).toEqual(["4692", "5880", "5895", "5896"]);
+    ).toEqual(["4692", "5880", "5895", "5896", "5630"]);
   });
 
   it("leave out relations whose phrase already says which end is which", () => {
