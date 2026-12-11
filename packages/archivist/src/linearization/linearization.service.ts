@@ -9,12 +9,17 @@ import {
 
 import { linearize } from "c3-linearization";
 import { orderParents } from "./parent-order";
+import { fallbackLineage, LineageCycleError } from "./fallback-lineage";
 import { Fact, Uid } from "@relica/types";
 
 /** A row of `specializationHierarchyInline`: a taxonomy fact and where the walk met it. */
 type HierarchyRow = Fact & { level: number; path_facts: Uid[] };
 
-/** The entity's specialization hierarchy has no C3 linearization (#1047). */
+/**
+ * The entity has no lineage at all: its specialization hierarchy has a
+ * cycle (#1047). An ordering conflict is not this error since #46: the
+ * kind gets a fallback lineage (`fallbackLineage`).
+ */
 export class LineageC3Error extends Error {
   constructor(
     readonly uid: Uid,
@@ -32,6 +37,15 @@ export interface LineageOptions {
    */
   strict?: boolean;
 }
+
+/**
+ * How a lineage was ordered: by C3, or, when C3 found the parents' orders in
+ * conflict, by `fallbackLineage` (#46).
+ */
+export type LineageOrder = "c3" | "fallback";
+
+/** c3-linearization's message for an ordering conflict (not a cycle). */
+const C3_CONFLICT = "cannot find C3-linearization";
 
 @Injectable()
 export class LinearizationService {
@@ -68,41 +82,61 @@ export class LinearizationService {
   }
 
   /**
-   * Calculate lineage using C3 linearization algorithm
+   * The entity's lineage: itself, then its supertypes closest first, in C3
+   * order. When C3 finds the parents' orders in conflict, the fallback order
+   * (#46). Throws `LineageC3Error` when the hierarchy has a cycle.
    */
   async calculateLineage(
     uid: Uid,
     visibleCollections: Uid[] | null = null,
     options: LineageOptions = {},
   ): Promise<Uid[]> {
-    if (visibleCollections !== null && visibleCollections.length === 0)
-      return [];
+    return (await this.lineageWithOrder(uid, visibleCollections, options))
+      .lineage;
+  }
 
-    const result = await this.calculateSpecializationHierarchy(
+  /**
+   * `calculateLineage`, saying how the lineage was ordered, for the cache
+   * writers that report the kinds C3 couldn't order (#46).
+   */
+  async lineageWithOrder(
+    uid: Uid,
+    visibleCollections: Uid[] | null = null,
+    options: LineageOptions = {},
+  ): Promise<{ lineage: Uid[]; order: LineageOrder }> {
+    if (visibleCollections !== null && visibleCollections.length === 0)
+      return { lineage: [], order: "c3" };
+
+    const facts = await this.calculateSpecializationHierarchy(
       uid,
       visibleCollections,
       options,
     );
 
-    if (result.length === 0) {
-      return [];
+    if (facts.length === 0) {
+      return { lineage: [], order: "c3" };
     }
-
-    const facts = result;
 
     // Build graph for C3 linearization. Parent order decides C3's ties, so it
     // comes from the taxonomy (longest route from the root, then fact UID),
     // never from row order (#1059).
     const graph = orderParents(facts);
 
-    let lineage;
     try {
-      lineage = linearize(graph);
+      return { lineage: linearize(graph)[uid], order: "c3" };
     } catch (error) {
-      throw new LineageC3Error(uid, error.message);
+      if (!String(error?.message).startsWith(C3_CONFLICT)) {
+        throw new LineageC3Error(uid, error.message);
+      }
     }
-
-    return lineage[uid];
+    try {
+      return { lineage: fallbackLineage(uid, graph), order: "fallback" };
+    } catch (error) {
+      if (error instanceof LineageCycleError) {
+        throw new LineageC3Error(uid, error.message);
+      }
+      throw error;
+    }
   }
 
   /**
