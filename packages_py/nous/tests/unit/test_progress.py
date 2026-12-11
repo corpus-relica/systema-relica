@@ -41,7 +41,7 @@ class TestSummaries:
 
     def test_search_hits_are_counted(self):
         # search_text answers search:hybrid's hits (#1208).
-        assert summarize(result({"hits": [{"uid": 1}] * 10})) == "10 results"
+        assert summarize(result({"hits": [{"uid": "1"}] * 10})) == "10 results"
 
     def test_one_result_is_singular(self):
         assert summarize(result({"facts": [{}], "totalCount": 1})) == "1 result"
@@ -90,6 +90,11 @@ class TestSummaries:
         )
         assert summarize(step) == "Found Marc's kitchen as part of Apt 302."
 
+    def test_a_number_s_encoded_link_reads_as_its_name(self):
+        # #36: a number's UID is "#34E-1", written encoded in a link (#33).
+        step = AgentStep(kind="thought", text="It is [3.4](entity:%2334E-1), raw [3.4](entity:#34E-1) too.")
+        assert summarize(step) == "It is 3.4, raw 3.4 too."
+
 
 class TestArgumentRendering:
     def test_long_strings_are_clipped(self):
@@ -100,7 +105,7 @@ class TestArgumentRendering:
         assert render_args({"uids": list(range(50))}) == "uids=[50 items]"
 
     def test_short_lists_survive_intact(self):
-        assert render_args({"uids": [1, 2]}) == "uids=[1, 2]"
+        assert render_args({"uids": ["1", "2"]}) == "uids=['1', '2']"
 
     def test_absent_values_are_dropped(self):
         # Optional parameters the model left unset are noise in a progress line.

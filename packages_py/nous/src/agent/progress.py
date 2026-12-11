@@ -48,7 +48,8 @@ _COUNT_KEYS = (
 # `[name](entity:UID)` — how the agent writes entities (prompt.py, Answering).
 # The final answer renders these as links; a progress line is plain text, so
 # there it is just the name.
-_ENTITY_LINK = re.compile(r"\[([^\]]+)\]\(entity:\d+\)")
+# A UID is digits or a `#` number, written encoded ("%2334E-1", #33).
+_ENTITY_LINK = re.compile(r"\[([^\]]+)\]\(entity:[^)\s]+\)")
 
 
 def _plain(text: str) -> str:

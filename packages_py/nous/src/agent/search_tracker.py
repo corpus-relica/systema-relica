@@ -24,6 +24,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from ..uids import uid_from_link, uid_text
 from .results import TOOL_ERROR_PREFIX
 
 SEARCH_TOOL = "search_text"
@@ -33,22 +34,17 @@ SEARCH_TOOL = "search_text"
 # valuesOf) are filters, and it is never a pick in the first place.
 NOT_A_PICK = frozenset({SEARCH_TOOL, "unload_entity", "unload_entities"})
 
-# The answer's entity links, as the prompt asks for them (#1087).
-ENTITY_LINK = re.compile(r"\(entity:(\d+)\)")
+# The answer's entity links, as the prompt asks for them (#1087): the UID is
+# digits, or a `#` number written encoded, "%2334E-1" (#33); read either way.
+ENTITY_LINK = re.compile(r"\(entity:([^)\s]+)\)")
 
 
-def _uid(value: Any) -> Optional[int]:
-    """`value` as a UID, or None. Models sometimes send numbers as strings."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, str) and value.strip().isdigit():
-        return int(value.strip())
-    return None
+def _uid(value: Any) -> Optional[str]:
+    """`value` when it is a UID (text, #36), else None; a number never is."""
+    return uid_text(value)
 
 
-def _uids_in(args: Dict[str, Any]) -> List[int]:
+def _uids_in(args: Dict[str, Any]) -> List[str]:
     """The UIDs a call names, in argument order: `uid`, then each of `uids`."""
     found = [_uid(args.get("uid"))]
     uids = args.get("uids")
@@ -108,9 +104,9 @@ class _Search:
         self.vectors: Optional[str] = None
         self.answered = False
         self.picked: Optional[Dict[str, Any]] = None
-        self.linked: List[int] = []
+        self.linked: List[str] = []
 
-    def hit(self, uid: int) -> Optional[Dict[str, Any]]:
+    def hit(self, uid: str) -> Optional[Dict[str, Any]]:
         for hit in self.hits or []:
             if hit["uid"] == uid:
                 return hit
@@ -161,7 +157,7 @@ class SearchTracker:
             for uid in _uids_in(getattr(step, "args", None) or {}):
                 self._pick(uid)
 
-    def _pick(self, uid: int) -> None:
+    def _pick(self, uid: str) -> None:
         """Give `uid` to the most recent search still unpicked that found it."""
         for search in reversed(self._searches):
             if search.picked is None:
@@ -173,7 +169,9 @@ class SearchTracker:
     def answer(self, text: Optional[str]) -> None:
         """Note the hits the final answer links to."""
         for match in ENTITY_LINK.finditer(text or ""):
-            uid = int(match.group(1))
+            uid = uid_from_link(match.group(1))
+            if uid is None:
+                continue
             for search in self._searches:
                 if search.hit(uid) is not None and uid not in search.linked:
                     search.linked.append(uid)

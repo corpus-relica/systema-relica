@@ -423,19 +423,19 @@ def search_then_lookup():
     """A turn that searches "bike", reads the second hit, then answers."""
     hits = {
         "hits": [
-            {"uid": 101, "name": "bicycle", "parents": [{"uid": 900, "name": "vehicle", "via": 1146}]},
-            {"uid": 102, "name": "bike rack", "parents": []},
+            {"uid": "101", "name": "bicycle", "parents": [{"uid": "900", "name": "vehicle", "via": 1146}]},
+            {"uid": "102", "name": "bike rack", "parents": []},
         ]
     }
     return [
         {"agent": {"messages": [AIMessage(content="", tool_calls=[
-            {"name": "search_text", "args": {"searchTerm": "bike", "kindUID": 730044}, "id": "c1"}
+            {"name": "search_text", "args": {"searchTerm": "bike", "kindUID": "730044"}, "id": "c1"}
         ])]}},
         {"tools": {"messages": [
             ToolMessage(content=json.dumps(hits), tool_call_id="c1", name="search_text")
         ]}},
         {"agent": {"messages": [AIMessage(content="", tool_calls=[
-            {"name": "get_model", "args": {"uid": 102}, "id": "c2"}
+            {"name": "get_model", "args": {"uid": "102"}, "id": "c2"}
         ])]}},
         {"tools": {"messages": [ToolMessage(content="{}", tool_call_id="c2", name="get_model")]}},
         {"agent": {"messages": [AIMessage(content="See [bike rack](entity:102).")]}},
@@ -453,16 +453,16 @@ class TestSearchLog:
         assert turn.answer == "See [bike rack](entity:102)."
         (record,) = log.written
         assert record["query"] == "bike"
-        assert record["kindUID"] == 730044
+        assert record["kindUID"] == "730044"
         assert record["resultCount"] == 2
         assert record["picked"] == {
-            "uid": 102,
+            "uid": "102",
             "name": "bike rack",
             "kindName": None,
             "rank": 2,
             "found": None,
         }
-        assert record["linkedInAnswer"] == [102]
+        assert record["linkedInAnswer"] == ["102"]
         assert len(record["turn"]) == 32
 
     async def test_the_record_does_not_say_who_asked(self):

@@ -254,6 +254,8 @@ class TestEnvironmentDoctrine:
         # components/Chat/entityLinks.ts); the UID rides in the link, not the
         # sentence. The format must match what Viewfinder parses.
         assert "`[name](entity:UID)`" in ANSWERING
+        # #36: a number's UID is written encoded, as Viewfinder reads it (#33).
+        assert "(entity:%2334E-1)" in ANSWERING
         assert says(ANSWERING, "Use only UIDs a tool gave you")
 
     def test_the_answer_goes_in_the_final_message(self):

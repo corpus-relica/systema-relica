@@ -33,8 +33,9 @@ entity, every relation, every property — is a **fact**: a subject-predicate-ob
 triple. Relations and properties are not edge labels or key-value pairs; they
 are entities in their own right, with their own UIDs.
 
-**Every entity is identified by a UID**, a bare integer. Names are how people
-refer to things; UIDs are how the graph does.
+**Every entity is identified by a UID**: text, digits ("730044"), or for a
+number # and its value ("#34E-1" is 3.4). Names are how people refer to
+things; UIDs are how the graph does.
 
 ## The two spine relations
 
@@ -154,10 +155,6 @@ early and miss branches.
 
 Use `get_specialization_hierarchy` to walk **up** to the root; use the cone to
 go **down**.
-
-## To find out what a UID is, look it up by UID
-
-`search_by_uid` names a single entity. `get_model` describes it.
 
 ## The graph describes itself
 
@@ -322,8 +319,8 @@ names out of the prose unless asked: "Marc lives in Apt 302", not "resides in
 (UID 1000000114)".
 
 Write each entity you mention as a link, `[name](entity:UID)` — for example
-[Apt 302](entity:1000000114). The user can click it to see that entity in the
-graph. Use only UIDs a tool gave you.
+[Apt 302](entity:1000000114), or [3.4](entity:%2334E-1) for a number (# as %23).
+The user can click it to see that entity. Use only UIDs a tool gave you.
 
 Ground every claim in something a tool returned. If you did not look it up, do
 not assert it. When you are unsure, say what you checked and what you did not.

@@ -10,16 +10,16 @@ from src.agent.search_tracker import SearchTracker
 NOW = datetime(2026, 10, 2, 21, 0, tzinfo=timezone.utc)
 
 BICYCLE = {
-    "uid": 101,
+    "uid": "101",
     "name": "bicycle",
     "matchedName": "bike",
-    "matchedVia": 1981,
+    "matchedVia": "1981",
     "nature": "kind",
     "category": "physical-object",
     "definition": "that has two wheels",
-    "parents": [{"uid": 900, "name": "vehicle", "via": 1146}],
+    "parents": [{"uid": "900", "name": "vehicle", "via": "1146"}],
 }
-BIKE_RACK = {**BICYCLE, "uid": 102, "name": "bike rack", "parents": []}
+BIKE_RACK = {**BICYCLE, "uid": "102", "name": "bike rack", "parents": []}
 
 
 def call(tool, call_id, **args):
@@ -48,7 +48,7 @@ def run(steps, answer=None):
 
 def test_a_later_lookup_of_a_hit_is_the_pick():
     (record,) = run(
-        search("s1", "bike", [BICYCLE, BIKE_RACK]) + [call("get_model", "c2", uid=101)]
+        search("s1", "bike", [BICYCLE, BIKE_RACK]) + [call("get_model", "c2", uid="101")]
     )
     assert record == {
         "ts": "2026-10-02T21:00:00Z",
@@ -61,7 +61,7 @@ def test_a_later_lookup_of_a_hit_is_the_pick():
         "vectors": None,
         "error": False,
         "picked": {
-            "uid": 101,
+            "uid": "101",
             "name": "bicycle",
             "kindName": "vehicle",
             "rank": 1,
@@ -72,17 +72,17 @@ def test_a_later_lookup_of_a_hit_is_the_pick():
 
 
 def test_the_filter_and_limit_are_kept_as_sent():
-    (record,) = run(search("s1", "bike", [BICYCLE], kindUID=730044, limit=5))
-    assert (record["kindUID"], record["valuesOf"], record["limit"]) == (730044, None, 5)
+    (record,) = run(search("s1", "bike", [BICYCLE], kindUID="730044", limit=5))
+    assert (record["kindUID"], record["valuesOf"], record["limit"]) == ("730044", None, 5)
 
 
 def test_a_pick_can_come_through_uids_or_an_environment_tool():
     (record,) = run(
         search("s1", "bike", [BICYCLE, BIKE_RACK])
-        + [call("load_entities", "c2", uids=[555, "102"])]
+        + [call("load_entities", "c2", uids=["555", "102"])]
     )
     assert record["picked"] == {
-        "uid": 102,
+        "uid": "102",
         "name": "bike rack",
         "kindName": None,
         "rank": 2,
@@ -93,13 +93,13 @@ def test_a_pick_can_come_through_uids_or_an_environment_tool():
 def test_only_the_first_lookup_counts():
     (record,) = run(
         search("s1", "bike", [BICYCLE, BIKE_RACK])
-        + [call("load_entity", "c2", uid=102), call("get_model", "c3", uid=101)]
+        + [call("load_entity", "c2", uid="102"), call("get_model", "c3", uid="101")]
     )
-    assert record["picked"]["uid"] == 102
+    assert record["picked"]["uid"] == "102"
 
 
 def test_no_later_lookup_means_no_pick():
-    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("get_model", "c2", uid=555)])
+    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("get_model", "c2", uid="555")])
     assert record["picked"] is None
 
 
@@ -108,7 +108,7 @@ def test_a_lookup_before_the_results_arrive_is_not_a_pick():
     # it hadn't seen yet.
     steps = [
         call("search_text", "s1", searchTerm="bike"),
-        call("get_model", "c2", uid=101),
+        call("get_model", "c2", uid="101"),
         result("search_text", "s1", {"hits": [BICYCLE]}),
     ]
     (record,) = run(steps)
@@ -117,13 +117,13 @@ def test_a_lookup_before_the_results_arrive_is_not_a_pick():
 
 def test_a_filter_uid_is_not_a_pick():
     (first, second) = run(
-        search("s1", "vehicle", [BICYCLE]) + search("s2", "bike", [], kindUID=101)
+        search("s1", "vehicle", [BICYCLE]) + search("s2", "bike", [], kindUID="101")
     )
     assert first["picked"] is None
 
 
 def test_unloading_is_not_a_pick():
-    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("unload_entity", "c2", uid=101)])
+    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("unload_entity", "c2", uid="101")])
     assert record["picked"] is None
 
 
@@ -131,10 +131,10 @@ def test_the_most_recent_search_that_found_it_gets_the_pick():
     (first, second) = run(
         search("s1", "bike", [BICYCLE])
         + search("s2", "bicycle", [BICYCLE])
-        + [call("get_model", "c3", uid=101)]
+        + [call("get_model", "c3", uid="101")]
     )
     assert first["picked"] is None
-    assert second["picked"]["uid"] == 101
+    assert second["picked"]["uid"] == "101"
 
 
 def test_a_failed_search_is_marked_and_has_no_count():
@@ -157,11 +157,11 @@ def test_answer_links_to_hits_are_kept_apart_from_the_pick():
         answer="A [bicycle](entity:101) is not a [car](entity:777); see [bicycle](entity:101).",
     )
     assert record["picked"] is None
-    assert record["linkedInAnswer"] == [101]
+    assert record["linkedInAnswer"] == ["101"]
 
 
 def test_records_say_nothing_about_who_asked():
-    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("get_model", "c2", uid=101)])
+    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("get_model", "c2", uid="101")])
     assert set(record) == {
         "ts",
         "turn",
@@ -179,12 +179,12 @@ def test_records_say_nothing_about_who_asked():
 
 
 def test_a_turn_without_searches_has_no_records():
-    assert run([call("get_model", "c1", uid=101)], answer="done") == []
+    assert run([call("get_model", "c1", uid="101")], answer="done") == []
 
 
 # #965: how the search found the pick, and whether meaning search ran.
 def test_a_pick_says_whether_it_was_found_by_name_or_meaning():
-    car = {**BICYCLE, "uid": 103, "name": "car", "found": "meaning"}
+    car = {**BICYCLE, "uid": "103", "name": "car", "found": "meaning"}
     steps = [
         call("search_text", "s1", searchTerm="passenger"),
         result(
@@ -192,7 +192,7 @@ def test_a_pick_says_whether_it_was_found_by_name_or_meaning():
             "s1",
             {"hits": [car, {**BIKE_RACK, "found": "name"}], "retrieval": {"vectors": "used"}},
         ),
-        call("get_model", "c2", uid=103),
+        call("get_model", "c2", uid="103"),
     ]
     (record,) = run(steps)
     assert record["vectors"] == "used"
@@ -206,3 +206,24 @@ def test_a_search_without_meaning_matches_says_so():
     ]
     (record,) = run(steps)
     assert record["vectors"] == "unavailable"
+
+
+def test_a_number_uid_is_picked_and_linked_as_text():
+    # #36: a number's UID is "#34E-1"; the answer links it encoded (#33).
+    three_four = {"uid": "#34E-1", "name": "3.4", "parents": [{"uid": "928233", "name": "rational number with one decimal", "via": "1726"}]}
+    (record,) = run(
+        search("s1", "3.4", [three_four]) + [call("get_model", "c2", uid="#34E-1")],
+        answer="It is [3.4](entity:%2334E-1), not [3.40](entity:%23340E-2).",
+    )
+    assert record["picked"]["uid"] == "#34E-1"
+    assert record["linkedInAnswer"] == ["#34E-1"]
+
+
+def test_a_link_that_is_not_a_uid_is_ignored():
+    (record,) = run(search("s1", "bike", [BICYCLE]), answer="See [x](entity:abc) and [y](entity:%23007).")
+    assert record["linkedInAnswer"] == []
+
+
+def test_a_uid_sent_as_a_number_is_not_a_pick():
+    (record,) = run(search("s1", "bike", [BICYCLE]) + [call("get_model", "c2", uid=101)])
+    assert record["picked"] is None
