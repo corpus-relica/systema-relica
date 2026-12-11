@@ -260,11 +260,12 @@ describe("taxonomy caches follow every write path — E2E (#1047)", () => {
     // cache that reads UIDs as numbers drops it (NaN) with no error.
     it("a # number joins its kind's lineage and cone like any other value", async () => {
       const ONE_DECIMAL = "928233"; // rational number with one decimal
-      const number = "#771E-1";
+      // #22: a number no library holds (Gellish 2020 has 77.1).
+      const number = "#987651E-1";
       await insertFacts(factService, [
         {
           lh_object_uid: number,
-          lh_object_name: "77.1",
+          lh_object_name: "98765.1",
           rel_type_uid: QUALIFICATION,
           rel_type_name: "is a qualification of",
           rh_object_uid: ONE_DECIMAL,

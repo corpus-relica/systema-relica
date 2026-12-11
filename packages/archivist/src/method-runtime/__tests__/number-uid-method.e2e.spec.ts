@@ -18,7 +18,7 @@ import {
  * #30: a method carries a number by its `#` UID from its text to a stored
  * fact. The whole path is text: the binding functions compute the UID and
  * the kind (`numberOf`, `numberKindOf`), a GEL query looks the number up by
- * that UID (`#34E-1 > =1726 > *`), the fact step writes it, and a real
+ * that UID (`#987654E-1 > =1726 > *`), the fact step writes it, and a real
  * invoke passes Submit's check before it commits.
  *
  * Fixture (#1056): fx_noteNumber on a fixture kind under physical object.
@@ -33,6 +33,8 @@ describe("a method writes a number by its # UID — platform E2E (#30)", () => {
   let target: Uid;
 
   const PHYSICAL_OBJECT_UID = "730044";
+  // #22: numbers no library holds (Gellish 2020 has 3.4, 3.40 and -7.5), so
+  // each test writes its own.
   const ONE_DECIMAL = "928233";
   const TWO_DECIMALS = "928234";
   const token = `nu${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
@@ -101,49 +103,49 @@ describe("a method writes a number by its # UID — platform E2E (#30)", () => {
     await pgPool?.end();
   }, 15000);
 
-  it("writes 3.4 as #34E-1, a value of the one-decimal kind, past Submit's check", async () => {
-    const result = await note("3.4");
+  it("writes 98765.4 as #987654E-1, a value of the one-decimal kind, past Submit's check", async () => {
+    const result = await note("98765.4");
 
-    expect(result.returnMap).toEqual({ number: "#34E-1" });
+    expect(result.returnMap).toEqual({ number: "#987654E-1" });
     expect(result.createdFacts).toHaveLength(1);
-    expect(await kindFactsOf("#34E-1")).toEqual([
+    expect(await kindFactsOf("#987654E-1")).toEqual([
       {
-        lh_object_uid: "#34E-1",
-        lh_object_name: "3.4",
+        lh_object_uid: "#987654E-1",
+        lh_object_name: "98765.4",
         rh_object_uid: ONE_DECIMAL,
         collection_uid: collectionUid,
       },
     ]);
     // The caches took it as written.
-    expect((await s.cacheService.lineageOf("#34E-1")).slice(0, 2)).toEqual([
-      "#34E-1",
+    expect((await s.cacheService.lineageOf("#987654E-1")).slice(0, 2)).toEqual([
+      "#987654E-1",
       ONE_DECIMAL,
     ]);
   }, 30000);
 
   it("finds the number by its # UID in a GEL query: a second call writes nothing", async () => {
-    const result = await note("3.4");
+    const result = await note("98765.4");
 
-    expect(result.returnMap).toEqual({ number: "#34E-1" });
+    expect(result.returnMap).toEqual({ number: "#987654E-1" });
     expect(result.createdFacts).toEqual([]);
-    expect(await kindFactsOf("#34E-1")).toHaveLength(1);
+    expect(await kindFactsOf("#987654E-1")).toHaveLength(1);
   }, 30000);
 
-  it("3.40 is another number: #340E-2, of the two-decimal kind", async () => {
-    const result = await note("3.40");
+  it("98765.40 is another number: #9876540E-2, of the two-decimal kind", async () => {
+    const result = await note("98765.40");
 
-    expect(result.returnMap).toEqual({ number: "#340E-2" });
-    expect((await kindFactsOf("#340E-2")).map((f) => f.rh_object_uid)).toEqual([
-      TWO_DECIMALS,
-    ]);
-    expect(await kindFactsOf("#34E-1")).toHaveLength(1);
+    expect(result.returnMap).toEqual({ number: "#9876540E-2" });
+    expect(
+      (await kindFactsOf("#9876540E-2")).map((f) => f.rh_object_uid),
+    ).toEqual([TWO_DECIMALS]);
+    expect(await kindFactsOf("#987654E-1")).toHaveLength(1);
   }, 30000);
 
   it("a dry run reports the number it would write and Submit's verdict on it", async () => {
     const dry: any = await s.runtime.dryRunInvoke(
       target,
       "fx_noteNumber",
-      { valueStr: "-7.5" },
+      { valueStr: "-98765.5" },
       [collectionUid],
       collectionUid,
       collectionUid,
@@ -156,9 +158,9 @@ describe("a method writes a number by its # UID — platform E2E (#30)", () => {
         f.rel_type_uid,
         f.rh_object_uid,
       ]),
-    ).toEqual([["#-75E-1", "-7.5", "1726", ONE_DECIMAL]]);
+    ).toEqual([["#-987655E-1", "-98765.5", "1726", ONE_DECIMAL]]);
     expect(dry.validation).toMatchObject({ valid: true, checked: 1 });
-    expect(await kindFactsOf("#-75E-1")).toEqual([]);
+    expect(await kindFactsOf("#-987655E-1")).toEqual([]);
   }, 30000);
 
   it.each([["3,4"], ["007"], [".5"], ["1e6"]])(

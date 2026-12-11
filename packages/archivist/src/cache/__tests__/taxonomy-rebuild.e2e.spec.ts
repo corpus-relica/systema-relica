@@ -140,12 +140,14 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
 
   describe("taxonomy:rebuild", () => {
     const STALE = "999999991";
-    /** [UID, written text, kind]: 3.4 and 3.40 are different numbers (#28). */
+    /** [UID, written text, kind]: 98765.3 and 98765.30 are different
+     *  numbers (#28). No library holds them (#22: Gellish 2020 has 3.4,
+     *  3.40, -5 and 12000, so a write of those is a duplicate). */
     const NUMBERS: [Uid, string, Uid][] = [
-      ["#34E-1", "3.4", "928233"],
-      ["#340E-2", "3.40", "928234"],
-      ["#-5", "-5", "920005"],
-      ["#12000", "12000", "920245"],
+      ["#987653E-1", "98765.3", "928233"],
+      ["#9876530E-2", "98765.30", "928234"],
+      ["#-98765", "-98765", "920005"],
+      ["#987650", "987650", "920245"],
     ];
 
     const lineageKeyCount = async (): Promise<number> => {
