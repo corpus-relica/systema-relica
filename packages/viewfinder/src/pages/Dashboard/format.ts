@@ -241,7 +241,12 @@ export function checkCard(
         v.status === "error"
           ? v.error ?? "The rebuild failed"
           : `${n(v.lineageKeys ?? 0)} lineages` +
-              (v.c3Errors ? ` · ${n(v.c3Errors)} with no C3 lineage` : ""),
+              (v.c3Errors
+                ? ` · ${n(v.c3Errors)} with no lineage (a cycle)`
+                : "") +
+              (v.c3Fallbacks
+                ? ` · ${n(v.c3Fallbacks)} ordered without C3`
+                : ""),
       );
     }
   }

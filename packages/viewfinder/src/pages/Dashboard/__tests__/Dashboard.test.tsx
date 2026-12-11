@@ -86,6 +86,7 @@ const snapshot = {
     total: 0,
     progress: 0,
     c3Errors: [],
+    c3Fallbacks: [],
   },
 };
 
@@ -173,6 +174,7 @@ describe("the dashboard (#1043)", () => {
               total: 33243,
               progress: 70,
               c3Errors: [],
+              c3Fallbacks: [],
               startedAt: new Date().toISOString(),
             },
           }

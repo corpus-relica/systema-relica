@@ -155,6 +155,42 @@ describe("dashboard formatting (#1043)", () => {
     ).toBe("Unknown");
   });
 
+  it("names the kinds with no lineage and those ordered without C3 (#46)", () => {
+    const value = {
+      status: "complete" as const,
+      startedAt: at,
+      finishedAt: at,
+      lineageKeys: 72781,
+      subtypesKeys: 9000,
+      c3Errors: 2,
+      c3Fallbacks: 19,
+      error: null,
+    };
+    expect(
+      checkCard(
+        "last-rebuild",
+        { "last-rebuild": { status: "warn", value, computedAt: at, ms: 1 } },
+        now,
+      ).detail,
+    ).toBe(
+      "72,781 lineages · 2 with no lineage (a cycle) · 19 ordered without C3",
+    );
+    expect(
+      checkCard(
+        "last-rebuild",
+        {
+          "last-rebuild": {
+            status: "ok",
+            value: { ...value, c3Errors: 0, c3Fallbacks: 0 },
+            computedAt: at,
+            ms: 1,
+          },
+        },
+        now,
+      ).detail,
+    ).toBe("72,781 lineages");
+  });
+
   it("lets a running rebuild speak for the cache cards", () => {
     const rebuild = {
       status: "running" as const,
@@ -163,6 +199,7 @@ describe("dashboard formatting (#1043)", () => {
       total: 100,
       progress: 7,
       c3Errors: [],
+      c3Fallbacks: [],
       startedAt: "2026-10-24T16:29:30.000Z",
     };
     const cards = checkCards({}, now, rebuild);
