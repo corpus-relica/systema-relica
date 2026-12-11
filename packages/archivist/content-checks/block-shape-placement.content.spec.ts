@@ -27,7 +27,8 @@ import { Uid } from "@relica/types";
  *   - placeIn(referenceUid, x, y, z, rx, ry, rz): a positioning (5718) of
  *     this thing's space (5825) in the reference's (5722), with a
  *     displacement (553729) and 3D rotation angles (553790) as its 4962/5841
- *     parameters, each `> 5025 >` a triple of real numbers (920263);
+ *     parameters, each `> 2044 >` a triple of real numbers (920263; 5025
+ *     refuses them on Gellish 2020, #21);
  *   - unplace(referenceUid): deletes that placement.
  * Every invoke runs Submit's check (the real ValidationService), so each
  * write here also passes it.
@@ -350,10 +351,10 @@ describe("Block shapes and placements — content check (#1395)", () => {
       expect(await rhsOf(placed.orientation, "1225")).toEqual([
         ROTATION_ANGLES,
       ]);
-      expect(await facts(placed.displacement, "5025")).toEqual([
+      expect(await facts(placed.displacement, "2044")).toEqual([
         expect.objectContaining({ rh: ORIGIN, uom: INCH }),
       ]);
-      expect(await facts(placed.orientation, "5025")).toEqual([
+      expect(await facts(placed.orientation, "2044")).toEqual([
         expect.objectContaining({ rh: ORIGIN, uom: DEGREE }),
       ]);
     }, 60000);
@@ -366,10 +367,10 @@ describe("Block shapes and placements — content check (#1395)", () => {
           at(livingRoom, ["10", "20.50", "0"], ["-90", "0", "0"]),
         ),
       );
-      expect((await facts(first.displacement, "5025"))[0].rhName).toBe(
+      expect((await facts(first.displacement, "2044"))[0].rhName).toBe(
         "10, 20.5, 0",
       );
-      const [turned] = await facts(first.orientation, "5025");
+      const [turned] = await facts(first.orientation, "2044");
       expect(turned.rhName).toBe("270, 0, 0");
       expect(await rhsOf(turned.rh, "1726")).toEqual([TRIPLE]);
 
@@ -381,10 +382,10 @@ describe("Block shapes and placements — content check (#1395)", () => {
         ),
       );
       expect(again).toEqual(first);
-      expect(await facts(first.displacement, "5025")).toEqual([
+      expect(await facts(first.displacement, "2044")).toEqual([
         expect.objectContaining({ rhName: "12, 20.5, 0" }),
       ]);
-      expect(await facts(first.orientation, "5025")).toEqual([
+      expect(await facts(first.orientation, "2044")).toEqual([
         expect.objectContaining({ rh: QUARTER_TURN }),
       ]);
 
@@ -395,7 +396,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
           at(livingRoom, ["0", "0", "0"], ["270", "0", "0"]),
         ),
       );
-      expect((await facts(closetPlaced.orientation, "5025"))[0].rh).toBe(
+      expect((await facts(closetPlaced.orientation, "2044"))[0].rh).toBe(
         turned.rh,
       );
     }, 60000);
@@ -420,7 +421,7 @@ describe("Block shapes and placements — content check (#1395)", () => {
           at(livingRoom, ["12", "20.5", "0"], ["90", "0", "0"]),
         ),
       );
-      const [offset] = await facts(placed.displacement, "5025");
+      const [offset] = await facts(placed.displacement, "2044");
 
       const result = await invoke(door, "unplace", {
         referenceUid: livingRoom,
