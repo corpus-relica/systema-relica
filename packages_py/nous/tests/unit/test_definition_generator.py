@@ -54,19 +54,19 @@ class TestHierarchyRead:
     async def test_reads_through_the_tool_layer(self):
         gen = generator(HIERARCHY)
 
-        result = await gen._get_specialization_hierarchy(730044, "jwt-abc")
+        result = await gen._get_specialization_hierarchy("730044", "jwt-abc")
 
         assert result == HIERARCHY
         name, ctx, args = gen.tools.invoke.call_args.args
         assert name == "get_specialization_hierarchy"
-        assert args == {"uid": 730044}
+        assert args == {"uid": "730044"}
 
     async def test_carries_the_callers_credential(self):
         # Without it the read is unscoped and comes back empty under
         # default-deny — the definition would then be built on nothing.
         gen = generator(HIERARCHY)
 
-        await gen._get_specialization_hierarchy(730044, "jwt-abc")
+        await gen._get_specialization_hierarchy("730044", "jwt-abc")
 
         _name, ctx, _args = gen.tools.invoke.call_args.args
         assert ctx.jwt == "jwt-abc"
@@ -87,13 +87,13 @@ class TestNoInventedHierarchy:
         # taxonomy that does not exist.
         gen = generator(raises=Exception("Portal unreachable"))
 
-        result = await gen._get_specialization_hierarchy(730044, "jwt")
+        result = await gen._get_specialization_hierarchy("730044", "jwt")
 
         assert result == {"facts": []}
 
     async def test_an_empty_read_stays_empty(self):
         gen = generator({"facts": []})
-        assert await gen._get_specialization_hierarchy(730044, "jwt") == {"facts": []}
+        assert await gen._get_specialization_hierarchy("730044", "jwt") == {"facts": []}
 
     async def test_empty_hierarchy_yields_no_context(self):
         gen = generator({"facts": []})
@@ -107,7 +107,7 @@ class TestEndToEnd:
     async def test_without_an_llm_it_suggests_nothing(self):
         gen = generator(HIERARCHY)
 
-        definition = await gen.generate_definition(730044, "hot hatch", "jwt")
+        definition = await gen.generate_definition("730044", "hot hatch", "jwt")
 
         # No OpenAI client configured: no suggestion, rather than boilerplate
         # the form would insert as a definition (#1110). It does not raise.
@@ -160,21 +160,21 @@ class TestTheSupertypeName:
     def test_is_found_by_uid_not_position(self):
         hierarchy = {
             "facts": [
-                {"lh_object_uid": 670122, "lh_object_name": "vehicle"},
-                {"lh_object_uid": 670024, "lh_object_name": "car"},
+                {"lh_object_uid": "670122", "lh_object_name": "vehicle"},
+                {"lh_object_uid": "670024", "lh_object_name": "car"},
             ]
         }
-        assert supertype_name_of(hierarchy, 670024) == "car"
+        assert supertype_name_of(hierarchy, "670024") == "car"
 
     def test_falls_back_to_the_first_fact_then_anything(self):
-        assert supertype_name_of(HIERARCHY, 730044) == "hatchback"
-        assert supertype_name_of({"facts": []}, 730044) == "anything"
+        assert supertype_name_of(HIERARCHY, "730044") == "hatchback"
+        assert supertype_name_of({"facts": []}, "730044") == "anything"
 
 
 QUALITY_HIERARCHY = {
     "facts": [
         {
-            "lh_object_uid": 551008,
+            "lh_object_uid": "551008",
             "lh_object_name": "quality",
             "rh_object_name": "characteristic",
             "partial_definition": "that can be qualified",
@@ -226,7 +226,7 @@ class TestANewSupertype:
             return_value="that is not yet ready to eat"
         )
 
-        clause = await gen.generate_definition(551008, "unripe", "jwt", RIPENESS)
+        clause = await gen.generate_definition("551008", "unripe", "jwt", RIPENESS)
 
         assert clause == "that is not yet ready to eat"
         gen.tools.invoke.assert_awaited_once()
@@ -243,7 +243,7 @@ class TestANewSupertype:
         gen.openai_client = MagicMock()
         gen._generate_with_openai = AsyncMock(return_value="that is sweet")
 
-        await gen.generate_definition(551008, "sweetness", "jwt")
+        await gen.generate_definition("551008", "sweetness", "jwt")
 
         assert gen._generate_with_openai.await_args.args[2] == "quality"
 
@@ -255,7 +255,7 @@ class TestANewSupertype:
 
         result = await server.handle_conjure_definition(
             {
-                "supertypeUID": 551008,
+                "supertypeUID": "551008",
                 "newKindName": "unripe",
                 "newSupertype": RIPENESS,
                 "auth": {"jwt": "header.payload.signature"},
@@ -264,6 +264,6 @@ class TestANewSupertype:
         )
 
         generate.assert_awaited_once_with(
-            551008, "unripe", "header.payload.signature", RIPENESS
+            "551008", "unripe", "header.payload.signature", RIPENESS
         )
         assert result["definition"] == "that is not yet ready to eat"

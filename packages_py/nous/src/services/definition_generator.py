@@ -49,7 +49,7 @@ def to_clause(text: str) -> str:
     return clause.strip()
 
 
-def supertype_name_of(hierarchy: Dict[str, Any], supertype_uid: int) -> str:
+def supertype_name_of(hierarchy: Dict[str, Any], supertype_uid: str) -> str:
     """The picked supertype's own name: the fact that specializes it, found by
     UID, not by position in the hierarchy."""
     facts = (hierarchy or {}).get("facts") or []
@@ -95,7 +95,7 @@ class DefinitionGenerator:
 
     async def generate_definition(
         self,
-        supertype_uid: int,
+        supertype_uid: str,
         new_kind_name: str,
         jwt: str = None,
         new_supertype: Optional[Dict[str, Any]] = None,
@@ -145,7 +145,7 @@ class DefinitionGenerator:
             return ""
 
     async def _get_specialization_hierarchy(
-        self, supertype_uid: int, jwt: str = None
+        self, supertype_uid: str, jwt: str = None
     ) -> Dict[str, Any]:
         """Get the supertype's specialization hierarchy, through Portal."""
         try:
