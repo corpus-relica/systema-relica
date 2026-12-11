@@ -107,7 +107,7 @@ describe("SetupService: the foundation entities on text UIDs (#34)", () => {
 
     expect(archivist.createKind).toHaveBeenCalledWith(
       "970178",
-      "collection of facts",
+      "collection of ideas",
       "personal collection of facts",
       expect.any(String),
       expect.anything(),

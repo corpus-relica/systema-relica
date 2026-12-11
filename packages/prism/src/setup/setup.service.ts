@@ -518,7 +518,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
 
   /**
    * Creates the multi-tenancy foundation entities after initial seeding:
-   * 1. "personal collection of facts" — specialization of "collection of facts" (970178)
+   * 1. "personal collection of facts" — specialization of 970178 "collection of ideas" (Gellish 2020's name; 2012's "collection of facts")
    * 2. "public fact collections" — collection-of-collections classified as "collection of individual things" (1330)
    * 3. Element-of (1227) facts linking each seeded collection to "public fact collections"
    *
@@ -589,7 +589,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     );
     const result = await this.archivistClient.createKind(
       COLLECTION_OF_FACTS,
-      "collection of facts",
+      // 970178's name on Gellish 2020 (2012 named it "collection of facts", #21)
+      "collection of ideas",
       "personal collection of facts",
       "A specialization of collection of facts for personal user collections",
       SYSTEM_SETUP_SCOPE,
