@@ -15,7 +15,7 @@ from src.services.importer.importer import DocumentImporter
 from src.services.importer.menu import MENU_METHODS, MenuError
 from src.transport.portal_rest import PortalRestClient
 
-CORPUS = 1000006985
+CORPUS = "1000006985"
 
 
 class ScriptedModel(BaseChatModel):
@@ -52,8 +52,8 @@ def use(*calls):
         {"name": name, "args": args, "id": f"call-{name}-{i}"} for i, (name, args) in enumerate(calls)])
 
 
-MAN = {"uid": 990007, "name": "man", "nature": "kind", "category": "physical-object",
-       "parents": [{"uid": 990010, "name": "person", "via": 1146}]}
+MAN = {"uid": "990007", "name": "man", "nature": "kind", "category": "physical-object",
+       "parents": [{"uid": "990010", "name": "person", "via": "1146"}]}
 
 
 class FakePortal:
@@ -65,7 +65,7 @@ class FakePortal:
     def __call__(self, request):
         url = urlparse(str(request.url))
         if url.path == "/method/all":
-            rows = [{"name": n, "kindUid": 730000, "kindName": "anything", "params": [
+            rows = [{"name": n, "kindUid": "730000", "kindName": "anything", "params": [
                 {"name": "name", "type": "string"}, {"name": "kindUid", "type": "number"}]} for n in self.methods]
             return httpx.Response(200, json={"success": True, "data": {"methods": rows}})
         if url.path == "/generalSearch/hybrid":
@@ -75,7 +75,7 @@ class FakePortal:
         if url.path == "/method/dry-run-script":
             steps = json.loads(request.content)["steps"]
             self.dry_runs.append(steps)
-            facts = [{"fact_uid": 100 + i} for i in range(len(steps))]
+            facts = [{"fact_uid": str(100 + i)} for i in range(len(steps))]
             return httpx.Response(201, json={"success": True, "data": {
                 "ok": True, "steps": [{"index": i, "wouldCreate": [f]} for i, f in enumerate(facts)],
                 "wouldCreate": facts, "wouldDelete": [],
@@ -95,7 +95,7 @@ def importer(model, portal=None, **kw):
 
 
 def create(let, name):
-    return {"let": let, "target": 990007, "method": "create", "args": {"name": name, "kindUid": 990007}}
+    return {"let": let, "target": "990007", "method": "create", "args": {"name": name, "kindUid": "990007"}}
 
 
 @pytest.mark.asyncio
@@ -184,8 +184,8 @@ async def test_a_graph_without_the_menu_methods_is_refused_before_any_model_call
 
 def test_the_menu_shows_the_kinds_its_methods_are_called_on():
     from src.services.importer.menu import build_menu
-    rows = [{"name": n, "kindUid": 193671, "kindName": "occurrence", "params": []} for n in MENU_METHODS if n != "show"]
-    rows.append({"name": "show", "kindUid": 70449, "kindName": "visual display unit", "params": [{"name": "text"}]})
+    rows = [{"name": n, "kindUid": "193671", "kindName": "occurrence", "params": []} for n in MENU_METHODS if n != "show"]
+    rows.append({"name": "show", "kindUid": "70449", "kindName": "visual display unit", "params": [{"name": "text"}]})
     text, shown = build_menu(rows)
     assert "- show(text), called on visual display unit (70449)." in text
-    assert {70449, 193671, 4761} <= shown
+    assert {"70449", "193671", "4761"} <= shown

@@ -57,7 +57,7 @@ class DocumentImporter:
         self,
         rest: PortalRestClient,
         token: TokenSource,
-        collection_uid: Optional[int] = None,
+        collection_uid: Optional[str] = None,
         model: Any = None,
         model_name: str = IMPORT_MODEL,
         recursion_limit: int = IMPORT_RECURSION_LIMIT,

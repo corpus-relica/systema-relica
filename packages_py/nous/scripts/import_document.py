@@ -110,7 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("document")
     parser.add_argument("--out", required=True)
     parser.add_argument("--title")
-    parser.add_argument("--collection", type=int, help="the corpus collection (existing things are reused only from it)")
+    parser.add_argument("--collection", help="the corpus collection (existing things are reused only from it)")
     parser.add_argument("--token-command", help="prints a token; run again every 10 minutes")
     parser.add_argument("--model", default=IMPORT_MODEL)
     parser.add_argument("--timeout", type=float, default=45 * 60, help="seconds (default 2700)")

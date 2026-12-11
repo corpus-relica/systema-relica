@@ -8,6 +8,8 @@ renamed parameter can't leave the menu stale.
 
 from typing import Any, Dict, List, Set, Tuple
 
+from ...uids import is_uid
+
 # In the order an import tends to use them.
 MENU_METHODS = [
     "create",
@@ -43,11 +45,11 @@ USES = {
 # The involvement relations addInvolvement may be given. Their UIDs count as
 # shown to the model, so a step may use them without a search.
 INVOLVEMENTS = [
-    (4761, "involvement as performer", "who does it"),
-    (5644, "involvement as participant", "takes part (addParticipant's default)"),
-    (4763, "involvement as tool", "a thing used to do it"),
-    (4785, "involvement as input", "consumed or changed by it"),
-    (4786, "involvement as output", "made by it"),
+    ("4761", "involvement as performer", "who does it"),
+    ("5644", "involvement as participant", "takes part (addParticipant's default)"),
+    ("4763", "involvement as tool", "a thing used to do it"),
+    ("4785", "involvement as input", "consumed or changed by it"),
+    ("4786", "involvement as output", "made by it"),
 ]
 
 
@@ -55,7 +57,7 @@ class MenuError(Exception):
     """The graph lacks a method the menu needs."""
 
 
-def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[int]]:
+def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[str]]:
     """The menu's text for the prompt, and the UIDs it shows: the involvement
     relations and the kinds the methods are called on (a new screen is made
     with `show`'s kind, visual display unit, #1298)."""
@@ -67,13 +69,13 @@ def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[int]]:
         raise MenuError(f"The graph has no method {', '.join(missing)} (migrations 012/013?)")
 
     lines = []
-    shown: Set[int] = {uid for uid, _, _ in INVOLVEMENTS}
+    shown: Set[str] = {uid for uid, _, _ in INVOLVEMENTS}
     for name in MENU_METHODS:
         rows = by_name[name]
         first = rows[0]
         params = ", ".join(_param(p) for p in first.get("params") or [])
         on = ", ".join(sorted({f"{r.get('kindName')} ({r.get('kindUid')})" for r in rows}))
-        shown |= {int(r["kindUid"]) for r in rows if str(r.get("kindUid") or "").isdigit()}
+        shown |= {r["kindUid"] for r in rows if is_uid(r.get("kindUid"))}
         use = USES.get(name) or _first_sentence(first.get("description"))
         lines.append(f"- {name}({params}), called on {on}. {use}")
 

@@ -27,14 +27,15 @@ import json
 import re
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
 
-from ...tools.registry import Tool, tool
+from ...tools.registry import Tool, tool, uid_param
+from ...uids import is_number_uid, is_uid, not_a_uid_message, uids_in
 from ...transport.portal_rest import PortalRestClient
 from .dry_run import dry_run_script, summarize
 
 # The script runner's limit (`MAX_SCRIPT_STEPS`, websocket-contracts).
 MAX_SCRIPT_STEPS = 500
 
-ANYTHING = 730000
+ANYTHING = "730000"
 SEARCH_LIMIT = 8
 # Resolve takes at most 25 mentions a call (RESOLVE_MAX_MENTIONS); its judge
 # answers within 22 s, under Portal's own 30 s request limit.
@@ -56,14 +57,14 @@ class ImportRun:
         self,
         rest: PortalRestClient,
         token: TokenSource,
-        collection_uid: Optional[int],
-        menu_uids: Set[int] = frozenset(),
+        collection_uid: Optional[str],
+        menu_uids: Set[str] = frozenset(),
         source: Optional[str] = None,
     ):
         self.rest = rest
         self.token = token
         self.collection_uid = collection_uid
-        self.seen: Set[int] = set(menu_uids)
+        self.seen: Set[str] = set(menu_uids)
         self.steps: List[Dict[str, Any]] = []
         self.source = source
         self.possible_matches: Dict[str, List[Dict[str, Any]]] = {}
@@ -128,8 +129,7 @@ class ImportRun:
         for hit in hits:
             parents = hit.get("parents") or []
             if usable:
-                self.seen.add(int(hit["uid"]))
-                self.seen.update(int(p["uid"]) for p in parents)
+                self.seen.update(uids_in([hit.get("uid")] + [p.get("uid") for p in parents]))
             item = {
                 "uid": hit["uid"],
                 "name": hit.get("name"),
@@ -146,7 +146,7 @@ class ImportRun:
         for c in answer.get("candidates") or []:
             card = c.get("card") or {}
             if usable:
-                self.seen.add(int(c["uid"]))
+                self.seen.update(uids_in([c.get("uid")]))
             item = {
                 "uid": c["uid"],
                 "name": c.get("name"),
@@ -211,9 +211,13 @@ class ImportRun:
                 return [f"{where}: {key} {value!r}: no earlier step has let {ref.group(1)!r}"]
             return []
         takes_uid = key == "target" or key in uid_params
-        if takes_uid and isinstance(value, bool):
-            return [f"{where}: {key} takes a UID"]
-        if takes_uid and isinstance(value, int) and value not in self.seen:
+        if not takes_uid:
+            return []
+        if not is_uid(value):
+            # #36: UIDs are text; Archivist refuses a number where a UID goes.
+            return [f"{where}: {not_a_uid_message(key, value)}"]
+        # A `#` number names itself ("#34E-1" is 3.4), so it needs no search.
+        if not is_number_uid(value) and value not in self.seen:
             return [
                 f"{where}: {key} {value} wasn't shown by a search or the menu in this run; "
                 "find it first (never guess a UID)"
@@ -256,30 +260,29 @@ def build_tools(run: ImportRun) -> List[Tool]:
         ),
         properties={
             "term": {"type": "string", "description": "A word for the kind, e.g. \"conversation\"."},
-            "under": {
-                "type": "integer",
-                "description": "Only kinds under this kind (e.g. 193671 occurrence, 730044 physical object).",
-            },
+            "under": uid_param(
+                "Only kinds under this kind (e.g. \"193671\" occurrence, \"730044\" physical object)."
+            ),
         },
         required=["term"],
     )
-    async def find_kind(ctx, term: str, under: int = None):
+    async def find_kind(ctx, term: str, under: str = None):
         hits = await run.search(term, filter={"type": "constraint", "uid": under or ANYTHING})
         return {"kinds": run.show_hits(hits)}
 
     @tool(
         name="find_value",
         description=(
-            "Find a value of an aspect kind, e.g. term \"black\" in kind 550003 "
+            "Find a value of an aspect kind, e.g. term \"black\" in kind \"550003\" "
             "(colour), to pass to addQualifiedAspect as its qualification."
         ),
         properties={
-            "kind": {"type": "integer", "description": "The aspect kind whose values to search."},
+            "kind": uid_param("The aspect kind whose values to search."),
             "term": {"type": "string"},
         },
         required=["kind", "term"],
     )
-    async def find_value(ctx, kind: int, term: str):
+    async def find_value(ctx, kind: str, term: str):
         hits = await run.search(term, valuesOf=kind)
         return {"values": run.show_hits(hits)}
 
@@ -304,7 +307,7 @@ def build_tools(run: ImportRun) -> List[Tool]:
                         "mention": {"type": "string", "description": "As written, e.g. \"Mr. Anderson\"."},
                         "want": {"type": "string", "enum": list(WANTS),
                                  "description": "What it is; individual unless it's a kind, value or relation."},
-                        "under": {"type": "integer", "description": "Only things of this kind, e.g. 990010 person."},
+                        "under": uid_param("Only things of this kind, e.g. \"990010\" person."),
                         "description": {"type": "string",
                                         "description": "What the document says it is, in a few words: \"a hacker Morpheus works with\"."},
                         "passage": {"type": "string", "description": "The sentence or two around the mention."},
@@ -322,6 +325,10 @@ def build_tools(run: ImportRun) -> List[Tool]:
             return {"error": "Send at least one mention."}
         if len(mentions) > RESOLVE_MAX_MENTIONS:
             return {"error": f"At most {RESOLVE_MAX_MENTIONS} mentions a call; split the scene."}
+        for m in mentions:
+            under = m.get("under") if isinstance(m, dict) else None
+            if under is not None and not is_uid(under):
+                return {"error": not_a_uid_message(f"under of {m.get('mention')!r}", under)}
         sent = [_mention(m, run.source) for m in mentions]
         answer = await run.resolve(sent)
         judge = answer.get("judge") or {}
@@ -330,7 +337,7 @@ def build_tools(run: ImportRun) -> List[Tool]:
             verdict = a.get("verdict")
             item: Dict[str, Any] = {"mention": m["mention"], "verdict": verdict}
             if verdict == "matched":
-                run.seen.add(int(a["uid"]))
+                run.seen.update(uids_in([a.get("uid")]))
                 name = next((c.get("name") for c in a.get("candidates") or [] if c["uid"] == a["uid"]), None)
                 item["use"] = {"uid": a["uid"], "name": name}
             elif verdict == "ambiguous":
@@ -443,9 +450,9 @@ def _mention(m: Dict[str, Any], source: Optional[str]) -> Dict[str, Any]:
     out: Dict[str, Any] = {"mention": str(m.get("mention", "")).strip(), "want": m.get("want") or "individual"}
     if out["want"] not in WANTS:
         out["want"] = "individual"
-    if out["want"] == "value" and not isinstance(m.get("under"), int):
+    if out["want"] == "value" and not is_uid(m.get("under")):
         out["want"] = "any"  # a value is always a value of some kind; without it, ask for anything
-    if isinstance(m.get("under"), int) and not isinstance(m.get("under"), bool):
+    if is_uid(m.get("under")):
         out["under"] = m["under"]
     context: Dict[str, Any] = {}
     for key, limit in (("description", 500), ("passage", 2000)):

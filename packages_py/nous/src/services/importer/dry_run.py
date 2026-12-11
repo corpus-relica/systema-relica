@@ -23,7 +23,7 @@ async def dry_run_script(
     rest: PortalRestClient,
     jwt: str,
     steps: List[Dict[str, Any]],
-    collection_uid: Optional[int] = None,
+    collection_uid: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The runner's answer (`data`), or `{ok: False, refused: message}` when
     Portal refused the script before running it."""
@@ -42,14 +42,14 @@ async def dry_run_script(
     return answer.get("data", answer) if isinstance(answer, dict) else answer
 
 
-def step_of_fact(answer: Dict[str, Any]) -> Dict[int, int]:
-    """Which step wrote each fact UID."""
-    owner: Dict[int, int] = {}
+def step_of_fact(answer: Dict[str, Any]) -> Dict[str, int]:
+    """Which step wrote each fact UID (text, as Archivist answers it)."""
+    owner: Dict[str, int] = {}
     for step in answer.get("steps") or []:
         for fact in step.get("wouldCreate") or []:
             uid = fact.get("fact_uid")
             if uid is not None:
-                owner[int(uid)] = step["index"]
+                owner[uid] = step["index"]
     return owner
 
 
@@ -77,7 +77,7 @@ def summarize(answer: Dict[str, Any]) -> Dict[str, Any]:
         listed = []
         for error in errors[:SUMMARY_ERRORS]:
             item = {
-                "step": owner.get(int(error["fact_uid"])) if error.get("fact_uid") is not None else None,
+                "step": owner.get(error.get("fact_uid")),
                 "fact": " ".join(
                     str(error.get(k) or "?")
                     for k in ("lh_object_name", "rel_type_name", "rh_object_name")

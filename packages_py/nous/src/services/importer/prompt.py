@@ -81,7 +81,7 @@ way the reviewer sees it.
 
 Read the whole document first. Then go scene by scene: resolve the scene's \
 people, places and things, find the kinds you need for the new ones \
-(find_kind, with `under` 730044 physical object or 193671 occurrence to \
+(find_kind, with `under` "730044" physical object or "193671" occurrence to \
 narrow it), add the scene's steps (add_steps), and dry_run. When a step fails \
 or Submit's check refuses a fact, read why, fix the steps (replace_steps) and \
 run again. A UID can only come from a tool result or the menu; never guess \
@@ -94,7 +94,8 @@ purpose, what you were unsure of, and anything still failing.
 A step is {"let": name, "target": ..., "method": ..., "args": {...}}. `let` \
 is optional: a plain name, unique in the script, standing for what the step \
 returns; "$name" in a later step's target or args uses it ("$name.key" for a \
-named return value). The target is a UID or "$name".
+named return value). The target is a UID or "$name". A UID is text, in \
+quotes: "990007", or # and a number for a number value ("#34E-1" is 3.4).
 
 # The menu
 

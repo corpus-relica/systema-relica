@@ -18,7 +18,7 @@ def portal(handler) -> PortalRestClient:
     return rest
 
 
-STEPS = [{"let": "c", "target": 990007, "method": "create", "args": {"name": "Cypher", "kindUid": 990007}}]
+STEPS = [{"let": "c", "target": "990007", "method": "create", "args": {"name": "Cypher", "kindUid": "990007"}}]
 
 
 @pytest.mark.asyncio
@@ -30,16 +30,16 @@ async def test_it_posts_the_steps_and_answers_the_data():
         seen["timeout"] = request.extensions["timeout"]["read"]
         return httpx.Response(201, json={"success": True, "data": {"ok": True, "steps": [], "wouldCreate": []}})
 
-    answer = await dry_run_script(portal(handler), "jwt", STEPS, collection_uid=1000006985)
+    answer = await dry_run_script(portal(handler), "jwt", STEPS, collection_uid="1000006985")
     assert answer["ok"] is True
-    assert seen["body"] == {"steps": STEPS, "collectionUid": 1000006985}
+    assert seen["body"] == {"steps": STEPS, "collectionUid": "1000006985"}
     assert seen["timeout"] == 120.0
 
 
 @pytest.mark.asyncio
 async def test_a_failed_step_is_data():
     data = {"ok": False, "steps": [], "wouldCreate": [],
-            "failedStep": {"index": 0, "let": "c", "target": 990007, "method": "create", "message": "nope"}}
+            "failedStep": {"index": 0, "let": "c", "target": "990007", "method": "create", "message": "nope"}}
 
     answer = await dry_run_script(portal(lambda r: httpx.Response(201, json={"success": True, "data": data})), "jwt", STEPS)
     assert answer["failedStep"]["message"] == "nope"
@@ -65,12 +65,12 @@ def test_the_summary_ties_submit_errors_to_their_steps():
     answer = {
         "ok": True,
         "steps": [
-            {"index": 0, "wouldCreate": [{"fact_uid": 11}]},
-            {"index": 1, "wouldCreate": [{"fact_uid": 12}, {"fact_uid": 13}]},
+            {"index": 0, "wouldCreate": [{"fact_uid": "11"}]},
+            {"index": 1, "wouldCreate": [{"fact_uid": "12"}, {"fact_uid": "13"}]},
         ],
-        "wouldCreate": [{"fact_uid": 11}, {"fact_uid": 12}, {"fact_uid": 13}],
+        "wouldCreate": [{"fact_uid": "11"}, {"fact_uid": "12"}, {"fact_uid": "13"}],
         "validation": {"valid": False, "checked": 3, "validationErrors": [
-            {"index": 2, "fact_uid": 13, "lh_object_name": "rises", "rel_type_name": "is located in",
+            {"index": 2, "fact_uid": "13", "lh_object_name": "rises", "rel_type_name": "is located in",
              "rh_object_name": "room 303", "message": "can't play role1"},
         ]},
     }
@@ -83,6 +83,6 @@ def test_the_summary_ties_submit_errors_to_their_steps():
 
 def test_the_summary_of_a_failed_step_and_a_refusal():
     failed = summarize({"ok": False, "steps": [], "wouldCreate": [],
-                        "failedStep": {"index": 4, "target": 1, "method": "say", "message": "no speaker"}})
+                        "failedStep": {"index": 4, "target": "1", "method": "say", "message": "no speaker"}})
     assert failed["failedStep"] == {"index": 4, "method": "say", "message": "no speaker"}
     assert summarize({"ok": False, "refused": "bad"}) == {"ok": False, "refused": "bad"}

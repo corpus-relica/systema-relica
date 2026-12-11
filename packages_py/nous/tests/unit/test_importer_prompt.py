@@ -7,7 +7,7 @@ from src.services.importer.prompt import build_document_message, build_system_pr
 
 
 def rows(names=MENU_METHODS):
-    return [{"name": n, "kindUid": 730044, "kindName": "physical object",
+    return [{"name": n, "kindUid": "730044", "kindName": "physical object",
              "params": [{"name": "wholeUid", "type": "number", "required": True},
                         {"name": "note", "type": "string", "required": False}],
              "description": "First sentence. Second sentence."} for n in names]
@@ -18,7 +18,7 @@ def test_the_menu_lists_its_methods_with_live_params_and_the_involvements():
     for name in MENU_METHODS:
         assert f"- {name}(wholeUid, note?), called on physical object (730044)." in text
     # The involvements, and the kinds the methods are called on (#1298).
-    assert uids == {uid for uid, _, _ in INVOLVEMENTS} | {730044}
+    assert uids == {uid for uid, _, _ in INVOLVEMENTS} | {"730044"}
     assert "4761 involvement as performer" in text
 
 
