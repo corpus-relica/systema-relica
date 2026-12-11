@@ -112,7 +112,12 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
 
       const summary = await handlers.handleReconcile({ uids: [patched] });
 
-      expect(summary).toEqual({ entities: 1, c3Errors: [], failed: [] });
+      expect(summary).toEqual({
+        entities: 1,
+        c3Errors: [],
+        c3Fallbacks: [],
+        failed: [],
+      });
       expect((await cache.lineageOf(patched)).slice(0, 3)).toEqual([
         patched,
         a,
@@ -210,6 +215,23 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
         undefined,
         null,
       );
+      // #46: two parents that state their shared supertypes in opposite
+      // orders (same depth, so the defining fact UID decides): C3 has no
+      // order for a kind under both, and it gets the fallback lineage.
+      const p = await kind("P", root);
+      const q = await kind("Q", root);
+      const x = await kind("X", p);
+      await factService.relateByTriple(x, SPECIALIZATION, q, undefined, null);
+      const y = await kind("Y", q);
+      await factService.relateByTriple(y, SPECIALIZATION, p, undefined, null);
+      const conflict = await kind("Conflict", x);
+      await factService.relateByTriple(
+        conflict,
+        SPECIALIZATION,
+        y,
+        undefined,
+        null,
+      );
 
       // #30: numbers, whose UIDs are their written values. The spike's
       // rebuild read UIDs as numbers, pruned every key it couldn't read and
@@ -226,12 +248,29 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       );
       const numbers = NUMBERS.map(([uid]) => uid);
 
-      const minted = [root, a, b, diamond, leaf, ...numbers];
+      const minted = [
+        root,
+        a,
+        b,
+        diamond,
+        leaf,
+        p,
+        q,
+        x,
+        y,
+        conflict,
+        ...numbers,
+      ];
       const writePathState = await snapshot(minted);
       for (const [uid, , kindUid] of NUMBERS) {
         const { lineage } = writePathState.find((state) => state.uid === uid)!;
         expect(lineage.slice(0, 2)).toEqual([uid, kindUid]);
       }
+      const conflictLineage = writePathState.find(
+        (state) => state.uid === conflict,
+      )!.lineage;
+      expect(conflictLineage.slice(0, 6)).toEqual([conflict, x, y, p, q, root]);
+      expect(conflictLineage).toContain(PHYSICAL_OBJECT);
       const lineagesBefore = await lineageKeyCount();
 
       // Residue the rebuild must remove.
@@ -246,12 +285,15 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
       console.log(
         `[#1047] rebuild of the clone: ${Date.now() - started} ms, ` +
           `${status.lineageKeys} lineages, ${status.subtypesKeys} subtypes sets, ` +
-          `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} C3 errors`,
+          `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} C3 errors, ` +
+          `${status.c3Fallbacks.length} ordered without C3`,
       );
 
       expect(status.status).toBe("complete");
       expect(status.processed).toBe(status.total);
       expect(status.c3Errors).toEqual(expect.arrayContaining([cycleA, cycleB]));
+      expect(status.c3Errors).not.toContain(conflict);
+      expect(status.c3Fallbacks).toEqual(expect.arrayContaining([conflict]));
       expect(status.staleKeysRemoved).toBeGreaterThanOrEqual(2);
       expect(await rebuild.lastRebuild()).toEqual({
         status: "complete",
@@ -260,6 +302,7 @@ describe("taxonomy cache administration — E2E (#1047)", () => {
         lineageKeys: status.lineageKeys,
         subtypesKeys: status.subtypesKeys,
         c3Errors: status.c3Errors.length,
+        c3Fallbacks: status.c3Fallbacks.length,
         error: null,
       });
 
