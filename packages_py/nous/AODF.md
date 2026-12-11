@@ -277,6 +277,33 @@ Practical consequences when working here:
     still uncapped (ADR-027 §4), and the next message's `<environment>`
     header still lists the whole batch, so a very large load can crowd out
     that turn instead. Prompt prose is the guard for that.
+- **UIDs are text (#36)**: a UID is digits ("730044", at most
+  9007199254740991) or a `#` number written by MDR-003 ("#34E-1" is 3.4,
+  "#340E-2" is 3.40); a session draft's id is negative text ("-1", #31).
+  `src/uids.py` holds the rules (`is_uid`, `is_draft_id`, `uid_order`,
+  `path_uid`, `uid_from_link`), checked against `@relica/types`'
+  `uid-edge-cases.ts` by `test_uids.py`, so the two can't drift. NOUS never
+  turns a UID into a number: Portal refuses one sent as a JSON number (#32),
+  `int("#34E-1")` fails, and an int-keyed dict or set misses every text UID
+  with no error.
+  - Tool schemas declare every UID parameter with `uid_param`/`uids_param`
+    (a string, its description ending in `UID_DESCRIPTION`), and
+    `ToolRegistry.invoke` refuses a UID that isn't UID text before anything
+    is sent (`ToolArgumentError`, which reaches the model as a `TOOL_ERROR`
+    that says to send it in quotes).
+  - A UID in a URL path goes through `path_uid` (`/model/%2334E-1`): a bare
+    `#` starts the fragment and the request leaves with the UID cut off.
+  - Order UIDs with `uid_order` (digits before `#` numbers, then by length,
+    then as text), never as text alone ("1000000000" sorts before "730000")
+    or as numbers.
+  - Entity links are written encoded, `[3.4](entity:%2334E-1)`, as Viewfinder
+    reads them (#33); the prompt, `progress.py` and `search_tracker.py` take
+    the link's target as anything up to `)` and keep it only when
+    `uid_from_link` reads a UID.
+  - The importer accepts a `#` number in a step without a search (its UID is
+    its value, MDR-003), and refuses a UID written as a number.
+  - The placer's `questions.py` is untouched (place-eval's, byte for byte):
+    its taxonomy and the found kinds are simply keyed by text.
 - **Error Handling**: Python exception handling with Socket.IO error event emission
 - **Testing Approach**: Python unit tests with mocked service clients and LangChain components
 - **Debugging Tips**: 
