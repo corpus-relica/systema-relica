@@ -25,11 +25,12 @@ import { Uid } from "@relica/types";
  *   - chairman's walk answers grants, read player first;
  *   - 1225 resolves its two roles on itself;
  *   - a fact whose relation has no required role is refused, never a crash;
- *   - of the roles 5944/5945 name, only six have no grant on their chain,
+ *   - of the roles 5944/5945 name, only five have no grant on their chain,
  *     as released: 990157 "social entity" (a kind the release names as a
- *     role), owner and business partner below it, the two management boards
- *     (below organisation) and "verified" (an assessment status).
- *     docs/dev/role-relations.check.sql finds the same six in SQL.
+ *     role), business partner below it, the two management boards (below
+ *     organisation) and "verified" (an assessment status). The release
+ *     leaves owner without one too; Relica's seed grants it to social entity
+ *     (#21). docs/dev/role-relations.check.sql finds the same five in SQL.
  *
  * Content check (#1056): reads the snapshot, writes nothing. A failure is a
  * finding about the library or Relica's seeds.
@@ -44,9 +45,8 @@ describe("Role relations on Gellish 2020 — content check (#16)", () => {
   const ANYTHING = "730000";
   const CHAIRMAN = "640100";
   const CLASSIFICATION = "1225";
-  /** Roles with no grant on their chain, as released (#16). */
+  /** Roles with no grant on their chain, as released (#16), but owner (#21). */
   const KNOWN_UNGRANTED = [
-    "640082", // owner
     "6440", // business partner
     "6458", // management board
     "6470", // group management board
@@ -142,7 +142,7 @@ describe("Role relations on Gellish 2020 — content check (#16)", () => {
     }
   });
 
-  it("every role 5944/5945 name has a grant on its chain, but the six known ones", async () => {
+  it("every role 5944/5945 name has a grant on its chain, but the five known ones", async () => {
     const { rows } = await pgPool.query(
       `SELECT DISTINCT rh_object_uid AS uid FROM facts
         WHERE rel_type_uid IN ('5944', '5945')`,
