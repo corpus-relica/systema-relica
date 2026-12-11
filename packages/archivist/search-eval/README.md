@@ -57,7 +57,9 @@ Then run `search:eval:fixtures` once (benson's private test things go in that co
 
 ### Set 2 on Gellish 2020 (#23)
 
-Set 2's tune split (106 cases, 103 scored; the 3 scope controls are checked for leaks only) on a fresh install from the `text-uids` seeds, with every thing embedded (66,636 things, none failed, model `openai/text-embedding-3-large` at 1536 dimensions). The hold-out was not run.
+Set 2's tune split (106 cases, 103 scored; the 3 scope controls are checked for leaks only) on a fresh install from the `text-uids` seeds. The hold-out was not run.
+
+Embeddings on the 2020 install: 66,636 things embedded, 0 missing (a full backfill, none failed; model `openai/text-embedding-3-large` at 1536 dimensions, 7.5 minutes).
 
 | Adapter | hit@1 | hit@5 | hit@10 | MRR | Known misses |
 |---|---|---|---|---|---|
