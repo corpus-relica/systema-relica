@@ -59,11 +59,16 @@ export class TaxonomyRebuildService {
       total: 0,
       progress: 0,
       c3Errors: [],
+      c3Fallbacks: [],
     };
   }
 
   status(): TaxonomyRebuildStatus {
-    return { ...this.state, c3Errors: [...this.state.c3Errors] };
+    return {
+      ...this.state,
+      c3Errors: [...this.state.c3Errors],
+      c3Fallbacks: [...this.state.c3Fallbacks],
+    };
   }
 
   /** Start a rebuild, or report the one already running. */
@@ -120,7 +125,8 @@ export class TaxonomyRebuildService {
       };
       this.logger.log(
         `Taxonomy rebuild complete: ${lineages.size} lineages, ${subtypes.size} subtypes sets, ` +
-          `${staleKeysRemoved} stale keys removed, ${this.state.c3Errors.length} without a C3 lineage`,
+          `${staleKeysRemoved} stale keys removed, ${this.state.c3Errors.length} without a lineage (a cycle), ` +
+          `${this.state.c3Fallbacks.length} ordered without C3`,
       );
     } catch (error) {
       this.state = {
@@ -147,6 +153,7 @@ export class TaxonomyRebuildService {
       lineageKeys: state.lineageKeys ?? null,
       subtypesKeys: state.subtypesKeys ?? null,
       c3Errors: state.c3Errors.length,
+      c3Fallbacks: state.c3Fallbacks.length,
       error: state.error ?? null,
     };
     try {
@@ -191,12 +198,12 @@ export class TaxonomyRebuildService {
         await Promise.all(
           uids.slice(i, i + CONCURRENCY).map(async (uid) => {
             try {
-              const lineage = await this.linearization.calculateLineage(
-                uid,
-                null,
-                { strict: true },
-              );
+              const { lineage, order } =
+                await this.linearization.lineageWithOrder(uid, null, {
+                  strict: true,
+                });
               if (lineage?.length) lineages.set(uid, lineage);
+              if (order === "fallback") this.state.c3Fallbacks.push(uid);
             } catch (error) {
               if (!(error instanceof LineageC3Error)) throw error;
               this.state.c3Errors.push(uid);

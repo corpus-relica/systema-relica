@@ -21,7 +21,12 @@ describe("FactsTouchedService (#951)", () => {
         rows.filter((row) => uids.includes(row.fact_uid)),
       ),
     };
-    const summary = { entities: 1, c3Errors: [], failed: [] };
+    const summary = {
+      entities: 1,
+      c3Errors: [],
+      c3Fallbacks: [],
+      failed: [],
+    };
     const cache = { reconcile: jest.fn(async () => summary) };
     const bus = new ThingChangeBus();
     const announced: ThingChange[] = [];

@@ -2,6 +2,7 @@ import { linearize } from "c3-linearization";
 import { CacheService, lineageKey, subtypesKey } from "../cache.service";
 import { checkTaxonomyInvariant } from "../taxonomy-invariant";
 import { LineageC3Error } from "../../linearization/linearization.service";
+import { fallbackLineage } from "../../linearization/fallback-lineage";
 import { runInScope } from "../../graph/transaction-scope";
 import { compareUids, Uid } from "@relica/types";
 
@@ -67,13 +68,19 @@ describe("CacheService.reconcile (#1047)", () => {
   let broken: Set<Uid>;
   let failing: Set<Uid>;
   let cache: CacheService;
-  let linearization: { calculateLineage: jest.Mock };
+  let linearization: {
+    calculateLineage: jest.Mock;
+    lineageWithOrder: jest.Mock;
+  };
 
-  /** C3 over the parents map, as calculateLineage does over Postgres. */
+  /**
+   * C3 over the parents map, or the fallback when C3 finds a conflict, as
+   * lineageWithOrder does over Postgres (#46).
+   */
   const lineageFor = async (uid: Uid) => {
     if (failing.has(uid)) throw new Error("connection lost");
     if (broken.has(uid)) throw new LineageC3Error(uid, "circular dependency");
-    if (!parents[uid]?.length) return [];
+    if (!parents[uid]?.length) return { lineage: [], order: "c3" };
     const graph: Record<Uid, Uid[]> = {};
     const visit = (u: Uid) => {
       if (graph[u] || !parents[u]?.length) return;
@@ -81,7 +88,11 @@ describe("CacheService.reconcile (#1047)", () => {
       parents[u].forEach(visit);
     };
     visit(uid);
-    return linearize(graph)[uid];
+    try {
+      return { lineage: linearize(graph)[uid], order: "c3" };
+    } catch {
+      return { lineage: fallbackLineage(uid, graph), order: "fallback" };
+    }
   };
 
   const invariant = (uids: Uid[]) =>
@@ -92,7 +103,12 @@ describe("CacheService.reconcile (#1047)", () => {
     parents = {};
     broken = new Set();
     failing = new Set();
-    linearization = { calculateLineage: jest.fn(lineageFor) };
+    linearization = {
+      lineageWithOrder: jest.fn(lineageFor),
+      calculateLineage: jest.fn(
+        async (uid: Uid) => (await lineageFor(uid)).lineage,
+      ),
+    };
     cache = new CacheService(redis as any, linearization as any);
   });
 
@@ -190,13 +206,13 @@ describe("CacheService.reconcile (#1047)", () => {
     await setParents("1", [ROOT]);
     await setParents("2", ["1"]);
     await setParents("3", ["2"]);
-    linearization.calculateLineage.mockClear();
+    linearization.lineageWithOrder.mockClear();
     const multi = jest.spyOn(redis, "multi");
 
     const summary = await cache.reconcile(["1"]); // e.g. a second, redundant parent fact
 
     expect(summary.entities).toBe(1);
-    expect(linearization.calculateLineage).toHaveBeenCalledTimes(1);
+    expect(linearization.lineageWithOrder).toHaveBeenCalledTimes(1);
     expect(multi).not.toHaveBeenCalled();
   });
 
@@ -205,7 +221,7 @@ describe("CacheService.reconcile (#1047)", () => {
     await setParents("4", [ROOT]);
     await setParents("2", ["1"]);
     await setParents("3", ["2"]);
-    linearization.calculateLineage.mockClear();
+    linearization.lineageWithOrder.mockClear();
 
     parents["2"] = ["4"];
     const summary = await cache.reconcile(["1", "2"]);
@@ -226,6 +242,22 @@ describe("CacheService.reconcile (#1047)", () => {
     expect(redis.lineage("1")).toEqual([]);
     expect(redis.subtypes(ROOT)).toEqual(["2"]);
     expect(redis.lineage("2")).toEqual(["2", ROOT]);
+  });
+
+  it("gives a kind C3 can't order the fallback lineage and reports it (#46)", async () => {
+    await setParents("1", [ROOT]);
+    await setParents("2", ["1"]);
+    await setParents("3", ["1"]);
+    await setParents("4", ["2", "3"]);
+    await setParents("5", ["3", "2"]);
+
+    const summary = await setParents("6", ["4", "5"]);
+
+    expect(summary.c3Fallbacks).toEqual(["6"]);
+    expect(summary.c3Errors).toEqual([]);
+    expect(redis.lineage("6")).toEqual(["6", "4", "5", "2", "3", "1", ROOT]);
+    expect(redis.subtypes("2")).toEqual(["4", "5", "6"]);
+    expect(await invariant([ROOT])).toEqual([]);
   });
 
   it("leaves an entity untouched when its lineage cannot be computed, without throwing", async () => {

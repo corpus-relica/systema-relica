@@ -124,6 +124,7 @@ describe("dashboard sweeps (#1043)", () => {
       total: 100,
       progress: 7,
       c3Errors: [],
+      c3Fallbacks: [],
     };
     const handlers = new StatsHandlers(counters as any, checks as any, sweeps, {
       status: () => rebuildStatus,

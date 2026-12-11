@@ -267,9 +267,27 @@ describe("dashboard checks (#1043)", () => {
       lineageKeys: null,
       subtypesKeys: null,
       c3Errors: 0,
+      c3Fallbacks: 0,
       error: "database went away",
     });
     expect((await ask("last-rebuild", 0))["last-rebuild"]?.status).toBe("fail");
+  });
+
+  it("reads kinds ordered without C3 as information, a kind with no lineage as a warning (#46)", async () => {
+    const complete = {
+      status: "complete" as const,
+      startedAt: "2026-12-11T10:00:00.000Z",
+      finishedAt: "2026-12-11T10:05:00.000Z",
+      lineageKeys: 72781,
+      subtypesKeys: 9000,
+      c3Errors: 0,
+      c3Fallbacks: 19,
+      error: null,
+    };
+    rebuild.lastRebuild.mockResolvedValue(complete);
+    expect((await ask("last-rebuild", 0))["last-rebuild"]?.status).toBe("ok");
+    rebuild.lastRebuild.mockResolvedValue({ ...complete, c3Errors: 2 });
+    expect((await ask("last-rebuild", 0))["last-rebuild"]?.status).toBe("warn");
   });
 
   it("runs nothing on its own", async () => {

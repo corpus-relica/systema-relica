@@ -65,8 +65,10 @@ interface TaxonomyOverlay {
 export interface ReconcileSummary {
   /** Entities recomputed: the given ones plus everything below them. */
   entities: number;
-  /** Entities with no C3 lineage; their lineage key was dropped. */
+  /** Entities with no lineage (a cycle); their lineage key was dropped. */
   c3Errors: Uid[];
+  /** Entities C3 couldn't order, given the fallback lineage (#46). */
+  c3Fallbacks: Uid[];
   /** Entities left as they were because recomputing them failed. */
   failed: Uid[];
 }
@@ -147,7 +149,12 @@ export class CacheService {
    * from committed Postgres, right after its COMMIT; a rollback drops them.
    */
   async reconcile(uids: Iterable<Uid>): Promise<ReconcileSummary> {
-    const summary: ReconcileSummary = { entities: 0, c3Errors: [], failed: [] };
+    const summary: ReconcileSummary = {
+      entities: 0,
+      c3Errors: [],
+      c3Fallbacks: [],
+      failed: [],
+    };
     // Any UID, `#` numbers included: a test for a safe integer here would
     // drop every number's lineage without an error (#14).
     const roots = [...new Set(uids)].filter(isUid);
@@ -159,8 +166,10 @@ export class CacheService {
       done.add(uid);
       summary.entities++;
       try {
-        const { changed, noC3Lineage } = await this.reconcileEntity(uid);
+        const { changed, noC3Lineage, fallback } =
+          await this.reconcileEntity(uid);
         if (noC3Lineage) summary.c3Errors.push(uid);
+        if (fallback) summary.c3Fallbacks.push(uid);
         return changed;
       } catch (error) {
         summary.failed.push(uid);
@@ -197,14 +206,17 @@ export class CacheService {
   /** Recompute one entity; writes only when its lineage changed. */
   private async reconcileEntity(
     uid: Uid,
-  ): Promise<{ changed: boolean; noC3Lineage: boolean }> {
+  ): Promise<{ changed: boolean; noC3Lineage: boolean; fallback: boolean }> {
     let next: Uid[];
     let noC3Lineage = false;
+    let fallback = false;
     try {
-      next =
-        (await this.linearizationService.calculateLineage(uid, null, {
+      const { lineage, order } =
+        await this.linearizationService.lineageWithOrder(uid, null, {
           strict: true,
-        })) ?? [];
+        });
+      next = lineage ?? [];
+      fallback = order === "fallback";
     } catch (error) {
       if (!(error instanceof LineageC3Error)) throw error;
       this.logger.warn(error.message);
@@ -216,7 +228,8 @@ export class CacheService {
     const stored = overlay?.lineage.has(uid)
       ? overlay.lineage.get(uid)!
       : await this.redisClient.lrange(lineageKey(uid), 0, -1);
-    if (stored.join() === next.join()) return { changed: false, noC3Lineage };
+    if (stored.join() === next.join())
+      return { changed: false, noC3Lineage, fallback };
 
     const prevAncestors = new Set(stored.slice(1));
     const nextAncestors = new Set(next.slice(1).filter((a) => a !== uid));
@@ -234,7 +247,7 @@ export class CacheService {
         this.overlaySubtypes(overlay, a).added.add(uid);
         this.overlaySubtypes(overlay, a).removed.delete(uid);
       }
-      return { changed: true, noC3Lineage };
+      return { changed: true, noC3Lineage, fallback };
     }
 
     const tx = this.redisClient.multi();
@@ -246,7 +259,7 @@ export class CacheService {
     const results = await tx.exec();
     const failed = results?.find(([error]) => error);
     if (failed) throw failed[0];
-    return { changed: true, noC3Lineage };
+    return { changed: true, noC3Lineage, fallback };
   }
 
   /**

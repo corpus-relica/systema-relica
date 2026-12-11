@@ -32,7 +32,9 @@ describe("CacheService inside a rolled-back scope (#1046, #1047)", () => {
     redis.multi.mockReturnValue(tx);
 
     const linearization = {
-      calculateLineage: jest.fn().mockResolvedValue(["5", "3", "730000"]),
+      lineageWithOrder: jest
+        .fn()
+        .mockResolvedValue({ lineage: ["5", "3", "730000"], order: "c3" }),
     };
     cache = new CacheService(redis as any, linearization as any);
   });
