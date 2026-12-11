@@ -69,7 +69,7 @@ const CELL_CORRECTIONS: CellCorrection[] = [
 /** Rows left out by hand: fact UID → reason. */
 const SKIPPED_FACTS: Record<string, string> = {
   "1195634":
-    "ending is a kind of terminating, while terminating is a kind of ending (fact 1192846): each is the other's only supertype, so neither reaches \"anything\" and 69 kinds lose their lineage; terminating stays a kind of ending, and ending gets a supertype in the #19 closure file (#19)",
+    'ending is a kind of terminating, while terminating is a kind of ending (fact 1192846): each is the other\'s only supertype, so neither reaches "anything" and 69 kinds lose their lineage; terminating stays a kind of ending, and ending gets a supertype in the #19 closure file (#19)',
   "1700178":
     "a synonym with no name: the alias cell (101) is empty, so the row names nothing",
   "1700312":
