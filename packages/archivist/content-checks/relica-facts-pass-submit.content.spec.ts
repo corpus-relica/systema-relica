@@ -19,6 +19,12 @@ import {
  * 2012 kind, relation or role that 2020 dropped or moved shows here as a
  * refusal, naming the fact.
  *
+ * Left out: a method's wiring to the kind it is mounted on (`kind > 2069 >
+ * method`, `kind > 1727 > method`). Method authoring writes it directly,
+ * without Submit's check (MethodAuthorService), and a mount on 730000
+ * "anything" or 2850 "relation" isn't an aspect possession Gellish 2020's
+ * roles allow: it is Relica's convention for "this kind has this method".
+ *
  * The check runs as an admin who sees every collection, so Relica's own
  * relation phrases count. Duplicates are not looked for (a stored fact would
  * match itself); `seed duplicates` below finds identical facts in SQL.
@@ -54,7 +60,13 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
     const rows = (
       await pgPool.query(
         `SELECT * FROM facts
-          WHERE length(collection_uid) >= 10 OR author LIKE 'Relica (#%'
+          WHERE (length(collection_uid) >= 10 OR author LIKE 'Relica (#%')
+            AND NOT (rel_type_uid IN ('2069', '1727') AND rh_object_uid IN (
+                  SELECT m.lh_object_uid FROM facts m
+                    JOIN facts k ON k.lh_object_uid = m.rh_object_uid
+                   WHERE m.rel_type_uid = '1225' AND k.rel_type_uid = '1146'
+                     AND k.lh_object_name = 'Relica method definition'
+                     AND k.rh_object_uid = '911621'))
           ORDER BY length(fact_uid), fact_uid`,
       )
     ).rows;
