@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as zlib from "zlib";
+import { SEED_REQUIRED_COLUMNS } from "../batch/seed-columns";
 import { classifySeedUidCell } from "../batch/seed-uid";
 import {
   convertDateCell,
@@ -48,36 +49,8 @@ export const FIRST_FILES = [
 /** The import's own file: after Relica's 900 files, so it moves none of their UIDs. */
 export const SUPPLEMENT_FILE = `950_gellish 2020 import - moved and added rows (#${IMPORT_ISSUE}).xlsx`;
 
-/** The columns the seed loader requires (batch.service.ts loadFactsToPostgres). */
-export const REQUIRED_COLUMNS = [
-  "0",
-  "69",
-  "54",
-  "71",
-  "16",
-  "2",
-  "44",
-  "101",
-  "1",
-  "60",
-  "3",
-  "15",
-  "45",
-  "201",
-  "65",
-  "4",
-  "66",
-  "7",
-  "14",
-  "8",
-  "67",
-  "9",
-  "10",
-  "12",
-  "13",
-  "50",
-  "68",
-];
+/** The columns the seed loader requires (#15: one list, `batch/seed-columns.ts`). */
+export const REQUIRED_COLUMNS = SEED_REQUIRED_COLUMNS;
 
 /** Columns holding a UID, a date, or a presentation sequence. */
 const UID_COLUMNS = new Set([
