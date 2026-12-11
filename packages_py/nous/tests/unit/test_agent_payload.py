@@ -54,12 +54,12 @@ def related_facts_registry():
         return {
             "facts": [
                 {
-                    "fact_uid": 5000 + i,
-                    "lh_object_uid": 1000 + i,
+                    "fact_uid": str(5000 + i),
+                    "lh_object_uid": str(1000 + i),
                     "lh_object_name": f"district {i}",
-                    "rel_type_uid": 1190,
+                    "rel_type_uid": "1190",
                     "rel_type_name": "is a part of",
-                    "rh_object_uid": 1000003765,
+                    "rh_object_uid": "1000003765",
                     "rh_object_name": "San Francisco",
                     "author": "someone@example.com",
                     "collection_name": "Marc's Facts",
@@ -123,7 +123,7 @@ async def turns():
                 {"type": "thinking", "thinking": "need the parts", "signature": "sig-1"},
                 {"type": "text", "text": "Reading its parts."},
             ],
-            tool_calls=[{"name": "get_all_related_facts", "args": {"uid": 1000003765}, "id": "c1"}],
+            tool_calls=[{"name": "get_all_related_facts", "args": {"uid": "1000003765"}, "id": "c1"}],
         ),
         AIMessage(content="San Francisco has 30 districts."),
         # Turn 2: answer straight away.

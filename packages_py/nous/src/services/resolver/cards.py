@@ -8,7 +8,8 @@ wording and the cut-off has to be measured again (#1310).
 from typing import Any, Dict, List, Optional
 
 # The kinds the lab's table asks for by name; any other `under` reads as its UID.
-UNDER_WORDS = {990010: "a person", 550003: "a colour", 730000: "anything", 2850: "a relation"}
+# Keyed by UID text (#36): Archivist sends `under` as text.
+UNDER_WORDS = {"990010": "a person", "550003": "a colour", "730000": "anything", "2850": "a relation"}
 WANT_WORDS = {
     "individual": "an individual thing",
     "kind": "a kind",

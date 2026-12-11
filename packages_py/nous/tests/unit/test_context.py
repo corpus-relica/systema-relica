@@ -21,11 +21,11 @@ from src.environment import EnvironmentTracker
 def cone_facts(n, rh_name="physical object", start=1):
     return [
         {
-            "fact_uid": start + i,
-            "lh_object_uid": 900000 + i,
-            "rel_type_uid": 1146,
+            "fact_uid": str(start + i),
+            "lh_object_uid": str(900000 + i),
+            "rel_type_uid": "1146",
             "rel_type_name": "is a specialization of",
-            "rh_object_uid": 730044,
+            "rh_object_uid": "730044",
             "rh_object_name": rh_name,
         }
         for i in range(n)
@@ -49,7 +49,7 @@ class TestSelection:
     ):
         # Criterion 3: the agent must be able to answer "what is this?" without
         # the user restating what they are already pointing at.
-        await tracker._on_entity_selected({"payload": {"entityUid": 730044}})
+        await tracker._on_entity_selected({"payload": {"entityUid": "730044"}})
 
         header = TurnContext(tracker).header()
 
@@ -62,7 +62,7 @@ class TestSelection:
         assert "Selected entity: none" in TurnContext(tracker).header()
 
     async def test_a_selected_fact_appears_when_there_is_one(self, tracker):
-        await tracker._on_fact_selected({"payload": {"factUid": 5001}})
+        await tracker._on_fact_selected({"payload": {"factUid": "5001"}})
         assert "Selected fact: 5001" in TurnContext(tracker).header()
 
     async def test_no_selected_fact_line_when_none(self, tracker):
@@ -114,7 +114,7 @@ class TestTheBaseline:
         await tracker._on_loaded({"payload": {"facts": cone_facts(3)}})
 
         first = turn.header()
-        await tracker._on_unloaded({"payload": {"factUids": [1]}})
+        await tracker._on_unloaded({"payload": {"factUids": ["1"]}})
         second = turn.header()
 
         assert "Your working memory" in first
@@ -249,7 +249,7 @@ class TestSizeAndScope:
         # and the model reads the contents on demand. Loading is still not
         # capped — only what is written out in every message.
         await tracker._on_loaded({"payload": {"facts": cone_facts(1000)}})
-        await tracker._on_entity_selected({"payload": {"entityUid": 730044}})
+        await tracker._on_entity_selected({"payload": {"entityUid": "730044"}})
 
         header = TurnContext(tracker).header(FakeScope())
 
@@ -261,7 +261,7 @@ class TestSizeAndScope:
         # Deixis is unchanged and still leads: whatever else the header
         # carries, "what is this?" must be answerable from its first lines.
         await tracker._on_loaded({"payload": {"facts": cone_facts(500)}})
-        await tracker._on_entity_selected({"payload": {"entityUid": 730044}})
+        await tracker._on_entity_selected({"payload": {"entityUid": "730044"}})
 
         head = TurnContext(tracker).header().splitlines()[:4]
 

@@ -9,7 +9,7 @@ from src.services.resolver.judge import Decision, JudgeError, Jev, Luna, build_j
 from src.services.resolver.verdict import NEW, judge_item, judge_items, verdict_of
 
 TRINITY = {
-    "uid": 1900988493,
+    "uid": "1900988493",
     "names": ["Trinity"],
     "nature": "individual",
     "category": "physical-object",
@@ -27,11 +27,11 @@ TRINITY = {
         "linkedToRelated": 2,
     },
 }
-NURSE = {**TRINITY, "uid": 1900988536, "definition": "a night nurse", "facts": [], "signals": {**TRINITY["signals"], "foundBy": ["name"], "linkedToRelated": 0}}
+NURSE = {**TRINITY, "uid": "1900988536", "definition": "a night nurse", "facts": [], "signals": {**TRINITY["signals"], "foundBy": ["name"], "linkedToRelated": 0}}
 MENTION = {
     "mention": "Trinity",
     "want": "individual",
-    "under": 990010,
+    "under": "990010",
     "context": {"description": "a hacker who works with Morpheus", "related": [{"name": "Morpheus"}]},
 }
 

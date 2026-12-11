@@ -34,14 +34,16 @@ logger = logging.getLogger(__name__)
 # (or the UID no longer means what we claim), a prompt asserting otherwise
 # teaches the model something false, and it is better to find that out here
 # than in an answer.
-QUINTESSENTIAL_ROOTS: Dict[int, str] = {
-    730044: "physical object",
-    790229: "aspect",
-    193671: "occurrence",
-    160170: "role",
-    2850: "relation",
-    790123: "state",
-    970002: "information",
+# UIDs are text (#36): Portal answers "730044", never 730044, so a number key
+# here would match nothing and the corrections would silently never appear.
+QUINTESSENTIAL_ROOTS: Dict[str, str] = {
+    "730044": "physical object",
+    "790229": "aspect",
+    "193671": "occurrence",
+    "160170": "role",
+    "2850": "relation",
+    "790123": "state",
+    "970002": "information",
 }
 
 # How the method-definition kind is identified, matching how Archivist's own
@@ -50,16 +52,16 @@ QUINTESSENTIAL_ROOTS: Dict[int, str] = {
 # between reseeds — the value in the lore glossary is already stale against the
 # live graph, which is the whole reason this module exists.
 METHOD_DEF_KIND_NAME = "Relica method definition"
-METHOD_KIND_UID = 911621
-SPECIALIZATION = 1146
+METHOD_KIND_UID = "911621"
+SPECIALIZATION = "1146"
 
 
 @dataclass
 class GraphGrounding:
     """What the graph told us about itself."""
 
-    method_definition_kind_uid: Optional[int] = None
-    root_names: Dict[int, str] = field(default_factory=dict)
+    method_definition_kind_uid: Optional[str] = None
+    root_names: Dict[str, str] = field(default_factory=dict)
     discrepancies: List[str] = field(default_factory=list)
 
     def render(self) -> str:
@@ -168,7 +170,7 @@ class GroundingResolver:
     @staticmethod
     async def _method_def_kind(
         registry: ToolRegistry, ctx: ToolContext
-    ) -> Optional[int]:
+    ) -> Optional[str]:
         result = await registry.invoke(
             "search_text", ctx, {"searchTerm": METHOD_DEF_KIND_NAME}
         )
@@ -193,7 +195,7 @@ class GroundingResolver:
 
     @staticmethod
     async def _name_of(
-        registry: ToolRegistry, ctx: ToolContext, uid: int
+        registry: ToolRegistry, ctx: ToolContext, uid: str
     ) -> Optional[str]:
         # search_by_uid: it names the one entity asked about.
         result = await registry.invoke("search_by_uid", ctx, {"uid": uid})

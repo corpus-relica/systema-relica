@@ -41,8 +41,8 @@ AUTH_OK = ok(
         "userId": "7",
         "environmentId": "12",
         "clientId": "portal-socket-abc",
-        "visibleCollections": [500001, 500002],
-        "defaultCollectionId": 500001,
+        "visibleCollections": ["500001", "500002"],
+        "defaultCollectionId": "500001",
     }
 )
 
@@ -65,8 +65,8 @@ class TestAuthentication:
         scope = await session.ensure_authenticated("jwt-1")
 
         # Everything the session needs is in the ack — no follow-up call.
-        assert scope.visible_collections == [500001, 500002]
-        assert scope.default_collection_id == 500001
+        assert scope.visible_collections == ["500001", "500002"]
+        assert scope.default_collection_id == "500001"
         assert scope.environment_id == "12"
         assert scope.client_id == "portal-socket-abc"
         assert scope.user_id == "7"
@@ -270,7 +270,7 @@ class TestConnection:
         s.sio.call = AsyncMock(return_value=AUTH_OK)
 
         scope = await s.ensure_authenticated("jwt-1")
-        assert scope.visible_collections == [500001, 500002]
+        assert scope.visible_collections == ["500001", "500002"]
 
     async def test_ack_timeout_reads_as_unavailable(self, session):
         session.sio.call = AsyncMock(side_effect=asyncio.TimeoutError())
@@ -288,11 +288,11 @@ class TestPushedEvents:
 
     # Aperture's shapes (aperture.gateway.ts), wrapped as Portal forwards them.
     ENTITY_SELECTED = {
-        "payload": {"uid": 1000000081, "userId": 7, "environmentId": "12", "origin": "agent"}
+        "payload": {"uid": "1000000081", "userId": 7, "environmentId": "12", "origin": "agent"}
     }
     FACTS_LOADED = {
         "payload": {
-            "facts": [{"fact_uid": 7, "lh_object_uid": 1, "rel_type_uid": 1225, "rh_object_uid": 2}],
+            "facts": [{"fact_uid": "7", "lh_object_uid": "1", "rel_type_uid": "1225", "rh_object_uid": "2"}],
             "environmentId": "12",
             "origin": "agent",
         }
@@ -314,8 +314,8 @@ class TestPushedEvents:
         await session.sio._trigger_event("system:selectedEntity", "/", self.ENTITY_SELECTED, "Q3b3ZIs")
         await session.sio._trigger_event("system:loadedFacts", "/", self.FACTS_LOADED, "Q3b3ZIt")
 
-        assert tracker.selected_entity_uid == 1000000081
-        assert 7 in tracker.facts
+        assert tracker.selected_entity_uid == "1000000081"
+        assert "7" in tracker.facts
 
     async def test_the_origin_survives_so_changes_stay_attributed(self):
         session, tracker = self.tracked()
@@ -332,7 +332,7 @@ class TestPushedEvents:
 
         await session.sio._trigger_event("system:selectedEntity", "/", self.ENTITY_SELECTED)
 
-        assert tracker.selected_entity_uid == 1000000081
+        assert tracker.selected_entity_uid == "1000000081"
 
     async def test_a_plain_function_handler_works_too(self):
         session = PortalSession("7", url="http://portal.test")

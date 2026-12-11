@@ -29,12 +29,12 @@ def cone_facts(n, rh_name="physical object", start=1):
     """A subtypes cone, as Aperture would deliver it."""
     return [
         {
-            "fact_uid": start + i,
-            "lh_object_uid": 900000 + i,
+            "fact_uid": str(start + i),
+            "lh_object_uid": str(900000 + i),
             "lh_object_name": f"kind {i}",
-            "rel_type_uid": 1146,
+            "rel_type_uid": "1146",
             "rel_type_name": "is a specialization of",
-            "rh_object_uid": 730044,
+            "rh_object_uid": "730044",
             "rh_object_name": rh_name,
         }
         for i in range(n)
@@ -58,8 +58,8 @@ class TestCharacterize:
     def test_a_classification_set_is_named(self):
         facts = [
             {
-                "fact_uid": i,
-                "rel_type_uid": 1225,
+                "fact_uid": str(i),
+                "rel_type_uid": "1225",
                 "rel_type_name": "is classified as a",
                 "rh_object_name": "city",
             }
@@ -73,8 +73,8 @@ class TestCharacterize:
         # dangling "subtypes of" — which is what a live cone load produced.
         facts = [
             {
-                "fact_uid": i,
-                "rel_type_uid": 1146,
+                "fact_uid": str(i),
+                "rel_type_uid": "1146",
                 "rel_type_name": "is a specialization of",
                 "rh_object_name": f"parent {i}",
             }
@@ -87,7 +87,7 @@ class TestCharacterize:
         # saying nothing. None, not a count — the caller already knows the
         # count, and "+34 facts (34 facts)" is worse than "+34 facts".
         facts = [
-            {"fact_uid": i, "rel_type_uid": 1146 + (i % 7), "rh_object_name": f"x{i}"}
+            {"fact_uid": str(i), "rel_type_uid": str(1146 + (i % 7)), "rh_object_name": f"x{i}"}
             for i in range(14)
         ]
         assert characterize(facts) is None
@@ -96,7 +96,7 @@ class TestCharacterize:
         assert characterize([]) is None
 
     def test_facts_without_relations_have_no_shape(self):
-        assert characterize([{"fact_uid": 1}, {"fact_uid": 2}]) is None
+        assert characterize([{"fact_uid": "1"}, {"fact_uid": "2"}]) is None
 
 
 @pytest.mark.asyncio
@@ -128,25 +128,25 @@ class TestEventTracking:
         await tracker._on_loaded(wrapped({"facts": cone_facts(5)}))
         start = tracker.checkpoint()
 
-        await tracker._on_unloaded(wrapped({"factUids": [1, 2, 3]}))
+        await tracker._on_unloaded(wrapped({"factUids": ["1", "2", "3"]}))
 
         diff = tracker.diff_since(start)
         assert diff.facts_unloaded == 3
-        assert tracker.fact_uids == {4, 5}
+        assert tracker.fact_uids == {"4", "5"}
         assert diff.total_facts == 2
 
     async def test_selection_is_tracked(self, tracker):
         start = tracker.checkpoint()
-        await tracker._on_entity_selected(wrapped({"entityUid": 730044}))
+        await tracker._on_entity_selected(wrapped({"entityUid": "730044"}))
 
         diff = tracker.diff_since(start)
-        assert diff.selected_entity == 730044
-        assert tracker.selected_entity_uid == 730044
+        assert diff.selected_entity == "730044"
+        assert tracker.selected_entity_uid == "730044"
         assert "selected entity 730044" in diff.summary()
 
     async def test_deselection_supersedes_selection(self, tracker):
         start = tracker.checkpoint()
-        await tracker._on_entity_selected(wrapped({"entityUid": 730044}))
+        await tracker._on_entity_selected(wrapped({"entityUid": "730044"}))
         await tracker._on_entity_deselected(wrapped({}))
 
         diff = tracker.diff_since(start)
@@ -156,9 +156,9 @@ class TestEventTracking:
 
     async def test_fact_selection_is_tracked(self, tracker):
         start = tracker.checkpoint()
-        await tracker._on_fact_selected(wrapped({"factUid": 5001}))
+        await tracker._on_fact_selected(wrapped({"factUid": "5001"}))
 
-        assert tracker.diff_since(start).selected_fact == 5001
+        assert tracker.diff_since(start).selected_fact == "5001"
 
     async def test_repeated_loads_accumulate_distinct_descriptions(self, tracker):
         start = tracker.checkpoint()
@@ -202,20 +202,20 @@ class TestTheShapesPortalActuallySends:
 
     async def test_an_entity_selection_carries_uid(self, tracker):
         await tracker._on_entity_selected(
-            {"payload": {"uid": 730044, "userId": 7, "environmentId": "12", "origin": "agent"}}
+            {"payload": {"uid": "730044", "userId": 7, "environmentId": "12", "origin": "agent"}}
         )
-        assert tracker.selected_entity_uid == 730044
+        assert tracker.selected_entity_uid == "730044"
 
     async def test_a_fact_selection_carries_uid(self, tracker):
         await tracker._on_fact_selected(
-            {"payload": {"uid": 2000000144, "userId": 7, "environmentId": "12"}}
+            {"payload": {"uid": "2000000144", "userId": 7, "environmentId": "12"}}
         )
-        assert tracker.selected_fact_uid == 2000000144
+        assert tracker.selected_fact_uid == "2000000144"
 
     async def test_a_rename_is_wrapped_in_data(self, tracker):
         marker = tracker.checkpoint()
 
-        await tracker._on_renamed({"data": {"entity_uid": 42, "new_name": "Jack London Square"}})
+        await tracker._on_renamed({"data": {"entity_uid": "42", "new_name": "Jack London Square"}})
 
         assert tracker.diff_since(marker).renamed == ["Jack London Square"]
 
@@ -260,7 +260,7 @@ class TestReconcile:
         drifted = await tracker.reconcile(rest, "jwt")
 
         assert drifted
-        assert tracker.fact_uids == {1, 2, 3, 4, 5}
+        assert tracker.fact_uids == {"1", "2", "3", "4", "5"}
 
     async def test_what_reconcile_healed_shows_up_in_the_diff(self, tracker):
         # Found live: reconcile fixed the fact set but reported "No changes",
@@ -340,7 +340,7 @@ class TestReconcile:
         )
 
         assert await tracker.reconcile(rest, "jwt")
-        assert tracker.fact_uids == {1, 2}
+        assert tracker.fact_uids == {"1", "2"}
 
     async def test_selection_is_recovered_from_portals_camelCase_keys(
         self, tracker
@@ -357,28 +357,28 @@ class TestReconcile:
             return_value={
                 "id": 12,
                 "facts": cone_facts(3),
-                "selectedEntityId": 730044,
-                "selectedFactId": 5001,
+                "selectedEntityId": "730044",
+                "selectedFactId": "5001",
             }
         )
 
         await tracker.reconcile(rest, "jwt")
 
-        assert tracker.selected_entity_uid == 730044
-        assert tracker.selected_fact_uid == 5001
+        assert tracker.selected_entity_uid == "730044"
+        assert tracker.selected_fact_uid == "5001"
 
     async def test_unwrapped_environment_body_is_tolerated(self, tracker):
         # Portal returns the service result directly on this route rather than
         # under an `environment` key.
         rest = MagicMock()
         rest.get = AsyncMock(
-            return_value={"id": 12, "facts": cone_facts(3), "selected_entity_id": 999}
+            return_value={"id": 12, "facts": cone_facts(3), "selected_entity_id": "999"}
         )
 
         await tracker.reconcile(rest, "jwt")
 
-        assert tracker.fact_uids == {1, 2, 3}
-        assert tracker.selected_entity_uid == 999
+        assert tracker.fact_uids == {"1", "2", "3"}
+        assert tracker.selected_entity_uid == "999"
 
     async def test_reconcile_carries_the_caller_credential(self, tracker):
         rest = MagicMock()
@@ -423,7 +423,7 @@ class TestLiteralDiffs:
         # uids, so a diff with nothing stored could never say what went.
         await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
         marker = tracker.checkpoint()
-        await tracker._on_unloaded(wrapped({"factUids": [1, 2]}))
+        await tracker._on_unloaded(wrapped({"factUids": ["1", "2"]}))
 
         rendered = tracker.diff_since(marker).render()
 
@@ -433,7 +433,7 @@ class TestLiteralDiffs:
     async def test_load_then_unload_in_one_window_nets_out(self, tracker):
         start = tracker.checkpoint()
         await tracker._on_loaded(wrapped({"facts": cone_facts(2)}))
-        await tracker._on_unloaded(wrapped({"factUids": [1, 2]}))
+        await tracker._on_unloaded(wrapped({"factUids": ["1", "2"]}))
 
         diff = tracker.diff_since(start)
 
@@ -488,13 +488,13 @@ class TestOrigin:
 
     async def test_a_user_selection_is_attributed_to_the_user(self, tracker):
         start = tracker.checkpoint()
-        await tracker._on_entity_selected(wrapped({"uid": 730044, "origin": "user"}))
+        await tracker._on_entity_selected(wrapped({"uid": "730044", "origin": "user"}))
 
         assert "The user selected entity 730044." in tracker.diff_since(start).render()
 
     async def test_an_unattributed_selection_names_no_one(self, tracker):
         start = tracker.checkpoint()
-        await tracker._on_entity_selected(wrapped({"uid": 730044}))
+        await tracker._on_entity_selected(wrapped({"uid": "730044"}))
 
         rendered = tracker.diff_since(start).render()
         assert "Entity 730044 was selected, by whom is not recorded." in rendered
@@ -502,7 +502,7 @@ class TestOrigin:
     async def test_selection_carries_its_origin(self, tracker):
         start = tracker.checkpoint()
         await tracker._on_entity_selected(
-            wrapped({"entityUid": 730044, "origin": "agent"})
+            wrapped({"entityUid": "730044", "origin": "agent"})
         )
 
         diff = tracker.diff_since(start)

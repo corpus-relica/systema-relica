@@ -54,8 +54,8 @@ class SessionScope:
     """
 
     user_id: str
-    visible_collections: List[int] = field(default_factory=list)
-    default_collection_id: Optional[int] = None
+    visible_collections: List[str] = field(default_factory=list)
+    default_collection_id: Optional[str] = None
     environment_id: Optional[str] = None
     client_id: Optional[str] = None
 

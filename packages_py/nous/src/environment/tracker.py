@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Set
 
 from .diff import EnvironmentDiff, _Batch, characterize
 from .projection import distill_all, render
+from ..uids import uid_order
 
 logger = logging.getLogger(__name__)
 
@@ -57,15 +58,15 @@ class EnvironmentTracker:
         self.environment_id = environment_id
         # uid -> distilled fact. Keyed rather than a list so an unload is a
         # pop and a reconcile is a rebuild.
-        self.facts: Dict[int, Dict[str, Any]] = {}
-        self.selected_entity_uid: Optional[int] = None
-        self.selected_fact_uid: Optional[int] = None
+        self.facts: Dict[str, Dict[str, Any]] = {}
+        self.selected_entity_uid: Optional[str] = None
+        self.selected_fact_uid: Optional[str] = None
 
         self._changes: List[_Change] = []
         self._seq = 0
 
     @property
-    def fact_uids(self) -> Set[int]:
+    def fact_uids(self) -> Set[str]:
         """What is loaded, by UID. Kept for callers that only need the set."""
         return set(self.facts)
 
@@ -251,7 +252,7 @@ class EnvironmentTracker:
                 # populate. Order matters only in that both must happen.
                 self._record(
                     "loaded",
-                    uids=sorted(missed_uids),
+                    uids=sorted(missed_uids, key=uid_order),
                     description=characterize(recovered),
                     # A reconcile heals a gap in the stream; nobody caused it
                     # now, and attributing it to either party would be a guess.

@@ -31,17 +31,17 @@ from src.agent.grounding import (
 # {entity: {facts: [...]}}.
 def method_def_hit(**changes):
     hit = {
-        "uid": 1000000176,
+        "uid": "1000000176",
         "name": METHOD_DEF_KIND_NAME,
         "matchedName": METHOD_DEF_KIND_NAME,
-        "matchedVia": 1146,
+        "matchedVia": "1146",
         "nature": "kind",
         "category": "information",
         "definition": (
             "A method definition specific to the Relica platform DSL and "
             "interpreter"
         ),
-        "parents": [{"uid": METHOD_KIND_UID, "name": "method", "via": 1146}],
+        "parents": [{"uid": METHOD_KIND_UID, "name": "method", "via": "1146"}],
         "score": 1,
         "sources": {"trgm": 1},
     }
@@ -58,11 +58,11 @@ def entity_named(uid, name):
         "entity": {
             "facts": [
                 {
-                    "fact_uid": 1001541,
+                    "fact_uid": "1001541",
                     "lh_object_uid": uid,
                     "lh_object_name": name,
-                    "rel_type_uid": 1146,
-                    "rh_object_uid": 1394,
+                    "rel_type_uid": "1146",
+                    "rh_object_uid": "1394",
                     "rh_object_name": "whole individual thing",
                 }
             ]
@@ -98,7 +98,7 @@ def registry_for(search_text=METHOD_DEF_HIT, names=None):
 class TestMethodDefinitionKind:
     async def test_resolved_from_the_graph(self):
         grounding = await GroundingResolver().get(registry_for(), MagicMock())
-        assert grounding.method_definition_kind_uid == 1000000176
+        assert grounding.method_definition_kind_uid == "1000000176"
 
     async def test_a_name_match_alone_is_not_enough(self):
         # Fuzzy search will happily return something merely similar. Matching
@@ -107,8 +107,8 @@ class TestMethodDefinitionKind:
         wrong_parent = {
             "hits": [
                 method_def_hit(
-                    uid=999,
-                    parents=[{"uid": 123456, "name": "other", "via": 1146}],
+                    uid="999",
+                    parents=[{"uid": "123456", "name": "other", "via": "1146"}],
                 )
             ]
         }
@@ -122,24 +122,24 @@ class TestMethodDefinitionKind:
         # first; only the exact name counts.
         near_miss = {
             "hits": [
-                method_def_hit(uid=999, name="Relica method definitions"),
+                method_def_hit(uid="999", name="Relica method definitions"),
                 method_def_hit(),
             ]
         }
         grounding = await GroundingResolver().get(
             registry_for(search_text=near_miss), MagicMock()
         )
-        assert grounding.method_definition_kind_uid == 1000000176
+        assert grounding.method_definition_kind_uid == "1000000176"
 
     async def test_an_individual_is_not_the_kind(self):
         classified = {
             "hits": [
                 method_def_hit(
-                    uid=999,
+                    uid="999",
                     nature="individual",
                     # classification, not specialization
                     parents=[
-                        {"uid": METHOD_KIND_UID, "name": "method", "via": 1225}
+                        {"uid": METHOD_KIND_UID, "name": "method", "via": "1225"}
                     ],
                 )
             ]
@@ -154,9 +154,9 @@ class TestMethodDefinitionKind:
         fact_rows = {
             "facts": [
                 {
-                    "lh_object_uid": 1000000176,
+                    "lh_object_uid": "1000000176",
                     "lh_object_name": METHOD_DEF_KIND_NAME,
-                    "rel_type_uid": 1146,
+                    "rel_type_uid": "1146",
                     "rh_object_uid": METHOD_KIND_UID,
                 }
             ]
@@ -190,7 +190,7 @@ class TestRootNames:
         # "physical object" when the graph disagrees teaches the model
         # something false.
         renamed = dict(QUINTESSENTIAL_ROOTS)
-        renamed[730044] = "physical thing"
+        renamed["730044"] = "physical thing"
 
         grounding = await GroundingResolver().get(
             registry_for(names=renamed), MagicMock()
@@ -202,7 +202,7 @@ class TestRootNames:
     async def test_an_unresolvable_root_is_flagged_loudly(self):
         # Louder than a rename: either the corpus is not seeded as expected, or
         # this user cannot see the ontology library at all.
-        missing = {uid: n for uid, n in QUINTESSENTIAL_ROOTS.items() if uid != 970002}
+        missing = {uid: n for uid, n in QUINTESSENTIAL_ROOTS.items() if uid != "970002"}
 
         grounding = await GroundingResolver().get(
             registry_for(names=missing), MagicMock()
@@ -214,7 +214,7 @@ class TestRootNames:
     async def test_information_is_among_the_roots(self):
         # 970002 has been its own category since #866; the config table this
         # replaced never listed it.
-        assert QUINTESSENTIAL_ROOTS[970002] == "information"
+        assert QUINTESSENTIAL_ROOTS["970002"] == "information"
 
 
 @pytest.mark.asyncio
@@ -256,7 +256,7 @@ class TestRender:
         assert GraphGrounding().render() == ""
 
     def test_the_method_kind_uid_is_marked_corpus_specific(self):
-        rendered = GraphGrounding(method_definition_kind_uid=1000000176).render()
+        rendered = GraphGrounding(method_definition_kind_uid="1000000176").render()
         assert "1000000176" in rendered
         assert "corpus currently loaded" in rendered
 

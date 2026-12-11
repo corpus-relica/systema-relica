@@ -29,8 +29,8 @@ from typing import Any, Dict, List, Optional
 from .projection import render
 
 # Relation UIDs that carry enough meaning to name a bulk load.
-SPECIALIZATION = 1146
-CLASSIFICATION = 1225
+SPECIALIZATION = "1146"
+CLASSIFICATION = "1225"
 
 # Two forms per relation: one naming a single target, one for when the batch
 # spans many. A subtypes CONE is the second case — each fact is
@@ -149,10 +149,10 @@ class EnvironmentDiff:
 
     loaded: List[_Batch] = field(default_factory=list)
     unloaded: List[_Batch] = field(default_factory=list)
-    selected_entity: Optional[int] = None
+    selected_entity: Optional[str] = None
     selected_entity_origin: Optional[str] = None
     deselected_entity: bool = False
-    selected_fact: Optional[int] = None
+    selected_fact: Optional[str] = None
     selected_fact_origin: Optional[str] = None
     deselected_fact: bool = False
     renamed: List[str] = field(default_factory=list)
