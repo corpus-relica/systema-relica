@@ -68,11 +68,11 @@ def test_the_questions_are_place_eval_s_byte_for_byte():
     mine = {
         "state": Q.state_of("flashlight", "a small portable electric lamp"),
         "category": Q.category_question,
-        "step": Q.step_question(tax, g(103), {k["name"]: Q.describe(tax, k) for k in tax.children_of(103)}),
-        "isa": Q.isa_question(tax, g(103)),
-        "relation": Q.relation_question(tax, g(107)),
-        "runoff": Q.runoff_question({k["name"]: Q.describe(tax, k, True) for k in [g(103), g(102)]}),
-        "family": Q.family_fit_question({k["name"]: Q.describe_family(tax, k) for k in [g(103), g(104)]}),
+        "step": Q.step_question(tax, g("103"), {k["name"]: Q.describe(tax, k) for k in tax.children_of("103")}),
+        "isa": Q.isa_question(tax, g("103")),
+        "relation": Q.relation_question(tax, g("107")),
+        "runoff": Q.runoff_question({k["name"]: Q.describe(tax, k, True) for k in [g("103"), g("102")]}),
+        "family": Q.family_fit_question({k["name"]: Q.describe_family(tax, k) for k in [g("103"), g("104")]}),
         "T": Q.T,
     }
     # same keys in the same order, same text: a cache key or a judge sees no difference
@@ -81,47 +81,47 @@ def test_the_questions_are_place_eval_s_byte_for_byte():
 
 def test_the_spine_keeps_the_rows_order_and_every_definition():
     tax = Taxonomy.from_rows(SPINE)
-    assert [c["name"] for c in tax.children_of(103)] == ["oil lamp", "electric lamp", "lantern"]
-    lantern = tax.get(108)
-    assert lantern["parents"] == [103, 106]
-    assert lantern["defs"] == [{"parent": 106, "text": "that is hung in a room"}]
-    assert tax.category(108) == "physical object"
+    assert [c["name"] for c in tax.children_of("103")] == ["oil lamp", "electric lamp", "lantern"]
+    lantern = tax.get("108")
+    assert lantern["parents"] == ["103", "106"]
+    assert lantern["defs"] == [{"parent": "106", "text": "that is hung in a room"}]
+    assert tax.category("108") == "physical object"
 
 
 def test_it_places_a_concept_under_its_parent():
     tax = taxonomy()
-    r = place(tax, TruthJudge(tax, "lamp"), "flashlight", "a small portable electric lamp", [103, 107, 102])
+    r = place(tax, TruthJudge(tax, "lamp"), "flashlight", "a small portable electric lamp", ["103", "107", "102"])
     assert r["proposal"]["name"] == "lamp"
     p = placement_of(r, 0.9, "used")
     assert p["status"] == "confident"
-    assert p["candidates"][0]["uid"] == 103 and len(p["candidates"]) <= 5
+    assert p["candidates"][0]["uid"] == "103" and len(p["candidates"]) <= 5
     assert p["category"] == {"name": "physical object", "probability": 0.95}
 
 
 def test_below_the_cut_off_it_is_review():
     tax = taxonomy()
-    r = place(tax, TruthJudge(tax, "lamp", confidence=0.85), "flashlight", "a lamp", [103])
+    r = place(tax, TruthJudge(tax, "lamp", confidence=0.85), "flashlight", "a lamp", ["103"])
     assert placement_of(r, 0.9, "used")["status"] == "review"
 
 
 def test_never_confident_without_meaning_search():
     tax = taxonomy()
-    r = place(tax, TruthJudge(tax, "lamp"), "flashlight", "a lamp", [103])
+    r = place(tax, TruthJudge(tax, "lamp"), "flashlight", "a lamp", ["103"])
     assert placement_of(r, 0.9, "unavailable")["status"] == "review"
 
 
 def test_a_kind_it_may_already_be_is_review_with_exists_as():
     tax = taxonomy()
-    r = place(tax, TruthJudge(tax, "lamp", same="lantern"), "lantern", "a lamp in a case", [108, 103])
+    r = place(tax, TruthJudge(tax, "lamp", same="lantern"), "lantern", "a lamp in a case", ["108", "103"])
     p = placement_of(r, 0.9, "used")
     assert p["status"] == "review"
-    assert p["existsAs"][0]["uid"] == 108
+    assert p["existsAs"][0]["uid"] == "108"
 
 
 def test_a_nearest_kind_outside_the_spine_is_ignored():
     tax = taxonomy()
-    r = place(tax, TruthJudge(tax, "lamp"), "flashlight", "a lamp", [999999, 103])
-    assert 999999 not in r["hits"]
+    r = place(tax, TruthJudge(tax, "lamp"), "flashlight", "a lamp", ["999999", "103"])
+    assert "999999" not in r["hits"]
 
 
 @pytest.mark.asyncio
@@ -141,8 +141,8 @@ async def test_a_concept_that_fails_is_review_and_the_others_still_answer():
         calls.append(deadline)
         return Broken() if len(calls) == 1 else factory(deadline)
 
-    concepts = [{"term": "x", "definition": "a lamp", "found": [103], "retrieval": {"vectors": "used"}},
-                {"term": "flashlight", "definition": "a lamp", "found": [103], "retrieval": {"vectors": "used"}}]
+    concepts = [{"term": "x", "definition": "a lamp", "found": ["103"], "retrieval": {"vectors": "used"}},
+                {"term": "flashlight", "definition": "a lamp", "found": ["103"], "retrieval": {"vectors": "used"}}]
     # concurrency 1 keeps the order of judge builds
     out = await place_concepts(mixed, concepts, SPINE, 0.9, concept_seconds=5, call_seconds=10, concurrency=1)
     assert out[0]["status"] == "review" and out[0]["failed"] == "HTTP 500"
@@ -159,12 +159,12 @@ async def test_each_call_builds_its_own_spine():
             seen.append(json.dumps(questions, ensure_ascii=False))
             return truth.ask(state, questions)
 
-    concept = {"term": "flashlight", "definition": "a lamp", "found": [103], "retrieval": {"vectors": "used"}}
+    concept = {"term": "flashlight", "definition": "a lamp", "found": ["103"], "retrieval": {"vectors": "used"}}
     await place_concepts(lambda d: Spy(), [concept], SPINE, 0.9, concept_seconds=5, call_seconds=10, concurrency=1)
     assert any('"lamp"' in q for q in seen)
     seen.clear()
     # the next call's spine has no lamps, and nothing of the last one is left
-    smaller = [r for r in SPINE if r[0] not in (103, 104, 105, 108)]
+    smaller = [r for r in SPINE if r[0] not in ("103", "104", "105", "108")]
     await place_concepts(lambda d: Spy(), [concept], smaller, 0.9, concept_seconds=5, call_seconds=10, concurrency=1)
     assert seen and not any('"lamp"' in q for q in seen)
 
@@ -183,8 +183,8 @@ async def test_a_judge_out_of_time_ends_that_concept():
 def test_the_spine_keeps_every_kind():
     # #21: no kind is left out (Gellish 2020 has no "to occur" verb tree)
     from src.services.placer.run import spine_taxonomy
-    rows = [[900, "occurring", 730000, "anything", ""], [901, "shining", 900, "occurring", ""],
-            [902, "glowing", 901, "shining", ""], [902, "glowing", 103, "lamp", "that glows"]] + SPINE
+    rows = [["900", "occurring", "730000", "anything", ""], ["901", "shining", "900", "occurring", ""],
+            ["902", "glowing", "901", "shining", ""], ["902", "glowing", "103", "lamp", "that glows"]] + SPINE
     tax = spine_taxonomy(rows)
-    assert tax.has(900) and tax.has(901)
-    assert tax.get(902)["parents"] == [901, 103]
+    assert tax.has("900") and tax.has("901")
+    assert tax.get("902")["parents"] == ["901", "103"]

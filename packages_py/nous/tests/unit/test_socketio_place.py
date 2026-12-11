@@ -11,7 +11,7 @@ from src.server.socketio_server import PLACE, NOUSSocketIOServer
 from src.services.resolver.judge import JudgeError
 from tests.unit.test_placer import SPINE, TruthJudge, taxonomy
 
-CONCEPT = {"term": "flashlight", "definition": "a small portable electric lamp", "found": [103],
+CONCEPT = {"term": "flashlight", "definition": "a small portable electric lamp", "found": ["103"],
            "retrieval": {"vectors": "used"}}
 
 
@@ -49,7 +49,7 @@ async def test_it_answers_placements_with_the_model_and_cut_off(monkeypatch):
     assert out["ok"] is True
     assert out["model"] == "jev-stub" and out["cutoff"] == 0.9 and out["calibrated"] is False
     assert out["placements"][0]["status"] == "confident"
-    assert out["placements"][0]["candidates"][0]["uid"] == 103
+    assert out["placements"][0]["candidates"][0]["uid"] == "103"
     json.dumps(out)  # the ack is plain JSON
 
 

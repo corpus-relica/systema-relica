@@ -1,12 +1,12 @@
 {"spine": [
- [730044, "physical object", 730000, "anything", "that occupies space"],
- [101, "artefact", 730044, "physical object", "that is made by people"],
- [102, "device", 101, "artefact", "that performs a function"],
- [103, "lamp", 102, "device", "that emits light"],
- [104, "oil lamp", 103, "lamp", "that burns oil"],
- [105, "electric lamp", 103, "lamp", "that is powered by electricity"],
- [106, "furniture", 101, "artefact", "that furnishes a room"],
- [107, "table", 106, "furniture", "that has a flat top"],
- [108, "lantern", 103, "lamp", ""],
- [108, "lantern", 106, "furniture", "that is hung in a room"]
+ ["730044", "physical object", "730000", "anything", "that occupies space"],
+ ["101", "artefact", "730044", "physical object", "that is made by people"],
+ ["102", "device", "101", "artefact", "that performs a function"],
+ ["103", "lamp", "102", "device", "that emits light"],
+ ["104", "oil lamp", "103", "lamp", "that burns oil"],
+ ["105", "electric lamp", "103", "lamp", "that is powered by electricity"],
+ ["106", "furniture", "101", "artefact", "that furnishes a room"],
+ ["107", "table", "106", "furniture", "that has a flat top"],
+ ["108", "lantern", "103", "lamp", ""],
+ ["108", "lantern", "106", "furniture", "that is hung in a room"]
 ]}

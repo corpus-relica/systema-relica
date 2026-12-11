@@ -12,16 +12,18 @@ show the next caller kinds they can't see.
 """
 import re
 
-ROOT = 730000  # "anything"
+# UIDs are text, as Archivist sends them (#36): the spine's rows, the search's
+# `found` and the answer's candidates all name kinds by the same text.
+ROOT = "730000"  # "anything"
 # Most-specific first, as Archivist's _getCategoryImpl (the roots nest).
 CATEGORY_ROOTS = [
-    ("physical object", 730044),
-    ("role", 160170),
-    ("information", 970002),
-    ("aspect", 790229),
-    ("occurrence", 193671),
-    ("state", 790123),
-    ("relation", 2850),
+    ("physical object", "730044"),
+    ("role", "160170"),
+    ("information", "970002"),
+    ("aspect", "790229"),
+    ("occurrence", "193671"),
+    ("state", "790123"),
+    ("relation", "2850"),
 ]
 
 
@@ -35,7 +37,9 @@ def kinds_from_rows(rows):
         return kinds[uid]
 
     for lh, lh_name, rh, rh_name, text in rows:
-        lh, rh = int(lh), int(rh)
+        # Kept as sent: `int()` here made every kind a number, so the search's
+        # text UIDs found none of them and the answer's candidates came back
+        # as numbers Archivist's schema refuses.
         if lh == rh:
             continue
         k = ensure(lh, lh_name)
