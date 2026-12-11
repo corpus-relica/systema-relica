@@ -2,7 +2,7 @@
 
 A frozen list of test searches, each paired with the entity it should find, plus a runner that scores a search endpoint against it. It is stage A of the search arc (#952; spec: `systema-relica-ctx/search-vector-ingestion-arc-spec.md`). It measures today's `search:general`, then the trigram `search:hybrid` (#959), then embeddings (#954) and the graph re-rank (#955).
 
-**On demand only.** It never runs in CI or in `yarn test`. It talks to the running dev services (Shutter, Portal) and reads the dev DB, but writes nothing, except `search:eval:fixtures`, which adds benson's private test entities once. Never run it at the same time as `test:e2e` or `content:check`.
+**On demand only.** It never runs in CI or in `yarn test`. It talks to the running dev services (Shutter, Portal) and reads the dev DB, but writes nothing, except `search:eval:fixtures`, which adds benson's private test entities once. Never run it at the same time as `test:e2e` or `content:check`. To run it against another install, see "Another install" below.
 
 ## Running
 
@@ -28,7 +28,7 @@ Flags:
 - `--sets <dir>`: another sets folder (tests, experiments).
 - `--out <dir>`: where the report goes (default `search-eval/reports/`).
 
-The runner signs in as **benson**, the test account (user 36, collection 1000006985), with a token minted on Shutter's loopback route, or from `SEARCH_EVAL_TOKEN`. It never prints or writes the token. Portal works out benson's collections from the token itself, so the scores reflect what an ordinary user sees.
+The runner signs in as **benson**, the test account (on dev: user 36, collection 1000006985), with a token minted on Shutter's loopback route, or from `SEARCH_EVAL_TOKEN`. It never prints or writes the token. Portal works out benson's collections from the token itself, so the scores reflect what an ordinary user sees.
 
 Exit codes:
 
@@ -39,11 +39,33 @@ Exit codes:
 - `4` cases skipped because their refs didn't resolve (without `--allow-skips`), or problems found by `--verify`;
 - `5` the set is invalid, unfrozen (without `--unfrozen`), or doesn't match its manifest.
 
+### Another install
+
+Every address the runner uses comes from the environment, so it can score a fresh install (a throwaway database and services on other ports) without touching dev:
+
+- `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`: the database `--verify` and the Relica-ref lookups read;
+- `PORTAL_URL`, `SHUTTER_URL`: the services searched and the token minted on;
+- `SEARCH_EVAL_USER_ID`, `SEARCH_EVAL_COLLECTION`: the test account and its default collection (dev's benson, 36 and 1000006985, when unset). Make an account named benson on the install and give its numbers here; a value that isn't a user id or a UID is refused.
+
+Then run `search:eval:fixtures` once (benson's private test things go in that collection). Set 2's scope controls also need another account's private things; #23's context directory has the script that makes them.
+
 ## Reports
 
 - **Local runs** write to `search-eval/reports/`, which is gitignored.
-- **Kept reports** (each baseline, before/after for a PR) are copied to `systema-relica-ctx/search-eval-reports/` and committed there. The code repo keeps no results.
+- **Kept reports** (each baseline, before/after for a PR) go in the issue's context directory, never in the code repo. The summary below is the only result kept here.
 - **What a report records:** the set hash, the commit, the date, every case's rank, and drift warnings.
+
+### Set 2 on Gellish 2020 (#23)
+
+Set 2's tune split (106 cases, 103 scored; the 3 scope controls are checked for leaks only) on a fresh install from the `text-uids` seeds, with every thing embedded (66,636 things, none failed, model `openai/text-embedding-3-large` at 1536 dimensions). The hold-out was not run.
+
+| Adapter | hit@1 | hit@5 | hit@10 | MRR | Known misses |
+|---|---|---|---|---|---|
+| portal-rest | 42% | 52% | 56% | 0.47 | 24 |
+| portal-hybrid | 79% | 85% | 86% | 0.82 | 13 |
+| portal-hybrid-vectors | 81% | 88% | 94% | 0.85 | 0 |
+
+No case leaked, and none returned an error. Meaning search finds 5 of 8 definition-only cases and 2 of 5 paraphrases in its top 10. For shape only, set 1's tune split on dev's Gellish 2012 library scored 55%, 87% and 95% hit@10 with the same three adapters (MRR 0.43, 0.84, 0.90): the two sets ask different questions of different libraries, so the numbers don't compare case by case. The reports are in `systema-relica-public-ctx/23-re-measure-search-resolve-and-placement-on-the-2020-library/search-eval-reports/`.
 
 ## The set
 
@@ -61,9 +83,9 @@ How a case names its expected entities:
 
 ## Adding an endpoint
 
-An adapter implements `search(query, filter, limit) → Hit[]`, with `Hit = {uid, name, matchedName, matchedVia, rank}`, ranked best first and one hit per entity. There are two:
+An adapter implements `search(query, filter, limit) → Hit[]`, with `Hit = {uid, name, matchedName, matchedVia, rank}`, ranked best first and one hit per entity. There are three:
 - **`portal-rest`** (stage `substring`) scores `GET /generalSearch/text` (`search:general`). It has no values filter, so `valuesOf` is sent as the kind's `constraint` cone.
 - **`portal-hybrid`** (stage `trigram`, #959) scores `GET /generalSearch/hybrid` (`search:hybrid`) with names only (`vectors=false`, so it stays comparable with reports from before #965). It sends `valuesOf` natively.
-- **`portal-hybrid-vectors`** (stage `embeddings`, #965) scores the same endpoint with meaning matches. It needs NOUS running with an OpenAI key, and fails the run (exit 3) on an answer whose `retrieval.vectors` is `unavailable`, so names only is never scored as an embeddings run. About 2% of query embeds take longer than search waits (0.8 s); a re-run passes, as the late vector is kept.
+- **`portal-hybrid-vectors`** (stage `embeddings`, #965) scores the same endpoint with meaning matches. It needs NOUS running with an OpenAI key, and fails the run (exit 3) on an answer whose `retrieval.vectors` is `unavailable`, so names only is never scored as an embeddings run. About 2% of query embeds take longer than search waits (0.8 s); a re-run passes, as the late vector is kept. Right after the services start, the first query embeds can be slow enough that three in a row time out, and Archivist then searches by name only for 30 s, so every case of that run fails as unavailable: run it again.
 
 Each adapter declares its **stage**: `substring` (today), `trigram` (#959), `embeddings` (#954) or `rerank` (#955). A case that can't pass before some stage says `expectedToFail: {reason, until: <stage>}`, e.g. a typo until `trigram` or a paraphrase until `embeddings`. The runner reports it as a known miss for an adapter at an earlier stage, never as a failure. A frozen set names stages, never adapters, so it stays right as adapters are added.
