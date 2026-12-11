@@ -1,0 +1,167 @@
+[
+  {
+    "id": "relation-readings-is-performer-of",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "is performer of",
+    "expect": [
+      {
+        "uid": "4761",
+        "name": "involvement as performer"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-has-as-part",
+    "bucket": "relation-readings",
+    "split": "holdout",
+    "query": "has as part",
+    "expect": [
+      {
+        "uid": "1260",
+        "name": "composition relation between an individual thing and a composed individual thing"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-is-a-whole-of",
+    "bucket": "relation-readings",
+    "split": "holdout",
+    "query": "is a whole of",
+    "expect": [
+      {
+        "uid": "1260",
+        "name": "composition relation between an individual thing and a composed individual thing"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-is-participant-in",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "is participant in",
+    "expect": [
+      {
+        "uid": "5644",
+        "name": "involvement as participant"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-is-a-supertype-of",
+    "bucket": "relation-readings",
+    "split": "holdout",
+    "query": "is a supertype of",
+    "expect": [
+      {
+        "uid": "1146",
+        "name": "specialisation relation between kinds"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-has-by-definition-as-possible-performer-a",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "has by definition as possible performer a",
+    "expect": [
+      {
+        "uid": "5531",
+        "name": "by definition being involved as performer"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-has-by-definition-as-possible-mechanism-a",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "has by definition as possible mechanism a",
+    "expect": [
+      {
+        "uid": "5758",
+        "name": "by definition being involved as mechanism"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-is-a-kind-of",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "is a kind of",
+    "expect": [
+      {
+        "uid": "1146",
+        "name": "specialisation relation between kinds"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-is-performed-by",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "is performed by",
+    "expect": [
+      {
+        "uid": "4761",
+        "name": "involvement as performer"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-has-as-participant",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "has as participant",
+    "expect": [
+      {
+        "uid": "5644",
+        "name": "involvement as participant"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "relation-readings-is-by-definition-intended-to-be-suitable-for-a",
+    "bucket": "relation-readings",
+    "split": "tune",
+    "query": "is by definition intended to be suitable for a",
+    "expect": [
+      {
+        "uid": "5536",
+        "name": "by definition being an intended function for a physical object"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

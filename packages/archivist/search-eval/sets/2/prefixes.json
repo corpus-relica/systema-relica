@@ -1,0 +1,160 @@
+[
+  {
+    "id": "prefixes-heat-exch",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "heat exch",
+    "expect": [
+      {
+        "uid": "100081",
+        "name": "heat exchanger"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-vehic",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "vehic",
+    "expect": [
+      {
+        "uid": "670122",
+        "name": "vehicle"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-tempera",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "tempera",
+    "expect": [
+      {
+        "uid": "550038",
+        "name": "temperature"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-transp",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "transp",
+    "expect": [
+      {
+        "uid": "190176",
+        "name": "transporting"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-docum",
+    "bucket": "prefixes",
+    "split": "holdout",
+    "query": "docum",
+    "expect": [
+      {
+        "uid": "490211",
+        "name": "document"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-engineering-dr",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "engineering dr",
+    "expect": [
+      {
+        "uid": "490443",
+        "name": "engineering drawing"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-san-fran",
+    "bucket": "prefixes",
+    "split": "holdout",
+    "query": "San Fran",
+    "expect": [
+      {
+        "name": "San Francisco",
+        "kind": "city",
+        "pin": "1000000248"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-golden-g",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "Golden G",
+    "expect": [
+      {
+        "name": "Golden Gate Bridge",
+        "kind": "bridge",
+        "pin": "1000000326"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-marc-ph",
+    "bucket": "prefixes",
+    "split": "tune",
+    "query": "Marc-Ph",
+    "expect": [
+      {
+        "name": "Marc-Philippe",
+        "kind": "man",
+        "pin": "1000000062"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "prefixes-insul",
+    "bucket": "prefixes",
+    "split": "holdout",
+    "query": "insul",
+    "expect": [
+      {
+        "uid": "45039",
+        "name": "insulation"
+      },
+      {
+        "uid": "191568",
+        "name": "insulating"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "the material and the activity are both called insulation on 2020"
+  }
+]

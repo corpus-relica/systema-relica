@@ -1,0 +1,24 @@
+{
+  "set": 2,
+  "frozenAt": "2026-12-11T08:41:36.695Z",
+  "files": {
+    "abbrev-codes.json": "1dbf616f767b6878d26bda8b5c832a82d2265a8dbe73f3be1a15eb7b2a723ce9",
+    "agent.json": "31ab101214913f5f86989b8bb330c6f2c9d5cdec8d5c6235b7dd5bd72be6bdf3",
+    "definition-only.json": "8d6cb0dc1aa8c82476d4b4dd63143169fd08d0b98ed918512882f478897e519d",
+    "exact.json": "e0bef27993d63ae7c6207b24784d90d65b03ec9b6099c2bdd71c718e24f1d1e3",
+    "homonyms.json": "1771514299b01141cea380350be43b993d24d1c9c3ff905347f0792c57d713ba",
+    "noise.json": "e2d3daad9e8bcb68a7d1081777bea7142a382ab2b8822f5631a6038bf2c82466",
+    "own.json": "48859f03e078ab96ef8b18814881c2c003e46601ffe44d314b2dbc15d5798406",
+    "paraphrases.json": "a4607cb2cc18f45bf08769619ffe0f40ddace318c75eba667c6adbd7c467da68",
+    "prefixes.json": "893b17fae6ef048b0b9d6ccefcba98cab9438b8250465a8965ef1c93752848a5",
+    "relation-readings.json": "e0aef2a89088cfb0071d8637bbe8f543c1d573448a59ef740f1816d26c9b59e0",
+    "scope-controls.json": "25b3f057c9ba6ea2c842b86d82dce39757bcf8f2db847b01e2ef444c48dc40db",
+    "synonyms.json": "bbede9e273c677075c5d4e5af01d009ad52875859ac8028aa63c961d9b88b37e",
+    "translations.json": "c89379e0f4017144cdf31ef92e0c3bb4194905bf9fb39e484536deb38515fb7b",
+    "typos.json": "f48d19e93976f6b96c85dc896fcbbf7fecd1529ecb82a1dde1541d8ef6f664a7",
+    "values.json": "17ddd683a5a94cfc4dd132436f569589f67512aa30ef5ffda628d60f4373d66a"
+  },
+  "setHash": "0dd31e2e5fb177ccf98d00594726f452ec05cd8ba32ba2d2d807791278eab46e",
+  "supersedes": 1,
+  "note": "Frozen against a fresh Gellish 2020 install (#23): set 1's buckets and queries, every expected thing re-read on 2020; cases whose thing 2020 lacks or has once were dropped or re-picked, stale expected-to-fail marks removed, scope controls on another test account's things. Changes: systema-relica-public-ctx/23-*/set-2-changes.txt"
+}

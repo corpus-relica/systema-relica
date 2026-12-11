@@ -1,0 +1,367 @@
+[
+  {
+    "id": "homonyms-place",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "place",
+    "expect": [
+      {
+        "uid": "551215",
+        "name": "place"
+      }
+    ],
+    "acceptable": [
+      {
+        "uid": "700117",
+        "name": "location"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a sense trap (PROJECT_LORE): the library sense is not the everyday one: place is a role (reference location); location 700117 is the other answer"
+  },
+  {
+    "id": "homonyms-claim",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "claim",
+    "expect": [
+      {
+        "uid": "990163",
+        "name": "claim"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a sense trap (PROJECT_LORE): the library sense is not the everyday one (a role)"
+  },
+  {
+    "id": "homonyms-location",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "location",
+    "expect": [
+      {
+        "uid": "700117",
+        "name": "location"
+      },
+      {
+        "uid": "790262",
+        "name": "location"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-finding",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "finding",
+    "expect": [
+      {
+        "uid": "192738",
+        "name": "finding"
+      },
+      {
+        "name": "finding",
+        "kind": "proposition",
+        "pin": "1000000927"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-table",
+    "bucket": "homonyms",
+    "split": "holdout",
+    "query": "table",
+    "expect": [
+      {
+        "name": "table",
+        "kind": "artefact",
+        "pin": "1000001864"
+      },
+      {
+        "uid": "5295",
+        "name": "table"
+      },
+      {
+        "uid": "610122",
+        "name": "table"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-medium",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "medium",
+    "expect": [
+      {
+        "uid": "640113",
+        "name": "medium"
+      },
+      {
+        "uid": "790192",
+        "name": "medium"
+      },
+      {
+        "name": "medium",
+        "kind": "priority",
+        "pin": "1000000496"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-facilitator",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "facilitator",
+    "expect": [
+      {
+        "uid": "640096",
+        "name": "facilitator"
+      },
+      {
+        "uid": "640107",
+        "name": "facilitator"
+      },
+      {
+        "name": "facilitator",
+        "kind": "role",
+        "pin": "1000000604"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-structure",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "structure",
+    "expect": [
+      {
+        "uid": "911271",
+        "name": "structure"
+      },
+      {
+        "name": "structure",
+        "kind": "artefact",
+        "pin": "1000001210"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-car",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "car",
+    "expect": [
+      {
+        "uid": "670024",
+        "name": "car"
+      },
+      {
+        "name": "car",
+        "kind": "motor vehicle",
+        "pin": "1000000915"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-fuel",
+    "bucket": "homonyms",
+    "split": "holdout",
+    "query": "fuel",
+    "expect": [
+      {
+        "uid": "430024",
+        "name": "fuel"
+      },
+      {
+        "name": "fuel",
+        "kind": "material",
+        "pin": "1000001110"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-diamond",
+    "bucket": "homonyms",
+    "split": "holdout",
+    "query": "diamond",
+    "expect": [
+      {
+        "uid": "790179",
+        "name": "diamond"
+      },
+      {
+        "name": "diamond",
+        "kind": "solid item",
+        "pin": "1000001163"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-product",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "product",
+    "expect": [
+      {
+        "uid": "924637",
+        "name": "product"
+      },
+      {
+        "uid": "640083",
+        "name": "product"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-box",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "box",
+    "expect": [
+      {
+        "uid": "911447",
+        "name": "box"
+      },
+      {
+        "name": "box",
+        "kind": "artefact",
+        "pin": "1000001862"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-meeting",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "meeting",
+    "expect": [
+      {
+        "uid": "192793",
+        "name": "meeting"
+      },
+      {
+        "name": "meeting",
+        "kind": "occurrence",
+        "pin": "1000000020"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-colour",
+    "bucket": "homonyms",
+    "split": "holdout",
+    "query": "colour",
+    "expect": [
+      {
+        "uid": "550003",
+        "name": "colour"
+      }
+    ],
+    "acceptable": [
+      {
+        "name": "color",
+        "kind": "characteristic",
+        "pin": "1000000023"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "Relica also has \"color\""
+  },
+  {
+    "id": "homonyms-fix-the-roof",
+    "bucket": "homonyms",
+    "split": "holdout",
+    "query": "Fix the roof",
+    "expect": [
+      {
+        "name": "Fix the roof",
+        "kind": "acting",
+        "pin": "1000001005"
+      },
+      {
+        "name": "Fix the roof",
+        "kind": "acting",
+        "pin": "1000001028"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "homonyms-key",
+    "bucket": "homonyms",
+    "split": "tune",
+    "query": "key",
+    "expect": [
+      {
+        "uid": "41218",
+        "name": "key"
+      },
+      {
+        "uid": "130706",
+        "name": "key"
+      }
+    ],
+    "mode": "all",
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

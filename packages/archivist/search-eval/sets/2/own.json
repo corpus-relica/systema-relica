@@ -1,0 +1,125 @@
+[
+  {
+    "id": "own-bicycle",
+    "bucket": "own",
+    "split": "tune",
+    "query": "bicycle",
+    "expect": [
+      {
+        "name": "bicycle",
+        "kind": "vehicle",
+        "pin": "1000001903"
+      }
+    ],
+    "acceptable": [
+      {
+        "uid": "670171",
+        "name": "bicycle"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "benson's private kind; the 2020 library has a bicycle too (670171)"
+  },
+  {
+    "id": "own-push-bike",
+    "bucket": "own",
+    "split": "tune",
+    "query": "push bike",
+    "expect": [
+      {
+        "name": "bicycle",
+        "kind": "vehicle",
+        "pin": "1000001903"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a synonym in benson's collection"
+  },
+  {
+    "id": "own-cargo-bike",
+    "bucket": "own",
+    "split": "holdout",
+    "query": "cargo bike",
+    "expect": [
+      {
+        "name": "cargo bike",
+        "kind": "bicycle",
+        "pin": "1000001904"
+      }
+    ],
+    "acceptable": [
+      {
+        "name": "Benson's cargo bike",
+        "kind": "cargo bike",
+        "pin": "1000001905"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "own-benson-s-car",
+    "bucket": "own",
+    "split": "tune",
+    "query": "Benson's car",
+    "expect": [
+      {
+        "name": "Benson's car",
+        "kind": "car",
+        "pin": "1000001906"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "own-benson-s-cargo-bike",
+    "bucket": "own",
+    "split": "tune",
+    "query": "Benson's cargo bike",
+    "expect": [
+      {
+        "name": "Benson's cargo bike",
+        "kind": "cargo bike",
+        "pin": "1000001905"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "own-bike",
+    "bucket": "own",
+    "split": "holdout",
+    "query": "bike",
+    "expect": [
+      {
+        "name": "bicycle",
+        "kind": "vehicle",
+        "pin": "1000001903"
+      }
+    ],
+    "acceptable": [
+      {
+        "name": "cargo bike",
+        "kind": "bicycle",
+        "pin": "1000001904"
+      },
+      {
+        "uid": "670171",
+        "name": "bicycle"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "only a part of the names"
+  }
+]

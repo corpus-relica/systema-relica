@@ -1,0 +1,147 @@
+[
+  {
+    "id": "translations-wasserstrahlpumpe",
+    "bucket": "translations",
+    "split": "holdout",
+    "query": "Wasserstrahlpumpe",
+    "expect": [
+      {
+        "uid": "131303",
+        "name": "water ejector"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-strahlpumpe",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Strahlpumpe",
+    "expect": [
+      {
+        "uid": "520099",
+        "name": "ejector"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-dampfstrahlpumpe",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Dampfstrahlpumpe",
+    "expect": [
+      {
+        "uid": "520216",
+        "name": "steam ejector"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "translations-frei-an-bord",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "frei an Bord",
+    "expect": [
+      {
+        "uid": "790675",
+        "name": "free on board at named port of shipment"
+      }
+    ],
+    "valuesOf": {
+      "uid": "790671",
+      "name": "incoterm"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a value: searched among its kind's values"
+  },
+  {
+    "id": "translations-kosten-und-fracht",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Kosten und Fracht",
+    "expect": [
+      {
+        "uid": "790676",
+        "name": "cost & freight at named port of destination"
+      }
+    ],
+    "valuesOf": {
+      "uid": "790671",
+      "name": "incoterm"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a value: searched among its kind's values"
+  },
+  {
+    "id": "translations-l-usine-au-lieu-convenu",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "À l'usine au lieu convenu",
+    "expect": [
+      {
+        "uid": "790672",
+        "name": "ex works at named place"
+      }
+    ],
+    "valuesOf": {
+      "uid": "790671",
+      "name": "incoterm"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a value: searched among its kind's values"
+  },
+  {
+    "id": "translations-francais",
+    "bucket": "translations",
+    "split": "holdout",
+    "query": "francais",
+    "expect": [
+      {
+        "uid": "910039",
+        "name": "French"
+      }
+    ],
+    "valuesOf": {
+      "uid": "910035",
+      "name": "natural language"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a value: searched among its kind's values"
+  },
+  {
+    "id": "translations-deutsch",
+    "bucket": "translations",
+    "split": "tune",
+    "query": "Deutsch",
+    "expect": [
+      {
+        "uid": "910038",
+        "name": "German"
+      }
+    ],
+    "valuesOf": {
+      "uid": "910035",
+      "name": "natural language"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a value: searched among its kind's values"
+  }
+]

@@ -1,0 +1,139 @@
+[
+  {
+    "id": "paraphrases-money",
+    "bucket": "paraphrases",
+    "split": "holdout",
+    "query": "money",
+    "expect": [
+      {
+        "uid": "550853",
+        "name": "currency"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "paraphrases-worker",
+    "bucket": "paraphrases",
+    "split": "tune",
+    "query": "worker",
+    "expect": [
+      {
+        "uid": "990148",
+        "name": "employee"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "paraphrases-instructor",
+    "bucket": "paraphrases",
+    "split": "tune",
+    "query": "instructor",
+    "expect": [
+      {
+        "uid": "640102",
+        "name": "teacher"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "paraphrases-clinic",
+    "bucket": "paraphrases",
+    "split": "tune",
+    "query": "clinic",
+    "expect": [
+      {
+        "uid": "990153",
+        "name": "hospital"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "paraphrases-street",
+    "bucket": "paraphrases",
+    "split": "tune",
+    "query": "street",
+    "expect": [
+      {
+        "uid": "40153",
+        "name": "road"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "paraphrases-elevation",
+    "bucket": "paraphrases",
+    "split": "tune",
+    "query": "elevation",
+    "expect": [
+      {
+        "uid": "553707",
+        "name": "altitude"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "paraphrases-fee",
+    "bucket": "paraphrases",
+    "split": "holdout",
+    "query": "fee",
+    "expect": [
+      {
+        "uid": "550742",
+        "name": "price"
+      },
+      {
+        "uid": "550743",
+        "name": "cost"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "meaning only: no name holds the words (embeddings, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

@@ -1,0 +1,296 @@
+[
+  {
+    "id": "typos-tempreature",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "tempreature",
+    "expect": [
+      {
+        "uid": "550038",
+        "name": "temperature"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-vehical",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "vehical",
+    "expect": [
+      {
+        "uid": "670122",
+        "name": "vehicle"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-presure",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "presure",
+    "expect": [
+      {
+        "uid": "550031",
+        "name": "pressure"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-voltge",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "voltge",
+    "expect": [
+      {
+        "uid": "550008",
+        "name": "voltage"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-heat-exhanger",
+    "bucket": "typos",
+    "split": "holdout",
+    "query": "heat exhanger",
+    "expect": [
+      {
+        "uid": "100081",
+        "name": "heat exchanger"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-documnet",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "documnet",
+    "expect": [
+      {
+        "uid": "490211",
+        "name": "document"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-transpot",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "transpot",
+    "expect": [
+      {
+        "uid": "190176",
+        "name": "transporting"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-austrlia",
+    "bucket": "typos",
+    "split": "holdout",
+    "query": "Austrlia",
+    "expect": [
+      {
+        "uid": "2700018",
+        "name": "Australia"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-argentia",
+    "bucket": "typos",
+    "split": "holdout",
+    "query": "Argentia",
+    "expect": [
+      {
+        "uid": "2700377",
+        "name": "Argentina"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-berkley",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "Berkley",
+    "expect": [
+      {
+        "name": "Berkeley",
+        "kind": "city",
+        "pin": "1000000305"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-oaklnd",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "Oaklnd",
+    "expect": [
+      {
+        "name": "Oakland",
+        "kind": "city",
+        "pin": "1000000086"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-san-fransisco",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "San Fransisco",
+    "expect": [
+      {
+        "name": "San Francisco",
+        "kind": "city",
+        "pin": "1000000248"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-carburisaton",
+    "bucket": "typos",
+    "split": "holdout",
+    "query": "carburisaton",
+    "expect": [
+      {
+        "uid": "192537",
+        "name": "carburizing"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "carburisation is a noun form of carburizing on 2020"
+  },
+  {
+    "id": "typos-grece",
+    "bucket": "typos",
+    "split": "tune",
+    "query": "Grece",
+    "expect": [
+      {
+        "uid": "2700115",
+        "name": "Greece"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "typos-insulaton",
+    "bucket": "typos",
+    "split": "holdout",
+    "query": "insulaton",
+    "expect": [
+      {
+        "uid": "45039",
+        "name": "insulation"
+      },
+      {
+        "uid": "191568",
+        "name": "insulating"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "a misspelling: substring matching can never find it (trigram, #959)",
+      "until": "trigram"
+    },
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "the material and the activity (noun form) are both called insulation on 2020"
+  }
+]
