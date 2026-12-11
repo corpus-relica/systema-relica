@@ -1,6 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
-import { BatchService, UidMap } from "../batch.service";
+import { BatchService, SeedLoadError, UidMap } from "../batch.service";
+import { SEED_REQUIRED_COLUMNS } from "../seed-columns";
 import { PostgresService } from "../../database/postgres.service";
 import * as fs from "fs";
 import * as XLSX from "xlsx";
@@ -19,6 +20,29 @@ const mockedXLSX = {
 
 // Assign mocked functions to the module
 Object.assign(XLSX, mockedXLSX);
+
+/**
+ * A mocked sheet as sheet_to_json gives it: a header row, the column IDs
+ * (every column a seed file needs, #15), a description row, then one row
+ * per object of cells by column ID.
+ */
+function seedSheet(rows: Record<string, string>[]): string[][] {
+  const header = SEED_REQUIRED_COLUMNS.map((c) => `column ${c}`);
+  return [
+    header,
+    [...SEED_REQUIRED_COLUMNS],
+    header,
+    ...rows.map((row) => SEED_REQUIRED_COLUMNS.map((c) => row[c] ?? "")),
+  ];
+}
+
+/** A fact row's cells: fact, left object, relation and right object */
+const factCells = (fact: string, lh: string): Record<string, string> => ({
+  "1": fact,
+  "2": lh,
+  "60": "1146",
+  "15": "730044",
+});
 
 describe("BatchService", () => {
   let service: BatchService;
@@ -394,14 +418,10 @@ describe("BatchService", () => {
         },
       };
       mockedXLSX.readFile.mockReturnValue(mockWorkbook);
-      mockedXLSX.utils.sheet_to_json.mockReturnValue([
-        ["col1", "col2", "col3"], // header row 0
-        ["1", "2", "3"], // column IDs row 1
-        ["data1", "data2", "data3"], // header row 2
-        // UID cells (columns 1 and 2) hold temps or UIDs (#34)
-        ["101", "730000", "value3"], // data row 0
-        ["102", "730044", "value6"], // data row 1
-      ]);
+      // UID cells (columns 1 and 2) hold temps or UIDs (#34)
+      mockedXLSX.utils.sheet_to_json.mockReturnValue(
+        seedSheet([factCells("101", "730000"), factCells("102", "730044")]),
+      );
     });
 
     it("should find and process XLS files", () => {
@@ -446,36 +466,40 @@ describe("BatchService", () => {
       expect(result).toEqual([]);
     });
 
-    it("should handle XLS processing errors gracefully", () => {
+    it("fails the run naming every file that can't be read (#15)", () => {
       mockedXLSX.readFile.mockImplementation(() => {
         throw new Error("File read error");
       });
 
-      const result = service.processSeedDirectory();
-
-      expect(result).toEqual([]); // Should return empty array on errors
+      let refusal: unknown;
+      try {
+        service.processSeedDirectory();
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(SeedLoadError);
+      const message = (refusal as Error).message;
+      expect(message).toContain(
+        "Seed file test1.xls: the file can't be read (File read error)",
+      );
+      expect(message).toContain("Seed file test2.xlsx");
     });
 
-    it("should skip files with insufficient data", () => {
+    it("fails the run naming a file with no data rows (#15)", () => {
       mockedXLSX.utils.sheet_to_json.mockReturnValue([
         ["col1", "col2"], // Only header rows, no data
         ["1", "2"],
       ]);
 
-      const result = service.processSeedDirectory();
-
-      expect(result).toEqual([]); // Should return empty array
+      expect(() => service.processSeedDirectory()).toThrow(
+        /Seed file test1\.xls: the file has no data rows/,
+      );
     });
 
     it("should allocate non-overlapping permanent UIDs when two files use the same temp UID (#790)", () => {
       // Both files use temp fact UID 100 (col "1") and temp entity UID 500
       // (col "2") — file-local identifiers naming DIFFERENT entities.
-      const sheetRows = [
-        ["fact_uid", "lh_obj_uid", "rh_obj_name"], // header row 0
-        ["1", "2", "201"], // column IDs row 1
-        ["fact_uid", "lh_obj_uid", "rh_obj_name"], // header row 2
-        ["100", "500", "some value"], // data row
-      ];
+      const sheetRows = seedSheet([factCells("100", "500")]);
       mockedXLSX.utils.sheet_to_json
         .mockReturnValueOnce(sheetRows)
         .mockReturnValueOnce(sheetRows);
@@ -490,11 +514,13 @@ describe("BatchService", () => {
       expect(result).toHaveLength(2);
       expect(writtenCsvs).toHaveLength(2);
 
-      const dataLine = (csv: string) => csv.split("\n")[1];
-      const cells = (csv: string) =>
-        dataLine(csv)
-          .split(",")
-          .map((c) => c.replace(/"/g, ""));
+      // The fact (column 1) and left object (column 2) of the data line
+      const cells = (csv: string) => {
+        const [ids, data] = csv
+          .split("\n")
+          .map((line) => line.split(",").map((c) => c.replace(/"/g, "")));
+        return [data[ids.indexOf("1")], data[ids.indexOf("2")]];
+      };
 
       const [factA, entityA] = cells(writtenCsvs[0]);
       const [factB, entityB] = cells(writtenCsvs[1]);

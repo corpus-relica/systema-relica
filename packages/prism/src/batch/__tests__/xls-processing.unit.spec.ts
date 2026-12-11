@@ -295,7 +295,7 @@ describe("XLS Processing Unit Tests", () => {
   });
 
   describe("Error Handling", () => {
-    it("should handle row processing errors gracefully", () => {
+    it("refuses a row that can't be read instead of dropping it (#15)", () => {
       const processRow = (service as any).processRow.bind(service);
 
       // Mock normalizeValue to throw an error
@@ -304,10 +304,12 @@ describe("XLS Processing Unit Tests", () => {
         throw new Error("Normalization error");
       });
 
+      // A row that can't be read refuses the run, naming the row; only a
+      // blank row is skipped (#15)
       const testRow = ["test", "data"];
       expect(() => {
-        processRow(mockUidMap, testRow, 1);
-      }).not.toThrow(); // Should handle errors gracefully
+        processRow(mockUidMap, testRow, 1, ["0", "1"]);
+      }).toThrow(/row 1: the row can't be read \(Normalization error\)/);
 
       // Restore original method
       (service as any).normalizeValue = originalNormalizeValue;

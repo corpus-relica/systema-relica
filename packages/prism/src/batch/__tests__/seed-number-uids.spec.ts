@@ -84,7 +84,8 @@ function recordingPostgres() {
   const query = jest.fn(async (sql: string, params: any[] = []) => {
     if (sql.includes("INSERT INTO facts")) facts.push(params);
     if (sql.includes("INSERT INTO entities")) entities.push(params);
-    return { rows: [] };
+    // One row inserted, as Postgres answers an INSERT that wrote it
+    return { rows: [], rowCount: 1 };
   });
   return { query, facts, entities, isDatabaseEmpty: jest.fn(async () => true) };
 }
@@ -223,7 +224,7 @@ describe("Seed loader on # number UIDs (#34)", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain("050_numbers.xlsx");
-    expect(result.error).toContain("row 4, column 2");
+    expect(result.error).toContain("row 5, column 2");
     expect(result.error).toContain("write #1000000");
     expect(pg.query).not.toHaveBeenCalled();
   });
@@ -232,7 +233,7 @@ describe("Seed loader on # number UIDs (#34)", () => {
     const refused = await seedRun([{ ...numberRow, "50": 0 }]);
     expect(refused.result.success).toBe(false);
     expect(refused.result.error).toMatch(
-      /row 3, column 50: "0" is not a UID: leave the cell empty/,
+      /row 4, column 50: "0" is not a UID: leave the cell empty/,
     );
     expect(refused.pg.query).not.toHaveBeenCalled();
 

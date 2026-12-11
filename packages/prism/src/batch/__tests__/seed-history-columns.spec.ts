@@ -100,7 +100,8 @@ function recordingPostgres() {
       }
       inserts.push(params);
     }
-    return { rows: [] };
+    // One row inserted, as Postgres answers an INSERT that wrote it
+    return { rows: [], rowCount: 1 };
   });
   return { query, inserts, isDatabaseEmpty: jest.fn(async () => true) };
 }
@@ -149,7 +150,7 @@ async function loadWorkbook(xlsPath: string, csvDir: string) {
   const processed = (service as any).xlsToCsv(xlsPath, csvPath);
   const facts = processed.success
     ? await (service as any).loadFactsToPostgres(csvPath)
-    : { loaded: 0, skipped: 0 };
+    : { loaded: 0 };
   const byFact = (uid: number | string) =>
     pg.inserts.find((p) => String(p[P.factUid]) === String(uid));
   return { processed, facts, inserts: pg.inserts, byFact, pg };
@@ -180,7 +181,7 @@ describe("Seed loader history columns (#1452)", () => {
       const xls = writeWorkbook(tmp, "dates.xlsx", rows);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: 4, skipped: 0 });
+      expect(facts).toEqual({ loaded: 4 });
       const expected = [
         [utc("1996-01-25"), utc("2007-01-22")],
         [utc("2008-12-05"), utc("2006-08-16")],
@@ -210,7 +211,7 @@ describe("Seed loader history columns (#1452)", () => {
       const xls = writeWorkbook(tmp, "not-dates.xlsx", rows);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: notDays.length, skipped: 0 });
+      expect(facts).toEqual({ loaded: notDays.length });
       for (const row of rows) {
         const params = byFact(row["1"]);
         expect([row["9"], params[P.effectiveFrom]]).toEqual([row["9"], null]);
@@ -232,7 +233,7 @@ describe("Seed loader history columns (#1452)", () => {
       const xls = writeWorkbook(tmp, "texts.xlsx", [like1910946, like1195220]);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: 2, skipped: 0 });
+      expect(facts).toEqual({ loaded: 2 });
       const first = byFact(like1910946["1"]);
       expect(first[P.effectiveFrom]).toBe(utc("1996-01-25"));
       expect(first[P.latestUpdate]).toBeNull();
@@ -257,7 +258,7 @@ describe("Seed loader history columns (#1452)", () => {
       const xls = writeWorkbook(tmp, "column-62.xlsx", rows);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: 2, skipped: 0 });
+      expect(facts).toEqual({ loaded: 2 });
       for (const row of rows) {
         expect(byFact(row["1"])[P.intention]).toBeNull();
       }
@@ -278,7 +279,7 @@ describe("Seed loader history columns (#1452)", () => {
       ]);
       const { inserts, byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: 4, skipped: 0 });
+      expect(facts).toEqual({ loaded: 4 });
       const forward = byFact(ended["1"])[P.successorUid];
       const backward = byFact(endedLater["1"])[P.successorUid];
       expect(Number(forward)).toBeGreaterThanOrEqual(2000000000);
@@ -331,8 +332,9 @@ describe("Seed loader history columns (#1452)", () => {
       const { result, file } = await seedRun("Replaced");
       expect(result.success).toBe(false);
       expect(result.error).toContain(file);
-      // the second data row: two header rows, the description row, then data
-      expect(result.error).toContain("row 4");
+      // the second data row, by the spreadsheet's own row number: two
+      // header rows and the description row, then data from row 4 (#15)
+      expect(result.error).toContain("row 5");
       expect(result.error).toContain('status "Replaced"');
     });
 
@@ -342,7 +344,7 @@ describe("Seed loader history columns (#1452)", () => {
       const xls = writeWorkbook(tmp, "statuses.xlsx", rows);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: statuses.length, skipped: 0 });
+      expect(facts).toEqual({ loaded: statuses.length });
       rows.forEach((row, i) => {
         // an empty status loads as the loader's default
         expect(byFact(row["1"])[P.approvalStatus]).toBe(
@@ -392,7 +394,7 @@ describe("Seed loader history columns (#1452)", () => {
       const row = factRow({ "9": "0000-01-01", "10": "0000-12-31" });
       const xls = writeWorkbook(tmp, "year-0.xlsx", [row]);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
-      expect(facts).toEqual({ loaded: 1, skipped: 0 });
+      expect(facts).toEqual({ loaded: 1 });
       expect(byFact(row["1"])[P.effectiveFrom]).toBeNull();
       expect(byFact(row["1"])[P.latestUpdate]).toBeNull();
     });
@@ -456,7 +458,7 @@ describe("Seed loader history columns (#1452)", () => {
       const xls = writeWorkbook(tmp, "commas.xlsx", rows);
       const { byFact, facts } = await loadWorkbook(xls, tmp);
 
-      expect(facts).toEqual({ loaded: 2, skipped: 0 });
+      expect(facts).toEqual({ loaded: 2 });
       const params = byFact(1900901);
       expect(params).toBeDefined();
       expect(params[P.partialDefinition]).toBe(definition);
@@ -519,8 +521,10 @@ describe("Seed loader history columns (#1452)", () => {
     it(
       "every row of mathematics & shapes loads and none is skipped",
       async () => {
-        const { facts, inserts } = await run(fileMaths);
-        expect(facts.skipped).toBe(0);
+        const { processed, facts, inserts } = await run(fileMaths);
+        expect(processed.problems).toEqual([]);
+        expect(processed.report.refused).toBe(0);
+        expect(facts.loaded).toBe(processed.report.rowsRead);
         expect(facts.loaded).toBeGreaterThan(8000);
         expect(facts.loaded).toBe(inserts.length);
       },
@@ -530,8 +534,8 @@ describe("Seed loader history columns (#1452)", () => {
     it(
       "definitions of facts 1005738 and 1910629 keep their commas (#38)",
       async () => {
-        const { byFact, facts } = await run(fileMaths);
-        expect(facts.skipped).toBe(0);
+        const { byFact, processed } = await run(fileMaths);
+        expect(processed.problems).toEqual([]);
         const array = byFact(1005738);
         expect(array).toBeDefined();
         expect(array[P.partialDefinition]).toContain(

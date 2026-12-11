@@ -458,55 +458,25 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       await this.postgresService.markSetupStarted();
       const result = await this.batchService.seedDatabase();
 
-      if (result.success) {
-        // Log seeding statistics if available
-        if (result.statistics) {
-          const stats = result.statistics;
-          console.log("[Setup] Database seeding statistics:");
-          console.log(
-            `  Files processed: ${stats.processedFiles}/${stats.totalFiles}`,
-          );
-          console.log(
-            `  Entities: ${stats.entities.loaded} loaded, ${stats.entities.skipped} skipped`,
-          );
-          console.log(
-            `  Facts: ${stats.facts.loaded} loaded, ${stats.facts.skipped} skipped`,
-          );
-
-          // Check if we had significant data skipping
-          const totalSkipped = stats.entities.skipped + stats.facts.skipped;
-          const totalLoaded = stats.entities.loaded + stats.facts.loaded;
-
-          if (totalSkipped > 0 && totalLoaded > 0) {
-            console.log(
-              `[Setup] ⚠️  Warning: Database seeding completed with ${totalSkipped} items skipped due to data quality issues`,
-            );
-          }
-        }
-
-        // Create multi-tenancy foundation entities after seeding
-        await this.createFoundationEntities();
-
-        this.sendEvent({ type: "SEEDING_COMPLETE" });
-      } else {
-        console.error("[Setup] Database seeding failed:", result.error);
-
-        // Check if this was a partial failure (some data loaded)
-        if (
-          result.statistics?.entities?.loaded > 0 ||
-          result.statistics?.facts?.loaded > 0
-        ) {
-          console.log(
-            "[Setup] Some data was loaded despite errors. Running foundation provisioning before continuing...",
-          );
-          await this.createFoundationEntities();
-          this.sendEvent({ type: "SEEDING_COMPLETE" });
-        } else {
-          throw new Error(
-            "No data was loaded during seed; cannot continue setup safely",
-          );
-        }
+      // A seed run succeeds only when every row of every file loaded; a
+      // refused file or row fails setup with the loader's own message,
+      // naming the file and the row or column, and Try again empties what
+      // loaded before it (#15)
+      if (!result.success) {
+        throw new Error(result.error ?? "the seed run failed");
       }
+
+      if (result.statistics) {
+        const { totals } = result.statistics;
+        console.log(
+          `[Setup] Seeded ${totals.facts.loaded} facts from ${totals.files} files (${totals.rowsRead} rows read, ${totals.refused} refused, ${totals.blankRows} blank rows skipped)`,
+        );
+      }
+
+      // Create multi-tenancy foundation entities after seeding
+      await this.createFoundationEntities();
+
+      this.sendEvent({ type: "SEEDING_COMPLETE" });
     } catch (error) {
       console.error("Error during database seeding:", error);
       this.sendEvent({

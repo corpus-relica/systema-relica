@@ -4,6 +4,10 @@ import { PostgresService } from "../database/postgres.service";
 import * as XLSX from "xlsx";
 import * as fs from "fs";
 import * as path from "path";
+import {
+  SEED_ESSENTIAL_UID_COLUMNS,
+  SEED_REQUIRED_COLUMNS,
+} from "./seed-columns";
 import { classifySeedUidCell, SeedUidCellError } from "./seed-uid";
 
 export interface UidConfig {
@@ -37,6 +41,122 @@ export interface ProcessResult {
   error?: string;
   status?: "success" | "error" | "no-data";
   endUidCounters?: UidCounters;
+  // What the file alone shows is wrong: a missing column, an empty fact,
+  // left, right or relation UID, a fact UID already taken. The CSV is still
+  // written; the seed run collects these from every file and refuses before
+  // anything is inserted (#15).
+  problems?: SeedProblem[];
+  report?: SeedFileReport;
+  // The spreadsheet row of each CSV record, in order (#15)
+  sheetRows?: number[];
+}
+
+/**
+ * Something in a seed file that stops the run (#15). `row` is the
+ * spreadsheet's own row number (the first data row is row 4) and `column`
+ * the Gellish column ID; a problem with the file as a whole has neither.
+ */
+export interface SeedProblem {
+  file: string;
+  row?: number;
+  column?: string;
+  reason: string;
+}
+
+/**
+ * What a seed run did with one file (#15). Every data row read is loaded or
+ * refused; a blank row inside the data is skipped under the named rule
+ * "blank row" and counted here, and an entity some earlier row already
+ * inserted is counted as already present.
+ */
+export interface SeedFileReport {
+  file: string;
+  // Data rows that aren't blank
+  rowsRead: number;
+  // Blank rows inside the data, skipped (rule "blank row")
+  blankRows: number;
+  // Rows read after a run of 10 or more blank rows, where the loader used
+  // to stop reading the sheet (#21's lore); counted, not refused
+  rowsAfterBlankRun10: number;
+  refused: number;
+  facts: { loaded: number };
+  entities: { loaded: number; alreadyPresent: number };
+}
+
+/** A seed run's report: one entry per file, and their totals (#15). */
+export interface SeedStatistics {
+  files: SeedFileReport[];
+  totals: Omit<SeedFileReport, "file"> & { files: number };
+}
+
+/** A seed file's name and the spreadsheet row of each CSV record (#15). */
+export interface CsvSource {
+  file: string;
+  rows: number[];
+}
+
+/** A converted seed file, ready to load (#15). */
+export interface PreparedSeedFile {
+  file: string;
+  csvPath: string;
+  sheetRows: number[];
+  report: SeedFileReport;
+}
+
+export function describeSeedProblem(problem: SeedProblem): string {
+  const where = [
+    `Seed file ${problem.file}`,
+    problem.row === undefined ? null : `row ${problem.row}`,
+    problem.column === undefined ? null : `column ${problem.column}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return `${where}: ${problem.reason}`;
+}
+
+/** How many problems a seed refusal's message lists; the log has them all. */
+export const SEED_PROBLEMS_SHOWN = 10;
+
+/**
+ * A seed run refused (#15): one or more problems, each naming its file and,
+ * when it has one, its row and column. `files` is the report of every file
+ * so far, with the rows each refused.
+ */
+export class SeedLoadError extends Error {
+  constructor(
+    readonly problems: SeedProblem[],
+    readonly files: SeedFileReport[] = [],
+  ) {
+    super(SeedLoadError.messageFor(problems));
+    this.name = "SeedLoadError";
+  }
+
+  private static messageFor(problems: SeedProblem[]): string {
+    if (problems.length === 1) return describeSeedProblem(problems[0]);
+    const shown = problems
+      .slice(0, SEED_PROBLEMS_SHOWN)
+      .map(describeSeedProblem);
+    const more = problems.length - shown.length;
+    return [
+      `The seed files have ${problems.length} problems, so nothing was loaded:`,
+      ...shown.map((line) => `- ${line}`),
+      ...(more > 0
+        ? [`- and ${more} more (the Prism log lists them all)`]
+        : []),
+    ].join("\n");
+  }
+}
+
+function emptyReport(file: string): SeedFileReport {
+  return {
+    file,
+    rowsRead: 0,
+    blankRows: 0,
+    rowsAfterBlankRun10: 0,
+    refused: 0,
+    facts: { loaded: 0 },
+    entities: { loaded: 0, alreadyPresent: 0 },
+  };
 }
 
 // An unresolvable @{N} token in a method-definition full_definition is a
@@ -465,11 +585,9 @@ export class BatchService {
     columnIds: string[],
   ): [UidMap, string[] | null] {
     try {
-      console.log(`Processing row ${rowIdx} with ${rowData.length} cells`);
-
-      // Skip empty rows
+      // A blank row inside the data is skipped; the caller counts it under
+      // the rule "blank row" (#15). `rowIdx` is the spreadsheet's own row.
       if (!rowData || rowData.length === 0) {
-        console.log(`Skipping empty row ${rowIdx}`);
         return [uidMap, null];
       }
 
@@ -482,7 +600,6 @@ export class BatchService {
       );
 
       if (isBlank) {
-        console.log(`Skipping blank row ${rowIdx}`);
         return [uidMap, null];
       }
 
@@ -538,17 +655,33 @@ export class BatchService {
         // Seed-authoring error: fail the file load, don't drop the row
         throw error;
       }
-      console.error(`Error processing row ${rowIdx}:`, error);
-      return [uidMap, null];
+      // Anything else that goes wrong with a row refuses the run too: only a
+      // blank row returns null (#15)
+      throw new SeedRowRefusedError(
+        `row ${rowIdx}: the row can't be read (${error.message})`,
+      );
     }
   }
 
+  /**
+   * Convert one seed workbook to the CSV the loaders read, mapping temp UIDs.
+   * A refused row (#34's UID cells, #1452's statuses, an unresolvable token)
+   * throws at once. What else the file alone shows is wrong comes back in
+   * `problems`, beside `success`, so the run can list every problem of
+   * every file before it inserts anything (#15): a missing required column,
+   * an empty fact, left, right or relation UID, and a fact UID that an
+   * earlier row of the run (in `seenFactUids`) already has.
+   */
   private xlsToCsv(
     xlsFilePath: string,
     csvOutputPath: string,
     startCounters?: UidCounters,
+    seenFactUids: Map<string, string> = new Map(),
   ): ProcessResult {
     console.log(`Processing XLS file: ${xlsFilePath} -> ${csvOutputPath}`);
+    const file = path.basename(xlsFilePath);
+    const report = emptyReport(file);
+    const problems: SeedProblem[] = [];
 
     // Fresh temp-UID namespace per file, but allocation counters continue
     // from where the previous file left off (#790).
@@ -623,8 +756,9 @@ export class BatchService {
         return {
           success: false,
           status: "no-data",
-          error: "Insufficient rows",
+          error: "the file has no data rows (only its header rows)",
           endUidCounters: endUidCounters(),
+          report,
         };
       }
 
@@ -635,7 +769,7 @@ export class BatchService {
       }
 
       // Convert column IDs to strings, handling numbers properly
-      const columnIds = columnIdRow.map((val) => {
+      const columnIds = Array.from(columnIdRow, (val) => {
         if (typeof val === "number" && Number.isInteger(val)) {
           return String(val); // Format integers without decimals
         }
@@ -644,47 +778,112 @@ export class BatchService {
 
       console.log(`Using column IDs as CSV headers: ${columnIds.join(", ")}`);
 
-      // Skip header rows and get data rows
-      const dataRows = allRows.slice(headerRowsToSkip);
+      // A required column the file doesn't have (#15)
+      for (const column of SEED_REQUIRED_COLUMNS) {
+        if (!columnIds.includes(column)) {
+          problems.push({
+            file,
+            column,
+            reason: `the file has no column ${column}, which every seed file needs (its column IDs are in the second row)`,
+          });
+        }
+      }
+      const essentialColumns = Object.keys(SEED_ESSENTIAL_UID_COLUMNS).filter(
+        (column) => columnIds.includes(column),
+      );
 
-      const MAX_CONSECUTIVE_EMPTY = 10; // Stop after 100 consecutive empty rows
-      let consecutiveEmptyCount = 0;
-      // Process data rows
+      // Data rows, without the blank rows that end the sheet's range
+      const dataRows = allRows.slice(headerRowsToSkip);
+      const isBlankRow = (row: any[]) =>
+        !row ||
+        row.every(
+          (cell) =>
+            cell === null ||
+            cell === undefined ||
+            (typeof cell === "string" && cell.trim() === ""),
+        );
+      let end = dataRows.length;
+      while (end > 0 && isBlankRow(dataRows[end - 1])) end--;
+
+      // Every data row is read: a blank row inside the data is skipped and
+      // counted (rule "blank row"), however many follow one another (#15;
+      // the loader used to stop at 10 in a row, dropping what came after)
       const processedRows: string[][] = [];
-      for (let i = 0; i < dataRows.length; i++) {
+      const sheetRows: number[] = [];
+      let blankRun = 0;
+      let afterLongBlankRun = false;
+      for (let i = 0; i < end; i++) {
+        // The spreadsheet's own row number: the first data row is row 4
+        const sheetRow = i + headerRowsToSkip + 1;
         const [updatedMap, processedRow] = this.processRow(
           uidMap,
           dataRows[i],
-          i + headerRowsToSkip,
+          sheetRow,
           columnIds,
         );
         uidMap = updatedMap;
 
-        if (processedRow) {
-          processedRows.push(processedRow);
-          consecutiveEmptyCount = 0; // Reset counter on valid row
-        } else {
-          consecutiveEmptyCount++;
+        if (!processedRow) {
+          report.blankRows++;
+          blankRun++;
+          continue;
+        }
+        if (blankRun >= 10) afterLongBlankRun = true;
+        blankRun = 0;
+        report.rowsRead++;
+        if (afterLongBlankRun) report.rowsAfterBlankRun10++;
 
-          // Early termination: stop if we hit too many consecutive empty rows
-          if (consecutiveEmptyCount >= MAX_CONSECUTIVE_EMPTY) {
-            console.log(
-              `Stopping processing at row ${i + headerRowsToSkip}: found ${consecutiveEmptyCount} consecutive empty rows`,
-            );
-            break;
+        // A fact needs its fact, left, right and relation UIDs (#15)
+        const rowProblems: SeedProblem[] = [];
+        for (const column of essentialColumns) {
+          if (processedRow[columnIds.indexOf(column)] === "") {
+            rowProblems.push({
+              file,
+              row: sheetRow,
+              column,
+              reason: `the ${SEED_ESSENTIAL_UID_COLUMNS[column]} is empty: every fact needs its fact, left object, relation and right object UIDs`,
+            });
           }
         }
+
+        // A fact UID is one fact's, in the whole run (#15)
+        const factUid = columnIds.includes("1")
+          ? processedRow[columnIds.indexOf("1")]
+          : "";
+        const here = `${file}, row ${sheetRow}`;
+        if (factUid !== "") {
+          const taken = seenFactUids.get(factUid);
+          if (taken !== undefined) {
+            rowProblems.push({
+              file,
+              row: sheetRow,
+              column: "1",
+              reason: `fact UID ${factUid} is already taken by ${taken}`,
+            });
+          } else {
+            seenFactUids.set(factUid, here);
+          }
+        }
+
+        if (rowProblems.length > 0) {
+          problems.push(...rowProblems);
+          report.refused++;
+          continue;
+        }
+        processedRows.push(processedRow);
+        sheetRows.push(sheetRow);
       }
 
-      if (processedRows.length === 0) {
+      if (report.rowsRead === 0) {
         console.warn(
-          `No data rows found or processed in ${xlsFilePath} after skipping ${headerRowsToSkip} headers`,
+          `No data rows found in ${xlsFilePath} after skipping ${headerRowsToSkip} headers`,
         );
         return {
           success: false,
           status: "no-data",
-          error: "No processable data rows",
+          error: "the file has no data rows (only its header rows)",
           endUidCounters: endUidCounters(),
+          report,
         };
       }
 
@@ -706,13 +905,16 @@ export class BatchService {
       fs.writeFileSync(csvOutputPath, csvContent, "utf8");
 
       console.log(
-        `Successfully generated CSV: ${csvOutputPath} (${processedRows.length} data rows)`,
+        `Successfully generated CSV: ${csvOutputPath} (${processedRows.length} data rows, ${report.blankRows} blank rows skipped)`,
       );
       return {
         success: true,
         status: "success",
         csvPath: csvOutputPath,
         endUidCounters: endUidCounters(),
+        problems,
+        report,
+        sheetRows,
       };
     } catch (error) {
       if (error instanceof TokenSubstitutionError) {
@@ -726,7 +928,7 @@ export class BatchService {
       if (error instanceof SeedRowRefusedError) {
         // Abort the whole seed run, naming the file
         const refused = new SeedRowRefusedError(
-          `Seed file ${path.basename(xlsFilePath)}, ${error.message}`,
+          `Seed file ${file}, ${error.message}`,
         );
         console.error(refused.message);
         throw refused;
@@ -735,13 +937,21 @@ export class BatchService {
       return {
         success: false,
         status: "error",
-        error: error.message,
+        error: `the file can't be read (${error.message})`,
         endUidCounters: endUidCounters(),
+        report,
       };
     }
   }
 
-  public processSeedDirectory(): string[] {
+  /**
+   * Convert every seed file to CSV, in name order, and check them all before
+   * anything is inserted (#15): a file that can't be read or has no data
+   * rows, and every problem `xlsToCsv` finds, refuse the run together, in
+   * one SeedLoadError. A seed directory that is missing or has no workbooks
+   * gives no files.
+   */
+  public prepareSeedFiles(): PreparedSeedFile[] {
     const seedDir = this.configService.get<string>(
       "PRISM_SEED_XLS_DIR",
       "../../seed_xls",
@@ -787,105 +997,167 @@ export class BatchService {
       nextFreeUid: this.uidConfig.minFreeUid,
       nextFreeFactUid: this.uidConfig.minFreeFactUid,
     };
-    const validResults: string[] = [];
+    const seenFactUids = new Map<string, string>();
+    const prepared: PreparedSeedFile[] = [];
+    const reports: SeedFileReport[] = [];
+    const problems: SeedProblem[] = [];
     xlsFiles.forEach((xlsFile, idx) => {
       const csvFileName = `${idx}.csv`; // Sequential numbering (0.csv, 1.csv, etc.)
       const xlsPath = path.join(seedDir, xlsFile);
       const csvPath = path.join(csvDir, csvFileName);
 
       console.log(`Processing ${xlsPath} to ${csvPath}`);
-      const result = this.xlsToCsv(xlsPath, csvPath, uidCounters);
+      const result = this.xlsToCsv(xlsPath, csvPath, uidCounters, seenFactUids);
       if (result.endUidCounters) {
         uidCounters = result.endUidCounters;
       }
+      const report = result.report ?? emptyReport(xlsFile);
+      reports.push(report);
 
-      if (result.success && result.csvPath) {
-        validResults.push(result.csvPath);
+      if (!result.success || !result.csvPath) {
+        problems.push({
+          file: xlsFile,
+          reason: result.error ?? "the file can't be read",
+        });
+        return;
       }
+      problems.push(...(result.problems ?? []));
+      prepared.push({
+        file: xlsFile,
+        csvPath: result.csvPath,
+        sheetRows: result.sheetRows ?? [],
+        report,
+      });
     });
 
-    console.log(
-      `Successfully processed ${validResults.length} of ${xlsFiles.length} XLS files`,
-    );
-    return validResults;
+    if (problems.length > 0) {
+      console.error(
+        `The seed files have ${problems.length} problem(s); nothing was loaded:`,
+      );
+      for (const problem of problems) {
+        console.error(`  ${describeSeedProblem(problem)}`);
+      }
+      throw new SeedLoadError(problems, reports);
+    }
+
+    console.log(`Prepared ${prepared.length} of ${xlsFiles.length} XLS files`);
+    return prepared;
+  }
+
+  /** The CSV of every seed file, after `prepareSeedFiles`' checks. */
+  public processSeedDirectory(): string[] {
+    return this.prepareSeedFiles().map((file) => file.csvPath);
   }
 
   /**
-   * Load entities from CSV data into PostgreSQL
+   * Where a CSV's records came from, for refusal messages (#15): the seed
+   * file's name and the spreadsheet row of each record.
+   */
+  private sourceOf(csvPath: string, source?: CsvSource): CsvSource {
+    return source ?? { file: path.basename(csvPath), rows: [] };
+  }
+
+  /** The spreadsheet row of CSV record `i` (1 is the first data record). */
+  private rowOf(source: CsvSource, i: number): number | undefined {
+    return source.rows[i - 1];
+  }
+
+  private parseSeedCsv(csvPath: string): string[][] {
+    const { parse } = require("csv-parse/sync");
+    const data = fs.readFileSync(csvPath, "utf8");
+    // Parse CSV with proper handling of quoted fields
+    return parse(data, {
+      delimiter: ",",
+      quote: '"',
+      escape: '"',
+      relax_quotes: true,
+      skip_empty_lines: true,
+      trim: true,
+    });
+  }
+
+  /**
+   * Load a seed CSV's entities (the distinct left and right objects) into
+   * PostgreSQL. An entity some earlier file already inserted is counted
+   * as already present (the rule "entity already present"), never as
+   * loaded; an insert that fails refuses the run, naming the file, the
+   * first row that names the entity, and the database's reason (#15).
    */
   private async loadEntitiesToPostgres(
     csvPath: string,
-  ): Promise<{ loaded: number; skipped: number }> {
-    try {
-      const { parse } = require("csv-parse/sync");
-      const data = fs.readFileSync(csvPath, "utf8");
-      console.log(`Loading entities from CSV: ${csvPath}`);
-      console.log(`CSV data size: ${data.length} characters`);
-
-      // Parse CSV with proper handling of quoted fields
-      const records = parse(data, {
-        delimiter: ",",
-        quote: '"',
-        escape: '"',
-        relax_quotes: true,
-        skip_empty_lines: true,
-        trim: true,
-      });
-
-      if (records.length < 2) {
-        return { loaded: 0, skipped: 0 };
-      }
-
-      const headers = records[0];
-      const idx2 = headers.indexOf("2");
-      const idx15 = headers.indexOf("15");
-
-      if (idx2 === -1 || idx15 === -1) {
-        console.error("Missing required columns in CSV headers");
-        return { loaded: 0, skipped: 0 };
-      }
-
-      let loaded = 0;
-      let skipped = 0;
-      const entityUids = new Set<string>();
-
-      // Parse CSV and extract unique entity UIDs (skip header row)
-      for (let i = 1; i < records.length; i++) {
-        const values = records[i];
-
-        // Remove commas from UID values (they shouldn't have commas)
-        const lhUid = values[idx2]?.replace(/,/g, "").trim();
-        const rhUid = values[idx15]?.replace(/,/g, "").trim();
-
-        if (lhUid && lhUid !== "" && lhUid !== "null") {
-          entityUids.add(lhUid);
-        }
-        if (rhUid && rhUid !== "" && rhUid !== "null") {
-          entityUids.add(rhUid);
-        }
-      }
-
-      // Insert entities into PostgreSQL
-      for (const uid of entityUids) {
-        try {
-          await this.postgresService.query(
-            `INSERT INTO entities (uid, name, created_at, updated_at) 
-             VALUES ($1, $2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) 
-             ON CONFLICT (uid) DO NOTHING`,
-            [uid, `Entity_${uid}`],
-          );
-          loaded++;
-        } catch (error) {
-          console.warn(`Failed to insert entity ${uid}:`, error.message);
-          skipped++;
-        }
-      }
-
-      return { loaded, skipped };
-    } catch (error) {
-      console.error("Error loading entities to PostgreSQL:", error);
-      return { loaded: 0, skipped: 0 };
+    source?: CsvSource,
+    // Counted as the rows go in, so a refused run reports what loaded
+    counts = { loaded: 0, alreadyPresent: 0 },
+  ): Promise<{ loaded: number; alreadyPresent: number }> {
+    const from = this.sourceOf(csvPath, source);
+    console.log(`Loading entities from CSV: ${csvPath}`);
+    const records = this.parseSeedCsv(csvPath);
+    if (records.length < 2) {
+      return counts;
     }
+
+    const headers = records[0];
+    const idx2 = headers.indexOf("2");
+    const idx15 = headers.indexOf("15");
+    const missing = [
+      ["2", idx2],
+      ["15", idx15],
+    ].filter(([, idx]) => idx === -1);
+    if (missing.length > 0) {
+      throw new SeedLoadError(
+        missing.map(([column]) => ({
+          file: from.file,
+          column: String(column),
+          reason: `the file has no column ${column}, which every seed file needs`,
+        })),
+      );
+    }
+
+    // Each entity once, with the first row that names it
+    const firstRow = new Map<string, number | undefined>();
+    for (let i = 1; i < records.length; i++) {
+      for (const idx of [idx2, idx15]) {
+        const uid = records[i][idx]?.replace(/,/g, "").trim();
+        if (uid && !firstRow.has(uid)) firstRow.set(uid, this.rowOf(from, i));
+      }
+    }
+
+    for (const [uid, row] of firstRow) {
+      let rowCount: number | null | undefined;
+      try {
+        const result = await this.postgresService.query(
+          `INSERT INTO entities (uid, name, created_at, updated_at) 
+           VALUES ($1, $2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) 
+           ON CONFLICT (uid) DO NOTHING`,
+          [uid, `Entity_${uid}`],
+        );
+        rowCount = result?.rowCount;
+      } catch (error) {
+        throw new SeedLoadError([
+          {
+            file: from.file,
+            row,
+            reason: `entity ${uid} can't be inserted: ${error.message}`,
+          },
+        ]);
+      }
+      if (rowCount === 1) {
+        counts.loaded++;
+      } else if (rowCount === 0) {
+        // Rule "entity already present": an earlier file has it
+        counts.alreadyPresent++;
+      } else {
+        throw new SeedLoadError([
+          {
+            file: from.file,
+            row,
+            reason: `inserting entity ${uid} reported ${rowCount} rows, not 1`,
+          },
+        ]);
+      }
+    }
+
+    return counts;
   }
 
   /**
@@ -925,203 +1197,212 @@ export class BatchService {
   }
 
   /**
-   * Load facts from CSV data into PostgreSQL
+   * Load a seed CSV's facts into PostgreSQL. Every record is a fact: a
+   * missing column, a record with an empty fact, left, right or relation
+   * UID, an insert that fails, and a fact UID the table already has (the
+   * insert's row count is 0, never counted as loaded) each refuse the run,
+   * naming the file, the row and the reason (#15). The file checks in
+   * `prepareSeedFiles` find all but a failed insert before anything is
+   * inserted; these are the last guard.
    */
   private async loadFactsToPostgres(
     csvPath: string,
-  ): Promise<{ loaded: number; skipped: number }> {
-    try {
-      const { parse } = require("csv-parse/sync");
-      const data = fs.readFileSync(csvPath, "utf8");
-      console.log(`Loading facts from CSV: ${csvPath}`);
-      console.log(`CSV data size: ${data.length} characters`);
+    source?: CsvSource,
+    // Counted as the rows go in, so a refused run reports what loaded
+    counts = { loaded: 0 },
+  ): Promise<{ loaded: number }> {
+    const from = this.sourceOf(csvPath, source);
+    console.log(`Loading facts from CSV: ${csvPath}`);
+    const records = this.parseSeedCsv(csvPath);
+    console.log(`Total rows in CSV: ${records.length}`);
 
-      // Parse CSV with proper handling of quoted fields
-      const records = parse(data, {
-        delimiter: ",",
-        quote: '"',
-        escape: '"',
-        relax_quotes: true,
-        skip_empty_lines: true,
-        trim: true,
-      });
-
-      console.log(`Total rows in CSV: ${records.length}`);
-
-      if (records.length < 1) {
-        return { loaded: 0, skipped: 0 };
-      }
-
-      const headers = records[0];
-      console.log(`CSV headers: ${headers.length} columns`);
-      console.log("headers:", headers);
-
-      if (!headers || records.length < 2) {
-        return { loaded: 0, skipped: 0 };
-      }
-
-      const idx0 = headers.indexOf("0");
-      const idx69 = headers.indexOf("69");
-      const idx54 = headers.indexOf("54");
-      const idx71 = headers.indexOf("71"); // *
-      const idx16 = headers.indexOf("16"); // *
-      const idx2 = headers.indexOf("2");
-      const idx44 = headers.indexOf("44"); // *
-      const idx101 = headers.indexOf("101");
-      const idx1 = headers.indexOf("1");
-      const idx60 = headers.indexOf("60");
-      const idx3 = headers.indexOf("3");
-      const idx15 = headers.indexOf("15");
-      const idx45 = headers.indexOf("45"); // *
-      const idx201 = headers.indexOf("201");
-      const idx65 = headers.indexOf("65");
-      const idx4 = headers.indexOf("4");
-      const idx66 = headers.indexOf("66"); // *
-      const idx7 = headers.indexOf("7"); // *
-      const idx14 = headers.indexOf("14"); // *
-      const idx8 = headers.indexOf("8");
-      const idx67 = headers.indexOf("67"); // *
-      const idx9 = headers.indexOf("9"); // *
-      const idx10 = headers.indexOf("10"); // *
-      const idx12 = headers.indexOf("12"); // *
-      const idx13 = headers.indexOf("13"); // *
-      const idx50 = headers.indexOf("50");
-      const idx68 = headers.indexOf("68");
-      const idx19 = headers.indexOf("19"); // *
-      const idx18 = headers.indexOf("18"); // *
-
-      if (
-        idx0 === -1 ||
-        idx69 === -1 ||
-        idx54 === -1 ||
-        idx71 === -1 ||
-        idx16 === -1 ||
-        idx2 === -1 ||
-        idx44 === -1 ||
-        idx101 === -1 ||
-        idx1 === -1 ||
-        idx60 === -1 ||
-        idx3 === -1 ||
-        idx15 === -1 ||
-        idx45 === -1 ||
-        idx201 === -1 ||
-        idx65 === -1 ||
-        idx4 === -1 ||
-        idx66 === -1 ||
-        idx7 === -1 ||
-        idx14 === -1 ||
-        idx8 === -1 ||
-        idx67 === -1 ||
-        idx9 === -1 ||
-        idx10 === -1 ||
-        idx12 === -1 ||
-        idx13 === -1 ||
-        idx50 === -1 ||
-        idx68 === -1 //||
-        // idx19 === -1 ||
-        // idx18 === -1 ||
-        // idx63 === -1 ||
-        // idx64 === -1
-      ) {
-        console.error("Missing required columns in CSV headers");
-        return { loaded: 0, skipped: 0 };
-      }
-
-      let loaded = 0;
-      let skipped = 0;
-
-      // Process data rows (skip header row)
-      for (let i = 1; i < records.length; i++) {
-        const values = records[i];
-
-        // Extract fact data from CSV columns
-        const factUid = values[idx1]?.replace(/,/g, "") || null;
-        const lhObjectUid = values[idx2]?.replace(/,/g, "") || null;
-        const rhObjectUid = values[idx15]?.replace(/,/g, "") || null;
-        const relTypeUid = values[idx60]?.replace(/,/g, "") || null;
-
-        // Skip if essential UIDs are missing
-        if (!factUid || !lhObjectUid || !rhObjectUid || !relTypeUid) {
-          skipped++;
-          console.log("skipping");
-          continue;
-        }
-
-        try {
-          await this.postgresService.query(
-            `INSERT INTO facts (
-              fact_uid, sequence, language_uid, language, lh_context_uid, lh_context_name,
-              lh_object_uid, lh_cardinalities, lh_object_name, lh_role_uid, lh_role_name,
-              rel_type_uid, rel_type_name,
-              rh_object_uid, rh_cardinalities, rh_object_name, rh_role_uid, rh_role_name,
-              partial_definition, full_definition,
-              uom_uid, uom_name,
-              remarks, approval_status, successor_uid, effective_from, latest_update, author, reference,
-              collection_uid, collection_name, validity_context_uid, validity_context_name, intention,
-              created_at, updated_at
-            ) VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-              $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
-              $29, $30, $31, $32, $33, $34,
-              CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-            ) ON CONFLICT (fact_uid) DO NOTHING`,
-            [
-              factUid,
-              values[idx0]?.replace(/,/g, "") || null, // sequence
-              values[idx69]?.replace(/,/g, "") || null, // language_uid
-              values[idx54] || null, // language
-              values[idx71]?.replace(/,/g, "") || null, // lh_context_uid
-              values[idx16] || null, // lh_context_name
-              lhObjectUid,
-              values[idx44] || null, // lh_cardinalities - Keep as-is, don't remove commas!
-              values[idx101] || null, // lh_object_name
-              null, // values[idx66] || null, // lh_role_uid
-              null, // values[idx7] || null, // lh_role_name
-              relTypeUid,
-              values[idx3] || null, // rel_type_name
-              rhObjectUid,
-              values[idx45] || null, // rh_cardinalities - Keep as-is, don't remove commas!
-              values[idx201] || null, // rh_object_name
-              null, // values[idx14] || null, // rh_role_uid
-              null,
-              values[idx65] || null, // partial_definition
-              values[idx4] || null, // full_definition
-              values[idx66]?.replace(/,/g, "") || null, // uom_uid
-              values[idx7] || null, // uom_name
-              values[idx14] || null, // remarks
-              values[idx8] || "pending", // approval_status
-              values[idx67]?.replace(/,/g, "") || null, // successor_uid
-              utcMidnight(values[idx9]), // effective_from
-              utcMidnight(values[idx10]), // latest_update
-              values[idx12] || null, // author
-              values[idx13] || null, // reference
-              values[idx50]?.replace(/,/g, "") || null, // collection_uid
-              values[idx68] || null, // collection_name
-              values[idx19]?.replace(/,/g, "") || null, // validity_context_uid
-              values[idx18] || null, // validity_context_name
-              // Source column 62 is TOPini's "facts inherited to subtypes of
-              // related concepts" flag, not an intention (#1452)
-              null, // intention
-            ],
-          );
-          loaded++;
-        } catch (error) {
-          console.warn(`Failed to insert fact ${factUid}:`, error.message);
-          skipped++;
-        }
-      }
-
-      return { loaded, skipped };
-    } catch (error) {
-      console.error("Error loading facts to PostgreSQL:", error);
-      return { loaded: 0, skipped: 0 };
+    const headers = records[0] ?? [];
+    const missing = SEED_REQUIRED_COLUMNS.filter(
+      (column) => !headers.includes(column),
+    );
+    if (missing.length > 0) {
+      throw new SeedLoadError(
+        missing.map((column) => ({
+          file: from.file,
+          column,
+          reason: `the file has no column ${column}, which every seed file needs`,
+        })),
+      );
     }
+    // Every row the sheet gave is a record here, no more and no fewer
+    const recordCount = Math.max(records.length - 1, 0);
+    if (source && recordCount !== source.rows.length) {
+      throw new SeedLoadError([
+        {
+          file: from.file,
+          reason: `its CSV has ${recordCount} records for ${source.rows.length} rows read`,
+        },
+      ]);
+    }
+
+    const idx0 = headers.indexOf("0");
+    const idx69 = headers.indexOf("69");
+    const idx54 = headers.indexOf("54");
+    const idx71 = headers.indexOf("71"); // *
+    const idx16 = headers.indexOf("16"); // *
+    const idx2 = headers.indexOf("2");
+    const idx44 = headers.indexOf("44"); // *
+    const idx101 = headers.indexOf("101");
+    const idx1 = headers.indexOf("1");
+    const idx60 = headers.indexOf("60");
+    const idx3 = headers.indexOf("3");
+    const idx15 = headers.indexOf("15");
+    const idx45 = headers.indexOf("45"); // *
+    const idx201 = headers.indexOf("201");
+    const idx65 = headers.indexOf("65");
+    const idx4 = headers.indexOf("4");
+    const idx66 = headers.indexOf("66"); // *
+    const idx7 = headers.indexOf("7"); // *
+    const idx14 = headers.indexOf("14"); // *
+    const idx8 = headers.indexOf("8");
+    const idx67 = headers.indexOf("67"); // *
+    const idx9 = headers.indexOf("9"); // *
+    const idx10 = headers.indexOf("10"); // *
+    const idx12 = headers.indexOf("12"); // *
+    const idx13 = headers.indexOf("13"); // *
+    const idx50 = headers.indexOf("50");
+    const idx68 = headers.indexOf("68");
+    const idx19 = headers.indexOf("19"); // *
+    const idx18 = headers.indexOf("18"); // *
+
+    // Process data rows (skip header row)
+    for (let i = 1; i < records.length; i++) {
+      const values = records[i];
+      const row = this.rowOf(from, i);
+
+      // Extract fact data from CSV columns
+      const factUid = values[idx1]?.replace(/,/g, "") || null;
+      const lhObjectUid = values[idx2]?.replace(/,/g, "") || null;
+      const rhObjectUid = values[idx15]?.replace(/,/g, "") || null;
+      const relTypeUid = values[idx60]?.replace(/,/g, "") || null;
+
+      const empty = [
+        ["1", factUid],
+        ["2", lhObjectUid],
+        ["60", relTypeUid],
+        ["15", rhObjectUid],
+      ].filter(([, uid]) => !uid);
+      if (empty.length > 0) {
+        throw new SeedLoadError(
+          empty.map(([column]) => ({
+            file: from.file,
+            row,
+            column,
+            reason: `the ${SEED_ESSENTIAL_UID_COLUMNS[column]} is empty: every fact needs its fact, left object, relation and right object UIDs`,
+          })),
+        );
+      }
+
+      let rowCount: number | null | undefined;
+      try {
+        const result = await this.postgresService.query(
+          `INSERT INTO facts (
+                fact_uid, sequence, language_uid, language, lh_context_uid, lh_context_name,
+                lh_object_uid, lh_cardinalities, lh_object_name, lh_role_uid, lh_role_name,
+                rel_type_uid, rel_type_name,
+                rh_object_uid, rh_cardinalities, rh_object_name, rh_role_uid, rh_role_name,
+                partial_definition, full_definition,
+                uom_uid, uom_name,
+                remarks, approval_status, successor_uid, effective_from, latest_update, author, reference,
+                collection_uid, collection_name, validity_context_uid, validity_context_name, intention,
+                created_at, updated_at
+              ) VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28,
+                $29, $30, $31, $32, $33, $34,
+                CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+              ) ON CONFLICT (fact_uid) DO NOTHING`,
+          [
+            factUid,
+            values[idx0]?.replace(/,/g, "") || null, // sequence
+            values[idx69]?.replace(/,/g, "") || null, // language_uid
+            values[idx54] || null, // language
+            values[idx71]?.replace(/,/g, "") || null, // lh_context_uid
+            values[idx16] || null, // lh_context_name
+            lhObjectUid,
+            values[idx44] || null, // lh_cardinalities - Keep as-is, don't remove commas!
+            values[idx101] || null, // lh_object_name
+            null, // values[idx66] || null, // lh_role_uid
+            null, // values[idx7] || null, // lh_role_name
+            relTypeUid,
+            values[idx3] || null, // rel_type_name
+            rhObjectUid,
+            values[idx45] || null, // rh_cardinalities - Keep as-is, don't remove commas!
+            values[idx201] || null, // rh_object_name
+            null, // values[idx14] || null, // rh_role_uid
+            null,
+            values[idx65] || null, // partial_definition
+            values[idx4] || null, // full_definition
+            values[idx66]?.replace(/,/g, "") || null, // uom_uid
+            values[idx7] || null, // uom_name
+            values[idx14] || null, // remarks
+            values[idx8] || "pending", // approval_status
+            values[idx67]?.replace(/,/g, "") || null, // successor_uid
+            utcMidnight(values[idx9]), // effective_from
+            utcMidnight(values[idx10]), // latest_update
+            values[idx12] || null, // author
+            values[idx13] || null, // reference
+            values[idx50]?.replace(/,/g, "") || null, // collection_uid
+            values[idx68] || null, // collection_name
+            values[idx19]?.replace(/,/g, "") || null, // validity_context_uid
+            values[idx18] || null, // validity_context_name
+            // Source column 62 is TOPini's "facts inherited to subtypes of
+            // related concepts" flag, not an intention (#1452)
+            null, // intention
+          ],
+        );
+        rowCount = result?.rowCount;
+      } catch (error) {
+        throw new SeedLoadError([
+          {
+            file: from.file,
+            row,
+            reason: `fact ${factUid} can't be inserted: ${error.message}`,
+          },
+        ]);
+      }
+      if (rowCount === 0) {
+        throw new SeedLoadError([
+          {
+            file: from.file,
+            row,
+            column: "1",
+            reason: `fact UID ${factUid} is already taken in the database, so the fact wasn't loaded`,
+          },
+        ]);
+      }
+      if (rowCount !== 1) {
+        throw new SeedLoadError([
+          {
+            file: from.file,
+            row,
+            reason: `inserting fact ${factUid} reported ${rowCount} rows, not 1`,
+          },
+        ]);
+      }
+      counts.loaded++;
+    }
+
+    return counts;
   }
 
+  /**
+   * Seed an empty database from the seed files. The run succeeds only when
+   * every data row of every file loads: a refused file or row fails it,
+   * naming the file and the row or column (#15). `statistics.files`
+   * reports, per file, rows read, loaded and refused, the blank rows
+   * skipped and the entities inserted or already present, for a failed
+   * run too (as far as it got).
+   */
   public async seedDatabase(): Promise<{
     success: boolean;
     error?: string;
-    statistics?: any;
+    statistics?: SeedStatistics;
   }> {
     try {
       console.log("Starting database seeding process...");
@@ -1135,118 +1416,94 @@ export class BatchService {
         return { success: true };
       }
 
-      // Process XLS files to CSV
-      const csvFiles = this.processSeedDirectory();
-      if (csvFiles.length === 0) {
+      // Convert and check every seed file before inserting anything
+      let prepared: PreparedSeedFile[];
+      try {
+        prepared = this.prepareSeedFiles();
+      } catch (error) {
+        if (error instanceof SeedLoadError) {
+          return this.seedFailed(error.message, error.files);
+        }
+        throw error;
+      }
+      if (prepared.length === 0) {
         console.log("No CSV files generated. Skipping database loading.");
         return { success: false, error: "No CSV files to process" };
       }
 
-      console.log(`Generated ${csvFiles.length} CSV files for import.`);
+      console.log(`Generated ${prepared.length} CSV files for import.`);
+      const reports = prepared.map((file) => file.report);
 
-      // Track overall statistics
-      const overallStats = {
-        totalFiles: csvFiles.length,
-        processedFiles: 0,
-        failedFiles: 0,
-        entities: { loaded: 0, skipped: 0 },
-        facts: { loaded: 0, skipped: 0 },
-      };
-
-      // Load each CSV file into PostgreSQL
-      for (const csvPath of csvFiles) {
-        const fileName = path.basename(csvPath);
-        console.log(`\n--- Processing CSV: ${fileName} ---`);
-
+      for (const file of prepared) {
+        console.log(`\n--- Loading ${file.file} ---`);
+        const source = { file: file.file, rows: file.sheetRows };
         try {
-          // Load to PostgreSQL
-          console.log("Loading to PostgreSQL...");
-
-          const pgEntitiesResult = await this.loadEntitiesToPostgres(csvPath);
-          const pgFactsResult = await this.loadFactsToPostgres(csvPath);
-
-          // Process PostgreSQL entities result
-          if (pgEntitiesResult) {
-            overallStats.entities.loaded += pgEntitiesResult.loaded;
-            overallStats.entities.skipped += pgEntitiesResult.skipped;
-            console.log(
-              `PostgreSQL entities: ${pgEntitiesResult.loaded} loaded, ${pgEntitiesResult.skipped} skipped`,
-            );
-          } else {
-            console.error(
-              `⚠️  Failed to load entities to PostgreSQL from ${fileName}`,
-            );
-            overallStats.failedFiles++;
+          await this.loadEntitiesToPostgres(
+            file.csvPath,
+            source,
+            file.report.entities,
+          );
+          await this.loadFactsToPostgres(
+            file.csvPath,
+            source,
+            file.report.facts,
+          );
+        } catch (error) {
+          if (error instanceof SeedLoadError) {
+            file.report.refused += 1;
+            return this.seedFailed(error.message, reports);
           }
-
-          // Process PostgreSQL facts result
-          if (pgFactsResult) {
-            overallStats.facts.loaded += pgFactsResult.loaded;
-            overallStats.facts.skipped += pgFactsResult.skipped;
-            console.log(
-              `PostgreSQL facts: ${pgFactsResult.loaded} loaded, ${pgFactsResult.skipped} skipped`,
-            );
-          } else {
-            console.error(
-              `⚠️  Failed to load facts to PostgreSQL from ${fileName}`,
-            );
-          }
-
-          overallStats.processedFiles++;
-          console.log(`✅ Finished processing CSV: ${fileName}`);
-        } catch (fileError) {
-          console.error(`❌ Error processing ${fileName}:`, fileError);
-          overallStats.failedFiles++;
-          // Continue with next file
+          throw error;
         }
       }
 
-      // Summary report
-      console.log("\n=== Database Seeding Summary ===");
-      console.log(
-        `Files: ${overallStats.processedFiles}/${overallStats.totalFiles} successfully processed`,
-      );
-      if (overallStats.failedFiles > 0) {
-        console.log(`⚠️  Failed files: ${overallStats.failedFiles}`);
-      }
-      console.log(`\n--- PostgreSQL ---`);
-      console.log(`Entities:`);
-      console.log(`  - Successfully loaded: ${overallStats.entities.loaded}`);
-      console.log(`  - Skipped: ${overallStats.entities.skipped}`);
-      console.log(`Facts:`);
-      console.log(`  - Successfully loaded: ${overallStats.facts.loaded}`);
-      console.log(`  - Skipped: ${overallStats.facts.skipped}`);
-
-      // Determine overall success
-      const hasLoadedData =
-        overallStats.entities.loaded > 0 || overallStats.facts.loaded > 0;
-      const partialSuccess =
-        hasLoadedData &&
-        (overallStats.entities.skipped > 0 || overallStats.facts.skipped > 0);
-
-      if (!hasLoadedData) {
-        return {
-          success: false,
-          error: "No data was successfully loaded into the database",
-          statistics: overallStats,
-        };
-      }
-
-      if (partialSuccess) {
-        console.log(
-          "\n⚠️  Database seeding completed with warnings. Some data was skipped.",
-        );
-      } else {
-        console.log("\n✅ Database seeding completed successfully.");
-      }
-
-      return {
-        success: true,
-        statistics: overallStats,
-      };
+      const statistics = this.seedStatistics(reports);
+      this.logSeedReport(statistics);
+      console.log("\n✅ Database seeding completed successfully.");
+      return { success: true, statistics };
     } catch (error) {
       console.error("Error during database seeding:", error);
       return { success: false, error: error.message };
     }
+  }
+
+  private seedFailed(
+    error: string,
+    reports: SeedFileReport[],
+  ): { success: false; error: string; statistics: SeedStatistics } {
+    const statistics = this.seedStatistics(reports);
+    this.logSeedReport(statistics);
+    console.error(`\n❌ Database seeding refused: ${error}`);
+    return { success: false, error, statistics };
+  }
+
+  private seedStatistics(files: SeedFileReport[]): SeedStatistics {
+    const sum = (pick: (report: SeedFileReport) => number) =>
+      files.reduce((total, report) => total + pick(report), 0);
+    return {
+      files,
+      totals: {
+        files: files.length,
+        rowsRead: sum((r) => r.rowsRead),
+        blankRows: sum((r) => r.blankRows),
+        rowsAfterBlankRun10: sum((r) => r.rowsAfterBlankRun10),
+        refused: sum((r) => r.refused),
+        facts: { loaded: sum((r) => r.facts.loaded) },
+        entities: {
+          loaded: sum((r) => r.entities.loaded),
+          alreadyPresent: sum((r) => r.entities.alreadyPresent),
+        },
+      },
+    };
+  }
+
+  /** One line per file: rows read, loaded and refused (#15) */
+  private logSeedReport({ files, totals }: SeedStatistics) {
+    console.log("\n=== Database Seeding Report ===");
+    const line = (r: SeedFileReport | (typeof totals & { file: string })) =>
+      `${r.file}: ${r.rowsRead} rows read, ${r.facts.loaded} loaded, ${r.refused} refused` +
+      ` (${r.blankRows} blank rows skipped; entities ${r.entities.loaded} inserted, ${r.entities.alreadyPresent} already present)`;
+    for (const report of files) console.log(`  ${line(report)}`);
+    console.log(`  ${line({ ...totals, file: `All ${totals.files} files` })}`);
   }
 }
