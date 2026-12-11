@@ -12,7 +12,7 @@
 -- relation), so "role + aspect" is just role. A thing in two or more is a
 -- breach of Relica's rule; it is ENTERED where none of its supertypes has
 -- the same categories. Everything below an entry point inherits its breach,
--- so the list names entry points only (2,153 things hang from the 278).
+-- so the list names entry points only (2,164 things hang from the 281).
 --
 -- Checks:
 --   unlisted-entry-point         an entry point not on the accepted list, or
@@ -56,6 +56,8 @@ accepted(uid, cats, name) AS (
     ('400095', 'physical object + role', 'sewer tube'),
     ('553900', 'relation + role', 'PCE'),
     ('911985', 'information + role', 'Australian'),
+    -- aspect + occurrence
+    ('586698', 'aspect + occurrence', 'external leakage'),
     -- aspect + physical object
     ('41809', 'aspect + physical object', 'glaze finish'),
     ('41810', 'aspect + physical object', 'engobe finish'),
@@ -105,6 +107,9 @@ accepted(uid, cats, name) AS (
     ('490592', 'information + role', 'vendor document'),
     ('970081', 'information + role', 'vendor data set'),
     ('970161', 'information + role', 'inspection and condition monitoring baseline'),
+    -- occurrence + role
+    ('190564', 'occurrence + role', 'chemical cleaning'),
+    ('587946', 'occurrence + role', 'mechanical cleaning'),
     -- physical object + role
     ('40039', 'physical object + role', 'control room'),
     ('40040', 'physical object + role', 'corridor'),

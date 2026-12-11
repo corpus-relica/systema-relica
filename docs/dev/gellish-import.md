@@ -98,7 +98,7 @@ added, 36 skipped (20 ignore, 8 by hand, 7 incomplete, 1 the same fact again); 1
 rows in the seed files. One of the 8 by hand is 1195634 "ending is a kind of terminating",
 which made ending and terminating each other's only supertype (#19). 97 facts are stated twice.
 
-The release puts 2,153 things under two categories that don't nest (prescription under
+Grounded by Relica's closure seed (#19), the release puts 2,164 things under two categories that don't nest (prescription under
 information and relation, drawing under information and physical object, and others). They
 are accepted as released, with no import decision removing them (#20): the reasons are in
 `docs/dev/non-nesting-kinds.md`, and `docs/dev/non-nesting-kinds.check.sql` lists them, so a

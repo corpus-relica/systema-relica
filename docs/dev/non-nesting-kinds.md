@@ -6,8 +6,8 @@ A kind may be under several of those at once. It may not be under, for example, 
 and role, because the thing that plays a role is linked to it by "can play" (5343 on 2020), never
 as a subtype.
 
-The rule still governs what Relica writes. The Gellish July 2020 library breaks it in 2,153
-places. The 2012 library broke it in 54. The operator decided on 2026-12-10 to **accept the 2020
+The rule still governs what Relica writes. The Gellish July 2020 library, grounded by Relica's
+closure seed (#19), breaks it in 2,164 places. The 2012 library broke it in 54. The operator decided on 2026-12-10 to **accept the 2020
 library as Gellish wrote it**: nothing is curated away. The breaches are listed in
 `docs/dev/non-nesting-kinds.check.sql`, and this page records why each kind of breach was
 accepted.
@@ -22,8 +22,8 @@ It needs a 2020 install with text UIDs. It prints only problems, so 0 rows means
 matches the accepted list.
 
 A breach is **entered** where none of a thing's supertypes is in the same categories. Everything
-below inherits it. So the list names only entry points: 278 of them, which together cover the
-2,153 things. The check also reports these problems:
+below inherits it. So the list names only entry points: 281 of them, which together cover the
+2,164 things. The check also reports these problems:
 
 - the seven roots nest differently from the way described above;
 - the languages are no longer where Add Name reads them;
@@ -84,7 +84,7 @@ practice:
   information. `create` accepts one, because it wants a physical object.
 - The graph draws them in the physical object compartment.
 
-## Physical object and role (226 entry points, about 490 things)
+## Physical object and role (226 entry points, about 493 things)
 
 Almost all of these come from the buildings file. They are kinds filed under a role as if they
 were a subtype of it, for example:
@@ -110,6 +110,16 @@ Remodelling them is library work for later. By precedence their category is phys
   three of information, physical object and role. Their category is role, or physical object for
   the schematic.
 - **Aspect and relation (2):** 1752 mathematical point and 551285 flash point.
+- **Occurrence and role (2, 4 things):** 190564 chemical cleaning and 587946 mechanical
+  cleaning are kinds of 190609 cleaning, an occurrence, and also values (1726) of 850762
+  cleaning method, which 2020 puts under method, a role. The library uses an occurrence kind
+  as the value of a method aspect. By precedence their category is role.
+- **Aspect and occurrence (1, 4 things):** 586698 external leakage is a kind of 586699 leakage
+  (under 193537 failure, an occurrence) and a value of 553164 failure mode, a quality: an
+  occurrence kind used as the value of a failure-mode aspect. Its category is aspect.
+
+These last three became visible only once #19 grounded their supertypes (processing and
+failure were cut off from "anything" as released); the operator accepted them on 2026-12-11.
 
 ### One UID for two things
 
