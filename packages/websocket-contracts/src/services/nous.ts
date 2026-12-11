@@ -199,7 +199,7 @@ export const NOUSEmbedResponseSchema = z.discriminatedUnion("ok", [
  * mention and the evidence cards it already read under the caller's scope, and
  * NOUS reads no graph data, checks no scope and holds no credential (ADR-026
  * "Scope Clarification"). The judge model, its cut-off and the verdict rules
- * are NOUS's, so #1310 calibrates them in one place.
+ * are NOUS's, so calibrating them (#1310, #49) happens in one place.
  *
  * One item per mention; `retrieval` is the mention's search, so the judge never
  * answers `probably-new` when meaning search was unavailable.
@@ -234,8 +234,9 @@ export const NOUSJudgementSchema = z.object({
 
 /**
  * NOUS's answer to JUDGE, returned as the ack; a failure is DATA, as for EMBED.
- * `calibrated` is true when the model and cut-off are the ones #1310 measured
- * on held-out cases (jev-1.13.0 at 0.75).
+ * `calibrated` is false by default: #1310 measured jev-1.13.0 at 0.75 on the
+ * Gellish 2012 library, which is not measured on the Gellish 2020 library (#23);
+ * #49 re-measures. NOUS's JUDGE_CALIBRATED overrides it.
  */
 export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
   z.object({

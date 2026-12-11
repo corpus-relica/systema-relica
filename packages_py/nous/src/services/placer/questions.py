@@ -4,7 +4,9 @@ ctx `place-eval/placelab/questions.py` (#1426), itself the placement lab's
 order, so a question's JSON is the lab's byte for byte.
 
 A change here changes what was measured: re-run place-eval (its tune split, and a new
-hold-out) before `calibrated` may stay true (config.CALIBRATED_PLACEMENTS).
+hold-out) before a setting goes into config.CALIBRATED_PLACEMENTS. #1427's measurement
+(jev-1.13.0 at 0.9, set 4) was on the Gellish 2012 library; it is
+not measured on the Gellish 2020 library (#23), so nothing is calibrated until #49.
 
 Conventions from jev-1.13's documented jagged edges: names, never UIDs, in anything the
 model sees; one hop per question (lineage is pre-resolved and handed over as text);

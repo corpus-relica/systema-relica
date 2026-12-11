@@ -16,11 +16,13 @@ import { uidSchema } from "@relica/types";
  * what a thing that isn't there yet is a kind OF.
  *
  * Archivist reads, in the caller's collections, the 1146 spine (every kind
- * and its supertypes, the "to occur" verb tree left out) and finds each
+ * and its supertypes; nothing is left out since #21) and finds each
  * concept's nearest kinds (search:hybrid on the word, plus the nearest kinds
  * by meaning with no cut). NOUS's placer (`nous.ai/place`) walks the spine
  * with Jev and answers candidate parents; Archivist writes their cards.
- * Measured in ctx `place-eval/` (set 4, #1426), calibrated on its hold-out.
+ * Measured in ctx `place-eval/` (set 4, #1426) on the Gellish 2012 library;
+ * not measured on the Gellish 2020 library (#23), so `calibrated` is false
+ * by default until #49 re-measures.
  */
 
 /** The most concepts one call may carry: a call is answered within one WS request. */
@@ -161,10 +163,10 @@ export type SuggestSupertypeAnswer = z.infer<
 >;
 
 /**
- * Who judged, as resolve's: `calibrated` is true when the model and cut-off
- * are the ones #1427 measured on place-eval set 4's hold-out (jev-1.13.0 at
- * 0.9: 82–85% acceptable or better, a confident right 10 of 13), false for
- * any other. `available: false` means no judge answered: every status `review`.
+ * Who judged, as resolve's: `calibrated` is false by default. #1427 measured
+ * jev-1.13.0 at 0.9 on place-eval set 4's hold-out (82–85% acceptable or
+ * better, a confident right 10 of 13) on the Gellish 2012 library; that is
+ * not measured on the Gellish 2020 library (#23), and #49 re-measures. `available: false` means no judge answered: every status `review`.
  */
 export const SuggestSupertypeJudgeInfoSchema = ResolveJudgeInfoSchema;
 

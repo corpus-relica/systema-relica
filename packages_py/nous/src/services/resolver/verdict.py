@@ -6,8 +6,9 @@ best variant: the two-step "is any of these it?" made Jev worse). The verdict:
 - probably-new: "a new thing" >= the cut-off, never when meaning search was
   unavailable (a candidate may have been missed);
 - ambiguous: anything else, and any item the judge couldn't answer.
-`calibrated` is true for the judge and cut-off #1310 measured on held-out cases
-(jev-1.13.0 at 0.75, config.CALIBRATED_JUDGES), false for any other.
+`calibrated` is false by default (config.CALIBRATED_JUDGES is empty): #1310 measured
+jev-1.13.0 at 0.75 on held-out cases on the Gellish 2012 library, and it is
+not measured on the Gellish 2020 library (#23); #49 re-measures.
 """
 
 import asyncio

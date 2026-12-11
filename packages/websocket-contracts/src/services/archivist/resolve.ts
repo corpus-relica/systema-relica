@@ -210,9 +210,9 @@ export const ResolveVerdictSchema = z.enum([
 export type ResolveVerdict = z.infer<typeof ResolveVerdictSchema>;
 
 /**
- * Who judged, with what cut-off. `calibrated` is true when that model and
- * cut-off were measured on held-out cases (#1310: jev-1.13.0 at 0.75), false
- * for any other. `available: false` means no judge answered
+ * Who judged, with what cut-off. `calibrated` is false by default: #1310
+ * measured jev-1.13.0 at 0.75 on the Gellish 2012 library, and that setting is
+ * not measured on the Gellish 2020 library (#23); #49 re-measures. `available: false` means no judge answered
  * (NOUS down, slow or unconfigured): every verdict is `ambiguous`.
  */
 export const ResolveJudgeInfoSchema = z.object({

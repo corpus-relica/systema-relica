@@ -234,7 +234,8 @@ module.exports = {
         EMBED_MODEL: process.env.EMBED_MODEL || '',
         EMBED_DIMENSIONS: process.env.EMBED_DIMENSIONS || '',
         // Resolve's judge (#1309). Unset = NOUS's defaults (TypeSafe's Jev,
-        // jev-1.13.0, cut-off 0.75, calibrated by #1310).
+        // jev-1.13.0, cut-off 0.75; not calibrated: #1310 measured it on 2012,
+        // and it is not measured on the Gellish 2020 library, #23, #49).
         TYPESAFE_API_KEY: process.env.TYPESAFE_API_KEY || '',
         JUDGE_PROVIDER: process.env.JUDGE_PROVIDER || '',
         JUDGE_MODEL: process.env.JUDGE_MODEL || '',
