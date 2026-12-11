@@ -16,10 +16,7 @@
 --   library-dead-end         a dead end that a library fact mentions, or that
 --                            a library fact puts something below (the detail:
 --                            how many things hang below it)
---   relica-dead-end          a dead end only Relica's facts mention, besides
---                            the known ones below
---   known-dead-end-gone      a known Relica dead end that is grounded now, or
---                            that nothing mentions: delete it from the list
+--   relica-dead-end          a dead end only Relica's facts mention
 --   cycle                    a kind that is its own supertype through 1146/1726
 --   closure-repeats-release  a Relica-authored 1146/1726 fact (author
 --                            'Relica (#…)') in a library collection that a
@@ -28,20 +25,11 @@
 --                            collection whose left-hand thing no other fact
 --                            mentions (it defines something nothing uses)
 --
--- Known Relica dead ends, fixed in #21: 2012 occurrence kinds that Gellish 2020
--- removed, still used by Relica's own seeds (the Minecraft lab, Marc's Facts):
--- 193434 accumulation, 193505 destruction, 193517 emission, 193531 explosion,
--- 193698 living, 193769 repair, 193794 making, 194206 conveyance, 194371
--- elimination, 194551 behaviour, 194974 following, 194983 fuming, 195020
--- hitting, 195047 impinging, 195217 regenerating, 195243 restoring.
+-- Relica's seeds had sixteen relica-dead-ends until #21: 2012 occurrence kinds
+-- Gellish 2020 renumbered (193505 destruction is 190936 destroying on 2020),
+-- which #21 re-pointed to the 2020 kinds.
 
 WITH RECURSIVE
-known_relica_dead_ends(uid) AS (
-  VALUES ('193434'::text COLLATE "C"), ('193505'), ('193517'), ('193531'),
-         ('193698'), ('193769'), ('193794'), ('194206'), ('194371'),
-         ('194551'), ('194974'), ('194983'), ('195020'), ('195047'),
-         ('195217'), ('195243')
-),
 tax AS MATERIALIZED (
   SELECT DISTINCT lh_object_uid AS lh, rh_object_uid AS rh FROM facts
    WHERE rel_type_uid IN ('1146', '1726') AND lh_object_uid <> rh_object_uid
@@ -99,11 +87,7 @@ SELECT 'library-dead-end' AS problem, d.u AS uid,
 UNION ALL
 SELECT 'relica-dead-end', d.u, n.name || ' (' || d.things_below || ' below)'
   FROM dead_ends d LEFT JOIN name_of n ON n.uid = d.u
- WHERE NOT d.library AND d.u NOT IN (SELECT uid FROM known_relica_dead_ends)
-UNION ALL
-SELECT 'known-dead-end-gone', k.uid, 'grounded now, or nothing mentions it'
-  FROM known_relica_dead_ends k
- WHERE k.uid NOT IN (SELECT u FROM dead_ends WHERE NOT library)
+ WHERE NOT d.library
 UNION ALL
 SELECT DISTINCT 'cycle', up.start, n.name
   FROM up LEFT JOIN name_of n ON n.uid = up.start

@@ -28,6 +28,11 @@ were grounded (#19), and lists what to report to Andries van Renssen.
   has, one repeated release fact 1571993 and one (scope ⊂ extent) contradicted 2020's scope ⊂
   description. The two still needed moved into the #19 file: 102000518 contactor size ⊂ 551034
   size, and 790368 draft 1726 790616 document content status.
+- **Relica's own seeds name 2020 kinds (#21).** Seeds 099 and 199 used sixteen 2012
+  occurrence kinds 2020 renumbered (193505 destruction is 190936 destroying, 193769 repair
+  is 190138 repairing …), which the check listed as known dead ends. #21 re-pointed those
+  rows, so it lists none, and a `relica-dead-end` now means a seed names something the
+  library doesn't define.
 
 The curated supertypes keep each kind in one quintessential category where there was a
 choice (`docs/dev/non-nesting-kinds.check.sql`). Three kinds that become visible once their
@@ -37,10 +42,6 @@ aspect and occurrence); they are decided with the other accepted ones (#20).
 
 ## Not done here
 
-- **Sixteen dead ends only Relica's own seeds mention** (the Minecraft lab, Marc's Facts):
-  2012 occurrence kinds 2020 removed, such as 193505 destruction and 193769 repair. Grounding
-  them would add vocabulary the library dropped, so #21 re-points Relica's rows to 2020 kinds.
-  The check lists them as known until then.
 - **Kinds C3 can't order.** 4838 qualitative bounding of an aspect, 1772 positioning in a
   property space, three equipment kinds (100032 crystalliser, 520073 cyclone separator,
   520084 distillation column) and the kinds below them reach 730000, but their supertypes

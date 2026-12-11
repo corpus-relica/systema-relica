@@ -35,7 +35,7 @@ import { Uid, isUid } from "@relica/types";
  *     with `supports` / `contradicts` subtypes (evidence-first orientation:
  *     evidence > rel > proposition, role-1 evidence / role-2 evidenced).
  *   - the assertion shape, as `say` records a line (#1186, Formal English
- *     §2.4): act --4786 output--> the words (an assertion expression, 970025)
+ *     §2.4): act --4786 output--> the words (an assertion expression, 553991)
  *     --4996 presents--> the claim; performer via 4761.
  *
  * Methods checked here:
@@ -62,11 +62,11 @@ import { Uid, isUid } from "@relica/types";
  * (2069) — invoked on the asserter or the driver (#1271; physical object before):
  *   assertClaim(actKindUid, claimKindUid, claimName, aboutUid?, text?) — composite: the
  *     assertion act (performer = self via 4761), its words ("<claim> - words",
- *     970025: act > 4786 > words), the claim (a value) the words present
+ *     553991: act > 4786 > words), the claim (a value) the words present
  *     (words > 4996 > claim), optional 1273 aboutness
  *   drives / removeDrivership / getDrivenVehicles — the standing drivership
  *     association (party-first, ⊂ 5542 usage), dup-guarded write + exact-match removal
- *   drove(vehicleUid, beginMs?, endMs?) — composite: a 194168 driving episode with
+ *   drove(vehicleUid, beginMs?, endMs?) — composite: a 191030 driving episode with
  *     performer self, participant vehicle, optional 4872 period
  *
  * On 670122 vehicle, instance-dispatched (2069) — invoked on the vehicle (#1271):
@@ -90,17 +90,17 @@ const VEHICLE_UID = "670122"; // mount for getDriver (#1271); motor vehicle's su
 const ORGANIZATION_UID = "990008";
 const RELATION_BETWEEN_INDIVIDUALS_UID = "5516"; // evidentiary family parent
 const USAGE_REL_UID = "5542"; // usage of a physical object by a party — drivership's parent
-const DRIVING_KIND_UID = "194168"; // library: driving ⊂ 193831 control
+const DRIVING_KIND_UID = "191030"; // library: driving ⊂ 190756 controlling (2012: 194168)
 const PARTICIPANT_REL = "5644"; // involvement as participant
 const INCLUDES_REL = "5630"; // includes as information, whole first (#1186)
 const QUALIFICATION_OF_REL = "1726"; // a piece of information is a value of its kind
 const PRESENTATION_REL = "4996"; // words > 4996 > claim
-const WORDS_KIND_UID = "970025"; // assertion (expression): what an assertion act outputs
+const WORDS_KIND_UID = "553991"; // assertion (an expression): what an asserting act outputs (2012: 970025)
 const ABOUTNESS_REL = "1273";
 const PERFORMER_REL = "4761"; // involvement as performer
 const OUTPUT_REL = "4786"; // involvement as output (act > 4786 > produced information)
 const CLASSIFICATION_REL = "1225";
-const ASSERTION_ACT_UID = "194179"; // assertion (declaration, an occurrence)
+const ASSERTION_ACT_UID = "193278"; // asserting (a declaring, an occurrence; 2012: 194179)
 const PERSON_UID = "990010";
 
 // The #979 model facts (and the minted evidentiary family) live in this collection.

@@ -44,17 +44,17 @@ describe("graph methods for document import — content check (#1269, #1274, #12
 
   const ANYTHING = "730000";
   const OCCURRENCE = "193671";
-  const COMMUNICATION = "193469";
+  const COMMUNICATION = "190668"; // communicating (2020; 2012 had 193469 communication)
   const DATE = "550571";
   const PERSON = "990010";
-  const CONVERSATION = "193696";
-  const EXPRESSION = "193357";
+  const CONVERSATION = "193211"; // conversing ⊂ communicating
+  const EXPRESSION = "191226"; // expressing
   const SPEECH = "493670";
   const STATEMENT = "491285";
   const ARTEFACT = "730063";
   // Gellish's screen kind (file 22, migration 018); a library UID, the same everywhere
   const VISUAL_DISPLAY_UNIT = "70449";
-  const DISPLAY = "194490";
+  const DISPLAY = "190995"; // displaying
   const TEXT = "610425";
   const MESSAGE = "910107";
 

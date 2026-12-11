@@ -177,9 +177,11 @@ describe("Involvement methods — content check (#691)", () => {
         "physical object",
         uniqueName("Performer"),
       );
+      // Gellish 2020 grants focal point (5584's role 2) through "involved in
+      // a party" to persons, the nearest grant on its chain (#21)
       const focalPointUid = await createIndividual(
-        poKindUid,
-        "physical object",
+        "990010",
+        "person",
         uniqueName("FocalPoint"),
       );
       const inputUid = await createIndividual(

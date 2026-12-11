@@ -396,7 +396,7 @@ People and organizations (#1271; on physical object before, so every physical ob
 | `removeDrivership` | No longer drives it (`vehicleUid`) |
 | `getDrivenVehicles` | The vehicles this party drives |
 | `drove` | An episode of driving (`vehicleUid`, `beginMs?`, `endMs?`) |
-| `assertClaim` | This party asserts a claim (`actKindUid`, `claimKindUid`, `claimName`, `aboutUid?`, `text?`): the act (performed by this party) outputs the words ("<claim> - words", 970025), which present the claim, a piece of information (#1186) |
+| `assertClaim` | This party asserts a claim (`actKindUid`, `claimKindUid`, `claimName`, `aboutUid?`, `text?`): the act (performed by this party) outputs the words ("<claim> - words", 553991 assertion), which present the claim, a piece of information (#1186) |
 | `owns` | This party owns a thing (`ownedUid`; 4907, owner first; a repeat is a no-op). On anything until #1302 |
 | `getOwned` | What this party owns |
 | `removeOwnership` | No longer owns it (`ownedUid`; 4907 exactly, #1271) |
