@@ -89,7 +89,8 @@ export class CacheService {
     }
     this.logger.log(
       `[Cache] Taxonomy caches built: ${status.lineageKeys} lineages, ${status.subtypesKeys} subtypes sets, ` +
-        `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} entities without a C3 lineage`,
+        `${status.staleKeysRemoved} stale keys removed, ${status.c3Errors.length} entities without a lineage (a cycle), ` +
+        `${status.c3Fallbacks.length} ordered without C3`,
     );
     return status;
   }

@@ -27,6 +27,7 @@ describe("Prism CacheService taxonomy build (#1047)", () => {
     total: 10,
     progress: 0,
     c3Errors: [],
+    c3Fallbacks: [],
     ...overrides,
   });
 
