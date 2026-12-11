@@ -33,13 +33,15 @@ If you want to reuse the Gellish dictionary outside Systema Relica, get it, and 
 |---|---|
 | `099_systema relica - Individuals.xlsx` | Individuals the platform itself needs |
 | `199_SHRDLUR.xlsx` | Example model |
-| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym. |
+| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym; `900_role grants, Relica-authored (#21)` lets a social entity play owner, which the release grants to nothing. |
 
 These are © Ad Specmentis Foundation and licensed under the [AGPL-3.0](../LICENSE), like the rest of the repository.
 
-## Before #16, #17, #19 and #21 land
+## Relica's seeds on Gellish 2020
 
-The library moved from Gellish's October 2012 files to the July 2020 release in #18.
-Relica's own seeds (099, 199, 900) still name some 2012 things, so a fresh install from
-these files loads and reads, but its writes are refused until #16, #17, #19 and #21 bring
-Relica's methods, vocabulary and closures over to 2020.
+The library moved from Gellish's October 2012 files to the July 2020 release in #18, and
+#16, #17, #19 and #21 brought Relica's methods, vocabulary and closures over to it: Relica's
+seeds name only things the 2020 library defines, and every fact in them passes Submit's
+check (the content check `relica-facts-pass-submit`). Relica's own kinds that 2020 has under
+the same name and supertype (motor vehicle, product, tower, clock, time scale) were dropped
+for the library's; a new seed row uses the library's kind rather than adding a twin.
