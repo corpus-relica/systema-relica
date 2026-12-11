@@ -21,19 +21,23 @@ import { Uid } from "@relica/types";
  *
  * Fixtures, all named with one unique token:
  *   A ⊂ physical object, B ⊂ A, R ⊂ role, R2 ⊂ role, b ⊂ B (individual)
- *   A > 4714 > R                                   (visible collection)
- *   B > 4714 > R2                                  (hidden collection)
+ *   A > 5343 > R                                   (visible collection)
+ *   B > 5343 > R2                                  (hidden collection)
  *   Q ⊂ physical object, C ⊂ A and C ⊂ Q, D ⊂ C, R3 ⊂ role (#1201)
- *   C > 4714 > R3                                  (visible collection)
+ *   C > 5343 > R3                                  (visible collection)
  *   S ⊂ aspect                                       (#1251)
  *   S > 5738 "is by definition an intrinsic aspect of a" > A  (visible)
- *   D > 4714 > C: both ends in D's hierarchy         (visible)
+ *   D > 5343 > C: both ends in D's hierarchy         (visible)
+ *
+ * The grants are 5343 "can by definition possibly play a role as a", Gellish
+ * 2020's (#16, #22): 2012's 4714 has no facts on 2020. Relica writes them
+ * player first; the library's are role first.
  */
 describe("core sample, in the caller collections — E2E (#1173)", () => {
   const PHYSICAL_OBJECT_UID = "730044";
   const ROLE_UID = "160170";
   const ANYTHING_UID = "730000";
-  const CAN_PLAY_ROLE = "4714";
+  const CAN_PLAY_ROLE = "5343";
   const ASPECT_UID = "790229";
   const INTRINSIC_ASPECT = "5738";
   const token = `core${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
@@ -111,7 +115,7 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
       lh_object_uid: uid[player],
       lh_object_name: `${token} ${player}`,
       rel_type_uid: CAN_PLAY_ROLE,
-      rel_type_name: "can have a role as a",
+      rel_type_name: "can by definition possibly play a role as a",
       rh_object_uid: uid[role],
       rh_object_name: `${token} ${role}`,
       collection_uid: collectionUid,
@@ -207,21 +211,39 @@ describe("core sample, in the caller collections — E2E (#1173)", () => {
   });
 
   it("reads the top of the hierarchy first, though it defines nothing (#1201)", async () => {
+    // The library grants roles to "anything" role first
+    // (`relator > 5343 > anything`), so the root is on either end.
     const rootGrants = await pgPool.query(
       `SELECT DISTINCT collection_uid FROM facts
-       WHERE lh_object_uid = $1 AND rel_type_uid = $2`,
+       WHERE $1 IN (lh_object_uid, rh_object_uid) AND rel_type_uid = $2`,
       [ANYTHING_UID, CAN_PLAY_ROLE],
     );
     const rootCollections = rootGrants.rows.map((row) => row.collection_uid);
     expect(rootCollections.length).toBeGreaterThan(0);
+    // The hierarchy is read in the caller's collections, so the caller also
+    // sees physical object's own chain up to the root (#22: on Gellish 2020
+    // it lies in other collections than the root's grants).
+    const chain = await pgPool.query(
+      `WITH RECURSIVE up(uid) AS (
+         SELECT $1::text COLLATE "C"
+         UNION SELECT f.rh_object_uid FROM facts f JOIN up ON f.lh_object_uid = up.uid
+          WHERE f.rel_type_uid = '1146')
+       SELECT DISTINCT f.collection_uid FROM facts f JOIN up ON f.lh_object_uid = up.uid
+        WHERE f.rel_type_uid = '1146' AND f.collection_uid IS NOT NULL`,
+      [PHYSICAL_OBJECT_UID],
+    );
+    const chainCollections = chain.rows.map((row) => row.collection_uid);
 
     const facts = await linearization.getCoreSample(uid.B, CAN_PLAY_ROLE, [
       visible,
       hidden,
       ...rootCollections,
+      ...chainCollections,
     ]);
 
-    expect(facts[0].lh_object_uid).toBe(ANYTHING_UID);
+    expect([facts[0].lh_object_uid, facts[0].rh_object_uid]).toContain(
+      ANYTHING_UID,
+    );
     expect(grants(facts)).toEqual([grantOnA, grantOnB]);
   });
 
