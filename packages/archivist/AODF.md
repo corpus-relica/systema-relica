@@ -411,7 +411,7 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 
 ## RESOLVE (#1309)
 
-`search:resolve` answers which existing thing each mention means, for programs (an importer filling a method's parameter, the modeller agent filling a session field). Designed and measured in the resolve lab (ctx `resolve-eval/DECISIONS.md`).
+`search:resolve` answers which existing thing each mention means, for programs (an importer filling a method's parameter, the modeller agent filling a session field). Designed and measured in the resolve lab (ctx `resolve-eval/DECISIONS.md`; its evaluation sets and harness are in a private repository, not published here).
 
 - **Flow** (`src/resolve/`, `ResolveModule`, `ResolveService.resolve`, routed on `ArchivistGateway` through `SearchHandlers.handleResolve`):
   1. Refuse a hidden `under` or a hidden related or end UID (`resolveHiddenThingMessage`); an empty scope reads nothing.
@@ -450,7 +450,7 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 
 ## SUGGEST A SUPERTYPE (#1427)
 
-`search:suggest-supertype` answers which existing kinds a new concept is a kind of. The pipeline was measured in ctx `place-eval/` (#1426) and runs in NOUS's placer; Archivist reads and writes the cards.
+`search:suggest-supertype` answers which existing kinds a new concept is a kind of. The pipeline was measured in ctx `place-eval/` (#1426; its evaluation sets and harness are in a private repository, not published here) and runs in NOUS's placer; Archivist reads and writes the cards.
 
 - **Flow** (`src/placement/`, `PlacementModule`, `PlacementService.suggest`, routed on `ArchivistGateway` through `SearchHandlers.handleSuggestSupertype`):
   1. An empty scope reads nothing (every status `review`).

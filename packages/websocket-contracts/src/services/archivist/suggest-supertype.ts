@@ -20,7 +20,8 @@ import { uidSchema } from "@relica/types";
  * concept's nearest kinds (search:hybrid on the word, plus the nearest kinds
  * by meaning with no cut). NOUS's placer (`nous.ai/place`) walks the spine
  * with Jev and answers candidate parents; Archivist writes their cards.
- * Measured in ctx `place-eval/` (set 4, #1426) on the Gellish 2012 library;
+ * Measured on a private evaluation set (set 4, #1426; the set and its harness
+ * are in a private repository, not published here) on the Gellish 2012 library;
  * not measured on the Gellish 2020 library (#23), so `calibrated` is false
  * by default until #49 re-measures.
  */
@@ -164,7 +165,8 @@ export type SuggestSupertypeAnswer = z.infer<
 
 /**
  * Who judged, as resolve's: `calibrated` is false by default. #1427 measured
- * jev-1.13.0 at 0.9 on place-eval set 4's hold-out (82–85% acceptable or
+ * jev-1.13.0 at 0.9 on place-eval set 4's hold-out (set 4 and its harness are
+ * in a private repository; 82–85% acceptable or
  * better, a confident right 10 of 13) on the Gellish 2012 library; that is
  * not measured on the Gellish 2020 library (#23), and #49 re-measures. `available: false` means no judge answered: every status `review`.
  */

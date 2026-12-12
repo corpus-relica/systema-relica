@@ -235,7 +235,7 @@ export const NOUSJudgementSchema = z.object({
 /**
  * NOUS's answer to JUDGE, returned as the ack; a failure is DATA, as for EMBED.
  * `calibrated` is false by default: #1310 measured jev-1.13.0 at 0.75 on the
- * Gellish 2012 library, which is not measured on the Gellish 2020 library (#23);
+ * Gellish 2012 library (on evaluation sets in a private repository), which is not measured on the Gellish 2020 library (#23);
  * #49 re-measures. NOUS's JUDGE_CALIBRATED overrides it.
  */
 export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
@@ -266,8 +266,8 @@ export const NOUSJudgeResponseSchema = z.discriminatedUnion("ok", [
  * UID) and each concept's nearest kinds (`found`, best first). No kind is
  * left out since #21: the 2012 "to occur" verb tree place-eval left out isn't
  * in the 2020 library. NOUS's placer walks the spine with its judge; it reads
- * no graph data and keeps nothing between calls. The questions, thresholds and status rules are NOUS's (ctx
- * `place-eval/`).
+ * no graph data and keeps nothing between calls. The questions, thresholds and status rules are NOUS's (the placer's
+ * evaluation harness is in a private repository).
  */
 export const PLACE_MAX_SPINE_ROWS = 60000;
 

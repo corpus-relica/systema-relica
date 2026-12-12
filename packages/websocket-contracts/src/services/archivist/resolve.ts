@@ -17,8 +17,8 @@ import { uidSchema, type Uid } from "@relica/types";
  * description, related things' neighbours, the batch's other mentions), writes
  * an evidence card for each from the caller's collections, and asks NOUS's
  * judge (`nous.ai/judge`) to pick one. The answer is a verdict with the
- * candidates and their cards. Designed and measured in the resolve lab
- * (ctx `resolve-eval/DECISIONS.md`).
+ * candidates and their cards. Designed and measured in the resolve lab (its
+ * evaluation sets and harness are in a private repository, not published here).
  */
 
 /** The most mentions one call may carry: a call is answered within one WS request. */
@@ -211,7 +211,8 @@ export type ResolveVerdict = z.infer<typeof ResolveVerdictSchema>;
 
 /**
  * Who judged, with what cut-off. `calibrated` is false by default: #1310
- * measured jev-1.13.0 at 0.75 on the Gellish 2012 library, and that setting is
+ * measured jev-1.13.0 at 0.75 on the Gellish 2012 library (on evaluation sets in
+ * a private repository), and that setting is
  * not measured on the Gellish 2020 library (#23); #49 re-measures. `available: false` means no judge answered
  * (NOUS down, slow or unconfigured): every verdict is `ambiguous`.
  */
