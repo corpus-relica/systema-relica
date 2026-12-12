@@ -2,7 +2,7 @@
 
 # Deployment
 
-> **An example, not a recipe.** This is how the maintainer deploys Relica: two DigitalOcean droplets, `stage.relica.dev` and `relica.dev`, made with `doctl`, deployed by GitHub Actions with the maintainer's `DO_*` secrets. It is kept as an example of a production deployment. To run your own, put your domain, host and secrets in their place; for a single machine, the appliance in [`docs/dev/appliance.md`](dev/appliance.md) is simpler.
+> This is the maintainer's own deployment (relica.dev and stage.relica.dev), kept as an example. For a single machine, see [the appliance](dev/appliance.md).
 
 ## PM2 Deployment (Recommended for Stage/Dev)
 
