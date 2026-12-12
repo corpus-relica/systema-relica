@@ -26,8 +26,6 @@
     "docker:down": "docker-compose down",
     "docker:build": "docker-compose up --build -d",
     "docker:logs": "docker-compose logs -f",
-    "docker:status": "./scripts/docker-status.sh",
-    "docker:logs:smart": "./scripts/docker-logs.sh",
     "deploy:stage": "./scripts/deploy-stage.sh",
     "deploy:stop": "pm2 stop all",
     "deploy:restart": "pm2 restart all",
