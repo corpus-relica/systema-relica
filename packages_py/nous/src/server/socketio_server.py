@@ -19,6 +19,8 @@ from ..services.placer.judge import build_placement_judge_factory
 from ..services.placer.run import place_concepts
 
 logger = logging.getLogger(__name__)
+socketio_logger = logging.getLogger(f"{__name__}.socketio")
+socketio_logger.setLevel(logging.WARNING)
 
 # Modelling session proposals (#1170): websocket-contracts NOUSActions.
 # SESSION_SUGGEST and NOUSEvents.SESSION_SUGGESTIONS.
@@ -54,11 +56,10 @@ class NOUSSocketIOServer:
     """Socket.IO server for NOUS service"""
 
     def __init__(self):
-        # Create Socket.IO server
         self.sio = socketio.AsyncServer(
             cors_allowed_origins="*",
-            logger=logger,
-            engineio_logger=logger,
+            logger=socketio_logger,
+            engineio_logger=False,
             max_http_buffer_size=MAX_HTTP_BUFFER_SIZE,
         )
 
