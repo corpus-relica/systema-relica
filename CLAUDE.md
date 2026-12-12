@@ -97,6 +97,24 @@ Portal (API) -> Clarity2 (OSM) -> Archivist (Storage)
 For detailed patterns, service-specific implementation details, and integration examples, see individual service documentation:
 - @packages/[service]/AODF.md - Service-specific patterns and development guidance
 
+### No comments in code
+
+Code carries no comments. Agents write most of this code, and agent comments narrate what the code already says ("Build WHERE clauses", "Convert null to undefined") or state rules nothing enforces, which then drift from the code with no error. Put what a comment would have said where it is kept true:
+
+- **What the code does** → names and types. If a block needs a sentence to be understood, rename it, extract it, or give it a type that says it.
+- **A rule** ("must match X", "keep in sync with Y", "do not remove", "deliberately unscoped") → a test, type or lint rule that fails when the rule is broken, like the guard specs `orientation-policy.spec.ts` and `e2e-isolation-policy.spec.ts`. Write the guard first, then delete the comment. If no guard is possible, put the rule in `PROJECT_LORE.md` or the package's `AODF.md`.
+- **Why it is this way** (a decision, a rejected alternative, an operator ruling) → the commit message, the issue, an ADR, or `PROJECT_LORE.md` when a future session would otherwise get it wrong. Not an issue number in the code: `git log` and the lore carry `#NNN`.
+
+**Kept:**
+- Comments a test or tool reads: `orientation-policy: <reason>`, `e2e-policy-exception: <reason>`, `// prettier-ignore`.
+- `@ts-expect-error` in type tests (`__type-tests__`): there it is the test.
+- A lint or type suppression only where the rule is wrong for that line, with the reason on the same line. A suppression of a rule that guards correctness (the UID rules, `eslint/uid-rules.cjs`) is a bug to fix, never to suppress.
+- Doc comments on exported contracts: `@relica/types`, `@relica/websocket-contracts` schemas and actions, Python public docstrings.
+- A quirk of something we don't control (pgvector, socket.io, a library, the Gellish release), stated in one line.
+- License headers, and the header of a SQL migration or check script (they are run by hand and read by people).
+
+**Existing comments:** remove them in files a change already touches, not in a sweep. A comment that claims a coupling or a rule gets its guard before it goes; if you can't write one in scope, move the rule to the lore and say so in the PR.
+
 ## File Organization Conventions
 
 ### Package Structure Standards
