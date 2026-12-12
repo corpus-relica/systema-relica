@@ -1,8 +1,8 @@
 # Context — Ubiquitous Language
 
 The project's shared vocabulary. Terms only — no implementation details, no specs,
-no decisions. Decisions live in `docs/dev/ADR/`; operational lore lives in
-`../systema-relica-public-ctx/PROJECT_LORE.md`.
+no decisions. Decisions live in `docs/dev/ADR/`; each service's rules and
+troubleshooting live in its `AODF.md`.
 
 Gellish and quintessential terminology (kind, individual, fact, aspect, occurrence,
 role, state, relation) is the project's foundational language and is documented in

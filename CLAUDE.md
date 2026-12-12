@@ -102,8 +102,8 @@ For detailed patterns, service-specific implementation details, and integration 
 Code carries no comments. Agents write most of this code, and agent comments narrate what the code already says ("Build WHERE clauses", "Convert null to undefined") or state rules nothing enforces, which then drift from the code with no error. Put what a comment would have said where it is kept true:
 
 - **What the code does** → names and types. If a block needs a sentence to be understood, rename it, extract it, or give it a type that says it.
-- **A rule** ("must match X", "keep in sync with Y", "do not remove", "deliberately unscoped") → a test, type or lint rule that fails when the rule is broken, like the guard specs `orientation-policy.spec.ts` and `e2e-isolation-policy.spec.ts`. Write the guard first, then delete the comment. If no guard is possible, put the rule in `PROJECT_LORE.md` or the package's `AODF.md`.
-- **Why it is this way** (a decision, a rejected alternative, an operator ruling) → the commit message, the issue, an ADR, or `PROJECT_LORE.md` when a future session would otherwise get it wrong. Not an issue number in the code: `git log` and the lore carry `#NNN`.
+- **A rule** ("must match X", "keep in sync with Y", "do not remove", "deliberately unscoped") → a test, type or lint rule that fails when the rule is broken, like the guard specs `orientation-policy.spec.ts` and `e2e-isolation-policy.spec.ts`. Write the guard first, then delete the comment. If no guard is possible, put the rule in the package's `AODF.md`.
+- **Why it is this way** (a decision, a rejected alternative, an operator ruling) → the commit message, the issue, or an ADR. Not an issue number in the code: `git log` carries `#NNN`.
 
 **Kept:**
 - Comments a test or tool reads: `orientation-policy: <reason>`, `e2e-policy-exception: <reason>`, `// prettier-ignore`.
@@ -113,7 +113,7 @@ Code carries no comments. Agents write most of this code, and agent comments nar
 - A quirk of something we don't control (pgvector, socket.io, a library, the Gellish release), stated in one line.
 - License headers, and the header of a SQL migration or check script (they are run by hand and read by people).
 
-**Existing comments:** remove them in files a change already touches, not in a sweep. A comment that claims a coupling or a rule gets its guard before it goes; if you can't write one in scope, move the rule to the lore and say so in the PR.
+**Existing comments:** remove them in files a change already touches, not in a sweep. A comment that claims a coupling or a rule gets its guard before it goes; if you can't write one in scope, move the rule to the package's `AODF.md` and say so in the PR.
 
 ## File Organization Conventions
 
@@ -308,14 +308,6 @@ For detailed troubleshooting, see service-specific AODF documentation.
 - **sensitive-paths**: db/**, seed_xls/**, packages/shutter/**, packages/portal/src/auth/**, packages/archivist/src/fact/*-access.ts, packages/websocket-contracts/src/services/archivist/delete-scope.ts, config/**, ecosystem.config.js, scripts/deploy-*.sh, scripts/*-droplet.sh
 - **validation-files**: scripts/factory/**, scripts/run-workspaces.js, package.json, jest*.json, jest.config.*, .eslintrc*, .prettierrc, .prettierignore, tsconfig*.json, packages_py/nous/pytest.ini, .github/**, CLAUDE.md
 
-These make the repo an Escapement factory project (#1456): setup-work drafts a validation contract for each issue, and a run is validated against these checks before its PR.
-
-- **static** (about 1 min): `yarn type-check`, `yarn lint:check` (eslint without `--fix`: errors fail, warnings don't) and `yarn format:check`.
-- **verify** (about 1.5 min): every package's jest unit suite, then NOUS's pytest, both writing JUnit with paths from the repo root. A contract names a test as `packages/archivist/src/…/x.spec.ts::test name` or `packages_py/nous/tests/…/test_x.py::test_name`, or a bare path for every test in the file.
-- **Archivist E2E specs, content checks and SQL guards are not in verify.** A contract names each one it relies on as `command` evidence, one spec per command, e.g. `yarn workspace @relica/archivist test:e2e src/…/x.e2e.spec.ts 2>&1` with `expect.exit_code: 0` and `stdout_matches: "Tests:\\s+\\d+ passed"` (jest prints its summary on stderr, hence `2>&1`), or `docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expressions.check.sql` with `stdout_not_matches: "\\([1-9][0-9]* rows?\\)"` (any row is a mismatch). These need the databases up, and each E2E spec runs on its own clone of the dev snapshot.
-- **package.json** is a validation file because eight packages keep their jest config there, so a dependency change makes a run `sensitive`.
-- A new worktree needs `yarn install`; NOUS's tests use `packages_py/nous/venv`, else the main checkout's.
-
 ## Agent skills
 
 ### Issue tracker
@@ -328,8 +320,4 @@ Default label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `read
 
 ### Domain docs
 
-Single-context layout — root `CONTEXT.md` (lazily created) + existing ADRs in `docs/dev/ADR/`; per-issue context logs in `../systema-relica-public-ctx/`. See `docs/agents/domain.md`.
-
-## Project Context
-
-@../systema-relica-public-ctx/PROJECT_LORE.md
+Single-context layout — root `CONTEXT.md` + existing ADRs in `docs/dev/ADR/`. See `docs/agents/domain.md`.
