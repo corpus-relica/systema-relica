@@ -13,7 +13,7 @@
 - Type check: `yarn type-check` (every package, one at a time)
 - Lint and format: `yarn lint`, `yarn lint:fix`, `yarn format`
 - Test (all workspaces, one at a time; skips packages without tests): `yarn test`; per package: `yarn workspace @relica/<pkg> test` (`test:watch`, `test:cov` where the package has them)
-- Start dev services: `yarn start:dev` (databases via Docker), or only DBs: `yarn start:databases`
+- Start dev services: `yarn start:dev` (databases via Docker; needs tmux: it opens the tmux session `systema-relica` with a pane per service; without tmux, run each `scripts/start-*.sh` in its own terminal), or only DBs: `yarn start:databases`
 - Per-package example: `yarn workspace @relica/portal start:dev`
 
 ## Coding Style & Naming Conventions

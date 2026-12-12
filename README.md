@@ -39,6 +39,8 @@ yarn build
 yarn start:dev
 ```
 
+`yarn start:dev` needs [tmux](https://github.com/tmux/tmux): it starts every service in one tmux session, `systema-relica`, a pane per service (`tmux attach -t systema-relica` to watch them). Without tmux, install it, or start the services yourself, one per terminal: `./scripts/start-archivist.sh`, then `start-clarity2.sh`, `start-aperture.sh`, `start-shutter.sh`, `start-prism.sh`, `start-portal.sh`, `start-nous.sh` and `start-viewfinder.sh` from `scripts/`.
+
 Then open the Viewfinder at http://localhost:5173. On first run, Prism walks you through creating an admin account and seeds the knowledge graph from `seed_xls/` — this takes a few minutes.
 
 **Troubleshooting:** check the databases are up (`docker compose ps`), the gateway answers (`curl http://localhost:2204/health`), and nothing else is on ports 2204, 3000–3006, or 5173.

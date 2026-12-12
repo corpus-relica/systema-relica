@@ -75,7 +75,8 @@ yarn type-check
 # Run every package's tests, one at a time (packages with none are listed as skipped)
 yarn test
 
-# Start all services for development
+# Start all services for development (needs tmux: one tmux session, systema-relica,
+# with a pane per service; without tmux, run each scripts/start-*.sh in its own terminal)
 yarn start:dev
 
 # Start only databases
