@@ -102,7 +102,7 @@ cmd_init() {
       "$HERE/appliance.env.example" > "$APPLIANCE_ENV_FILE"
   )
   echo "Wrote $APPLIANCE_ENV_FILE (mode 600) with fresh database and JWT secrets."
-  echo "Add ANTHROPIC_API_KEY and OPENAI_API_KEY to it before the first start."
+  echo "The AI keys in it (ANTHROPIC_API_KEY, OPENAI_API_KEY, TYPESAFE_API_KEY) are optional; README.md says what each adds."
 }
 
 cmd_build() {
