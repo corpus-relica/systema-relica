@@ -24,7 +24,7 @@ describe("LibraryEditService caller (#1454)", () => {
     uid: "730044",
     name: "physical thing",
   };
-  const HUGO = { username: "HugoEbris", personUid: "1000000081" };
+  const ADA = { username: "ada", personUid: "1000000081" };
 
   let dryRunScript: jest.Mock;
   let commitScript: jest.Mock;
@@ -93,36 +93,36 @@ describe("LibraryEditService caller (#1454)", () => {
     await handlers.handlePreview({
       edit: rename,
       callerScope: admin,
-      author: "HugoEbris",
+      author: "ada",
       authorUid: "1000000081",
     });
     await handlers.handleCommit({
       edit: rename,
       key: "k",
       callerScope: admin,
-      author: "HugoEbris",
+      author: "ada",
       authorUid: null,
     });
-    expect(preview).toHaveBeenCalledWith(rename, admin, HUGO);
+    expect(preview).toHaveBeenCalledWith(rename, admin, ADA);
     expect(commit).toHaveBeenCalledWith(rename, "k", admin, {
-      username: "HugoEbris",
+      username: "ada",
       personUid: null,
     });
   });
 
   it("a preview and a commit run the script as the admin who asked", async () => {
-    const { key } = await service.preview(rename, admin, HUGO);
-    const result = await service.commit(rename, key!, admin, HUGO);
+    const { key } = await service.preview(rename, admin, ADA);
+    const result = await service.commit(rename, key!, admin, ADA);
     expect(result.outcome).toBe("written");
     // the preview's dry run and the commit's own plan, then the commit
     expect(dryRunScript).toHaveBeenCalledTimes(2);
     for (const call of dryRunScript.mock.calls) {
-      expect(call.at(-1)).toEqual({ libraryEdit: true, author: HUGO });
+      expect(call.at(-1)).toEqual({ libraryEdit: true, author: ADA });
     }
     expect(commitScript).toHaveBeenCalledTimes(1);
     expect(commitScript.mock.calls[0].at(-1)).toEqual({
       libraryEdit: true,
-      author: HUGO,
+      author: ADA,
     });
   });
 

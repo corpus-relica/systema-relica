@@ -3145,7 +3145,7 @@ describe("PortalGateway", () => {
 
     it("previews and commits for an admin, with the session's scope", async () => {
       const admin: any = createClient("socket-library-admin");
-      setConnectedClient(admin, { isAdmin: true, username: "HugoEbris" });
+      setConnectedClient(admin, { isAdmin: true, username: "ada" });
 
       expect(
         (
@@ -3170,14 +3170,14 @@ describe("PortalGateway", () => {
       expect(archivistClient.previewLibraryEdit).toHaveBeenCalledWith({
         edit,
         callerScope,
-        author: "HugoEbris",
+        author: "ada",
         authorUid: null,
       });
       expect(archivistClient.commitLibraryEdit).toHaveBeenCalledWith({
         edit,
         key: "k",
         callerScope,
-        author: "HugoEbris",
+        author: "ada",
         authorUid: null,
       });
     });
@@ -3189,7 +3189,7 @@ describe("PortalGateway", () => {
       setConnectedClient(guest, { isGuest: true, username: "guest" });
       const anon: any = createClient("socket-library-anon");
       const admin: any = createClient("socket-library-bad");
-      setConnectedClient(admin, { isAdmin: true, username: "HugoEbris" });
+      setConnectedClient(admin, { isAdmin: true, username: "ada" });
 
       const refused = await gateway.handleLibraryEditPreview(
         user,
@@ -3221,7 +3221,7 @@ describe("PortalGateway", () => {
 
     it("answers Archivist's opaque denial as forbidden", async () => {
       const admin: any = createClient("socket-library-denied");
-      setConnectedClient(admin, { isAdmin: true, username: "HugoEbris" });
+      setConnectedClient(admin, { isAdmin: true, username: "ada" });
       archivistClient.previewLibraryEdit = jest
         .fn()
         .mockRejectedValue(new Error(UPDATE_DENIED_MESSAGE));

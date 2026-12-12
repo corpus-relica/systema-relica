@@ -33,7 +33,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
   let kindUid: Uid;
 
   const BENSON: MethodAuthor = { username: "benson", personUid: "1000006983" };
-  const HUGO: MethodAuthor = { username: "HugoEbris", personUid: "1000000081" };
+  const ADA: MethodAuthor = { username: "ada", personUid: "1000000081" };
   const LINK = "5754"; // relation between physical objects
 
   const unique = (prefix: string) =>
@@ -359,7 +359,7 @@ describe("method facts carry their caller — platform E2E (#1454)", () => {
       ...scope(),
       false,
       [],
-      { author: HUGO },
+      { author: ADA },
     );
     expect(committed).toMatchObject({ outcome: "refused", reason: "changed" });
     const { rows } = await pgPool.query(

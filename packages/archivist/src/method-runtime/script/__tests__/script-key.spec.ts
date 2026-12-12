@@ -178,7 +178,7 @@ describe("scriptKey caller (#1454)", () => {
     ).toBe(benson);
     // only the author differs
     expect(
-      scriptKey(run("1000000500", "2000000600", "HugoEbris", "1000006983")),
+      scriptKey(run("1000000500", "2000000600", "ada", "1000006983")),
     ).not.toBe(benson);
     // only the person UID differs (and none at all)
     expect(
