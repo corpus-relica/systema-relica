@@ -82,11 +82,14 @@ REDIS_PASSWORD=your_secure_redis_password
 # JWT secret for authentication
 JWT_SECRET=your_secure_jwt_secret_key
 
-# Optional AI API keys
-OPENAI_API_KEY=your_openai_api_key
-ANTHROPIC_API_KEY=your_anthropic_api_key
-GROQ_API_KEY=your_groq_api_key
+# Optional AI API keys: leave empty to go without (a placeholder counts as a key)
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GROQ_API_KEY=
+TYPESAFE_API_KEY=
 ```
+
+The README's [AI keys](README.md#ai-keys-all-optional) section says what each key adds and what happens without it.
 
 ### Generate Secure Secrets
 ```bash

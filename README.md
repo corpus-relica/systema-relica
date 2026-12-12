@@ -43,6 +43,20 @@ Then open the Viewfinder at http://localhost:5173. On first run, Prism walks you
 
 **Troubleshooting:** check the databases are up (`docker compose ps`), the gateway answers (`curl http://localhost:2204/health`), and nothing else is on ports 2204, 3000–3006, or 5173.
 
+### AI keys (all optional)
+
+Relica runs without any of them; each one switches on a part of NOUS. Put them in `.env` and leave the ones you don't have empty: a placeholder value counts as a key, and the feature then fails with the provider's error instead of switching off.
+
+| Key | Adds | Without it |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | NOUS chat, document importer | chat and import fail. `NOUS_AGENT_MODEL` switches chat to another provider and `NOUS_IMPORT_MODEL` the importer (in the root `.env` for local runs; under pm2, export them before `pm2 start`) |
+| `OPENAI_API_KEY` | meaning search (embeddings), definition helper | search by name only; Suggest does nothing |
+| `TYPESAFE_API_KEY` | resolve judge, supertype placer | verdicts `ambiguous`, statuses `review` |
+
+- **TypeSafe.** The judge and the placer use TypeSafe's Jev model; a key comes with an account at [typesafe.ai](https://typesafe.ai/). The resolve judge can already use OpenAI's [Decisions API](https://developers.openai.com/api/docs/guides/decisions) instead (`JUDGE_PROVIDER=openai`, with `OPENAI_API_KEY`); the placer can't yet, and support for it is planned.
+- **What leaves your machine.** Chat sends graph text to the chat model's provider, and the judge's evidence cards and the placer's taxonomy go to theirs; both can hold text from your private collections.
+- **`calibrated`.** Resolve and suggest-supertype answer `calibrated: false` by default: their settings were measured on the Gellish 2012 library, with evaluation sets kept in a private repository, and haven't been measured on the 2020 library yet (#49).
+
 ## Architecture
 
 ```

@@ -150,6 +150,8 @@ ssh root@<droplet-ip> "mkdir -p /opt/systema-relica/shared && vi /opt/systema-re
 # Edit with real values (DB passwords, JWT secret, API keys)
 ```
 
+The AI keys in it are optional: leave the ones you don't have empty (a placeholder counts as a key). The README's [AI keys](../README.md#ai-keys-all-optional) section says what each adds.
+
 The deploy script symlinks `/opt/systema-relica/shared/.env.stage` into each release directory, so secrets survive release pruning.
 
 ### Deploy Flow

@@ -34,11 +34,16 @@ Everything is driven by `docker/appliance/appliance.sh`. Files:
 
 ```bash
 docker/appliance/appliance.sh init          # env file with fresh secrets
-$EDITOR ~/.config/relica-appliance/appliance.env   # add ANTHROPIC_API_KEY, OPENAI_API_KEY
+$EDITOR ~/.config/relica-appliance/appliance.env   # optional AI keys, see below
 docker/appliance/appliance.sh build         # origin/main; or a branch/tag/sha
 docker/appliance/appliance.sh up <sha>      # the sha `build` printed
 docker/appliance/appliance.sh logs app      # wait for the services to come up
 ```
+
+The AI keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TYPESAFE_API_KEY`) are
+all optional; leave the ones you don't have empty. The README's
+[AI keys](../../README.md#ai-keys-all-optional) section says what each adds
+and what happens without it.
 
 Then open `http://localhost:8204` and run the setup wizard. It seeds the
 library, builds the taxonomy caches, makes your admin account, and embeds
