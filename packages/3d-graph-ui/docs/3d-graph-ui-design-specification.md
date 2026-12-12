@@ -580,7 +580,7 @@ interface AppProps {
 ### Development Setup
 
 #### Environment Requirements
-- **Node.js**: Version 18+ required
+- **Node.js**: Version 22+ required
 - **Package Manager**: Yarn recommended for workspace support
 - **TypeScript**: Version 5+ for latest features
 - **Browser Support**: Modern browsers with WebGL support

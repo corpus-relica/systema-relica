@@ -2,12 +2,14 @@
 
 # Deployment
 
+> **An example, not a recipe.** This is how the maintainer deploys Relica: two DigitalOcean droplets, `stage.relica.dev` and `relica.dev`, made with `doctl`, deployed by GitHub Actions with the maintainer's `DO_*` secrets. It is kept as an example of a production deployment. To run your own, put your domain, host and secrets in their place; for a single machine, the appliance in [`docs/dev/appliance.md`](dev/appliance.md) is simpler.
+
 ## PM2 Deployment (Recommended for Stage/Dev)
 
 PM2 provides process management with auto-restart, log aggregation, and monitoring - ideal for stage and development deployments.
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 22+
 - Python 3.10+ (for NOUS service)
 - PM2 installed globally: `npm install -g pm2`
 - Docker (for databases)
