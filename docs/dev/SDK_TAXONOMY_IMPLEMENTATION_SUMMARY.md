@@ -249,7 +249,7 @@ Both endpoints include full Swagger/OpenAPI documentation:
 
 ## Related Documentation
 
-- Original requirements: `SDK_TAXONOMY_REQUIREMENTS_REVIEW.md`
+- Original requirements: [SDK_TAXONOMY_REQUIREMENTS_REVIEW.md](./SDK_TAXONOMY_REQUIREMENTS_REVIEW.md)
 - Archivist GellishBaseService: `packages/archivist/src/gellish-base/gellish-base.service.ts:31`
 - Lineage cache: `packages/archivist/src/cache/cache.service.ts:178`
 - WebSocket contracts: `packages/websocket-contracts/src/services/archivist/lineage.ts`

@@ -109,7 +109,7 @@ If production deployment fails:
 
 ## Related Documents
 - [ADR-002: PM2 Unified Backend Architecture](./002-pm2-unified-backend-over-microcontainer-architecture.md)
-- [Production Deployment Guide](../DEPLOYMENT.md)
+- [The single-machine appliance](../appliance.md)
 - [Docker Build Script](../../scripts/docker-build-prod.sh)
 
 ## Implementation Timeline
