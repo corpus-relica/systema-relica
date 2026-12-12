@@ -39,7 +39,18 @@ yarn build
 yarn start:dev
 ```
 
-`yarn start:dev` needs [tmux](https://github.com/tmux/tmux): it starts every service in one tmux session, `systema-relica`, a pane per service (`tmux attach -t systema-relica` to watch them). Without tmux, install it, or start the services yourself, one per terminal: `./scripts/start-archivist.sh`, then `start-clarity2.sh`, `start-aperture.sh`, `start-shutter.sh`, `start-prism.sh`, `start-portal.sh`, `start-nous.sh` and `start-viewfinder.sh` from `scripts/`.
+`yarn start:dev` needs [tmux](https://github.com/tmux/tmux): it starts every service in one tmux session, `systema-relica`, a pane per service (`tmux attach -t systema-relica` to watch them). Without tmux, install it, or start each service in its own terminal, from the repository root:
+
+```bash
+./scripts/start-archivist.sh
+./scripts/start-clarity2.sh
+./scripts/start-aperture.sh
+./scripts/start-shutter.sh
+./scripts/start-prism.sh
+./scripts/start-portal.sh
+./scripts/start-nous.sh
+./scripts/start-viewfinder.sh
+```
 
 Then open the Viewfinder at http://localhost:5173. On first run, Prism walks you through creating an admin account and seeds the knowledge graph from `seed_xls/` — this takes a few minutes.
 
