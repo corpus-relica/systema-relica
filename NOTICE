@@ -7,14 +7,6 @@ created by Dr. Andries van Renssen (https://www.gellish.net/).
 
 The Gellish dictionary-taxonomy files in seed_xls/ (from the July 2020 release
 of the Gellish English dictionary) are the work of Andries van Renssen. They are
-not covered by this repository's AGPL-3.0 license. They are included with his
-permission, given in writing to Ad Specmentis Foundation on 21 March 2025:
-
-  "As Gellish is now Open Source, there are no constraints on the
-  commercialization of your products when they are based on Gellish or include
-  a part or the whole Gellish taxonomic dictionary, provided you include a
-  proper reference to Gellish."
-
-This notice and seed_xls/README.md are that reference. The dictionary is free
-to download from https://www.gellish.net/ (the July 2020 release, as CSV
-files).
+not covered by this repository's AGPL-3.0 license and are included with his
+written permission. The dictionary is free to download from
+https://www.gellish.net/. See seed_xls/README.md.
