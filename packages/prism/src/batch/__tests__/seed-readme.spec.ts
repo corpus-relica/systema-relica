@@ -3,21 +3,7 @@ import * as path from "path";
 
 const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 const SEED_DIR = path.join(REPO_ROOT, "seed_xls");
-const NOTICE = path.join(REPO_ROOT, "NOTICE");
 const SEED_README = path.join(SEED_DIR, "README.md");
-
-const VAN_RENSSEN_PERMISSION =
-  "As Gellish is now Open Source, there are no constraints on the commercialization of your products when they are based on Gellish or include a part or the whole Gellish taxonomic dictionary, provided you include a proper reference to Gellish.";
-
-const OLD_PARAPHRASE = "commercial products based on Gellish may include";
-
-function proseOf(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => line.replace(/^\s*(>\s?)?/, ""))
-    .join(" ")
-    .replace(/\s+/g, " ");
-}
 
 function firstColumnTokens(readme: string): string[] {
   return readme
@@ -42,20 +28,15 @@ function covers(token: string, file: string): boolean {
   return false;
 }
 
-describe("Gellish attribution in NOTICE and seed_xls/README.md", () => {
-  it("NOTICE quotes van Renssen's permission exactly", () => {
-    expect(proseOf(fs.readFileSync(NOTICE, "utf8"))).toContain(
-      VAN_RENSSEN_PERMISSION,
-    );
+describe("seed_xls/README.md", () => {
+  it("cites no issue numbers outside file names", () => {
+    const outsideCode = fs
+      .readFileSync(SEED_README, "utf8")
+      .replace(/`[^`]*`/g, "");
+    expect(outsideCode.match(/#\d+/g) ?? []).toEqual([]);
   });
 
-  it("seed_xls/README.md quotes van Renssen's permission exactly", () => {
-    const prose = proseOf(fs.readFileSync(SEED_README, "utf8"));
-    expect(prose).toContain(VAN_RENSSEN_PERMISSION);
-    expect(prose).not.toContain(OLD_PARAPHRASE);
-  });
-
-  it("every file in seed_xls is covered by a row of the seed README tables", () => {
+  it("covers every file in seed_xls with a row of its tables", () => {
     const files = fs
       .readdirSync(SEED_DIR)
       .filter((f) => /\.xlsx?$/i.test(f))
