@@ -16,7 +16,8 @@ left out.
 |---|---|
 | `000_Formal language definition base.xlsx` | Gellish upper ontology (the definition of the language) |
 | `001_units of measures & currencies.xlsx`, `002_extended language definition.xlsx` | Units and currencies; the language's extended definitions |
-| `003`–`018` | Gellish domain dictionaries, one file per release file |
+| `003`–`017` | Gellish domain dictionaries, one file per release file |
+| `018_units of measures - Special symbols in Unicode.xlsx` | Unicode symbols for the units of measure |
 | `950_gellish 2020 import - moved and added rows (#18).xlsx` | Release rows that need a new fact UID (no fact UID, or one an earlier fact has), and the definition of collection 862235 (`100` in the release), the one row Relica adds |
 
 **Gellish** is a formal language and taxonomic dictionary created by **Dr. Andries van Renssen**.
@@ -37,7 +38,7 @@ The import corrects a few cells by hand (three number typos, one successor) and 
 |---|---|
 | `099_systema relica - Individuals.xlsx` | Individuals the platform itself needs |
 | `199_SHRDLUR.xlsx` | Example model |
-| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym; `900_role grants, Relica-authored (#21)` lets a social entity play owner, which the release grants to nothing |
+| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym; `900_role grants, Relica-authored (#21)` lets a social entity play owner, which the release grants to nothing; `900_states in time, Relica-authored (#1266)` lets a state play the roles of being in a period (4872) and within a period (4871), which the release grants to occurrences only. |
 
 These are © Ad Specmentis Foundation and licensed under the [AGPL-3.0](../LICENSE), like the rest of the repository.
 

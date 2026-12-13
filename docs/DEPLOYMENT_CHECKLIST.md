@@ -87,6 +87,6 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 - **Vite env vars are build-time**: `VITE_PORTAL_API_URL` must be set before `yarn build`. `scripts/ci/build-release.sh` reads `RELEASE_DOMAIN` (from `PROD_DOMAIN` / `STAGE_DOMAIN` GH environment variables) and exports `VITE_PORTAL_API_URL=https://$RELEASE_DOMAIN` before building viewfinder — see ADR-024.
 - **PM2 doesn't remove deleted processes**: If you remove a service from `ecosystem.config.js`, explicitly `pm2 delete <name>`
 - **Prism seed paths**: Relative to PM2 cwd (`./packages/prism`), currently `../../seed_xls`
-- **Prism needs 2G memory** for seed processing (53K rows)
+- **Prism needs 2G memory** for seed processing
 - **Postgres password hash mismatch**: After `docker compose down -v` + fresh init, may need `ALTER USER postgres WITH PASSWORD 'newpass'`
 - **CD timeout**: First-run Docker image builds can exceed 10m; timeout is set to 20m

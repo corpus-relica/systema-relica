@@ -19,7 +19,7 @@ Systema Relica co-locates data with its meaning. Meaning is encoded at the point
 ## What it is
 
 - **A fact-based model.** Everything is an atomic binary fact — two entities related by a kind of relation, each playing a role. Kinds and individuals, specialization and classification, aspects, states, occurrences: all expressed as facts in one store.
-- **Grounded in Gellish.** The modeling language descends from [Gellish](https://www.gellish.net/) and the ISO 15926 lineage — formal ontology methods proven in industrial engineering, applied here to domains of any kind. The base ontology (~53K facts) ships in `seed_xls/`: the Gellish dictionary-taxonomy by Dr. Andries van Renssen, included with his permission and under its own terms (see [`seed_xls/README.md`](seed_xls/README.md)), plus Relica-authored extensions.
+- **Grounded in Gellish.** The modeling language descends from [Gellish](https://www.gellish.net/) and the ISO 15926 lineage — formal ontology methods proven in industrial engineering, applied here to domains of any kind. The base ontology ships in `seed_xls/`: the Gellish dictionary-taxonomy by Dr. Andries van Renssen, included with his permission and under its own terms (see [`seed_xls/README.md`](seed_xls/README.md)), plus Relica-authored extensions.
 - **Methods in the graph.** Operations on the model are defined *as* model content and executed by a graph-native method runtime, so behavior is as inspectable as data.
 - **AI as a component, not the authority.** The structure is the source of truth; the LLM is an interface to it. NOUS, the built-in agent, works on the model on the user's behalf — it reads and writes facts, it doesn't replace them.
 
