@@ -19,13 +19,17 @@ left out.
 | `003`–`018` | Gellish domain dictionaries, one file per release file |
 | `950_gellish 2020 import - moved and added rows (#18).xlsx` | Release rows that need a new fact UID (no fact UID, or one an earlier fact has), and the definition of collection 862235 (`100` in the release), the one row Relica adds |
 
-**Gellish** is a formal language and taxonomic dictionary created by **Dr. Andries van Renssen**. See [gellish.net](https://www.gellish.net/).
+**Gellish** is a formal language and taxonomic dictionary created by **Dr. Andries van Renssen**.
 
-These files are **not** covered by this repository's AGPL-3.0 license. They remain the work of Andries van Renssen and are included under his permission, given in writing to Ad Specmentis Foundation (March 21, 2025): commercial products based on Gellish may include part or the whole of the Gellish taxonomic dictionary, provided they include a proper reference to Gellish. This section is that reference.
+These files are **not** covered by this repository's AGPL-3.0 license. They remain the work of Andries van Renssen and are included with his permission, given in writing to Ad Specmentis Foundation on 21 March 2025:
+
+> "As Gellish is now Open Source, there are no constraints on the commercialization of your products when they are based on Gellish or include a part or the whole Gellish taxonomic dictionary, provided you include a proper reference to Gellish."
+
+This section and the repository's [NOTICE](../NOTICE) are that reference.
 
 The import corrects a few cells by hand (three number typos, one successor) and leaves out eight rows (one closes a loop, #19); `packages/prism/src/gellish-import/corrections.ts` lists each with its reason. Everything else is converted mechanically (UIDs, dates), and the import's log records every cell it changed.
 
-If you want to reuse the Gellish dictionary outside Systema Relica, get it, and its terms, from the source: [gellish.net](https://www.gellish.net/).
+**Getting the dictionary yourself.** [gellish.net](https://www.gellish.net/) offers the Gellish English dictionary for download: the July 2020 release, as free CSV files. If you reuse the dictionary outside Systema Relica, get it, and its terms, from there.
 
 ## Relica-authored
 
@@ -33,7 +37,7 @@ If you want to reuse the Gellish dictionary outside Systema Relica, get it, and 
 |---|---|
 | `099_systema relica - Individuals.xlsx` | Individuals the platform itself needs |
 | `199_SHRDLUR.xlsx` | Example model |
-| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym; `900_role grants, Relica-authored (#21)` lets a social entity play owner, which the release grants to nothing. |
+| `900_*` (marked "Relica-authored") | Kinds and facts written for Relica. `900_library taxonomy closure, Relica-authored (#19)` gives a supertype to each kind the 2020 release leaves without one ([`docs/dev/library-grounding.md`](../docs/dev/library-grounding.md)); the #1298 closure file adds a synonym; `900_role grants, Relica-authored (#21)` lets a social entity play owner, which the release grants to nothing |
 
 These are © Ad Specmentis Foundation and licensed under the [AGPL-3.0](../LICENSE), like the rest of the repository.
 
