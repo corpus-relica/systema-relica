@@ -1,16 +1,3 @@
-/**
- * The round trip over Gellish 2020's numbers (#28, measured in #14).
- *
- * The fixture lists every `#` UID in the Gellish 2020 dictionary's
- * "mathematics & shapes" file (July 2020) with the kind its 1726 fact gives
- * it: 6,296 UIDs, one per line, `<uid>\t<kind>`. It is extracted from the
- * dictionary itself, which isn't in this repository (the script is in the
- * context directory, 28-gellish-number-uids/scripts).
- *
- * All but ten are already in the canonical form and round-trip exactly.
- * Seven are 2020's powers of ten, written with `E+`: read, and written back
- * plain. Three are typos in 2020, which the importer (#18) corrects.
- */
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
@@ -32,7 +19,6 @@ const NUMBERS: [written: string, kind: string][] = readFileSync(
     return [written, kind];
   });
 
-/** 2020's powers of ten from a million up, and the plain form of each. */
 const POWERS_OF_TEN: Record<string, string> = {
   "#1E+6": `#1${"0".repeat(6)}`,
   "#1E+9": `#1${"0".repeat(9)}`,
@@ -43,7 +29,6 @@ const POWERS_OF_TEN: Record<string, string> = {
   "#1E+24": `#1${"0".repeat(24)}`,
 };
 
-/** Not number UIDs: 2020 meant #1490E-3, #1740E-3 and #225E-2. */
 const TYPOS = ["#1.490E-3", "#1.740E-3", "#225E-4-2"];
 
 describe("Gellish 2020's number UIDs", () => {
@@ -85,7 +70,6 @@ describe("Gellish 2020's number UIDs", () => {
     const classified = NUMBERS.filter(
       ([written, kind]) => kind !== "" && !TYPOS.includes(written),
     );
-    // Every number but #1000000 (only the "M" of mega) and one typo has a kind.
     expect(classified).toHaveLength(6292);
     const differing = classified.filter(
       ([written, kind]) => numberKindOf(written) !== kind,
@@ -94,7 +78,6 @@ describe("Gellish 2020's number UIDs", () => {
   });
 
   it("give the plain million 2020 already has", () => {
-    // #1E+6 becomes #1000000, which 2020 also uses on its own: one thing.
     expect(NUMBERS.map(([written]) => written)).toContain(
       POWERS_OF_TEN["#1E+6"],
     );

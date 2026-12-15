@@ -8,16 +8,6 @@ import {
 } from "../../../workflow/session/modelling-runtime";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
-/**
- * Modelling session requests (#1157), as Portal forwards them: every one
- * carries the caller Portal described from the session (`actor`,
- * `readContext`), which Clarity2 trusts and never takes from a client
- * (Portal is the only way in, see PROJECT_LORE's service trust model).
- *
- * Every failure is a rejected request (#1161): `success: false` with the
- * reason, which the socket client turns into an error, so a denied, unknown
- * or refused request never arrives as data.
- */
 @Injectable()
 export class SessionHandlers {
   private readonly logger = new Logger(SessionHandlers.name);
@@ -69,16 +59,9 @@ export class SessionHandlers {
     }));
   }
 
-  /**
-   * Commit (#1163): the runtime checks the session and the preview key, then
-   * the facts go to Archivist as one batch, which decides where this caller
-   * may write (#1102). A rejected batch rejects the request with Archivist's
-   * reasons and leaves the session waiting.
-   */
   handleSessionCommit(_client: Socket, message: any) {
     return this.respond(message, "commit", async (payload) => {
       const collectionUid = payload.collectionUid;
-      // a collection UID is text (#31); a number or "0" is refused
       if (!isStoredUid(collectionUid)) {
         throw new Error("Pick a collection to write to");
       }
@@ -87,7 +70,6 @@ export class SessionHandlers {
         payload.sessionId,
         {
           previewKey: String(payload.previewKey ?? ""),
-          // Archivist names the collection from its UID (#1102).
           collection: { uid: collectionUid, name: "" },
         },
         callerOf(payload),
@@ -131,7 +113,6 @@ export class SessionHandlers {
   }
 }
 
-/** The caller Portal described; a request without one is refused. */
 function callerOf(payload: any): SessionCaller {
   const actor = payload?.actor;
   const readContext = payload?.readContext;
@@ -139,8 +120,6 @@ function callerOf(payload: any): SessionCaller {
     throw new Error("A session request needs the caller Portal describes");
   }
   const scope = readContext?.visibleCollections;
-  // UIDs are text (#31): a collection that isn't one is refused, never
-  // converted or dropped
   if (Array.isArray(scope) && !scope.every(isUid)) {
     throw new Error(
       "A session request's visible collections must be UIDs (text: digits)",

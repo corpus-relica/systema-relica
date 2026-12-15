@@ -19,20 +19,11 @@ import {
   Uid,
 } from "@relica/types";
 
-/** A relation's required roles: relation > 5944 / 5945 > role (#16). */
 const REQUIRES_ROLE = [REQUIRES_ROLE_1, REQUIRES_ROLE_2] as const;
 
-/**
- * The kinds that can play the role (#1232), from Archivist's one walk
- * (#1246, `getPossibleRolePlayers`): its rows are the grants (5343 and its
- * subtypes, #16) of the nearest level of the role's chain that has any,
- * read by phrase, the player on the LH and the granting level on the RH.
- * Listed once per player, by name.
- */
 export function playersFrom(uid: Uid, grants: any[]): KindGrant[] {
   const seen = new Set<Uid>();
-  // orientation-policy: Archivist's role-player walk answers its grant rows
-  // player on the left, granting level on the right (#1246, #16).
+  // orientation-policy: Archivist's role-player walk answers each grant player on the left, granting level on the right (#1246, #16).
   return grants
     .filter((f) => {
       const player = f.lh_object_uid;
@@ -53,10 +44,6 @@ export function playersFrom(uid: Uid, grants: any[]): KindGrant[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/**
- * The relations that require the role: 5944 / 5945 with the role as their
- * role 2 (relation > 5944 / 5945 > role).
- */
 export function requiredBy(
   uid: Uid,
   facts: any[],
@@ -77,14 +64,6 @@ export function requiredBy(
     }));
 }
 
-/**
- * Role Reader
- * A kind of role's model (#1232): the common kind model, the kinds that can
- * play it (inherited, nearest grant first) and the relations that require
- * it. On Gellish 2020 "by definition a role of" (5343) IS the grant, so it
- * is no longer listed apart (#16). Roles are never instantiated (lore), so
- * there is no individual reader.
- */
 @Injectable()
 export class RoleReader {
   private readonly logger = new Logger(RoleReader.name);

@@ -1,43 +1,23 @@
 import type { EntityName } from "@relica/types";
 import { Uid, compareUids, isUid } from "@relica/types";
 
-/**
- * The name relations a panel lists (#1227), in the order it lists them.
- * A name fact relates a thing to itself, the name in `lh_object_name`
- * (the 1980 family lore), except the library's symbols (below).
- */
 export const NAME_RELATION_ORDER = [
-  "1981", // synonym
-  "1982", // abbreviation
-  "1983", // code
-  "5523", // symbol
-  "1984", // noun form
-  "1985", // active form
-  "5668", // infinitive
-  "6066", // base phrase (a relation's forward reading, #17)
-  "1986", // inverse phrase
+  "1981",
+  "1982",
+  "1983",
+  "5523",
+  "1984",
+  "1985",
+  "5668",
+  "6066",
+  "1986",
 ] as const satisfies readonly Uid[];
 
 const SYMBOL = "5523";
-/** The library's 1,785 symbol facts read "megaohm is symbolised by Mohm". */
 const SYMBOLISED_BY = "is symbolised by";
 
-/** English, and "international" (codes, units): no language shown. */
 const UNMARKED_LANGUAGES = new Set<Uid>(["910036", "589211"]);
 
-/**
- * A thing's names from its facts (#1227), in NAME_RELATION_ORDER, then by
- * fact UID; the same name stored twice (in two collections, or as a fact
- * with the thing on both sides, which `getAllRelatedFacts` returns twice)
- * is listed once.
- *
- * A symbol says what it is the symbol for (`of`). The library's symbol
- * facts read "megaohm is symbolised by Mohm": the symbol in
- * `rh_object_name` (as search reads it, #959), the term on the left, and
- * 1,297 of the units carrying one are themselves named by the symbol, so
- * the term is a name the panel would otherwise never show. Add Name writes
- * "S is a symbol for x": the symbol on the left, like every other name.
- */
 export function namesOf(uid: Uid, facts: any[]): EntityName[] {
   const order = new Map<Uid, number>(
     NAME_RELATION_ORDER.map((rel, index) => [rel, index]),

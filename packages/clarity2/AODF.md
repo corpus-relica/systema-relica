@@ -395,6 +395,7 @@ A person defines one new concept step by step; child procedures define what it n
 
 - A session writes only through the forms' writers (`FactOrchestrationService.writeModel`); never add fact patterns to a procedure. `procedure-specs.spec.ts` builds every procedure's payload with every field filled and parses it with the strict payload schema.
 - Every read takes the caller's read context from Portal; `ArchivistKGDelegate` queries nothing with an empty scope (#990).
+- Every session request carries the caller Portal described from the session (`actor`, `readContext`). Clarity2 trusts it and never takes either from the client: Portal is the only way in, and Clarity2's gateway has no authentication of its own. A request without one is refused.
 - A new lookup a writer makes on an entity must consult the draft scope (`draftAt`, `withoutDrafts`), or a session's draft reads as unknown.
 - Adding a procedure: a `ProcedureDefinition` in `procedures/`, registered in `procedures/index.ts`, on an existing payload type; the contract spec covers it.
 

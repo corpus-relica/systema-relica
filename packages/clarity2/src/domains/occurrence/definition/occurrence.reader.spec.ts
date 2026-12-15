@@ -13,7 +13,7 @@ import { Uid } from "@relica/types";
 
 const CONE_4648 = new Set(["4648", "4650", "4783", "5530", "5795"]);
 
-const KIND = "193700"; // a kind of occurrence
+const KIND = "193700";
 
 const row = (
   factUid: Uid,
@@ -45,8 +45,6 @@ describe("involvementsByDefinition (#1230)", () => {
         ["4783", "can have as input a"],
         ["550501", "electricity"],
       ),
-      // stored thing first (the Minecraft lab's, #1146): 5795's tags are
-      // swapped, so the kind is still its role 1 (#1248)
       row(
         "3",
         ["550502", "charge"],
@@ -86,21 +84,22 @@ describe("OccurrenceReader.retrieveKindOfOccurrenceModel (#1230)", () => {
       getConeUids: jest.fn(async (uid: Uid) =>
         uid === "4648" ? new Set(CONE_4648) : new Set([uid]),
       ),
-      getAllRelatedFacts: jest.fn().mockResolvedValue([
-        row(
-          "1",
-          [KIND, "incident"],
-          ["4650", "can have as performer a"],
-          ["990100", "person"],
-        ),
-        // information first, as the library stores 5620 (lore)
-        row(
-          "5",
-          ["990200", "incident report"],
-          ["5620", "is by definition information about a"],
-          [KIND, "incident"],
-        ),
-      ]),
+      getAllRelatedFacts: jest
+        .fn()
+        .mockResolvedValue([
+          row(
+            "1",
+            [KIND, "incident"],
+            ["4650", "can have as performer a"],
+            ["990100", "person"],
+          ),
+          row(
+            "5",
+            ["990200", "incident report"],
+            ["5620", "is by definition information about a"],
+            [KIND, "incident"],
+          ),
+        ]),
     };
     const reader = new OccurrenceReader(
       {
@@ -137,8 +136,6 @@ describe("OccurrenceReader.retrieveKindOfOccurrenceModel (#1230)", () => {
   });
 
   it("shows a defining aspect stored aspect first, not under Other relations (#1251)", async () => {
-    // decommissioning date > "is by definition an intrinsic aspect of a" >
-    // decommissioning (fact 1850424): the core sample now finds it.
     const DECOMMISSIONING = "194302";
     const fact = row(
       "1850424",
