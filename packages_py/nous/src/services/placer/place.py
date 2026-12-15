@@ -1,5 +1,5 @@
-"""The placement pipeline (#1427), from ctx `place-eval/placelab/place.py` (#1426), itself
-the placement lab's `src/place.ts`, strategy `melange`. Code owns the control flow; the
+"""The placement pipeline (#1427), from place-eval's `placelab/place.py` (#1426; a private
+repository), itself the placement lab's `src/place.ts`, strategy `melange`. Code owns the control flow; the
 judge only answers narrow typed questions:
 
   category  one Choice picks a quintessential root (the top two if close); walk down from it
@@ -120,7 +120,6 @@ def place(tax, judge, term, definition, found, found_in=None):
               "noneProb": 1.0, "category": {"choice": "", "confidence": 0.0},
               "duplicates": [], "senseTraps": [], "seeds": [], "hits": [], "trace": trace}
 
-    # entry point: which quintessential root? walk from there, not from "anything"
     category = judge.ask(state, {"category": Q.category_question})["category"]
     result["category"] = {"choice": category["choice"], "confidence": category["confidence"]}
     seeds, near_seeds = [], []
@@ -133,7 +132,6 @@ def place(tax, judge, term, definition, found, found_in=None):
         if tax.has(root):
             seeds.append(root)
 
-    # search, then how each hit relates; then walk UP from every hit
     extra = {}
     genus = tax.genus(definition)
     if genus:
@@ -175,7 +173,6 @@ def place(tax, judge, term, definition, found, found_in=None):
             near_seeds.append(u)
             result["seeds"].append({"uid": u, "name": tax.get(u)["name"], "pBroader": isa[u]})
 
-    # walk down from every seed
     via = dict(extra)
     for seed, min_isa in [(u, T["ISA_MIN_FAR"]) for u in seeds] + [(u, T["ISA_MIN"]) for u in near_seeds]:
         trace.append(f"walk from {tax.get(seed)['name']}:")
@@ -185,7 +182,6 @@ def place(tax, judge, term, definition, found, found_in=None):
     if not terminals:
         return result
 
-    # run-off: relative Choice over terminals + is-a and relation on each
     keys = option_keys(tax, terminals)
     qs = {"runoff": Q.runoff_question({key: Q.describe(tax, k, True) for key, k in keys.items()})}
     for k in terminals:

@@ -1,14 +1,12 @@
 """The mention and its candidates as the judge reads them.
 
-The text is the resolve lab's (ctx `resolve-eval/lab/cards.py` `render`), field
+The text is the resolve lab's (its `render`, in a private repository), field
 for field, so the cut-off measured there still means what it meant. Change the
 wording and the cut-off has to be measured again (#1310).
 """
 
 from typing import Any, Dict, List, Optional
 
-# The kinds the lab's table asks for by name; any other `under` reads as its UID.
-# Keyed by UID text (#36): Archivist sends `under` as text.
 UNDER_WORDS = {"990010": "a person", "550003": "a colour", "730000": "anything", "2850": "a relation"}
 WANT_WORDS = {
     "individual": "an individual thing",

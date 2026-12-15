@@ -32,13 +32,10 @@ from ...uids import is_number_uid, is_uid, not_a_uid_message, uids_in
 from ...transport.portal_rest import PortalRestClient
 from .dry_run import dry_run_script, summarize
 
-# The script runner's limit (`MAX_SCRIPT_STEPS`, websocket-contracts).
 MAX_SCRIPT_STEPS = 500
 
 ANYTHING = "730000"
 SEARCH_LIMIT = 8
-# Resolve takes at most 25 mentions a call (RESOLVE_MAX_MENTIONS); its judge
-# answers within 22 s, under Portal's own 30 s request limit.
 RESOLVE_MAX_MENTIONS = 25
 RESOLVE_TIMEOUT = 45
 WANTS = ("individual", "kind", "value", "relation", "any")
@@ -68,20 +65,15 @@ class ImportRun:
         self.steps: List[Dict[str, Any]] = []
         self.source = source
         self.possible_matches: Dict[str, List[Dict[str, Any]]] = {}
-        # Every resolve answer, and the mentions it handed back, for the reviewer.
         self.resolutions: List[Dict[str, Any]] = []
         self.ambiguous: Dict[str, List[Dict[str, Any]]] = {}
         self.last_dry_run: Optional[Dict[str, Any]] = None
         self._dry_run_steps: Optional[List[Dict[str, Any]]] = None
         self.dry_runs = 0
-        # Each tool call, in order, for the reviewer (and for tuning the prompt).
         self.trace: List[Dict[str, Any]] = []
-        # The agent may call several tools at once, and they run concurrently;
-        # the script must change one call at a time, in the order asked.
         self.lock = asyncio.Lock()
         self._methods: Optional[List[Dict[str, Any]]] = None
 
-    # -- Portal --------------------------------------------------------------
 
     async def _get(self, path: str, params: Dict[str, Any]) -> Any:
         return await self.rest.get(path, await self.token(), params=params)
@@ -122,7 +114,6 @@ class ImportRun:
         """Whether the last dry run ran the script as it is now."""
         return self.last_dry_run is not None and self._dry_run_steps == self.steps
 
-    # -- what the model sees -------------------------------------------------
 
     def show_hits(self, hits: List[Dict[str, Any]], usable: bool = True) -> List[Dict[str, Any]]:
         shown = []
@@ -158,7 +149,6 @@ class ImportRun:
             shown.append({k: v for k, v in item.items() if v not in (None, "", [])})
         return shown
 
-    # -- the script ----------------------------------------------------------
 
     async def check(self, steps: List[Dict[str, Any]], offset: int = 0) -> List[str]:
         """Problems with `steps` as the whole script from position `offset`
@@ -214,9 +204,7 @@ class ImportRun:
         if not takes_uid:
             return []
         if not is_uid(value):
-            # #36: UIDs are text; Archivist refuses a number where a UID goes.
             return [f"{where}: {not_a_uid_message(key, value)}"]
-        # A `#` number names itself ("#34E-1" is 3.4), so it needs no search.
         if not is_number_uid(value) and value not in self.seen:
             return [
                 f"{where}: {key} {value} wasn't shown by a search or the menu in this run; "
@@ -225,8 +213,6 @@ class ImportRun:
         return []
 
     async def _uid_params(self) -> Dict[str, Set[str]]:
-        """For each method, the parameters that take a UID: type uid, or a
-        name ending in Uid (`kindUid` is typed number, lore #800)."""
         out: Dict[str, Set[str]] = {}
         for m in await self.methods():
             for p in m.get("params") or []:
@@ -446,12 +432,11 @@ def build_tools(run: ImportRun) -> List[Tool]:
 
 
 def _mention(m: Dict[str, Any], source: Optional[str]) -> Dict[str, Any]:
-    """A tool mention as resolve takes it: context in `context`, related names as objects."""
     out: Dict[str, Any] = {"mention": str(m.get("mention", "")).strip(), "want": m.get("want") or "individual"}
     if out["want"] not in WANTS:
         out["want"] = "individual"
     if out["want"] == "value" and not is_uid(m.get("under")):
-        out["want"] = "any"  # a value is always a value of some kind; without it, ask for anything
+        out["want"] = "any"
     if is_uid(m.get("under")):
         out["under"] = m["under"]
     context: Dict[str, Any] = {}

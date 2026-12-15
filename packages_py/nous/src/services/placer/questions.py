@@ -1,5 +1,5 @@
 """EVERY question wording and EVERY threshold of the placer (#1427), copied verbatim from
-ctx `place-eval/placelab/questions.py` (#1426), itself the placement lab's
+place-eval's `placelab/questions.py` (#1426; a private repository), itself the placement lab's
 `src/questions.ts`: this is the file to argue with. Dicts are built in the lab's key
 order, so a question's JSON is the lab's byte for byte.
 
@@ -166,7 +166,7 @@ def describe_family(tax, k):
                 if c["uid"] != k["uid"] and c["name"] not in peers:
                     peers.append(c["name"])
     out = describe(tax, k, True)
-    out.pop("example_subtypes", None)  # the lab sets it undefined, which JSON drops
+    out.pop("example_subtypes", None)
     out["existing_subtypes"] = ([c["name"] for c in kids[:T["FINAL_SUBTYPES"]]] if kids
                                 else "(none yet: `new_kind` would be its first subtype)")
     if not kids:

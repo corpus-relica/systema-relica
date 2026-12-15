@@ -320,6 +320,7 @@ Practical consequences when working here:
 
 ### Socket server rules (`src/server/socketio_server.py`)
 - **Action names and limits are shared with the TypeScript contracts.** `SESSION_SUGGEST`, `SESSION_SUGGESTIONS`, `EMBED`, `JUDGE` and `PLACE` match `NOUSActions`/`NOUSEvents` in `packages/websocket-contracts/src/services/nous.ts`; `EMBED_MAX_TEXTS_PER_REQUEST`, `PLACE_MAX_SPINE_ROWS` and `PLACE_MAX_FOUND` match the constants of the same name there; `JUDGE_MAX_ITEMS`/`JUDGE_MAX_CANDIDATES` match `RESOLVE_MAX_MENTIONS`/`RESOLVE_MAX_CANDIDATES` (`archivist/resolve.ts`), and `PLACE_MAX_CONCEPTS` matches `SUGGEST_SUPERTYPE_MAX_CONCEPTS` (`archivist/suggest-supertype.ts`). Change both sides together; `tests/unit/test_nous_contract_constants.py` fails when they differ.
+- **Each text is cut to a character cap before it is embedded** (`embedder.py` `prepare`, the cut ones listed as `truncated`): OpenAI refuses a single input over 8,191 tokens and fails the whole request, and a token is at least one character for anything NOUS sends, so the cap stands in for a tokenizer. Requests are batched under OpenAI's 2,048 inputs and 300k tokens, and vectors go back rounded to 8 decimals.
 - **The largest message NOUS accepts is 16 MB** (`MAX_HTTP_BUFFER_SIZE`): engineio's default is 1,000,000 bytes and a frame over it closes the socket, and 256 texts to embed can pass that (pinned by `test_accepts_messages_over_the_engineio_default`).
 - **python-socketio and engineio log at WARNING and above only** (#53): at INFO they log every packet with its whole payload, and an embed reply is megabytes of numbers on one line (one backfill wrote a 1.17 GB log). The server logs to its own child logger `src.server.socketio_server.socketio` set to WARNING, with `engineio_logger=False`; NOUS's own lines are unchanged. Pinned by `tests/unit/test_socketio_logging.py`.
 - **`requestId` is echoed, never interpreted** (#987): Portal↔NOUS is one socket shared by every user, so `sid` can't identify the asker; the id Portal mints is the only thing that routes an answer back to the one client that asked instead of broadcasting it.
@@ -353,6 +354,7 @@ Practical consequences when working here:
   conda env CLAUDE.md names (`nous-systema-relica`) exists but has no
   `socketio`, no `pytest`, and cannot import `src`; `relica_nous` has the
   runtime deps but no pytest. Only the venv can run the suite (#995).
+- **`pytest.ini` is inert**: its header is `[tool:pytest]` (the `setup.cfg` form), so none of its options apply and `asyncio_mode` stays strict. Mark every async test `@pytest.mark.asyncio` (a module-level `pytestmark` only when every test in the file is async). Fixing the header would change how every existing test is collected.
 - **Database Requirements**: None (reads the graph through Portal)
 - **Service Dependencies**: Portal only
 - **Docker Configuration**: Python Socket.IO server with WebSocket client connections to other services

@@ -29,9 +29,6 @@ from src.transport import PortalRestClient, PortalSession
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.smoke]
 
-# 730044 "physical object" — a quintessential root. It exists in every seeded
-# corpus and has a large subtype cone, so "empty" is unambiguously wrong rather
-# than merely unlucky.
 ANCHOR_UID = "730044"
 ANCHOR_NAME = "physical object"
 
@@ -53,7 +50,7 @@ def jwt():
 
     Synchronous on purpose: a one-shot login needs no event loop, and an async
     fixture would need `pytest_asyncio.fixture` since the ini that would have
-    set `asyncio_mode = auto` is inert (see PROJECT_LORE.md).
+    set `asyncio_mode = auto` is inert (its header is `[tool:pytest]`).
     """
     import httpx
 
@@ -145,7 +142,6 @@ def assert_real_data(result, what: str):
         assert len(rows) > 0, f"{what}: empty — the default-deny failure mode"
         return
 
-    # Some endpoints answer with a scalar or an object rather than a list.
     assert result not in ({}, [], ""), (
         f"{what}: empty — the default-deny failure mode, not a real answer"
     )
@@ -173,7 +169,6 @@ class TestEveryToolReturnsRealData:
             "search_text", ctx, {"searchTerm": ANCHOR_NAME}
         )
         assert_real_data(result, "search_text")
-        # {hits: []} is a non-empty dict: check the hits themselves (#1208).
         assert ANCHOR_UID in [hit["uid"] for hit in result["hits"]], (
             "search_text: the anchor wasn't among the hits"
         )
@@ -187,8 +182,6 @@ class TestEveryToolReturnsRealData:
             "get_entity_category", ctx, {"uid": ANCHOR_UID}
         )
         assert_real_data(result, "get_entity_category")
-        # 730044 IS the physical-object root, so anything else means the
-        # category walk resolved against the wrong thing.
         assert "physical object" in str(result).lower(), result
 
     async def test_get_entity_type(self, registry, ctx):
@@ -210,12 +203,9 @@ class TestEveryToolReturnsRealData:
             "get_subtypes_cone", ctx, {"uid": ANCHOR_UID}
         )
         assert_real_data(result, "get_subtypes_cone")
-        # The physical-object cone is large in any real corpus. A handful of
-        # rows would mean scoping is quietly clipping it.
         assert len(facts_of(result)) > 5, "cone suspiciously small"
 
     async def test_the_biggest_cone_comes_a_fitting_page_at_a_time(self, registry, ctx):
-        # #999: the 970002 cone was 3.7 MB in one answer.
         from src.tools.shaping import MAX_RESULT_CHARS, size_of
 
         first = await registry.invoke("get_subtypes_cone", ctx, {"uid": "970002", "limit": 300})
@@ -232,8 +222,6 @@ class TestEveryToolReturnsRealData:
         assert not firsts & {row["fact_uid"] for row in second["cone"]}, "pages overlap"
 
     async def test_get_all_related_facts(self, registry, ctx):
-        # NB: 1146 taxonomic facts are excluded by design, so this can be
-        # legitimately thin for a taxonomy-only kind. It must still answer.
         result = await registry.invoke(
             "get_all_related_facts", ctx, {"uid": ANCHOR_UID}
         )
@@ -266,7 +254,5 @@ class TestEnvironmentReconcile:
         from src.environment import EnvironmentTracker
 
         tracker = EnvironmentTracker()
-        # Reconcile must not raise; an empty environment is legitimate (the
-        # user may have loaded nothing), so this asserts reachability only.
         await tracker.reconcile(rest, jwt)
         assert tracker.fact_uids is not None

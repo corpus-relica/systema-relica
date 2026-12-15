@@ -15,11 +15,9 @@ from unittest.mock import AsyncMock
 
 from src.server.socketio_server import NOUSSocketIOServer
 
-# The ini is inert — it uses a `[tool:pytest]` header, so `asyncio_mode = auto`
-# never applies and pytest runs STRICT. See PROJECT_LORE.md.
 pytestmark = pytest.mark.asyncio
 
-JWT_ARG = 5  # position of `jwt` in the handler signature
+JWT_ARG = 5
 
 
 @pytest.fixture
@@ -51,8 +49,6 @@ class TestCallerCredentialThreading:
         )
 
     async def test_missing_auth_threads_none(self, server):
-        # Pre-#987 Portal builds send no `auth` at all. The handler decides how
-        # to react; the transport must not raise on the way there.
         handler = AsyncMock()
         server.set_nous_handler(handler)
 
@@ -63,7 +59,6 @@ class TestCallerCredentialThreading:
         assert handler.await_args.args[JWT_ARG] is None
 
     async def test_auth_present_but_empty_threads_none(self, server):
-        # `auth: {}` must not KeyError — it means the same thing as no auth.
         handler = AsyncMock()
         server.set_nous_handler(handler)
 
@@ -74,7 +69,6 @@ class TestCallerCredentialThreading:
         assert handler.await_args.args[JWT_ARG] is None
 
     async def test_auth_explicitly_null_threads_none(self, server):
-        # `auth: null` serializes from an absent optional on the TS side.
         handler = AsyncMock()
         server.set_nous_handler(handler)
 
@@ -85,9 +79,6 @@ class TestCallerCredentialThreading:
         assert handler.await_args.args[JWT_ARG] is None
 
     async def test_two_requests_on_one_sid_keep_their_own_credentials(self, server):
-        # The same reason correlation ids cannot live in a sid-keyed map:
-        # Portal<->NOUS is ONE socket, so two users' requests share a sid. A
-        # cached-per-sid credential would let one user read as another.
         handler = AsyncMock()
         server.set_nous_handler(handler)
 
@@ -102,8 +93,6 @@ class TestCallerCredentialThreading:
         assert handler.await_args_list[1].args[JWT_ARG] == "jwt-B"
 
     async def test_credential_is_not_echoed_to_the_client(self, server):
-        # The ack goes back over the Portal socket. A credential must never
-        # ride outbound, even into a field nothing reads today.
         handler = AsyncMock()
         server.set_nous_handler(handler)
 

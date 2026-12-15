@@ -9,30 +9,21 @@ re-embed after a switch.
 
 Every vector is normalized here, whatever the provider: OpenAI already returns
 unit length, but others (Qwen3 on DeepInfra, gemini-embedding-001) don't, and
-one rule is cheaper than remembering which. See ctx
-`961-embedding-model-selection/decision.md`.
+one rule is cheaper than remembering which.
 """
 
 import logging
 import math
 import os
-from typing import List, Optional, Protocol, Sequence, Tuple
+from typing import List, Optional, Protocol, Sequence, Tuple, cast
 
 from .. import config
 
 logger = logging.getLogger(__name__)
 
-# OpenAI refuses a single input over 8,191 tokens and fails the WHOLE request,
-# so each text is cut first. A token is at least one character for any text
-# we send, so a character cap is a safe stand-in for the token limit without a
-# tokenizer.
 MAX_CHARS_PER_TEXT = 8000
-# Per provider request: OpenAI takes up to 2,048 inputs and 300k tokens.
-# Characters again bound tokens from above.
 MAX_INPUTS_PER_CALL = 2048
 MAX_CHARS_PER_CALL = 300_000
-# Vectors cross a JSON socket; 8 decimals keep the cosine exact to ~1e-8 and
-# halve the reply.
 DECIMALS = 8
 
 
@@ -124,7 +115,7 @@ class OpenAIEmbedder:
                 response = await self.client.embeddings.create(
                     model=self.model, input=group, dimensions=self.dimensions
                 )
-            except Exception as error:  # the SDK's errors share no useful base
+            except Exception as error:
                 raise EmbedError(
                     "provider_error", f"{type(error).__name__}: {error}"
                 ) from error
@@ -132,7 +123,7 @@ class OpenAIEmbedder:
                 vectors[start + item.index] = normalize(item.embedding)
         if any(v is None for v in vectors):
             raise EmbedError("provider_error", "the provider answered fewer vectors than texts")
-        return vectors, truncated  # type: ignore[return-value]
+        return cast(List[List[float]], vectors), truncated
 
 
 def build_embedder() -> Embedder:

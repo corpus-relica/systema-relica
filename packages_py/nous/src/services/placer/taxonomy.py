@@ -1,5 +1,5 @@
-"""The 1146 spine the placer walks (#1427): a port of ctx `place-eval/placelab/taxonomy.py`
-(#1426), built from the rows Archivist sends instead of read from Postgres.
+"""The 1146 spine the placer walks (#1427): a port of place-eval's
+`placelab/taxonomy.py` (#1426; a private repository), built from the rows Archivist sends instead of read from Postgres.
 
 Archivist reads every 1146 fact in the caller's collections and global ones, by fact
 UID, and sends them as `[kind, kind's name, supertype, supertype's name, definition]`
@@ -12,10 +12,7 @@ show the next caller kinds they can't see.
 """
 import re
 
-# UIDs are text, as Archivist sends them (#36): the spine's rows, the search's
-# `found` and the answer's candidates all name kinds by the same text.
-ROOT = "730000"  # "anything"
-# Most-specific first, as Archivist's _getCategoryImpl (the roots nest).
+ROOT = "730000"
 CATEGORY_ROOTS = [
     ("physical object", "730044"),
     ("role", "160170"),
@@ -37,9 +34,6 @@ def kinds_from_rows(rows):
         return kinds[uid]
 
     for lh, lh_name, rh, rh_name, text in rows:
-        # Kept as sent: `int()` here made every kind a number, so the search's
-        # text UIDs found none of them and the answer's candidates came back
-        # as numbers Archivist's schema refuses.
         if lh == rh:
             continue
         k = ensure(lh, lh_name)
@@ -76,7 +70,7 @@ class Taxonomy:
     @classmethod
     def from_rows(cls, rows):
         tax = cls(kinds_from_rows(rows))
-        tax.genus("")  # builds the name index now: concepts are placed in parallel
+        tax.genus("")
         return tax
 
     def has(self, uid):

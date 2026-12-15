@@ -2,8 +2,7 @@
 
 Some of what an agent must know is **seed-allocated** — it changes whenever the
 corpus is reseeded. Hardcoding those is a well-documented way to ship an agent
-that is confidently wrong: `PROJECT_LORE.md` is full of UIDs that went stale
-exactly this way, and `CATEGORY_ROOTS` in `config.py` still carried
+that is confidently wrong: `CATEGORY_ROOTS` in `config.py` still carried
 `# TODO: Verify` placeholders years after being written. The graph describes
 itself, so the prompt may as well be derived from it.
 
@@ -28,14 +27,6 @@ from ..tools import ToolContext, ToolRegistry
 
 logger = logging.getLogger(__name__)
 
-# The quintessential roots. These are **library** UIDs, not seed-allocated —
-# they are stable across reseeds, which is why they can be constants at all.
-# Their NAMES are still read back from the graph: if a root has been renamed
-# (or the UID no longer means what we claim), a prompt asserting otherwise
-# teaches the model something false, and it is better to find that out here
-# than in an answer.
-# UIDs are text (#36): Portal answers "730044", never 730044, so a number key
-# here would match nothing and the corrections would silently never appear.
 QUINTESSENTIAL_ROOTS: Dict[str, str] = {
     "730044": "physical object",
     "790229": "aspect",
@@ -46,11 +37,6 @@ QUINTESSENTIAL_ROOTS: Dict[str, str] = {
     "970002": "information",
 }
 
-# How the method-definition kind is identified, matching how Archivist's own
-# MethodRegistry resolves it: the kind named "Relica method definition" that
-# specializes 911621 "method". Its UID is seed-allocated and genuinely moves
-# between reseeds — the value in the lore glossary is already stale against the
-# live graph, which is the whole reason this module exists.
 METHOD_DEF_KIND_NAME = "Relica method definition"
 METHOD_KIND_UID = "911621"
 SPECIALIZATION = "1146"
@@ -115,8 +101,6 @@ class GroundingResolver:
             return self._grounding
 
         async with self._lock:
-            # Re-check: several first turns can race here, and paying for the
-            # lookup once is the entire point.
             if self._grounding is None:
                 self._grounding = await self._resolve(registry, ctx)
 
@@ -143,9 +127,6 @@ class GroundingResolver:
                 continue
 
             if name is None:
-                # A root that resolves to nothing is a much louder signal than
-                # a renamed one: either the corpus is not seeded as expected or
-                # this user cannot see the ontology library at all.
                 message = f"root {uid} ({expected}) did not resolve"
                 logger.warning(message)
                 grounding.discrepancies.append(message)
@@ -176,9 +157,6 @@ class GroundingResolver:
         )
 
         for hit in _hits_of(result):
-            # Matched exactly rather than by name alone: search is fuzzy
-            # (typos too, #1208), and a near-miss here would point the whole
-            # method vocabulary at the wrong kind.
             if (
                 hit.get("name") == METHOD_DEF_KIND_NAME
                 and hit.get("nature") == "kind"
@@ -197,7 +175,6 @@ class GroundingResolver:
     async def _name_of(
         registry: ToolRegistry, ctx: ToolContext, uid: str
     ) -> Optional[str]:
-        # search_by_uid: it names the one entity asked about.
         result = await registry.invoke("search_by_uid", ctx, {"uid": uid})
 
         for fact in _facts_of(result):
@@ -208,7 +185,6 @@ class GroundingResolver:
 
 
 def _hits_of(result: Any) -> List[Dict[str, Any]]:
-    """The hits of a `search_text` answer (`search:hybrid`'s `{hits: [...]}`)."""
     hits = result.get("hits") if isinstance(result, dict) else None
     if not isinstance(hits, list):
         return []
@@ -216,13 +192,6 @@ def _hits_of(result: Any) -> List[Dict[str, Any]]:
 
 
 def _facts_of(result: Any) -> List[Dict[str, Any]]:
-    """Dig the fact rows out of a Portal read.
-
-    Portal is not uniform about this: `search_by_uid` answers
-    `{entity: {facts: [...]}}`, other reads `{facts: [...]}`.
-    Tolerating both here keeps the shape-guessing in one place instead of
-    scattered through every caller.
-    """
     if isinstance(result, list):
         return [row for row in result if isinstance(row, dict)]
 
@@ -241,5 +210,4 @@ def _facts_of(result: Any) -> List[Dict[str, Any]]:
     return []
 
 
-# One resolver for the process — the corpus does not differ per user.
 grounding_resolver = GroundingResolver()
