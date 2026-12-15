@@ -25,7 +25,7 @@
 -- Enable pgvector extension (installed in Dockerfile)
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- Trigram matching for ranked name search (#959, migration 006)
+-- Trigram matching for ranked name search (#959)
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- =============================================================================
@@ -90,7 +90,7 @@ ALTER TABLE public.modelling_session OWNER TO postgres;
 GRANT ALL ON TABLE public.modelling_session TO postgres;
 
 -- =============================================================================
--- Archivist: Entity Embeddings (#963, migration 008)
+-- Archivist: Entity Embeddings (#963)
 -- =============================================================================
 -- One embedding per thing, written by Archivist's embeddings backfill; the
 -- model id and a hash of the embedded text are kept per row. HNSW needs
@@ -233,7 +233,7 @@ CREATE TABLE IF NOT EXISTS public.facts (
     remarks TEXT,
     approval_status VARCHAR(50),
     successor_uid TEXT COLLATE "C",
-    -- Gellish columns 9 and 10, timestamptz since migration 036 (#1453)
+    -- Gellish columns 9 and 10, timestamptz (#1453)
     effective_from TIMESTAMPTZ,
     latest_update TIMESTAMPTZ,
     author VARCHAR(255),
@@ -245,7 +245,7 @@ CREATE TABLE IF NOT EXISTS public.facts (
     intention VARCHAR(500),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    -- Migration 039 (#1453): Gellish column 24 (reason), 13 (UID of creator
+    -- #1453: Gellish column 24 (reason), 13 (UID of creator
     -- of fact) and 6 (UID of author of latest change, the UID half of author)
     reason TEXT,
     creator_uid TEXT COLLATE "C",
@@ -265,7 +265,7 @@ CREATE INDEX IF NOT EXISTS idx_entities_name ON public.entities(name);
 CREATE INDEX IF NOT EXISTS idx_facts_lh_rel_rh ON public.facts(lh_object_uid, rel_type_uid, rh_object_uid);
 CREATE INDEX IF NOT EXISTS idx_facts_collection_rel ON public.facts(collection_uid, rel_type_uid);
 -- The name a row gives its left-hand thing; a library symbol (5523) is on the
--- right. Must match Archivist's nameTextOf exactly (#959, migration 006),
+-- right. Must match Archivist's nameTextOf exactly (#959),
 -- the text literal '5523' included (#29): Postgres uses this index only for
 -- that exact expression.
 CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
@@ -280,7 +280,7 @@ CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
 CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order ON public.facts
   ((length(fact_uid)), fact_uid COLLATE "C");
 
--- Facts that stopped being true (#860, migration 039): the same columns as
+-- Facts that stopped being true (#860): the same columns as
 -- facts. A later column change is made on both tables in the same migration,
 -- and fact_rows is dropped and created again.
 CREATE TABLE IF NOT EXISTS public.fact_history (LIKE public.facts INCLUDING DEFAULTS);

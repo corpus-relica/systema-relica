@@ -66,7 +66,7 @@ def build_menu(methods: List[Dict[str, Any]]) -> Tuple[str, Set[str]]:
         by_name.setdefault(row.get("name"), []).append(row)
     missing = [name for name in MENU_METHODS if name not in by_name]
     if missing:
-        raise MenuError(f"The graph has no method {', '.join(missing)} (migrations 012/013?)")
+        raise MenuError(f"The graph has no method {', '.join(missing)}: the seeds define every menu method")
 
     lines = []
     shown: Set[str] = {uid for uid, _, _ in INVOLVEMENTS}

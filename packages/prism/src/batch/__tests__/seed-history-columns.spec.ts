@@ -399,7 +399,7 @@ describe("Seed loader history columns (#1452)", () => {
       expect(byFact(row["1"])[P.latestUpdate]).toBeNull();
     });
 
-    it("reads every date shape of the shared fixture as the instant the migration reads (#1453)", () => {
+    it("reads every date shape of the shared fixture as its loader instant (#1453)", () => {
       const { shapes } = JSON.parse(
         fs.readFileSync(
           path.join(REPO_ROOT, "db/fixtures/fact-date-shapes.json"),
@@ -408,9 +408,7 @@ describe("Seed loader history columns (#1452)", () => {
       ) as {
         shapes: Array<{
           input: string;
-          utc: string | null;
           loader: string | null;
-          differs?: boolean;
         }>;
       };
       const service = new BatchService(configWith(), {} as any);
@@ -422,13 +420,6 @@ describe("Seed loader history columns (#1452)", () => {
           shape.input,
           instant(shape.loader),
         ]);
-        // the same instant as migration 036, except a date-time's time of day
-        if (!shape.differs) {
-          expect([shape.input, instant(loaded)]).toEqual([
-            shape.input,
-            instant(shape.utc),
-          ]);
-        }
       }
     });
   });
