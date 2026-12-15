@@ -121,8 +121,7 @@ Among themselves, `#` numbers sort in the same length-then-character order. That
 stable but not numeric: for value order use `compareNumberUids` (TypeScript only). For columns that never hold a `#` number
 (fact, collection, relation UIDs), `{ digitsOnly: true }` drops the first term.
 
-**Why this option** (measured in #27 on dev's facts, bigint against text; details in ctx
-`27-uid-predicates-and-lint-rule/ordering-measurement/`):
+**Why this option** (measured in #27 on dev's facts, bigint against text):
 
 - **Speed.** The three options cost about the same: 0.04–0.14 ms for one thing's lowest
   fact, 3–7 ms for the lowest per individual over all 1225 facts.

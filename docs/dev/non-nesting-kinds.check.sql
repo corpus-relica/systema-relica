@@ -29,7 +29,7 @@
 --                                rank before information
 --
 -- The accepted list is generated from the install, never typed by hand
--- (ctx 20-kinds-in-two-categories-that-dont-nest/scripts/gen-list.py); after
+-- (by a maintainer script, not published here); after
 -- a new import or a curation (#19), run that again and review the change.
 
 WITH RECURSIVE

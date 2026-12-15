@@ -217,5 +217,3 @@ docker exec -i postgres psql -U postgres -d postgres < docs/dev/modelling-expres
 ## Related
 
 - Clarity2 `AODF.md`, "Form payloads": the payload each form sends.
-- `systema-relica-ctx/quintessential-envelope-spec.md` §10 (the context repo): the storage orientation of the method envelope.
-- `systema-relica-ctx/gellish-modelling-method-notes.md` (the context repo): what the Gellish Modelling Method (Parts 1–9) says about defining each kind of thing, checked against this dictionary.

@@ -22,7 +22,7 @@ were grounded (#19), and lists what to report to Andries van Renssen.
   in `seed_xls/900_library taxonomy closure, Relica-authored (#19) - Dictionary-Taxonomy.xlsx`:
   status proposed, author `Relica (#19)`, the reason in Remarks, in the library collection
   most of the facts below the dead end use. The tables below list them; the file is written
-  by a generator from the reviewed table (ctx `19-ground-the-2020-library/`).
+  by a generator from a reviewed table (both in a private repository, not published here).
 - **The 2012 closure file is gone.** `900_library taxonomy closure, Relica-authored (#1049)`
   patched the 2012 library. On 2020, 44 of its 48 rows defined things the release no longer
   has, one repeated release fact 1571993 and one (scope ⊂ extent) contradicted 2020's scope ⊂

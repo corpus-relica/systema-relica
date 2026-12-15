@@ -29,9 +29,8 @@ below inherits it. So the list names only entry points: 281 of them, which toget
 - the languages are no longer where Add Name reads them;
 - "Relica method definition" is no longer information.
 
-The list is generated from an install, not typed by hand. The generator is ctx
-`20-kinds-in-two-categories-that-dont-nest/scripts/gen-list.py`, run on the output of
-`entries.sql`. Run it again after a new import, or after #19 adds supertypes, and review what
+The list is generated from an install, not typed by hand. The generator is a
+maintainer script, not published here, run on the output of `entries.sql`. Run it again after a new import, or after #19 adds supertypes, and review what
 changed.
 
 A thing's **category**, which drives method dispatch, the Modelling forms and the graph, is

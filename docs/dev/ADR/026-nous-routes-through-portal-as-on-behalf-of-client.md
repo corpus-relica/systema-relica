@@ -4,8 +4,7 @@
 **Status**: Accepted — **fully implemented**. #987 (credential forwarding,
 per-requester reply routing), #988 (Portal-mediated transport, curated read
 tool layer, legacy client removal), #989 (agent rebuild, progress events).
-The three-PR chain is complete and the #982 epic closes with it; see
-`../../../systema-relica-ctx/982-planning-nous-revival/delta-audit.md`.
+The three-PR chain is complete and the #982 epic closes with it.
 **Context**: Reviving NOUS (#982) after ~431 commits of platform drift, into a system that gained collection-scoping default-deny while NOUS was dormant
 **Decision**: NOUS reaches the graph exclusively through Portal, authenticated as the requesting user — not directly over WebSocket to Archivist and Aperture
 

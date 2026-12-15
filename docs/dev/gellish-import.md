@@ -31,8 +31,9 @@ yarn workspace @relica/prism gellish:import <release.zip | release dir> <out dir
 The rules file (`rules - logical consequence relations`) is left out: its `logic:N` UIDs
 are if-then-else rules, not facts (#14).
 
-Library files hold **no temps**, so they never shift the UIDs Relica's seeds are given
-(see the lore entry on files sorting before 099). The 950 file numbers its rows
+Library files hold **no temps**, so they never shift the UIDs Relica's seeds are given:
+the loader gives out permanent UIDs across the files in sorted order, so a temp in a file
+sorting before `099` would renumber everything Relica's later seeds mint. The 950 file numbers its rows
 `-(18000+n)`, so the loader gives them fact UIDs after Relica's.
 
 Each file keeps every column that has an id, in the release's order. The Formal base's
