@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { nameTextOf } from "../graph/queries.pg";
+import { requireTextUids } from "../../test/e2e/template";
 
 const ROOT = path.resolve(__dirname, "../../../..");
 const read = (relative: string) =>
@@ -127,31 +128,29 @@ describe("fact history schema sources (#1453)", () => {
     expect(readme).toMatch(/`fact_rows` is dropped and created again/);
   });
 
-  it("the E2E template dumps fact_history with its rows, turns a bigint dump's UIDs to text and has no pending migration (#29)", () => {
+  it("the E2E template dumps fact_history with its rows and stops when the dump's UID columns are not text", async () => {
     const template = read("packages/archivist/test/e2e/template.ts");
     const skipped = template.match(
       /export const SKIP_TABLE_DATA = \[([^\]]*)\]/,
     )?.[1];
     expect(skipped).toBeDefined();
     expect(skipped).not.toContain("fact_history");
-    // 036 to 039 were written for bigint UIDs: none is applied to the template
-    expect(template).toMatch(/export const PENDING_ON_DEV: string\[\] = \[\];/);
-    // after the restore: the conversion, then any pending migration, then the count
     const restore = template.indexOf("pg_restore");
-    const convert = template.indexOf("await convertToTextUids(client)");
-    const apply = template.indexOf("for (const file of PENDING_ON_DEV)");
-    const counted = template.indexOf(
-      "SELECT (SELECT count(*)::int FROM facts)",
-    );
+    const required = template.indexOf("withClient(BUILD_DB, requireTextUids)");
     expect(restore).toBeGreaterThan(0);
-    expect(convert).toBeGreaterThan(restore);
-    expect(apply).toBeGreaterThan(convert);
-    expect(counted).toBeGreaterThan(apply);
-    // a change to the conversion rebuilds the template
-    expect(template).toMatch(
-      /join\(SCHEMA_DIR, "init\.sql"\),\s+TEXT_UIDS_SQL,/,
+    expect(required).toBeGreaterThan(restore);
+    const dumpOf = (data_type: string | undefined) => ({
+      query: async () => ({ rows: data_type ? [{ data_type }] : [] }),
+    });
+    await expect(
+      requireTextUids(dumpOf("text") as any),
+    ).resolves.toBeUndefined();
+    await expect(requireTextUids(dumpOf("bigint") as any)).rejects.toThrow(
+      /fact_uid is bigint, not text/,
     );
-    // every dump script keeps the whole database (no table left out)
+    await expect(requireTextUids(dumpOf(undefined) as any)).rejects.toThrow(
+      /fact_uid is missing, not text/,
+    );
     for (const script of [
       "scripts/backup-postgres.sh",
       "scripts/export-environment.sh",

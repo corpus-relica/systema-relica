@@ -19,13 +19,6 @@ const SOURCE_REDIS_DB = Number(process.env.E2E_SOURCE_REDIS_DB || 0);
 
 const SCHEMA_DIR = resolve(__dirname, "../../../../db");
 
-export const TEXT_UIDS_SQL = join(__dirname, "dev-to-text-uids.sql");
-
-export const NUMBER_METHOD_BODIES = join(
-  __dirname,
-  "number-method-bodies.json",
-);
-
 export interface TemplateMarker {
   migrationsHash: string;
   builtAt: string;
@@ -90,8 +83,6 @@ export async function withAdmin<T>(
 export function migrationsHash(): string {
   const files = [
     join(SCHEMA_DIR, "init.sql"),
-    TEXT_UIDS_SQL,
-    NUMBER_METHOD_BODIES,
     ...readdirSync(join(SCHEMA_DIR, "migrations"))
       .filter((file) => file.endsWith(".sql"))
       .sort()
@@ -175,35 +166,20 @@ export async function flushRedisDb(db: number): Promise<void> {
 
 export const SKIP_TABLE_DATA = ["public.entity_embeddings"];
 
-export const PENDING_ON_DEV: string[] = [];
-
-export async function convertToTextUids(client: Client): Promise<boolean> {
+export async function requireTextUids(
+  client: Pick<Client, "query">,
+): Promise<void> {
   const { rows } = await client.query(
     `SELECT data_type FROM information_schema.columns
       WHERE table_schema = 'public' AND table_name = 'facts'
         AND column_name = 'fact_uid'`,
   );
-  if (rows[0]?.data_type === "text") return false;
-  await client.query(readFileSync(TEXT_UIDS_SQL, "utf8"));
-  return true;
-}
-
-export async function installNumberMethodBodies(client: Client): Promise<void> {
-  const bodies: Record<string, unknown> = JSON.parse(
-    readFileSync(NUMBER_METHOD_BODIES, "utf8"),
-  );
-  for (const [name, body] of Object.entries(bodies)) {
-    const { rowCount } = await client.query(
-      `UPDATE facts SET full_definition = $2
-        WHERE lh_object_name = $1 AND rel_type_uid = '1225'
-          AND rh_object_name = 'Relica method definition'`,
-      [name, JSON.stringify(body)],
+  const type = rows[0]?.data_type;
+  if (type !== "text") {
+    throw new Error(
+      `E2E template: ${SOURCE_DB}'s facts.fact_uid is ${type ?? "missing"}, not text. ` +
+        "The template is built from a text install only: reinstall the source database from db/init.sql and the seeds.",
     );
-    if (rowCount !== 1) {
-      throw new Error(
-        `E2E template: expected one stored definition of ${name}, found ${rowCount}`,
-      );
-    }
   }
 }
 
@@ -224,16 +200,7 @@ export async function buildTemplate(): Promise<TemplateMarker> {
     { PGPASSWORD: server.password },
   );
 
-  const converted = await withClient(BUILD_DB, async (client) => {
-    const wasBigint = await convertToTextUids(client);
-    for (const file of PENDING_ON_DEV) {
-      await client.query(
-        readFileSync(join(SCHEMA_DIR, "migrations", file), "utf8"),
-      );
-    }
-    await installNumberMethodBodies(client);
-    return wasBigint;
-  });
+  await withClient(BUILD_DB, requireTextUids);
 
   const { facts, maxFactUid } = await withClient(BUILD_DB, async (client) => {
     const { rows } = await client.query(
@@ -295,8 +262,7 @@ export async function buildTemplate(): Promise<TemplateMarker> {
 
   console.log(
     `[e2e] template ${TEMPLATE_DB} built in ${((Date.now() - started) / 1000).toFixed(1)}s ` +
-      `(${facts} facts, ${redisKeys} redis keys` +
-      `${converted ? ", UID columns turned to text" : ""})`,
+      `(${facts} facts, ${redisKeys} redis keys)`,
   );
   return marker;
 }
