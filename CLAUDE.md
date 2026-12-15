@@ -297,17 +297,6 @@ For detailed troubleshooting, see service-specific AODF documentation.
 
 **When in doubt**: Follow existing patterns, use shared contracts, consult service-specific AODF documentation. This codebase rewards consistency over creativity in architecture.
 
-## Escapement Settings
-
-- **context-path**: ../systema-relica-public-ctx
-- **base-branch**: develop-ts
-- **static**: bash scripts/factory/static.sh
-- **verify**: bash scripts/factory/verify.sh
-- **test-results**: junit:$FACTORY_RESULTS_DIR
-- **run-budget**: 4h
-- **sensitive-paths**: db/**, seed_xls/**, packages/shutter/**, packages/portal/src/auth/**, packages/archivist/src/fact/*-access.ts, packages/websocket-contracts/src/services/archivist/delete-scope.ts, config/**, ecosystem.config.js, scripts/deploy-*.sh, scripts/*-droplet.sh
-- **validation-files**: scripts/factory/**, scripts/run-workspaces.js, package.json, jest*.json, jest.config.*, .eslintrc*, .prettierrc, .prettierignore, tsconfig*.json, packages_py/nous/pytest.ini, .github/**, CLAUDE.md
-
 ## Agent skills
 
 ### Issue tracker
