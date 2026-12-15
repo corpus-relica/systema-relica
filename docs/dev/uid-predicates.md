@@ -177,8 +177,8 @@ takes `nextval(...)::text`.
   A new whole-number column that isn't a UID (a row id, a count) is added to the check's
   `not_a_uid` list, or the check reports it.
 - **No migration turns a database to text.** A text database is installed from
-  `db/init.sql` and loaded from the seeds; migrations 001–039 were written for `bigint`
-  and are never run on one (`db/migrations/README.md`, "A text install"). Shutter refuses
+  `db/init.sql` and loaded from the seeds, and every migration is written for text
+  (`db/migrations/README.md`). Shutter refuses
   to start on a database whose `user_settings` UID columns are still whole numbers.
 
 ## At the HTTP edge (Portal, #32)

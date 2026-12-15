@@ -51,29 +51,21 @@ the corpus (needs `OPENAI_API_KEY`; without it, search answers by name only
 until `appliance.sh embeddings backfill`). Setup is open to anyone who can reach the port until the
 admin exists, which is why the port is published on 127.0.0.1 only.
 
-**Then set the migration baseline.** A fresh setup is built from the
-seeds of the image's ref, and the seeds already carry every migration of
-that ref (method migrations patch `seed_xls/099` too; data migrations fix
-data a fresh install never had). So record them all as applied and run
-none:
+**Then set the migration baseline**, if `db/migrations` holds `.sql`
+files. A fresh setup is built from the seeds of the image's ref, and the
+seeds already carry every migration of that ref (method migrations patch
+`seed_xls/099` too; data migrations fix data a fresh install never had).
+So record them all as applied and run none:
 
 ```bash
 docker/appliance/appliance.sh migrate --mark-applied all
 ```
 
-Since #29 a fresh install holds text UIDs, and migrations 001 to 039 were
-written for bigint UIDs: `migrate` and `migrate --dry-run` refuse them on
-such an install and say to mark them applied (`db/migrations/README.md`, "A
-text install"). An appliance set up before #29 (bigint UIDs) still applies
-and dry-runs them as before; it moves to text by being set up again, not by
-a migration.
-
-Applying them anyway did harm, not good, when it was still possible: on a
-fresh seed the dry run showed 007, 014 and 034 finding nothing to fix, while 013 added a second
-mount of `show` (which 019 then moved onto the one the seed already has)
-and flagged `createOccurrence` for a hand check. Done once on 2026-10-23
-for #1409; if a later ref's dry run reports real changes on a fresh
-install, that migration is missing from the seeds: fix the seed.
+With no migration file this marks nothing. Applying a ref's migrations
+to a fresh install of that ref does harm, not good: a data migration's
+`INSERT` writes its rows a second time. If a later ref's dry run reports
+real changes on a fresh install, that migration is missing from the
+seeds: fix the seed (`db/migrations/README.md`).
 
 Then run the checks; each prints only mismatches, so no rows means in
 sync (the three content checks printed none on 2026-10-23; #29 added

@@ -238,7 +238,7 @@ On subsequent starts, the data volume persists and initialization is skipped.
 | `users`, `refresh_tokens`, `access_tokens`, `user_settings` | Shutter | init.sql + TypeORM |
 | `environments` | Aperture | init.sql + TypeORM |
 | `chat_history` | NOUS | init.sql |
-| `entity_embeddings` | Archivist | init.sql + `db/migrations/008` |
+| `entity_embeddings` | Archivist | init.sql |
 | `modelling_session` | Clarity | init.sql |
 
 ### Seed Data
