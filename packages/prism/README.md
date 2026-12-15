@@ -104,7 +104,7 @@ Settings come from the root `.env`, then the root `.env.local`; exported variabl
   - the Relica-authored curation: `900_…`.
 - Prism loads them in sorted file order, from each workbook's first sheet.
 - How rows and temporary UIDs work is in [AODF.md](./AODF.md) ("Seed loading").
-- The project lore has the rules for editing seed files: what goes before or after `099`, negative temps, and `.xlsx` versus `.xls`.
+- The rules for editing seed files (what goes before or after `099`, negative temps, `.xlsx` versus `.xls`) are in [AODF.md](./AODF.md) ("Seed loading").
 
 ## Tests
 

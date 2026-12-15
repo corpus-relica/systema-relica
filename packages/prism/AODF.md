@@ -124,6 +124,8 @@
   - The temp→permanent mappings reset per file, so temp 600 in two files names two different entities (#790).
   - New seed blocks use negative temps, `-(issue×1000+n)` (#939).
 - **Counters are CORPUS-WIDE**: one `nextFreeUid`/`nextFreeFactUid` pair (entities from 1e9, facts from 2e9) runs across all files, so allocations never overlap (#790).
+- **Where a new seed row goes**, because of those counters: a temp in a file that sorts before `099` renumbers everything the later seed files mint. So a file before `099` holds only Gellish rows with their own fact UIDs, and Relica-authored rows go in a file sorting after `199` (a `900_…` file), with negative temps. Relica's facts never get hand-picked UIDs.
+- **Seed files are `.xlsx`, never `.xls`**: SheetJS's `.xls` writer cuts every string cell at 255 characters, and LibreOffice saves a formula's text result as 0 there. The loader reads both formats, so an `.xls` left beside its replacement loads twice.
 - **`@{N}` tokens**:
   - Only method-definition rows (rel 1225, `rh_object_name` "Relica method definition") are scanned.
   - `@{N}` in their `full_definition` becomes the permanent UID of temp N, which must come from an EARLIER row of the SAME file. The token is looked up by its text; a `#` number named in a body stays as written.

@@ -34,7 +34,7 @@ The deploy workflows build a release artifact (`scripts/ci/build-release.sh`) an
 ## Getting data onto a droplet
 
 The droplets' graphs are snapshots of dev; they are never seeded by Prism there.
-- `systema-relica-ctx/scripts/snapshot-push.sh <stage|prod> <snapshot|latest|fresh>` uploads a snapshot.
+- A maintainer script, not in this repository, uploads a snapshot.
 - It restores the snapshot with `scripts/import-environment.sh`, stopping PM2 apps before and starting them after.
 - It restores the whole database (users, settings and environments as well as the graph) and, where the Redis versions allow, Redis.
 

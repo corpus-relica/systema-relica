@@ -118,9 +118,8 @@ Practical consequences when working here:
       read or a dry run. Started from the shell only for now:
       `./venv/bin/python scripts/import_document.py DOC --out RESULT.json
       [--collection UID] [--token-command CMD]` (token from
-      `NOUS_IMPORT_TOKEN` or the command, re-run every 10 min); ctx
-      `import-eval/scripts/run_extractor.py` runs it on a reference and scores
-      it (#1274; import-eval is in a private repository, not published here).
+      `NOUS_IMPORT_TOKEN` or the command, re-run every 10 min); import-eval runs it on a reference and scores it
+      (#1274; import-eval is in a private repository, not published here).
     - One LangGraph ReAct run (`importer.py`) on `NOUS_IMPORT_MODEL`
       (default `anthropic:claude-opus-5-5`; chat keeps `NOUS_AGENT_MODEL`),
       recursion limit 500, 45 min. The model builds the script step by step
