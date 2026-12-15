@@ -40,7 +40,7 @@ PRIVATE_POINTER = re.compile(
     ),
     re.IGNORECASE,
 )
-NOT_CHECKED = ("db/", "packages/archivist/search-eval/sets/")
+NOT_CHECKED = ("packages/archivist/search-eval/sets/",)
 
 
 def _tracked_text_files():
