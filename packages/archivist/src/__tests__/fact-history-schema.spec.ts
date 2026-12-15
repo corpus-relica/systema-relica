@@ -120,6 +120,21 @@ describe("fact history schema sources (#1453)", () => {
     );
   });
 
+  it("every migration in db/migrations is numbered 040 or later and none repeats", () => {
+    const sql = fs
+      .readdirSync(path.join(ROOT, "db/migrations"))
+      .filter((file) => file.endsWith(".sql"));
+    for (const file of sql) {
+      expect([file, /^\d{3}_[a-z0-9_]+\.sql$/.test(file)]).toEqual([
+        file,
+        true,
+      ]);
+      expect([file, Number(file.slice(0, 3)) >= 40]).toEqual([file, true]);
+    }
+    const numbers = sql.map((file) => file.slice(0, 3));
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
   it("the migrations README says a column change is made on both tables and fact_rows is re-created", () => {
     const readme = read("db/migrations/README.md").replace(/\s+/g, " ");
     expect(readme).toMatch(
