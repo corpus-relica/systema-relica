@@ -20,7 +20,6 @@ const meaning = (uid: Uid, similarity: number): VectorMatch => ({
 
 const uids = (hits: HybridMatch[]) => hits.map((h) => h.uid);
 
-// #965: names first, then meaning matches (decision in ctx 965-hybrid-read-path).
 describe("mergeHybrid (#965)", () => {
   it("keeps the name order when meaning search found nothing", () => {
     const names = [name("1", 1), name("2", 0.6), name("3", 0.5)];
@@ -40,11 +39,11 @@ describe("mergeHybrid (#965)", () => {
 
   it("puts strong names first, then one agreeing weak name, five meaning matches, the weak names, the rest", () => {
     const names = [
-      name("1", 1), // the exact name
+      name("1", 1),
       name("2", 0.9),
-      name("3", 0.6), // weak, the meaning side agrees
-      name("4", 0.55), // weak, agrees too
-      name("5", 0.52), // weak, names only
+      name("3", 0.6),
+      name("4", 0.55),
+      name("5", 0.52),
     ];
     const meanings = [
       meaning("3", 0.5),

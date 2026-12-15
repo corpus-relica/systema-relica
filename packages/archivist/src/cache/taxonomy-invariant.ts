@@ -5,18 +5,6 @@ import {
 } from "../linearization/linearization.service";
 import { Uid } from "@relica/types";
 
-/**
- * The taxonomy cache invariant (#1047), checked for given entities and
- * everything below them:
- * - an entity's stored lineage equals `calculateLineage` (none when it has no
- *   lineage);
- * - an entity is never a member of its own subtypes set;
- * - every ancestor in its lineage lists it as a subtype;
- * - every member of its subtypes set has it in its stored lineage.
- *
- * A scoped port of `taxonomy-cache-audit/scripts/redis-taxonomy-cache-drift-all-kinds.js`, used by
- * tests to assert the caches after exercising a write path.
- */
 export interface TaxonomyViolation {
   uid: Uid;
   rule:

@@ -1,15 +1,3 @@
-/**
- * Benson's private entities for the search eval set's `own` bucket (#960):
- * a few kinds and individuals in his collection, so the set can check that
- * a user's own private things rank well for him.
- *
- *   yarn workspace @relica/archivist search:eval:fixtures
- *
- * Writes once, on dev, through Portal as benson (`POST /fact/submit-batch`;
- * Archivist lets him write only to his own collection, #1102). Run again,
- * it finds them and writes nothing. If only some exist, it stops and says
- * which, rather than guess.
- */
 import { Pool } from "pg";
 import { Fetch } from "../adapters/adapter";
 import { BENSON, bensonToken } from "../adapters/auth";
@@ -19,7 +7,6 @@ import { Uid } from "@relica/types";
 const VEHICLE = "670122";
 const CAR = "670024";
 
-/** name, the kind's name, and the facts that make it (temp UIDs 1–4). */
 export const ENTITIES = [
   { name: "bicycle", kind: "vehicle" },
   { name: "cargo bike", kind: "bicycle" },
@@ -149,7 +136,6 @@ async function main(): Promise<number> {
         collection_uid: Uid;
       }[];
     };
-    // A rejected batch is data, not an error (PROJECT_LORE).
     if (
       !response.ok ||
       body?.success === false ||

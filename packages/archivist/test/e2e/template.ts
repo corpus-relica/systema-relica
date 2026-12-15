@@ -1,24 +1,3 @@
-/**
- * E2E database template (#1048).
- *
- * E2E specs never touch the dev database or dev Redis index. Each spec file
- * runs against its own clone of a template:
- *
- * - Postgres: `relica_seeded`, a pg_dump/pg_restore of the dev database. The
- *   dev database always has open connections, so it can't be used as a
- *   CREATE DATABASE template directly. The template is locked against
- *   connections (ALLOW_CONNECTIONS false) and cloned per spec file. While dev
- *   still holds bigint UIDs, the build turns the restored copy's UID columns
- *   to text (#29, `dev-to-text-uids.sql`), so the clones have db/init.sql's
- *   schema; dev itself is only read.
- * - Redis: index TEMPLATE_REDIS_DB, a copy of the dev index taken at the same
- *   time. It's copied into RUN_REDIS_DB for each spec file.
- *
- * Maintenance statements run on a small admin database (`relica_e2e`), never
- * on the dev database. Only a template build reads dev.
- *
- * CLI: `yarn workspace @relica/archivist e2e:template [--status|--refresh|--bench]`
- */
 import { createHash } from "crypto";
 import { spawn } from "child_process";
 import { readdirSync, readFileSync } from "fs";
@@ -35,29 +14,13 @@ export const TEMPLATE_REDIS_DB = 14;
 export const RUN_REDIS_DB = 15;
 const BUILD_REDIS_DB = 13;
 
-/** The dev database and Redis index a template build copies from. */
 const SOURCE_DB = process.env.E2E_SOURCE_DB || "postgres";
 const SOURCE_REDIS_DB = Number(process.env.E2E_SOURCE_REDIS_DB || 0);
 
 const SCHEMA_DIR = resolve(__dirname, "../../../../db");
 
-/**
- * Turns a restored bigint dump's UID columns to text (#29). Template only:
- * dev, stage and prod become text installs by being reinstalled, never by
- * this. Deleted, with `convertToTextUids`, once dev is a text install.
- */
 export const TEXT_UIDS_SQL = join(__dirname, "dev-to-text-uids.sql");
 
-/**
- * The two methods that write a number by its `#` UID (#28), as seed 099
- * carries them: dev's stored bodies are still the old ones, which look a
- * number up by name, and they stay that way until dev is reinstalled. The
- * template build puts these over the copy's rows, so E2E specs and content
- * checks run the bodies a fresh install has. Written from the seed by ctx
- * `30-archivist-on-text-uids/scripts/number-method-bodies.cjs`, and a unit
- * spec fails when the file and the seed differ. Harness only: deleted with
- * `convertToTextUids` once dev is a text install.
- */
 export const NUMBER_METHOD_BODIES = join(
   __dirname,
   "number-method-bodies.json",
@@ -68,7 +31,6 @@ export interface TemplateMarker {
   builtAt: string;
   source: string;
   facts: number;
-  /** The highest fact UID, as text (#29); null when there is no fact */
   maxFactUid: string | null;
   redisKeys: number;
 }
@@ -111,7 +73,6 @@ async function databaseExists(client: Client, name: string) {
   return (rowCount ?? 0) > 0;
 }
 
-/** Run `fn` on the admin database, creating it on first use. */
 export async function withAdmin<T>(
   fn: (client: Client) => Promise<T>,
 ): Promise<T> {
@@ -126,7 +87,6 @@ export async function withAdmin<T>(
   return withClient(ADMIN_DB, fn);
 }
 
-/** Hash of the schema sources: a change forces a template rebuild. */
 export function migrationsHash(): string {
   const files = [
     join(SCHEMA_DIR, "init.sql"),
@@ -173,7 +133,6 @@ function run(command: string, env: Record<string, string>): Promise<void> {
   });
 }
 
-/** FLUSHDB `target`, then copy every key of `source` into it. */
 export async function copyRedisDb(
   source: number,
   target: number,
@@ -214,28 +173,10 @@ export async function flushRedisDb(db: number): Promise<void> {
   }
 }
 
-/**
- * Tables copied without their rows (#963): dev's entity embeddings (~0.5 GB
- * with the HNSW index) would be copied into every per-file clone. Specs that
- * need embeddings write their own through the backfill with a fake NOUS.
- */
 export const SKIP_TABLE_DATA = ["public.entity_embeddings"];
 
-/**
- * Migrations applied to the template after the dump (#1453). The template is
- * a dump of dev and applies no migration itself, so a schema migration dev
- * hasn't had yet would never reach the clones. Empty since #29: dev has every
- * migration up to 039, and those were written for bigint UIDs (036 fails on
- * text). A later one listed here is written for text and runs after the
- * conversion below. fact_history is dumped with its rows (it is not in
- * SKIP_TABLE_DATA).
- */
 export const PENDING_ON_DEV: string[] = [];
 
-/**
- * Turn the build database's UID columns to text when the dump came from a
- * bigint database (#29). Answers whether it had to.
- */
 export async function convertToTextUids(client: Client): Promise<boolean> {
   const { rows } = await client.query(
     `SELECT data_type FROM information_schema.columns
@@ -247,10 +188,6 @@ export async function convertToTextUids(client: Client): Promise<boolean> {
   return true;
 }
 
-/**
- * Put seed 099's number-writing method bodies over the copy's (see
- * `NUMBER_METHOD_BODIES`). Each must replace exactly one stored definition.
- */
 export async function installNumberMethodBodies(client: Client): Promise<void> {
   const bodies: Record<string, unknown> = JSON.parse(
     readFileSync(NUMBER_METHOD_BODIES, "utf8"),
@@ -270,11 +207,6 @@ export async function installNumberMethodBodies(client: Client): Promise<void> {
   }
 }
 
-/**
- * Rebuild the template from the dev database and dev Redis index. The old
- * template stays usable until the new one is complete; the marker is written
- * last, so an interrupted build is simply rebuilt next time.
- */
 export async function buildTemplate(): Promise<TemplateMarker> {
   const server = pgServer();
   const started = Date.now();
@@ -304,8 +236,6 @@ export async function buildTemplate(): Promise<TemplateMarker> {
   });
 
   const { facts, maxFactUid } = await withClient(BUILD_DB, async (client) => {
-    // UID order is length, then character (`uidOrderSql`); MAX() on a text
-    // UID would answer '999' over '1000'.
     const { rows } = await client.query(
       `SELECT (SELECT count(*)::int FROM facts) AS facts,
               (SELECT fact_uid FROM facts
@@ -327,8 +257,6 @@ export async function buildTemplate(): Promise<TemplateMarker> {
   };
 
   await withAdmin(async (client) => {
-    // Postgres refuses to drop a database flagged IS_TEMPLATE, which every
-    // build sets below, so clear the flag on the old template first.
     const { rowCount } = await client.query(
       "SELECT 1 FROM pg_database WHERE datname = $1",
       [TEMPLATE_DB],
@@ -344,8 +272,6 @@ export async function buildTemplate(): Promise<TemplateMarker> {
     await client.query(
       `ALTER DATABASE ${ident(BUILD_DB)} RENAME TO ${ident(TEMPLATE_DB)}`,
     );
-    // Nothing may connect to the template: CREATE DATABASE ... TEMPLATE
-    // requires it to be idle, and a stray connection could write to it.
     await client.query(
       `ALTER DATABASE ${ident(TEMPLATE_DB)} WITH ALLOW_CONNECTIONS false IS_TEMPLATE true`,
     );
@@ -375,7 +301,6 @@ export async function buildTemplate(): Promise<TemplateMarker> {
   return marker;
 }
 
-/** Build the template if it's missing, stale, or `refresh` is set. */
 export async function ensureTemplate(refresh = false): Promise<TemplateMarker> {
   const marker = await readMarker();
   if (!refresh && marker && marker.migrationsHash === migrationsHash()) {
@@ -404,7 +329,6 @@ export async function dropClone(name: string): Promise<void> {
   );
 }
 
-/** Drop clones left behind by interrupted runs. */
 export async function sweepClones(): Promise<string[]> {
   const names = await withAdmin(async (client) => {
     const { rows } = await client.query(

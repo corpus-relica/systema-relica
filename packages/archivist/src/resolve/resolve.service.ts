@@ -30,15 +30,19 @@ import { Uid } from "@relica/types";
 
 const ANYTHING = "730000";
 
-/**
- * search:resolve (#1309): which existing thing each mention means.
- *
- * Archivist finds the candidates and writes their evidence cards, all under
- * the caller's collections; NOUS's judge picks, with its own cut-off and
- * verdict rules (ADR-026 "Scope Clarification": the judge reads no graph).
- * Without a judge every verdict is `ambiguous`, never `probably-new`.
- * Designed in the resolve lab (ctx `resolve-eval/DECISIONS.md`).
- */
+export function verdictWithinBounds(
+  verdict: ResolveAnswer["verdict"],
+  judgedUid: Uid | null | undefined,
+  candidateUids: Uid[],
+  vectors: ResolveAnswer["retrieval"]["vectors"],
+): ResolveAnswer["verdict"] {
+  if (verdict === "probably-new" && vectors === "unavailable")
+    return "ambiguous";
+  if (verdict === "matched" && !candidateUids.some((u) => u === judgedUid))
+    return "ambiguous";
+  return verdict;
+}
+
 @Injectable()
 export class ResolveService {
   constructor(
@@ -141,18 +145,12 @@ export class ResolveService {
           })),
           retrieval,
         };
-        // The judge's rule, kept here too: no "new" without meaning search.
-        if (
-          answer.verdict === "probably-new" &&
-          retrieval.vectors === "unavailable"
-        )
-          answer.verdict = "ambiguous";
-        // A judge may only pick from the list it was given.
-        if (
-          answer.verdict === "matched" &&
-          !candidates.some((c) => c.uid === judgement?.uid)
-        )
-          answer.verdict = "ambiguous";
+        answer.verdict = verdictWithinBounds(
+          answer.verdict,
+          judgement?.uid,
+          candidates.map((c) => c.uid),
+          retrieval.vectors,
+        );
         if (
           answer.verdict !== "ambiguous" &&
           judgement?.probability !== undefined
@@ -177,7 +175,6 @@ export class ResolveService {
     return { answers, judge };
   }
 
-  /** `under` and the context's UIDs must be things the caller can see (#1217): refused, never answered empty. */
   private async refuseHidden(reads: ResolveReads, mentions: ResolveMention[]) {
     const uids = new Set<Uid>();
     for (const m of mentions) {

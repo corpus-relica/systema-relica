@@ -1,19 +1,12 @@
 import { byFactUid, byUid } from "../graph/uid-order";
 import { isMintedEntityUidSql, isMintedFactUidSql } from "@relica/types";
-/**
- * The dashboard's checks (#1043), read-only. Each runs in well under a second
- * on dev (~57k facts); timings are in the queries' comments.
- */
 
-/** Taxonomy left sides (each has a lineage key) and right sides (a subtypes
- *  key). ~7 ms. */
 export const taxonomyEntitiesQuery = `
   SELECT count(DISTINCT lh_object_uid)::int AS lh,
          count(DISTINCT rh_object_uid) FILTER (WHERE rh_object_uid <> lh_object_uid)::int AS rh
   FROM facts WHERE rel_type_uid IN ('1146', '1726')
 `;
 
-/** ~50 ms together. A value is a 1726 left side with no 1146 (#959). */
 export const rowCountsQuery = `
   SELECT
     (SELECT count(*)::int FROM facts) AS facts,
@@ -27,9 +20,6 @@ export const rowCountsQuery = `
     (SELECT count(DISTINCT collection_uid)::int FROM facts WHERE collection_uid IS NOT NULL) AS collections
 `;
 
-/** Each sequence against the highest UID in its range (#926: facts 2B–3B,
- *  entities 1B–2B). A minted UID has ten digits, so among them the text
- *  `max` is the numeric one (it isn't across lengths: '999' > '1000'). */
 export const uidSequencesQuery = `
   SELECT
     (SELECT last_value FROM fact_uid_seq)::bigint AS fact_last,
@@ -43,11 +33,6 @@ export const uidSequencesQuery = `
          WHERE ${isMintedEntityUidSql("rh_object_uid")})::bigint) AS entity_max
 `;
 
-/**
- * The three ways a kind fails to reach 730000 "anything" (copied from
- * systema-relica-ctx taxonomy-cache-audit/scripts/
- * kinds-not-reaching-730000-anything.sql; #1049, #1070). ~230 ms.
- */
 export const rootlessKindsCountsQuery = `
   WITH tax AS (
     SELECT DISTINCT lh_object_uid lh, rh_object_uid rh FROM facts
@@ -72,8 +57,6 @@ export const rootlessKindsCountsQuery = `
              AND d.rel_type_uid IN ('1146', '1726'))) s) AS never_defined
 `;
 
-/** A collection is classified (1225) under 970178 "collection of facts" or
- *  a kind below it. Facts whose collection is none. ~10 ms. */
 export const danglingCollectionsQuery = `
   WITH RECURSIVE cone(uid) AS (
     SELECT '970178' COLLATE "C"
@@ -89,8 +72,6 @@ export const danglingCollectionsQuery = `
   WHERE collection_uid IS NOT NULL AND collection_uid NOT IN (SELECT uid FROM collections)
 `;
 
-/** Relation types used in facts whose 1146 chain never reaches 2850
- *  "relation". ~10 ms. */
 export const unrootedRelationsQuery = `
   WITH RECURSIVE used AS (SELECT DISTINCT rel_type_uid AS uid FROM facts),
   up(start, u) AS (
@@ -104,15 +85,10 @@ export const unrootedRelationsQuery = `
             WHERE rel_type_uid IN (SELECT start FROM unrooted)) AS facts
 `;
 
-/** Stored embeddings (#963). ~6 ms. */
 export const embeddedCountQuery = `
   SELECT count(*)::int AS embedded FROM entity_embeddings
 `;
 
-// ---------------------------------------------------------------- sweeps
-// Each answers `uid` and `detail` (what is wrong, in words), UID order.
-
-/** The kinds `rootlessKindsCountsQuery` counts, listed. ~250 ms. */
 export const rootlessKindsSweepQuery = `
   WITH tax AS (
     SELECT DISTINCT lh_object_uid lh, rh_object_uid rh FROM facts
@@ -140,8 +116,6 @@ export const rootlessKindsSweepQuery = `
   SELECT uid, string_agg(detail, '; ') AS detail FROM found GROUP BY uid ORDER BY ${byUid("uid")}
 `;
 
-/** Things named in other facts that have no defining fact (1146, 1225 or
- *  1726 on the left) at all. ~20 ms. */
 export const undefinedThingsSweepQuery = `
   WITH mentions AS (
     SELECT lh_object_uid AS uid, rel_type_name FROM facts
@@ -161,9 +135,6 @@ export const undefinedThingsSweepQuery = `
   GROUP BY m.uid ORDER BY ${byUid("m.uid")}
 `;
 
-/** Things whose facts disagree on their name. Rows that name a thing by
- *  itself (lh = rh: synonyms, inverse phrases, #894) hold the phrase in the
- *  left name, so they are left out. ~20 ms. */
 export const nameDriftSweepQuery = `
   SELECT lh_object_uid AS uid,
     string_agg(DISTINCT lh_object_name, ' / ') AS detail
@@ -172,8 +143,6 @@ export const nameDriftSweepQuery = `
   ORDER BY ${byUid("lh_object_uid")}
 `;
 
-/** For each found UID ($1): a name (from the lowest fact naming it) and the
- *  collections of the facts naming it, NULL for global facts. */
 export const sweepItemsContextQuery = `
   WITH naming AS (
     SELECT f.lh_object_uid AS uid, f.fact_uid, f.lh_object_name AS name, f.collection_uid

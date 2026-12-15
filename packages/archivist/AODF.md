@@ -454,7 +454,7 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 
 - **Flow** (`src/placement/`, `PlacementModule`, `PlacementService.suggest`, routed on `ArchivistGateway` through `SearchHandlers.handleSuggestSupertype`):
   1. An empty scope reads nothing (every status `review`).
-  2. Read the spine (`spine.ts` `spineQuery`): every 1146 fact in the caller's collections and global ones, by fact UID, definition = `full_definition` else `partial_definition` (the one measured). Over `PLACE_MAX_SPINE_ROWS` is refused.
+  2. Read the spine (`spine.ts` `spineQuery`): every 1146 fact in the caller's collections and global ones, by fact UID, definition = `full_definition` else `partial_definition` (the one measured). The order is part of what was measured too: the placer's questions show a kind's first few subtypes, in spine order. Over `PLACE_MAX_SPINE_ROWS` is refused.
   3. Find each concept's nearest kinds (`retrieval.ts`): `search:hybrid` on the word (constraint 730000, 40 hits) and `nearestKindsQuery` (the stored embedding nearest "term: definition", NO similarity cut, among the spine's kinds), each kept to the spine's kinds, cut to 24, merged by reciprocal rank (`mergeRanks`, names first in ties). The concepts are embedded in one call with a 3 s deadline; late or failing, the search is names only and `retrieval.vectors` is `unavailable`.
   4. Ask NOUS's placer (`PlacementClient` → `nous.ai/place`) with the whole spine. No kind is left out since #21: place-eval left out the 2012 "to occur" verb tree (192806, #1426), which Gellish 2020 doesn't have.
   5. Write each candidate's card from the spine (`Spine.card`).

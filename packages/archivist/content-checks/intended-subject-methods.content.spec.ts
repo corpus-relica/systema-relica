@@ -26,60 +26,21 @@ import {
 import { withRealValidation } from "../test/e2e/method-services";
 import { Uid, isUid } from "@relica/types";
 
-/**
- * Intended-subject methods — content check (#1016)
- *
- * A goal is a STATE individual bearing an intention, created deliberately
- * WITHOUT 5448 "being in state" occupancy — the subject is not in the desired
- * state yet. This check covers (1) the relation kind that links a goal to its
- * concerned subject and (2) the writer/reader pair on 790123 state.
- *
- *   `intended being in state` ⊂ 4658 "binary relation between individual
- *   things" — a SIBLING of 5448, NOT a subtype, so every 5448 cone read
- *   (getCurrentStates/getStates) and =5448 exact read stays clean of
- *   prospective facts. Roles: 5944 → 5450 "adopter of state" (reused verbatim
- *   from 5448), 5945 → 5114 "objective" (deliberate divergence from 5448's
- *   5451 "adopted state" — the state is an OBJECTIVE, not an adoption).
- *   Storage is adopter-first, matching 5448: `subject > rel > goal`.
- *
- *   setIntendedSubject(subjectUid) → { subject }
- *     Dup-guarded on the exact triple (`$subject > =rel > $self`); accumulate
- *     semantics (owns-pattern #870) — a goal may carry several subjects.
- *
- *   getIntendedSubject() → { subjects }
- *     `* > =rel > $self` — EXACT match. 4658 has 15+ direct subtypes incl.
- *     5448 itself, so a bare (cone) read at any 4658-family relation would
- *     sweep siblings; `=` everywhere, reader AND dup-guard.
- *
- * The relation kind's UID is a dev allocation, so it is resolved by name +
- * parent (1146 → 4658); the check fails if it is missing.
- *
- * Content check (#1056): checks these methods as stored on dev, on a
- * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
- * content:check`). It installs nothing, and fails if a method is missing. A
- * failure is a finding about dev content.
- */
+const STATE_KIND_UID = "790123";
+const ACTIVITY_KIND_UID = "193437";
+const PHYSICAL_OBJECT_UID = "730044";
 
-const STATE_KIND_UID = "790123"; // mount kind (state) — occurrence ⊂ state
-const ACTIVITY_KIND_UID = "193437"; // occurrence-lineage fixture kind
-const PHYSICAL_OBJECT_UID = "730044"; // subject fixture kind
-
-const BINARY_INDIVIDUAL_REL = "4658"; // binary relation between individual things
-const BEING_IN_STATE_REL = "5448"; // actual occupancy — the sibling to stay clear of
+const BINARY_INDIVIDUAL_REL = "4658";
+const BEING_IN_STATE_REL = "5448";
 const ADOPTER_OF_STATE_ROLE = "5450";
 const OBJECTIVE_ROLE = "5114";
-const ADOPTED_STATE_ROLE = "5451"; // 5448's role-2 — must NOT be on the new kind
+const ADOPTED_STATE_ROLE = "5451";
 
 const INTENDED_REL_NAME = "intended being in state";
-// The library split (#1110), applied to this kind by migration 033 (#1144)
 const INTENDED_REL_PARTIAL_DEFINITION =
   "that indicates that the relator is intended (but not asserted) to be in a state; the state is the objective to be achieved or avoided";
 const INTENDED_REL_FULL_DEFINITION = `is a binary relation between individual things ${INTENDED_REL_PARTIAL_DEFINITION}`;
 
-/**
- * Methods that must exist on dev: the writer/reader pair on 790123, plus the
- * state-side reader used for the non-interference check.
- */
 const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
   { kindUid: STATE_KIND_UID, name: "setIntendedSubject" },
   { kindUid: STATE_KIND_UID, name: "getIntendedSubject" },
@@ -98,15 +59,14 @@ describe("Intended-subject methods — content check (#1016)", () => {
   let runtime: MethodRuntimeService;
 
   let collectionUid: Uid;
-  let mintCollectionUid: Uid; // where the relation kind lands (vocabulary home)
-  let intendedRel: Uid; // resolved by name + parent
+  let mintCollectionUid: Uid;
+  let intendedRel: Uid;
 
-  // Fixture individuals
-  let goalUid: Uid; // state-classified goal (direct 790123), NO 5448 occupancy
-  let occGoalUid: Uid; // activity-classified goal (occurrence lineage)
-  let subjectUid: Uid; // physical object — the intended adopter
-  let subject2Uid: Uid; // second subject (accumulate semantics)
-  let actualStateUid: Uid; // a state subject2 ACTUALLY occupies (5448)
+  let goalUid: Uid;
+  let occGoalUid: Uid;
+  let subjectUid: Uid;
+  let subject2Uid: Uid;
+  let actualStateUid: Uid;
 
   const suffix = `is1016_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
@@ -135,7 +95,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
     return uid;
   };
 
-  /** Fixture fact insert through FactService (bypasses the method runtime). */
   const insertFact = async (
     lhUid: Uid,
     lhName: string,
@@ -158,12 +117,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
     return row.fact_uid;
   };
 
-  /**
-   * The harness's `collectionUid` is an arbitrary pick (#943 lore) — fine for
-   * fixtures, wrong for vocabulary. Minted vocabulary lives in the operator's
-   * facts collection (#1010 precedent); its UID is seed-allocated, so resolve
-   * by name (both apostrophe spellings are live).
-   */
   const resolveMintCollection = async (): Promise<Uid> => {
     const res = await pgPool.query(
       `SELECT collection_uid FROM facts
@@ -173,7 +126,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
     return res.rows.length ? res.rows[0].collection_uid : collectionUid;
   };
 
-  /** The relation kind, looked up by name + parent (1146 → 4658). */
   const resolveIntendedRel = async (): Promise<Uid> => {
     const res = await pgPool.query(
       "SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1",
@@ -202,7 +154,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
     return unwrap(result);
   };
 
-  /** Rows `* > =intendedRel > goal` at the SQL level. */
   const intendedFactsOf = async (goal: Uid): Promise<any[]> =>
     queryFacts("rh_object_uid = $1 AND rel_type_uid = $2", [goal, intendedRel]);
 
@@ -248,7 +199,7 @@ describe("Intended-subject methods — content check (#1016)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      null as any, // validationService: the real one, below
+      null as any,
       { executeQuery: jest.fn() } as any,
     );
     withRealValidation(factService);
@@ -304,11 +255,9 @@ describe("Intended-subject methods — content check (#1016)", () => {
       }
     }
 
-    // The relation kind and the collection it should live in
     mintCollectionUid = await resolveMintCollection();
     intendedRel = await resolveIntendedRel();
 
-    // Fixtures
     goalUid = await createIndividual(
       STATE_KIND_UID,
       "state",
@@ -336,14 +285,11 @@ describe("Intended-subject methods — content check (#1016)", () => {
     );
   }, 120000);
 
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (graphService) {
       try {
         await (graphService as any)?.pgPool?.end?.();
-      } catch {
-        /* ignore */
-      }
+      } catch {}
     }
     if (pgPool) await pgPool.end();
     if (redis) redis.disconnect();
@@ -355,16 +301,11 @@ describe("Intended-subject methods — content check (#1016)", () => {
     timeout?: number,
   ) => it(name, fn, timeout ?? 30000);
 
-  // ==================================================================
-  // Relation kind — definition correctness
-  // ==================================================================
-
   itWithTimeout(
     "defines `intended being in state` ⊂ 4658 with 5944→5450 / 5945→5114 and the definition on the 1146 fact",
     async () => {
       expect(isUid(intendedRel)).toBe(true);
 
-      // 1146 → 4658 (sibling of 5448, NOT a subtype of it)
       const spec = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '1146'",
         [intendedRel],
@@ -378,10 +319,8 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect(String(spec[0].full_definition)).toBe(
         INTENDED_REL_FULL_DEFINITION,
       );
-      // vocabulary home, not the harness's arbitrary fixture collection
       expect(spec[0].collection_uid).toBe(mintCollectionUid);
 
-      // role-1 5944 → 5450 adopter of state (reused verbatim from 5448)
       const r1 = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '5944'",
         [intendedRel],
@@ -389,7 +328,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect(r1.length).toBe(1);
       expect(r1[0].rh_object_uid).toBe(ADOPTER_OF_STATE_ROLE);
 
-      // role-2 5945 → 5114 objective (NOT 5451 adopted state)
       const r2 = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = '5945'",
         [intendedRel],
@@ -398,7 +336,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect(r2[0].rh_object_uid).toBe(OBJECTIVE_ROLE);
       expect(r2[0].rh_object_uid).not.toBe(ADOPTED_STATE_ROLE);
 
-      // the #841 closest-first walk resolves both roles ON the new kind
       const roles = await gellishBaseService.getRequiredRoles(intendedRel);
       expect(roles.role1?.uid).toBe(ADOPTER_OF_STATE_ROLE);
       expect(roles.role1?.definedOn).toBe(intendedRel);
@@ -417,10 +354,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect(rows.length).toBe(1);
     },
   );
-
-  // ==================================================================
-  // Registry
-  // ==================================================================
 
   itWithTimeout(
     "defines both methods on 790123, exactly once each",
@@ -442,20 +375,12 @@ describe("Intended-subject methods — content check (#1016)", () => {
     },
   );
 
-  // ==================================================================
-  // getIntendedSubject — empty before any set
-  // ==================================================================
-
   itWithTimeout(
     "getIntendedSubject is empty before any subject is set",
     async () => {
       expect(await subjectsOf(goalUid)).toEqual([]);
     },
   );
-
-  // ==================================================================
-  // setIntendedSubject — write adopter-first, no 5448, round-trip
-  // ==================================================================
 
   itWithTimeout(
     "setIntendedSubject writes `subject > rel > goal` (adopter-first), asserts NO 5448 occupancy, returns the subject",
@@ -472,14 +397,12 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect(rows[0].rel_type_uid).toBe(intendedRel);
       expect(rows[0].rh_object_uid).toBe(goalUid);
 
-      // goal-first orientation never written
       const reversed = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [goalUid, intendedRel],
       );
       expect(reversed.length).toBe(0);
 
-      // the subject is NOT asserted to be in the goal state
       const occupancy = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [subjectUid, BEING_IN_STATE_REL],
@@ -525,15 +448,9 @@ describe("Intended-subject methods — content check (#1016)", () => {
     },
   );
 
-  // ==================================================================
-  // Non-interference — intended (new rel) ⊥ actual (5448) siblings
-  // ==================================================================
-
   itWithTimeout(
     "intended-subject and actual-occupancy facts coexist without cross-talk (sibling ⊥ 5448)",
     async () => {
-      // subject2 ACTUALLY occupies a different state, and — to make the sweep
-      // detectable — ALSO actually occupies the goal state (goal achieved)
       await insertFact(
         subject2Uid,
         uniqueName("Gutter"),
@@ -551,17 +468,11 @@ describe("Intended-subject methods — content check (#1016)", () => {
         uniqueName("RoofFixedGoal"),
       );
 
-      // getIntendedSubject: exact =rel — unchanged by the 5448 rows (no
-      // duplication of `subject`, no leak of anything via the 4658 cone)
       expect(await subjectsOf(goalUid)).toEqual(
         [subjectUid, subject2Uid].sort(),
       );
       expect(await subjectsOf(actualStateUid)).toEqual([]);
 
-      // state-side reader (bare 5448 cone on 730044): the intended link is
-      // NOT an occupancy — subject2 is current in actualState only, never in
-      // the goal it merely intends; subject is current in the goal ONLY
-      // because of its 5448 row
       const s2 = await invokeOn(subject2Uid, "getCurrentStates");
       const s2States = s2.returnMap?.currentStates ?? [];
       expect(s2States).toContain(actualStateUid);
@@ -571,7 +482,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
       const s1States = s1.returnMap?.currentStates ?? [];
       expect(s1States).toEqual([goalUid]);
 
-      // and at the SQL level the exact 5448 rows never carry the new rel
       const s1Occ = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [subjectUid, BEING_IN_STATE_REL],
@@ -581,10 +491,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
     },
     60000,
   );
-
-  // ==================================================================
-  // Dual-kind dispatch — single 790123 wiring serves both lineages
-  // ==================================================================
 
   itWithTimeout(
     "single 790123 wiring dispatches on an occurrence-classified individual too",
@@ -598,7 +504,6 @@ describe("Intended-subject methods — content check (#1016)", () => {
       expect((r.createdFacts ?? []).length).toBe(1);
 
       expect(await subjectsOf(occGoalUid)).toEqual([subjectUid]);
-      // the state-classified goal's subjects are untouched
       expect(await subjectsOf(goalUid)).toEqual(
         [subjectUid, subject2Uid].sort(),
       );

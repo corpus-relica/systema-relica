@@ -1,39 +1,19 @@
 import type { HybridMatch } from "./search.service";
 import { Uid } from "@relica/types";
 
-/** A meaning match from `vectorSearchQuery`, most similar first. */
 export interface VectorMatch {
   uid: Uid;
-  /** The thing's own name. */
   name: string;
-  /** Its defining relation: 1146, 1225 or 1726. */
   via: Uid;
-  /** Cosine similarity, already at or above the cut. */
   similarity: number;
 }
 
-/**
- * How search:hybrid merges name and meaning matches (#965), chosen by the
- * bake-off on eval set 1's tune split (ctx `965-hybrid-read-path/decision.md`).
- * Plain RRF lowered exact names and buried meaning matches (#961).
- */
 export const MERGE = {
-  /** A name match this good (the exact name, or the term as a whole word) leads. */
   strong: 0.8,
-  /** How many weak name matches the meaning side also found go next. */
   agreeing: 1,
-  /** How many meaning-only matches go ahead of the weak name matches. */
   meaningFirst: 5,
 };
 
-/**
- * Names first: the strong name matches in name order; then up to
- * `agreeing` weak name matches the meaning side also found; then up to
- * `meaningFirst` meaning-only matches; then the other agreeing ones; then the
- * weak name-only matches; then the other meaning-only matches. A thing found
- * both ways appears once, with both scores in `sources`. `score` only orders
- * the answer: 1 for the first hit, falling evenly.
- */
 export function mergeHybrid(
   names: HybridMatch[],
   meanings: VectorMatch[],

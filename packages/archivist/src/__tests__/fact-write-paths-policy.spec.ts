@@ -1,24 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join, relative } from "path";
 
-/**
- * #951: every store derived from `facts` follows a write only because the
- * service that wrote calls `CacheService.reconcile` and announces on
- * `ThingChangeBus` / `DeletionEventBus` after COMMIT. Nothing makes a new
- * write path do the same, so this policy lists every place that writes to
- * `facts`, with how the derived stores follow it. A new one fails here until
- * it is checked and added (the matrix is
- * systema-relica-ctx/951-audit-fact-write-paths-derived-data/write-path-matrix.md).
- *
- * Two kinds of write are counted:
- * - SQL text writing to `facts` (INSERT INTO / UPDATE / DELETE FROM), per file;
- * - uses of the write templates exported from `graph/queries.pg.ts`, per file.
- */
 const REPO = join(__dirname, "..", "..", "..", "..");
 const PACKAGES = join(REPO, "packages");
 
-// Upper case, as the code writes its SQL; prose like "update facts" is not a write.
-// fact_history (#1453) holds facts too, and a TRUNCATE empties either.
 const WRITE =
   /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE\s+TABLE)\s+(public\.)?(facts|fact_history)\b/g;
 
@@ -26,7 +11,6 @@ const CHECK =
   "Check it reconciles the taxonomy caches (cacheService.reconcile) and announces on " +
   "ThingChangeBus or DeletionEventBus after COMMIT, then update this list and the #951 matrix.";
 
-/** Files holding SQL that writes to `facts`, how many statements, and how the derived stores follow. */
 const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
   "archivist/src/fact/fact.service.ts": {
     count: 2,
@@ -68,7 +52,6 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
   },
 };
 
-/** Files using a write template from `graph/queries.pg.ts`, by template. */
 const TEMPLATE_USERS: Record<string, string[]> = {
   createFact: ["archivist/src/fact/fact.service.ts"],
   deleteFactQuery: ["archivist/src/fact/fact.service.ts"],

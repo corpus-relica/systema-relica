@@ -5,17 +5,6 @@ import type {
 import { byFactUid } from "../graph/uid-order";
 import { Uid } from "@relica/types";
 
-/**
- * The 1146 spine the placer walks (#1427), as ctx `place-eval/placelab/
- * taxonomy.py` reads it (#1426): every specialization fact in the caller's
- * collections and global ones, by fact UID, as `[kind, kind's name, supertype,
- * supertype's name, definition]`. The definition is `full_definition`, else
- * `partial_definition`: the one place-eval measured (model views show the
- * partial one). The order is part of what was measured: the questions show a
- * kind's first few subtypes.
- *
- * Positional: $1 the caller's collections.
- */
 export const spineQuery = `
   SELECT lh_object_uid, lh_object_name, rh_object_uid, rh_object_name,
     coalesce(nullif(full_definition, ''), nullif(partial_definition, ''), '') AS definition
@@ -26,7 +15,6 @@ export const spineQuery = `
   ORDER BY ${byFactUid()}
 `;
 
-/** Most-specific first, as `_getCategoryImpl` (the roots nest). */
 const CATEGORY_ROOTS: Array<[SupertypeCard["category"], Uid]> = [
   ["physical-object", "730044"],
   ["role", "160170"],
@@ -37,7 +25,6 @@ const CATEGORY_ROOTS: Array<[SupertypeCard["category"], Uid]> = [
   ["relation", "2850"],
 ];
 
-/** How many existing subtypes a card shows (place-eval's FINAL_SUBTYPES). */
 const CARD_CHILDREN = 12;
 
 type Kind = {
@@ -56,7 +43,6 @@ export const toSpineRows = (rows: any[]): NOUSPlaceSpineRow[] =>
     r.definition ?? "",
   ]);
 
-/** The kinds of a spine, built as the placer builds them (NOUS `kinds_from_rows`). */
 export class Spine {
   readonly kinds = new Map<Uid, Kind>();
   private readonly children = new Map<Uid, Uid[]>();
@@ -95,7 +81,6 @@ export class Spine {
     return this.children.get(uid) ?? [];
   }
 
-  /** Distance up to each ancestor. */
   ancestors(uid: Uid): Map<Uid, number> {
     const dist = new Map<Uid, number>();
     let frontier = [uid];
@@ -114,7 +99,6 @@ export class Spine {
     return dist;
   }
 
-  /** Names from the root down to `uid`, following first supertypes. */
   lineage(uid: Uid): string[] {
     const names: string[] = [];
     const seen = new Set<Uid>();

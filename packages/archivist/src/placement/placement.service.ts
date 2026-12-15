@@ -34,22 +34,8 @@ import { Uid } from "@relica/types";
 
 const ANYTHING = "730000";
 
-/** How long the concepts' embedding may take before the search goes on by names only. */
 export const PLACEMENT_EMBED_DEADLINE_MS = 3_000;
 
-/**
- * search:suggest-supertype (#1427): which existing kinds each new concept is a
- * kind of.
- *
- * Archivist reads the caller's 1146 spine (the "to occur" verb tree left
- * out) and each concept's nearest kinds, all under the caller's collections;
- * NOUS's placer walks the spine with its judge and answers candidate parents
- * by UID, with its own questions, cut-off and status rules (ADR-026 "Scope
- * Clarification": the placer reads no graph). Archivist writes the cards and
- * re-applies two of the rules: a candidate is a kind of the spine it sent,
- * and nothing is `confident` without meaning search. Without NOUS the search
- * candidates come back, every status `review`. Measured in ctx `place-eval/`.
- */
 @Injectable()
 export class PlacementService {
   private readonly logger = new Logger(PlacementService.name);
@@ -80,10 +66,6 @@ export class PlacementService {
       };
     }
 
-    // The spine's rows go to NOUS, and the Spine built from them is for the
-    // search and the cards. Placement leaves no kind out since #21: the 2012
-    // verb tree it left out (192806 "to occur", #1426) isn't in the 2020
-    // library.
     const rows = toSpineRows(
       await this.graphService.execQuery(spineQuery, [visibleCollections]),
     );
@@ -127,7 +109,6 @@ export class PlacementService {
     };
   }
 
-  /** Each concept's nearest kinds in `spine`: names and meaning, merged (place-eval's `retrieve`). */
   private async nearestKinds(
     spine: Spine,
     concepts: SuggestSupertypeConcept[],
@@ -193,7 +174,6 @@ export class PlacementService {
     );
   }
 
-  /** The concepts' vectors, or null when NOUS can't answer in time (names only, then). */
   private async embed(
     texts: string[],
   ): Promise<{ vectors: number[][]; model: string } | null> {
@@ -224,7 +204,6 @@ function unavailable(reason: string): SuggestSupertypeJudgeInfo {
   };
 }
 
-/** No judge answered: the search's kinds, best first, for a reviewer. */
 function searchOnly(
   spine: Spine,
   concept: SuggestSupertypeConcept,
@@ -257,7 +236,6 @@ function answerOf(
   if (placement.failed)
     return searchOnly(spine, concept, found, placement.failed);
   const nameOf = (uid: Uid) => spine.kinds.get(uid)!.name;
-  // The placer may only propose kinds of the spine it was sent.
   const candidates = placement.candidates.filter((c) => spine.has(c.uid));
   let status = placement.status;
   if (
