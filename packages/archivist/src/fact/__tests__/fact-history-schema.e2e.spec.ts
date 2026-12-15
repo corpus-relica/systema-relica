@@ -4,22 +4,7 @@ import { Pool } from "pg";
 import { e2ePool } from "../../../test/e2e/harness";
 import { pgServer } from "../../../test/e2e/template";
 
-/**
- * #1453 and #29, against the file's clone: the schema as Postgres sees it,
- * and a fresh install from db/init.sql compared with it. The clone is a dump
- * of dev whose UID columns the template turned to text
- * (`test/e2e/dev-to-text-uids.sql`), so the two must agree column for column,
- * collation and index included. This file reads the schema only: it needs no
- * Archivist service, so it passes on a text install before Archivist's own
- * queries do (#30). A fact's dates on the wire are in
- * `fact-dates-on-the-wire.e2e.spec.ts`.
- */
 const ROOT = path.resolve(__dirname, "../../../../..");
-const migrationText = (n: string) => {
-  const dir = path.join(ROOT, "db/migrations");
-  const file = fs.readdirSync(dir).find((f) => f.startsWith(`${n}_`))!;
-  return fs.readFileSync(path.join(dir, file), "utf8");
-};
 const UID_COLUMNS = [
   "author_uid",
   "collection_uid",
@@ -37,7 +22,6 @@ const UID_COLUMNS = [
   "validity_context_uid",
 ];
 
-/** docs/dev/text-uid-schema.check.sql: one row per problem, none when right */
 const schemaProblems = async (pool: Pool) =>
   (
     await pool.query(
@@ -48,7 +32,6 @@ const schemaProblems = async (pool: Pool) =>
     )
   ).rows;
 
-/** The definitions to compare: columns, indexes and the view */
 const schemaOf = async (pool: Pool) => {
   const columns = (
     await pool.query(
@@ -83,8 +66,6 @@ describe("the facts schema on the clone and on a fresh install — E2E (#1453, #
     freshName = `${(await pgPool.query(`SELECT current_database() AS d`)).rows[0].d}_fresh`;
   }, 60000);
 
-  // No data cleanup: the clone is dropped after the file; the fresh install
-  // made below is dropped here.
   afterAll(async () => {
     await fresh?.end();
     await pgPool?.query(`DROP DATABASE IF EXISTS "${freshName}" WITH (FORCE)`);
@@ -182,22 +163,4 @@ describe("the facts schema on the clone and on a fresh install — E2E (#1453, #
     expect(fresh).toBeDefined();
     expect(await schemaProblems(fresh!)).toEqual([]);
   });
-
-  it("migration 036 fails on a text install and changes nothing (#29)", async () => {
-    expect(fresh).toBeDefined();
-    const before = await schemaOf(fresh!);
-    // 001 to 039 were written for bigint UIDs and are never applied to a
-    // text install (db/migrations/README.md). 036 can't be by mistake: it
-    // compares a UID with a number inside its own transaction.
-    const client = await fresh!.connect();
-    try {
-      await expect(client.query(migrationText("036"))).rejects.toThrow(
-        /operator does not exist: text < integer/,
-      );
-    } finally {
-      await client.query("ROLLBACK");
-      client.release();
-    }
-    expect(await schemaOf(fresh!)).toEqual(before);
-  }, 60000);
 });

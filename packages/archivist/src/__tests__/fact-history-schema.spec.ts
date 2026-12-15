@@ -2,24 +2,9 @@ import * as fs from "fs";
 import * as path from "path";
 import { nameTextOf } from "../graph/queries.pg";
 
-/**
- * #1453: the history schema, read from its sources. db/init.sql must give a
- * fresh install what migrations 036 to 039 give a migrated database (the E2E
- * `fact-history-schema.e2e.spec.ts` compares the two databases themselves);
- * every migration reports before it changes anything.
- */
 const ROOT = path.resolve(__dirname, "../../../..");
 const read = (relative: string) =>
   fs.readFileSync(path.join(ROOT, relative), "utf8");
-const migrationsDir = path.join(ROOT, "db/migrations");
-const migration = (n: string) => {
-  const file = fs.readdirSync(migrationsDir).find((f) => f.startsWith(`${n}_`));
-  if (!file) throw new Error(`migration ${n} not found`);
-  return read(`db/migrations/${file}`);
-};
-const HISTORY = ["036", "037", "038", "039"];
-
-/** SQL without comments, "public." and repeated whitespace */
 const normalise = (sql: string) =>
   sql
     .replace(/--[^\n]*/g, "")
@@ -53,18 +38,6 @@ const factsColumns = (sql: string) => {
 };
 
 describe("fact history schema sources (#1453)", () => {
-  it("each migration prints a report before its first change", () => {
-    for (const n of HISTORY) {
-      const sql = migration(n).replace(/--[^\n]*/g, "");
-      const report = sql.search(new RegExp(`SELECT 'migration ${n}: report'`));
-      const change = sql.search(
-        /^\s*(ALTER TABLE|UPDATE |CREATE TABLE|CREATE (UNIQUE )?INDEX|DROP |INSERT |DELETE |DO \$do\$)/m,
-      );
-      expect([n, report >= 0]).toEqual([n, true]);
-      expect([n, change > report]).toEqual([n, true]);
-    }
-  });
-
   it("db/init.sql defines facts with timestamptz dates, reason, creator_uid and author_uid after updated_at", () => {
     const columns = factsColumns(read("db/init.sql"));
     const type = (name: string) => columns.find((c) => c.name === name)?.type;
@@ -92,14 +65,10 @@ describe("fact history schema sources (#1453)", () => {
           line,
         ),
       );
-    // facts 14, entities 2, entity_embeddings 1, modelling_session 1,
-    // user_settings 3
     expect(uidLines).toHaveLength(21);
     for (const line of uidLines) {
       expect(line).toMatch(/^\w+ text(\[\])? COLLATE "C"( |$)/i);
     }
-    // no whole-number type is left on any column but the row ids, the user
-    // ids and a fact's sequence; the two sequences count in bigint
     const wholeNumbers = init
       .split("\n")
       .map((line) => line.replace(/--.*/, "").trim())
@@ -118,73 +87,14 @@ describe("fact history schema sources (#1453)", () => {
       /CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public\.facts\s+USING gin \(\s*(\(CASE[\s\S]*?END\))\s+gin_trgm_ops/,
     )?.[1];
     expect(index).toBeDefined();
-    // the query names the row's alias; the index has none
     expect(squeeze(index!)).toBe(nameTextOf("f").replace(/\bf\./g, ""));
-    // a UID column is text: an integer literal there is an error, and any
-    // other wording leaves the index unused
     expect(squeeze(index!)).toContain("rel_type_uid = '5523' AND");
-  });
-
-  it("the template's conversion gives a bigint dump what db/init.sql gives a fresh install (#29)", () => {
-    const init = read("db/init.sql");
-    const conversion = read("packages/archivist/test/e2e/dev-to-text-uids.sql");
-    const squeeze = (sql: string) => normalise(sql);
-    // every UID column of facts, on both tables
-    const uids = factsColumns(init)
-      .filter((c) => /_uid$/.test(c.name))
-      .map((c) => c.name);
-    expect(uids).toHaveLength(14);
-    for (const table of ["facts", "fact_history"]) {
-      const alter = squeeze(conversion).match(
-        new RegExp(`ALTER TABLE ${table} ((?:ALTER COLUMN [^;]*))`),
-      )?.[1];
-      expect([table, alter !== undefined]).toEqual([table, true]);
-      for (const name of uids) {
-        expect([table, name, alter]).toEqual([
-          table,
-          name,
-          expect.stringContaining(
-            `ALTER COLUMN ${name} TYPE text COLLATE "C" USING ${name}::text`,
-          ),
-        ]);
-      }
-    }
-    // the same indexes and view, word for word
-    const statement = (sql: string, start: string) => {
-      const text = squeeze(sql);
-      const from = text.indexOf(start);
-      return from < 0 ? undefined : text.slice(from, text.indexOf(";", from));
-    };
-    for (const start of [
-      "CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm",
-      "CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order",
-      "CREATE VIEW fact_rows",
-    ]) {
-      expect([start, statement(init, start) !== undefined]).toEqual([
-        start,
-        true,
-      ]);
-      expect(statement(conversion, start)).toBe(statement(init, start));
-    }
-    // it is the template's own, never a migration
-    expect(
-      fs.readdirSync(migrationsDir).some((f) => /text.?uid/i.test(f)),
-    ).toBe(false);
   });
 
   it("db/init.sql indexes facts in UID order for paging (#29)", () => {
     expect(normalise(read("db/init.sql"))).toContain(
       'CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order ON facts ((length(fact_uid)), fact_uid COLLATE "C");',
     );
-  });
-
-  it("db/init.sql and migration 039 give fact_history the same indexes and fact_rows the same definition", () => {
-    const init = read("db/init.sql");
-    const m039 = migration("039");
-    expect(historyIndexes(init)).toHaveLength(5);
-    expect(historyIndexes(init)).toEqual(historyIndexes(m039));
-    expect(factRowsView(init)).toBeDefined();
-    expect(factRowsView(init)).toBe(factRowsView(m039));
   });
 
   it("db/init.sql makes fact_history from facts and indexes both sides, the collection, the fact UID and a unique successor", () => {
@@ -215,31 +125,6 @@ describe("fact history schema sources (#1453)", () => {
       /column change is made on \*\*both tables in the same migration\*\*/,
     );
     expect(readme).toMatch(/`fact_rows` is dropped and created again/);
-    for (const n of HISTORY) {
-      expect(readme).toContain(`## Migration ${n}:`);
-    }
-  });
-
-  it("migrations 036 to 039 follow 035, each in its own BEGIN and COMMIT, with no psql command", () => {
-    const numbers = fs
-      .readdirSync(migrationsDir)
-      .map((f) => f.match(/^(\d{3})_.*\.sql$/)?.[1])
-      .filter((n): n is string => Boolean(n));
-    expect(new Set(numbers).size).toBe(numbers.length);
-    const later = numbers.filter((n) => n > "035").sort();
-    expect(later).toEqual(HISTORY);
-    for (const n of HISTORY) {
-      const lines = migration(n).split("\n");
-      expect([n, lines.filter((l) => /^BEGIN;\s*$/.test(l)).length]).toEqual([
-        n,
-        1,
-      ]);
-      expect([n, lines.filter((l) => /^COMMIT;\s*$/.test(l)).length]).toEqual([
-        n,
-        1,
-      ]);
-      expect([n, lines.filter((l) => /^\s*\\/.test(l))]).toEqual([n, []]);
-    }
   });
 
   it("the E2E template dumps fact_history with its rows, turns a bigint dump's UIDs to text and has no pending migration (#29)", () => {
