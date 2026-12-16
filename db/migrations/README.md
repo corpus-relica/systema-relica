@@ -21,7 +21,7 @@ database is a text install: each UID column is `text COLLATE "C"`, as
 - **Idempotent**: a second run changes nothing.
 - **A header** says what the migration does, why, which issue it belongs to,
   and whether it is applied before or after the code that needs it (stage
-  deploys on every `develop-ts` merge, so say which comes first).
+  deploys on every `develop` merge, so say which comes first).
 - **A report before the first change**: a `SELECT` that shows what the
   migration will change, so a dry run shows it without changing anything.
 - **UIDs are text**: write them as quoted literals (`rel_type_uid = '1146'`),

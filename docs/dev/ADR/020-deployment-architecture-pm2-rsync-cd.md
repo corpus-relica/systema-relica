@@ -33,7 +33,7 @@ PostgreSQL and Redis run in Docker containers with persistent volumes. These ben
 All 7 TypeScript services and the NOUS Python service run as native processes managed by PM2. PM2 provides auto-restart, log aggregation, memory limits, and systemd integration for reboot survival.
 
 ### Layer 3: rsync-based Continuous Deployment
-GitHub Actions rsyncs source code to the droplet, then executes an on-droplet build-and-reload script. Stage deploys automatically on push to `develop-ts`; production deploys on push to `main`.
+GitHub Actions rsyncs source code to the droplet, then executes an on-droplet build-and-reload script. Stage deploys automatically on push to `develop`; production deploys on push to `main`.
 
 ```
 ┌─────────────────────────────────────────────────────┐
@@ -53,7 +53,7 @@ GitHub Actions rsyncs source code to the droplet, then executes an on-droplet bu
 └─────────────────────────────────────────────────────┘
 
 CD Pipeline:
-  Push to develop-ts
+  Push to develop
     → GitHub Actions checkout
     → rsync to droplet (excludes node_modules, .env, dist)
     → SSH: deploy-cd.sh

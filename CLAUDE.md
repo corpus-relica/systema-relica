@@ -133,8 +133,8 @@ Each service follows consistent patterns for entry points (`src/main.ts`), domai
 ### Workflow Conventions
 
 - **Issues**: Linear (issue numbers referenced as `#NUM`)
-- **Branches**: `{NUM}-{description}` from `develop-ts` (e.g., `517-enforce-collection-scoping-default-deny`)
-- **PRs**: Target `develop-ts` (main integration branch)
+- **Branches**: `{NUM}-{description}` from `develop` (e.g., `517-enforce-collection-scoping-default-deny`)
+- **PRs**: Target `develop` (main integration branch)
 - **Commits**: Conventional commits with module emoji + change type emoji (see Commit Message Format below)
 
 ### Common Tasks
@@ -269,7 +269,7 @@ Root `yarn test`, `yarn test:cov`, `yarn type-check` and `yarn clean` go through
 - Don't mix module concerns in a single PR
 - Don't break semantic model consistency
 - Don't commit without testing core functionality
-- Don't push directly to `develop-ts` (always PR)
+- Don't push directly to `develop` (always PR)
 
 ## Troubleshooting Quick Reference
 

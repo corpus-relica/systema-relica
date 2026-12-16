@@ -55,7 +55,7 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 - [ ] **IMPORTANT**: When adding new Portal routes, add them to `config/nginx/systema-relica.conf` (Portal has no global `/api` prefix)
 
 ## Phase 5: First Deploy
-- [ ] Push to trigger CD pipeline (develop-ts → stage, main → prod)
+- [ ] Push to trigger CD pipeline (develop → stage, main → prod)
 - [ ] Monitor GitHub Actions workflow
 - [ ] SSH to droplet and verify:
   - `pm2 status` - all services online

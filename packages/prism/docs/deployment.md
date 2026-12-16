@@ -21,7 +21,7 @@ Prism runs on the stage and prod droplets under PM2, alongside the other service
 ## What a deploy does
 
 The deploy workflows build a release artifact (`scripts/ci/build-release.sh`) and run `scripts/deploy-cd-artifact.sh` on the droplet:
-- `deploy-stage.yml` runs on every merge to develop-ts;
+- `deploy-stage.yml` runs on every merge to develop;
 - `deploy-prod.yml` runs on every merge to main.
 
 1. The artifact carries the built `dist/`, `ecosystem.config.js`, `config/` and `seed_xls/`. It does not carry `db/`: migrations are applied by hand ([db/migrations/README.md](../../../db/migrations/README.md)).

@@ -6,7 +6,7 @@ name: Viewfinder type check
 
 on:
   pull_request:
-    branches: [develop-ts]
+    branches: [develop]
     paths:
       - 'packages/viewfinder/**'
       - 'packages/fact-search-ui/**'

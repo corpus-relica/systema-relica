@@ -115,7 +115,7 @@ yarn droplet:verify <ip>
 Automated deployment via GitHub Actions. Per [ADR-024](docs/dev/ADR/024-defensive-deployment-hardening.md) the runner builds a release artifact, scps a tarball to the droplet, and flips a `current` symlink — no TypeScript sources, internal docs, or dev toolchain ship to the droplet.
 
 ### How It Works
-- **Stage**: Auto-deploys on every push to `develop-ts`
+- **Stage**: Auto-deploys on every push to `develop`
 - **Production**: Auto-deploys on push to `main` (requires manual approval via GitHub Environments)
 
 ### GitHub Secrets Required
@@ -158,7 +158,7 @@ The deploy script symlinks `/opt/systema-relica/shared/.env.stage` into each rel
 
 ### Deploy Flow
 ```
-Push to develop-ts/main
+Push to develop/main
   → GitHub Actions checks out code
   → yarn install + build chain on the runner
   → scripts/ci/build-release.sh stages a release tree, prunes devDeps, runs

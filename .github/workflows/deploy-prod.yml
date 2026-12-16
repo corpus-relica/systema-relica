@@ -31,7 +31,7 @@ jobs:
       - name: Fail if tag already exists
         run: |
           if git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.version }}" | grep -q "${{ steps.version.outputs.version }}"; then
-            echo "::error::Tag ${{ steps.version.outputs.version }} already exists. Bump the version on develop-ts before merging to main."
+            echo "::error::Tag ${{ steps.version.outputs.version }} already exists. Bump the version on develop before merging to main."
             exit 1
           fi
           echo "Version ${{ steps.version.outputs.version }} is new. Proceeding with deploy."
