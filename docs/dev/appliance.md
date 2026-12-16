@@ -95,17 +95,17 @@ Make an account for each application on the appliance (Viewfinder, or the
 Users page as admin), then:
 
 - **relica-mcp:** `npx -y relica-mcp` with `RELICA_BASE_URL=http://localhost:8204`
-  and that account's `RELICA_USERNAME` and `RELICA_PASSWORD`
-  (`RELICA_EMAIL` is an older name for the username), or `RELICA_API_TOKEN`
-  once tokens can be made there. Register it as a second MCP server rather
-  than repointing the dev one, e.g.
-  `claude mcp add relica-appliance -e RELICA_BASE_URL=http://localhost:8204 -e RELICA_USERNAME=… -e RELICA_PASSWORD=… -- npx -y relica-mcp`.
+  and an API token as `RELICA_API_TOKEN`. To make one, sign in at
+  `http://localhost:8204` as that account, open Settings →
+  API Access Tokens → Create Token, and copy the `srt_…` value (shown
+  once). Register it as a second MCP server rather than repointing the
+  dev one, e.g.
+  `claude mcp add relica-appliance -e RELICA_BASE_URL=http://localhost:8204 -e RELICA_API_TOKEN=srt_… -- npx -y relica-mcp`.
+  A token is never admin, even an admin's: for the admin-only tools
+  (defining methods, library edits) sign in with `RELICA_USERNAME` and
+  `RELICA_PASSWORD` instead (`RELICA_EMAIL` is an older name for the
+  username).
 - **Sightcone:** its Relica base URL set to `http://localhost:8204`.
-
-API tokens are made on Viewfinder's Settings page, which until #1410 calls
-Shutter at `localhost:3004` directly, i.e. your dev Shutter, and fails. The
-same goes for the default-collection picker. Until #1410 is in the
-appliance's image, use username and password.
 
 ## Backups
 

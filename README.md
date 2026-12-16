@@ -56,6 +56,21 @@ Then open the Viewfinder at http://localhost:5173. On first run, Prism walks you
 
 **Troubleshooting:** check the databases are up (`docker compose ps`), the gateway answers (`curl http://localhost:2204/health`), and nothing else is on ports 2204, 3000–3006, or 5173.
 
+### Connect a tool with an API token
+
+[relica-mcp](https://www.npmjs.com/package/relica-mcp) (Relica as an MCP server for Claude and other assistants) and the SDK sign in with an API token:
+
+1. Finish the setup wizard and sign in to the Viewfinder with your username and password.
+2. Open **Settings** (the gear in the top bar), find **API Access Tokens** and choose **Create Token**. Give it a name.
+3. Copy the token (it starts with `srt_`). It is shown only once; revoke it on the same page when you no longer need it.
+4. Give the tool the token as `RELICA_API_TOKEN` and Portal's address as `RELICA_BASE_URL`: `http://localhost:2204` for this dev setup, or the address your Relica is served at (`http://localhost:8204` for the [appliance](docs/dev/appliance.md)). For example:
+
+```bash
+claude mcp add relica -e RELICA_BASE_URL=http://localhost:2204 -e RELICA_API_TOKEN=srt_… -- npx -y relica-mcp
+```
+
+A token acts as the user who made it, with that user's collections, but never as an admin, even an admin's token: the admin-only actions (defining methods, library edits, user management) need a username and password sign-in. A token can't make or revoke tokens either.
+
 ### AI keys (all optional)
 
 Relica runs without any of them; each one switches on a part of NOUS. Put them in `.env` and leave the ones you don't have empty: a placeholder value counts as a key, and the feature then fails with the provider's error instead of switching off.
