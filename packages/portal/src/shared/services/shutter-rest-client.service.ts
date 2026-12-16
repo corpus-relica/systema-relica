@@ -350,6 +350,28 @@ export class ShutterRestClientService {
     );
   }
 
+  userSettingsOf(jwt: string): Promise<unknown> {
+    return this.relay(
+      this.httpService.get(`${this.baseUrl}/api/user-settings`, bearer(jwt)),
+    );
+  }
+
+  putUserSettings(
+    jwt: string,
+    settings: {
+      default_collection_id?: unknown;
+      active_environment_id?: unknown;
+    },
+  ): Promise<unknown> {
+    return this.relay(
+      this.httpService.put(
+        `${this.baseUrl}/api/user-settings`,
+        settings,
+        bearer(jwt),
+      ),
+    );
+  }
+
   /**
    * Record that a user owns a collection (#1288). Shutter's internal route,
    * open only to loopback callers: Portal decides when, never a client.

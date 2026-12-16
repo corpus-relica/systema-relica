@@ -51,8 +51,8 @@ function fakeHttp(answer: () => unknown) {
 
 function controllerWith(http: Record<Verb, jest.Mock>) {
   const shutter = new ShutterRestClientService(
-    { get: (_key: string, fallback: unknown) => fallback } as any,
-    http as any,
+    { get: (_key: string, fallback: unknown) => fallback } as never,
+    http as never,
   );
   return new TokensController(shutter);
 }

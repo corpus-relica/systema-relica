@@ -1,4 +1,5 @@
-import { of } from "rxjs";
+import { HttpException } from "@nestjs/common";
+import { of, throwError } from "rxjs";
 import { ShutterRestClientService } from "./shutter-rest-client.service";
 
 describe("ShutterRestClientService.validateApiToken", () => {
@@ -58,5 +59,82 @@ describe("ShutterRestClientService collection owners (#32)", () => {
         /\/api\/internal\/collection-owners\/36\/%2334E-1$/,
       ),
     );
+  });
+});
+
+describe("ShutterRestClientService API tokens and user settings (#6)", () => {
+  const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIzNiJ9.c2lnbmF0dXJl";
+  const calls: {
+    name: string;
+    verb: "get" | "post" | "put" | "delete";
+    url: RegExp;
+    call: (client: ShutterRestClientService) => Promise<unknown>;
+  }[] = [
+    {
+      name: "createApiToken",
+      verb: "post",
+      url: /\/api\/tokens\/create$/,
+      call: (c) => c.createApiToken(JWT, "mcp"),
+    },
+    {
+      name: "listApiTokens",
+      verb: "get",
+      url: /\/api\/tokens$/,
+      call: (c) => c.listApiTokens(JWT),
+    },
+    {
+      name: "revokeApiToken",
+      verb: "delete",
+      url: /\/api\/tokens\/5$/,
+      call: (c) => c.revokeApiToken(JWT, 5),
+    },
+    {
+      name: "userSettingsOf",
+      verb: "get",
+      url: /\/api\/user-settings$/,
+      call: (c) => c.userSettingsOf(JWT),
+    },
+    {
+      name: "putUserSettings",
+      verb: "put",
+      url: /\/api\/user-settings$/,
+      call: (c) => c.putUserSettings(JWT, { default_collection_id: "44" }),
+    },
+  ];
+
+  const clientWith = (respond: jest.Mock) =>
+    new ShutterRestClientService(
+      { get: (_key: string, fallback: unknown) => fallback } as never,
+      { get: respond, post: respond, put: respond, delete: respond } as never,
+    );
+
+  it("sends the caller's JWT and keeps Shutter's status", async () => {
+    for (const { name, url, call } of calls) {
+      const answered = jest.fn(() => of({ data: { from: name } }));
+      expect([name, await call(clientWith(answered))]).toEqual([
+        name,
+        { from: name },
+      ]);
+      const args = answered.mock.calls[0] as unknown[];
+      expect([name, args[0]]).toEqual([name, expect.stringMatching(url)]);
+      expect([name, args[args.length - 1]]).toEqual([
+        name,
+        { headers: { Authorization: `Bearer ${JWT}` } },
+      ]);
+
+      const refused = jest.fn(() =>
+        throwError(() => ({
+          response: { status: 403, data: { message: `no ${name}` } },
+        })),
+      );
+      const refusal = (await call(clientWith(refused)).catch(
+        (e) => e,
+      )) as HttpException;
+      expect([name, refusal.getStatus(), refusal.getResponse()]).toEqual([
+        name,
+        403,
+        { message: `no ${name}` },
+      ]);
+    }
   });
 });

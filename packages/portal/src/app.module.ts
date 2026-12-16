@@ -17,6 +17,7 @@ import { SystemModule } from "./system/system.module";
 import { MethodModule } from "./method/method.module";
 import { CollectionsModule } from "./collections/collections.module";
 import { TokensModule } from "./tokens/tokens.module";
+import { UserSettingsModule } from "./user-settings/user-settings.module";
 import { AuthGuard } from "./shared/guards/auth.guard";
 
 @Module({
@@ -40,6 +41,7 @@ import { AuthGuard } from "./shared/guards/auth.guard";
     SearchModule,
     SystemModule,
     TokensModule,
+    UserSettingsModule,
   ],
   providers: [
     PortalGateway,
