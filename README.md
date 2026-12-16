@@ -124,6 +124,8 @@ CONTEXT.md        The project's vocabulary — start here if a term is unclear
 
 Issues, questions, and discussion are welcome. Pull requests require signing a Contributor License Agreement — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Until the open-source release (2026-12-07) the project used a private issue tracker, numbered #1 to #1473. Issue numbers in commits from before that date, and in code and docs that describe work from before it, refer to that tracker, not to this repository's issues. `git blame` shows when a line was written.
+
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE) © Ad Specmentis Foundation, except the Gellish dictionary-taxonomy files in `seed_xls/`, which are Andries van Renssen's work under their own terms. See [NOTICE](NOTICE).
