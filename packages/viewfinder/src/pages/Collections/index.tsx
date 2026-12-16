@@ -46,7 +46,7 @@ import {
   canEditCollection as canEditRule,
 } from "./collectionRules";
 import { isUid, type Uid } from "@relica/types";
-import { SHUTTER_API_URL } from "../../utils/shutterUrl";
+import { PORTAL_URL } from "../../utils/portalUrl";
 
 interface Collection {
   uid: Uid;
@@ -186,7 +186,7 @@ const Collections: React.FC = () => {
 
     setIsLoadingUserSettings(true);
     try {
-      const response = await authFetch(`${SHUTTER_API_URL}/api/user-settings`);
+      const response = await authFetch(`${PORTAL_URL}/api/user-settings`);
 
       if (response.ok) {
         const data = await response.json();
@@ -211,7 +211,7 @@ const Collections: React.FC = () => {
     if (!authStore.token) return;
 
     try {
-      const response = await authFetch(`${SHUTTER_API_URL}/api/user-settings`, {
+      const response = await authFetch(`${PORTAL_URL}/api/user-settings`, {
         method: "PUT",
         body: JSON.stringify({
           default_collection_id: localDefaultCollectionId,

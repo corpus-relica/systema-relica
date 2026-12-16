@@ -2,7 +2,7 @@ import { portalWs } from "../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { authFetch } from "./authFetch";
 import { isUid, type Uid } from "@relica/types";
-import { SHUTTER_API_URL } from "./shutterUrl";
+import { PORTAL_URL } from "./portalUrl";
 
 export interface CollectionSettings {
   defaultCollectionId: Uid | null;
@@ -16,7 +16,7 @@ export interface Collection {
 }
 
 /**
- * Get current collection settings from backend via Shutter API
+ * Get current collection settings from backend via Portal
  */
 export const getUserSettings = async (): Promise<CollectionSettings> => {
   try {
@@ -26,7 +26,7 @@ export const getUserSettings = async (): Promise<CollectionSettings> => {
       return { defaultCollectionId: null };
     }
 
-    const response = await authFetch(`${SHUTTER_API_URL}/api/user-settings`);
+    const response = await authFetch(`${PORTAL_URL}/api/user-settings`);
 
     if (response.ok) {
       const data = await response.json();
@@ -184,7 +184,7 @@ export const clearDefaultCollectionSetting = async (): Promise<void> => {
     const token = localStorage.getItem("access_token");
     if (!token) return;
 
-    await authFetch(`${SHUTTER_API_URL}/api/user-settings`, {
+    await authFetch(`${PORTAL_URL}/api/user-settings`, {
       method: "PUT",
       body: JSON.stringify({
         default_collection_id: null,

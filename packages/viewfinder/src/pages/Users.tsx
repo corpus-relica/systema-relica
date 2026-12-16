@@ -34,6 +34,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { observer } from "mobx-react-lite";
 import { useStores } from "../context/RootStoreContext";
 import { authFetch } from "../utils/authFetch";
+import { PORTAL_URL } from "../utils/portalUrl";
 
 interface UserRecord {
   id: number;
@@ -45,9 +46,6 @@ interface UserRecord {
   is_active: boolean;
   created_at: string;
 }
-
-const PORTAL_URL =
-  import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
 
 const Users = observer(() => {
   const { authStore } = useStores();

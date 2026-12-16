@@ -13,9 +13,8 @@
  * straight to login redirect.
  */
 import type { AxiosInstance } from "axios";
+import { PORTAL_URL } from "./portalUrl";
 
-const PORTAL_URL =
-  import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
 const TOKEN_REFRESH_CHANNEL_NAME = "relica-token-refresh";
 const TOKEN_REFRESH_STORAGE_EVENT_KEY = "relica-token-refresh-event";
 const TOKEN_REFRESH_SUPPRESSION_MS = 3_000;

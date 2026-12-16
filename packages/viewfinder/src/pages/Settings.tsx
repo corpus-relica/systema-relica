@@ -67,7 +67,7 @@ import {
   PrismEvents,
 } from "@relica/websocket-contracts";
 import { GelQueryEditor } from "../components/export";
-import { SHUTTER_API_URL } from "../utils/shutterUrl";
+import { PORTAL_URL } from "../utils/portalUrl";
 
 const OPEN_AI_API_KEY = "openai_api_key";
 const ANTHROPIC_API_KEY = "anthropic_api_key";
@@ -544,7 +544,7 @@ const Settings = observer(() => {
 
     setIsLoadingTokens(true);
     try {
-      const response = await authFetch(`${SHUTTER_API_URL}/api/tokens`);
+      const response = await authFetch(`${PORTAL_URL}/api/tokens`);
 
       if (response.ok) {
         const data: ListTokensResponse = await response.json();
@@ -571,7 +571,7 @@ const Settings = observer(() => {
     }
 
     try {
-      const response = await authFetch(`${SHUTTER_API_URL}/api/tokens/create`, {
+      const response = await authFetch(`${PORTAL_URL}/api/tokens/create`, {
         method: "POST",
         body: JSON.stringify({ name: newTokenName.trim() }),
       });
@@ -600,10 +600,9 @@ const Settings = observer(() => {
     if (!authStore.token) return;
 
     try {
-      const response = await authFetch(
-        `${SHUTTER_API_URL}/api/tokens/${tokenId}`,
-        { method: "DELETE" },
-      );
+      const response = await authFetch(`${PORTAL_URL}/api/tokens/${tokenId}`, {
+        method: "DELETE",
+      });
 
       if (response.ok) {
         await loadTokens(); // Refresh the list
