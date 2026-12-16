@@ -94,10 +94,12 @@ The containers restart with Docker Desktop (`restart: unless-stopped`).
 Make an account for each application on the appliance (Viewfinder, or the
 Users page as admin), then:
 
-- **relica-mcp:** `RELICA_BASE_URL=http://localhost:8204` with that
-  account's `RELICA_USERNAME`/`RELICA_EMAIL` and `RELICA_PASSWORD` (or
-  `RELICA_API_TOKEN`). Register it as a second MCP server rather than
-  repointing the dev one.
+- **relica-mcp:** `npx -y relica-mcp` with `RELICA_BASE_URL=http://localhost:8204`
+  and that account's `RELICA_USERNAME` and `RELICA_PASSWORD`
+  (`RELICA_EMAIL` is an older name for the username), or `RELICA_API_TOKEN`
+  once tokens can be made there. Register it as a second MCP server rather
+  than repointing the dev one, e.g.
+  `claude mcp add relica-appliance -e RELICA_BASE_URL=http://localhost:8204 -e RELICA_USERNAME=… -e RELICA_PASSWORD=… -- npx -y relica-mcp`.
 - **Sightcone:** its Relica base URL set to `http://localhost:8204`.
 
 API tokens are made on Viewfinder's Settings page, which until #1410 calls
