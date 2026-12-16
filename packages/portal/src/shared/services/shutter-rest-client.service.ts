@@ -1,8 +1,13 @@
-import { Injectable, Logger } from "@nestjs/common";
+import {
+  BadGatewayException,
+  HttpException,
+  Injectable,
+  Logger,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { HttpService } from "@nestjs/axios";
-import { firstValueFrom } from "rxjs";
-import { AxiosRequestConfig } from "axios";
+import { firstValueFrom, Observable } from "rxjs";
+import { AxiosRequestConfig, AxiosResponse } from "axios";
 import type { Uid } from "@relica/types";
 import { uidsOf } from "../uids";
 
@@ -320,6 +325,31 @@ export class ShutterRestClientService {
     }
   }
 
+  createApiToken(jwt: string, name: unknown): Promise<unknown> {
+    return this.relay(
+      this.httpService.post(
+        `${this.baseUrl}/api/tokens/create`,
+        { name },
+        bearer(jwt),
+      ),
+    );
+  }
+
+  listApiTokens(jwt: string): Promise<unknown> {
+    return this.relay(
+      this.httpService.get(`${this.baseUrl}/api/tokens`, bearer(jwt)),
+    );
+  }
+
+  revokeApiToken(jwt: string, tokenId: number): Promise<unknown> {
+    return this.relay(
+      this.httpService.delete(
+        `${this.baseUrl}/api/tokens/${tokenId}`,
+        bearer(jwt),
+      ),
+    );
+  }
+
   /**
    * Record that a user owns a collection (#1288). Shutter's internal route,
    * open only to loopback callers: Portal decides when, never a client.
@@ -365,4 +395,24 @@ export class ShutterRestClientService {
       throw new Error("Failed to list users");
     }
   }
+
+  private async relay<T>(request: Observable<AxiosResponse<T>>): Promise<T> {
+    try {
+      return (await firstValueFrom(request)).data;
+    } catch (error) {
+      const status = error?.response?.status;
+      if (typeof status === "number") {
+        throw new HttpException(
+          error.response.data ?? error.response.statusText,
+          status,
+        );
+      }
+      this.logger.error("Shutter didn't answer", error);
+      throw new BadGatewayException("Shutter didn't answer");
+    }
+  }
+}
+
+function bearer(jwt: string): AxiosRequestConfig {
+  return { headers: { Authorization: `Bearer ${jwt}` } };
 }
