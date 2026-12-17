@@ -30,6 +30,7 @@
 #   appliance.sh upgrade [ref]      backup, build, dry run, migrate, restart
 #                                   (default HEAD)
 #   appliance.sh rollback           go back to the image before the upgrade
+#   appliance.sh help               this text
 #
 # Settings: APPLIANCE_ENV_FILE (default ~/.config/relica-appliance/
 # appliance.env), APPLIANCE_BACKUP_DIR (default ~/relica-appliance/backups).
@@ -52,10 +53,17 @@ BACKUP_DIR="${APPLIANCE_BACKUP_DIR:-$HOME/relica-appliance/backups}"
 
 die() { echo "appliance: $*" >&2; exit 1; }
 
-# Temporary directories, removed when the script exits (a RETURN trap would
-# leak into the functions called after it, e.g. restore calling backup).
+usage() {
+  sed -n '/^#   appliance.sh init/,/^# appliance.env), APPLIANCE_BACKUP_DIR/p' "$0" | sed 's/^# \{0,1\}//'
+}
+
 WORKDIRS=()
-trap 'rm -rf "${WORKDIRS[@]}"' EXIT
+remove_workdirs() {
+  if [ "${#WORKDIRS[@]}" -gt 0 ]; then
+    rm -rf "${WORKDIRS[@]}"
+  fi
+}
+trap remove_workdirs EXIT
 workdir() {
   local d
   d="$(mktemp -d)"
@@ -331,5 +339,6 @@ case "${1:-}" in
   restore)  shift; cmd_restore "$@" ;;
   upgrade)  shift; cmd_upgrade "$@" ;;
   rollback) cmd_rollback ;;
-  *)        sed -n '/^#   appliance.sh/,/^# Settings/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 1 ;;
+  help|-h|--help) usage ;;
+  *)        usage >&2; exit 1 ;;
 esac
