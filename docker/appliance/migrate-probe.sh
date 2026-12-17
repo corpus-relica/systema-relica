@@ -76,7 +76,7 @@ docker cp "$HERE/migrate.sh" "$NAME:/probe/migrate.sh" >/dev/null
 docker cp "$REPO/db" "$NAME:/probe/repo-db" >/dev/null
 docker cp "$WORK/probe-db" "$NAME:/probe/probe-db" >/dev/null
 
-for database in repo applied marked; do
+for database in repo applied marked fresh holds_data no_init; do
   sql postgres "CREATE DATABASE $database" >/dev/null
 done
 
@@ -114,5 +114,37 @@ table_exists marked && fail "--mark-applied all ran the migration"
 [ "$(sql marked "SELECT how FROM appliance_schema_migrations WHERE filename = '040_probe.sql'")" = "marked" ] ||
   fail "--mark-applied all did not record 040_probe.sql as marked"
 echo "040_probe.sql: marked on a fresh database without running"
+
+record_exists() {
+  [ "$(sql "$1" "SELECT to_regclass('public.appliance_schema_migrations') IS NOT NULL")" = "t" ]
+}
+
+for database in fresh holds_data; do
+  sql "$database" "CREATE TABLE facts (fact_uid text); CREATE TABLE entities (uid text);
+    CREATE TABLE setup_state (id int)" >/dev/null
+done
+sql holds_data "INSERT INTO facts VALUES ('1000000000')" >/dev/null
+
+out=$(migrate fresh /probe/probe-db --baseline-if-fresh 2>&1) || fail "--baseline-if-fresh on fresh exited non-zero: $out"
+[[ "$out" == *"recorded 1 migration(s) as applied"* ]] || fail "--baseline-if-fresh on a fresh database: $out"
+[ "$(sql fresh "SELECT how FROM appliance_schema_migrations WHERE filename = '040_probe.sql'")" = "marked" ] ||
+  fail "--baseline-if-fresh did not record 040_probe.sql as marked"
+table_exists fresh && fail "--baseline-if-fresh ran the migration"
+out=$(migrate fresh /probe/probe-db --baseline-if-fresh 2>&1) || fail "--baseline-if-fresh on fresh exited non-zero: $out"
+[[ "$out" == *"Migration record present"* ]] || fail "a second --baseline-if-fresh: $out"
+[ "$(sql fresh "SELECT count(*) FROM appliance_schema_migrations")" = "1" ] ||
+  fail "a second --baseline-if-fresh changed the record"
+
+out=$(migrate holds_data /probe/probe-db --baseline-if-fresh 2>&1) || fail "--baseline-if-fresh on holds_data exited non-zero: $out"
+[[ "$out" == *"holds data but has no migration record"* ]] || fail "--baseline-if-fresh on a database with data: $out"
+record_exists holds_data && fail "--baseline-if-fresh made a migration record on a database with data"
+table_exists holds_data && fail "--baseline-if-fresh ran a migration on a database with data"
+
+if out=$(migrate no_init /probe/probe-db --baseline-if-fresh 2>&1); then
+  fail "--baseline-if-fresh succeeded on a database without db/init.sql: $out"
+fi
+[[ "$out" == *"facts table is missing"* ]] || fail "--baseline-if-fresh without db/init.sql: $out"
+record_exists no_init && fail "--baseline-if-fresh made a migration record on a database without db/init.sql"
+echo "baseline-if-fresh: fresh database marked, database with data left alone, second call changed nothing"
 
 echo "migrate probe: ok"

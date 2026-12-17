@@ -18,9 +18,11 @@
 #                                  transaction, print their reports, roll back
 #   migrate.sh                     apply every pending migration, in order
 #   migrate.sh --mark-applied all|<file>...
-#                                  record without running (a fresh install's
-#                                  baseline, after a dry run showed which
-#                                  migrations the seed already covers)
+#                                  record without running
+#   migrate.sh --baseline-if-fresh on a database with no migration record and
+#                                  no data, record every migration as applied
+#                                  without running it (a fresh install's seeds
+#                                  already carry them); otherwise change nothing
 #
 # A dry run can't use `BEGIN; \i file; ROLLBACK;`: each file has its own
 # BEGIN;/COMMIT;, and its COMMIT would commit for real. So the dry run strips
@@ -40,13 +42,34 @@ export PGDATABASE="${POSTGRES_DB:-postgres}"
 
 PSQL=(psql -X -w -v ON_ERROR_STOP=1 --quiet)
 
-"${PSQL[@]}" -c "SET client_min_messages = warning;
+scalar() {
+  "${PSQL[@]}" -tA -c "$1"
+}
+
+ensure_record_table() {
+  "${PSQL[@]}" -c "SET client_min_messages = warning;
 CREATE TABLE IF NOT EXISTS appliance_schema_migrations (
   filename   text PRIMARY KEY,
   sha256     text NOT NULL,
   applied_at timestamptz NOT NULL DEFAULT now(),
   how        text NOT NULL CHECK (how IN ('applied', 'marked'))
 );" >/dev/null
+}
+
+wait_for_database() {
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if "${PSQL[@]}" -c "SELECT 1" >/dev/null 2>&1; then
+      return
+    fi
+    sleep 1
+  done
+  "${PSQL[@]}" -c "SELECT 1" >/dev/null
+}
+
+if [ "${1:-}" != "--baseline-if-fresh" ]; then
+  ensure_record_table
+fi
 
 all_files() {
   find "$MIGRATIONS_DIR" -maxdepth 1 -name '[0-9]*.sql' -printf '%f\n' | sort
@@ -90,8 +113,6 @@ case "${1:-}" in
         printf '\\echo %s\n' "'=== $file'"
         grep -viE '^[[:space:]]*(BEGIN|COMMIT)[[:space:]]*;[[:space:]]*$' "$MIGRATIONS_DIR/$file"
         echo
-        # Applied for real, each file has a session of its own; here they
-        # share one, so drop each file's temporary helpers before the next.
         echo "DISCARD TEMP;"
       done
       echo "ROLLBACK;"
@@ -112,6 +133,31 @@ case "${1:-}" in
       record "$file" marked
       echo "marked  $file"
     done
+    ;;
+
+  --baseline-if-fresh)
+    wait_for_database
+    if [ "$(scalar "SELECT to_regclass('public.appliance_schema_migrations') IS NOT NULL")" = "t" ]; then
+      echo "Migration record present; no baseline to record."
+      exit 0
+    fi
+    if [ "$(scalar "SELECT to_regclass('public.facts') IS NOT NULL")" != "t" ]; then
+      echo "The facts table is missing: db/init.sql has not been applied to this database." >&2
+      exit 1
+    fi
+    holds_data="$(scalar "SELECT EXISTS (SELECT 1 FROM facts)
+      OR EXISTS (SELECT 1 FROM entities) OR EXISTS (SELECT 1 FROM setup_state)")"
+    if [ "$holds_data" = "t" ]; then
+      echo "This database holds data but has no migration record, so no baseline was recorded."
+      echo "See which migrations it still needs with: appliance.sh migrate --list"
+      exit 0
+    fi
+    ensure_record_table
+    mapfile -t pending < <(pending_files)
+    for file in "${pending[@]}"; do
+      record "$file" marked
+    done
+    echo "Fresh database: recorded ${#pending[@]} migration(s) as applied without running them."
     ;;
 
   "")
