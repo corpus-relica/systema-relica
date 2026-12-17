@@ -89,8 +89,7 @@ minutes without it, measured on release 0.19.0 on a 32-CPU Linux machine
   ([#74](https://github.com/corpus-relica/systema-relica/issues/74)).
 
 The seed itself took 7 minutes in one run and 13 in the other: the first
-start of a new image on a new volume is slower. The wizard's own estimate
-("2-3 minutes") is out of date.
+start of a new image on a new volume is slower.
 
 Then, if you like, run the checks; each prints only mismatches, so no rows
 means in sync:
