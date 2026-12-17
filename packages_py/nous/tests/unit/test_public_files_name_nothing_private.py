@@ -1,6 +1,7 @@
-"""The public agent docs name nothing that exists only on the maintainer's machine (#24)."""
+"""Public files name nothing that exists only on the maintainer's machine (#24), and no separate application built on Relica (#70)."""
 import re
 import subprocess
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[4]
@@ -43,13 +44,13 @@ PRIVATE_POINTER = re.compile(
 NOT_CHECKED = ("packages/archivist/search-eval/sets/",)
 
 
-def _tracked_text_files():
+def _tracked_text_files(skip=NOT_CHECKED):
     names = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True
     ).stdout.decode().split("\0")
     this_file = Path(__file__).resolve().relative_to(REPO).as_posix()
     for name in names:
-        if not name or name.startswith(NOT_CHECKED) or name == this_file:
+        if not name or (skip and name.startswith(skip)) or name == this_file:
             continue
         path = REPO / name
         if not path.is_file():
@@ -70,3 +71,32 @@ def test_no_tracked_file_names_the_private_context():
             line = text.count("\n", 0, match.start()) + 1
             found.append(f"{name}:{line}: {match.group(0)}")
     assert found == [], "pointers into the maintainer's private notes:\n" + "\n".join(found)
+
+
+SEPARATE_APPLICATION = re.compile(
+    "(?:" + "sig" + "ht|li" + "ght)[-_]?" + "co" + "ne", re.IGNORECASE
+)
+
+
+def test_no_tracked_file_names_a_separate_application():
+    found = []
+    for name, text in _tracked_text_files(skip=()):
+        for match in SEPARATE_APPLICATION.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            found.append(f"{name}:{line}: {match.group(0)}")
+    assert found == [], "a separate application named in a public file:\n" + "\n".join(found)
+
+
+def test_no_seed_workbook_names_a_separate_application():
+    workbooks = sorted((REPO / "seed_xls").glob("*.xlsx"))
+    assert workbooks, "no seed workbooks found"
+    found = []
+    for path in workbooks:
+        with zipfile.ZipFile(path) as book:
+            for member in book.namelist():
+                if not member.endswith(".xml"):
+                    continue
+                text = book.read(member).decode("utf-8", errors="replace")
+                for match in SEPARATE_APPLICATION.finditer(text):
+                    found.append(f"{path.name}:{member}: {match.group(0)}")
+    assert found == [], "a separate application named in a seed workbook:\n" + "\n".join(found)
