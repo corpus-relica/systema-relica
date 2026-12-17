@@ -38,12 +38,14 @@ Everything is driven by `docker/appliance/appliance.sh`
 
 Hosts:
 
-- **Linux:** tested.
+- **Linux:** tested end to end on release 0.19.0 (2026-12-17): a fresh
+  clone, the build, the first `up` on an empty database, the setup wizard,
+  then `upgrade`, `backup` and `status`, with Docker Desktop for Linux.
 - **macOS:** expected to work. `appliance.sh` is checked under bash 3.2, the
   version macOS ships, but a full run on a Mac is not yet confirmed.
 - **Windows:** only through WSL2, with the repository cloned inside the WSL
   filesystem (not under `/mnt/c`) and Docker Desktop's WSL integration
-  turned on. Untested.
+  turned on. Untested: no full run under WSL2 yet.
 
 ## First run
 
@@ -65,15 +67,30 @@ checkout has uncommitted changes, `build` says so and builds without them.
 
 The first `up` creates the database and records its migration baseline: a
 fresh install's seeds already contain every migration of its version, so
-none is run. Keep the clone where it is afterwards: the database container
-reads `db/init.sql` from it.
+none is run (a release with no migration files records 0). Keep the clone
+where it is afterwards: the database container reads `db/init.sql` from it.
 
 Then open `http://localhost:8204` and run the setup wizard. It seeds the
-library, builds the taxonomy caches, makes your admin account, and embeds
-the corpus (with `OPENAI_API_KEY`; without it, search answers by name only
-until `appliance.sh embeddings backfill`). The first seed takes a few
-minutes. Setup is open to anyone who can reach the port until the admin
-exists, which is why the port is published on 127.0.0.1 only.
+library, builds the taxonomy caches, embeds the corpus (with
+`OPENAI_API_KEY`; without it, search answers by name only until
+`appliance.sh embeddings backfill`), and makes your admin account last.
+Setup is open to anyone who can reach the port until the admin exists,
+which is why the port is published on 127.0.0.1 only.
+
+The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and up to an
+hour without it for now. Measured on release 0.19.0 on a 32-CPU Linux machine
+(Docker Desktop, its VM given 13.6 GB), each from an empty database, it took
+16 minutes with the key and 50 without:
+
+- with the key: the seed 7 minutes, the caches half a minute, the
+  embeddings 8 minutes;
+- without it: the seed 13 minutes, the caches half a minute, and 37
+  minutes on "Building entity embeddings...", which should be skipped
+  without a key and isn't yet
+  ([#74](https://github.com/corpus-relica/systema-relica/issues/74)).
+
+The seed itself took 7 minutes in one run and 13 in the other: the first
+start of a new image on a new volume is slower.
 
 Then, if you like, run the checks; each prints only mismatches, so no rows
 means in sync:

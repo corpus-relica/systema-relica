@@ -1,4 +1,4 @@
-"""The appliance is the quick start, and the README, docs/self-hosting.md and docs/deployment.md agree on which path is for what (#5)."""
+"""The appliance is the quick start, and the README, docs/self-hosting.md and docs/deployment.md agree on which path is for what (#5) and on the first seed's measured time (#71)."""
 import re
 import subprocess
 from pathlib import Path
@@ -8,6 +8,7 @@ README = REPO / "README.md"
 SELF_HOSTING = REPO / "docs" / "self-hosting.md"
 OLD_PAGE = REPO / "docs" / "dev" / "appliance.md"
 DEPLOYMENT = REPO / "docs" / "deployment.md"
+SETUP_WIZARD = REPO / "packages" / "viewfinder" / "src" / "pages" / "Setup" / "SetupWizard.tsx"
 AI_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TYPESAFE_API_KEY")
 START_SCRIPTS = (
     "archivist",
@@ -29,6 +30,8 @@ REWORDED_APPLIANCE_FILES = (
 MAINTAINER_FRAMING = re.compile(r"beside the dev stack|dogfood|#1409|/home/", re.IGNORECASE)
 OLD_PAGE_LINK = re.compile(r"dev/appliance\.md|\]\(\.\./appliance\.md\)")
 OWN_INSTANCE = "run your own instance"
+SEED_WITH_KEY = re.compile(r"(\d+–\d+) minutes with")
+SEED_WITHOUT_KEY = "up to an hour without"
 
 
 def _prose(path: Path) -> str:
@@ -48,9 +51,9 @@ def test_the_self_hosting_page_replaces_the_appliance_runbook():
     assert not OLD_PAGE.exists(), "docs/dev/appliance.md is still there"
 
 
-def test_the_self_hosting_page_states_requirements_seed_time_and_keys():
+def test_the_self_hosting_page_states_requirements_and_keys():
     text = _prose(SELF_HOSTING)
-    for needed in ("Docker", "12 GB", "git", "openssl", "a few minutes"):
+    for needed in ("Docker", "12 GB", "git", "openssl"):
         assert needed in text, f"docs/self-hosting.md doesn't say {needed!r}"
     missing = [key for key in AI_KEYS if f"`{key}`" not in text]
     assert missing == [], f"docs/self-hosting.md doesn't name {missing}"
@@ -124,3 +127,18 @@ def test_the_self_hosting_page_says_which_hosts_are_tested():
     text = _prose(SELF_HOSTING).lower()
     for needed in ("linux", "macos", "bash 3.2", "wsl2", "untested"):
         assert needed in text, f"docs/self-hosting.md doesn't say {needed!r} about the hosts"
+
+
+def test_the_readme_the_self_hosting_page_and_the_wizard_give_the_same_seed_time():
+    places = {
+        "README.md's Quick start": " ".join(_section(README.read_text(), "Quick start").split()),
+        "docs/self-hosting.md's First run": " ".join(_section(SELF_HOSTING.read_text(), "First run").split()),
+        "the setup wizard": " ".join(SETUP_WIZARD.read_text().split()),
+    }
+    ranges = {}
+    for name, text in places.items():
+        with_key = SEED_WITH_KEY.search(text)
+        assert with_key, f"{name} doesn't give the first seed's time with an OpenAI key as a range of minutes"
+        assert SEED_WITHOUT_KEY in text, f"{name} doesn't say the first seed takes {SEED_WITHOUT_KEY!r} a key"
+        ranges[name] = with_key.group(1)
+    assert len(set(ranges.values())) == 1, f"the seed times differ: {ranges}"
