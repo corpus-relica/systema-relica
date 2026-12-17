@@ -130,4 +130,50 @@ out="$(bash "$APPLIANCE" upgrade 2>&1)" || fail "upgrade with no ref: $out"
 [[ "$out" == *"Already running $third."* ]] || fail "upgrade with no ref did not resolve HEAD ($third): $out"
 echo "upgrade defaults to HEAD: ok"
 
+line_of() { grep -n -e "$1" "$STATE/calls" | head -1 | cut -d: -f1; }
+started() { grep -q "^compose .* up -d" "$STATE/calls"; }
+image_of_head() { echo "relica-appliance:$third $third" > "$STATE/images"; }
+
+reset_state
+if out="$(bash "$APPLIANCE" up 2>&1)"; then fail "up with no image at all started: $out"; fi
+[[ "$out" == *"no image to start"* ]] || fail "up with no image at all: $out"
+started && fail "up with no image at all ran compose up"
+reset_state
+image_of_head
+out="$(bash "$APPLIANCE" up 2>&1)" || fail "up without a sha: $out"
+grep -q "^tag relica-appliance:$third relica-appliance:current$" "$STATE/calls" ||
+  fail "up without a sha did not make HEAD's image ($third) current: $(cat "$STATE/calls")"
+started || fail "up without a sha did not run compose up -d"
+echo "up without a sha: ok"
+
+baseline_line="$(line_of " run --rm --no-TTY app .*migrate.sh --baseline-if-fresh")"
+up_line="$(line_of " up -d")"
+[ -n "$baseline_line" ] || fail "up did not run migrate.sh --baseline-if-fresh: $(cat "$STATE/calls")"
+[ "$baseline_line" -lt "$up_line" ] || fail "up ran compose up -d before the baseline"
+echo "baseline before up: ok"
+
+reset_state
+image_of_head
+echo 1 > "$STATE/baseline-exit"
+if out="$(bash "$APPLIANCE" up 2>&1)"; then fail "up went on after a failed baseline: $out"; fi
+started && fail "up ran compose up -d after a failed baseline"
+echo "failed baseline stops up: ok"
+
+reset_state
+image_of_head
+echo 1 > "$STATE/knows-baseline"
+out="$(bash "$APPLIANCE" up 2>&1)" || fail "up on an image without the baseline mode: $out"
+[[ "$out" == *"predates the automatic migration baseline"* ]] || fail "up on an older image did not say it skips: $out"
+grep -q "migrate.sh --baseline-if-fresh" <(grep "^compose" "$STATE/calls") &&
+  fail "up ran the baseline on an image whose migrate.sh lacks it"
+started || fail "up on an older image did not start it"
+echo "old image skips baseline: ok"
+
+reset_state
+image_of_head
+echo 125 > "$STATE/knows-baseline"
+if out="$(bash "$APPLIANCE" up 2>&1)"; then fail "up went on when docker could not read the image: $out"; fi
+started && fail "up ran compose up -d when docker could not read the image"
+echo "docker error stops up: ok"
+
 echo "appliance probe: ok"

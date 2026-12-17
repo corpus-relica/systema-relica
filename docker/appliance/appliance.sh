@@ -10,14 +10,17 @@
 #   appliance.sh build [ref]        build an image from a git ref (default
 #                                   HEAD, the checked-out commit), tagged by
 #                                   its short sha
-#   appliance.sh up [sha]           start (the current image, or make <sha>
-#                                   current first)
+#   appliance.sh up [sha]           start the current image (or make <sha>
+#                                   current first; with neither, the image of
+#                                   the checked-out commit); on a fresh
+#                                   database, record the migration baseline
 #   appliance.sh down               stop; data stays in the volumes
 #   appliance.sh status             containers, pm2 processes, health
 #   appliance.sh logs [service]     follow logs (app, postgres, redis)
 #   appliance.sh psql               a psql shell on the appliance database
 #   appliance.sh migrate [args]     migrate.sh in the image: --list, --dry-run,
-#                                   --mark-applied …, or no args to apply
+#                                   --mark-applied …, --baseline-if-fresh, or
+#                                   no args to apply
 #                                   (stops the app first, starts it after)
 #   appliance.sh embeddings backfill [--collection <uid> | --uids <u,u…>] [--force]
 #   appliance.sh embeddings status
@@ -184,10 +187,33 @@ make_current() {
   docker tag "$IMAGE:$sha" "$IMAGE:current"
 }
 
+record_baseline() {
+  local knows=0
+  docker run --rm --entrypoint grep "$IMAGE:current" -q -e --baseline-if-fresh "$MIGRATE" \
+    </dev/null || knows=$?
+  case "$knows" in
+    0)
+      compose run --rm --no-TTY app "$MIGRATE" --baseline-if-fresh </dev/null \
+        || die "could not check the database's migration record; the app was not started"
+      ;;
+    1) echo "This image's migrate.sh predates the automatic migration baseline; skipping it." ;;
+    *) die "could not read $IMAGE:current (docker exited $knows)" ;;
+  esac
+}
+
 cmd_up() {
   need_env
-  if [ -n "${1:-}" ]; then make_current "$1"; fi
-  image_exists "$IMAGE:current" || die "no current image (run: $0 build, then $0 up <sha>)"
+  local head
+  if [ -n "${1:-}" ]; then
+    make_current "$1"
+  elif ! image_exists "$IMAGE:current"; then
+    head="$(head_sha 2>/dev/null || true)"
+    if [ -z "$head" ] || ! image_exists "$IMAGE:$head"; then
+      die "no image to start (run: $0 build, then $0 up)"
+    fi
+    make_current "$head"
+  fi
+  record_baseline
   compose up -d
   echo "Starting at http://localhost:$(port) ($(current_sha)). Follow with: $0 logs"
 }
@@ -220,7 +246,7 @@ cmd_status() {
 cmd_migrate() {
   need_env
   case "${1:-}" in
-    --list|--dry-run|--mark-applied)
+    --list|--dry-run|--mark-applied|--baseline-if-fresh)
       compose run --rm --no-TTY app "$MIGRATE" "$@" </dev/null
       ;;
     "")
@@ -232,7 +258,7 @@ cmd_migrate() {
         die "a migration failed; the app is left stopped. Restore the last backup ($0 restore …) or fix and rerun."
       fi
       ;;
-    *) die "migrate takes --list, --dry-run, --mark-applied … or nothing" ;;
+    *) die "migrate takes --list, --dry-run, --mark-applied …, --baseline-if-fresh or nothing" ;;
   esac
 }
 
