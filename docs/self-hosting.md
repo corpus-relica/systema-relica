@@ -38,12 +38,14 @@ Everything is driven by `docker/appliance/appliance.sh`
 
 Hosts:
 
-- **Linux:** tested.
+- **Linux:** tested end to end on release 0.19.0 (2026-12-17): a fresh
+  clone, the build, the first `up` on an empty database, the setup wizard,
+  then `upgrade`, `backup` and `status`, with Docker Desktop for Linux.
 - **macOS:** expected to work. `appliance.sh` is checked under bash 3.2, the
   version macOS ships, but a full run on a Mac is not yet confirmed.
 - **Windows:** only through WSL2, with the repository cloned inside the WSL
   filesystem (not under `/mnt/c`) and Docker Desktop's WSL integration
-  turned on. Untested.
+  turned on. Untested: no full run under WSL2 yet.
 
 ## First run
 
@@ -65,8 +67,8 @@ checkout has uncommitted changes, `build` says so and builds without them.
 
 The first `up` creates the database and records its migration baseline: a
 fresh install's seeds already contain every migration of its version, so
-none is run. Keep the clone where it is afterwards: the database container
-reads `db/init.sql` from it.
+none is run (a release with no migration files records 0). Keep the clone
+where it is afterwards: the database container reads `db/init.sql` from it.
 
 Then open `http://localhost:8204` and run the setup wizard. It seeds the
 library, builds the taxonomy caches, embeds the corpus (with
