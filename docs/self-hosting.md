@@ -69,11 +69,26 @@ none is run. Keep the clone where it is afterwards: the database container
 reads `db/init.sql` from it.
 
 Then open `http://localhost:8204` and run the setup wizard. It seeds the
-library, builds the taxonomy caches, makes your admin account, and embeds
-the corpus (with `OPENAI_API_KEY`; without it, search answers by name only
-until `appliance.sh embeddings backfill`). The first seed takes a few
-minutes. Setup is open to anyone who can reach the port until the admin
-exists, which is why the port is published on 127.0.0.1 only.
+library, builds the taxonomy caches, embeds the corpus (with
+`OPENAI_API_KEY`; without it, search answers by name only until
+`appliance.sh embeddings backfill`), and makes your admin account last.
+Setup is open to anyone who can reach the port until the admin exists,
+which is why the port is published on 127.0.0.1 only.
+
+The first seed took about 16 minutes with `OPENAI_API_KEY` set and about 50
+minutes without it, measured on release 0.19.0 on a 32-CPU Linux machine
+(Docker Desktop, its VM given 13.6 GB), each from an empty database:
+
+- with the key: the seed 7 minutes, the caches half a minute, the
+  embeddings 8 minutes;
+- without it: the seed 13 minutes, the caches half a minute, and 37
+  minutes on "Building entity embeddings...", which should be skipped
+  without a key and isn't yet
+  ([#74](https://github.com/corpus-relica/systema-relica/issues/74)).
+
+The seed itself took 7 minutes in one run and 13 in the other: the first
+start of a new image on a new volume is slower. The wizard's own estimate
+("2-3 minutes") is out of date.
 
 Then, if you like, run the checks; each prints only mismatches, so no rows
 means in sync:
