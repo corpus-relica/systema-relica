@@ -2,9 +2,9 @@
 
 # Deployment
 
-> This is the maintainer's own deployment (relica.dev and stage.relica.dev), kept as an example. For a single machine, see [the appliance](dev/appliance.md).
+> This is the maintainer's own deployment (relica.dev and stage.relica.dev), kept as an example. To run your own instance, use the appliance: see [Running your own Relica](self-hosting.md).
 
-## PM2 Deployment (Recommended for Stage/Dev)
+## PM2 Deployment
 
 PM2 provides process management with auto-restart, log aggregation, and monitoring - ideal for stage and development deployments.
 
