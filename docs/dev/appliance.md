@@ -1,9 +1,10 @@
-# The appliance: a local Relica for dogfooding
+# The appliance: a local Relica built like a deployment
 
-A second, long-lived Relica on the dev machine (#1409), kept apart from the
-nest-watched dev stack, for running real applications (Sightcone,
-relica-mcp) against. It runs the same release artifact as stage and prod,
-laid out like a droplet, so using it also tests the deploy path.
+A second, long-lived Relica on your machine, kept apart from the dev stack,
+for running applications against a Relica that doesn't change under them.
+It runs the release artifact a server deployment runs, laid out the same
+way (nginx in front, the services under pm2), so using it also tests the
+deploy path.
 
 | | Dev stack | Appliance |
 |---|---|---|
@@ -16,7 +17,7 @@ laid out like a droplet, so using it also tests the deploy path.
 Everything is driven by `docker/appliance/appliance.sh`. Files:
 `Dockerfile` (the image), `compose.yml` (the three containers),
 `render-nginx.sh` (plain-http site from `config/nginx/systema-relica.conf`),
-`ecosystem.appliance.config.js` (pm2: the droplets' ecosystem + nginx),
+`ecosystem.appliance.config.js` (pm2: the server deployment's ecosystem + nginx),
 `migrate.sh` (migrations, recorded), `appliance.env.example`.
 
 ## Before the first run
@@ -68,8 +69,7 @@ real changes on a fresh install, that migration is missing from the
 seeds: fix the seed (`db/migrations/README.md`).
 
 Then run the checks; each prints only mismatches, so no rows means in
-sync (the three content checks printed none on 2026-10-23; #29 added
-`text-uid-schema.check.sql`, which prints none on an install made since):
+sync:
 
 ```bash
 docker exec relica-appliance-app sh -c \
@@ -91,21 +91,17 @@ The containers restart with Docker Desktop (`restart: unless-stopped`).
 
 ## Pointing applications at it
 
-Make an account for each application on the appliance (Viewfinder, or the
-Users page as admin), then:
+Give an application `http://localhost:8204` as Relica's address, as you
+would any Relica server. To keep each application's writes apart, make it
+its own account (the Users page, as admin).
 
-- **relica-mcp:** `npx -y relica-mcp` with `RELICA_BASE_URL=http://localhost:8204`
-  and an API token as `RELICA_API_TOKEN`. To make one, sign in at
-  `http://localhost:8204` as that account, open Settings →
-  API Access Tokens → Create Token, and copy the `srt_…` value (shown
-  once). Register it as a second MCP server rather than repointing the
-  dev one, e.g.
-  `claude mcp add relica-appliance -e RELICA_BASE_URL=http://localhost:8204 -e RELICA_API_TOKEN=srt_… -- npx -y relica-mcp`.
-  A token is never admin, even an admin's: for the admin-only tools
-  (defining methods, library edits) sign in with `RELICA_USERNAME` and
-  `RELICA_PASSWORD` instead (`RELICA_EMAIL` is an older name for the
-  username).
-- **Sightcone:** its Relica base URL set to `http://localhost:8204`.
+An application that signs in with an API token gets one from the
+appliance itself: sign in at `http://localhost:8204` as that account, open
+Settings → API Access Tokens → Create Token, and copy the `srt_…` value
+(shown once). The README's [API tokens](../../README.md#api-tokens)
+section has the rest. A token is never admin, even an admin's, so an
+application that needs admin actions (defining methods, library edits)
+signs in with a username and password instead.
 
 ## Backups
 
@@ -122,7 +118,7 @@ backup of the current data first, stops the app, and puts both back.
 For a nightly backup, a crontab line:
 
 ```
-30 3 * * * /home/marc/Relica/dev/systema-relica/docker/appliance/appliance.sh backup >> ~/relica-appliance/backup.log 2>&1
+30 3 * * * /path/to/systema-relica/docker/appliance/appliance.sh backup >> ~/relica-appliance/backup.log 2>&1
 ```
 
 Old backups are not pruned; delete them by hand.
@@ -169,9 +165,8 @@ settings), then `appliance.sh embeddings backfill`.
 - Not reachable from other machines: nginx is published on 127.0.0.1.
   Exposing it would need TLS and a look at what is open before the first
   admin exists.
-- Not a copy of dev: it starts from a fresh setup, and its backups are not
-  dev's snapshots (`scripts/export-environment.sh`); `restore` takes only
-  its own.
+- Not a copy of your dev data: it starts from a fresh setup, and `restore`
+  takes only the appliance's own backups.
 - Not built from your working tree: only committed refs, through
   `git archive`. The viewfinder build bakes its whole environment into the
   bundle (`vite.config.ts` `define`), so building from a checkout with
