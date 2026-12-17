@@ -309,7 +309,7 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 
 | Method | Description | Required Params |
 |--------|-------------|-----------------|
-| `createState` | Create a state of this kind that nothing is in (**kind**; #1363, experimental). `enterState` makes a state something is in. Sightcone makes goals with it. An occurrence kind is refused. Optional `description` | `kindUid`, `name` |
+| `createState` | Create a state of this kind that nothing is in (**kind**; #1363, experimental). `enterState` makes a state something is in. A client can make a goal, a wanted state, with it. An occurrence kind is refused. Optional `description` | `kindUid`, `name` |
 | `transitionState` | Transition to a successor state | `toStateUid` |
 | `exitState` | End the state: `atMs?` records when (as `setOccurrenceEnd`), `viaOccurrenceUid?` writes the cause of end (4672); with neither it writes nothing | — |
 | `setOccurrenceBegin` | Set begin timestamp: a new period that begins then (4872) | `atMs` |
@@ -526,3 +526,13 @@ The 422 response body includes a human-readable `message` field with the specifi
 - **Method param names are the stable wire API** — the exact string keys in the `params` object must match the registered method's `ParamDef.name` values.
 - **Max recursive call depth: 10** — methods that invoke other methods (via DSL `invoke:` steps) are limited to 10 levels of nesting.
 - **Guest sessions cannot invoke** — write operations require authenticated user context.
+- **A method body runs in a deterministic interpreter; the LLM never interprets a method body.** An agent calling methods (NOUS, an importer, an MCP client) turns natural language into a method name, the entity it is called on and its params; what the method writes is decided by its stored body alone.
+
+---
+
+## Not Built
+
+Two ideas from the runtime's design are not implemented; nothing in the interpreter or the DSL parser supports them.
+
+- **`super()`**: a method that overrides one of the same name higher up its owner kind's lineage would call `super()` to run the ancestor's method too, the dispatch walk resuming past the kind that owns the running method. Today the first match on the lineage runs alone, and a method that needs another one calls it by name with an `invoke:` step.
+- **Methods as facts**: a method body is stored today as DSL text in the `full_definition` of the method's classification fact. With method bodies decomposed into facts, each binding and each step would be a fact of its own, so the graph itself could answer what a method reads and writes, and a method could be inspected or changed like any other knowledge.
