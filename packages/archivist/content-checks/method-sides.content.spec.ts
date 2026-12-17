@@ -259,7 +259,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
         }),
       ],
       [
-        "createKind on state (Sightcone's set-goal)",
+        "createKind on state (a goal's kind)",
         await dryRun(STATE, "createKind", {
           name: named("goal state"),
           supertypeUid: STATE,
@@ -291,7 +291,7 @@ describe("Methods of a kind, methods of its individuals — content check (#1304
     }
   }, 120000);
 
-  it("Sightcone's set-goal runs as one script: a new state kind, a state nothing is in, its intention, its subject (#1363)", async () => {
+  it("a goal runs as one script: a new state kind, a state nothing is in, its intention, its subject (#1363)", async () => {
     const INTENTION = "790700";
     const value = await pgPool.query(
       `SELECT lh_object_uid, collection_uid FROM facts

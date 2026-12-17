@@ -30,9 +30,8 @@ import { Uid, isUid } from "@relica/types";
  * Graph-borne City methods — content check (#929 + #938 + #943, city/media tranche)
  *
  * Eight instance methods (2069-wired) on kind 700008 (city). These methods OWN
- * the current/head resolution rules — cron (sightcone #447) and the view layer
- * (sightcone #446/#461) must never reconstruct them. Contracts: sightcone
- * CITY_MEDIA_DESIGN.md §5.
+ * the current/head resolution rules: a caller (a scheduled job, a view) asks
+ * them and never reconstructs them from the facts.
  *
  *   getLandmarks()             → { landmarks: entityUid[] }
  *   getCurrentWeather()        → { currentWeather: stateUid[] }   (excludes 4672-ended)
@@ -49,8 +48,10 @@ import { Uid, isUid } from "@relica/types";
  * precision by direct SQL — addQuantitativeAspect would .toFixed(2) them).
  * getCoordinates returns the 5025 quantification fact refs: lh is the aspect,
  * rh is the value entity whose NAME is the signed decimal string. A city
- * missing a coordinate returns an empty array for that key — consumers (the
- * sightcone weather registry) must skip that city loudly, never poll NaN.
+ * missing a coordinate returns an empty array for that key — a caller must
+ * skip that city loudly, never poll NaN. The coordinates are the methods'
+ * contract with every caller as text at full precision: compared as
+ * byte-identical strings, never with toBeCloseTo (#943).
  *
  * #938 STATE ARCHITECTURE: population history = demographic states of the city
  * (5448), each possessing its own resident-population aspect (1727) and
@@ -546,8 +547,6 @@ describe("Graph-borne City methods — content check (#929)", () => {
   itWithTimeout(
     "getCoordinates returns full-precision City Hall coordinates for the seeded cities",
     async () => {
-      // Values are the wire contract with sightcone's city-registry.ts (#458) —
-      // byte-identical strings, NOT toBeCloseTo: full precision IS the point (#943).
       const SEEDED = [
         { name: "Oakland", lat: "37.8044", lon: "-122.2712" },
         { name: "San Francisco", lat: "37.7793", lon: "-122.4193" },

@@ -27,7 +27,7 @@ import { Uid } from "@relica/types";
  *     addQuantitativeAspect          aspect
  *   - createOccurrence               occurrence
  *   - createState                    state, an occurrence kind refused (#1363:
- *                                    a state nothing is in, for Sightcone's goals)
+ *                                    a state nothing is in, e.g. a goal)
  *   - enterState                     state (an occurrence kind is refused)
  *   - changeInto, endState           "via" kind: occurrence
  *   - assertFinding,
