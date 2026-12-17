@@ -2904,7 +2904,6 @@ export class PortalGateway extends BaseGateway {
   // CLASSIFICATION OPERATIONS (forward to Clarity)
   // =====================================================
 
-  // Get classified models for Sightcone integration
   @SubscribeMessage(ClarityActions.GET_CLASSIFIED_MODELS)
   async getClassifiedModels(
     @ConnectedSocket() client: Socket,

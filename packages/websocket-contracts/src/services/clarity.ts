@@ -27,7 +27,7 @@ export const ClarityActions = {
   DEFINITION_GET: "clarity/definition-get",
   DEFINITION_GET_BATCH: "clarity/definition-get-batch",
 
-  // Classified models retrieval (for Sightcone integration)
+  // Classified models retrieval
   GET_CLASSIFIED_MODELS: "clarity/get-classified-models",
 
   // Location in time operations

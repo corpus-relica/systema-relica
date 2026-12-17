@@ -934,7 +934,6 @@ export class ArchivistService {
     }
   }
 
-  // Get classified instances recursively (for Sightcone integration)
   async getClassifiedRecursive(
     uid: Uid,
     visibleCollections: Uid[],
