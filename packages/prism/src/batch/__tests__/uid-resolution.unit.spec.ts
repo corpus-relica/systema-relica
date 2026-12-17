@@ -1,6 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
-import { BatchService, UidMap } from "../batch.service";
+import { BatchService, SeedRowRefusedError, UidMap } from "../batch.service";
 import { PostgresService } from "../../database/postgres.service";
 
 describe("UID Resolution Unit Tests", () => {
@@ -47,7 +47,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Row with temp UID in fact_uid position (index 1)
-      const row = ["value0", "123", "value2"];
+      const row = ["value0", "123", ""];
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
 
       expect(resultMap.factMappings[123]).toBe(2000000000); // Fact UID mapped
@@ -66,7 +66,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Row with permanent UID (above threshold)
-      const row = ["value0", "1000000500", "value2"];
+      const row = ["value0", "1000000500", ""];
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
 
       expect(resultMap.factMappings[1000000500]).toBeUndefined();
@@ -88,7 +88,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Fact UID is at index 1
-      const row = ["value0", "100", "value2"];
+      const row = ["value0", "100", ""];
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
 
       expect(resultMap.factMappings[100]).toBe(2000000000);
@@ -108,13 +108,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Object UID is at index 2 (lh_obj_uid)
-      const row = [
-        "value0",
-        "value1",
-        "200",
-        Array(13).fill("value"),
-        "value15",
-      ];
+      const row = ["value0", "", "200", Array(13).fill(""), ""];
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
 
       expect(resultMap.entityMappings[200]).toBe(1000000000);
@@ -134,7 +128,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Create row with temp UID at index 15 (rh_obj_uid)
-      const row = Array(16).fill("value");
+      const row = Array(16).fill("");
       row[15] = "300";
 
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
@@ -155,7 +149,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Create row with temp UID at index 60 (rel_type_uid)
-      const row = Array(61).fill("value");
+      const row = Array(61).fill("");
       row[60] = "400";
 
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
@@ -175,7 +169,7 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000000,
       };
 
-      const row = Array(51).fill("value");
+      const row = Array(51).fill("");
       row[50] = "500";
 
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
@@ -198,7 +192,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Row with already-mapped temp UID in entity column
-      const row = ["value0", "value1", "123"];
+      const row = ["value0", "", "123"];
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
 
       expect(resultMap.entityMappings[123]).toBe(1000000005); // Unchanged
@@ -218,7 +212,7 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Row with multiple temp UIDs
-      const row = Array(61).fill("value");
+      const row = Array(61).fill("");
       row[1] = "100"; // fact_uid
       row[2] = "200"; // lh_obj_uid
       row[15] = "300"; // rh_obj_uid
@@ -253,7 +247,7 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000010,
       };
 
-      const row = Array(61).fill("value");
+      const row = Array(61).fill("");
       row[1] = "100"; // existing fact mapping
       row[2] = "200"; // existing object mapping
       row[15] = "300"; // new object UID
@@ -275,7 +269,7 @@ describe("UID Resolution Unit Tests", () => {
   });
 
   describe("UID Parsing and Validation", () => {
-    it("should handle non-numeric values in UID columns", () => {
+    it("refuses a UID cell that is neither a temp, a UID nor a # number (#34)", () => {
       const resolveTempUids = (service as any).resolveTempUids.bind(service);
 
       const uidMap: UidMap = {
@@ -285,14 +279,36 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000000,
       };
 
-      // Row with non-numeric values in UID columns
-      const row = ["value0", "not-a-number", "also-not-a-number"];
-      const [resultMap, resultRow] = resolveTempUids(uidMap, row);
+      for (const cell of ["not-a-number", "12abc", "1.5", "007", "+5"]) {
+        expect(() => resolveTempUids(uidMap, ["value0", cell, ""], 7)).toThrow(
+          SeedRowRefusedError,
+        );
+      }
+      expect(() => resolveTempUids(uidMap, ["value0", "abc", ""], 7)).toThrow(
+        /row 7, column 1: "abc" is not a UID/,
+      );
+    });
 
-      expect(resultRow[1]).toBe("not-a-number"); // Unchanged
-      expect(resultRow[2]).toBe("also-not-a-number"); // Unchanged
-      expect(Object.keys(resultMap.entityMappings)).toHaveLength(0);
-      expect(Object.keys(resultMap.factMappings)).toHaveLength(0);
+    it("checks the validity context, language and left context columns without mapping them (#34)", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      const uidMap: UidMap = {
+        entityMappings: {},
+        factMappings: {},
+        nextFreeUid: 1000000000,
+        nextFreeFactUid: 2000000000,
+      };
+
+      const [, row] = resolveTempUids(uidMap, { "69": "910036", "19": "" });
+      expect(row["69"]).toBe("910036");
+      for (const col of ["19", "69", "71"]) {
+        expect(() => resolveTempUids(uidMap, { [col]: "English" })).toThrow(
+          new RegExp(`column ${col}: "English" is not a UID`),
+        );
+        expect(() => resolveTempUids(uidMap, { [col]: "0" })).toThrow(
+          SeedRowRefusedError,
+        );
+      }
     });
 
     it("should handle numeric strings with commas", () => {
@@ -306,14 +322,14 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Row with comma-formatted temp UID
-      const row = ["value0", "1,23", "value2"]; // "123" with comma
+      const row = ["value0", "1,23", ""]; // "123" with comma
       const [resultMap, resultRow] = resolveTempUids(uidMap, row);
 
       expect(resultMap.factMappings[123]).toBe(2000000000);
       expect(resultRow[1]).toBe("2000000000");
     });
 
-    it("should handle zero and negative UIDs correctly", () => {
+    it("refuses 0 in every UID column and maps negative temps", () => {
       const resolveTempUids = (service as any).resolveTempUids.bind(service);
 
       const uidMap: UidMap = {
@@ -323,12 +339,26 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000000,
       };
 
-      // Row with zero UID (should be mapped as it's < maxTempUid)
-      const row = ["value0", "0", "value2"];
-      const [resultMap, resultRow] = resolveTempUids(uidMap, row);
+      // 0 is no UID and no temp (#34): Gellish gives it no meaning, and
+      // no collection is an empty cell
+      for (const col of ["1", "2", "15", "50", "60", "66", "67"]) {
+        expect(() => resolveTempUids(uidMap, { [col]: "0" })).toThrow(
+          new RegExp(`column ${col}: "0" is not a UID: leave the cell empty`),
+        );
+      }
+      expect(() => resolveTempUids(uidMap, { "50": "-0" })).toThrow(
+        SeedRowRefusedError,
+      );
+      const [resultMap, emptyRow] = resolveTempUids(uidMap, { "50": "" });
+      expect(emptyRow["50"]).toBe("");
+      expect(Object.keys(resultMap.entityMappings)).toHaveLength(0);
 
-      expect(resultMap.factMappings[0]).toBe(2000000000);
-      expect(resultRow[1]).toBe("2000000000");
+      // Negative UID is a temp too (sign = collision-proof temp marker, #939)
+      const row2 = ["value0", "-939001", ""];
+      const [resultMap2, resultRow2] = resolveTempUids(resultMap, row2);
+
+      expect(resultMap2.factMappings[-939001]).toBe(2000000000);
+      expect(resultRow2[1]).toBe("2000000000");
     });
 
     it("should handle boundary values at maxTempUid", () => {
@@ -342,15 +372,65 @@ describe("UID Resolution Unit Tests", () => {
       };
 
       // Test exactly at maxTempUid boundary (999 < 1000, 1000 >= 1000)
-      const row1 = ["value0", "999", "value2"];
+      const row1 = ["value0", "999", ""];
       const [resultMap1, resultRow1] = resolveTempUids(uidMap, row1);
       expect(resultMap1.factMappings[999]).toBe(2000000000);
       expect(resultRow1[1]).toBe("2000000000");
 
-      const row2 = ["value0", "1000", "value2"];
+      const row2 = ["value0", "1000", ""];
       const [resultMap2, resultRow2] = resolveTempUids(resultMap1, row2);
       expect(resultMap2.factMappings[1000]).toBeUndefined();
       expect(resultRow2[1]).toBe("1000"); // Unchanged
+    });
+  });
+
+  describe("Negative Temp UIDs (#939)", () => {
+    const freshMap = (): UidMap => ({
+      entityMappings: {},
+      factMappings: {},
+      nextFreeUid: 1000000000,
+      nextFreeFactUid: 2000000000,
+    });
+
+    it("should map negative temps in entity and fact UID columns", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      // col 1 = fact uid, col 2 = lh entity uid
+      const row = ["value0", "-939001", "-939002"];
+      const [resultMap, resultRow] = resolveTempUids(freshMap(), row);
+
+      expect(resultMap.factMappings[-939001]).toBe(2000000000);
+      expect(resultRow[1]).toBe("2000000000");
+      expect(resultMap.entityMappings[-939002]).toBe(1000000000);
+      expect(resultRow[2]).toBe("1000000000");
+    });
+
+    it("should reuse a negative temp's mapping across rows", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      const row1 = ["value0", "", "-939005"];
+      const [map1] = resolveTempUids(freshMap(), row1);
+      expect(map1.entityMappings[-939005]).toBe(1000000000);
+
+      // Same temp in the rh entity column (15) of a later row
+      const row2: Record<string, string> = { "15": "-939005" };
+      const [map2, resultRow2] = resolveTempUids(map1, row2);
+      expect(map2.entityMappings[-939005]).toBe(1000000000);
+      expect(resultRow2["15"]).toBe("1000000000");
+      expect(map2.nextFreeUid).toBe(1000000001); // no extra allocation
+    });
+
+    it("should let positive and negative temps coexist without key collision", () => {
+      const resolveTempUids = (service as any).resolveTempUids.bind(service);
+
+      // 42 and -42 in entity columns of one row (lh=2, rh=15)
+      const row: Record<string, string> = { "2": "42", "15": "-42" };
+      const [resultMap, resultRow] = resolveTempUids(freshMap(), row);
+
+      expect(resultMap.entityMappings[42]).toBe(1000000000);
+      expect(resultMap.entityMappings[-42]).toBe(1000000001);
+      expect(resultRow["2"]).toBe("1000000000");
+      expect(resultRow["15"]).toBe("1000000001");
     });
   });
 
@@ -405,7 +485,7 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000100,
       };
 
-      const row = ["value0", "123", "value2"];
+      const row = ["value0", "123", ""];
       const [resultMap, _resultRow] = resolveTempUids(originalUidMap, row);
 
       // Original map should be unchanged
@@ -428,7 +508,7 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000100,
       };
 
-      const row = ["value0", "123", "value2"];
+      const row = ["value0", "123", ""];
       const [resultMap, _resultRow] = resolveTempUids(uidMap, row);
 
       // Existing mappings preserved
@@ -452,7 +532,7 @@ describe("UID Resolution Unit Tests", () => {
         nextFreeFactUid: 2000000000,
       };
 
-      const row = ["value0", "123", "value2"];
+      const row = ["value0", "123", ""];
       resolveTempUids(uidMap, row);
 
       expect(consoleSpy).toHaveBeenCalledWith(

@@ -12,6 +12,7 @@ import Divider from "@mui/material/Divider";
 import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import type { Uid } from "@relica/types";
 
 const CLEAR_ALL = "Clear all";
 const REM_THIS = "rem this";
@@ -19,14 +20,14 @@ const DELETE_THIS = "delete this!";
 const REIFY = "reify";
 
 interface IndividualContextMenuProps {
-  uid: number;
+  uid: Uid;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
-  relType: number;
+  relType: Uid | null;
 }
 
 const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
@@ -44,7 +45,7 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
   const rootStore = useStores();
   const { authStore } = rootStore;
 
-  const handleItemClick = (e) => {
+  const handleItemClick = (e: React.MouseEvent<HTMLElement>) => {
     const value = e.currentTarget.getAttribute("value");
     switch (value) {
       case CLEAR_ALL: {
@@ -64,6 +65,7 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
         break;
       }
       case REIFY: {
+        if (relType === null) break;
         const userId = authStore.userId;
         const environmentId = rootStore.environmentId;
         portalSocket.send(PortalUserActions.LOAD_SPECIALIZATION_HIERARCHY, {
@@ -83,9 +85,6 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
         break;
     }
   };
-
-  const menuItemClassName = ({ hover }) =>
-    hover ? "my-menuitem-hover" : "my-menuitem";
 
   return (
     <Menu
@@ -116,11 +115,7 @@ const FactContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
         rem this
       </MenuItem>
       <Divider />
-      <MenuItem
-        value={DELETE_THIS}
-        className={menuItemClassName}
-        onClick={handleItemClick}
-      >
+      <MenuItem value={DELETE_THIS} onClick={handleItemClick}>
         delete this!
       </MenuItem>
     </Menu>

@@ -13,48 +13,219 @@ import {
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  useTheme,
+  IconButton,
 } from "@mui/material";
 import {
   AutoAwesome as AutoAwesomeIcon,
   ExpandMore as ExpandMoreIcon,
   CheckCircle as CheckCircleIcon,
   Info as InfoIcon,
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Close as CloseIcon,
 } from "@mui/icons-material";
 import { z } from "zod";
-import { KindOfRelationSchema } from "@relica/types";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import { useZodValidation } from "../../../hooks/useZodValidation";
-import { EntitySelector, AlternativeNamesSection } from "../shared/BaseFormComponents";
+import { useRequiredRoles } from "../../../components/SelectionDetails/hooks/useRequiredRoles";
+import { EntitySelector } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
+import SupertypeDefinitions from "../ui/SupertypeDefinitions";
+import type { KindOfRelationFormValues } from "../payloads/kindOfRelation";
+import { kindOfRelationInitialValues } from "../payloads/kindOfRelation";
+import { RELATION, ROLE, type Uid } from "@relica/types";
 
 /**
- * Form for creating Kind of Relation definitions
- * Relations connect entities through roles
+ * Define Kind of Relation (#1113): a new subtype of a relation kind, with its
+ * definition under each supertype, how a fact with it reads (forward and
+ * backwards; these are its alternative names) and the roles it narrows. It
+ * inherits the roles it doesn't narrow. What it writes is in
+ * docs/dev/modelling-expressions.md.
  */
 
+type Values = KindOfRelationFormValues;
+type SetFieldValue = (field: string, value: any) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
+type Side = 1 | 2;
+
 interface KindOfRelationFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
+
+/** The role one supertype passes down on a side, as a line of text. */
+const InheritedRole = ({
+  uid,
+  name,
+  side,
+}: {
+  uid: Uid;
+  name: string;
+  side: Side;
+}) => {
+  const { data, isLoading } = useRequiredRoles(uid);
+  const role = side === 1 ? data?.role1 : data?.role2;
+  return (
+    <Typography variant="caption" color="text.secondary" display="block">
+      {isLoading
+        ? `${name}: …`
+        : `${name} requires ${role ? `“${role.name}”` : "no role"} here`}
+    </Typography>
+  );
+};
+
+/**
+ * One side's role: empty keeps the inherited role; a pick narrows it and
+ * must be a kind of it (Clarity2 checks).
+ */
+const RoleSide = ({
+  side,
+  values,
+  setFieldValue,
+  handleOpen,
+}: {
+  side: Side;
+  values: Values;
+  setFieldValue: SetFieldValue;
+  handleOpen: HandleOpen;
+}) => {
+  const field = side === 1 ? "role1" : "role2";
+  const nameField = side === 1 ? "role1Name" : "role2Name";
+  const uid = values[field];
+  const name = values[nameField];
+  const supertypes = values.supertypes
+    .map((st, i) => ({ uid: st, name: values.supertypeNames[i] || `${st}` }))
+    .filter((st): st is { uid: Uid; name: string } => st.uid !== null);
+
+  return (
+    <Box>
+      <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+        <Box sx={{ flex: 1 }}>
+          <EntitySelector
+            uid={uid}
+            name={name}
+            label={`Role-${side}`}
+            helperText={
+              uid
+                ? `Narrows the inherited role on side ${side}`
+                : `Empty: keeps the inherited role on side ${side}`
+            }
+            onSearch={() =>
+              handleOpen(
+                field,
+                (_key: string, result: any) => {
+                  if (!result?.lh_object_uid || !result?.lh_object_name) return;
+                  setFieldValue(field, result.lh_object_uid);
+                  setFieldValue(nameField, result.lh_object_name);
+                },
+                ROLE,
+              )
+            }
+          />
+        </Box>
+        {uid !== null && (
+          <IconButton
+            size="small"
+            onClick={() => {
+              setFieldValue(field, null);
+              setFieldValue(nameField, "");
+            }}
+            aria-label={`Clear role-${side}`}
+            sx={{ mt: 3.5 }}
+          >
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        )}
+      </Box>
+      <Box sx={{ mt: 0.5, ml: 1.5 }}>
+        {supertypes.map((st) => (
+          <InheritedRole key={st.uid} uid={st.uid} name={st.name} side={side} />
+        ))}
+      </Box>
+    </Box>
+  );
+};
+
+/** A list of phrases, each on its own line, e.g. "has as inspector". */
+const PhraseList = ({
+  field,
+  label,
+  example,
+  values,
+  setFieldValue,
+}: {
+  field: "forwardPhrases" | "inversePhrases";
+  label: string;
+  example: string;
+  values: Values;
+  setFieldValue: SetFieldValue;
+}) => {
+  const phrases = values[field];
+  return (
+    <Box>
+      <Typography variant="subtitle2" gutterBottom>
+        {label}
+      </Typography>
+      <Stack spacing={1} sx={{ mb: 1 }}>
+        {phrases.map((phrase, index) => (
+          <Box key={index} sx={{ display: "flex", gap: 1 }}>
+            <TextField
+              size="small"
+              value={phrase}
+              onChange={(e) => {
+                const next = [...phrases];
+                next[index] = e.target.value;
+                setFieldValue(field, next);
+              }}
+              placeholder={`e.g. ${example}`}
+              fullWidth
+            />
+            <IconButton
+              size="small"
+              onClick={() =>
+                setFieldValue(
+                  field,
+                  phrases.filter((_, i) => i !== index),
+                )
+              }
+              aria-label={`Remove ${label} ${index + 1}`}
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Box>
+        ))}
+      </Stack>
+      <Button
+        size="small"
+        startIcon={<AddIcon />}
+        variant="outlined"
+        onClick={() => setFieldValue(field, [...phrases, ""])}
+      >
+        Add a phrase
+      </Button>
+    </Box>
+  );
+};
 
 const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
   handleOpen,
-  handleClose,
   collection,
 }) => {
-  const theme = useTheme();
-  const [expandedAccordion, setExpandedAccordion] = useState<string | false>('core');
+  const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
+    "core",
+  );
 
-  const validationSchema = KindOfRelationSchema.pick({
-    name: true,
-    nature: true,
-    category: true,
-  }).extend({
+  // Fast feedback only; Clarity2 decides whether the model is complete.
+  const validationSchema = z.object({
     name: z.string().min(1, "Name is required"),
-    definitions: z.array(z.string()).min(1, "At least one definition is required"),
-    supertypes: z.array(z.number()).min(1, "At least one supertype is required"),
+    definitions: z.array(z.string().min(1, "Definition is required")),
   });
 
   const { validate: validateForm, getFormikErrors } = useZodValidation({
@@ -65,6 +236,10 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
+    validation,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -74,44 +249,18 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
     clearErrors,
   } = useClarity2Modelling("kind-of-relation");
 
-  const initialValues = {
-    uid: 1,
-    name: "",
-    nature: "kind" as const,
-    category: "relation" as const,
-    definitions: [""],
-    supertypes: [2850], // Default to "relation"
-    supertypeNames: ["relation"],
-    synonyms: [],
-    abbreviations: [],
-    codes: [],
-    inverses: [],
+  const initialValues = kindOfRelationInitialValues(collection);
 
-    // Relation-specific fields (matching schema)
-    required_role1: null as number | null,
-    required_role1_name: "",
-    required_role2: null as number | null,
-    required_role2_name: "",
+  const [submissionStatus, setSubmissionStatus] = useState<
+    "none" | "success" | "error"
+  >("none");
 
-    collection: collection,
-  };
+  const handleAccordionChange =
+    (panel: string) => (_event: React.SyntheticEvent, isExpanded: boolean) => {
+      setExpandedAccordion(isExpanded ? panel : false);
+    };
 
-  const [submissionStatus, setSubmissionStatus] = useState<"none" | "success" | "error">("none");
-
-  const handleAccordionChange = (panel: string) => (event: React.SyntheticEvent, isExpanded: boolean) => {
-    setExpandedAccordion(isExpanded ? panel : false);
-  };
-
-  // Calculate completion status
-  const getCompletionStatus = (values: any) => {
-    const hasRoles = values.required_role1 !== null || values.required_role2 !== null;
-    const hasAltNames = values.synonyms.length > 0 ||
-      values.abbreviations.length > 0 ||
-      values.codes.length > 0;
-    return { hasRoles, hasAltNames };
-  };
-
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: Values) => {
     try {
       clearErrors();
       setSubmissionStatus("none");
@@ -124,13 +273,31 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
     }
   };
 
-  const handlePreviewUpdate = async (values: any) => {
-    try {
-      await generatePreview(values);
-    } catch (error) {
-      console.error("Preview generation failed:", error);
-    }
+  const accordionSx = {
+    border: "1px solid",
+    borderColor: "divider",
+    "&:before": { display: "none" },
   };
+
+  const summary = (title: string, done: boolean, optional = false) => (
+    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+      <Box
+        sx={{ display: "flex", alignItems: "center", gap: 2, width: "100%" }}
+      >
+        <Typography variant="h6">{title}</Typography>
+        {done && <CheckCircleIcon color="success" fontSize="small" />}
+        {optional && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ ml: "auto", mr: 2 }}
+          >
+            Optional
+          </Typography>
+        )}
+      </Box>
+    </AccordionSummary>
+  );
 
   return (
     <Box sx={{ maxWidth: "1600px", mx: "auto" }}>
@@ -139,11 +306,11 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
           Define Kind of Relation
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Create a new kind of relation that connects entities through roles
+          A new kind of relation, defined as a subtype of an existing one
         </Typography>
       </Box>
 
-      <Formik
+      <Formik<Values>
         initialValues={initialValues}
         onSubmit={handleSubmit}
         validate={async (values) => {
@@ -151,36 +318,31 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
           return getFormikErrors();
         }}
       >
-        {({ values, setFieldValue, errors, touched }) => {
-          const { hasRoles, hasAltNames } = getCompletionStatus(values);
+        {({ values, setFieldValue }) => {
+          const defined =
+            values.name.trim() !== "" &&
+            values.definitions.every((d) => d.trim() !== "");
+          const readable =
+            values.forwardPhrases.some((p) => p.trim() !== "") &&
+            values.inversePhrases.some((p) => p.trim() !== "");
+          const narrowed = values.role1 !== null || values.role2 !== null;
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
+                {/* Left Column - Main Form */}
                 <Grid item xs={12} lg={6}>
                   <Stack spacing={2}>
-                    {/* Core Definition */}
                     <Accordion
-                      expanded={expandedAccordion === 'core'}
-                      onChange={handleAccordionChange('core')}
+                      expanded={expandedAccordion === "core"}
+                      onChange={handleAccordionChange("core")}
                       elevation={0}
-                      sx={{
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        '&:before': { display: 'none' }
-                      }}
+                      sx={accordionSx}
                     >
-                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                          <Typography variant="h6">Core Definition</Typography>
-                          {values.name && values.definitions[0] && (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          )}
-                        </Box>
-                      </AccordionSummary>
+                      {summary("Core Definition", defined)}
                       <AccordionDetails>
-                      <Grid container spacing={2}>
-                        <Grid item xs={12}>
+                        <Stack spacing={2}>
                           <Field name="name">
                             {({ field, meta }: any) => (
                               <TextField
@@ -190,161 +352,102 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                                 required
                                 size="small"
                                 error={meta.touched && !!meta.error}
-                                helperText={meta.touched && meta.error || "e.g., 'ownership', 'composition', 'connection', 'marriage'"}
-                                onChange={(e) => {
-                                  field.onChange(e);
-                                  setTimeout(() => handlePreviewUpdate({
-                                    ...values,
-                                    name: e.target.value,
-                                  }), 300);
-                                }}
+                                helperText={
+                                  (meta.touched && meta.error) ||
+                                  "A noun phrase, e.g. 'involvement as inspector'. How a fact with it reads goes under Reads As."
+                                }
                               />
                             )}
                           </Field>
-                        </Grid>
-
-                        <Grid item xs={12}>
-                          <EntitySelector
-                            uid={values.supertypes[0]}
-                            name={values.supertypeNames[0]}
-                            label="Supertype"
-                            onSearch={() => handleOpen("supertype", (key: string, result: any) => {
-                              if (result && result.lh_object_uid && result.lh_object_name) {
-                                setFieldValue("supertypes", [result.lh_object_uid]);
-                                setFieldValue("supertypeNames", [result.lh_object_name]);
-                                handlePreviewUpdate({
-                                  ...values,
-                                  supertypes: [result.lh_object_uid],
-                                  supertypeNames: [result.lh_object_name],
-                                });
-                              }
-                            }, 2850)}
-                            required
-                            helperText="The kind of relation this specializes"
+                          <SupertypeDefinitions
+                            kindName={values.name}
+                            supertypes={values.supertypes}
+                            supertypeNames={values.supertypeNames}
+                            definitions={values.definitions}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                            filter={RELATION}
+                            kindOf="relation"
+                            example="that indicates that the performer checks the result against a specification"
                           />
-                        </Grid>
-
-                        <Grid item xs={12}>
-                          <Field name="definitions[0]">
-                            {({ field, meta }: any) => (
-                              <TextField
-                                {...field}
-                                label="Definition"
-                                fullWidth
-                                required
-                                multiline
-                                rows={2}
-                                size="small"
-                                error={meta.touched && !!meta.error}
-                                helperText={meta.touched && meta.error || "Define what this relation represents"}
-                                onChange={(e) => {
-                                  field.onChange(e);
-                                  setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
-                                }}
-                              />
-                            )}
-                          </Field>
-                        </Grid>
-
-                      </Grid>
+                        </Stack>
                       </AccordionDetails>
                     </Accordion>
 
-                    {/* Alternative Names */}
                     <Accordion
-                      expanded={expandedAccordion === 'altnames'}
-                      onChange={handleAccordionChange('altnames')}
+                      expanded={expandedAccordion === "phrases"}
+                      onChange={handleAccordionChange("phrases")}
                       elevation={0}
-                      sx={{
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        '&:before': { display: 'none' }
-                      }}
+                      sx={accordionSx}
                     >
-                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                          <Typography variant="h6">Alternative Names</Typography>
-                          {hasAltNames && <CheckCircleIcon color="success" fontSize="small" />}
-                          <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
-                            Optional
-                          </Typography>
-                        </Box>
-                      </AccordionSummary>
+                      {summary("Reads As", readable, true)}
                       <AccordionDetails>
-                        <AlternativeNamesSection
-                          values={values}
-                          setFieldValue={setFieldValue}
-                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
-                        />
-                      </AccordionDetails>
-                    </Accordion>
-
-                    {/* Required Roles */}
-                    <Accordion
-                      expanded={expandedAccordion === 'roles'}
-                      onChange={handleAccordionChange('roles')}
-                      elevation={0}
-                      sx={{
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        '&:before': { display: 'none' }
-                      }}
-                    >
-                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                          <Typography variant="h6">Required Roles</Typography>
-                          {hasRoles && <CheckCircleIcon color="success" fontSize="small" />}
-                          <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
-                            Roles that must be filled in this relation
-                          </Typography>
-                        </Box>
-                      </AccordionSummary>
-                      <AccordionDetails>
-                        <Grid container spacing={2}>
-                          <Grid item xs={12} md={6}>
-                            <EntitySelector
-                              uid={values.required_role1}
-                              name={values.required_role1_name}
-                              label="First Required Role"
-                              onSearch={() => handleOpen("role1", (key: string, result: any) => {
-                                if (result && result.lh_object_uid && result.lh_object_name) {
-                                  setFieldValue("required_role1", result.lh_object_uid);
-                                  setFieldValue("required_role1_name", result.lh_object_name);
-                                  handlePreviewUpdate({
-                                    ...values,
-                                    required_role1: result.lh_object_uid,
-                                    required_role1_name: result.lh_object_name,
-                                  });
-                                }
-                              }, 160170)}
-                              helperText="e.g., 'owner', 'parent', 'source'"
-                            />
-                          </Grid>
-
-                          <Grid item xs={12} md={6}>
-                            <EntitySelector
-                              uid={values.required_role2}
-                              name={values.required_role2_name}
-                              label="Second Required Role"
-                              onSearch={() => handleOpen("role2", (key: string, result: any) => {
-                                if (result && result.lh_object_uid && result.lh_object_name) {
-                                  setFieldValue("required_role2", result.lh_object_uid);
-                                  setFieldValue("required_role2_name", result.lh_object_name);
-                                  handlePreviewUpdate({
-                                    ...values,
-                                    required_role2: result.lh_object_uid,
-                                    required_role2_name: result.lh_object_name,
-                                  });
-                                }
-                              }, 160170)}
-                              helperText="e.g., 'owned', 'child', 'target'"
-                            />
-                          </Grid>
-                        </Grid>
-
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
-                          Example: In an "ownership" relation, the required roles might be "owner" and "owned item"
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ mb: 1.5 }}
+                        >
+                          How a fact with this relation reads, from side 1 to
+                          side 2 and back: “the welding has as inspector Bob”,
+                          “Bob is inspector in the welding”. Without them, a
+                          fact can only be read with the relation’s name. These
+                          are the relation’s alternative names: a synonym goes
+                          under Reads as.
                         </Typography>
+                        <Grid container spacing={3}>
+                          <Grid item xs={12} sm={6}>
+                            <PhraseList
+                              field="forwardPhrases"
+                              label="Reads as"
+                              example="has as inspector"
+                              values={values}
+                              setFieldValue={setFieldValue}
+                            />
+                          </Grid>
+                          <Grid item xs={12} sm={6}>
+                            <PhraseList
+                              field="inversePhrases"
+                              label="Reads backwards as"
+                              example="is inspector in"
+                              values={values}
+                              setFieldValue={setFieldValue}
+                            />
+                          </Grid>
+                        </Grid>
+                      </AccordionDetails>
+                    </Accordion>
+
+                    <Accordion
+                      expanded={expandedAccordion === "roles"}
+                      onChange={handleAccordionChange("roles")}
+                      elevation={0}
+                      sx={accordionSx}
+                    >
+                      {summary("Roles", narrowed, true)}
+                      <AccordionDetails>
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ mb: 1.5 }}
+                        >
+                          The relation inherits both roles from its supertype.
+                          Pick a role only to narrow one: it must be a kind of
+                          the role it replaces, e.g. inspector for performer.
+                        </Typography>
+                        <Stack spacing={2}>
+                          <RoleSide
+                            side={1}
+                            values={values}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                          <RoleSide
+                            side={2}
+                            values={values}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                        </Stack>
                       </AccordionDetails>
                     </Accordion>
                   </Stack>
@@ -352,66 +455,82 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
 
                 {/* Right Column - Preview & Submit */}
                 <Grid item xs={12} lg={6}>
-                  <Stack spacing={2} sx={{ position: 'sticky', top: 20 }}>
-                    {/* Status Overview */}
+                  <Stack spacing={2} sx={{ position: "sticky", top: 20 }}>
                     <Paper sx={{ p: 2 }}>
                       <Typography variant="subtitle2" gutterBottom>
                         Form Status
                       </Typography>
                       <Stack spacing={1}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {values.name && values.definitions[0] ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">Core Definition</Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {hasRoles ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">Required Roles</Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {hasAltNames ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">Alternative Names</Typography>
-                        </Box>
+                        {(
+                          [
+                            [defined, "Core Definition"],
+                            [readable, "Reads As"],
+                            [narrowed, "Roles"],
+                          ] as const
+                        ).map(([done, label]) => (
+                          <Box
+                            key={label}
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 1,
+                            }}
+                          >
+                            {done ? (
+                              <CheckCircleIcon
+                                color="success"
+                                fontSize="small"
+                              />
+                            ) : (
+                              <InfoIcon color="disabled" fontSize="small" />
+                            )}
+                            <Typography variant="body2">{label}</Typography>
+                          </Box>
+                        ))}
                       </Stack>
                     </Paper>
 
-                    {/* Fact Preview */}
                     <Paper sx={{ p: 2 }}>
                       <Typography variant="subtitle2" gutterBottom>
                         Fact Preview
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-                        {isPreviewLoading ? "Generating preview..." : `${previewFacts.length} facts will be generated`}
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ mb: 1 }}
+                      >
+                        {isPreviewLoading
+                          ? "Generating preview..."
+                          : `${previewFacts.length} facts will be generated`}
                       </Typography>
                       {isPreviewLoading ? (
-                        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+                        <Box
+                          sx={{
+                            display: "flex",
+                            justifyContent: "center",
+                            p: 2,
+                          }}
+                        >
                           <CircularProgress size={24} />
                         </Box>
                       ) : (
                         <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                          <Table rows={previewFacts} height={280} />
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
                         </Box>
                       )}
                     </Paper>
 
-                    {/* Submit Button */}
                     <Button
                       type="submit"
                       variant="contained"
                       size="large"
                       fullWidth
-                      disabled={isSubmitting || !values.name || !values.definitions[0]}
+                      disabled={!canSubmit(values).ok}
                       startIcon={
                         isSubmitting ? (
                           <CircularProgress size={20} color="inherit" />
@@ -423,7 +542,6 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                       {isSubmitting ? "Creating..." : "Create Kind of Relation"}
                     </Button>
 
-                    {/* Status Messages */}
                     {submissionStatus === "success" && (
                       <Alert severity="success">Created successfully!</Alert>
                     )}
@@ -432,8 +550,14 @@ const KindOfRelationForm: React.FC<KindOfRelationFormProps> = ({
                         {submitError || "Failed to create. Please try again."}
                       </Alert>
                     )}
+                    <PreviewCheckNote
+                      factCheck={factCheck}
+                      validation={validation}
+                    />
                     {previewError && (
-                      <Alert severity="warning">Preview failed: {previewError}</Alert>
+                      <Alert severity="warning">
+                        Preview failed: {previewError}
+                      </Alert>
                     )}
                   </Stack>
                 </Grid>

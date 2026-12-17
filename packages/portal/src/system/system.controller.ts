@@ -1,10 +1,5 @@
 import { Controller, Get, Post, UseGuards } from "@nestjs/common";
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiHeader,
-} from "@nestjs/swagger";
+import { ApiTags, ApiOperation, ApiResponse, ApiHeader } from "@nestjs/swagger";
 import { Public } from "../shared/decorators/public.decorator";
 import { DebugSecretGuard } from "../shared/guards/debug-secret.guard";
 import { SystemService } from "./system.service";
@@ -33,15 +28,21 @@ export class SystemController {
     try {
       console.log("🚨 Resetting system via Portal → Prism...");
 
+      // Prism's answer: {success, message, errors?}, where errors names each
+      // step that failed (#1383).
       const result = await this.systemService.resetSystem();
 
       if (!result.success) {
-        throw new Error(result.error || "Failed to reset system");
+        return {
+          success: false,
+          error: result.message || "Failed to reset system",
+          errors: result.errors,
+        };
       }
 
       return {
         success: true,
-        result: result.data || result,
+        result,
       };
     } catch (error) {
       return {

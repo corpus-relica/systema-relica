@@ -1,227 +1,140 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { Injectable, OnModuleInit } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { isMintedEntityUidSql, isMintedFactUidSql, Uid } from "@relica/types";
+import { noteMinted } from "../graph/transaction-scope";
 
 /**
  * PostgreSQL implementation of UID Service
- * Manages unique ID generation for facts and entities
+ * Manages unique ID generation for facts and entities.
+ *
+ * Allocation is backed by Postgres sequences (fact_uid_seq / entity_uid_seq,
+ * created by db/init.sql) rather than in-memory counters, so every
+ * writer against the same database — the live Archivist, E2E suites that
+ * construct their own UIDService, tooling — draws from a single authority and
+ * out-of-band writes can never stale a running process (#926).
+ *
+ * Ranges (enforced by the sequences' MINVALUE/MAXVALUE):
+ *   entity UIDs (lh_object_uid / rh_object_uid): 1,000,000,001 .. 1,999,999,999
+ *   fact UIDs (fact_uid):                        2,000,000,001 .. 2,999,999,999
+ * Range exhaustion surfaces as Postgres "reached maximum value" on nextval.
  */
 @Injectable()
 export class UIDService implements OnModuleInit {
-  // Separate tracking for fact UIDs and entity UIDs
-  private factUidHighest: number = 2000000000; // Fact UID range: 2B-3B
-  private entityUidHighest: number = 1000000000; // Entity UID range: 1B-2B
+  private static readonly FACT_SEQ = "fact_uid_seq";
+  private static readonly ENTITY_SEQ = "entity_uid_seq";
 
   constructor(private readonly graphService: GraphServicePg) {}
 
   async onModuleInit() {
-    console.log('UIDService (PostgreSQL): onModuleInit called.');
+    // Belt-and-braces: push the sequences forward past any facts written while
+    // this process (or the sequences themselves) didn't exist — e.g. a restored
+    // dump or a surgical INSERT done with Archivist down. Never moves backward.
+    // Fails loudly if the sequences are missing.
+    await this.syncWithDatabase();
 
-    // Initialize fact UID range (2,000,000,000 to 2,999,999,999)
-    const factMin = 2000000000;
-    const factMax = 2999999999;
-
-    try {
-      const factQuery = `
-        SELECT MAX(fact_uid) as max_uid
-        FROM facts
-        WHERE fact_uid >= $1 AND fact_uid <= $2
-      `;
-
-      const factResult = await this.graphService.execQuery(factQuery, [
-        factMin,
-        factMax,
-      ]);
-
-      if (factResult && factResult.length > 0 && factResult[0].max_uid) {
-        this.factUidHighest = parseInt(factResult[0].max_uid);
-      } else {
-        this.factUidHighest = factMin;
-      }
-    } catch (error) {
-      console.error('Error initializing fact UID range:', error);
-      this.factUidHighest = factMin;
-    }
-
-    // Initialize entity UID range (1,000,000,000 to 1,999,999,999)
-    const entityMin = 1000000000;
-    const entityMax = 1999999999;
-
-    try {
-      const entityQuery = `
-        SELECT GREATEST(
-          COALESCE(MAX(lh_object_uid), 0),
-          COALESCE(MAX(rh_object_uid), 0)
-        ) as max_uid
-        FROM facts
-        WHERE (lh_object_uid >= $1 AND lh_object_uid <= $2)
-           OR (rh_object_uid >= $1 AND rh_object_uid <= $2)
-      `;
-
-      const entityResult = await this.graphService.execQuery(entityQuery, [
-        entityMin,
-        entityMax,
-      ]);
-
-      if (entityResult && entityResult.length > 0 && entityResult[0].max_uid) {
-        this.entityUidHighest = parseInt(entityResult[0].max_uid);
-      } else {
-        this.entityUidHighest = entityMin;
-      }
-    } catch (error) {
-      console.error('Error initializing entity UID range:', error);
-      this.entityUidHighest = entityMin;
-    }
-
+    const [factNext, entityNext] = await Promise.all([
+      this.peekNext(UIDService.FACT_SEQ),
+      this.peekNext(UIDService.ENTITY_SEQ),
+    ]);
     console.log(
-      `UIDService (PostgreSQL) initialized - Fact UID: ${this.factUidHighest}, Entity UID: ${this.entityUidHighest}`,
+      `UIDService (PostgreSQL) initialized — next fact UID: ${factNext}, next entity UID: ${entityNext}`,
     );
   }
 
   /**
-   * @deprecated Use reserveFactUID() or reserveEntityUID() instead
-   * Generic UID reservation - defaults to entity UIDs for backward compatibility
-   * @param n Number of UIDs to reserve (default: 1)
-   * @returns Array of reserved UIDs
+   * Reserve UIDs for fact_uid column (facts/relationships).
+   * Atomic across processes: allocation is a Postgres nextval.
    */
-  reserveUID = (n = 1): number[] => {
-    console.warn(
-      'reserveUID() is deprecated. Use reserveFactUID() or reserveEntityUID() instead.',
-    );
-    return this.reserveEntityUID(n);
-  };
+  async reserveFactUID(n = 1): Promise<Uid[]> {
+    return this.allocate(UIDService.FACT_SEQ, n);
+  }
 
   /**
-   * Reserve UIDs for fact_uid column (facts/relationships)
-   * Range: 2,000,000,000 to 2,999,999,999
-   * Pure in-memory allocation for speed
+   * Reserve UIDs for entity columns (lh_object_uid, rh_object_uid).
+   * Atomic across processes: allocation is a Postgres nextval.
    */
-  reserveFactUID(n = 1): number[] {
-    const MAX = 2999999999;
-
-    // Pure in-memory increment - no database query
-    const uids: number[] = [];
-    for (let i = 0; i < n; i++) {
-      this.factUidHighest++;
-      if (this.factUidHighest > MAX) {
-        throw new Error(`Fact UID range exhausted! Exceeded ${MAX}`);
-      }
-      uids.push(this.factUidHighest);
-    }
-
+  async reserveEntityUID(n = 1): Promise<Uid[]> {
+    const uids = await this.allocate(UIDService.ENTITY_SEQ, n);
+    noteMinted(uids);
     return uids;
   }
 
   /**
-   * Reserve UIDs for entity columns (lh_object_uid, rh_object_uid)
-   * Range: 1,000,000,000 to 1,999,999,999
-   * Pure in-memory allocation for speed
+   * Get the highest fact UID handed out by the sequence so far.
+   * (Range floor if nothing has been allocated yet.)
    */
-  reserveEntityUID(n = 1): number[] {
-    const MAX = 1999999999;
-
-    console.log(`Reserving ${n} entity UIDs...`);
-    console.log(`Current highest entity UID: ${this.entityUidHighest}`);
-
-    // Pure in-memory increment - no database query
-    const uids: number[] = [];
-    for (let i = 0; i < n; i++) {
-      this.entityUidHighest++;
-      if (this.entityUidHighest > MAX) {
-        throw new Error(`Entity UID range exhausted! Exceeded ${MAX}`);
-      }
-      uids.push(this.entityUidHighest);
-    }
-
-    return uids;
+  async getFactUidHighest(): Promise<Uid> {
+    return String((await this.peekNext(UIDService.FACT_SEQ)) - 1);
   }
 
   /**
-   * Get the current highest UID value
-   * @deprecated Use getFactUidHighest() or getEntityUidHighest() instead
+   * Get the highest entity UID handed out by the sequence so far.
+   * (Range floor if nothing has been allocated yet.)
    */
-  getCurrentHighestValue(): number {
-    return this.entityUidHighest;
+  async getEntityUidHighest(): Promise<Uid> {
+    return String((await this.peekNext(UIDService.ENTITY_SEQ)) - 1);
   }
 
   /**
-   * Get the current highest fact UID value
-   */
-  getFactUidHighest(): number {
-    return this.factUidHighest;
-  }
-
-  /**
-   * Get the current highest entity UID value
-   */
-  getEntityUidHighest(): number {
-    return this.entityUidHighest;
-  }
-
-  /**
-   * Sync with database to ensure we have the latest highest UIDs
-   * Useful after batch operations or when multiple services are writing
+   * Push both sequences forward to at least the current DB max — never
+   * backward. Called at startup and via uid:calibrate-counters after bulk
+   * loaders (Prism seed) that write UIDs without going through the sequences.
    */
   async syncWithDatabase(): Promise<void> {
-    // Sync fact UID range
-    const factMin = 2000000000;
-    const factMax = 2999999999;
+    // A minted UID has ten digits, so among them the text MAX is the numeric
+    // one (it isn't across lengths: '999' > '1000').
+    await this.syncSequence(
+      UIDService.FACT_SEQ,
+      `SELECT COALESCE(MAX(fact_uid), '0') as max_uid
+         FROM facts
+        WHERE ${isMintedFactUidSql("fact_uid")}`,
+    );
 
-    try {
-      const factQuery = `
-        SELECT MAX(fact_uid) as max_uid
-        FROM facts
-        WHERE fact_uid >= $1 AND fact_uid <= $2
-      `;
+    // Per-column filters: a combined OR-query's MAX can pick an
+    // out-of-range value from the row's other column.
+    await this.syncSequence(
+      UIDService.ENTITY_SEQ,
+      `SELECT GREATEST(
+                COALESCE((SELECT MAX(lh_object_uid) FROM facts
+                           WHERE ${isMintedEntityUidSql("lh_object_uid")}), '0'),
+                COALESCE((SELECT MAX(rh_object_uid) FROM facts
+                           WHERE ${isMintedEntityUidSql("rh_object_uid")}), '0')
+              ) as max_uid`,
+    );
+  }
 
-      const factResult = await this.graphService.execQuery(factQuery, [
-        factMin,
-        factMax,
+  private async allocate(seq: string, n: number): Promise<Uid[]> {
+    const rows = await this.graphService.execQuery(
+      `SELECT nextval('${seq}')::text as uid FROM generate_series(1, $1)`,
+      [n],
+    );
+    return rows.map((row: { uid: Uid }) => row.uid);
+  }
+
+  /** Next value the sequence would hand out, without consuming it. */
+  private async peekNext(seq: string): Promise<number> {
+    const rows = await this.graphService.execQuery(
+      `SELECT last_value, is_called FROM ${seq}`,
+      [],
+    );
+    const lastValue = Number(rows[0].last_value);
+    return rows[0].is_called ? lastValue + 1 : lastValue;
+  }
+
+  private async syncSequence(seq: string, maxQuery: string): Promise<void> {
+    const rows = await this.graphService.execQuery(maxQuery, []);
+    const dbMax = Number(rows?.[0]?.max_uid ?? 0);
+    const seqNext = await this.peekNext(seq);
+
+    // dbMax + 1 > seqNext implies dbMax >= the sequence MINVALUE, so the
+    // setval below can never violate the range floor.
+    if (dbMax + 1 > seqNext) {
+      await this.graphService.execQuery(`SELECT setval('${seq}', $1, true)`, [
+        dbMax,
       ]);
-
-      if (factResult && factResult.length > 0 && factResult[0].max_uid) {
-        const dbHighest = parseInt(factResult[0].max_uid);
-        if (dbHighest > this.factUidHighest) {
-          this.factUidHighest = dbHighest;
-          console.log(
-            `UIDService: Synced fact UIDs, new highest: ${this.factUidHighest}`,
-          );
-        }
-      }
-    } catch (error) {
-      console.error('Error syncing fact UID range:', error);
-    }
-
-    // Sync entity UID range
-    const entityMin = 1000000000;
-    const entityMax = 1999999999;
-
-    try {
-      const entityQuery = `
-        SELECT GREATEST(
-          COALESCE(MAX(lh_object_uid), 0),
-          COALESCE(MAX(rh_object_uid), 0)
-        ) as max_uid
-        FROM facts
-        WHERE (lh_object_uid >= $1 AND lh_object_uid <= $2)
-           OR (rh_object_uid >= $1 AND rh_object_uid <= $2)
-      `;
-
-      const entityResult = await this.graphService.execQuery(entityQuery, [
-        entityMin,
-        entityMax,
-      ]);
-
-      if (entityResult && entityResult.length > 0 && entityResult[0].max_uid) {
-        const dbHighest = parseInt(entityResult[0].max_uid);
-        if (dbHighest > this.entityUidHighest) {
-          this.entityUidHighest = dbHighest;
-          console.log(
-            `UIDService: Synced entity UIDs, new highest: ${this.entityUidHighest}`,
-          );
-        }
-      }
-    } catch (error) {
-      console.error('Error syncing entity UID range:', error);
+      console.log(
+        `UIDService: ${seq} synced forward, next value: ${dbMax + 1}`,
+      );
     }
   }
 }

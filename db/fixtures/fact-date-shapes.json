@@ -1,0 +1,31 @@
+{
+  "about": "Date shapes for the two fact date columns (#1453). `loader` is the instant the Prism seed loader stores (dateOrBlank's day at UTC midnight); a date-time keeps only its day. null: not a date, stored as NULL. Read by packages/prism/src/batch/__tests__/seed-history-columns.spec.ts.",
+  "shapes": [
+    { "input": "1996-01-25", "loader": "1996-01-25T00:00:00.000Z" },
+    { "input": "2024-02-29", "loader": "2024-02-29T00:00:00.000Z" },
+    { "input": "25-Jan-96", "loader": "1996-01-25T00:00:00.000Z" },
+    { "input": "22-Jan-07", "loader": "2007-01-22T00:00:00.000Z" },
+    { "input": "1-jan-2001", "loader": "2001-01-01T00:00:00.000Z" },
+    { "input": "5/Dec/08", "loader": "2008-12-05T00:00:00.000Z" },
+    { "input": "8/16/06", "loader": "2006-08-16T00:00:00.000Z" },
+    { "input": "2/29/2024", "loader": "2024-02-29T00:00:00.000Z" },
+    { "input": "29-Feb-00", "loader": "2000-02-29T00:00:00.000Z" },
+    { "input": "1-Jan-49", "loader": "2049-01-01T00:00:00.000Z" },
+    { "input": "1-Jan-50", "loader": "1950-01-01T00:00:00.000Z" },
+    { "input": "2023-12-12T21:25:00.000Z", "loader": "2023-12-12T00:00:00.000Z" },
+    { "input": "2023-12-12T21:25:00+02:00", "loader": "2023-12-12T00:00:00.000Z" },
+    { "input": "2023-12-12 21:25:00", "loader": "2023-12-12T00:00:00.000Z" },
+    { "input": "2026-03-22 20:31:42.295816+00", "loader": "2026-03-22T00:00:00.000Z" },
+    { "input": "ISO 1998:1998 definition 4.30.050", "loader": null },
+    { "input": "with L = length of cylinder and r = radius of circular cross section.", "loader": null },
+    { "input": "hello", "loader": null },
+    { "input": "2023-02-31", "loader": null },
+    { "input": "2/31/2023", "loader": null },
+    { "input": "31-Apr-99", "loader": null },
+    { "input": "29-Feb-01", "loader": null },
+    { "input": "1-Foo-99", "loader": null },
+    { "input": "32/13/99", "loader": null },
+    { "input": "0000-01-01", "loader": null },
+    { "input": "", "loader": null }
+  ]
+}

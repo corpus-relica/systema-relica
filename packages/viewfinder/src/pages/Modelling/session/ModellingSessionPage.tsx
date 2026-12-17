@@ -1,4 +1,6 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { portalWs } from "../../../socket";
+import { useSearchParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -7,280 +9,220 @@ import {
   CardActionArea,
   CardContent,
   CircularProgress,
+  Grid,
+  IconButton,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemText,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
-import { useLocation } from "react-router-dom";
-import type { ClientSessionEvent } from "@relica/websocket-contracts";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { useModellingSession } from "../../../hooks/useModellingSession";
 import { StepView } from "./StepView";
 import { PendingCommitReview } from "./PendingCommitReview";
+import { StackBreadcrumb } from "./StackBreadcrumb";
+import { PreviewPanel } from "./PreviewPanel";
 
 /**
- * Known procedure definitions for MVP.
- * A dynamic SESSION_LIST_PROCEDURES action can replace this later.
- */
-const PROCEDURES = [
-  {
-    id: "DNKPO",
-    label: "Define New Kind of Physical Object",
-    description:
-      "Create a new kind of physical object with qualitative and conceptual aspects.",
-  },
-  {
-    id: "DNQualAsp",
-    label: "Define New Qualitative Aspect",
-    description: "Define a new qualitative aspect (property) for a kind.",
-  },
-  {
-    id: "DNConcAsp",
-    label: "Define New Conceptual Aspect",
-    description: "Define a new conceptual (quantitative) aspect for a kind.",
-  },
-  {
-    id: "DNKO",
-    label: "Define New Kind of Occurrence",
-    description:
-      "Define a new kind of occurrence (activity, process, event, or function).",
-  },
-  {
-    id: "DNKR",
-    label: "Define New Kind of Role",
-    description:
-      "Define a new kind of role that a physical object can play in a context.",
-  },
-  {
-    id: "DNKRel",
-    label: "Define New Kind of Relation",
-    description: "Define a new kind of binary relation between two things.",
-  },
-];
-
-/**
- * Top-level page for SCION.core modelling sessions.
+ * Modelling sessions (#1157): define a new concept step by step, defining
+ * what it needs along the way, with an agent's suggestions on request.
  *
- * States:
- *  - No session   → procedure picker
- *  - in-progress  → StepView
- *  - pending-commit → PendingCommitReview
- *  - committed    → success + "Start New"
- *  - error        → error display + abort
+ * The session lives on the server, so it survives a reload: its id is in
+ * the address (`?id=`), and your open sessions are listed to resume
+ * (#1160). The procedures come from the server (#1161).
  */
-export const ModellingSessionPage: React.FC = () => {
-  const location = useLocation();
+export function ModellingSessionPage() {
   const session = useModellingSession();
-  const {
-    viewModel,
-    sessionId,
-    isLoading,
-    error,
-    commitResult,
-    initSession,
-    sendEvent,
-    commitSession,
-    abortSession,
-    clearError,
-    clearCommitResult,
-  } = session;
+  const [params, setParams] = useSearchParams();
+  const openId = params.get("id");
+  const { viewModel } = session;
 
-  // When the user re-clicks "Sessions" in sidebar (same route, new location key),
-  // abort any active session to return to the procedure picker.
-  const prevKeyRef = useRef(location.key);
+  // Already connected (navigating here): load now. After a reload the socket
+  // isn't authenticated yet, and the handler below loads once it is.
   useEffect(() => {
-    if (location.key !== prevKeyRef.current) {
-      prevKeyRef.current = location.key;
-      if (sessionId) {
-        abortSession();
-      }
+    if (portalWs.isConnected() && portalWs.getAuthenticationStatus()) {
+      session.loadProcedures();
+      session.loadSessions();
     }
-  }, [location.key, sessionId, abortSession]);
+  }, []);
 
-  const handleSendEvent = (event: ClientSessionEvent) => {
-    // Intercept BACK on first step of root frame → abort session
-    if (
-      event.type === "BACK" &&
-      viewModel?.isFirstStepOfRoot
-    ) {
-      abortSession();
-      return;
-    }
-    sendEvent(event);
+  // Once authenticated, and again after any reconnect: catch up.
+  useEffect(() => {
+    const onAuthenticated = () => {
+      session.loadProcedures();
+      session.loadSessions();
+      const shown = session.viewModel?.sessionId;
+      if (shown) session.resume(shown);
+    };
+    portalWs.on("system:clientRegistered", onAuthenticated);
+    return () => portalWs.off("system:clientRegistered", onAuthenticated);
+  }, [session.viewModel?.sessionId]);
+
+  // Reopen the session named in the address.
+  useEffect(() => {
+    if (openId && openId !== viewModel?.sessionId) session.resume(openId);
+  }, [openId]);
+
+  // A written session is gone: its id leaves the address.
+  useEffect(() => {
+    if (session.committed && openId) setParams({}, { replace: true });
+  }, [session.committed]);
+
+  // Keep the address on the session shown.
+  useEffect(() => {
+    const id = viewModel?.sessionId;
+    if (id && id !== openId) setParams({ id }, { replace: true });
+  }, [viewModel?.sessionId]);
+
+  const backToPicker = () => {
+    session.leave();
+    setParams({}, { replace: true });
+    session.loadSessions();
   };
 
-  // ── Commit result: success/fail feedback (must be checked FIRST) ──
-  if (commitResult) {
+  const error = session.error && (
+    <Alert
+      severity="error"
+      onClose={session.clearError}
+      sx={{ whiteSpace: "pre-line" }}
+    >
+      {session.error}
+    </Alert>
+  );
+
+  if (session.committed) {
     return (
       <Box sx={{ p: 3, maxWidth: 800, mx: "auto", textAlign: "center" }}>
-        {commitResult.success ? (
-          <>
-            <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
-            <Typography variant="h5" gutterBottom>
-              Session Committed
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-              {commitResult.factCount} fact{commitResult.factCount !== 1 ? "s" : ""} persisted to the knowledge graph.
-            </Typography>
-            <Button
-              variant="contained"
-              startIcon={<PlayArrowIcon />}
-              onClick={() => clearError()}
-            >
-              OK
-            </Button>
-          </>
-        ) : (
-          <>
-            <ErrorOutlineIcon color="error" sx={{ fontSize: 64, mb: 2 }} />
-            <Typography variant="h5" gutterBottom>
-              Commit Failed
-            </Typography>
-            <Alert severity="error" sx={{ mb: 3, textAlign: "left" }}>
-              {commitResult.error ?? "Unknown error during fact persistence."}
-            </Alert>
-            <Stack direction="row" spacing={1} justifyContent="center">
-              <Button
-                variant="outlined"
-                onClick={() => clearCommitResult()}
-              >
-                Back
-              </Button>
-              <Button
-                variant="outlined"
-                color="error"
-                onClick={() => {
-                  clearCommitResult();
-                  abortSession();
-                }}
-              >
-                Abort
-              </Button>
-            </Stack>
-          </>
-        )}
-      </Box>
-    );
-  }
-
-  // ── No active session: procedure picker ──
-  if (!sessionId && !viewModel) {
-    return (
-      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
+        <CheckCircleIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
         <Typography variant="h5" gutterBottom>
-          Modelling Session
+          Written
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          Select a procedure to begin a new modelling session.
+        <Typography color="text.secondary" sx={{ mb: 3 }}>
+          {session.committed.factCount} facts are in the graph. Look the new
+          kind up to load it into the graph view.
         </Typography>
-
-        {error && (
-          <Alert severity="error" onClose={clearError} sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-
-        <Stack spacing={2}>
-          {PROCEDURES.map((proc) => (
-            <Card key={proc.id} variant="outlined">
-              <CardActionArea
-                onClick={() => initSession(proc.id)}
-                disabled={isLoading}
-              >
-                <CardContent>
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                  >
-                    <Box>
-                      <Typography variant="subtitle1">
-                        {proc.label}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {proc.description}
-                      </Typography>
-                    </Box>
-                    {isLoading ? (
-                      <CircularProgress size={24} />
-                    ) : (
-                      <PlayArrowIcon color="action" />
-                    )}
-                  </Stack>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          ))}
-        </Stack>
-      </Box>
-    );
-  }
-
-  // ── Error state ──
-  if (error && viewModel?.status === "error") {
-    return (
-      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-        <Button variant="outlined" color="error" onClick={abortSession}>
-          Abort Session
+        <Button variant="contained" onClick={backToPicker}>
+          Define something else
         </Button>
       </Box>
     );
   }
 
-  // ── Pending commit: review ──
-  if (viewModel?.status === "pending-commit") {
+  if (!viewModel) {
+    const rootable = session.procedures.filter((p) => p.rootable);
     return (
-      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
-        {error && (
-          <Alert severity="error" onClose={clearError} sx={{ mb: 2 }}>
-            {error}
-          </Alert>
+      <Box sx={{ p: 3, maxWidth: 900, mx: "auto" }}>
+        <Typography variant="h4" gutterBottom>
+          Define something new
+        </Typography>
+        <Typography color="text.secondary" sx={{ mb: 3 }}>
+          A session walks you through defining one new kind, and anything it
+          needs that doesn't exist yet. Nothing is written until you review it.
+        </Typography>
+        {error}
+        {session.sessions.length > 0 && (
+          <Box sx={{ mb: 3 }}>
+            <Typography variant="h6">Your open sessions</Typography>
+            <List dense>
+              {session.sessions.map((s) => (
+                <ListItem
+                  key={s.sessionId}
+                  disablePadding
+                  secondaryAction={
+                    <Tooltip title="Discard this session">
+                      <IconButton
+                        edge="end"
+                        onClick={() => session.abort(s.sessionId)}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
+                  }
+                >
+                  <ListItemButton
+                    onClick={() => setParams({ id: s.sessionId })}
+                  >
+                    <ListItemText
+                      primary={`${s.subjectName || "Unnamed"} — ${
+                        s.procedureLabel
+                      }`}
+                      secondary={`${
+                        s.status === "pending-commit"
+                          ? "Ready to write"
+                          : s.currentStepLabel
+                      } · ${new Date(s.updatedAt).toLocaleString()}`}
+                    />
+                  </ListItemButton>
+                </ListItem>
+              ))}
+            </List>
+          </Box>
         )}
-        <PendingCommitReview
-          viewModel={viewModel}
-          isLoading={isLoading}
-          onBack={() => handleSendEvent({ type: "BACK" })}
-          onCommit={commitSession}
-          onAbort={abortSession}
-        />
+        {session.isLoading && !rootable.length ? (
+          <CircularProgress />
+        ) : (
+          <Grid container spacing={2}>
+            {rootable.map((procedure) => (
+              <Grid item xs={12} sm={6} key={procedure.id}>
+                <Card variant="outlined" sx={{ height: "100%" }}>
+                  <CardActionArea
+                    sx={{ height: "100%" }}
+                    disabled={session.isLoading}
+                    onClick={() => session.initSession(procedure.id)}
+                  >
+                    <CardContent>
+                      <Typography variant="h6">{procedure.label}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {procedure.description}
+                      </Typography>
+                    </CardContent>
+                  </CardActionArea>
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+        )}
       </Box>
     );
   }
 
-  // ── In-progress: step view ──
-  if (viewModel) {
-    return (
-      <Box sx={{ p: 3, maxWidth: 800, mx: "auto" }}>
-        {error && (
-          <Alert severity="error" onClose={clearError} sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-        <StepView
-          viewModel={viewModel}
-          isLoading={isLoading}
-          onSendEvent={handleSendEvent}
-        />
-      </Box>
-    );
-  }
-
-  // Fallback loading
   return (
-    <Box
-      sx={{
-        p: 3,
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        minHeight: 200,
-      }}
-    >
-      <CircularProgress />
+    <Box sx={{ p: 3, maxWidth: 1400, mx: "auto" }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 1 }}>
+        <Typography variant="h5" sx={{ flex: 1 }}>
+          {viewModel.stack[0].subjectName || "New"}{" "}
+          <Typography component="span" color="text.secondary">
+            {viewModel.stack[0].label}
+          </Typography>
+        </Typography>
+        <Button onClick={backToPicker}>Leave for later</Button>
+        <Button
+          color="error"
+          onClick={() => session.abort().then(backToPicker)}
+        >
+          Discard
+        </Button>
+      </Box>
+      <StackBreadcrumb stack={viewModel.stack} />
+      {error}
+      {viewModel.status === "pending-commit" ? (
+        <PendingCommitReview viewModel={viewModel} session={session} />
+      ) : (
+        <Grid container spacing={2}>
+          <Grid item xs={12} md={7}>
+            <StepView viewModel={viewModel} session={session} />
+          </Grid>
+          <Grid item xs={12} md={5}>
+            <Stack spacing={2}>
+              <PreviewPanel preview={viewModel.preview} />
+            </Stack>
+          </Grid>
+        </Grid>
+      )}
     </Box>
   );
-};
+}

@@ -8,6 +8,11 @@
  *   pm2 logs
  *   pm2 monit
  *
+ * Logs: merge_logs keeps each app on one file per stream
+ * (~/.pm2/logs/<app>-out.log, <app>-error.log). Without it PM2 suffixes the
+ * process id, and since every deploy recreates the apps (new ids), each deploy
+ * left a new set of files that pm2-logrotate never touches (#1085).
+ *
  * Prerequisites:
  *   - Databases running (yarn start:databases)
  *   - Services built (yarn build)
@@ -30,6 +35,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -41,7 +47,10 @@ module.exports = {
         POSTGRES_PORT: process.env.POSTGRES_PORT || 5432,
         POSTGRES_USER: process.env.POSTGRES_USER || 'postgres',
         POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || 'password',
-        POSTGRES_DB: process.env.POSTGRES_DB || 'postgres'
+        POSTGRES_DB: process.env.POSTGRES_DB || 'postgres',
+        // Embeddings (#962): Archivist's only call to another service
+        NOUS_HOST: 'localhost',
+        NOUS_PORT: 3006
       }
     },
 
@@ -55,6 +64,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -76,6 +86,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -103,6 +114,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '256M',
       env: {
         NODE_ENV: 'production',
@@ -128,6 +140,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '2G',
       env: {
         NODE_ENV: 'production',
@@ -147,7 +160,10 @@ module.exports = {
         // Service connections
         ARCHIVIST_URL: 'http://localhost:3000',
         ARCHIVIST_HOST: 'localhost',
-        ARCHIVIST_PORT: 3000
+        ARCHIVIST_PORT: 3000,
+        // Setup's admin is made by Shutter, on loopback (#1382)
+        SHUTTER_HOST: 'localhost',
+        SHUTTER_PORT: 3004
       }
     },
 
@@ -161,6 +177,7 @@ module.exports = {
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
@@ -187,11 +204,14 @@ module.exports = {
     {
       name: 'nous',
       script: 'main.py',
-      interpreter: 'python3',
+      // On the droplets the deploy exports NOUS_PYTHON (its persistent venv,
+      // #1093); the system python3 lacks NOUS's packages.
+      interpreter: process.env.NOUS_PYTHON || 'python3',
       cwd: './packages_py/nous',
       instances: 1,
       autorestart: true,
       watch: false,
+      merge_logs: true,
       max_memory_restart: '1G',
       env: {
         PORT: 3006,
@@ -206,7 +226,21 @@ module.exports = {
         // API Keys (from environment)
         OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
         ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || '',
-        GROQ_API_KEY: process.env.GROQ_API_KEY || ''
+        GROQ_API_KEY: process.env.GROQ_API_KEY || '',
+        // Embeddings (#962). Unset = NOUS's defaults (the #961 choice: openai
+        // text-embedding-3-large @1536); changing the model or dimension means
+        // re-embedding every stored vector.
+        EMBED_PROVIDER: process.env.EMBED_PROVIDER || '',
+        EMBED_MODEL: process.env.EMBED_MODEL || '',
+        EMBED_DIMENSIONS: process.env.EMBED_DIMENSIONS || '',
+        // Resolve's judge (#1309). Unset = NOUS's defaults (TypeSafe's Jev,
+        // jev-1.13.0, cut-off 0.75; not calibrated: #1310 measured it on 2012,
+        // and it is not measured on the Gellish 2020 library, #23, #49).
+        TYPESAFE_API_KEY: process.env.TYPESAFE_API_KEY || '',
+        JUDGE_PROVIDER: process.env.JUDGE_PROVIDER || '',
+        JUDGE_MODEL: process.env.JUDGE_MODEL || '',
+        JUDGE_CUTOFF: process.env.JUDGE_CUTOFF || '',
+        JUDGE_CALIBRATED: process.env.JUDGE_CALIBRATED || ''
       }
     },
 

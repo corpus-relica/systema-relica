@@ -25,6 +25,8 @@ import {
   AccordionSummary,
   AccordionDetails,
   Grid,
+  Switch,
+  FormControlLabel,
 } from "@mui/material";
 import { Title } from "react-admin";
 import Button from "@mui/material/Button";
@@ -54,15 +56,18 @@ import {
   CreateTokenRequest,
   CreateTokenResponse,
   ListTokensResponse,
+  Uid,
 } from "@relica/types";
 import { portalWs } from "../socket";
 import { authFetch } from "../utils/authFetch";
+import { errorMessageOf } from "../utils/ErrorHandler";
 import {
   PortalUserActions,
   PrismActions,
   PrismEvents,
 } from "@relica/websocket-contracts";
 import { GelQueryEditor } from "../components/export";
+import { PORTAL_URL } from "../utils/portalUrl";
 
 const OPEN_AI_API_KEY = "openai_api_key";
 const ANTHROPIC_API_KEY = "anthropic_api_key";
@@ -71,12 +76,17 @@ const Settings = observer(() => {
   const [openAIAPIKey, setOpenAIAPIKey] = useStore(OPEN_AI_API_KEY, "set key");
   const [anthropicAPIKey, setAnthropicAPIKey] = useStore(
     ANTHROPIC_API_KEY,
-    "set key"
+    "set key",
   );
 
   const [localOpenAIAPIKey, setLocalOpenAIAPIKey] = useState(openAIAPIKey);
   const [localAnthropicAPIKey, setLocalAnthropicAPIKey] =
     useState(anthropicAPIKey);
+
+  const [showGraphStats, setShowGraphStats] = useStore(
+    "graph_show_stats",
+    false,
+  );
 
   // API Token state
   const [apiTokens, setApiTokens] = useState<ApiToken[]>([]);
@@ -88,7 +98,7 @@ const Settings = observer(() => {
   const [snackbarOpen, setSnackbarOpen] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState("");
   const [snackbarSeverity, setSnackbarSeverity] = useState<"success" | "error">(
-    "success"
+    "success",
   );
 
   // Export state
@@ -108,11 +118,11 @@ const Settings = observer(() => {
   });
   const [selectedCreators, setSelectedCreators] = useState<string[]>([]);
   const [selectedFactTypes, setSelectedFactTypes] = useState<
-    { uid: number; name: string }[]
+    { uid: Uid; name: string }[]
   >([]);
   const [availableCreators, setAvailableCreators] = useState<string[]>([]);
   const [availableFactTypes, setAvailableFactTypes] = useState<
-    { uid: number; name: string }[]
+    { uid: Uid; name: string }[]
   >([]);
   const [isLoadingFilters, setIsLoadingFilters] = useState(false);
   const [exportPreview, setExportPreview] = useState<{
@@ -181,7 +191,7 @@ const Settings = observer(() => {
           userId: rootStore.authStore.userId,
           query: query.trim(),
           estimatePerformance: true,
-        }
+        },
       );
 
       console.log("Validation response:", response);
@@ -220,7 +230,7 @@ const Settings = observer(() => {
     setExportPreview(null);
 
     try {
-      const collectionIds = selectedCollections.map((c) => parseInt(c.uid));
+      const collectionIds = selectedCollections.map((c): Uid => c.uid);
 
       const response = await portalWs.sendRequest(
         PortalUserActions.GET_EXPORT_PREVIEW,
@@ -244,7 +254,7 @@ const Settings = observer(() => {
                 : undefined,
             customGelQuery: customGelQuery.trim() || undefined,
           },
-        }
+        },
       );
 
       if (response?.data) {
@@ -289,7 +299,7 @@ const Settings = observer(() => {
         {
           userId: rootStore.authStore.userId,
           environmentId: rootStore.environmentId,
-        }
+        },
       );
 
       if (creatorsResponse?.success && creatorsResponse?.data) {
@@ -302,9 +312,8 @@ const Settings = observer(() => {
         {
           userId: rootStore.authStore.userId,
           environmentId: rootStore.environmentId,
-        }
+        },
       );
-
 
       if (factTypesResponse?.success && factTypesResponse?.data) {
         setAvailableFactTypes(factTypesResponse.data);
@@ -360,7 +369,7 @@ const Settings = observer(() => {
             userId: rootStore.authStore.userId,
             environmentId: rootStore.environmentId,
             includeCounts: true,
-          }
+          },
         );
 
         if (result && Array.isArray(result)) {
@@ -425,7 +434,7 @@ const Settings = observer(() => {
     setExportStatus("Starting export...");
 
     try {
-      const collectionIds = selectedCollections.map((c) => parseInt(c.uid));
+      const collectionIds = selectedCollections.map((c): Uid => c.uid);
 
       const response = await portalWs.sendRequest(
         PortalUserActions.START_BULK_EXPORT,
@@ -461,7 +470,7 @@ const Settings = observer(() => {
               },
             }),
           },
-        }
+        },
       );
 
       if (response?.csvData || response?.excelData) {
@@ -497,13 +506,13 @@ const Settings = observer(() => {
         setExportStatus(
           `Export completed successfully! Downloaded ${
             response.recordCount || 0
-          } records as ${formatName}.`
+          } records as ${formatName}.`,
         );
         showSnackbar(
           `${formatName} export completed: ${
             response.recordCount || 0
           } records downloaded`,
-          "success"
+          "success",
         );
       } else {
         const formatName = exportFormat === "excel" ? "Excel" : "CSV";
@@ -535,7 +544,7 @@ const Settings = observer(() => {
 
     setIsLoadingTokens(true);
     try {
-      const response = await authFetch(`http://localhost:3004/api/tokens`);
+      const response = await authFetch(`${PORTAL_URL}/api/tokens`);
 
       if (response.ok) {
         const data: ListTokensResponse = await response.json();
@@ -562,7 +571,7 @@ const Settings = observer(() => {
     }
 
     try {
-      const response = await authFetch(`http://localhost:3004/api/tokens/create`, {
+      const response = await authFetch(`${PORTAL_URL}/api/tokens/create`, {
         method: "POST",
         body: JSON.stringify({ name: newTokenName.trim() }),
       });
@@ -580,7 +589,10 @@ const Settings = observer(() => {
         showSnackbar(`Failed to create API token: ${response.status}`, "error");
       }
     } catch (error) {
-      showSnackbar(`Error creating API token: ${error.message}`, "error");
+      showSnackbar(
+        `Error creating API token: ${errorMessageOf(error)}`,
+        "error",
+      );
     }
   };
 
@@ -588,10 +600,9 @@ const Settings = observer(() => {
     if (!authStore.token) return;
 
     try {
-      const response = await authFetch(
-        `http://localhost:3004/api/tokens/${tokenId}`,
-        { method: "DELETE" }
-      );
+      const response = await authFetch(`${PORTAL_URL}/api/tokens/${tokenId}`, {
+        method: "DELETE",
+      });
 
       if (response.ok) {
         await loadTokens(); // Refresh the list
@@ -621,7 +632,7 @@ const Settings = observer(() => {
   const loadCacheStatus = async () => {
     if (!portalWs.isConnected() || !portalWs.getAuthenticationStatus()) {
       console.warn(
-        "WebSocket not connected or authenticated, skipping cache status load"
+        "WebSocket not connected or authenticated, skipping cache status load",
       );
       return;
     }
@@ -629,7 +640,7 @@ const Settings = observer(() => {
     try {
       const statusData = await portalWs.sendRequest(
         PrismActions.GET_CACHE_STATUS,
-        {}
+        {},
       );
 
       const status = statusData || { status: "idle", progress: 0 };
@@ -641,7 +652,7 @@ const Settings = observer(() => {
     if (!portalWs.isConnected() || !portalWs.getAuthenticationStatus()) {
       showSnackbar(
         "WebSocket not connected. Please refresh the page.",
-        "error"
+        "error",
       );
       return;
     }
@@ -660,12 +671,15 @@ const Settings = observer(() => {
       } else {
         showSnackbar(
           `Failed to start cache rebuild: ${result.message || "Unknown error"}`,
-          "error"
+          "error",
         );
         prismStore.setCacheLoading(false);
       }
     } catch (error) {
-      showSnackbar(`Error starting cache rebuild: ${error.message}`, "error");
+      showSnackbar(
+        `Error starting cache rebuild: ${errorMessageOf(error)}`,
+        "error",
+      );
       prismStore.setCacheLoading(false);
     }
   };
@@ -782,6 +796,28 @@ const Settings = observer(() => {
               </Button>
             </Box>
           </Box>
+        </CardContent>
+      </Card>
+
+      {/* Developer Section */}
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <Typography variant="h6" gutterBottom>
+            Developer
+          </Typography>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={showGraphStats}
+                onChange={(e) => setShowGraphStats(e.target.checked)}
+              />
+            }
+            label="Graph performance meter"
+          />
+          <Typography variant="body2" color="textSecondary">
+            Show the FPS widget on the 3D graph view and log renderer draw-call
+            stats to the console.
+          </Typography>
         </CardContent>
       </Card>
 
@@ -1066,7 +1102,8 @@ const Settings = observer(() => {
             color="primary"
             onClick={handleStartExport}
             disabled={
-              isExporting || (exportPreview && exportPreview.recordCount === 0)
+              isExporting ||
+              (!!exportPreview && exportPreview.recordCount === 0)
             }
             startIcon={
               isExporting ? <CircularProgress size={20} /> : <DownloadIcon />
@@ -1084,8 +1121,8 @@ const Settings = observer(() => {
                   exportStatus.includes("Error")
                     ? "error"
                     : exportStatus.includes("completed")
-                    ? "success"
-                    : "info"
+                      ? "success"
+                      : "info"
                 }
               >
                 {exportStatus}
@@ -1135,7 +1172,7 @@ const Settings = observer(() => {
                     <ListItemText
                       primary={token.name}
                       secondary={`Created ${new Date(
-                        token.createdAt
+                        token.createdAt,
                       ).toLocaleDateString()}`}
                     />
                     <ListItemSecondaryAction>

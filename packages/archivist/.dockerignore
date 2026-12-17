@@ -74,6 +74,4 @@ exports/
 seed-data/temp/
 
 # Graph database exports
-*.cypher
 *.graphml
-neo4j-exports/

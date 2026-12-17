@@ -9,13 +9,19 @@ import {
   CircularProgress,
 } from "@mui/material";
 import { Folder as CollectionIcon } from "@mui/icons-material";
-import { useAllCollections } from "../hooks/useCollections";
+import { Collection, useAllCollections } from "../hooks/useCollections";
+import { isUid, type Uid } from "@relica/types";
 
 interface CollectionDropdownProps {
-  selectedCollectionUid?: number | null;
-  onChange: (collectionUid: number | null) => void;
+  selectedCollectionUid?: Uid | null;
+  onChange: (collectionUid: Uid | null) => void;
   disabled?: boolean;
   label?: string;
+  /** The collections to offer; every collection the caller sees if absent. */
+  collections?: Collection[];
+  /** Offer "no collection" (null); FactPanel offers it to admins (#1051). */
+  allowNone?: boolean;
+  noneLabel?: string;
 }
 
 /**
@@ -27,13 +33,17 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
   onChange,
   disabled = false,
   label = "Collection",
+  collections,
+  allowNone = true,
+  noneLabel = "No collection",
 }) => {
-  const { data: allCollections = [], isLoading } = useAllCollections();
+  const { data: fetchedCollections = [], isLoading } = useAllCollections();
+  const allCollections = collections ?? fetchedCollections;
 
   const handleChange = (event: any) => {
     const value = event.target.value;
     // Handle empty value as null (no collection)
-    const collectionUid = value === "" ? null : Number(value);
+    const collectionUid: Uid | null = isUid(value) ? value : null;
     onChange(collectionUid);
   };
 
@@ -87,13 +97,18 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
           }}
         >
           {/* None/Empty option */}
-          <MenuItem value="" sx={{ fontSize: "0.875rem" }}>
-            <Box sx={{ display: "flex", alignItems: "center" }}>
-              <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.7 }}>
-                No collection
-              </Typography>
-            </Box>
-          </MenuItem>
+          {allowNone && (
+            <MenuItem value="" sx={{ fontSize: "0.875rem" }}>
+              <Box sx={{ display: "flex", alignItems: "center" }}>
+                <Typography
+                  variant="body2"
+                  sx={{ fontStyle: "italic", opacity: 0.7 }}
+                >
+                  {noneLabel}
+                </Typography>
+              </Box>
+            </MenuItem>
+          )}
 
           {/* Loading state */}
           {isLoading && (
@@ -117,7 +132,9 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
                 }}
               >
                 <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <CollectionIcon sx={{ fontSize: "1rem", marginRight: 1, opacity: 0.7 }} />
+                  <CollectionIcon
+                    sx={{ fontSize: "1rem", marginRight: 1, opacity: 0.7 }}
+                  />
                   {collection.name}
                 </Box>
               </MenuItem>
@@ -126,7 +143,10 @@ export const CollectionDropdown: React.FC<CollectionDropdownProps> = ({
           {/* Empty state */}
           {!isLoading && allCollections.length === 0 && (
             <MenuItem disabled sx={{ fontSize: "0.875rem" }}>
-              <Typography variant="body2" sx={{ fontStyle: "italic", opacity: 0.7 }}>
+              <Typography
+                variant="body2"
+                sx={{ fontStyle: "italic", opacity: 0.7 }}
+              >
                 No collections available
               </Typography>
             </MenuItem>

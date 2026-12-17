@@ -115,3 +115,52 @@ describe("AuthService.logout", () => {
     expect(shutterClient.logout).toHaveBeenCalledWith("a.b.c", "refresh-token");
   });
 });
+
+describe("AuthService.switchEnvironment", () => {
+  let service: AuthService;
+  let shutterClient: { validateToken: jest.Mock; refreshToken: jest.Mock };
+  let scopedTokenService: { enrichAuthResponse: jest.Mock };
+
+  beforeEach(async () => {
+    shutterClient = { validateToken: jest.fn(), refreshToken: jest.fn() };
+    scopedTokenService = {
+      enrichAuthResponse: jest.fn().mockResolvedValue({}),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: ShutterRestClientService, useValue: shutterClient },
+        { provide: ScopedTokenService, useValue: scopedTokenService },
+      ],
+    }).compile();
+
+    service = module.get(AuthService);
+  });
+
+  // The username is stamped as the author of facts (#1102); a token without
+  // the claim must not re-mint the email in its place.
+  it("keeps the token's username claim", async () => {
+    shutterClient.validateToken.mockResolvedValue({
+      valid: true,
+      user: { userId: 7, username: "hugo", email: "hugo@example.com" },
+    });
+
+    await service.switchEnvironment("a.b.c", "env-1");
+
+    const [response] = scopedTokenService.enrichAuthResponse.mock.calls[0];
+    expect(response.user.username).toBe("hugo");
+  });
+
+  it("does not use the email when the token has no username", async () => {
+    shutterClient.validateToken.mockResolvedValue({
+      valid: true,
+      user: { userId: 7, email: "hugo@example.com" },
+    });
+
+    await service.switchEnvironment("a.b.c", "env-1");
+
+    const [response] = scopedTokenService.enrichAuthResponse.mock.calls[0];
+    expect(response.user.username).toBe("");
+  });
+});

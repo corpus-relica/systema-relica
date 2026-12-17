@@ -1,43 +1,26 @@
-import { ProcedureRegistry } from '../procedure-registry';
-import { DNCONCASP_PROCEDURE_ID, DNCONCASP_STEPS } from './dnconcaspect.steps';
-import { ESTDISCASP_PROCEDURE_ID, ESTDISCASP_STEPS } from './estdiscasp.steps';
-import { DNQUALASP_PROCEDURE_ID, DNQUALASP_STEPS } from './dnqualaspect.steps';
-import { DNKPO_PROCEDURE_ID, DNKPO_STEPS } from './dnkpo.steps';
-import { DNKR_PROCEDURE_ID, DNKR_STEPS } from './dnkr.steps';
-import { DNKREL_PROCEDURE_ID, DNKREL_STEPS } from './dnkrel.steps';
-import { DNKO_PROCEDURE_ID, DNKO_STEPS } from './dnko.steps';
+import { ProcedureRegistry } from "../procedure-registry";
+import { DNKA, DNKA_PROCEDURE_ID } from "./dnka.steps";
+import { DNKO, DNKO_PROCEDURE_ID } from "./dnko.steps";
+import { DNKPO, DNKPO_PROCEDURE_ID } from "./dnkpo.steps";
+import { DNKR, DNKR_PROCEDURE_ID } from "./dnkr.steps";
+import { DNKREL, DNKREL_PROCEDURE_ID } from "./dnkrel.steps";
 
-/**
- * Register all Gellish modelling procedures with a ProcedureRegistry.
- *
- * Registration order: leaf procedures first (children before parents)
- * so that any future referential validation at registration time
- * can resolve child-procedure references.
- */
+/** Every procedure a session can run (#1164–#1168). */
+export const GELLISH_PROCEDURES = [DNKPO, DNKA, DNKR, DNKREL, DNKO];
+
 export function registerGellishProcedures(registry: ProcedureRegistry): void {
-  registry
-    .register(DNCONCASP_PROCEDURE_ID, DNCONCASP_STEPS)
-    .register(ESTDISCASP_PROCEDURE_ID, ESTDISCASP_STEPS)
-    .register(DNQUALASP_PROCEDURE_ID, DNQUALASP_STEPS)
-    .register(DNKR_PROCEDURE_ID, DNKR_STEPS)
-    .register(DNKREL_PROCEDURE_ID, DNKREL_STEPS)
-    .register(DNKPO_PROCEDURE_ID, DNKPO_STEPS)
-    .register(DNKO_PROCEDURE_ID, DNKO_STEPS);
+  for (const procedure of GELLISH_PROCEDURES) registry.register(procedure);
 }
 
 export {
-  DNKPO_PROCEDURE_ID,
-  DNKPO_STEPS,
-  DNQUALASP_PROCEDURE_ID,
-  DNQUALASP_STEPS,
-  ESTDISCASP_PROCEDURE_ID,
-  ESTDISCASP_STEPS,
-  DNCONCASP_PROCEDURE_ID,
-  DNCONCASP_STEPS,
-  DNKR_PROCEDURE_ID,
-  DNKR_STEPS,
-  DNKREL_PROCEDURE_ID,
-  DNKREL_STEPS,
+  DNKA,
+  DNKA_PROCEDURE_ID,
+  DNKO,
   DNKO_PROCEDURE_ID,
-  DNKO_STEPS,
+  DNKPO,
+  DNKPO_PROCEDURE_ID,
+  DNKR,
+  DNKR_PROCEDURE_ID,
+  DNKREL,
+  DNKREL_PROCEDURE_ID,
 };

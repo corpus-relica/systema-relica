@@ -1,0 +1,81 @@
+# =============================================================================
+# Relica appliance: your own Relica on one machine (docs/self-hosting.md)
+# =============================================================================
+# Use it through docker/appliance/appliance.sh, which passes the env file
+# (`--env-file`, default ~/.config/relica-appliance/appliance.env) for the
+# ${…} values below.
+#
+# The appliance has its own project, container names, network and volumes,
+# so it runs beside the repository's own docker-compose.yml without
+# colliding, and publishes ONE port, nginx, on 127.0.0.1 only: Archivist and
+# Aperture take no authentication, and setup stays open until the first
+# admin exists.
+
+name: relica-appliance
+
+services:
+  postgres:
+    container_name: relica-appliance-postgres
+    image: pgvector/pgvector:0.8.2-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the appliance env file}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../../db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1g
+
+  redis:
+    container_name: relica-appliance-redis
+    # A backup's RDB is not readable by an older Redis: never lower this.
+    image: redis:8.8
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in the appliance env file}
+      - --appendonly
+      - "no"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    mem_limit: 512m
+
+  app:
+    container_name: relica-appliance-app
+    image: relica-appliance:${APPLIANCE_TAG:-current}
+    restart: unless-stopped
+    env_file:
+      - ${APPLIANCE_ENV_FILE:?appliance.sh sets APPLIANCE_ENV_FILE}
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:${APPLIANCE_PORT:-8204}:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Seven services; Prism alone may grow to 2 GB while seeding.
+    mem_limit: 3g
+
+volumes:
+  postgres_data:
+  redis_data:

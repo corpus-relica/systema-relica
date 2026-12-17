@@ -1,0 +1,122 @@
+[
+  {
+    "id": "abbrev-codes-rsw",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "RSW",
+    "expect": [
+      {
+        "uid": "192077",
+        "name": "resistance spot welding"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-fbp",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "FBP",
+    "expect": [
+      {
+        "uid": "551259",
+        "name": "final boiling point"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-mrr",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "MRR",
+    "expect": [
+      {
+        "uid": "490846",
+        "name": "material receiving report"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-deu",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "DEU",
+    "expect": [
+      {
+        "uid": "2700108",
+        "name": "Germany"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-fra",
+    "bucket": "abbrev-codes",
+    "split": "holdout",
+    "query": "FRA",
+    "expect": [
+      {
+        "uid": "2700094",
+        "name": "France"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-jpn",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "JPN",
+    "expect": [
+      {
+        "uid": "2700146",
+        "name": "Japan"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-zaf",
+    "bucket": "abbrev-codes",
+    "split": "tune",
+    "query": "ZAF",
+    "expect": [
+      {
+        "uid": "2700306",
+        "name": "South Africa"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "abbrev-codes-khm",
+    "bucket": "abbrev-codes",
+    "split": "holdout",
+    "query": "KHM",
+    "expect": [
+      {
+        "uid": "2700406",
+        "name": "Cambodia"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

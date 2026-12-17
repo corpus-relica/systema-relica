@@ -1,7 +1,44 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Pool } from 'pg';
-import { ConfigService } from '@nestjs/config';
-import * as queries from './queries.pg';
+import { Injectable, Logger } from "@nestjs/common";
+import { Pool } from "pg";
+import { ConfigService } from "@nestjs/config";
+import * as queries from "./queries.pg";
+import {
+  currentScope,
+  runInScope,
+  savepointClient,
+  ScopeMode,
+  scopedQuery,
+} from "./transaction-scope";
+import { Uid } from "@relica/types";
+
+const POOL_SIZE = 20;
+
+/** Warn when this many committing runs hold connections at once (#1054). */
+export const COMMITTING_SCOPES_WARNING = 10;
+
+/** A committing run took longer than its time limit and was rolled back. */
+export class ScopeTimeoutError extends Error {
+  constructor(readonly timeoutMs: number) {
+    super(
+      `Took longer than ${Math.round(timeoutMs / 1000)} s; rolled back, nothing was written`,
+    );
+    this.name = "ScopeTimeoutError";
+  }
+}
+
+/**
+ * The COMMIT statement failed without Postgres saying why (the connection
+ * broke): the transaction may or may not have committed (#1276). A COMMIT
+ * that Postgres refuses (an SQLSTATE) rolled back, and throws that error.
+ */
+export class CommitOutcomeUnknownError extends Error {
+  constructor(readonly cause: unknown) {
+    super(
+      `The commit didn't report back (${cause instanceof Error ? cause.message : String(cause)}); it may or may not have been written`,
+    );
+    this.name = "CommitOutcomeUnknownError";
+  }
+}
 
 @Injectable()
 export class GraphServicePg {
@@ -9,39 +46,47 @@ export class GraphServicePg {
   private pgPool: Pool;
 
   constructor(private readonly configService: ConfigService) {
-    this.logger.log('Initializing PostgreSQL-only GraphService');
+    this.logger.log("Initializing PostgreSQL-only GraphService");
 
     // Initialize PostgreSQL connection pool
     // Handle case where configService might not be available in tests
     this.pgPool = new Pool({
       host:
-        this.configService?.get?.('POSTGRES_HOST') ||
+        this.configService?.get?.("POSTGRES_HOST") ||
         process.env.POSTGRES_HOST ||
-        'localhost',
+        "localhost",
       port: parseInt(
-        this.configService?.get?.('POSTGRES_PORT') ||
+        this.configService?.get?.("POSTGRES_PORT") ||
           process.env.POSTGRES_PORT ||
-          '5432',
+          "5432",
       ),
       database:
-        this.configService?.get?.('POSTGRES_DB') ||
+        this.configService?.get?.("POSTGRES_DB") ||
         process.env.POSTGRES_DB ||
-        'postgres',
+        "postgres",
       user:
-        this.configService?.get?.('POSTGRES_USER') ||
+        this.configService?.get?.("POSTGRES_USER") ||
         process.env.POSTGRES_USER ||
-        'postgres',
+        "postgres",
       password:
-        this.configService?.get?.('POSTGRES_PASSWORD') ||
+        this.configService?.get?.("POSTGRES_PASSWORD") ||
         process.env.POSTGRES_PASSWORD ||
-        'password',
-      max: 20,
+        "password",
+      max: POOL_SIZE,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 2000,
     });
   }
 
-  async execQuery(queryNameOrString: string, params = null) {
+  /**
+   * `settings` are Postgres settings that hold for this one statement only,
+   * e.g. the trigram threshold `<%` reads (#953); see queryWithSettings.
+   */
+  async execQuery<T = Record<string, unknown>>(
+    queryNameOrString: string,
+    params = null,
+    settings?: Record<string, string>,
+  ): Promise<T[]> {
     // Determine if this is a query name or a raw query string
     const query = queries[queryNameOrString] || queryNameOrString;
 
@@ -53,22 +98,215 @@ export class GraphServicePg {
     const pgParams = this.convertToPostgresParams(queryNameOrString, params);
 
     try {
-      const result = await this.pgPool.query(query, pgParams);
-      return this.mapPostgresResult(result);
+      const result = settings
+        ? await this.queryWithSettings(query, pgParams, settings)
+        : await this.query(query, pgParams);
+      return this.mapPostgresResult<T>(result);
     } catch (error) {
-      this.logger.error('PostgreSQL query error:', error);
+      this.logger.error("PostgreSQL query error:", error);
       throw error;
     }
   }
 
-  async execWriteQuery(queryNameOrString: string, params = null) {
+  async execWriteQuery<T = Record<string, unknown>>(
+    queryNameOrString: string,
+    params = null,
+  ): Promise<T[]> {
     // For PostgreSQL, write queries are handled the same as read queries
-    return this.execQuery(queryNameOrString, params);
+    return this.execQuery<T>(queryNameOrString, params);
   }
 
-  // Expose pool for transaction handling
+  // Expose pool for transaction handling. Inside a rolled-back scope this is
+  // a proxy on the scope's connection whose BEGIN/COMMIT/ROLLBACK are
+  // savepoints (see transaction-scope.ts).
   async getClient() {
+    const scope = currentScope();
+    if (scope) return savepointClient(scope);
     return await this.pgPool.connect();
+  }
+
+  /**
+   * Run `fn` with every query from this service on one transaction that is
+   * always rolled back (#1046: method dry-run). `fn` sees its own writes;
+   * nothing it does is ever committed, and work deferred to a commit
+   * (`deferToCommit`) is dropped. Calls nested inside a rolled-back scope join
+   * it; inside a committing scope a dry run would be committed with it, so
+   * that is refused.
+   */
+  async runRolledBack<T>(fn: () => Promise<T>): Promise<T> {
+    const outer = currentScope();
+    if (outer?.mode === "commit") {
+      throw new Error("A dry run can't run inside a committing run");
+    }
+    if (outer) return fn();
+    return this.runScoped("rollback", fn);
+  }
+
+  /**
+   * Run `fn` with every query from this service on one transaction that is
+   * committed if `fn` succeeds and rolled back if it throws (#1054: a real
+   * method invoke writes all or nothing). Work deferred with `deferToCommit`
+   * (cache writes, deletion and change announcements) runs after the COMMIT,
+   * in order, before this returns, and is dropped on a rollback. Calls nested
+   * in any scope join it, so inside a dry run this stays rolled back.
+   *
+   * With `timeoutMs`, a run that takes longer is rolled back and rejects with
+   * a `ScopeTimeoutError`; no single statement may outlast it either.
+   *
+   * With `verify`, the run's result is checked after `fn`, inside the scope
+   * and the time limit, before the COMMIT; a throw rolls everything back
+   * (#1266: a real invoke must pass Submit's check). Only the call that
+   * opens the scope verifies: a joining call ignores it, so the scope's
+   * owner decides (a dry run reports, a script commit checks its totals).
+   */
+  async runCommitted<T>(
+    fn: () => Promise<T>,
+    options: { timeoutMs?: number; verify?: (result: T) => Promise<void> } = {},
+  ): Promise<T> {
+    if (currentScope()) return fn();
+    const { verify } = options;
+    const run = verify
+      ? async () => {
+          const result = await fn();
+          await verify(result);
+          return result;
+        }
+      : fn;
+    return this.runScoped("commit", run, options.timeoutMs);
+  }
+
+  private openCommittingScopes = 0;
+
+  private async runScoped<T>(
+    mode: ScopeMode,
+    fn: () => Promise<T>,
+    timeoutMs?: number,
+  ): Promise<T> {
+    const client = await this.pgPool.connect();
+    if (mode === "commit") this.noteCommittingScopeOpened();
+
+    let timer: NodeJS.Timeout | undefined;
+    const { scope, result } = runInScope(
+      client,
+      async () => {
+        await client.query("BEGIN");
+        if (timeoutMs) {
+          await client.query(
+            `SET LOCAL statement_timeout = ${Math.ceil(timeoutMs)}`,
+          );
+        }
+        return fn();
+      },
+      mode,
+    );
+    const outcome = timeoutMs
+      ? Promise.race([
+          result,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new ScopeTimeoutError(timeoutMs)),
+              timeoutMs,
+            );
+          }),
+        ])
+      : result;
+    // A timed-out `fn` goes on until its next query fails on the closed scope
+    result.catch(() => undefined);
+
+    let value: T;
+    let failure: unknown;
+    let failed = false;
+    try {
+      value = await outcome;
+    } catch (error) {
+      failed = true;
+      failure = error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+
+    // Close the scope so later queries from detached work fail loudly instead
+    // of using a released connection, then wait for statements already queued.
+    scope.closed = true;
+    await scope.queue;
+
+    const commit = mode === "commit" && !failed;
+    let releaseError: Error | undefined;
+    try {
+      await client.query(commit ? "COMMIT" : "ROLLBACK");
+    } catch (error) {
+      releaseError = error as Error;
+      this.logger.error(
+        `Transaction scope: ${commit ? "COMMIT" : "ROLLBACK"} failed`,
+        error,
+      );
+      if (commit) {
+        failed = true;
+        failure = (error as { code?: unknown })?.code
+          ? error
+          : new CommitOutcomeUnknownError(error);
+      }
+    }
+    client.release(releaseError);
+    if (mode === "commit") this.openCommittingScopes--;
+
+    const deferred = scope.afterCommit.splice(0);
+    if (failed) throw failure;
+
+    // Outside the scope now: the work sees committed data and Redis.
+    for (const work of deferred) {
+      try {
+        await work();
+      } catch (error) {
+        this.logger.error("Work deferred to a commit failed", error);
+      }
+    }
+    return value!;
+  }
+
+  /** A committing run holds a pooled connection until it ends (#1054). */
+  private noteCommittingScopeOpened() {
+    this.openCommittingScopes++;
+    if (this.openCommittingScopes >= COMMITTING_SCOPES_WARNING) {
+      this.logger.warn(
+        `${this.openCommittingScopes} committing runs hold database connections at once (pool of ${POOL_SIZE}); other requests may wait for one`,
+      );
+    }
+  }
+
+  /**
+   * One statement in its own transaction, after `set_config(name, value,
+   * true)` for each setting, so the settings end with it. Inside a rolled-back
+   * scope it runs under a savepoint, and the settings last until the scope
+   * ends.
+   */
+  private async queryWithSettings(
+    text: string,
+    params: unknown[],
+    settings: Record<string, string>,
+  ) {
+    const client = await this.getClient();
+    try {
+      await client.query("BEGIN");
+      for (const [name, value] of Object.entries(settings)) {
+        await client.query("SELECT set_config($1, $2, true)", [name, value]);
+      }
+      const result = await client.query(text, params as any[]);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Every query goes through here so a rolled-back scope can claim it. */
+  private query(text: string, params?: unknown[]) {
+    const scope = currentScope();
+    if (scope) return scopedQuery(scope, text, params);
+    return this.pgPool.query(text, params as any[]);
   }
 
   /**
@@ -81,10 +319,10 @@ export class GraphServicePg {
    * @throws Error if database query fails
    */
   async findFactByTriplet(
-    lh_object_uid: number,
-    rel_type_uid: number,
-    rh_object_uid: number,
-  ): Promise<number | undefined> {
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+    rh_object_uid: Uid,
+  ): Promise<Uid | undefined> {
     const query = `
       SELECT fact_uid
       FROM facts
@@ -95,14 +333,14 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [
+      const result = await this.query(query, [
         lh_object_uid,
         rel_type_uid,
         rh_object_uid,
       ]);
 
       if (result.rows.length > 0) {
-        return Number(result.rows[0].fact_uid);
+        return result.rows[0].fact_uid;
       }
 
       // No existing fact found - this is valid, will CREATE new fact
@@ -130,37 +368,37 @@ export class GraphServicePg {
    * @throws Error if field_name is not whitelisted or if database query fails
    */
   async findFactByTripletAndField(
-    lh_object_uid: number,
-    rel_type_uid: number,
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
     field_name: string,
     field_value: string,
-  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+  ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     // Whitelist of allowed field names from Fact interface
     const allowedFields = [
-      'lh_object_name',
-      'lh_role_name',
-      'lh_context_name',
-      'rel_type_name',
-      'rh_object_name',
-      'rh_role_name',
-      'uom_name',
-      'partial_definition',
-      'full_definition',
-      'collection_name',
-      'validity_context_name',
-      'language',
-      'remarks',
-      'approval_status',
-      'effective_from',
-      'latest_update',
-      'author',
-      'reference',
-      'intention',
+      "lh_object_name",
+      "lh_role_name",
+      "lh_context_name",
+      "rel_type_name",
+      "rh_object_name",
+      "rh_role_name",
+      "uom_name",
+      "partial_definition",
+      "full_definition",
+      "collection_name",
+      "validity_context_name",
+      "language",
+      "remarks",
+      "approval_status",
+      // Not effective_from or latest_update: they are timestamptz since
+      // migration 036 (#1453), never compared with text
+      "author",
+      "reference",
+      "intention",
     ];
 
     if (!allowedFields.includes(field_name)) {
       throw new Error(
-        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(', ')}`,
+        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(", ")}`,
       );
     }
 
@@ -175,15 +413,15 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [
+      const result = await this.query(query, [
         lh_object_uid,
         rel_type_uid,
         field_value,
       ]);
 
       if (result.rows.length > 0) {
-        const foundFactUid = Number(result.rows[0].fact_uid);
-        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        const foundFactUid = result.rows[0].fact_uid;
+        const foundRhUid = result.rows[0].rh_object_uid;
         return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
       }
 
@@ -206,22 +444,22 @@ export class GraphServicePg {
    * Used when updating root fields on existing entities
    */
   async findClassificationFact(
-    lh_object_uid: number,
-  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    lh_object_uid: Uid,
+  ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
-        AND rel_type_uid = 1225
+        AND rel_type_uid = '1225'
       LIMIT 1
     `;
 
     try {
-      const result = await this.pgPool.query(query, [lh_object_uid]);
+      const result = await this.query(query, [lh_object_uid]);
 
       if (result.rows.length > 0) {
-        const foundFactUid = Number(result.rows[0].fact_uid);
-        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        const foundFactUid = result.rows[0].fact_uid;
+        const foundRhUid = result.rows[0].rh_object_uid;
         return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
       }
 
@@ -247,9 +485,9 @@ export class GraphServicePg {
    * @throws Error if database query fails
    */
   async findFactByRelationship(
-    lh_object_uid: number,
-    rel_type_uid: number,
-  ): Promise<{ fact_uid: number; rh_object_uid: number } | undefined> {
+    lh_object_uid: Uid,
+    rel_type_uid: Uid,
+  ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
@@ -259,14 +497,11 @@ export class GraphServicePg {
     `;
 
     try {
-      const result = await this.pgPool.query(query, [
-        lh_object_uid,
-        rel_type_uid,
-      ]);
+      const result = await this.query(query, [lh_object_uid, rel_type_uid]);
 
       if (result.rows.length > 0) {
-        const foundFactUid = Number(result.rows[0].fact_uid);
-        const foundRhUid = Number(result.rows[0].rh_object_uid);
+        const foundFactUid = result.rows[0].fact_uid;
+        const foundRhUid = result.rows[0].rh_object_uid;
         return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
       }
 
@@ -291,99 +526,82 @@ export class GraphServicePg {
       return params;
     }
 
-    // Parameter mappings for each query (Neo4j param name -> PostgreSQL position)
+    // Parameter mappings for each query (param name -> PostgreSQL position)
     const parameterMappings = {
-      fact: ['uid'],
-      facts: ['uids'],
-      entity: ['uid'],
-      entities: ['uids'],
-      partialDefs: ['uid'],
+      fact: ["uid"],
+      facts: ["uids"],
+      entity: ["uid"],
+      entities: ["uids"],
+      partialDefs: ["uid"],
       textSearchQuery: [
-        'relTypeUIDs',
-        'exactMatch',
-        'searchTerm',
-        'collectionUID',
-        'filterUIDs',
-        'skip',
-        'pageSize',
-        'visibleCollections',
+        "relTypeUIDs",
+        "exactMatch",
+        "searchTerm",
+        "collectionUID",
+        "filterUIDs",
+        "skip",
+        "pageSize",
+        "visibleCollections",
       ],
       countTextSearchQuery: [
-        'relTypeUIDs',
-        'exactMatch',
-        'searchTerm',
-        'collectionUID',
-        'filterUIDs',
-        'visibleCollections',
+        "relTypeUIDs",
+        "exactMatch",
+        "searchTerm",
+        "collectionUID",
+        "filterUIDs",
+        "visibleCollections",
       ],
       uidSearchQuery: [
-        'relTypeUIDs',
-        'searchTerm',
-        'collectionUID',
-        'skip',
-        'pageSize',
-        'visibleCollections',
+        "relTypeUIDs",
+        "searchTerm",
+        "collectionUID",
+        "skip",
+        "pageSize",
+        "visibleCollections",
       ],
       countUIDSearchQuery: [
-        'relTypeUIDs',
-        'searchTerm',
-        'collectionUID',
-        'visibleCollections',
+        "relTypeUIDs",
+        "searchTerm",
+        "collectionUID",
+        "visibleCollections",
       ],
-      specializationHierarchy: ['uid', 'rel_type_uids'],
-      allSubtypePaths: ['uid'],
-      specializationFact: ['uid'],
-      qualificationFact: ['uid'],
-      qualificationsFact: ['uid'],
-      supertypes: ['uid'],
-      subtypes: ['uid'],
-      classified: ['uid'],
-      classificationFact: ['uid'],
-      requiredRole1: ['uid'],
-      requiredRole2: ['uid'],
-      requiringRelations: ['uid'],
-      factFromFactUID: ['factUID'],
-      possibleRolePlayers: ['uid'],
-      possibleRoles: ['uid'],
-      synonyms: ['uid'],
-      inverses: ['uid'],
-      factsAboutIndividual: ['uid'],
-      intrinsicAspectsDef: ['uid'],
-      qualitativeAspectsDef: ['uid'],
-      qualificationsOfAspect: ['uid'],
-      partsDef: ['uid'],
-      collectionsDef: ['uid'],
-      allFactsInvolvingEntity: ['uid'],
-      deleteFactQuery: ['uid'],
-      deleteEntityQuery: ['uid'],
-      getFactsBatch: ['skip', 'range'],
-      getFactsBatchOnRelationType: ['relationTypeUIDs', 'skip', 'range'],
-      updateFactDefinitionQuery: [
-        'fact_uid',
-        'full_definition',
-        'partial_definition',
-      ],
-      updateFactCollectionQuery: [
-        'fact_uid',
-        'collection_uid',
-        'collection_name',
-      ],
-      updateFactNameQuery: ['fact_uid', 'name'],
-      updateFactNamesQuery: ['fact_uid', 'lh_name', 'rh_name'],
-      getListOfKindsQuery: ['sortOrder', 'sortField', 'skip', 'pageSize'],
+      specializationHierarchy: ["uid", "rel_type_uids"],
+      allSubtypePaths: ["uid"],
+      specializationFact: ["uid"],
+      qualificationFact: ["uid"],
+      qualificationsFact: ["uid"],
+      supertypes: ["uid"],
+      subtypes: ["uid"],
+      classified: ["uid"],
+      classificationFact: ["uid"],
+      factFromFactUID: ["factUID"],
+      synonyms: ["uid"],
+      inverses: ["uid"],
+      factsAboutIndividual: ["uid"],
+      intrinsicAspectsDef: ["uid"],
+      qualitativeAspectsDef: ["uid"],
+      qualificationsOfAspect: ["uid"],
+      partsDef: ["uid"],
+      collectionsDef: ["uid"],
+      allFactsInvolvingEntity: ["uid"],
+      deleteFactQuery: ["uid"],
+      deleteEntityQuery: ["uid"],
+      getFactsBatch: ["skip", "range"],
+      getFactsBatchOnRelationType: ["relationTypeUIDs", "skip", "range"],
+      getListOfKindsQuery: ["sortOrder", "sortField", "skip", "pageSize"],
       reparentKindQuery: [
-        'uid',
-        'newParentUID',
-        'partialDefinition',
-        'fullDefinition',
-        'latestUpdate',
+        "uid",
+        "newParentUID",
+        "partialDefinition",
+        "fullDefinition",
+        "latestUpdate",
       ],
-      removeSupertypeQuery: ['uid', 'supertypeUid'],
-      allRelatedFactsQuery: ['start_uid', 'end_uid'],
-      allRelatedFactsQueryb: ['start_uid', 'end_uid'],
-      allRelatedFactsQueryc: ['start_uid', 'rel_type_uids'],
-      allRelatedFactsQueryd: ['start_uid', 'rel_type_uids'],
-      highestUID: ['minThreshold', 'maxThreshold'],
+      removeSupertypeQuery: ["uid", "supertypeUid"],
+      allRelatedFactsQuery: ["start_uid", "end_uid"],
+      allRelatedFactsQueryb: ["start_uid", "end_uid"],
+      allRelatedFactsQueryc: ["start_uid", "rel_type_uids"],
+      allRelatedFactsQueryd: ["start_uid", "rel_type_uids"],
+      highestUID: ["minThreshold", "maxThreshold"],
     };
 
     // Check if queryName exists in queries
@@ -396,8 +614,8 @@ export class GraphServicePg {
     if (!mapping) {
       // Special handling for createFact
       if (
-        queryName === 'createFact' ||
-        queryName.includes('INSERT INTO facts')
+        queryName === "createFact" ||
+        queryName.includes("INSERT INTO facts")
       ) {
         const props = params.properties || {};
         return [
@@ -427,49 +645,20 @@ export class GraphServicePg {
     return mapping.map((paramName) => {
       const value = params[paramName];
       // Handle numeric conversions
-      if (typeof value === 'object' && value?.toNumber) {
+      if (typeof value === "object" && value?.toNumber) {
         return value.toNumber();
       }
       return value;
     });
   }
 
-  private mapPostgresResult(pgResult: any): any[] {
-    // For PostgreSQL, return plain objects directly without Neo4j wrapper
-    return pgResult.rows.map((row) => {
-      // Convert string numbers back to numbers for consistency
-      const normalizedRow = { ...row };
-
-      // Convert known numeric fields from strings to numbers
-      const numericFields = [
-        'fact_uid',
-        'lh_object_uid',
-        'rh_object_uid',
-        'rel_type_uid',
-        'collection_uid',
-        'language_uid',
-        'uom_uid',
-        'successor_uid',
-        'validity_context_uid',
-        'lh_context_uid',
-        'rh_role_uid',
-        'lh_role_uid',
-        'total',
-        'count',
-      ];
-
-      numericFields.forEach((field) => {
-        if (
-          normalizedRow[field] !== null &&
-          normalizedRow[field] !== undefined
-        ) {
-          normalizedRow[field] = Number(normalizedRow[field]);
-        }
-      });
-
-      // Return plain object for PostgreSQL usage
-      return normalizedRow;
-    });
+  /**
+   * Rows as Postgres gives them (#30): a UID column is text and stays text
+   * (`#34E-1` is a UID; `Number()` of it is NaN). A query that counts casts
+   * its own count (`count(*)::int`), since a bigint comes back as a string.
+   */
+  private mapPostgresResult<T>(pgResult: { rows: T[] }): T[] {
+    return pgResult.rows;
   }
 
   // Transform methods for compatibility with existing code
@@ -500,14 +689,14 @@ export class GraphServicePg {
   }
 
   transformPathResults(res) {
-    this.logger.debug('transformPathResults');
+    this.logger.debug("transformPathResults");
     this.logger.debug(res);
 
     const result = res.map((item) => {
-      const path = item.get('path');
+      const path = item.get("path");
       const rels = path.segments.map((seg) => {
         const { end } = seg;
-        if (end.labels && end.labels.includes('Fact')) {
+        if (end.labels && end.labels.includes("Fact")) {
           return end.properties;
         }
         return null;

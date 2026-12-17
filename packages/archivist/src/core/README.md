@@ -26,7 +26,6 @@ During the RLC-252 epic (PostgreSQL migration), we attempted to split CoreModule
 
 ### LinearizationService (`linearization/linearization.service.ts`)
 - Handles C3 linearization for inheritance hierarchies
-- Part of PostgreSQL migration from Neo4j
 - Used by: CacheService, KindService
 
 ### SubmissionService (`submission/submission.service.ts`)
@@ -34,10 +33,10 @@ During the RLC-252 epic (PostgreSQL migration), we attempted to split CoreModule
 - Depends on CacheService and GellishBaseService
 - Used by: SubmissionHandlers, EntityHandlers
 
-### ConceptService (`concept/concept.service.ts`)
-- Manages entity deletion and concept operations
+### EntityService (`entity/entity.service.ts`)
+- Manages entity deletion
 - Depends on CacheService and GellishBaseService
-- Used by: FactService, ConceptHandlers
+- Used by: FactService, EntityHandlers
 
 ## Circular Dependency Management
 

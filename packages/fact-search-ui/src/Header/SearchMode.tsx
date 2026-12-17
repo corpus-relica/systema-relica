@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getCollections, performSearch, performUidSearch } from "../axiosInstance";
+import {
+  getCollections,
+  performSearch,
+  performUidSearch,
+} from "../axiosInstance";
 import { useStores } from "../context/RootStoreContext";
 import { observer } from "mobx-react-lite";
 import { ALL } from "@relica/constants";
+import { isUid } from "@relica/types";
 import { useDebounce } from "../utils";
+import { useHybridSearch } from "../useHybridSearch";
+import { HYBRID_FIRST_LIMIT } from "../hybrid";
 
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
@@ -26,6 +33,14 @@ type CollectionsMenuData = {
 
 const MIN_UID_LENGTH = 3;
 
+/**
+ * Whether the UID box holds something worth searching for: a UID (digits, or a
+ * `#` number such as "#34E-1"), and for digits at least MIN_UID_LENGTH of
+ * them, so typing "73…" doesn't search on every keystroke.
+ */
+const isSearchableUid = (term: string): boolean =>
+  isUid(term) && (term.startsWith("#") || term.length >= MIN_UID_LENGTH);
+
 const SearchMode: React.FC = observer(() => {
   const rootStore = useStores();
   const { pageSize } = rootStore;
@@ -37,6 +52,8 @@ const SearchMode: React.FC = observer(() => {
   const debouncedNameTerm = useDebounce(nameTerm, 250);
   const debouncedUidTerm = useDebounce(uidTerm, 250);
   const [page, setPage] = useState(1);
+  // A typed name ranks with search:hybrid when the host offers it (#1209).
+  const hybrid = useHybridSearch(debouncedUidTerm ? "" : debouncedNameTerm);
 
   const { data: collectionsData } = useQuery({
     queryKey: ["collections"],
@@ -57,7 +74,7 @@ const SearchMode: React.FC = observer(() => {
       }
       return performSearch(debouncedNameTerm, page, pageSize, rootStore.filter);
     },
-    enabled: !!debouncedNameTerm && !debouncedUidTerm,
+    enabled: !!debouncedNameTerm && !debouncedUidTerm && !hybrid,
     placeholderData: (previousData) => previousData,
   });
 
@@ -65,19 +82,20 @@ const SearchMode: React.FC = observer(() => {
   const { data: uidResults = { facts: [], totalCount: 0 } } = useQuery({
     queryKey: ["search-uid", debouncedUidTerm, page],
     queryFn: () => {
-      const uid = Number(debouncedUidTerm);
-      if (isNaN(uid)) return { facts: [], totalCount: 0 };
+      // A UID is text, digits or a `#` number ("#34E-1"): never a number.
+      const uid = debouncedUidTerm;
+      if (!isUid(uid)) return { facts: [], totalCount: 0 };
       if (rootStore.executeUidSearch) {
         return rootStore.executeUidSearch(uid, { page, pageSize });
       }
       return performUidSearch(uid, page, pageSize);
     },
-    enabled: debouncedUidTerm.length >= MIN_UID_LENGTH && !debouncedNameTerm,
+    enabled: isSearchableUid(debouncedUidTerm) && !debouncedNameTerm,
     placeholderData: (previousData) => previousData,
   });
 
   // Use whichever result set is active
-  const activeResults = debouncedUidTerm.length >= MIN_UID_LENGTH
+  const activeResults = isSearchableUid(debouncedUidTerm)
     ? uidResults
     : nameResults;
   const { facts, totalCount } = activeResults;
@@ -109,10 +127,12 @@ const SearchMode: React.FC = observer(() => {
     setNameTerm(event.target.value);
     if (event.target.value) setUidTerm(""); // Clear UID when typing name
     setPage(1);
+    rootStore.hybridLimit = HYBRID_FIRST_LIMIT;
   };
 
   const handleUidChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const val = event.target.value.replace(/\D/g, ""); // numeric only
+    // Digits, or a `#` number such as "#34E-1": keep what was typed.
+    const val = event.target.value.trim();
     setUidTerm(val);
     if (val) setNameTerm(""); // Clear name when typing UID
     setPage(1);
@@ -139,15 +159,20 @@ const SearchMode: React.FC = observer(() => {
   return (
     <Grid container spacing={1} alignItems="center">
       <Grid item xs="auto">
-        {totalCount > 0 ? (
+        {totalCount > 0 && !hybrid ? (
           <Box display="flex" alignItems="center" sx={{ whiteSpace: "nowrap" }}>
             <IconButton size="small" onClick={decPage} disabled={page === 1}>
               <ArrowBackIcon fontSize="small" />
             </IconButton>
             <Typography variant="body2" sx={{ mx: 0.5 }}>
-              {page * pageSize - (pageSize - 1)}-{Math.min(page * pageSize, totalCount)}/{totalCount}
+              {page * pageSize - (pageSize - 1)}-
+              {Math.min(page * pageSize, totalCount)}/{totalCount}
             </Typography>
-            <IconButton size="small" onClick={incPage} disabled={page * pageSize >= totalCount}>
+            <IconButton
+              size="small"
+              onClick={incPage}
+              disabled={page * pageSize >= totalCount}
+            >
               <ArrowForwardIcon fontSize="small" />
             </IconButton>
           </Box>
@@ -188,7 +213,12 @@ const SearchMode: React.FC = observer(() => {
         />
       </Grid>
       <Grid item xs="auto">
-        <Select size="small" value={selectedType.name} onChange={handleTypeChange} sx={{ minWidth: 90 }}>
+        <Select
+          size="small"
+          value={selectedType.name}
+          onChange={handleTypeChange}
+          sx={{ minWidth: 90 }}
+        >
           <MenuItem value="all">All</MenuItem>
           <MenuItem value="kind">Kind</MenuItem>
           <MenuItem value="individual">Indiv.</MenuItem>

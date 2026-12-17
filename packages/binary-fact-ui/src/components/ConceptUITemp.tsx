@@ -1,11 +1,12 @@
+import type { Uid } from "@relica/types";
 import React, { useCallback, useEffect, useState } from "react";
 //@ts-ignore
 import { Box, FormField, TextInput } from "grommet";
 
 export interface ConceptUITempProps {
-  uid: number;
+  uid: Uid;
   name?: string;
-  onChange?: ({ uid, name }: { uid: number; name: string }) => void;
+  onChange?: ({ uid, name }: { uid: Uid; name: string }) => void;
 }
 
 const ConceptUITemp = (props: ConceptUITempProps) => {

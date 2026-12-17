@@ -4,9 +4,9 @@ import {
   SubscribeMessage,
   ConnectedSocket,
   MessageBody,
-} from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
-import { EntityHandlers } from './handlers/entity.handlers';
+} from "@nestjs/websockets";
+import { Server, Socket } from "socket.io";
+import { EntityHandlers } from "./handlers/entity.handlers";
 import {
   EntityActions,
   FactActions,
@@ -16,22 +16,37 @@ import {
   QueryActions,
   SearchActions,
   SpecializationActions,
-  ConceptActions,
   PullActions,
   PushActions,
   UIDActions,
-} from '@relica/websocket-contracts';
-import { BaseGateway } from '@relica/websocket-contracts/server';
-import { FactHandlers } from './handlers/fact.handlers';
-import { KindHandlers } from './handlers/kind.handlers';
-import { LineageHandlers } from './handlers/lineage.handlers';
-import { QueryHandlers } from './handlers/query.handlers';
-import { SearchHandlers } from './handlers/search.handlers';
-import { SpecializationHandlers } from './handlers/specialization.handlers';
-import { PullHandlers } from './handlers/pull.handlers';
-import { ConceptHandlers } from './handlers/concept.handlers';
-import { UIDHandlers } from './handlers/uid.handlers';
-import { MethodHandlers } from './handlers/method.handlers';
+  StatsActions,
+  ReconcileActions,
+  LibraryEditActions,
+  TaxonomyActions,
+  TouchedActions,
+  EmbeddingActions,
+  FactEvents,
+  EntityEvents,
+} from "@relica/websocket-contracts";
+import { BaseGateway } from "@relica/websocket-contracts/server";
+import { FactHandlers } from "./handlers/fact.handlers";
+import { KindHandlers } from "./handlers/kind.handlers";
+import { LineageHandlers } from "./handlers/lineage.handlers";
+import { QueryHandlers } from "./handlers/query.handlers";
+import { SearchHandlers } from "./handlers/search.handlers";
+import { SpecializationHandlers } from "./handlers/specialization.handlers";
+import { PullHandlers } from "./handlers/pull.handlers";
+import { UIDHandlers } from "./handlers/uid.handlers";
+import { MethodHandlers } from "./handlers/method.handlers";
+import { TaxonomyHandlers } from "./handlers/taxonomy.handlers";
+import { EmbeddingHandlers } from "./handlers/embedding.handlers";
+import { TouchedHandlers } from "./handlers/touched.handlers";
+import { StatsHandlers } from "./handlers/stats.handlers";
+import { ReconcileHandlers } from "./handlers/reconcile.handlers";
+import { LibraryHandlers } from "./handlers/library.handlers";
+import { DeletionEventBus } from "../events/deletion-event-bus.service";
+import { ThingChangeBus } from "../events/thing-change-bus.service";
+import { changeBroadcastOf } from "./change-broadcast";
 
 @WebSocketGateway(BaseGateway.createGatewayConfig())
 export class ArchivistGateway extends BaseGateway {
@@ -46,30 +61,50 @@ export class ArchivistGateway extends BaseGateway {
     private readonly queryHandlers: QueryHandlers,
     private readonly searchHandlers: SearchHandlers,
     private readonly specializationHandlers: SpecializationHandlers,
-    private readonly conceptHandlers: ConceptHandlers,
     private readonly pullHandlers: PullHandlers,
     private readonly uidHandlers: UIDHandlers,
     private readonly methodHandlers: MethodHandlers,
+    private readonly taxonomyHandlers: TaxonomyHandlers,
+    private readonly embeddingHandlers: EmbeddingHandlers,
+    private readonly deletionEvents: DeletionEventBus,
+    private readonly thingChanges: ThingChangeBus,
+    private readonly touchedHandlers: TouchedHandlers,
+    private readonly statsHandlers: StatsHandlers,
+    private readonly reconcileHandlers: ReconcileHandlers,
+    private readonly libraryHandlers: LibraryHandlers,
   ) {
-    super('Archivist');
+    super("Archivist");
   }
 
   protected onGatewayInit(server: Server): void {
-    // Set server reference on handlers that need to broadcast events
-    this.factHandlers.setServer(server);
-    this.conceptHandlers.setServer(server);
+    // Services announce committed deletions; every connected service hears
+    // them (Aperture evicts the facts from environments) (#1050).
+    this.deletionEvents.onFactsDeleted((event) =>
+      server.emit(FactEvents.DELETED, event),
+    );
+    this.deletionEvents.onEntitiesDeleted((event) =>
+      server.emit(EntityEvents.DELETED, event),
+    );
+
+    // And committed rewrites of existing facts (edits, renames, collection
+    // updates), whoever made them, so Aperture updates the copies its
+    // environments hold (#1377). The handlers broadcast none of these.
+    this.thingChanges.onChange((change) => {
+      const broadcast = changeBroadcastOf(change);
+      if (broadcast) server.emit(broadcast.event, broadcast.payload);
+    });
   }
 
   // =====================================================
   // PING/HEALTH
   // =====================================================
 
-  @SubscribeMessage('ping')
+  @SubscribeMessage("ping")
   handlePing(@ConnectedSocket() client: Socket) {
     return super.handlePing(client);
   }
 
-  @SubscribeMessage('health')
+  @SubscribeMessage("health")
   handleHealth(@ConnectedSocket() client: Socket) {
     return super.handleHealthCheck(client);
   }
@@ -77,6 +112,18 @@ export class ArchivistGateway extends BaseGateway {
   // =====================================================
   // ENTITY SERVICE
   // =====================================================
+
+  @SubscribeMessage(EntityActions.METADATA_GET)
+  async handleEntitiesMetadata(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntitiesMetadata(payload),
+      message,
+      client,
+    );
+  }
 
   @SubscribeMessage(EntityActions.BATCH_RESOLVE)
   async handleEntityBatchResolve(
@@ -167,6 +214,44 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(EntityActions.COLLECTION_REFERENCES)
+  async handleEntityCollectionReferences(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityCollectionReferences(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.COLLECTION_EMPTY)
+  async handleEntityCollectionEmpty(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.entityHandlers.handleEntityCollectionEmpty(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EntityActions.RENAME)
+  async handleEntityRename(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.entityHandlers.handleEntityRename(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(EntityActions.PUBLIC_COLLECTIONS_GET)
   async handlePublicCollectionsGet(
     @ConnectedSocket() client: Socket,
@@ -194,28 +279,28 @@ export class ArchivistGateway extends BaseGateway {
   }
 
   // =====================================================
-  // CONCEPT SERVICE
+  // ENTITY DELETE
   // =====================================================
 
-  @SubscribeMessage(ConceptActions.DELETE)
-  async handleConceptDelete(
+  @SubscribeMessage(EntityActions.DELETE)
+  async handleEntityDelete(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
     return this.handleMessage(
-      (payload) => this.conceptHandlers.handleConceptDelete(payload, client),
+      (payload) => this.entityHandlers.handleEntityDelete(payload, client),
       message,
       client,
     );
   }
 
-  @SubscribeMessage(ConceptActions.DELETE_BATCH)
-  async handleConceptDeleteBatch(
+  @SubscribeMessage(EntityActions.DELETE_BATCH)
+  async handleEntityDeleteBatch(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
   ) {
     return this.handleMessage(
-      (payload) => this.conceptHandlers.handleConceptsDelete(payload, client),
+      (payload) => this.entityHandlers.handleEntitiesDelete(payload, client),
       message,
       client,
     );
@@ -497,7 +582,19 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
-  @SubscribeMessage('fact:getMetadataUniqueValues')
+  @SubscribeMessage(FactActions.VALIDATE_BATCH)
+  async handleFactValidateBatch(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleFactValidateBatch(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage("fact:getMetadataUniqueValues")
   async handleGetFactMetadataUniqueValues(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
@@ -509,7 +606,7 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
-  @SubscribeMessage('fact:getExportPreview')
+  @SubscribeMessage("fact:getExportPreview")
   async handleGetExportPreview(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
@@ -521,7 +618,7 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
-  @SubscribeMessage('fact:getFilteredFactsForExport')
+  @SubscribeMessage("fact:getFilteredFactsForExport")
   async handleGetFilteredFactsForExport(
     @ConnectedSocket() client: Socket,
     @MessageBody() message: any,
@@ -664,6 +761,18 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(FactActions.GET_RELATION_NAMES)
+  async handleGetRelationNames(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetRelationNames(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(FactActions.GET_FACTS_ABOUT_KIND)
   async handleGetFactsAboutKind(
     @ConnectedSocket() client: Socket,
@@ -697,6 +806,55 @@ export class ArchivistGateway extends BaseGateway {
     return this.handleMessage(
       (payload) =>
         this.factHandlers.handleGetFactsAboutRelation(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_REQUIRED_ROLES)
+  async handleGetRequiredRoles(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetRequiredRoles(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_POSSIBLE_ROLE_PLAYERS)
+  async handleGetPossibleRolePlayers(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.factHandlers.handleGetPossibleRolePlayers(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_RELATION_TREE)
+  async handleGetRelationTree(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetRelationTree(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(FactActions.GET_FACT_INSTANCES)
+  async handleGetFactInstances(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.factHandlers.handleGetFactInstances(payload, client),
       message,
       client,
     );
@@ -868,6 +1026,42 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(SearchActions.HYBRID)
+  async handleSearchHybrid(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleHybridSearch(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(SearchActions.RESOLVE)
+  async handleSearchResolve(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleResolve(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(SearchActions.SUGGEST_SUPERTYPE)
+  async handleSearchSuggestSupertype(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.searchHandlers.handleSuggestSupertype(payload, client),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(SearchActions.INDIVIDUAL)
   async handleSearchIndividual(
     @ConnectedSocket() client: Socket,
@@ -967,6 +1161,186 @@ export class ArchivistGateway extends BaseGateway {
   }
 
   // =====================================================
+  // TAXONOMY CACHE ADMINISTRATION (#1047)
+  // =====================================================
+
+  @SubscribeMessage(TaxonomyActions.RECONCILE)
+  async handleTaxonomyReconcile(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.taxonomyHandlers.handleReconcile(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(TaxonomyActions.REBUILD_START)
+  async handleTaxonomyRebuildStart(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.taxonomyHandlers.handleRebuildStart(),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(TaxonomyActions.REBUILD_STATUS)
+  async handleTaxonomyRebuildStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.taxonomyHandlers.handleRebuildStatus(),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // DASHBOARD STATS (#1043)
+  // =====================================================
+
+  @SubscribeMessage(StatsActions.GET)
+  async handleStatsGet(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.statsHandlers.handleGet(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(StatsActions.RUN_SWEEP)
+  async handleStatsRunSweep(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.statsHandlers.handleRunSweep(payload),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // THINGS CUT OFF FROM "ANYTHING" (#1397)
+  // =====================================================
+
+  @SubscribeMessage(ReconcileActions.LIST_CUT_OFF)
+  async handleReconcileList(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.reconcileHandlers.handleList(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ReconcileActions.PREVIEW_ATTACH)
+  async handleReconcilePreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.reconcileHandlers.handlePreview(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(ReconcileActions.ATTACH)
+  async handleReconcileAttach(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.reconcileHandlers.handleAttach(payload),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // CHANGING THE LIBRARY ON PURPOSE (#1340)
+  // =====================================================
+
+  @SubscribeMessage(LibraryEditActions.PREVIEW_EDIT)
+  async handleLibraryEditPreview(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.libraryHandlers.handlePreview(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(LibraryEditActions.COMMIT_EDIT)
+  async handleLibraryEditCommit(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.libraryHandlers.handleCommit(payload),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // AFTER DIRECT SQL (#951)
+  // =====================================================
+
+  @SubscribeMessage(TouchedActions.FACTS_TOUCHED)
+  async handleFactsTouched(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.touchedHandlers.handleFactsTouched(payload),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
+  // ENTITY EMBEDDINGS BACKFILL (#963)
+  // =====================================================
+
+  @SubscribeMessage(EmbeddingActions.BACKFILL_START)
+  async handleEmbeddingBackfillStart(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.embeddingHandlers.handleBackfillStart(payload),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(EmbeddingActions.BACKFILL_STATUS)
+  async handleEmbeddingBackfillStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.embeddingHandlers.handleBackfillStatus(),
+      message,
+      client,
+    );
+  }
+
+  // =====================================================
   // METHOD RUNTIME
   // =====================================================
 
@@ -994,6 +1368,56 @@ export class ArchivistGateway extends BaseGateway {
     );
   }
 
+  @SubscribeMessage(MethodActions.DRY_RUN)
+  async handleMethodDryRun(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodDryRun(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.DRY_RUN_SCRIPT)
+  async handleMethodDryRunScript(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodDryRunScript(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.COMMIT_SCRIPT)
+  async handleMethodCommitScript(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodCommitScript(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.LIST_ALL)
+  async handleMethodListAll(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.methodHandlers.handleMethodListAll(),
+      message,
+      client,
+    );
+  }
+
   @SubscribeMessage(MethodActions.RESOLVE)
   async handleMethodResolve(
     @ConnectedSocket() client: Socket,
@@ -1001,6 +1425,95 @@ export class ArchivistGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       (payload) => this.methodHandlers.handleMethodResolve(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.DEFINE)
+  async handleMethodDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) => this.methodHandlers.handleMethodDefine(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.UPDATE_DEFINITION)
+  async handleMethodUpdateDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodUpdateDefinition(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.REMOVE_DEFINITION)
+  async handleMethodRemoveDefinition(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodRemoveDefinition(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.PREVIEW_DEFINE)
+  async handleMethodPreviewDefine(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodPreviewDefine(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.PREVIEW_UPDATE)
+  async handleMethodPreviewUpdate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodPreviewUpdate(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.PREVIEW_REMOVE)
+  async handleMethodPreviewRemove(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      (payload) =>
+        this.methodHandlers.handleMethodPreviewRemove(payload, client),
+      message,
+      client,
+    );
+  }
+
+  @SubscribeMessage(MethodActions.GET_DEF_KIND_UID)
+  async handleGetDefKindUid(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      () => this.methodHandlers.handleGetDefKindUid(),
       message,
       client,
     );

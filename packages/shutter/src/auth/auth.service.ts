@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException, Logger } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, LessThan, IsNull } from "typeorm";
+import type { Uid } from "@relica/types";
 import { UsersService } from "../users/users.service";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
@@ -16,11 +17,17 @@ export interface LoginDto {
 export interface MintScopedTokenDto {
   sub: string;
   userId: number;
+  // Stamped as the author of the caller's facts (#1102); never the email,
+  // which would be readable by everyone in a public collection.
+  username?: string;
   email: string;
   admin: boolean;
-  defaultCollectionId: number;
-  visibleCollections: number[];
+  // UIDs are text (#29, `Uid`): Portal sends them and the token carries
+  // them as given.
+  defaultCollectionId: Uid;
+  visibleCollections: Uid[];
   environmentId?: number;
+  personUid?: Uid;
 }
 
 export interface AuthTokenResponse {
@@ -206,8 +213,16 @@ export class AuthService {
       visibleCollections: payload.visibleCollections,
     };
 
+    if (payload.username) {
+      claims.username = payload.username;
+    }
+
     if (payload.environmentId != null) {
       claims.environmentId = payload.environmentId;
+    }
+
+    if (payload.personUid != null) {
+      claims.personUid = payload.personUid;
     }
 
     const token = await this.jwtService.signAsync(claims, {

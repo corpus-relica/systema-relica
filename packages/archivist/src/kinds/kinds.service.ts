@@ -1,5 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { GraphServicePg } from '../graph/graph.service.pg';
+import { Injectable, Logger } from "@nestjs/common";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { byFactUid, byUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
 
 /**
  * PostgreSQL implementation of KindsService
@@ -16,7 +18,7 @@ export class KindsService {
     sortOrder: string,
     skip: number,
     pageSize: number,
-    visibleCollections: number[] | null = null,
+    visibleCollections: Uid[] | null = null,
   ) {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return { data: [], total: 0 };
@@ -42,8 +44,8 @@ export class KindsService {
         uom_uid,
         uom_name
       FROM facts
-      WHERE rel_type_uid IN (1146, 1726)
-      AND ($3::bigint[] IS NULL OR collection_uid = ANY($3::bigint[]) OR collection_uid IS NULL)
+      WHERE rel_type_uid IN ('1146', '1726')
+      AND ($3::text[] IS NULL OR collection_uid = ANY($3::text[]) OR collection_uid IS NULL)
       ${orderByClause}
       LIMIT $1 OFFSET $2
     `;
@@ -56,9 +58,9 @@ export class KindsService {
 
     // Count total kinds
     const countQuery = `
-      SELECT COUNT(*) as total FROM facts
-      WHERE rel_type_uid IN (1146, 1726)
-      AND ($1::bigint[] IS NULL OR collection_uid = ANY($1::bigint[]) OR collection_uid IS NULL)
+      SELECT COUNT(*)::int as total FROM facts
+      WHERE rel_type_uid IN ('1146', '1726')
+      AND ($1::text[] IS NULL OR collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
     `;
 
     const totalResult = await this.graphService.execQuery(countQuery, [
@@ -73,7 +75,7 @@ export class KindsService {
 
       // Convert null uom_name to empty string
       if (itemWithoutUomUid.uom_name === null) {
-        itemWithoutUomUid.uom_name = '';
+        itemWithoutUomUid.uom_name = "";
       }
 
       // Add id field for compatibility
@@ -95,27 +97,38 @@ export class KindsService {
   private buildOrderByClause(sortField: string, sortOrder: string): string {
     // Whitelist allowed sort fields to prevent SQL injection
     const allowedFields = [
-      'fact_uid',
-      'lh_object_uid',
-      'lh_object_name',
-      'rh_object_uid',
-      'rh_object_name',
-      'rel_type_uid',
-      'rel_type_name',
-      'partial_definition',
-      'full_definition',
-      'latest_update',
+      "fact_uid",
+      "lh_object_uid",
+      "lh_object_name",
+      "rh_object_uid",
+      "rh_object_name",
+      "rel_type_uid",
+      "rel_type_name",
+      "partial_definition",
+      "full_definition",
+      "latest_update",
     ];
 
     // Default to fact_uid if invalid field provided
     if (!allowedFields.includes(sortField)) {
-      sortField = 'fact_uid';
+      sortField = "fact_uid";
     }
 
     // Validate sort order
-    const order = sortOrder?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+    const order = sortOrder?.toUpperCase() === "DESC" ? "DESC" : "ASC";
 
-    return `ORDER BY ${sortField} ${order}`;
+    // latest_update is a timestamptz since migration 036 (#1453): undated
+    // rows sort last either way
+    const nulls = sortField === "latest_update" ? " NULLS LAST" : "";
+    // UID columns are text: order them as UIDs ('999' before '1000'), not as text
+    const descending = order === "DESC";
+    if (sortField === "fact_uid" || sortField === "rel_type_uid") {
+      return `ORDER BY ${byFactUid(sortField, descending)}`;
+    }
+    if (sortField === "lh_object_uid" || sortField === "rh_object_uid") {
+      return `ORDER BY ${byUid(sortField, descending)}`;
+    }
+    return `ORDER BY ${sortField} ${order}${nulls}`;
   }
 
   async getOne(id: number) {

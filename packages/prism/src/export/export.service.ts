@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import { isUid, type Uid } from "@relica/types";
 import {
   ExportCriteria,
   ExportResult,
@@ -150,20 +151,7 @@ export class ExportService {
         }
 
         // Transform the facts to the expected format
-        const transformedFacts = result.facts.map((fact: any) => ({
-          fact_uid: fact.fact_uid || 0,
-          lh_object_uid: fact.lh_object_uid || 0,
-          lh_object_name: fact.lh_object_name || "Unknown",
-          rel_type_uid: fact.rel_type_uid || 0,
-          rel_type_name: fact.rel_type_name || "Unknown",
-          rh_object_uid: fact.rh_object_uid || 0,
-          rh_object_name: fact.rh_object_name || "Unknown",
-          created_at:
-            fact.effective_from || fact.created_at || new Date().toISOString(),
-          created_by: fact.author || fact.created_by || "Unknown",
-          collection_uid: fact.collection_uid || 0,
-          collection_name: fact.collection_name || "Unknown",
-        }));
+        const transformedFacts = result.facts.map(toExportRow);
 
         this.logger.log(
           `Unified GEL query returned ${transformedFacts.length} facts`,
@@ -197,20 +185,7 @@ export class ExportService {
     }
 
     // Transform the facts to the expected format
-    const transformedFacts = result.facts.map((fact: any) => ({
-      fact_uid: fact.fact_uid || 0,
-      lh_object_uid: fact.lh_object_uid || 0,
-      lh_object_name: fact.lh_object_name || "Unknown",
-      rel_type_uid: fact.rel_type_uid || 0,
-      rel_type_name: fact.rel_type_name || "Unknown",
-      rh_object_uid: fact.rh_object_uid || 0,
-      rh_object_name: fact.rh_object_name || "Unknown",
-      created_at:
-        fact.effective_from || fact.created_at || new Date().toISOString(),
-      created_by: fact.author || fact.created_by || "Unknown",
-      collection_uid: fact.collection_uid || 0,
-      collection_name: fact.collection_name || "Unknown",
-    }));
+    const transformedFacts = result.facts.map(toExportRow);
 
     this.logger.log(
       `Traditional export query returned ${transformedFacts.length} facts`,
@@ -278,17 +253,26 @@ export class ExportService {
     return `facts-export${collectionSuffix}_${timestamp}.${extension}`;
   }
 
-  // Data provider methods for filtering options
-  async getAvailableCreators(): Promise<{ creator: string }[]> {
-    const result =
-      await this.archivistClient.getFactMetadataUniqueValues("author");
+  // Data provider methods for filtering options, read from the caller's
+  // collections (#1381)
+  async getAvailableCreators(
+    visibleCollections: Uid[],
+  ): Promise<{ creator: string }[]> {
+    const result = await this.archivistClient.getFactMetadataUniqueValues(
+      "author",
+      visibleCollections,
+    );
 
     return result;
   }
 
-  async getAvailableFactTypes(): Promise<{ uid: number; name: string }[]> {
-    const result =
-      await this.archivistClient.getFactMetadataUniqueValues("rel_type");
+  async getAvailableFactTypes(
+    visibleCollections: Uid[],
+  ): Promise<{ uid: Uid; name: string }[]> {
+    const result = await this.archivistClient.getFactMetadataUniqueValues(
+      "rel_type",
+      visibleCollections,
+    );
 
     return result;
   }
@@ -299,4 +283,33 @@ export class ExportService {
     const result = await this.archivistClient.getExportPreview(criteria);
     return result;
   }
+}
+
+/**
+ * One fact as an export row. "Created At" is when Relica recorded the fact,
+ * created_at (Gellish column 22), never effective_from, which is when it
+ * became true (#1451); a fact without one is left blank, not dated now.
+ */
+function toExportRow(
+  fact: any,
+): FactExportData & { collection_uid: Uid | null } {
+  return {
+    fact_uid: uidText(fact.fact_uid),
+    lh_object_uid: uidText(fact.lh_object_uid),
+    lh_object_name: fact.lh_object_name || "Unknown",
+    rel_type_uid: uidText(fact.rel_type_uid),
+    rel_type_name: fact.rel_type_name || "Unknown",
+    rh_object_uid: uidText(fact.rh_object_uid),
+    rh_object_name: fact.rh_object_name || "Unknown",
+    created_at: fact.created_at ? String(fact.created_at) : "",
+    created_by: fact.author || fact.created_by || "Unknown",
+    // No collection is global: null, never 0 (#34)
+    collection_uid: isUid(fact.collection_uid) ? fact.collection_uid : null,
+    collection_name: fact.collection_name || "Unknown",
+  };
+}
+
+/** A UID as Archivist answered it (text, #30); a missing one is blank. */
+function uidText(value: unknown): Uid {
+  return isUid(value) ? value : "";
 }

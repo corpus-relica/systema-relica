@@ -31,7 +31,7 @@ const dataProvider = {
               id: fact.fact_uid,
             })),
             total: json.facts.length,
-          })
+          }),
         );
 
       case "models":
@@ -42,7 +42,7 @@ const dataProvider = {
               id: model.model_uid,
             })),
             total: json.models.length,
-          })
+          }),
         );
 
       default:

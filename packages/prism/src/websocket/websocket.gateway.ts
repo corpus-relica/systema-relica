@@ -9,7 +9,6 @@ import { Server, Socket } from "socket.io";
 import { Injectable } from "@nestjs/common";
 import { SetupService } from "../setup/setup.service";
 import { CacheService } from "../cache/cache.service";
-import { HealthService } from "../health/health.service";
 import { ExportService } from "../export/export.service";
 import {
   PrismActions,
@@ -17,6 +16,20 @@ import {
   PortalUserActions,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
+import { isUid, type Uid } from "@relica/types";
+
+/**
+ * A list of UIDs from the payload, refused unless every entry is UID text
+ * (#34): Portal sends text and refuses numbers (#32), so anything else is a
+ * caller error, never converted. Absent stays absent.
+ */
+function uidListOf(value: unknown, field: string): Uid[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || !value.every(isUid)) {
+    throw new Error(`Invalid field: ${field} must be a list of UIDs`);
+  }
+  return value;
+}
 
 @Injectable()
 @WebSocketGateway(BaseGateway.createGatewayConfig())
@@ -29,7 +42,6 @@ export class PrismWebSocketGateway extends BaseGateway {
   constructor(
     private setupService: SetupService,
     private cacheService: CacheService,
-    private healthService: HealthService,
     private exportService: ExportService,
   ) {
     super("Prism");
@@ -145,11 +157,8 @@ export class PrismWebSocketGateway extends BaseGateway {
     return this.handleMessage(
       async () => {
         this.logger.warn("🚨 Resetting system state via WebSocket");
-        const result = await this.setupService.resetSystem();
-        return {
-          success: result.success,
-          message: result.message,
-        };
+        // {success, message, errors?}: errors names each step that failed.
+        return this.setupService.resetSystem();
       },
       message,
       client,
@@ -164,12 +173,19 @@ export class PrismWebSocketGateway extends BaseGateway {
     return this.handleMessage(
       async () => {
         this.logger.log("🔄 Cache rebuild requested via WebSocket");
-        const result = await this.cacheService.rebuildAllCaches();
+        if (this.cacheService.getRebuildStatus().status === "rebuilding") {
+          return {
+            success: false,
+            message: "Cache rebuild already in progress",
+            status: this.cacheService.getRebuildStatus(),
+          };
+        }
+        // A rebuild outlasts the caller's request timeout (#1047): answer
+        // at once; progress is reported by GET_CACHE_STATUS.
+        void this.cacheService.rebuildAllCaches();
         return {
-          success: result,
-          message: result
-            ? "Cache rebuild started successfully"
-            : "Failed to start cache rebuild",
+          success: true,
+          message: "Cache rebuild started successfully",
           status: this.cacheService.getRebuildStatus(),
         };
       },
@@ -235,10 +251,11 @@ export class PrismWebSocketGateway extends BaseGateway {
           userId,
           environmentId,
           customGelQuery: criteria.customGelQuery,
-          collections: criteria.collections || [],
+          collections:
+            uidListOf(criteria.collections, "criteria.collections") ?? [],
           dateRange: criteria.dateRange,
           creators: criteria.creators,
-          factTypes: criteria.factTypes,
+          factTypes: uidListOf(criteria.factTypes, "criteria.factTypes"),
           format: options.format,
           includeMetadata: options.includeMetadata ?? true,
           maxRecords: Math.min(options.maxRecords || 10000, 10000), // Enforce 10K limit
@@ -285,15 +302,22 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId } = payload || {};
+        const { userId, visibleCollections } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");
         }
 
+        // Portal sends the caller's collections from the session (#1381).
+        if (!Array.isArray(visibleCollections)) {
+          throw new Error("Missing required field: visibleCollections");
+        }
+        uidListOf(visibleCollections, "visibleCollections");
+
         this.logger.log(`Getting export creators for user ${userId}`);
 
-        const result = await this.exportService.getAvailableCreators();
+        const result =
+          await this.exportService.getAvailableCreators(visibleCollections);
 
         return {
           success: true,
@@ -312,15 +336,22 @@ export class PrismWebSocketGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId } = payload || {};
+        const { userId, visibleCollections } = payload || {};
 
         if (!userId) {
           throw new Error("Missing required field: userId");
         }
 
+        // Portal sends the caller's collections from the session (#1381).
+        if (!Array.isArray(visibleCollections)) {
+          throw new Error("Missing required field: visibleCollections");
+        }
+        uidListOf(visibleCollections, "visibleCollections");
+
         this.logger.log(`Getting export fact types for user ${userId}`);
 
-        const result = await this.exportService.getAvailableFactTypes();
+        const result =
+          await this.exportService.getAvailableFactTypes(visibleCollections);
 
         return {
           success: true,
@@ -349,6 +380,10 @@ export class PrismWebSocketGateway extends BaseGateway {
           criteria,
         });
 
+        if (criteria) {
+          uidListOf(criteria.collections, "criteria.collections");
+          uidListOf(criteria.factTypes, "criteria.factTypes");
+        }
         const preview = await this.exportService.getExportPreview(
           criteria || {},
         );

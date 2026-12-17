@@ -7,7 +7,7 @@
 #
 # Prerequisites:
 #   - PM2 installed globally: npm install -g pm2
-#   - Node.js 18+ and Python 3.10+
+#   - Node.js 22+ and Python 3.10+
 #   - Docker for databases
 #
 # Usage:

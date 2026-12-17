@@ -1,38 +1,10 @@
-// Base entity types ported from Clojure specs
-// Source: packages_clj/clarity/src/io/relica/clarity/specs/base.clj
-
-export type EntityNature = "kind" | "individual" | "qualification";
-
-export type EntityCategory =
-  | "physical-object"
-  | "aspect"
-  | "role"
-  | "relation"
-  | "state"
-  | "occurrence"
-  | "anything";
-
-export interface EntityBase {
-  uid: number;
-  name: string;
-  nature: EntityNature;
-  category: EntityCategory;
-}
-
-export interface KindOfEntity extends EntityBase {
-  nature: "kind";
-  definitions: string[];
-  supertypes: number[];
-}
-
-export interface IndividualEntity extends EntityBase {
-  nature: "individual";
-  classifiers: number[];
-}
-
-export interface QualificationEntity extends EntityBase {
-  nature: "qualification";
-  qualified_entity: number | KindOfEntity;
-}
-
-export type Entity = KindOfEntity | IndividualEntity | QualificationEntity;
+// The common read model of every entity. The schemas in @relica/types
+// (`schemas/quintessential`) are the one definition (#1247).
+export type {
+  EntityNature,
+  EntityCategory,
+  EntityBase,
+  KindOfEntity,
+  IndividualEntity,
+  MethodDefinitionInfo,
+} from "@relica/types";

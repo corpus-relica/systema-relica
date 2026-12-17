@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useState } from "react";
 import { Box, Button, Footer, Layer } from "grommet";
 //@ts-ignore
@@ -7,7 +8,7 @@ interface FactTableProps {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
   callback: (fact: any) => void;
-  filter?: { type: string; uid: number };
+  filter?: { type: string; uid: Uid };
   initialQuery?: string;
 }
 

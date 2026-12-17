@@ -1,5 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { resolveEntityNames } from "./entity-names";
+import { currentDrafts } from "../../../foundation/core/drafts/draft-scope";
+import { Uid, isUid } from "@relica/types";
 
 /**
  * NameReader - Orchestrates name retrieval operations
@@ -14,17 +17,48 @@ export class NameReader {
   constructor(private readonly archivistService: ArchivistService) {}
 
   /**
+   * Names for the writers, in the caller's collections (#1103). Unlike
+   * getNameBatch, which answers the name endpoint with "Entity N"
+   * placeholders, this throws UnresolvedEntityError for a UID the caller
+   * can't see and refuses a missing scope.
+   */
+  async resolveNames(
+    uids: unknown[],
+    visibleCollections: Uid[] | undefined,
+  ): Promise<Map<Uid, string>> {
+    const names = await resolveEntityNames(
+      this.archivistService,
+      uids,
+      visibleCollections,
+    );
+    // A session's drafts (#1163) have temporary UIDs Archivist can't name;
+    // their names come with the call.
+    for (const [uid, draft] of currentDrafts() ?? []) {
+      if (uids.includes(uid)) names.set(uid, draft.name);
+    }
+    return names;
+  }
+
+  /**
    * Get name for a single entity UID
    */
-  async getName(uid: number, visibleCollections: number[]): Promise<{ uid: number; name: string }> {
-    if (!uid || typeof uid !== "number") {
-      throw new Error("Valid UID is required");
+  async getName(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<{ uid: Uid; name: string }> {
+    if (!isUid(uid)) {
+      throw new Error(
+        "Valid UID is required (a UID is text: digits, or # and a number)",
+      );
     }
 
     this.logger.debug(`Getting name for UID: ${uid}`);
 
     try {
-      const response = await this.archivistService.getDefinitiveFacts(uid, visibleCollections);
+      const response = await this.archivistService.getDefinitiveFacts(
+        uid,
+        visibleCollections,
+      );
 
       if (!response || response.length === 0) {
         return { uid, name: `Entity ${uid}` };
@@ -51,27 +85,29 @@ export class NameReader {
    * Get names for multiple entity UIDs
    */
   async getNameBatch(
-    uids: number[],
-    visibleCollections: number[],
-  ): Promise<{ names: { uid: number; name: string }[] }> {
+    uids: Uid[],
+    visibleCollections: Uid[],
+  ): Promise<{ names: { uid: Uid; name: string }[] }> {
     if (!Array.isArray(uids) || uids.length === 0) {
       throw new Error("Valid UIDs array is required");
     }
 
-    // Validate all UIDs are numbers
-    const validUIDs = uids.filter(
-      (uid) => typeof uid === "number" && !isNaN(uid),
-    );
+    // Every UID must be UID text (#31); Archivist refuses anything else.
+    const validUIDs = uids.filter(isUid);
     if (validUIDs.length !== uids.length) {
-      throw new Error("All UIDs must be valid numbers");
+      throw new Error(
+        "All UIDs must be UIDs (text: digits, or # and a number)",
+      );
     }
 
     this.logger.debug(`Getting names for ${uids.length} UIDs`);
 
     try {
       // Use the new batch endpoint from Archivist
-      const response =
-        await this.archivistService.getDefinitiveFactsBatch(validUIDs, visibleCollections);
+      const response = await this.archivistService.getDefinitiveFactsBatch(
+        validUIDs,
+        visibleCollections,
+      );
 
       if (!response) {
         // Fallback to individual calls if batch fails
@@ -86,7 +122,7 @@ export class NameReader {
 
       // Process batch results - response is directly the array from archivist
       const batchResults = Array.isArray(response) ? response : [response];
-      const nameResults: { uid: number; name: string }[] = [];
+      const nameResults: { uid: Uid; name: string }[] = [];
 
       for (const uid of validUIDs) {
         const batchResult = batchResults.find((result) => result.uid === uid);

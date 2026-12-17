@@ -1,0 +1,146 @@
+import type {
+  NOUSPlaceSpineRow,
+  SupertypeCard,
+} from "@relica/websocket-contracts";
+import { byFactUid } from "../graph/uid-order";
+import { Uid } from "@relica/types";
+
+export const spineQuery = `
+  SELECT lh_object_uid, lh_object_name, rh_object_uid, rh_object_name,
+    coalesce(nullif(full_definition, ''), nullif(partial_definition, ''), '') AS definition
+  FROM facts
+  WHERE rel_type_uid = '1146'
+    AND lh_object_uid <> rh_object_uid
+    AND (collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
+  ORDER BY ${byFactUid()}
+`;
+
+const CATEGORY_ROOTS: Array<[SupertypeCard["category"], Uid]> = [
+  ["physical-object", "730044"],
+  ["role", "160170"],
+  ["information", "970002"],
+  ["aspect", "790229"],
+  ["occurrence", "193671"],
+  ["state", "790123"],
+  ["relation", "2850"],
+];
+
+const CARD_CHILDREN = 12;
+
+type Kind = {
+  uid: Uid;
+  name: string;
+  parents: Uid[];
+  defs: Array<{ parent: Uid; text: string }>;
+};
+
+export const toSpineRows = (rows: any[]): NOUSPlaceSpineRow[] =>
+  rows.map((r) => [
+    r.lh_object_uid,
+    r.lh_object_name ?? "",
+    r.rh_object_uid,
+    r.rh_object_name ?? "",
+    r.definition ?? "",
+  ]);
+
+export class Spine {
+  readonly kinds = new Map<Uid, Kind>();
+  private readonly children = new Map<Uid, Uid[]>();
+
+  constructor(readonly rows: NOUSPlaceSpineRow[]) {
+    const ensure = (uid: Uid, name: string) => {
+      let k = this.kinds.get(uid);
+      if (!k) {
+        k = { uid, name, parents: [], defs: [] };
+        this.kinds.set(uid, k);
+      }
+      return k;
+    };
+    for (const [lh, lhName, rh, rhName, text] of rows) {
+      if (lh === rh) continue;
+      const k = ensure(lh, lhName);
+      ensure(rh, rhName);
+      if (!k.parents.includes(rh)) k.parents.push(rh);
+      if (text && !k.defs.some((d) => d.parent === rh))
+        k.defs.push({ parent: rh, text });
+    }
+    for (const k of this.kinds.values())
+      for (const p of k.parents)
+        if (this.kinds.has(p)) {
+          const list = this.children.get(p) ?? [];
+          list.push(k.uid);
+          this.children.set(p, list);
+        }
+  }
+
+  has(uid: Uid): boolean {
+    return this.kinds.has(uid);
+  }
+
+  childrenOf(uid: Uid): Uid[] {
+    return this.children.get(uid) ?? [];
+  }
+
+  ancestors(uid: Uid): Map<Uid, number> {
+    const dist = new Map<Uid, number>();
+    let frontier = [uid];
+    let d = 1;
+    while (frontier.length) {
+      const next: Uid[] = [];
+      for (const u of frontier)
+        for (const p of this.kinds.get(u)?.parents ?? [])
+          if (!dist.has(p)) {
+            dist.set(p, d);
+            next.push(p);
+          }
+      frontier = next;
+      d++;
+    }
+    return dist;
+  }
+
+  lineage(uid: Uid): string[] {
+    const names: string[] = [];
+    const seen = new Set<Uid>();
+    let cur: Uid | undefined = uid;
+    while (cur !== undefined && !seen.has(cur)) {
+      seen.add(cur);
+      const k = this.kinds.get(cur);
+      if (!k) break;
+      names.unshift(k.name);
+      cur = k.parents[0];
+    }
+    return names;
+  }
+
+  category(uid: Uid): SupertypeCard["category"] {
+    const anc = this.ancestors(uid);
+    for (const [name, root] of CATEGORY_ROOTS)
+      if (uid === root || anc.has(root)) return name;
+    return "anything";
+  }
+
+  card(uid: Uid): SupertypeCard {
+    const k = this.kinds.get(uid)!;
+    const children = this.childrenOf(uid);
+    return {
+      uid,
+      name: k.name,
+      category: this.category(uid),
+      definitions: k.defs
+        .filter((d) => this.has(d.parent))
+        .map((d) => ({
+          asKindOf: this.kinds.get(d.parent)!.name,
+          text: d.text,
+        })),
+      lineage: this.lineage(uid),
+      directSupertypes: k.parents
+        .filter((p) => this.has(p))
+        .map((p) => this.kinds.get(p)!.name),
+      children: children
+        .slice(0, CARD_CHILDREN)
+        .map((c) => this.kinds.get(c)!.name),
+      childCount: children.length,
+    };
+  }
+}

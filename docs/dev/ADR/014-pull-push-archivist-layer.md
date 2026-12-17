@@ -10,7 +10,7 @@
 Following the Neo4j → PostgreSQL migration (ADR-013), we faced a critical challenge: applications needed to work with domain objects, not raw facts, but also needed to preserve semantic integrity when modifying data.
 
 ### The Problem
-- Applications (Lightcone, domain services) think in objects, not facts
+- Applications (client applications, domain services) think in objects, not facts
 - Traditional ORMs lose semantic relationships and meaning
 - Manual fact management is error-prone and breaks domain abstraction
 - Need for true bidirectional transformation, not just read/write

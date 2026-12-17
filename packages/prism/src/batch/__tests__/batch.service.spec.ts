@@ -1,6 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
-import { BatchService, UidMap } from "../batch.service";
+import { BatchService, SeedLoadError, UidMap } from "../batch.service";
+import { SEED_REQUIRED_COLUMNS } from "../seed-columns";
 import { PostgresService } from "../../database/postgres.service";
 import * as fs from "fs";
 import * as XLSX from "xlsx";
@@ -19,6 +20,29 @@ const mockedXLSX = {
 
 // Assign mocked functions to the module
 Object.assign(XLSX, mockedXLSX);
+
+/**
+ * A mocked sheet as sheet_to_json gives it: a header row, the column IDs
+ * (every column a seed file needs, #15), a description row, then one row
+ * per object of cells by column ID.
+ */
+function seedSheet(rows: Record<string, string>[]): string[][] {
+  const header = SEED_REQUIRED_COLUMNS.map((c) => `column ${c}`);
+  return [
+    header,
+    [...SEED_REQUIRED_COLUMNS],
+    header,
+    ...rows.map((row) => SEED_REQUIRED_COLUMNS.map((c) => row[c] ?? "")),
+  ];
+}
+
+/** A fact row's cells: fact, left object, relation and right object */
+const factCells = (fact: string, lh: string): Record<string, string> => ({
+  "1": fact,
+  "2": lh,
+  "60": "1146",
+  "15": "730044",
+});
 
 describe("BatchService", () => {
   let service: BatchService;
@@ -48,8 +72,6 @@ describe("BatchService", () => {
       healthCheck: jest.fn().mockResolvedValue(true),
       isDatabaseEmpty: jest.fn().mockResolvedValue(true),
       clearDatabase: jest.fn().mockResolvedValue(undefined),
-      getEntityCount: jest.fn().mockResolvedValue(0),
-      getFactCount: jest.fn().mockResolvedValue(0),
     };
 
     module = await Test.createTestingModule({
@@ -212,9 +234,32 @@ describe("BatchService", () => {
   });
 
   describe("Value Normalization", () => {
-    it("should normalize string values by removing commas", () => {
-      const result = service["normalizeValue"](0, "test,value,with,commas");
-      expect(result).toBe("testvaluewithcommas");
+    it("should remove commas from UID and number columns", () => {
+      // A number cell read with raw: false arrives with its thousands
+      // separators; the UID and number columns drop them (#38)
+      for (const col of [0, 1, 2, 15, 19, 50, 60, 66, 67, 69, 71]) {
+        expect(service["normalizeValue"](col, "1,005,738")).toBe("1005738");
+      }
+    });
+
+    it("should keep commas in every text column", () => {
+      // partial definition, relation name, unit name, author, reference,
+      // remarks, context names, language, collection name (#38)
+      const text = "A physical object designed to mix, puree, or emulsify food";
+      for (const col of [3, 7, 12, 13, 14, 16, 18, 54, 65, 68]) {
+        expect(service["normalizeValue"](col, text)).toBe(text);
+      }
+      // a number-like value in a text column is text too
+      expect(service["normalizeValue"](65, "1,005,738")).toBe("1,005,738");
+    });
+
+    it("should keep commas in the full definition and object name columns", () => {
+      expect(service["normalizeValue"](4, "a, b")).toBe("a, b");
+      expect(service["normalizeValue"](4, '{"dsl":"x, y"}')).toBe(
+        '{"dsl":"x, y"}',
+      );
+      expect(service["normalizeValue"](101, "a, b")).toBe("a, b");
+      expect(service["normalizeValue"](201, "a, b")).toBe("a, b");
     });
 
     it("should format dates in columns 9 and 10", () => {
@@ -373,13 +418,10 @@ describe("BatchService", () => {
         },
       };
       mockedXLSX.readFile.mockReturnValue(mockWorkbook);
-      mockedXLSX.utils.sheet_to_json.mockReturnValue([
-        ["col1", "col2", "col3"], // header row 0
-        ["1", "2", "3"], // column IDs row 1
-        ["data1", "data2", "data3"], // header row 2
-        ["value1", "value2", "value3"], // data row 0
-        ["value4", "value5", "value6"], // data row 1
-      ]);
+      // UID cells (columns 1 and 2) hold temps or UIDs (#34)
+      mockedXLSX.utils.sheet_to_json.mockReturnValue(
+        seedSheet([factCells("101", "730000"), factCells("102", "730044")]),
+      );
     });
 
     it("should find and process XLS files", () => {
@@ -424,25 +466,303 @@ describe("BatchService", () => {
       expect(result).toEqual([]);
     });
 
-    it("should handle XLS processing errors gracefully", () => {
+    it("fails the run naming every file that can't be read (#15)", () => {
       mockedXLSX.readFile.mockImplementation(() => {
         throw new Error("File read error");
       });
 
-      const result = service.processSeedDirectory();
-
-      expect(result).toEqual([]); // Should return empty array on errors
+      let refusal: unknown;
+      try {
+        service.processSeedDirectory();
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(SeedLoadError);
+      const message = (refusal as Error).message;
+      expect(message).toContain(
+        "Seed file test1.xls: the file can't be read (File read error)",
+      );
+      expect(message).toContain("Seed file test2.xlsx");
     });
 
-    it("should skip files with insufficient data", () => {
+    it("fails the run naming a file with no data rows (#15)", () => {
       mockedXLSX.utils.sheet_to_json.mockReturnValue([
         ["col1", "col2"], // Only header rows, no data
         ["1", "2"],
       ]);
 
+      expect(() => service.processSeedDirectory()).toThrow(
+        /Seed file test1\.xls: the file has no data rows/,
+      );
+    });
+
+    it("should allocate non-overlapping permanent UIDs when two files use the same temp UID (#790)", () => {
+      // Both files use temp fact UID 100 (col "1") and temp entity UID 500
+      // (col "2") — file-local identifiers naming DIFFERENT entities.
+      const sheetRows = seedSheet([factCells("100", "500")]);
+      mockedXLSX.utils.sheet_to_json
+        .mockReturnValueOnce(sheetRows)
+        .mockReturnValueOnce(sheetRows);
+
+      const writtenCsvs: string[] = [];
+      mockedFs.writeFileSync.mockImplementation((_path: any, content: any) => {
+        writtenCsvs.push(String(content));
+      });
+
       const result = service.processSeedDirectory();
 
-      expect(result).toEqual([]); // Should return empty array
+      expect(result).toHaveLength(2);
+      expect(writtenCsvs).toHaveLength(2);
+
+      // The fact (column 1) and left object (column 2) of the data line
+      const cells = (csv: string) => {
+        const [ids, data] = csv
+          .split("\n")
+          .map((line) => line.split(",").map((c) => c.replace(/"/g, "")));
+        return [data[ids.indexOf("1")], data[ids.indexOf("2")]];
+      };
+
+      const [factA, entityA] = cells(writtenCsvs[0]);
+      const [factB, entityB] = cells(writtenCsvs[1]);
+
+      // First file allocates from the configured minimums
+      expect(entityA).toBe("1000000000");
+      expect(factA).toBe("2000000000");
+
+      // Second file continues the counters — no collision with file one
+      expect(entityB).toBe("1000000001");
+      expect(factB).toBe("2000000001");
+      expect(entityB).not.toBe(entityA);
+      expect(factB).not.toBe(factA);
+    });
+
+    it("should fail the whole seed run on an unresolvable full_definition token", () => {
+      // A method-definition row with a token referencing a temp UID that
+      // no row of this file introduced
+      mockedXLSX.utils.sheet_to_json.mockReturnValue([
+        ["header"],
+        ["1", "2", "4", "60", "201"], // column IDs
+        ["header"],
+        [
+          "100", // fact_uid (temp)
+          "601", // lh_obj_uid (temp, the method entity)
+          '{"dsl": "let $x = @{999}"}', // full_definition with unknown token
+          "1225",
+          "Relica method definition",
+        ],
+      ]);
+
+      expect(() => service.processSeedDirectory()).toThrow(
+        /Unresolvable token @\{999\}/,
+      );
+    });
+
+    it("should process seed files in sorted order for deterministic allocation", () => {
+      mockedFs.readdirSync.mockReturnValue([
+        "199_second.xls",
+        "099_first.xlsx",
+      ] as any);
+
+      service.processSeedDirectory();
+
+      const processedPaths = mockedXLSX.readFile.mock.calls.map(
+        (c: any[]) => c[0],
+      );
+      expect(processedPaths[0]).toContain("099_first.xlsx");
+      expect(processedPaths[1]).toContain("199_second.xls");
+    });
+  });
+
+  describe("Seeding guard (#1374)", () => {
+    let error: jest.SpyInstance;
+    let log: jest.SpyInstance;
+
+    beforeEach(() => {
+      error = jest.spyOn(console, "error").mockImplementation(() => undefined);
+      log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      error.mockRestore();
+      log.mockRestore();
+    });
+
+    it("fails without seeding when the emptiness check fails", async () => {
+      const postgres = module.get(PostgresService) as any;
+      postgres.isDatabaseEmpty.mockRejectedValue(new Error("connection reset"));
+      const seedFiles = jest.spyOn(service, "processSeedDirectory");
+
+      const result = await service.seedDatabase();
+
+      expect(result).toEqual({ success: false, error: "connection reset" });
+      expect(seedFiles).not.toHaveBeenCalled();
+    });
+
+    it("skips seeding a database that already holds data", async () => {
+      const postgres = module.get(PostgresService) as any;
+      postgres.isDatabaseEmpty.mockResolvedValue(false);
+      const seedFiles = jest.spyOn(service, "processSeedDirectory");
+
+      const result = await service.seedDatabase();
+
+      expect(result).toEqual({ success: true });
+      expect(seedFiles).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Full Definition Token Substitution (#790)", () => {
+    const uidMapWith = (entityMappings: Record<number, number>): UidMap => ({
+      entityMappings,
+      factMappings: {},
+      nextFreeUid: 1000000100,
+      nextFreeFactUid: 2000000100,
+    });
+
+    describe("substituteFullDefinitionTokens", () => {
+      it("should substitute @{N} tokens from entity mappings", () => {
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
+        const uidMap = uidMapWith({ 600: 1000000042, 709: 1000000050 });
+
+        const dsl =
+          '{"dsl": "invoke: subjectTo($ref, occurrenceKindUid=@{709}) / let $k = @{600}"}';
+        const result = substitute(dsl, uidMap);
+
+        expect(result).toBe(
+          '{"dsl": "invoke: subjectTo($ref, occurrenceKindUid=1000000050) / let $k = 1000000042"}',
+        );
+      });
+
+      it("should return token-free input byte-identical", () => {
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
+        const uidMap = uidMapWith({});
+
+        // Prose with numbers, braces, even an email-style @ — none are tokens
+        const prose =
+          "a vehicle {with wheels} per ISO 1146, contact x@y.org, rel 1225";
+        expect(substitute(prose, uidMap)).toBe(prose);
+        expect(substitute("", uidMap)).toBe("");
+      });
+
+      it("should throw TokenSubstitutionError on unknown token", () => {
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
+        const uidMap = uidMapWith({ 600: 1000000042 });
+
+        expect(() => substitute("let $x = @{999}", uidMap)).toThrow(
+          /Unresolvable token @\{999\}/,
+        );
+      });
+
+      it("should substitute negative @{N} tokens (#939)", () => {
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
+        const uidMap = uidMapWith({ [-939001]: 1000000060 });
+
+        expect(substitute("occurrenceKindUid=@{-939001}", uidMap)).toBe(
+          "occurrenceKindUid=1000000060",
+        );
+      });
+
+      it("should substitute mixed positive and negative tokens in one body (#939)", () => {
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
+        const uidMap = uidMapWith({ 600: 1000000042, [-939002]: 1000000061 });
+
+        expect(
+          substitute("let $a = @{600} / let $b = @{-939002}", uidMap),
+        ).toBe("let $a = 1000000042 / let $b = 1000000061");
+      });
+
+      it("should throw TokenSubstitutionError on unknown negative token (#939)", () => {
+        const substitute = (service as any).substituteFullDefinitionTokens.bind(
+          service,
+        );
+        const uidMap = uidMapWith({ [-939001]: 1000000060 });
+
+        expect(() => substitute("let $x = @{-939099}", uidMap)).toThrow(
+          /Unresolvable token @\{-939099\}/,
+        );
+      });
+    });
+
+    describe("isMethodDefinitionRow", () => {
+      it("should gate on rel 1225 + rh_object_name string match", () => {
+        const isMethodDef = (service as any).isMethodDefinitionRow.bind(
+          service,
+        );
+
+        expect(
+          isMethodDef({ "60": "1225", "201": "Relica method definition" }),
+        ).toBe(true);
+        // Ordinary classification row
+        expect(isMethodDef({ "60": "1225", "201": "vehicle" })).toBe(false);
+        // Taxonomy row against the method-def kind name (wrong relation)
+        expect(
+          isMethodDef({ "60": "1146", "201": "Relica method definition" }),
+        ).toBe(false);
+        expect(isMethodDef({})).toBe(false);
+      });
+    });
+
+    describe("processRow integration", () => {
+      const columnIds = ["1", "2", "4", "60", "201"];
+
+      it("should substitute tokens on method-definition rows using same-file mappings", () => {
+        const processRow = (service as any).processRow.bind(service);
+
+        // Seed the map as if an earlier row introduced temp 709
+        const uidMap: UidMap = uidMapWith({ 709: 1000000050 });
+
+        const row = [
+          "100", // temp fact uid
+          "601", // temp entity uid (method entity)
+          '{"dsl": "occurrenceKindUid=@{709}"}',
+          "1225",
+          "Relica method definition",
+        ];
+
+        const [, resultRow] = processRow(uidMap, row, 1, columnIds);
+
+        expect(resultRow).not.toBeNull();
+        expect(resultRow[2]).toBe('{"dsl": "occurrenceKindUid=1000000050"}');
+      });
+
+      it("should leave non-method-definition rows byte-identical even if they contain @{", () => {
+        const processRow = (service as any).processRow.bind(service);
+        const uidMap: UidMap = uidMapWith({});
+
+        const prose = "looks like a token @{999} but this is prose";
+        const row = ["100", "601", prose, "1146", "vehicle"];
+
+        const [, resultRow] = processRow(uidMap, row, 1, columnIds);
+
+        expect(resultRow).not.toBeNull();
+        expect(resultRow[2]).toBe(prose);
+      });
+
+      it("should propagate TokenSubstitutionError instead of dropping the row", () => {
+        const processRow = (service as any).processRow.bind(service);
+        const uidMap: UidMap = uidMapWith({});
+
+        const row = [
+          "100",
+          "601",
+          "@{999}",
+          "1225",
+          "Relica method definition",
+        ];
+
+        expect(() => processRow(uidMap, row, 1, columnIds)).toThrow(
+          /Unresolvable token/,
+        );
+      });
     });
   });
 
@@ -472,22 +792,9 @@ describe("BatchService", () => {
 
       it("should handle invalid dates", () => {
         expect(service["formatDate"]("invalid")).toBe("invalid");
-        expect(service["formatDate"](null)).toBe("null");
-        expect(service["formatDate"](undefined)).toBe("undefined");
-      });
-    });
-
-    describe("tryParseLong", () => {
-      it("should parse valid integers", () => {
-        expect(service["tryParseLong"]("123")).toBe(123);
-        expect(service["tryParseLong"]("1,000")).toBe(1000); // removes commas
-        expect(service["tryParseLong"]("0")).toBe(0);
-      });
-
-      it("should return null for invalid integers", () => {
-        expect(service["tryParseLong"]("abc")).toBeNull();
-        expect(service["tryParseLong"]("123.45")).toBe(123); // parseInt truncates
-        expect(service["tryParseLong"]("")).toBeNull();
+        // Empty cells stay empty — not literal "null"/"undefined" strings
+        expect(service["formatDate"](null)).toBe("");
+        expect(service["formatDate"](undefined)).toBe("");
       });
     });
   });

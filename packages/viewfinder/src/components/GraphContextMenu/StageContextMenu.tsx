@@ -16,25 +16,25 @@ import { Search as SearchIcon } from "@mui/icons-material";
 import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import type { Uid } from "@relica/types";
 
 const CLEAR_ALL = "Clear all";
 const SEARCH = "Search";
 
 interface IndividualContextMenuProps {
-  // uid: number;
+  // uid: Uid;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  // setUidToDelete: (uid: number) => void;
+  // setUidToDelete: (uid: Uid) => void;
   // setWarnIsOpen: (isOpen: boolean) => void;
   setSearchUIOpen: (isOpen: boolean) => void;
 }
 
 const StageContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
-
   const rootStore: any = useStores();
-  const {  authStore } = rootStore;
+  const { authStore } = rootStore;
 
   const {
     // uid,
@@ -46,13 +46,16 @@ const StageContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
     setSearchUIOpen,
   } = props;
 
-  const handleItemClick = (e) => {
+  const handleItemClick = (e: React.MouseEvent<HTMLElement>) => {
     const value = e.currentTarget.getAttribute("value");
     switch (value) {
       case CLEAR_ALL:
         const userId = authStore.userId;
         const environmentId = rootStore.environmentId;
-        portalSocket.send(PortalUserActions.CLEAR_ENTITIES, {userId, environmentId});
+        portalSocket.send(PortalUserActions.CLEAR_ENTITIES, {
+          userId,
+          environmentId,
+        });
         handleClose();
         break;
       case SEARCH:

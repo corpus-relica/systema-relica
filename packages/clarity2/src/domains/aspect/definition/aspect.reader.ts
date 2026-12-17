@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { EntityBaseService } from "../../../foundation/core/entity/entity-base.service";
 import { KindOfAspect } from "../shared/aspect.types";
+import { Uid } from "@relica/types";
 
 /**
  * Aspect Definition Reader
@@ -12,30 +12,25 @@ import { KindOfAspect } from "../shared/aspect.types";
 export class AspectReader {
   private readonly logger = new Logger(AspectReader.name);
 
-  constructor(
-    private readonly archivistService: ArchivistService,
-    private readonly entityModelService: EntityBaseService,
-  ) {}
+  constructor(private readonly entityModelService: EntityBaseService) {}
 
   /**
    * Retrieve kind of aspect model
    */
-  async retrieveKindOfAspectModel(uid: number, visibleCollections: number[] = []): Promise<KindOfAspect> {
+  async retrieveKindOfAspectModel(
+    uid: Uid,
+    visibleCollections: Uid[] = [],
+  ): Promise<KindOfAspect> {
     try {
       this.logger.debug(`Retrieving kind of aspect model for UID: ${uid}`);
 
-      // Get base entity model
-      const baseModel =
-        await this.entityModelService.retrieveKindOfEntityModel(uid, visibleCollections);
+      // The base kind model, with its values (#1156, #1226).
+      const baseModel = await this.entityModelService.retrieveKindOfEntityModel(
+        uid,
+        visibleCollections,
+      );
 
-      return {
-        ...baseModel,
-        category: "aspect",
-        // TODO: Add aspect-specific properties from Clojure service
-        // Properties to add in future:
-        // - possible_possessors: entities that can have this aspect
-        // - qualifications: possible qualifications for this aspect
-      };
+      return { ...baseModel, category: "aspect" };
     } catch (error) {
       this.logger.error(
         `Failed to retrieve kind of aspect model for UID: ${uid}`,

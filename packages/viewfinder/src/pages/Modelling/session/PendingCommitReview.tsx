@@ -1,207 +1,120 @@
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
-  Chip,
-  CircularProgress,
-  Divider,
+  MenuItem,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import CancelIcon from "@mui/icons-material/Cancel";
-import { useQuery } from "@tanstack/react-query";
+import SaveIcon from "@mui/icons-material/Save";
 import { EntityActions } from "@relica/websocket-contracts";
+import type { StepViewModel, Uid } from "@relica/types";
 import { portalWs } from "../../../socket";
-import type { StepViewModel } from "@relica/types";
-
-interface PendingCommitReviewProps {
-  viewModel: StepViewModel;
-  isLoading: boolean;
-  onBack: () => void;
-  onCommit: (collectionUid: number, collectionName: string) => void;
-  onAbort: () => void;
-}
+import {
+  initialCollection,
+  writableCollectionsOf,
+} from "../writableCollections";
+import { PreviewPanel } from "./PreviewPanel";
+import { SessionDrafts } from "./SessionDrafts";
+import type { ModellingSession } from "../../../hooks/useModellingSession";
 
 /**
- * Review screen before persisting draft facts/entities to the KG.
- *
- * Displays:
- *  - Draft facts as a table (lh / rel / rh)
- *  - Draft entities as chip list
- *  - Collection selector
- *  - Commit / Back / Abort actions
+ * The last look before writing (#1163): every fact the session will write,
+ * with Clarity2's checks and Archivist's verdict, and the collection to
+ * write to (only those you may write to, #1102). Commit sends the key of
+ * this preview: if the session changed since, it is refused. A rejection
+ * shows Archivist's reasons and keeps the session.
  */
-export const PendingCommitReview: React.FC<PendingCommitReviewProps> = ({
+export function PendingCommitReview({
   viewModel,
-  isLoading,
-  onBack,
-  onCommit,
-  onAbort,
-}) => {
-  const { draftFacts, draftEntities } = viewModel;
-
-  const [selectedCollection, setSelectedCollection] = useState<{
-    uid: number;
-    name: string;
-  } | null>(null);
-
-  const { data: collections, isLoading: collectionsLoading } = useQuery({
+  session,
+}: {
+  viewModel: StepViewModel;
+  session: ModellingSession;
+}) {
+  const { data: collectionItems } = useQuery({
     queryKey: ["collections"],
     queryFn: () => portalWs.sendRequest(EntityActions.COLLECTIONS_GET, {}),
   });
+  const writable = writableCollectionsOf(collectionItems);
+  const [collectionUid, setCollectionUid] = useState<Uid | null>(null);
+  useEffect(() => {
+    if (collectionUid) return;
+    const initial = initialCollection(writable);
+    if (initial) setCollectionUid(initial.uid);
+  }, [collectionItems]);
 
-  const collectionOptions: { uid: number; name: string }[] = (
-    collections ?? []
-  ).map((c: any) => ({ uid: c.uid ?? c.collection_uid, name: c.name ?? c.collection_name }));
+  const preview = viewModel.preview;
+  const errors = preview?.errors ?? [];
+  const rejected =
+    preview?.factCheck?.status === "checked" &&
+    preview.factCheck.valid === false;
+  const blocked =
+    !preview || errors.length > 0 || rejected || preview.facts.length === 0;
+  const reason = !preview
+    ? "There is no preview yet."
+    : errors.length
+      ? "Fix what the checks list first."
+      : rejected
+        ? "Archivist would reject these facts."
+        : preview.facts.length === 0
+          ? "There is nothing to write."
+          : null;
 
   return (
-    <Box>
-      <Typography variant="h6" gutterBottom>
-        Review &amp; Commit
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Review the entities and facts created in this session before committing
-        them to the knowledge graph.
-      </Typography>
-
-      {/* Draft entities */}
-      {draftEntities.length > 0 && (
-        <Box sx={{ mb: 3 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            New Entities ({draftEntities.length})
-          </Typography>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            {draftEntities.map((entity) => (
-              <Chip
-                key={entity.uid}
-                label={entity.name}
-                size="small"
-                sx={{
-                  bgcolor: "warning.light",
-                  color: "warning.contrastText",
-                }}
-              />
-            ))}
-          </Stack>
-        </Box>
-      )}
-
-      {/* Draft facts table */}
-      {draftFacts.length > 0 && (
-        <Box sx={{ mb: 3 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Facts ({draftFacts.length})
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>LH UID</TableCell>
-                  <TableCell>Subject</TableCell>
-                  <TableCell>Rel UID</TableCell>
-                  <TableCell>Relation</TableCell>
-                  <TableCell>RH UID</TableCell>
-                  <TableCell>Object</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {draftFacts.map((fact) => (
-                  <TableRow key={fact.draftId}>
-                    <TableCell sx={{ color: "text.secondary", fontFamily: "monospace", fontSize: "0.75rem" }}>{fact.lh_object_uid}</TableCell>
-                    <TableCell>{fact.lh_object_name}</TableCell>
-                    <TableCell sx={{ color: "text.secondary", fontFamily: "monospace", fontSize: "0.75rem" }}>{fact.rel_type_uid}</TableCell>
-                    <TableCell>{fact.rel_type_name}</TableCell>
-                    <TableCell sx={{ color: "text.secondary", fontFamily: "monospace", fontSize: "0.75rem" }}>{fact.rh_object_uid}</TableCell>
-                    <TableCell>{fact.rh_object_name}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Box>
-      )}
-
-      {draftFacts.length === 0 && draftEntities.length === 0 && (
-        <Alert severity="info" sx={{ mb: 3 }}>
-          No facts or entities were created in this session.
-        </Alert>
-      )}
-
-      <Divider sx={{ my: 2 }} />
-
-      {/* Collection selector */}
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="subtitle2" gutterBottom>
-          Target Collection
+    <Paper variant="outlined" sx={{ p: 2 }}>
+      <Stack spacing={2}>
+        <Typography variant="h6">Review and write</Typography>
+        <Typography variant="body2" color="text.secondary">
+          Everything this session defines, as it will be written. Nothing is in
+          the graph until you write it.
         </Typography>
-        <Autocomplete
-          size="small"
-          loading={collectionsLoading}
-          options={collectionOptions}
-          value={selectedCollection}
-          getOptionLabel={(opt) => opt.name}
-          isOptionEqualToValue={(a, b) => a.uid === b.uid}
-          onChange={(_e, val) => setSelectedCollection(val)}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              placeholder="Select collection..."
-            />
-          )}
-          sx={{ maxWidth: 400 }}
+        <PreviewPanel preview={preview} height={400} />
+        <SessionDrafts
+          viewModel={viewModel}
+          disabled={session.isLoading}
+          onEdit={(uid) => session.sendEvent({ type: "EDIT_DRAFT", uid })}
         />
-      </Box>
-
-      {/* Actions */}
-      <Stack direction="row" spacing={1} justifyContent="flex-end">
-        <Button
-          variant="outlined"
-          color="error"
-          startIcon={<CancelIcon />}
-          onClick={onAbort}
-          disabled={isLoading}
+        <TextField
+          select
+          size="small"
+          label="Write to collection"
+          value={collectionUid ?? ""}
+          onChange={(e) => setCollectionUid(e.target.value || null)}
+          sx={{ maxWidth: 360 }}
         >
-          Abort
-        </Button>
-        <Button
-          variant="outlined"
-          startIcon={<ArrowBackIcon />}
-          onClick={onBack}
-          disabled={isLoading}
-        >
-          Back
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={
-            isLoading ? (
-              <CircularProgress size={16} color="inherit" />
-            ) : (
-              <CheckIcon />
-            )
-          }
-          onClick={() => {
-            if (selectedCollection) {
-              onCommit(selectedCollection.uid, selectedCollection.name);
-            }
-          }}
-          disabled={isLoading || !selectedCollection}
-        >
-          Commit
-        </Button>
+          {writable.map((item) => (
+            <MenuItem key={item.uid} value={item.uid}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        {reason && <Alert severity="warning">{reason}</Alert>}
+        <Box sx={{ display: "flex", gap: 1 }}>
+          <Button
+            startIcon={<ArrowBackIcon />}
+            disabled={session.isLoading}
+            onClick={() => session.sendEvent({ type: "BACK" })}
+          >
+            Back
+          </Button>
+          <Box sx={{ flex: 1 }} />
+          <Button
+            variant="contained"
+            color="success"
+            startIcon={<SaveIcon />}
+            disabled={session.isLoading || blocked || !collectionUid}
+            onClick={() => collectionUid && session.commit(collectionUid)}
+          >
+            Write to the graph
+          </Button>
+        </Box>
       </Stack>
-    </Box>
+    </Paper>
   );
-};
+}

@@ -21,7 +21,7 @@
 - **Dependents**: Portal (API gateway), Frontend applications for knowledge exploration
 - **Data Stores**: 
   - PostgreSQL: Environment definitions, user sessions, loaded fact collections
-  - Via ArchivistSocketClient: Access to Neo4j knowledge graph data
+  - Via ArchivistSocketClient: Access to the knowledge graph (Archivist's PostgreSQL facts)
 
 ## CODE STRUCTURE (AI Navigation)
 - **Entry Point**: src/main.ts:bootstrap() (line 4)
@@ -47,12 +47,32 @@
   - Search Integration: Load search results into environment with ApertureActions.SEARCH_LOAD_TEXT
   - Fact Collection Management: Track loaded facts per user environment for contextual exploration
 - **State Management**: Stateful service with PostgreSQL persistence of environment state
+- **Cascade eviction** (#1050): Archivist announces every committed deletion (`FactEvents.DELETED` `{ fact_uids, deletedFacts }`, `EntityEvents.DELETED` `{ uids, deletedFacts }`), whoever deleted.
+  - `ApertureGateway` passes them to `EnvironmentService.evictDeleted(factUids, entityUids)`, which removes the facts, and every fact touching a deleted entity, from each environment holding them. It works from the environment's own stored facts.
+  - It then broadcasts `UNLOADED_FACTS` once per changed environment, with the removed facts and the entities no remaining fact refers to, and **no `origin`** (#995).
+  - Evictions run one at a time, so overlapping per-fact events can't re-save each other's facts.
+- **Cascade updates** (#1377): Archivist announces every committed rewrite of existing facts, whoever made it: `FactEvents.UPDATED` `{ fact }`, `EntityEvents.RENAMED` `{ entity_uid, new_name, changes }`, `EntityEvents.COLLECTION_UPDATED` `{ collection_uid, collection_name, facts }`.
+  - `ApertureGateway` parses each with its contract schema (a malformed one is logged and skipped) and passes `{ fact_uid, set }` patches to `EnvironmentService.applyChanges(patches, collection?)`: an edit replaces the row, a rename sets the name columns Archivist rewrote, a collection update also sets `collection_name` on every fact in that collection.
+  - Only facts an environment already holds change: an edit never brings back a fact it evicted, or adds one it never loaded. An environment that already reads that way isn't written.
+  - It then broadcasts `UPDATED_FACTS` (`aperture.facts/updated`) `{ facts, userId, environmentId }` once per changed environment, with the changed facts and **no `origin`**. Portal forwards it to `env:<id>` as `system:updatedFacts`; Viewfinder's `useUpdatedFactsSubscription` replaces the facts in place.
+  - After direct SQL (#951), `facts:touched` makes Archivist send `FactEvents.RESYNCED` `{ facts, missing }`: one run per event applies the facts as patches, then evicts the missing ones (500 facts per event, so a migration is a few runs, not one per fact).
+  - Evictions and updates share one queue (`serialize`), in the order Archivist announced them.
+- **Cascades don't touch `updated_at`**: a user's default environment is their newest (`findDefaultForUser`), so evictions and updates store `facts` with a raw `UPDATE environments SET facts` (`saveFacts`) that leaves the timestamp alone; `save()` and TypeORM's update builders would stamp it. Requests from the environment's own user still go through `update()`.
 - **Error Handling**: NestJS exception filters with BaseGateway standardized error responses
 - **Testing Approach**: Unit tests with PostgreSQL test containers and mocked ArchivistSocketClient
 - **Debugging Tips**: 
   - Monitor ArchivistSocketClient connection for data retrieval issues
   - Check environment fact collections for missing/stale data
   - Verify PostgreSQL environment persistence and user isolation
+
+## UIDS ARE TEXT (#32)
+
+Aperture holds every UID as the one `Uid` type of `@relica/types` (#26): digits or `#` and a number as written (`"#34E-1"`). A stored environment's facts are Archivist's rows, UIDs as text (#30), and Aperture compares them as text: no `Number()`, `parseInt` or number-keyed `Set`/`Map`. The UID lint rule is an error here.
+
+- **Evictions and rewrites compare text with text** (`EnvironmentService.evictDeleted`, `applyChanges`). They used to key their sets by `Number(uid)`: `Number("#34E-1")` is NaN and a `Set` holds one NaN, so deleting any `#` number evicted every fact that mentioned any `#` number. The removed fact UIDs go out on `aperture.facts/unloaded` as text.
+- **The selected entity and fact are text** (`selected_entity_id`, `selected_fact_id`), and an entity load passes the selected UID on as it is (it used `parseInt`, NaN for a `#` number, and found no relating facts).
+- **Environment ids are UUID text** in the contract (`EnvironmentIdSchema` takes no number) and in `ApertureSocketClient` (about twenty signatures typed it a number, which made Portal pass NaN, and a `findOne` miss falls back to the user's default environment with no error).
+- Relation literals (1190, 1487) are written as text. The specs use `#` number cases that fail on the old code.
 
 ## API SURFACE
 ### WebSocket API

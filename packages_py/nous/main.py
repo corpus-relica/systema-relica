@@ -3,174 +3,234 @@
 from rich import print
 import asyncio
 import logging
-import socketio
 from aiohttp import web
 
 # Import config first to load environment variables
 from src.config import *
 
-from src.clients.aperture import aperture_client
-from src.clients.archivist import archivist_client
-from src.clients.clarity import clarity_client
-
 from src.server import nous_socketio_server
+from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
-
-from src.agent.nous_agent import NOUSAgent
-from src.models.semantic_model import semantic_model
-from src.proxies.aperture_proxy import ApertureSocketIOProxy
-from src.proxies.archivist_proxy import ArchivistSocketIOProxy
-
-from src.agent.concept_placement import *
+from src.services.search_log import SearchLog
+from src.services.session_suggester import SessionSuggester, SuggestionError
+from src.environment import EnvironmentTracker
+from src.tools import ToolContext, build_agent_registry, build_registry
+from src.transport import PortalRestClient, PortalSessionManager
+from src.agent import (
+    NOUSAgent,
+    ProgressEmitter,
+    TurnContext,
+    build_system_prompt,
+    grounding_resolver,
+)
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-messages = []
+# Portal is the only service NOUS talks to (ADR-026). One authenticated
+# session per user, one REST client for tool calls.
+portal_sessions = PortalSessionManager()
+portal_rest = PortalRestClient()
+tools = build_agent_registry()
+
+# Environment awareness, per user.
+environments = {}
+
+# Where each user's conversation last looked, so "since your last message"
+# means something. Separate from the tracker: the tracker records the
+# environment's whole history, and a conversation's position in it is not its
+# business.
+turn_contexts = {}
+
+# One agent for the process. The model and the conversation checkpointer are
+# shared; the TOOLS are bound per turn, because they carry the asking user's
+# credential. Constructed lazily so importing this module does not require an
+# API key — the health endpoint and the socket server must come up regardless.
+_agent = None
+
+
+def agent() -> NOUSAgent:
+    global _agent
+    if _agent is None:
+        _agent = NOUSAgent(registry=tools, search_log=SearchLog(NOUS_SEARCH_LOG))
+    return _agent
+
+
+# Modelling session proposals (#1170). Its own registry, reads only: a
+# suggestion must not write to the graph or move the person's screen, so it
+# does not get the agent's environment tools. Lazy for the same reason as the
+# agent.
+_session_suggester = None
+
+
+def session_suggester() -> SessionSuggester:
+    global _session_suggester
+    if _session_suggester is None:
+        _session_suggester = SessionSuggester(registry=build_registry())
+    return _session_suggester
+
+
+async def handle_session_suggest(user_id, session_id, view_model, jwt):
+    """Proposals for a modelling session's current step, read as its owner.
+
+    The credential rides in the ToolContext for this run only; the model never
+    sees it and nothing keeps it.
+    """
+    ctx = ToolContext(rest=portal_rest, jwt=jwt, user_id=str(user_id))
+    try:
+        return await session_suggester().suggest(view_model, ctx)
+    except SuggestionError:
+        raise
+    except Exception as e:
+        logger.error(
+            f"Suggesting for session '{session_id}' failed: {e}", exc_info=True
+        )
+        raise SuggestionError(
+            f"NOUS could not suggest anything for this step: {e}"
+        ) from e
+
+
+async def environment_for(user_id: str, session) -> EnvironmentTracker:
+    """The tracker for this user, subscribed to their event stream."""
+    tracker = environments.get(str(user_id))
+    if tracker is None:
+        tracker = EnvironmentTracker(
+            environment_id=session.scope.environment_id if session.scope else None
+        )
+        tracker.subscribe(session)
+        environments[str(user_id)] = tracker
+    return tracker
+
+
+def turn_context_for(user_id: str, tracker) -> TurnContext:
+    context = turn_contexts.get(str(user_id))
+    if context is None:
+        context = TurnContext(tracker)
+        turn_contexts[str(user_id)] = context
+    return context
 
 
 async def main():
     print("RELICA :: NOUS :: STARTING UP....")
 
-    async def retrieveEnv(user_id:str, env_id: str) -> dict:
-        try:
-            # Connect if not already connected
-            if not aperture_client.is_connected():
-                await aperture_client.connect()
+    async def handle_user_input(
+        user_id,
+        env_id,
+        message,
+        client_id: str,
+        request_id: str = None,
+        jwt: str = None,
+    ):
+        """Handle user input received via WebSocket.
 
-            result = await aperture_client.retrieve_environment(
-                user_id=user_id,
-                environment_id=env_id
-            )
-            print("*******************************************")
-            print(result)
+        `request_id` is Portal's correlation id (#987), threaded through
+        untouched so the answer can be routed back to the client that asked.
+        It is deliberately NOT passed to the agent — it is transport
+        bookkeeping, not context.
 
-            env = result
-            facts = env.get("facts", [])
-
-            await semantic_model.addFacts(facts)
-            semantic_model.selected_entity = env.get("selected_entity_id")
-
-            return env
-        except Exception as e:
-            print(f"Error retrieving environment: {e}")
-            return None
-
-    async def handle_user_input(user_id, env_id, message, client_id: str):
-        """Handle user input received via WebSocket."""
-        logger = logging.getLogger(__name__)
+        `jwt` is the asking user's own credential (#988). Everything NOUS reads
+        it reads as that user, through Portal, in that user's collection scope.
+        It is never given to the agent — it rides in the ToolContext, so the
+        tools read as the user without the model ever seeing a credential.
+        """
         logger.info(
-            f"Handling input for user '{user_id}', env '{env_id}', client '{client_id}': '{message}'"
-        )
-        logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
-
-        # Ensure clients are connected
-        if not aperture_client.is_connected():
-            await aperture_client.connect()
-        if not archivist_client.is_connected():
-            await archivist_client.connect()
-
-        # 2. Create proxy clients for the agent using the existing Socket.IO connections
-        aperture_proxy = ApertureSocketIOProxy(aperture_client, user_id, env_id)
-        archivist_proxy = ArchivistSocketIOProxy(archivist_client, user_id, env_id)
-
-        # 3. Instantiate the NOUSAgent
-        agent = NOUSAgent(
-            aperture_client=aperture_proxy,
-            archivist_client=archivist_proxy,
-            semantic_model=semantic_model,
-            user_id=user_id,
-            env_id=env_id,
+            f"Handling input for user '{user_id}', env '{env_id}', "
+            f"client '{client_id}': '{message}'"
         )
 
-        await retrieveEnv(user_id, env_id)
+        if not jwt:
+            await nous_socketio_server.send_error_message(
+                client_id,
+                "NOUS needs an authenticated user session to read the graph.",
+                request_id,
+            )
+            return
 
-        # 4. Invoke the agent to process the input
         try:
-            # Assuming the agent returns the final answer to send to the user
-            messages.append({"role": "user", "content": message})
-            final_answer_raw = await agent.handleInput(messages)
-            final_answer = (
-                final_answer_raw.strip()
-                if isinstance(final_answer_raw, str)
-                else final_answer_raw
-            )
-            messages.append({"role": "assistant", "content": final_answer})
+            session = await portal_sessions.session_for(user_id, jwt)
+            tracker = await environment_for(user_id, session)
 
-            logger.info(f"Final answer: {final_answer}")
-            logger.info(
-                f"Agent processed message from user '{user_id}', sending response to client '{client_id}'."
+            # Reconcile every turn: the event stream is an accelerator, not the
+            # source of truth, so anything missed during a reconnect heals here.
+            # Done BEFORE the header is built, or the agent would reason about
+            # a stale picture of what the user is looking at.
+            await tracker.reconcile(portal_rest, jwt)
+
+            ctx = ToolContext(
+                rest=portal_rest,
+                jwt=jwt,
+                user_id=str(user_id),
+                environment_id=(
+                    session.scope.environment_id if session.scope else None
+                ),
             )
-            # 4. Send the final answer back to the user via Socket.IO
-            await nous_socketio_server.send_final_answer(client_id, final_answer)
+
+            # First credentialed turn pays for the graph lookups; every turn
+            # after reads the cache (ADR-026 leaves nothing to read with at
+            # boot, so this cannot happen at startup).
+            grounding = await grounding_resolver.get(tools, ctx)
+
+            turn_context = turn_context_for(user_id, tracker)
+
+            turn = await agent().run(
+                ctx=ctx,
+                message=message,
+                # Threaded per user, matching how sessions and trackers are
+                # keyed — this is what carries conversation history.
+                thread_id=str(user_id),
+                # The same text every turn, so it stays cached; what changes
+                # per turn travels with the message as `context` instead.
+                system_prompt=build_system_prompt(grounding=grounding.render()),
+                context=turn_context.header(session.scope),
+                on_step=ProgressEmitter(
+                    nous_socketio_server, client_id, request_id
+                ),
+            )
+
+            await nous_socketio_server.send_final_answer(
+                client_id, turn.answer, request_id
+            )
         except Exception as e:
             logger.error(
-                f"Agent processing failed for user '{user_id}', client '{client_id}': {e}",
+                f"Failed handling input for user '{user_id}', "
+                f"client '{client_id}': {e}",
                 exc_info=True,
             )
-            # Send error message via Socket.IO
             await nous_socketio_server.send_error_message(
-                client_id, f"An error occurred: {e}"
+                client_id, f"An error occurred: {e}", request_id
             )
-
-    print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
 
     # Register async handler with Socket.IO server
     nous_socketio_server.set_nous_handler(handle_user_input)
-    
+
+    # Modelling session proposals (#1170)
+    nous_socketio_server.set_session_suggester(handle_session_suggest)
+
     # Register definition generator with Socket.IO server
-    nous_socketio_server.set_definition_generator(definition_generator.generate_definition)
+    nous_socketio_server.set_definition_generator(
+        definition_generator.generate_definition
+    )
 
-    # Connect to services
-    clarity_connected = await clarity_client.connect()
-    print(f"Clarity connection status: {clarity_connected}")
+    # No service connections at boot. Portal starts AFTER NOUS in the
+    # documented startup order, and sessions are per-user anyway — they are
+    # established lazily on the first request that carries a credential.
+    from src.agent import agent_model_name, tracing_enabled
 
-    # Use the singleton aperture_client for connection
-    aperture_connected = await aperture_client.connect()
-    print(f"Aperture connection status: {aperture_connected}")
-    
-    # Connect to Archivist for definition generation
-    archivist_connected = await archivist_client.connect()
-    print(f"Archivist connection status: {archivist_connected}")
-
-    # Check connections before retrieving environment
-    if aperture_connected:
-        pass
-        # Call retrieveEnv which uses the singleton client
-        # env = await retrieveEnv()
-        # print(f">>>>>>>>>> Retrieved environment - direct socketio: {env is not None}")
-        # archivist_proxy = ArchivistSocketIOProxy(archivist_client, 34, "bb121d97-1ab4-4cd3-bcb9-54459ad9b9b3")
-
-        # foo = await categorizeConceptType('Chrysanthemum')
-        # print('FOOOOOOOOOOOO', foo)
-
-        # bar = await get_subtypes_with_definitions(
-        #     730063, #731005, #730044,
-        #     archivist_proxy
-        # )
-        # print("BBBBAAAAARRR", bar)
-
-        # baz = await select_best_subtype('Volkswagen GTI', 'is a hot hatch', bar)
-        # print("BAAAAAAAAAZZZ", baz)
-
-        # foobarbaz = await find_best_placement_recursive('Volkswagen GTI', 'is a hot hatch', 730044, archivist_proxy)
-        # foobarbaz = await find_best_placement_recursive('Chrysanthemum', 'is a flower', 730044, archivist_proxy)
-        # foobarbaz = await find_best_placement_recursive('emotion', '', 790123, archivist_proxy)
-        # print("FOOOOOBAAAARRRBAAAZZ", foobarbaz)
-
-        # bro = await infer_definition("Chrysanthemum")
-        # print("INFERED DEF", bro)
-
-        # sis = await place_concept("Meeting", archivist_proxy)
-        # print("GOT PLACEMENT", sis)
-
-    else:
-        print("Cannot retrieve environment - Aperture not connected")
+    print(
+        f"NOUS ready. Portal: {PORTAL_URL}. Tools: {len(tools.names())}. "
+        f"Model: {agent_model_name()}. "
+        f"LangSmith: {'on' if tracing_enabled() else 'off'}."
+    )
 
 
 if __name__ == "__main__":
     # Create aiohttp app for Socket.IO
     app = web.Application()
+
+    # HTTP health, registered BEFORE socket.io attaches so the route is not
+    # shadowed by the socket.io catch-all.
+    register_health_routes(app, PORTAL_URL, portal_sessions)
 
     # Attach Socket.IO to aiohttp app
     nous_socketio_server.sio.attach(app)

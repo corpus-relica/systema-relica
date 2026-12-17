@@ -8,10 +8,11 @@ export class AppService {
       version: "0.0.1",
       description:
         "System initialization, monitoring, and batch operations service",
+      // The HTTP routes Prism serves; setup and export are WebSocket actions.
       endpoints: {
+        status: "/status",
         health: "/health",
-        setup: "/setup",
-        batch: "/batch",
+        batchStatus: "/batch/status",
         websocket: "ws://localhost:3005",
       },
     };

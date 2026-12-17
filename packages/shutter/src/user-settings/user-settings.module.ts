@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { UserSettings } from "../entities/user-settings.entity";
 import { UserSettingsService } from "./user-settings.service";
 import { UserSettingsController } from "./user-settings.controller";
+import { CollectionOwnersController } from "./collection-owners.controller";
 import { TokensModule } from "../tokens/tokens.module";
 
 @Module({
@@ -11,7 +12,7 @@ import { TokensModule } from "../tokens/tokens.module";
     TokensModule, // Required for AuthGuard dependency injection
   ],
   providers: [UserSettingsService],
-  controllers: [UserSettingsController],
+  controllers: [UserSettingsController, CollectionOwnersController],
   exports: [UserSettingsService],
 })
 export class UserSettingsModule {}

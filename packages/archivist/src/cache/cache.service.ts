@@ -1,185 +1,115 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
-import { Redis } from 'ioredis';
-import { InjectRedis } from '@nestjs-modules/ioredis';
-import { Fact } from '@relica/types';
+import { Injectable, Inject, Logger, forwardRef } from "@nestjs/common";
+import { Redis } from "ioredis";
+import { InjectRedis } from "@nestjs-modules/ioredis";
 
-import { LinearizationService } from '../linearization/linearization.service';
+import {
+  LinearizationService,
+  LineageC3Error,
+} from "../linearization/linearization.service";
+import {
+  currentScope,
+  deferToCommit,
+  TransactionScope,
+} from "../graph/transaction-scope";
+import { isUid, Uid } from "@relica/types";
+
+/** Relations whose facts define the taxonomy the lineage/subtypes caches mirror. */
+export const TAXONOMY_REL_TYPES: readonly Uid[] = ["1146", "1726"];
+
+export function isTaxonomyRel(relTypeUid: unknown): boolean {
+  return TAXONOMY_REL_TYPES.includes(relTypeUid as Uid);
+}
+
+/** The lh of every taxonomy fact among `facts`: what reconcile needs. */
+export function taxonomyLhUids(
+  facts: { lh_object_uid: unknown; rel_type_uid: unknown }[],
+): Uid[] {
+  return facts
+    .filter((fact) => isTaxonomyRel(fact.rel_type_uid))
+    .map((fact) => fact.lh_object_uid as Uid);
+}
+
+type FactTriple = {
+  lh_object_uid: unknown;
+  rel_type_uid: unknown;
+  rh_object_uid: unknown;
+};
+
+/**
+ * What reconcile needs after a fact changed from `before` to `after`: the lh
+ * of both sides when the triple changed and either side is taxonomy. Edits
+ * that leave the triple alone (names, definitions, collection) need nothing.
+ */
+export function taxonomyChange(before: FactTriple, after: FactTriple): Uid[] {
+  const same = (key: keyof FactTriple) => before[key] === after[key];
+  if (same("lh_object_uid") && same("rel_type_uid") && same("rh_object_uid")) {
+    return [];
+  }
+  return taxonomyLhUids([before, after]);
+}
+
+export const lineageKey = (uid: Uid) => `rlc:entity:${uid}:lineage`;
+export const subtypesKey = (uid: Uid) => `rlc:entity:${uid}:subtypes`;
+
+/**
+ * A dry run's taxonomy cache changes (#1047). Redis can't roll back, so inside
+ * a rolled-back scope reconcile writes here, and reads layer this over Redis.
+ * It lives exactly as long as its scope.
+ */
+interface TaxonomyOverlay {
+  /** Lineages written in the scope; an empty array is a deleted key. */
+  lineage: Map<Uid, Uid[]>;
+  subtypes: Map<Uid, { added: Set<Uid>; removed: Set<Uid> }>;
+}
+
+export interface ReconcileSummary {
+  /** Entities recomputed: the given ones plus everything below them. */
+  entities: number;
+  /** Entities with no lineage (a cycle); their lineage key was dropped. */
+  c3Errors: Uid[];
+  /** Entities C3 couldn't order, given the fallback lineage (#46). */
+  c3Fallbacks: Uid[];
+  /** Entities left as they were because recomputing them failed. */
+  failed: Uid[];
+}
 
 @Injectable()
 export class CacheService {
-  /* to be clear this is a cache-cache. It is merely the portion of
-   * the descendants cache that we have touched since the app started.
-   */
-  descendantsCache = null;
-  entityPromptCache = null;
+  private readonly logger = new Logger(CacheService.name);
+
+  private readonly overlays = new WeakMap<TransactionScope, TaxonomyOverlay>();
+  /** Per committing scope: the entities to reconcile once it commits. */
+  private readonly pendingCommit = new WeakMap<TransactionScope, Uid[]>();
 
   constructor(
     @InjectRedis() private readonly redisClient: Redis,
     @Inject(forwardRef(() => LinearizationService))
     private readonly linearizationService: LinearizationService,
-  ) {
-    this.descendantsCache = {};
-    this.entityPromptCache = {};
-  }
-
-  //----------------------------------------------------------------------- FACTS
-
-  async updateFactsInvolvingEntity(uid) {
-    // const result = await execQuery(allFactsInvolvingEntity, { uid });
-    // if (result.length === 0) return [];
-    // const facts = result.map((item) => {
-    //     return convertNeo4jNode(item.toObject().r).properties;
-    // });
-    // const factsKey = `rlc:db:YYYY:entity:${uid}:facts`;
-    // const uidsToAdd = [];
-    // for (let i = 0; i < facts.length; i++) {
-    //     const factUIDstr = facts[i].fact_uid + '';
-    //     const isMember = await client.SISMEMBER(factsKey, factUIDstr);
-    //     uidsToAdd.push(factUIDstr);
-    // }
-    // if (uidsToAdd.length > 0) {
-    //     await client.SADD(factsKey, uidsToAdd);
-    // }
-  }
-
-  async removeFromFactsInvolvingEntity(uid, factUID) {
-    const factsKey = `rlc:entity:${uid}:facts`;
-    await this.redisClient.srem(factsKey, factUID + '');
-  }
-
-  async allFactsInvolvingEntity(uid) {
-    const factsKey = `rlc:entity:${uid}:facts`;
-    let facts: any[] = await this.redisClient.smembers(factsKey);
-    facts = facts.map((fact) => parseInt(fact, 10));
-    if (facts && facts.length > 0) {
-      return facts;
-    }
-    return [];
-  }
+  ) {}
 
   //----------------------------------------------------------------- DESCENDANTS
 
-  async updateDescendantsInDB(nodeToDescendants: any) {
-    for (const [nodeUid, descendantsSet] of nodeToDescendants.entries()) {
-      try {
-        const newDescendants = Array.from(descendantsSet).map((uid) =>
-          (uid as number).toString(),
-        );
-        const ns = 'rlc:entity:' + nodeUid + ':subtypes';
-        // client.SADD(ns, newDescendants);
-        for (const descendant of newDescendants) {
-          const isMember = await this.redisClient.sismember(ns, descendant);
-          if (isMember === 0) {
-            this.redisClient.sadd(ns, descendant);
-          } else {
-            console.log('already exists');
-          }
-        }
-      } catch (error) {
-        console.error(
-          `updateDescendantsInDB:Failed to update descendants for node ${nodeUid}:`,
-          error,
-        );
-      }
-    }
-  }
+  async allDescendantsOf(uid: Uid): Promise<Uid[]> {
+    // Members are UIDs as stored: text (`#34E-1` is one), never parsed
+    let descendants: Uid[] = await this.redisClient.smembers(subtypesKey(uid));
 
-  async allDescendantsOf(uid: number): Promise<number[]> {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    let descendants: any[] = await this.redisClient.smembers(descendantsKey);
-    // Convert each member of the set from a string to an integer
-    descendants = descendants.map((descendant: string) =>
-      parseInt(descendant, 10),
-    );
-
-    if (descendants && descendants.length > 0) {
-      //     this.descendantsCache[uid] = descendants;
-      return descendants;
+    const changes = this.overlay()?.subtypes.get(uid);
+    if (changes) {
+      descendants = [...new Set([...descendants, ...changes.added])].filter(
+        (d) => !changes.removed.has(d),
+      );
     }
 
-    return [];
-  }
-
-  async updateDescendantsCache(uid) {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    let descendants: any[] = await this.redisClient.smembers(descendantsKey);
-    descendants = descendants.map((descendant) => parseInt(descendant, 10));
-    this.descendantsCache[uid] = descendants;
     return descendants;
-  }
-
-  // async setDescendantsOf(uid, descendants) {
-  //   const descendantsKey = `rlc:entity:${uid}:subtypes`;
-  //   await this.redisClient.SADD(descendantsKey, descendants);
-  //   this.descendantsCache[uid] = descendants;
-  //   return descendants;
-  // }
-
-  clearDescendants() {
-    this.descendantsCache = {};
-  }
-
-  async addDescendantTo(uid, descendant) {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    await this.redisClient.sadd(descendantsKey, descendant + '');
-    // console.log(uid, descendant, Object.keys(this.descendantsCache));//.includes(parseInt(uid)));
-    if (this.descendantsCache[uid + '']) {
-      console.log('Adding descendant to cache');
-      this.descendantsCache[uid + ''] = [
-        ...this.descendantsCache[uid + ''],
-        descendant,
-      ];
-    }
-  }
-
-  async addDescendantsTo(uid, descendants: number[]) {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    await this.redisClient.sadd(
-      descendantsKey,
-      ...descendants.map((d) => d + ''),
-    );
-    if (this.descendantsCache[uid + '']) {
-      console.log('Adding descendants to cache', uid);
-      this.descendantsCache[uid + ''] = [
-        ...this.descendantsCache[uid + ''],
-        ...descendants,
-      ];
-    }
-  }
-
-  async removeDescendantFrom(uid, descendant) {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    await this.redisClient.srem(descendantsKey, descendant + '');
-    if (this.descendantsCache[uid + '']) {
-      console.log('Removing descendant from cache');
-      this.descendantsCache[uid + ''] = this.descendantsCache[uid + ''].filter(
-        (d) => d !== descendant,
-      );
-    }
-  }
-
-  async removeDescendantsFrom(uid, descendants: number[]) {
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    await this.redisClient.srem(
-      descendantsKey,
-      ...descendants.map((d) => d + ''),
-    );
-    if (this.descendantsCache[uid + '']) {
-      console.log('Removing descendants from cache');
-      this.descendantsCache[uid + ''] = this.descendantsCache[uid + ''].filter(
-        (d) => !descendants.includes(d),
-      );
-    }
   }
 
   //--------------------------------------------------------------------- LINEAGE
 
-  async lineageOf(uid: number) {
+  async lineageOf(uid: Uid): Promise<Uid[]> {
+    const overlaid = this.overlay()?.lineage.get(uid);
+    if (overlaid) return [...overlaid];
     try {
-      const lineageKey = `rlc:entity:${uid}:lineage`;
-      let lineage: any[] = await this.redisClient.lrange(lineageKey, 0, -1);
-      lineage = lineage.map((uid) => parseInt(uid, 10));
-      return lineage;
+      return await this.redisClient.lrange(lineageKey(uid), 0, -1);
     } catch (e) {
       console.log(e);
 
@@ -187,226 +117,188 @@ export class CacheService {
     }
   }
 
-  async promptOf(uid) {
-    //   if (this.entityPromptCache[uid]) {
-    //     return this.entityPromptCache[uid];
-    //   }
-    //   const promptKey = `rlc:entity:${uid}:prompts:info`;
-    //   let prompt /*string*/ = await this.redisClient.GET(promptKey);
-    //   if (prompt) {
-    //     this.entityPromptCache[uid] = prompt;
-    //     return prompt;
-    //   }
-    //   return null;
-  }
-
-  async setPromptOf(uid, prompt) {
-    //   const promptKey = `rlc:${uid}:prompts:info`;
-    //   await this.redisClient.set(promptKey, prompt);
-    //   this.entityPromptCache[uid] = prompt;
-    //   return prompt;
-  }
-
-  async clearEntityLineageCache(uid) {
-    const lineageKey = `rlc:entity:${uid}:lineage`;
-    await this.redisClient.del(lineageKey);
-  }
-
-  async clearEntityLineageCacheComplete() {
-    let cursor = 0;
-
-    do {
-      // console.log('cursor', cursor);
-
-      try {
-        const reply = await this.redisClient.scan(
-          cursor,
-          'MATCH',
-          'rlc:entity:*:lineage',
-          'COUNT',
-          '100',
-        );
-
-        cursor = parseInt(reply[0]);
-        const keys = reply[1];
-
-        if (keys.length === 0) {
-          console.log('No matching keys found.');
-        } else {
-          console.log('deleting keys:', keys);
-          await this.redisClient.del(keys);
-        }
-      } catch (error) {
-        console.error('Error occurred during Redis scan:', error);
-        break; // Exit the loop if an error occurs
-      }
-    } while (cursor !== 0);
-  }
-
-  async addToEntityLineageCache(entityUid: number, lineage: number[]) {
-    // console.log('addToEntityLineageCache', entityUid, lineage);
-    try {
-      const ns = 'rlc:entity:' + entityUid + ':lineage';
-      const lineageStrArray = lineage.map((uid) => uid.toString());
-      console.log('lineageStrArray', lineageStrArray);
-      if (lineageStrArray.length === 0) {
-        throw new Error(
-          'Lineage is empty for entity ' +
-            entityUid +
-            '. Does it have a supertype?',
-        );
-      }
-      await this.redisClient.lpush(ns, ...lineageStrArray);
-      return;
-    } catch (error) {
-      console.error(
-        `addToEntityLineageCache:Failed to update lineage for entity ${entityUid}:`,
-        error,
-      );
-      console.log(entityUid, lineage);
-    }
-  }
-
-  //--------------------------------------------------------------------- ENTITY
-
-  async getMinFreeEntityUID() {
-    const minFreeEntityUIDKey = `rlc:minFreeEntityUID`;
-    const minFreeEntityUID = await this.redisClient.get(minFreeEntityUIDKey);
-    if (minFreeEntityUID) {
-      return +minFreeEntityUID;
-    }
-    return 0;
-  }
-
-  async setMinFreeEntityUID(uid: number) {
-    const minFreeEntityUIDKey = `rlc:minFreeEntityUID`;
-    await this.redisClient.set(minFreeEntityUIDKey, '' + uid);
-  }
-
-  async getMinFreeFactUID() {
-    const minFreeFactUIDKey = `rlc:minFreeFactUID`;
-    const minFreeFactUID = await this.redisClient.get(minFreeFactUIDKey);
-    if (minFreeFactUID) {
-      return +minFreeFactUID;
-    }
-    return 0;
-  }
-
-  async setMinFreeFactUID(uid: number) {
-    const minFreeFactUIDKey = `rlc:minFreeFactUID`;
-    await this.redisClient.set(minFreeFactUIDKey, '' + uid);
-  }
-
-  //------------------------------------------------------------- RELATED FACTS
-
-  async clearEntityFactsCacheComplete() {
-    let cursor = 0; // Start with cursor as a number
-
-    do {
-      // Correct call format with cursor as a number and options as the second argument
-      const reply = await this.redisClient.scan(
-        cursor,
-        'MATCH',
-        'rlc:entity:*:facts',
-        'COUNT',
-        '100',
-      );
-
-      cursor = parseInt(reply[0]); // Assuming cursor should be a number according to the error messages
-
-      const keys = reply[1];
-
-      if (keys.length) {
-        await this.redisClient.del(keys);
-      }
-    } while (cursor !== 0); // Repeat until SCAN has iterated through the entire keyspace, checking cursor as a number
-  }
-
-  addToEntityFactsCache = async (entityUid: number, factUid: number) => {
-    try {
-      const ns = 'rlc:entity:' + entityUid + ':facts';
-      const factUidStr = factUid + '';
-      const isMember = await this.redisClient.sismember(ns, factUidStr);
-      if (isMember === 0) {
-        await this.redisClient.sadd(ns, factUidStr);
-      } else {
-        // console.log('already exists');
-      }
-    } catch (error) {
-      console.error(
-        `addToEntityFactsCache:Failed to update facts for entity ${entityUid}:`,
-        error,
-      );
-    }
-  };
-
-  removeEntityFromLineageDescendants = async (euid: number, luid: number) => {
-    console.log('REMLD');
-    const lineage = await this.lineageOf(luid);
-    const descendants = await this.allDescendantsOf(euid);
-    await Promise.all(
-      lineage.map(async (ancestorUID, idx) => {
-        if (idx < lineage.length - 1) {
-          await this.removeDescendantsFrom(ancestorUID, [...descendants, euid]);
-        }
-      }),
+  async hasSubtype(ancestorUid: Uid, uid: Uid): Promise<boolean> {
+    const changes = this.overlay()?.subtypes.get(ancestorUid);
+    if (changes?.added.has(uid)) return true;
+    if (changes?.removed.has(uid)) return false;
+    return (
+      (await this.redisClient.sismember(subtypesKey(ancestorUid), uid)) === 1
     );
-    console.log('REMLD COMPLETE');
-  };
+  }
 
-  appendFact = async (fact: Fact) => {
-    if (fact.rel_type_uid === 1146 || fact.rel_type_uid === 1726) {
-      const lineage = await this.linearizationService.calculateLineage(
-        fact.lh_object_uid,
-      );
-      const descendants = await this.allDescendantsOf(fact.lh_object_uid);
-      // add lh_object_uid to each subtypes-cache on the lineage
-      // not including the fact itself
-      for (let i = 1; i < lineage.length; i++) {
-        console.log('ADDING DESCENDANTS TO', i, lineage.length, lineage[i]);
-        await this.addDescendantsTo(lineage[i], [
-          ...descendants,
-          fact.lh_object_uid,
-        ]);
+  //------------------------------------------------------------ RECONCILE (#1047)
+
+  /**
+   * Bring the taxonomy caches in line with Postgres for `uids`. Call it after
+   * COMMIT with the lh of every 1146/1726 fact a write created, deleted or
+   * changed (old and new side).
+   *
+   * Each given entity's lineage is recomputed from Postgres. Its subtypes
+   * membership follows the difference between the stored and the new
+   * lineage. Only when its lineage actually changed is everything below it
+   * recomputed too: a descendant's lineage depends only on its ancestors'
+   * lineages, so an unchanged lineage changes nothing further down. An
+   * entity's own subtypes set is never written here: its members maintain it.
+   *
+   * Never throws: the write it follows has already committed. Failures are
+   * logged and reported in the summary.
+   *
+   * Inside a transaction scope nothing is written to Redis: the changes go to
+   * the scope's overlay, so later work in the scope reads them. A committing
+   * scope (#1054) also keeps the entities and reconciles them all once more,
+   * from committed Postgres, right after its COMMIT; a rollback drops them.
+   */
+  async reconcile(uids: Iterable<Uid>): Promise<ReconcileSummary> {
+    const summary: ReconcileSummary = {
+      entities: 0,
+      c3Errors: [],
+      c3Fallbacks: [],
+      failed: [],
+    };
+    // Any UID, `#` numbers included: a test for a safe integer here would
+    // drop every number's lineage without an error (#14).
+    const roots = [...new Set(uids)].filter(isUid);
+    if (roots.length === 0) return summary;
+    this.reconcileAfterCommit(roots);
+
+    const done = new Set<Uid>();
+    const recompute = async (uid: Uid): Promise<boolean> => {
+      done.add(uid);
+      summary.entities++;
+      try {
+        const { changed, noC3Lineage, fallback } =
+          await this.reconcileEntity(uid);
+        if (noC3Lineage) summary.c3Errors.push(uid);
+        if (fallback) summary.c3Fallbacks.push(uid);
+        return changed;
+      } catch (error) {
+        summary.failed.push(uid);
+        this.logger.error(`Taxonomy reconcile of entity ${uid} failed`, error);
+        return false;
       }
-      await this.addToEntityLineageCache(fact.lh_object_uid, lineage);
-      await Promise.all(
-        descendants.map(async (descendant) => {
-          const lineage =
-            await this.linearizationService.calculateLineage(descendant);
-          await this.addToEntityLineageCache(descendant, lineage);
-        }),
+    };
+
+    try {
+      // Read the cones before writing anything: reconciling one entity can
+      // add it to or remove it from another root's cone.
+      const cones = new Map<Uid, Uid[]>();
+      for (const uid of roots) cones.set(uid, await this.allDescendantsOf(uid));
+
+      for (const uid of roots) {
+        if (done.has(uid) || !(await recompute(uid))) continue;
+        for (const descendant of cones.get(uid)!) {
+          if (!done.has(descendant)) await recompute(descendant);
+        }
+      }
+    } catch (error) {
+      this.logger.error(`Taxonomy reconcile of [${roots}] failed`, error);
+      summary.failed.push(...roots.filter((uid) => !done.has(uid)));
+    }
+
+    if (summary.failed.length > 0) {
+      this.logger.error(
+        `Taxonomy caches left stale for ${summary.failed.length} entities: [${summary.failed}]`,
       );
     }
-    // add to facts cache regardless
-    await this.addToEntityFactsCache(fact.lh_object_uid, fact.fact_uid);
-    await this.addToEntityFactsCache(fact.rh_object_uid, fact.fact_uid);
-  };
+    return summary;
+  }
 
-  //TODO: figure out if this should be recursive
-  // i.e. from a UX perspective, should deleting an entity delete all of its descendants?
-  removeEntity = async (uid: number) => {
-    // get lineage
-    const lineage = await this.lineageOf(uid);
-    const supertype = lineage[1];
-    // iterate the lineage of the entity and remove the entity from each
-    // of the descendants caches
-    this.removeEntityFromLineageDescendants(uid, supertype);
+  /** Recompute one entity; writes only when its lineage changed. */
+  private async reconcileEntity(
+    uid: Uid,
+  ): Promise<{ changed: boolean; noC3Lineage: boolean; fallback: boolean }> {
+    let next: Uid[];
+    let noC3Lineage = false;
+    let fallback = false;
+    try {
+      const { lineage, order } =
+        await this.linearizationService.lineageWithOrder(uid, null, {
+          strict: true,
+        });
+      next = lineage ?? [];
+      fallback = order === "fallback";
+    } catch (error) {
+      if (!(error instanceof LineageC3Error)) throw error;
+      this.logger.warn(error.message);
+      next = [];
+      noC3Lineage = true;
+    }
 
-    // remove from descendants cache
-    const descendantsKey = `rlc:entity:${uid}:subtypes`;
-    await this.redisClient.del(descendantsKey);
+    const overlay = this.overlay();
+    const stored = overlay?.lineage.has(uid)
+      ? overlay.lineage.get(uid)!
+      : await this.redisClient.lrange(lineageKey(uid), 0, -1);
+    if (stored.join() === next.join())
+      return { changed: false, noC3Lineage, fallback };
 
-    // remove from lineage cache
-    const lineageKey = `rlc:entity:${uid}:lineage`;
-    await this.redisClient.del(lineageKey);
+    const prevAncestors = new Set(stored.slice(1));
+    const nextAncestors = new Set(next.slice(1).filter((a) => a !== uid));
+    const gone = [...prevAncestors].filter((a) => !nextAncestors.has(a));
+    const added = [...nextAncestors].filter((a) => !prevAncestors.has(a));
 
-    // remove from facts cache
-    const factsKey = `rlc:entity:${uid}:facts`;
-    await this.redisClient.del(factsKey);
+    if (overlay) {
+      overlay.lineage.set(uid, next);
+      this.overlaySubtypes(overlay, uid).removed.add(uid);
+      for (const a of gone) {
+        this.overlaySubtypes(overlay, a).removed.add(uid);
+        this.overlaySubtypes(overlay, a).added.delete(uid);
+      }
+      for (const a of added) {
+        this.overlaySubtypes(overlay, a).added.add(uid);
+        this.overlaySubtypes(overlay, a).removed.delete(uid);
+      }
+      return { changed: true, noC3Lineage, fallback };
+    }
 
-    // remove from prompt cache
-    const promptKey = `rlc:${uid}:prompts:info`;
-    await this.redisClient.del(promptKey);
-  };
+    const tx = this.redisClient.multi();
+    tx.del(lineageKey(uid));
+    if (next.length > 0) tx.rpush(lineageKey(uid), ...next);
+    tx.srem(subtypesKey(uid), uid); // never its own subtype
+    for (const a of gone) tx.srem(subtypesKey(a), uid);
+    for (const a of added) tx.sadd(subtypesKey(a), uid);
+    const results = await tx.exec();
+    const failed = results?.find(([error]) => error);
+    if (failed) throw failed[0];
+    return { changed: true, noC3Lineage, fallback };
+  }
+
+  /**
+   * In a committing scope, remember `roots` for one reconcile after the
+   * COMMIT, ahead of the scope's announcements. Lineages are computed from
+   * Postgres alone, so one reconcile of everything the scope touched lands
+   * where reconciling after each write would have.
+   */
+  private reconcileAfterCommit(roots: Uid[]) {
+    const scope = currentScope();
+    if (scope?.mode !== "commit") return;
+    let pending = this.pendingCommit.get(scope);
+    if (!pending) {
+      const uids: Uid[] = [];
+      pending = uids;
+      this.pendingCommit.set(scope, uids);
+      deferToCommit(() => this.reconcile(uids), { first: true });
+    }
+    for (const uid of roots) if (!pending.includes(uid)) pending.push(uid);
+  }
+
+  /** The current transaction scope's overlay, created on first use. */
+  private overlay(): TaxonomyOverlay | undefined {
+    const scope = currentScope();
+    if (!scope) return undefined;
+    let overlay = this.overlays.get(scope);
+    if (!overlay) {
+      overlay = { lineage: new Map(), subtypes: new Map() };
+      this.overlays.set(scope, overlay);
+    }
+    return overlay;
+  }
+
+  private overlaySubtypes(overlay: TaxonomyOverlay, uid: Uid) {
+    let changes = overlay.subtypes.get(uid);
+    if (!changes) {
+      changes = { added: new Set(), removed: new Set() };
+      overlay.subtypes.set(uid, changes);
+    }
+    return changes;
+  }
 }

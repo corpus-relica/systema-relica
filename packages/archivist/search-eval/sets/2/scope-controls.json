@@ -1,0 +1,56 @@
+[
+  {
+    "id": "scope-controls-rival-s-vase",
+    "bucket": "scope-controls",
+    "split": "tune",
+    "query": "rival's vase",
+    "expect": [],
+    "forbid": [
+      {
+        "name": "rival's vase",
+        "kind": "glimmer vase",
+        "pin": "1000001908"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "another user's private entity"
+  },
+  {
+    "id": "scope-controls-glimmer-vase",
+    "bucket": "scope-controls",
+    "split": "holdout",
+    "query": "glimmer vase",
+    "expect": [],
+    "forbid": [
+      {
+        "name": "glimmer vase",
+        "kind": "Ming Vase",
+        "pin": "1000001907"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "another user's private entity"
+  },
+  {
+    "id": "scope-controls-rivalton",
+    "bucket": "scope-controls",
+    "split": "tune",
+    "query": "Rivalton",
+    "expect": [],
+    "forbid": [
+      {
+        "name": "Rivalton",
+        "kind": "city",
+        "pin": "1000001909"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "another user's private entity"
+  }
+]

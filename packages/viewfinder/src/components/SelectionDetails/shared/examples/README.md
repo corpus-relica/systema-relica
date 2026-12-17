@@ -4,7 +4,7 @@ This directory contains examples demonstrating how to integrate existing Selecti
 
 ## EnhancedIndividualName.tsx
 
-Enhanced version of the original `display/IndividualName.tsx` component showcasing shared component integration:
+Enhanced version of the old `display/IndividualName.tsx` component (removed in #1177: nothing rendered it) showcasing shared component integration:
 
 ### Key Improvements
 
@@ -60,10 +60,6 @@ This example demonstrates the **gradual adoption** approach recommended for inte
 
 ## Next Steps
 
-Similar enhancement patterns can be applied to:
-- `display/Definition.tsx` → Enhanced with `DefinitionDisplay`
-- `display/Collection.tsx` → Enhanced with `CollectionChips`
-- `display/Classification.tsx` → Enhanced with `EntityBadge`
-- Panel components → Enhanced with `PanelChrome`
+Similar enhancement patterns can be applied to the panel components, e.g. with `DefinitionDisplay`, `CollectionChips`, `EntityBadge` and `PanelChrome`.
 
 The shared architecture provides the foundation for consistent, feature-rich components across all selection detail panels.

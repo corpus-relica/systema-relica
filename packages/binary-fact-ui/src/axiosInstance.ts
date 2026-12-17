@@ -2,12 +2,11 @@ import axios from "axios";
 //@ts-ignore
 import {
   SPECIALIZATION_FACT_ENDPOINT,
-  DESCENDANTS_ENDPOINT,
   SYNONYM_FACTS_ENDPOINT,
   INVERSE_FACTS_ENDPOINT,
 } from "@relica/constants";
 //@ts-ignore
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_RELICA_API_URL,
@@ -15,7 +14,7 @@ const axiosInstance = axios.create({
 
 export default axiosInstance;
 
-export const getSpecFact = async (uid: number): Promise<Fact> => {
+export const getSpecFact = async (uid: Uid): Promise<Fact> => {
   try {
     const response = await axiosInstance.get(SPECIALIZATION_FACT_ENDPOINT, {
       params: { uid },
@@ -28,7 +27,7 @@ export const getSpecFact = async (uid: number): Promise<Fact> => {
   }
 };
 
-export const getSynFacts = async (uid: number): Promise<Fact[]> => {
+export const getSynFacts = async (uid: Uid): Promise<Fact[]> => {
   try {
     const response = await axiosInstance.get(SYNONYM_FACTS_ENDPOINT, {
       params: { uid },
@@ -42,7 +41,7 @@ export const getSynFacts = async (uid: number): Promise<Fact[]> => {
   }
 };
 
-export const getInvFacts = async (uid: number): Promise<Fact> => {
+export const getInvFacts = async (uid: Uid): Promise<Fact> => {
   try {
     const response = await axiosInstance.get(INVERSE_FACTS_ENDPOINT, {
       params: { uid },
@@ -51,19 +50,5 @@ export const getInvFacts = async (uid: number): Promise<Fact> => {
     return facts;
   } catch (error) {
     console.error("Error:", error);
-  }
-};
-
-export const getDescendants = async (uid: number): Promise<Array<number>> => {
-  try {
-    const response = await axiosInstance.get(DESCENDANTS_ENDPOINT, {
-      params: { uid },
-    });
-    // console.log("getDescendants, response:", response);
-    // const { descendants } = response.data;
-    return response.data || [];
-  } catch (error) {
-    console.error("Error:", error);
-    throw error;
   }
 };

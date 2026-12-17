@@ -1,49 +1,79 @@
 /**
  * @fileoverview Archivist Service WebSocket Contracts
- * 
+ *
  * Complete WebSocket API contracts for the Archivist service, which handles
- * knowledge graph operations, search, facts, concepts, and data management.
+ * knowledge graph operations, search, facts, entities, and data management.
  */
 
+// Delete scope (#1045)
+export * from "./delete-scope";
+
 // Fact operations
-export * from './facts';
+export * from "./facts";
 
-// Search operations  
-export * from './search';
+// Search operations
+export * from "./search";
 
-// Concept operations
-export * from './concepts';
+// Resolve a mention to an existing thing (#1309)
+export * from "./resolve";
+
+// Suggest an existing supertype for a new concept (#1427)
+export * from "./suggest-supertype";
 
 // Query operations
-export * from './query';
+export * from "./query";
 
 // Kind operations
-export * from './kinds';
+export * from "./kinds";
 
 // UID generation
-export * from './uids';
+export * from "./uids";
+
+// Taxonomy cache administration (#1047)
+export * from "./taxonomy";
+
+// Entity embeddings backfill (#963)
+export * from "./embeddings";
+
+// Deletion events (#1050)
+export * from "./deletion-events";
+
+// Change events (#1377)
+export * from "./change-events";
+
+// After direct SQL: announce what changed (#951)
+export * from "./touched";
+
+// Dashboard stats (#1043)
+export * from "./stats";
+
+// Things cut off from "anything", and re-attaching them (#1397)
+export * from "./reconcile";
+
+// Changing the library on purpose (#1340)
+export * from "./library-edits";
 
 // Definition operations
-export * from './definition';
+export * from "./definition";
 
 // Submission operations
-export * from './submission';
+export * from "./submission";
 
 // Validation operations
-export * from './validation';
+export * from "./validation";
 
 // Lineage operations
-export * from './lineage';
+export * from "./lineage";
 
 // Entity operations
-export * from './entities';
+export * from "./entities";
 
 // Specialization operations
-export * from './specialization';
-export * from './pull';
+export * from "./specialization";
+export * from "./pull";
 
 // Method runtime operations
-export * from './method';
+export * from "./method";
 
 // Import actions to create combined object
 import {
@@ -51,77 +81,70 @@ import {
   FactEvents,
   type FactActionType,
   type FactEventType,
-} from './facts';
+} from "./facts";
 
 import {
   SearchActions,
   SearchEvents,
   type SearchActionType,
   type SearchEventType,
-} from './search';
-
-import {
-  ConceptActions,
-  ConceptEvents,
-  type ConceptActionType,
-  type ConceptEventType,
-} from './concepts';
+} from "./search";
 
 import {
   QueryActions,
   QueryEvents,
   type QueryActionType,
   type QueryEventType,
-} from './query';
+} from "./query";
 
 import {
   KindActions,
   KindEvents,
   type KindActionType,
   type KindEventType,
-} from './kinds';
+} from "./kinds";
 
 import {
   UIDActions,
   UIDEvents,
   type UIDActionType,
   type UIDEventType,
-} from './uids';
+} from "./uids";
 
 import {
   DefinitionActions,
   DefinitionEvents,
   type DefinitionActionType,
   type DefinitionEventType,
-} from './definition';
+} from "./definition";
 
 import {
   SubmissionActions,
   SubmissionEvents,
   type SubmissionActionType,
   type SubmissionEventType,
-} from './submission';
+} from "./submission";
 
 import {
   ValidationActions,
   ValidationEvents,
   type ValidationActionType,
   type ValidationEventType,
-} from './validation';
+} from "./validation";
 
 import {
   LineageActions,
   LineageEvents,
   type LineageActionType,
   type LineageEventType,
-} from './lineage';
+} from "./lineage";
 
 import {
   EntityActions,
-  // EntityEvents, // Commented out due to conflict with ConceptEvents
+  EntityEvents,
   type EntityActionType,
-  // type EntityEventType, // Commented out due to conflict with ConceptEvents
-} from './entities';
+  type EntityEventType,
+} from "./entities";
 
 import {
   SpecializationActions,
@@ -129,29 +152,24 @@ import {
   type SpecializationFactGetResponse,
   type SpecializationHierarchyGetRequest,
   type SpecializationHierarchyGetResponse,
-} from './specialization';
+} from "./specialization";
 
 import {
   PullActions,
   type PullActionType,
   type PullFetchRequest,
   type PullFetchResponse,
-} from './pull';
+} from "./pull";
 
 import {
   MethodActions,
   MethodEvents,
   type MethodActionType,
   type MethodEventType,
-} from './method';
+} from "./method";
 
 // Re-export commonly used action constants
-export {
-  FactActions,
-  FactEvents,
-  type FactActionType,
-  type FactEventType,
-};
+export { FactActions, FactEvents, type FactActionType, type FactEventType };
 
 export {
   SearchActions,
@@ -160,33 +178,11 @@ export {
   type SearchEventType,
 };
 
-export {
-  ConceptActions,
-  ConceptEvents,
-  type ConceptActionType,
-  type ConceptEventType,
-};
+export { QueryActions, QueryEvents, type QueryActionType, type QueryEventType };
 
-export {
-  QueryActions,
-  QueryEvents,
-  type QueryActionType,
-  type QueryEventType,
-};
+export { KindActions, KindEvents, type KindActionType, type KindEventType };
 
-export {
-  KindActions,
-  KindEvents,
-  type KindActionType,
-  type KindEventType,
-};
-
-export {
-  UIDActions,
-  UIDEvents,
-  type UIDActionType,
-  type UIDEventType,
-};
+export { UIDActions, UIDEvents, type UIDActionType, type UIDEventType };
 
 export {
   DefinitionActions,
@@ -218,9 +214,9 @@ export {
 
 export {
   EntityActions,
-  // EntityEvents, // Commented out due to conflict with ConceptEvents
+  EntityEvents,
   type EntityActionType,
-  // type EntityEventType, // Commented out due to conflict with ConceptEvents
+  type EntityEventType,
 };
 
 export {
@@ -249,10 +245,8 @@ export {
 export const ArchivistActions = {
   // Facts
   ...FactActions,
-  // Search  
+  // Search
   ...SearchActions,
-  // Concepts
-  ...ConceptActions,
   // Query
   ...QueryActions,
   // Kinds

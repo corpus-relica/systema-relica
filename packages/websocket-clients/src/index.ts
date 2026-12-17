@@ -1,25 +1,28 @@
-export { ArchivistSocketClient } from './clients/ArchivistSocketClient';
-export { ClaritySocketClient } from './clients/ClaritySocketClient';
-export { ApertureSocketClient } from './clients/ApertureSocketClient';
-export { PrismSocketClient } from './clients/PrismSocketClient';
-export { NOUSSocketClient } from './clients/NOUSSocketClient';
-export { PortalSocketClient } from './clients/PortalSocketClient';
-export { 
+export { ArchivistSocketClient } from "./clients/ArchivistSocketClient";
+export type { MethodCaller } from "./clients/ArchivistSocketClient";
+export { ClaritySocketClient } from "./clients/ClaritySocketClient";
+export { ApertureSocketClient } from "./clients/ApertureSocketClient";
+export { PrismSocketClient } from "./clients/PrismSocketClient";
+export {
+  NOUSSocketClient,
+  NOUSUnavailableError,
+} from "./clients/NOUSSocketClient";
+export { PortalSocketClient } from "./clients/PortalSocketClient";
+export {
   BaseWebSocketClient,
   type ServiceMessage,
   type ServiceResponse,
-  type WebSocketServiceClient 
-} from './clients/BaseWebSocketClient';
+  type WebSocketServiceClient,
+} from "./clients/BaseWebSocketClient";
 
 // Re-export commonly used types for convenience
 export type {
   FactActions,
   SearchActions,
-  ConceptActions,
+  EntityActions,
   SubmissionActions,
   DefinitionActions,
   KindActions,
-  EntityActions,
   QueryActions,
   UIDActions,
   ValidationActions,
@@ -31,4 +34,4 @@ export type {
   PrismEvents,
   NOUSActions,
   NOUSEvents,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";

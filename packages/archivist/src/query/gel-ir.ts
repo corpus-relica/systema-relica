@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 /**
  * GEL Intermediate Representation (IR) types.
  *
@@ -14,22 +15,28 @@
 // ---------------------------------------------------------------------------
 
 export interface EntityRef {
-  kind: 'entity';
-  uid: number;
+  kind: "entity";
+  uid: Uid;
   name?: string;
   /**
-   * Reserved for future use. When bracket syntax `[101]` is added to the
-   * grammar, it will set matchMode to 'descendants'. Currently the grammar
-   * does not produce this — all entities get descendant CTE expansion by
-   * default in the SQL planner.
+   * How the SQL planner matches this entity (#891):
+   *   - absent / 'descendants' — descendant-cone CTE expansion (the default;
+   *     a concrete UID also matches its 1146 subtypes)
+   *   - 'exact' — produced by the `=UID` prefix; matches this UID only, no
+   *     cone. Essential for WRITE paths (a deprecate over an expanded query
+   *     deletes data the author never named — the #890 reanchorPoint bug).
+   *   - 'ancestors' — reserved, not yet produced by the grammar.
    */
-  matchMode?: 'exact' | 'descendants' | 'ancestors';
-  role?: { uid: number | null; name: string };
+  matchMode?: "exact" | "descendants" | "ancestors";
+  role?: { uid: Uid | null; name: string };
 }
 
 export interface VariableRef {
-  kind: 'variable';
-  /** Numeric ID: the explicit N from `?N`, or an internal negative ID for anonymous `?`. */
+  kind: "variable";
+  /**
+   * The placeholder's number, never a UID: the explicit N from `?N`, or an
+   * internal negative number for an anonymous `?`.
+   */
   id: number;
   /** True for anonymous `?` placeholders (no explicit number). */
   anonymous: boolean;
@@ -38,9 +45,9 @@ export interface VariableRef {
 }
 
 export interface Literal {
-  kind: 'literal';
+  kind: "literal";
   value: string;
-  type?: 'string' | 'number' | 'date';
+  type?: "string" | "number" | "date";
 }
 
 export type Position = EntityRef | VariableRef | Literal;
@@ -53,7 +60,8 @@ export interface GELAtom {
   lh: Position;
   rel: Position;
   rh: Position;
-  intention: 'assertion' | 'question';
+  intention: "assertion" | "question";
+  negate?: boolean;
   /** Metadata from @key=value lines preceding this statement. */
   [key: string]: unknown;
 }
@@ -63,7 +71,7 @@ export interface GELAtom {
 // ---------------------------------------------------------------------------
 
 export interface GELIRResult {
-  type: 'facts' | 'or_blocks' | 'or_statements';
+  type: "facts" | "or_blocks" | "or_statements";
   content: GELAtom[] | GELIRResult[];
 }
 
@@ -72,31 +80,31 @@ export interface GELIRResult {
 // ---------------------------------------------------------------------------
 
 export function isEntityRef(pos: Position): pos is EntityRef {
-  return pos.kind === 'entity';
+  return pos.kind === "entity";
 }
 
 export function isVariableRef(pos: Position): pos is VariableRef {
-  return pos.kind === 'variable';
+  return pos.kind === "variable";
 }
 
 export function isLiteral(pos: Position): pos is Literal {
-  return pos.kind === 'literal';
+  return pos.kind === "literal";
 }
 
 export function isFactsIRResult(
   result: GELIRResult,
-): result is GELIRResult & { type: 'facts'; content: GELAtom[] } {
-  return result.type === 'facts';
+): result is GELIRResult & { type: "facts"; content: GELAtom[] } {
+  return result.type === "facts";
 }
 
 export function isOrBlocksIRResult(
   result: GELIRResult,
-): result is GELIRResult & { type: 'or_blocks'; content: GELIRResult[] } {
-  return result.type === 'or_blocks';
+): result is GELIRResult & { type: "or_blocks"; content: GELIRResult[] } {
+  return result.type === "or_blocks";
 }
 
 export function isOrStatementsIRResult(
   result: GELIRResult,
-): result is GELIRResult & { type: 'or_statements'; content: GELIRResult[] } {
-  return result.type === 'or_statements';
+): result is GELIRResult & { type: "or_statements"; content: GELIRResult[] } {
+  return result.type === "or_statements";
 }

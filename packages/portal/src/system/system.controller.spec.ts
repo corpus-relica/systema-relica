@@ -1,5 +1,5 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { INestApplication, ForbiddenException } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import * as request from "supertest";
 import { SystemController } from "./system.controller";
@@ -70,6 +70,56 @@ describe("SystemController (wiring)", () => {
         .expect(201);
 
       expect(systemService.resetSystem).toHaveBeenCalled();
+    });
+
+    it("passes on Prism's message and the steps that failed (#1383)", async () => {
+      configService.get.mockReturnValue("correct-secret");
+      systemService.resetSystem.mockResolvedValueOnce({
+        success: false,
+        message: "⚠️ System reset completed with 1 error(s)",
+        errors: ["Redis: Redis is down"],
+      });
+
+      const response = await request(app.getHttpServer())
+        .post("/api/prism/debug/reset-system")
+        .set("x-debug-secret", "correct-secret");
+
+      expect(response.body).toEqual({
+        success: false,
+        error: "⚠️ System reset completed with 1 error(s)",
+        errors: ["Redis: Redis is down"],
+      });
+    });
+
+    it("answers Prism's result when the reset works", async () => {
+      configService.get.mockReturnValue("correct-secret");
+      const answer = {
+        success: true,
+        message: "✅ System reset completed successfully",
+      };
+      systemService.resetSystem.mockResolvedValueOnce(answer);
+
+      const response = await request(app.getHttpServer())
+        .post("/api/prism/debug/reset-system")
+        .set("x-debug-secret", "correct-secret");
+
+      expect(response.body).toEqual({ success: true, result: answer });
+    });
+
+    it("answers the reason when Prism can't be reached", async () => {
+      configService.get.mockReturnValue("correct-secret");
+      systemService.resetSystem.mockRejectedValueOnce(
+        new Error("Prism is not connected"),
+      );
+
+      const response = await request(app.getHttpServer())
+        .post("/api/prism/debug/reset-system")
+        .set("x-debug-secret", "correct-secret");
+
+      expect(response.body).toEqual({
+        success: false,
+        error: "Prism is not connected",
+      });
     });
 
     it("should not require JWT authentication", async () => {

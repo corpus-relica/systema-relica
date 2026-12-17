@@ -1,31 +1,36 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { portalWs } from "../../../socket";
 import { EntityActions, FactActions } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 export interface Collection {
-  uid: number;
+  uid: Uid;
   name: string;
   description?: string;
-  // Add other collection properties as needed
+  /** Archivist's mark: the caller may write facts here (#1102, #1051). */
+  writable?: boolean;
 }
 
 /**
  * Hook to fetch the collection of an entity's definitive fact
  * Looks for classification (1225), specialization (1146), or qualification (1726) facts
  */
-export const useEntityDefinitiveFactCollection = (entityUid: number | null) => {
+export const useEntityDefinitiveFactCollection = (entityUid: Uid | null) => {
   return useQuery({
     queryKey: ["entityDefinitiveFactCollection", entityUid],
     queryFn: async (): Promise<{
-      collection_uid?: number;
+      collection_uid?: Uid;
       collection_name?: string;
-      fact_uid?: number;
+      fact_uid?: Uid;
     } | null> => {
       if (!entityUid) return null;
 
       try {
+        // On a reload the panel asks before Portal has registered the
+        // socket; a request sent then is refused (#1340 found it).
+        await portalWs.whenAuthenticated();
         const result = await portalWs.sendRequest(FactActions.GET_DEFINITIVE, {
-          uid: Number(entityUid),
+          uid: entityUid,
         });
 
         // The result should contain fact information including collection fields
@@ -63,7 +68,7 @@ export const useAllCollections = () => {
         console.log("Fetching collections via WebSocket...");
         const result = await portalWs.sendRequest(
           EntityActions.COLLECTIONS_GET,
-          {}
+          {},
         );
         console.log("Collections fetched:", result);
 
@@ -74,6 +79,7 @@ export const useAllCollections = () => {
             uid: collection.uid,
             name: collection.name,
             description: collection.description,
+            writable: collection.writable === true,
           }));
         }
 
@@ -97,24 +103,17 @@ export const useFactCollectionMutation = () => {
     mutationFn: async ({
       factUid,
       collectionUid,
-      collectionName,
     }: {
-      factUid: number;
-      collectionUid: number | null;
-      collectionName: string | null;
+      factUid: Uid;
+      /** The collection to move the fact to; null makes it global (admins). */
+      collectionUid: Uid | null;
     }) => {
-      // Build the fact object
-      const fact: any = {
-        fact_uid: Number(factUid),
+      // Archivist names the collection from its UID and decides whether the
+      // caller may move the fact there (#1051).
+      const fact = {
+        fact_uid: factUid,
+        collection_uid: collectionUid,
       };
-      if (collectionUid !== null) {
-        fact.collection_uid = collectionUid;
-        fact.collection_name = collectionName;
-      } else {
-        // Removing collection - set to null/undefined
-        fact.collection_uid = null;
-        fact.collection_name = null;
-      }
 
       // Use FactActions.UPDATE to update the fact
       const result = await portalWs.sendRequest(FactActions.UPDATE, fact);

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Formik, Form, Field } from "formik";
+import { Formik, Form, FormikHelpers } from "formik";
 import {
   Box,
   Typography,
@@ -9,58 +9,82 @@ import {
   Button,
   Alert,
   CircularProgress,
+  Stack,
+  IconButton,
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  Stack,
 } from "@mui/material";
 import {
+  Add as AddIcon,
+  Delete as DeleteIcon,
   ExpandMore as ExpandMoreIcon,
   AutoAwesome as AutoAwesomeIcon,
+  PlayArrow as PlayArrowIcon,
+  AccountTree as AccountTreeIcon,
 } from "@mui/icons-material";
-import { z } from "zod";
-import { IndividualPhysicalObjectSchema } from "@relica/types";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
-import { useZodValidation } from "../../../hooks/useZodValidation";
-import {
-  EntitySelector,
-  AlternativeNamesSection,
-  MultiEntitySelector,
-} from "../shared/BaseFormComponents";
+import { AlternativeNamesSection } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
+import { PickField, Section, picked, rowSx } from "../ui/FormParts";
+import { AspectRows } from "../ui/AspectRows";
+import type { PickerOptions } from "../pickerSettings";
+import type { IndividualPhysicalObjectFormValues } from "../payloads/individualPhysicalObject";
+import {
+  emptyInvolvementRow,
+  individualPhysicalObjectInitialValues,
+} from "../payloads/individualPhysicalObject";
+import { renamedAspectRows } from "../payloads/aspectRows";
+import { OCCURRENCE, PHYSICAL_OBJECT, type Uid } from "@relica/types";
 
 /**
- * Form for creating Individual Physical Object instances
- * Implements the IndividualPhysicalObject schema from @relica/types
+ * Individual Physical Object (#1117): one physical object, e.g. "Zephyr's
+ * phone", with what it is, its aspects, the occurrences it takes part in
+ * and what it is a part of (docs/dev/modelling-expressions.md).
+ *
+ * - Its kinds are kinds of physical object; the description goes with each
+ *   classification.
+ * - Each aspect is a new aspect individual it has, as Individual Aspect
+ *   makes one (#1118), named "<object>-<kind>" until edited.
+ * - Each involvement is an occurrence and how it takes part, participant
+ *   unless another way is picked.
+ * - Each whole is an individual physical object it is a part of.
  */
 
+const INVOLVEMENT = "4767";
+/** The place of an occurrence is given on the occurrence (#1119). */
+const PLACE_OF_OCCURRENCE = "5083";
+
+type Values = IndividualPhysicalObjectFormValues;
+
 interface IndividualPhysicalObjectFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: (
+    key: string,
+    setFieldValue: any,
+    filter?: Uid | null,
+    textFilter?: string,
+    options?: PickerOptions,
+  ) => void;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
-const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> = ({
-  handleOpen,
-  handleClose,
-  collection,
-}) => {
-  // Create validation schema directly since the imported schema is ZodType<any>
-  const validationSchema = z.object({
-    name: z.string().min(1, "Name is required"),
-    nature: z.literal("individual"),
-    category: z.literal("physical-object"),
-    classifiers: z.array(z.number()).min(1, "At least one classifier (kind) is required"),
-  });
+const replaced = <T,>(list: T[], index: number, item: T) =>
+  list.map((x, i) => (i === index ? item : x));
+const without = <T,>(list: T[], index: number) =>
+  list.filter((_, i) => i !== index);
 
-  const { validate: validateForm, getFormikErrors } = useZodValidation({
-    schema: validationSchema,
-    mode: "onChange",
-    debounceMs: 300,
-  });
-
+const IndividualPhysicalObjectForm: React.FC<
+  IndividualPhysicalObjectFormProps
+> = ({ handleOpen, collection }) => {
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
+    validation,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -70,422 +94,451 @@ const IndividualPhysicalObjectForm: React.FC<IndividualPhysicalObjectFormProps> 
     clearErrors,
   } = useClarity2Modelling("individual-physical-object");
 
-  const initialValues = {
-    // Core entity fields
-    uid: 1,
-    name: "",
-    nature: "individual" as const,
-    category: "physical-object" as const,
-    
-    // Classification
-    classifiers: [] as number[],
-    classifierNames: [] as string[],
-    
-    // Alternative names
-    synonyms: [],
-    abbreviations: [],
-    codes: [],
-    inverses: [],
-    
-    // Individual-specific properties (store UIDs only per schema)
-    aspects: [] as number[],
-    aspectNames: [] as string[], // For UI display only
-    involvements: [] as number[],
-    involvementNames: [] as string[], // For UI display only
-    roles: [] as number[],
-    roleNames: [] as string[], // For UI display only
-    
-    // Metadata
-    collection: collection,
-  };
+  const [created, setCreated] = useState<string | null>(null);
 
-  const [submissionStatus, setSubmissionStatus] = useState<
-    "none" | "success" | "error"
-  >("none");
-
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (
+    values: Values,
+    { resetForm }: FormikHelpers<Values>,
+  ) => {
     try {
       clearErrors();
-      setSubmissionStatus("none");
+      setCreated(null);
       await submitModel(values);
-      setSubmissionStatus("success");
-      setTimeout(() => setSubmissionStatus("none"), 3000);
+      setCreated(`Created "${values.name.trim()}".`);
+      resetForm({
+        values: individualPhysicalObjectInitialValues(values.collection),
+      });
     } catch (error) {
-      setSubmissionStatus("error");
       console.error("Submission failed:", error);
     }
   };
 
-  const handlePreviewUpdate = async (values: any) => {
-    try {
-      await generatePreview(values);
-    } catch (error) {
-      console.error("Preview generation failed:", error);
-    }
-  };
-
   return (
-    <Box sx={{ maxWidth: '1600px', mx: 'auto' }}>
+    <Box sx={{ maxWidth: "1600px", mx: "auto" }}>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h4" component="h1" gutterBottom>
-          Create Individual Physical Object
+          Individual Physical Object
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Create a specific instance of a physical object with its properties and relationships
+          One physical object: what it is, its aspects, the occurrences it takes
+          part in and what it is a part of. For example, Zephyr’s phone, a blue
+          mobile phone of 0.19 kg that took part in a phone chat.
         </Typography>
       </Box>
 
-      <Formik
-        initialValues={initialValues}
+      <Formik<Values>
+        initialValues={individualPhysicalObjectInitialValues(collection)}
         onSubmit={handleSubmit}
-        validate={async (values) => {
-          await validateForm(values);
-          return getFormikErrors();
-        }}
       >
-        {({ values, setFieldValue, errors, touched }) => (
-          <Form>
-            <Grid container spacing={3}>
-              {/* Left Column - Main Form */}
-              <Grid item xs={12} lg={6}>
-                <Stack spacing={2}>
-                  {/* Core Definition */}
-                  <Paper sx={{ p: 2 }}>
-                    <Typography variant="h6" gutterBottom>
-                      Core Properties
-                    </Typography>
-                    <Grid container spacing={2}>
-                      <Grid item xs={12}>
-                        <Field name="name">
-                          {({ field, meta }: any) => (
-                            <TextField
-                              {...field}
-                              label="Name"
-                              fullWidth
-                              required
-                              size="small"
-                              error={meta.touched && !!meta.error}
-                              helperText={meta.touched && meta.error || "The specific name of this individual object"}
-                              onChange={(e) => {
-                                field.onChange(e);
-                                setTimeout(() => handlePreviewUpdate({
-                                  ...values,
-                                  name: e.target.value,
-                                }), 300);
-                              }}
-                            />
-                          )}
-                        </Field>
-                      </Grid>
-                      
-                      <Grid item xs={12}>
-                        <Typography variant="subtitle2" gutterBottom>
-                          Classification <span style={{ color: "red" }}>*</span>
-                        </Typography>
-                        <MultiEntitySelector
-                          items={values.classifiers.map((uid: number, index: number) => ({
-                            uid,
-                            name: values.classifierNames[index] || "",
-                          }))}
-                          fieldName="classifiers"
-                          label="Kind"
-                          setFieldValue={setFieldValue}
-                          onSearch={(index) => handleOpen("classifier", (key: string, result: any) => {
-                            if (result && result.lh_object_uid && result.lh_object_name) {
-                              const newClassifiers = [...values.classifiers];
-                              const newNames = [...values.classifierNames];
-                              newClassifiers[index] = result.lh_object_uid;
-                              newNames[index] = result.lh_object_name;
-                              setFieldValue("classifiers", newClassifiers);
-                              setFieldValue("classifierNames", newNames);
-                              handlePreviewUpdate({
-                                ...values,
-                                classifiers: newClassifiers,
-                                classifierNames: newNames,
-                              });
-                            }
-                          }, 730044)}
-                          onAdd={() => {
-                            setFieldValue("classifiers", [...values.classifiers, null]);
-                            setFieldValue("classifierNames", [...values.classifierNames, ""]);
-                          }}
-                          onRemove={(index) => {
-                            const newClassifiers = values.classifiers.filter((_: any, i: number) => i !== index);
-                            const newNames = values.classifierNames.filter((_: any, i: number) => i !== index);
-                            setFieldValue("classifiers", newClassifiers);
-                            setFieldValue("classifierNames", newNames);
-                            handlePreviewUpdate({
-                              ...values,
-                              classifiers: newClassifiers,
-                              classifierNames: newNames,
-                            });
-                          }}
-                          itemLabel={(item, index) => `Classification ${index + 1}`}
+        {({ values, setFieldValue, setValues }) => {
+          const set = (patch: Partial<Values>) => {
+            setCreated(null);
+            setValues({ ...values, ...patch });
+          };
+
+          return (
+            <Form>
+              <AutoPreview generatePreview={generatePreview} />
+              <Grid container spacing={3}>
+                <Grid item xs={12} lg={6}>
+                  <Stack spacing={2}>
+                    <Paper sx={{ p: 2 }}>
+                      <Stack spacing={2}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          required
+                          label="Name"
+                          value={values.name}
+                          onChange={(e) =>
+                            set({
+                              name: e.target.value,
+                              aspects: renamedAspectRows(
+                                values.aspects,
+                                values.name,
+                                e.target.value,
+                              ),
+                            })
+                          }
+                          placeholder="e.g. Zephyr's phone"
                         />
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                          What kind(s) of physical object is this? (e.g., "car", "building", "tool")
-                        </Typography>
-                      </Grid>
-                    </Grid>
-                  </Paper>
 
-                  {/* Alternative Names */}
-                  <AlternativeNamesSection
-                    values={values}
-                    setFieldValue={setFieldValue}
-                    onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
-                  />
+                        <Box>
+                          <Typography variant="subtitle2" gutterBottom>
+                            Kind
+                          </Typography>
+                          <Stack spacing={1}>
+                            {values.kinds.map((kind, i) => (
+                              <Box
+                                key={i}
+                                sx={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 1,
+                                }}
+                              >
+                                <PickField
+                                  uid={kind}
+                                  name={values.kindNames[i]}
+                                  placeholder="Pick what kind of physical object it is (e.g. mobile phone)"
+                                  onSearch={() =>
+                                    handleOpen(
+                                      `kind_${i}`,
+                                      (_key: string, result: any) => {
+                                        const k = picked(result);
+                                        if (k)
+                                          set({
+                                            kinds: replaced(
+                                              values.kinds,
+                                              i,
+                                              k.uid,
+                                            ),
+                                            kindNames: replaced(
+                                              values.kindNames,
+                                              i,
+                                              k.name,
+                                            ),
+                                          });
+                                      },
+                                      PHYSICAL_OBJECT,
+                                      "",
+                                      // A kind is picked, never a value.
+                                      { withoutValues: true },
+                                    )
+                                  }
+                                />
+                                {values.kinds.length > 1 && (
+                                  <IconButton
+                                    size="small"
+                                    onClick={() =>
+                                      set({
+                                        kinds: without(values.kinds, i),
+                                        kindNames: without(values.kindNames, i),
+                                      })
+                                    }
+                                  >
+                                    <DeleteIcon fontSize="small" />
+                                  </IconButton>
+                                )}
+                              </Box>
+                            ))}
+                          </Stack>
+                          <Button
+                            size="small"
+                            startIcon={<AddIcon />}
+                            onClick={() =>
+                              set({
+                                kinds: [...values.kinds, null],
+                                kindNames: [...values.kindNames, ""],
+                              })
+                            }
+                          >
+                            Another kind
+                          </Button>
+                        </Box>
 
-                  {/* Aspects (Properties) */}
-                  <Accordion elevation={0} sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Typography variant="h6">Aspects (Properties)</Typography>
-                      <Typography variant="caption" sx={{ ml: 2, color: "text.secondary" }}>
-                        Specific properties of this individual
-                      </Typography>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <MultiEntitySelector
-                        items={values.aspects.map((uid: number, index: number) => ({
-                          uid,
-                          name: values.aspectNames?.[index] || `aspect-${uid}`
-                        }))}
-                        fieldName="aspects"
-                        label="Aspect"
-                        setFieldValue={setFieldValue}
-                        onSearch={(index) => handleOpen(`aspect_${index}`, (key: string, result: any) => {
-                          if (result && result.lh_object_uid && result.lh_object_name) {
-                            const newAspects = [...values.aspects];
-                            const newNames = [...(values.aspectNames || [])];
-                            newAspects[index] = result.lh_object_uid;
-                            newNames[index] = result.lh_object_name;
-                            setFieldValue("aspects", newAspects);
-                            setFieldValue("aspectNames", newNames);
-                            handlePreviewUpdate({
-                              ...values,
-                              aspects: newAspects,
-                              aspectNames: newNames,
-                            });
-                          }
-                        }, 790229)}
-                        onAdd={() => {
-                          setFieldValue("aspects", [...values.aspects, null]);
-                          setFieldValue("aspectNames", [...(values.aspectNames || []), ""]);
-                        }}
-                        onRemove={(index) => {
-                          const newAspects = values.aspects.filter((_: any, i: number) => i !== index);
-                          const newNames = (values.aspectNames || []).filter((_: any, i: number) => i !== index);
-                          setFieldValue("aspects", newAspects);
-                          setFieldValue("aspectNames", newNames);
-                          handlePreviewUpdate({
-                            ...values,
-                            aspects: newAspects,
-                            aspectNames: newNames,
-                          });
-                        }}
-                        itemLabel={(item, index) => {
-                          if (item.name) return item.name;
-                          return `Aspect ${index + 1}`;
-                        }}
-                      />
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
-                        Examples: color (red), weight (100kg), serial number (ABC123)
-                      </Typography>
-                    </AccordionDetails>
-                  </Accordion>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          multiline
+                          label="Description (optional)"
+                          value={values.description}
+                          onChange={(e) => set({ description: e.target.value })}
+                          placeholder="e.g. Zephyr's everyday phone"
+                        />
+                      </Stack>
+                    </Paper>
 
-                  {/* Involvements (Activities) */}
-                  <Accordion elevation={0} sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Typography variant="h6">Involvements</Typography>
-                      <Typography variant="caption" sx={{ ml: 2, color: "text.secondary" }}>
-                        Activities or occurrences this individual participates in
-                      </Typography>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <MultiEntitySelector
-                        items={values.involvements.map((uid: number, index: number) => ({
-                          uid,
-                          name: values.involvementNames?.[index] || `occurrence-${uid}`
-                        }))}
-                        fieldName="involvements"
-                        label="Involvement"
-                        setFieldValue={setFieldValue}
-                        onSearch={(index) => handleOpen(`involvement_${index}`, (key: string, result: any) => {
-                          if (result && result.lh_object_uid && result.lh_object_name) {
-                            const newInvolvements = [...values.involvements];
-                            const newNames = [...(values.involvementNames || [])];
-                            newInvolvements[index] = result.lh_object_uid;
-                            newNames[index] = result.lh_object_name;
-                            setFieldValue("involvements", newInvolvements);
-                            setFieldValue("involvementNames", newNames);
-                            handlePreviewUpdate({
-                              ...values,
-                              involvements: newInvolvements,
-                              involvementNames: newNames,
-                            });
-                          }
-                        }, 193671)}
-                        onAdd={() => {
-                          setFieldValue("involvements", [...values.involvements, null]);
-                          setFieldValue("involvementNames", [...(values.involvementNames || []), ""]);
-                        }}
-                        onRemove={(index) => {
-                          const newInvolvements = values.involvements.filter((_: any, i: number) => i !== index);
-                          const newNames = (values.involvementNames || []).filter((_: any, i: number) => i !== index);
-                          setFieldValue("involvements", newInvolvements);
-                          setFieldValue("involvementNames", newNames);
-                          handlePreviewUpdate({
-                            ...values,
-                            involvements: newInvolvements,
-                            involvementNames: newNames,
-                          });
-                        }}
-                        itemLabel={(item, index) => {
-                          if (item.name) return item.name;
-                          return `Involvement ${index + 1}`;
-                        }}
-                      />
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
-                        Examples: manufacturing process, transportation event, maintenance activity
-                      </Typography>
-                    </AccordionDetails>
-                  </Accordion>
-
-                  {/* Roles */}
-                  <Accordion elevation={0} sx={{ border: '1px solid', borderColor: 'divider', '&:before': { display: 'none' } }}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Typography variant="h6">Roles</Typography>
-                      <Typography variant="caption" sx={{ ml: 2, color: "text.secondary" }}>
-                        Roles this individual can play in relations
-                      </Typography>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <MultiEntitySelector
-                        items={values.roles.map((uid: number, index: number) => ({
-                          uid,
-                          name: values.roleNames?.[index] || `role-${uid}`
-                        }))}
-                        fieldName="roles"
-                        label="Role"
-                        setFieldValue={setFieldValue}
-                        onSearch={(index) => handleOpen(`role_${index}`, (key: string, result: any) => {
-                          if (result && result.lh_object_uid && result.lh_object_name) {
-                            const newRoles = [...values.roles];
-                            const newNames = [...(values.roleNames || [])];
-                            newRoles[index] = result.lh_object_uid;
-                            newNames[index] = result.lh_object_name;
-                            setFieldValue("roles", newRoles);
-                            setFieldValue("roleNames", newNames);
-                            handlePreviewUpdate({
-                              ...values,
-                              roles: newRoles,
-                              roleNames: newNames,
-                            });
-                          }
-                        }, 160170)}
-                        onAdd={() => {
-                          setFieldValue("roles", [...values.roles, null]);
-                          setFieldValue("roleNames", [...(values.roleNames || []), ""]);
-                        }}
-                        onRemove={(index) => {
-                          const newRoles = values.roles.filter((_: any, i: number) => i !== index);
-                          const newNames = (values.roleNames || []).filter((_: any, i: number) => i !== index);
-                          setFieldValue("roles", newRoles);
-                          setFieldValue("roleNames", newNames);
-                          handlePreviewUpdate({
-                            ...values,
-                            roles: newRoles,
-                            roleNames: newNames,
-                          });
-                        }}
-                        itemLabel={(item, index) => {
-                          if (item.name) return item.name;
-                          return `Role ${index + 1}`;
-                        }}
-                      />
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
-                        Examples: owner, operator, manufacturer, supplier
-                      </Typography>
-                    </AccordionDetails>
-                  </Accordion>
-                </Stack>
-              </Grid>
-
-              {/* Right Column - Preview & Submit */}
-              <Grid item xs={12} lg={6}>
-                <Stack spacing={2} sx={{ position: 'sticky', top: 20 }}>
-                  {/* Fact Preview */}
-                  <Paper sx={{ p: 2 }}>
-                    <Typography variant="subtitle2" gutterBottom>
-                      Fact Preview
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      display="block"
-                      sx={{ mb: 1 }}
+                    <Accordion
+                      elevation={0}
+                      sx={{
+                        border: "1px solid",
+                        borderColor: "divider",
+                        "&:before": { display: "none" },
+                      }}
                     >
-                      {isPreviewLoading
-                        ? "Generating preview..."
-                        : `${previewFacts.length} facts will be generated`}
-                    </Typography>
+                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                        <Typography variant="h6">Alternative Names</Typography>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ ml: "auto", mr: 2, alignSelf: "center" }}
+                        >
+                          Optional
+                        </Typography>
+                      </AccordionSummary>
+                      <AccordionDetails>
+                        <AlternativeNamesSection
+                          values={values}
+                          setFieldValue={setFieldValue}
+                          inverses={false}
+                        />
+                      </AccordionDetails>
+                    </Accordion>
 
-                    {isPreviewLoading ? (
-                      <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
-                        <CircularProgress size={24} />
-                      </Box>
-                    ) : (
-                      <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                        <Table rows={previewFacts} height={280} />
-                      </Box>
-                    )}
-                  </Paper>
+                    <AspectRows
+                      rows={values.aspects}
+                      ownerName={values.name}
+                      onChange={(aspects) => set({ aspects })}
+                      handleOpen={handleOpen}
+                      description="What it has, with its value if known: colour blue, mass 0.19 kg. Each is a new aspect of this object."
+                      namePlaceholder="e.g. Zephyr's phone-colour"
+                    />
 
-                  {/* Submit Button */}
-                  <Button
-                    type="submit"
-                    variant="contained"
-                    size="large"
-                    fullWidth
-                    disabled={isSubmitting || !values.name || values.classifiers.length === 0}
-                    startIcon={
-                      isSubmitting ? (
-                        <CircularProgress size={20} color="inherit" />
+                    <Section
+                      icon={PlayArrowIcon}
+                      title="Takes part in"
+                      description="Occurrences it takes part in, and how: as participant, performer, input…"
+                      count={values.involvements.length}
+                    >
+                      <Stack spacing={1}>
+                        {values.involvements.map((row, i) => (
+                          <Box
+                            key={i}
+                            sx={{
+                              ...rowSx,
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 1,
+                            }}
+                          >
+                            <Box sx={{ flex: 1 }}>
+                              <PickField
+                                uid={row.occurrence}
+                                name={row.occurrenceName}
+                                placeholder="Pick the occurrence (e.g. Phone chat, catchup)"
+                                onSearch={() =>
+                                  handleOpen(
+                                    `occurrence_${i}`,
+                                    (_key: string, result: any) => {
+                                      const occurrence = picked(result);
+                                      if (occurrence)
+                                        set({
+                                          involvements: replaced(
+                                            values.involvements,
+                                            i,
+                                            {
+                                              ...row,
+                                              occurrence: occurrence.uid,
+                                              occurrenceName: occurrence.name,
+                                            },
+                                          ),
+                                        });
+                                    },
+                                    OCCURRENCE,
+                                    "",
+                                    { picker: "individuals" },
+                                  )
+                                }
+                              />
+                              <PickField
+                                uid={row.relation}
+                                name={row.relationName}
+                                placeholder="Pick how it takes part"
+                                onSearch={() =>
+                                  handleOpen(
+                                    `relation_${i}`,
+                                    (_key: string, result: any) => {
+                                      const relation = picked(result);
+                                      if (relation)
+                                        set({
+                                          involvements: replaced(
+                                            values.involvements,
+                                            i,
+                                            {
+                                              ...row,
+                                              relation: relation.uid,
+                                              relationName: relation.name,
+                                            },
+                                          ),
+                                        });
+                                    },
+                                    INVOLVEMENT,
+                                    "",
+                                    { exclude: [PLACE_OF_OCCURRENCE] },
+                                  )
+                                }
+                              />
+                            </Box>
+                            <IconButton
+                              size="small"
+                              onClick={() =>
+                                set({
+                                  involvements: without(values.involvements, i),
+                                })
+                              }
+                            >
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Box>
+                        ))}
+                      </Stack>
+                      <Button
+                        size="small"
+                        startIcon={<AddIcon />}
+                        onClick={() =>
+                          set({
+                            involvements: [
+                              ...values.involvements,
+                              emptyInvolvementRow(),
+                            ],
+                          })
+                        }
+                      >
+                        Add an occurrence
+                      </Button>
+                    </Section>
+
+                    <Section
+                      icon={AccountTreeIcon}
+                      title="Part of"
+                      description="Other physical objects it is a part of, e.g. Zephyr's desk set"
+                      count={values.wholes.length}
+                    >
+                      <Stack spacing={1}>
+                        {values.wholes.map((whole, i) => (
+                          <Box
+                            key={i}
+                            sx={{
+                              ...rowSx,
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 1,
+                            }}
+                          >
+                            <PickField
+                              uid={whole}
+                              name={values.wholeNames[i]}
+                              placeholder="Pick the object it is a part of"
+                              onSearch={() =>
+                                handleOpen(
+                                  `whole_${i}`,
+                                  (_key: string, result: any) => {
+                                    const w = picked(result);
+                                    if (w)
+                                      set({
+                                        wholes: replaced(
+                                          values.wholes,
+                                          i,
+                                          w.uid,
+                                        ),
+                                        wholeNames: replaced(
+                                          values.wholeNames,
+                                          i,
+                                          w.name,
+                                        ),
+                                      });
+                                  },
+                                  PHYSICAL_OBJECT,
+                                  "",
+                                  { picker: "individuals" },
+                                )
+                              }
+                            />
+                            <IconButton
+                              size="small"
+                              onClick={() =>
+                                set({
+                                  wholes: without(values.wholes, i),
+                                  wholeNames: without(values.wholeNames, i),
+                                })
+                              }
+                            >
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Box>
+                        ))}
+                      </Stack>
+                      <Button
+                        size="small"
+                        startIcon={<AddIcon />}
+                        onClick={() =>
+                          set({
+                            wholes: [...values.wholes, null],
+                            wholeNames: [...values.wholeNames, ""],
+                          })
+                        }
+                      >
+                        Add a whole
+                      </Button>
+                    </Section>
+                  </Stack>
+                </Grid>
+
+                <Grid item xs={12} lg={6}>
+                  <Stack spacing={2} sx={{ position: "sticky", top: 20 }}>
+                    <Paper sx={{ p: 2 }}>
+                      <Typography variant="subtitle2" gutterBottom>
+                        Fact Preview
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ mb: 1 }}
+                      >
+                        {isPreviewLoading
+                          ? "Generating preview..."
+                          : `${previewFacts.length} facts will be generated`}
+                      </Typography>
+                      {isPreviewLoading ? (
+                        <Box
+                          sx={{
+                            display: "flex",
+                            justifyContent: "center",
+                            p: 2,
+                          }}
+                        >
+                          <CircularProgress size={24} />
+                        </Box>
                       ) : (
-                        <AutoAwesomeIcon />
-                      )
-                    }
-                  >
-                    {isSubmitting
-                      ? "Creating..."
-                      : "Create Individual Physical Object"}
-                  </Button>
+                        <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
+                        </Box>
+                      )}
+                    </Paper>
 
-                  {/* Status Messages */}
-                  {submissionStatus === "success" && (
-                    <Alert severity="success">
-                      Individual physical object created successfully!
-                    </Alert>
-                  )}
+                    <Button
+                      type="submit"
+                      variant="contained"
+                      size="large"
+                      fullWidth
+                      disabled={!canSubmit(values).ok}
+                      startIcon={
+                        isSubmitting ? (
+                          <CircularProgress size={20} color="inherit" />
+                        ) : (
+                          <AutoAwesomeIcon />
+                        )
+                      }
+                    >
+                      {isSubmitting ? "Creating..." : "Create physical object"}
+                    </Button>
 
-                  {(submissionStatus === "error" || submitError) && (
-                    <Alert severity="error">
-                      {submitError || "Failed to create individual. Please try again."}
-                    </Alert>
-                  )}
-
-                  {previewError && (
-                    <Alert severity="warning">
-                      Preview generation failed: {previewError}
-                    </Alert>
-                  )}
-                </Stack>
+                    {created && <Alert severity="success">{created}</Alert>}
+                    {submitError && (
+                      <Alert severity="error">{submitError}</Alert>
+                    )}
+                    <PreviewCheckNote
+                      factCheck={factCheck}
+                      validation={validation}
+                    />
+                    {previewError && (
+                      <Alert severity="warning">
+                        Preview failed: {previewError}
+                      </Alert>
+                    )}
+                  </Stack>
+                </Grid>
               </Grid>
-            </Grid>
-          </Form>
-          )}
-        </Formik>
+            </Form>
+          );
+        }}
+      </Formik>
     </Box>
   );
 };

@@ -1,89 +1,90 @@
 module.exports = {
-  parser: '@typescript-eslint/parser',
+  parser: "@typescript-eslint/parser",
   parserOptions: {
-    project: 'tsconfig.json',
+    project: "tsconfig.json",
     tsconfigRootDir: __dirname,
-    sourceType: 'module',
+    sourceType: "module",
   },
-  plugins: [
-    '@typescript-eslint/eslint-plugin',
-    'boundaries',
-  ],
+  plugins: ["@typescript-eslint/eslint-plugin", "boundaries"],
   extends: [
-    'plugin:@typescript-eslint/recommended',
-    'plugin:boundaries/recommended',
-    'plugin:prettier/recommended',
+    "plugin:@typescript-eslint/recommended",
+    "plugin:boundaries/recommended",
+    "plugin:prettier/recommended",
+    // No size comparisons or arithmetic on UIDs (#27); an error since
+    // Clarity2 holds text UIDs (#31).
+    require.resolve("../../eslint/uid-rules.cjs"),
   ],
   root: true,
   env: {
     node: true,
     jest: true,
   },
-  ignorePatterns: ['.eslintrc.js', 'dist', 'node_modules'],
+  ignorePatterns: [".eslintrc.js", "dist", "node_modules"],
   rules: {
-    '@typescript-eslint/interface-name-prefix': 'off',
-    '@typescript-eslint/explicit-function-return-type': 'off',
-    '@typescript-eslint/explicit-module-boundary-types': 'off',
-    '@typescript-eslint/no-explicit-any': 'warn',
-    '@typescript-eslint/ban-ts-comment': 'warn',
-    '@typescript-eslint/ban-types': 'warn',
-    '@typescript-eslint/no-unused-vars': [
-      'error',
+    "@typescript-eslint/interface-name-prefix": "off",
+    "@typescript-eslint/explicit-function-return-type": "off",
+    "@typescript-eslint/explicit-module-boundary-types": "off",
+    "@typescript-eslint/no-explicit-any": "warn",
+    "@typescript-eslint/ban-ts-comment": "warn",
+    "@typescript-eslint/ban-types": "warn",
+    "@typescript-eslint/no-unused-vars": [
+      "error",
       {
-        args: 'none',
-        caughtErrors: 'none',
-        varsIgnorePattern: '^_',
+        args: "none",
+        caughtErrors: "none",
+        varsIgnorePattern: "^_",
         ignoreRestSiblings: true,
       },
     ],
-    'prettier/prettier': 'error',
-    'prefer-const': 'error',
-    'boundaries/element-types': [
-      'error',
+    "prettier/prettier": "error",
+    "prefer-const": "error",
+    "boundaries/element-types": [
+      "error",
       {
-        default: 'disallow',
+        default: "disallow",
         rules: [
           {
-            from: 'gateway',
-            allow: ['orchestration', 'types'],
+            from: "gateway",
+            allow: ["orchestration", "types"],
           },
           {
-            from: 'orchestration',
-            allow: ['domains', 'foundation', 'types'],
+            from: "orchestration",
+            allow: ["domains", "foundation", "types"],
           },
           {
-            from: 'domains',
-            allow: ['foundation', 'types'],
+            from: "domains",
+            allow: ["foundation", "types"],
           },
           {
-            from: 'foundation',
-            allow: ['types'],
+            from: "foundation",
+            allow: ["types"],
           },
         ],
       },
     ],
   },
   settings: {
-    'boundaries/elements': [
+    "boundaries/elements": [
       {
-        type: 'gateway',
-        pattern: 'src/websocket/**/*',
+        type: "gateway",
+        pattern: "src/websocket/**/*",
       },
       {
-        type: 'orchestration',
-        pattern: 'src/orchestration/**/*',
+        type: "orchestration",
+        pattern: "src/orchestration/**/*",
       },
       {
-        type: 'domains',
-        pattern: 'src/(physical-object|aspect|role|relation|occurrence|temporal|model-retrieval|validation)/**/*',
+        type: "domains",
+        pattern:
+          "src/(physical-object|aspect|role|relation|occurrence|temporal|model-retrieval|validation)/**/*",
       },
       {
-        type: 'foundation',
-        pattern: 'src/foundation/**/*',
+        type: "foundation",
+        pattern: "src/foundation/**/*",
       },
       {
-        type: 'types',
-        pattern: 'src/types/**/*',
+        type: "types",
+        pattern: "src/types/**/*",
       },
     ],
   },

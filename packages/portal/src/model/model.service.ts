@@ -3,6 +3,12 @@ import {
   ClaritySocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
+import {
+  DeleteScope,
+  type SubmitModelPayload,
+  type SubmitModelResult,
+} from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class ModelService {
@@ -13,7 +19,7 @@ export class ModelService {
     private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
-  async getModel(uid: number, visibleCollections: number[]) {
+  async getModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.clarityClient.getModel(uid, visibleCollections);
     } catch (error) {
@@ -22,7 +28,7 @@ export class ModelService {
     }
   }
 
-  async getKindModel(uid: number, visibleCollections: number[]) {
+  async getKindModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       return await this.clarityClient.getKindModel(uid, visibleCollections);
     } catch (error) {
@@ -31,10 +37,13 @@ export class ModelService {
     }
   }
 
-  async getIndividualModel(uid: number, visibleCollections: number[]) {
+  async getIndividualModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Retrieving individual model for UID: ${uid}`);
-      return await this.clarityClient.getIndividualModel(uid.toString(), visibleCollections);
+      return await this.clarityClient.getIndividualModel(
+        uid,
+        visibleCollections,
+      );
     } catch (error) {
       this.logger.error(
         `Failed to get individual model for uid ${uid}:`,
@@ -44,11 +53,14 @@ export class ModelService {
     }
   }
 
-  async getClassifiedModels(uid: number, visibleCollections: number[]) {
+  async getClassifiedModels(uid: Uid, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Retrieving classified models for kind UID: ${uid}`);
 
-      const result = await this.clarityClient.getClassifiedModels(uid, visibleCollections);
+      const result = await this.clarityClient.getClassifiedModels(
+        uid,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Retrieved ${result?.models?.length || 0} classified models for kind ${uid}`,
@@ -64,13 +76,16 @@ export class ModelService {
     }
   }
 
-  async getLocationInTimeModel(uid: number, visibleCollections: number[]) {
+  async getLocationInTimeModel(uid: Uid, visibleCollections: Uid[]) {
     try {
       this.logger.debug(
         `Retrieving location-in-time model for individual UID: ${uid}`,
       );
 
-      const result = await this.clarityClient.getLocationInTimeModel(uid, visibleCollections);
+      const result = await this.clarityClient.getLocationInTimeModel(
+        uid,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Retrieved location-in-time model for individual ${uid}`,
@@ -86,11 +101,14 @@ export class ModelService {
     }
   }
 
-  async previewModel(model: any) {
+  async previewModel(model: any, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Previewing semantic model`);
 
-      const result = await this.clarityClient.previewModel(model);
+      const result = await this.clarityClient.previewModel(
+        model,
+        visibleCollections,
+      );
 
       this.logger.debug(
         `Preview generated with ${result?.facts?.length || 0} facts`,
@@ -103,23 +121,26 @@ export class ModelService {
     }
   }
 
-  async fetchPull(rootUid: number, spec: any, visibleCollections: number[]) {
+  async fetchPull(rootUid: Uid, spec: any, visibleCollections: Uid[]) {
     try {
       this.logger.debug(`Fetching pull result for UID ${rootUid}`);
 
       // Get the pull result from Clarity
-      const result = await this.clarityClient.fetchPull(rootUid, spec, visibleCollections);
+      const result = await this.clarityClient.fetchPull(
+        rootUid,
+        spec,
+        visibleCollections,
+      );
 
       // Add _taxonomy to the result by default (using specialization hierarchy)
       try {
-        const hierarchy =
-          await this.archivistClient.getSpecializationHierarchy(
-            rootUid,
-            visibleCollections,
-          );
+        const hierarchy = await this.archivistClient.getSpecializationHierarchy(
+          rootUid,
+          visibleCollections,
+        );
 
-        // Extract UIDs from concepts array (already ordered specific → general)
-        const taxonomy = hierarchy?.concepts?.map((c) => c.uid) || [];
+        // Extract UIDs from entities array (already ordered specific → general)
+        const taxonomy = hierarchy?.entities?.map((c) => c.uid) || [];
 
         if (taxonomy.length > 0) {
           // Add _taxonomy to the result
@@ -161,10 +182,20 @@ export class ModelService {
     }
   }
 
-  async persistDrafts(drafts: any[]) {
+  /**
+   * Preview, check and write one payload on Clarity2 (#1261). Refused,
+   * written and uncertain are all answers; a denial of the caller is thrown.
+   */
+  async submitModel(payload: SubmitModelPayload): Promise<SubmitModelResult> {
+    const result = await this.clarityClient.submitModel(payload);
+    this.logger.debug(`Submit: ${result.outcome}`);
+    return result;
+  }
+
+  async persistDrafts(drafts: any[], callerScope: DeleteScope) {
     try {
       this.logger.debug(`Persisting ${drafts.length} fact drafts`);
-      return await this.clarityClient.persistDrafts(drafts);
+      return await this.clarityClient.persistDrafts(drafts, callerScope);
     } catch (error) {
       this.logger.error(`Failed to persist drafts:`, error);
       throw error;

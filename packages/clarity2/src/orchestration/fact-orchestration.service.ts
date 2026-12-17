@@ -1,28 +1,35 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
+import {
+  CREATE_DENIED_MESSAGE,
+  DELETE_DENIED_MESSAGE,
+  SUBMIT_UNCERTAIN_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+  type DeleteScope,
+  type SubmitModelResult,
+} from "@relica/websocket-contracts";
 import { ArchivistService } from "../foundation/core/archivist/archivist.service";
 import { ModelTypeDetectorService } from "../validation/model-type-detector.service";
 import { ModelValidationService } from "../validation/model-validation.service";
 import { FactGenerator } from "../types/interfaces/fact-generator.interface";
-import { TemporalCompatibilityService } from "./temporal-compatibility.service";
 import { BinaryFactWriter } from "../foundation/primitives/relational/binary-fact/binary-fact.writer";
-import { ClassificationWriter } from "../foundation/primitives/relational/classification/classification.writer";
+import { NameWriter } from "../foundation/primitives/relational/name/name.writer";
 import { DateWriter } from "../foundation/primitives/instancing/date/date.writer";
 import { CollectionWriter } from "../foundation/primitives/instancing/collection/collection.writer";
-import { InformationWriter } from "../foundation/primitives/instancing/information/information.writer";
 import { AspectWriter } from "../domains/aspect/definition/aspect.writer";
 import { RoleWriter } from "../domains/role/definition/role.writer";
 import { PhysicalObjectWriter } from "../domains/physical-object/definition/physical-object.writer";
 import { RelationWriter } from "../domains/relation/definition/relation.writer";
 import { OccurrenceWriter } from "../domains/occurrence/definition/occurrence.writer";
-import { OccurrenceIndividualWriter } from "../domains/occurrence/individual/occurrence-individual.writer";
+import { StateWriter } from "../domains/state/definition/state.writer";
+import { KindOfInformationWriter } from "../domains/information/definition/kind-of-information.writer";
+import { QualifyAspectWriter } from "../domains/aspect/definition/qualify-aspect.writer";
+import { QualifyInformationWriter } from "../domains/information/definition/qualify-information.writer";
+import { PieceOfInformationWriter } from "../domains/information/definition/piece-of-information.writer";
+import { TemporalEntityWriter } from "../domains/temporal-entity/temporal-entity.writer";
 
-import {
-  ModelPreview,
-  ModelCreationResult,
-  CreateOptions,
-  ModelType,
-  FactGenerationOptions,
-} from "../types/fact-generation.types";
+import { ModelPreview, ModelType } from "../types/fact-generation.types";
+import { factsKey, refusalOf, refused } from "./submit-gate";
+import { Uid } from "@relica/types";
 
 /**
  * Fact Orchestration Service
@@ -38,16 +45,11 @@ export class FactOrchestrationService {
     private readonly archivistService: ArchivistService,
     private readonly typeDetector: ModelTypeDetectorService,
     private readonly validator: ModelValidationService,
-    private readonly temporalCompatibilityService: TemporalCompatibilityService,
     @Optional()
     private readonly binaryFactWriter?: BinaryFactWriter,
-    @Optional()
-    private readonly classificationWriter?: ClassificationWriter,
     @Optional() private readonly dateWriter?: DateWriter,
     @Optional()
     private readonly collectionWriter?: CollectionWriter,
-    @Optional()
-    private readonly informationWriter?: InformationWriter,
     @Optional()
     private readonly aspectWriter?: AspectWriter,
     @Optional() private readonly roleWriter?: RoleWriter,
@@ -57,28 +59,34 @@ export class FactOrchestrationService {
     private readonly relationWriter?: RelationWriter,
     @Optional()
     private readonly occurrenceWriter?: OccurrenceWriter,
+    @Optional() private readonly stateWriter?: StateWriter,
     @Optional()
-    private readonly occurrenceIndividualWriter?: OccurrenceIndividualWriter,
+    private readonly kindOfInformationWriter?: KindOfInformationWriter,
+    @Optional()
+    private readonly qualifyAspectWriter?: QualifyAspectWriter,
+    @Optional()
+    private readonly qualifyInformationWriter?: QualifyInformationWriter,
+    @Optional()
+    private readonly pieceOfInformationWriter?: PieceOfInformationWriter,
+    @Optional()
+    private readonly temporalEntityWriter?: TemporalEntityWriter,
+    @Optional() private readonly nameWriter?: NameWriter,
   ) {
     // Initialize generators array with available generators
-    // Initialize generators array - temporal now handled via compatibility service
     this.generators = [];
 
     // Add simple model generators if available (Phase 3)
     if (this.binaryFactWriter) {
       this.generators.push(this.binaryFactWriter);
     }
-    if (this.classificationWriter) {
-      this.generators.push(this.classificationWriter);
-    }
     if (this.dateWriter) {
       this.generators.push(this.dateWriter);
     }
+    if (this.nameWriter) {
+      this.generators.push(this.nameWriter);
+    }
     if (this.collectionWriter) {
       this.generators.push(this.collectionWriter);
-    }
-    if (this.informationWriter) {
-      this.generators.push(this.informationWriter);
     }
     if (this.aspectWriter) {
       this.generators.push(this.aspectWriter);
@@ -97,17 +105,43 @@ export class FactOrchestrationService {
     if (this.occurrenceWriter) {
       this.generators.push(this.occurrenceWriter);
     }
-    if (this.occurrenceIndividualWriter) {
-      this.generators.push(this.occurrenceIndividualWriter);
+    if (this.stateWriter) {
+      this.generators.push(this.stateWriter);
     }
-    this.generators.push(this.temporalCompatibilityService);
+    if (this.kindOfInformationWriter) {
+      this.generators.push(this.kindOfInformationWriter);
+    }
+    if (this.qualifyAspectWriter) {
+      this.generators.push(this.qualifyAspectWriter);
+    }
+    if (this.qualifyInformationWriter) {
+      this.generators.push(this.qualifyInformationWriter);
+    }
+    if (this.pieceOfInformationWriter) {
+      this.generators.push(this.pieceOfInformationWriter);
+    }
+    if (this.temporalEntityWriter) {
+      this.generators.push(this.temporalEntityWriter);
+    }
   }
 
   /**
    * Preview model - generate fact previews without persistence
    * Refactored to use strategy pattern with generators
    */
-  async previewModel(model: any): Promise<ModelPreview> {
+  async previewModel(
+    model: any,
+    visibleCollections: Uid[],
+  ): Promise<ModelPreview> {
+    const preview = await this.previewFacts(model, visibleCollections);
+    // What a submit with this key would write (#1261).
+    return { ...preview, key: factsKey(preview.facts) };
+  }
+
+  private async previewFacts(
+    model: any,
+    visibleCollections: Uid[],
+  ): Promise<ModelPreview> {
     this.logger.debug("Generating model preview");
 
     // Detect model type
@@ -117,19 +151,10 @@ export class FactOrchestrationService {
     const generator = this.findGenerator(modelType);
 
     if (generator) {
-      // Use specialized generator
-      const validation = generator.validateModel(model, { allowPartial: true });
-      const facts = await generator.generateFacts(model, {
-        preview: true,
-        allowPartial: true,
-        collection: model.collection,
-      });
-
-      return {
-        modelType: modelType,
-        facts,
-        validation,
-      };
+      return this.withFactCheck(
+        await this.writeModel(model, visibleCollections),
+        visibleCollections,
+      );
     } else {
       // Fallback to stub facts for unsupported types
       const validation = this.validator.validateModel(model, {
@@ -147,100 +172,182 @@ export class FactOrchestrationService {
       }
       console.log(facts);
 
-      return {
-        modelType: modelType,
-        facts,
-        validation,
-      };
+      return this.withFactCheck(
+        {
+          modelType: modelType,
+          facts,
+          validation,
+        },
+        visibleCollections,
+      );
     }
   }
 
   /**
-   * Create model - validate and persist facts
-   * Refactored to use strategy pattern with generators
-   * @deprecated Use persistFacts() instead for direct fact persistence without regeneration
-   * This method regenerates facts unnecessarily - kept for backward compatibility
+   * Submit one payload (#1261): preview it again here, refuse on the same
+   * gate as session commit (`refusalOf`), or on a key that no longer matches
+   * the preview the caller reviewed, and otherwise write the facts as one
+   * batch, each stamped with the session's username. Every outcome is data;
+   * only Archivist's denial of the caller's access is thrown, for Portal to
+   * answer 403. The handler has already run the shape and model checks.
    */
-  async createModel(
+  async submitModel(
     model: any,
-    options: CreateOptions = {},
-  ): Promise<ModelCreationResult> {
-    this.logger.debug("Creating model with persistence", { options });
-
-    // Detect model type
+    caller: {
+      visibleCollections: Uid[];
+      callerScope: DeleteScope;
+      author: string;
+      previewKey?: string;
+    },
+  ): Promise<SubmitModelResult> {
     const modelType = this.typeDetector.detectModelType(model);
-
-    // Validate unless explicitly skipped
-    if (!options.skipValidation) {
-      const generator = this.findGenerator(modelType);
-
-      if (generator) {
-        // Use specialized validation
-        const validation = generator.validateModel(model, {
-          allowPartial: false,
-        });
-        if (!validation.valid) {
-          throw new Error(
-            `Model validation failed: ${validation.errors.join(", ")}`,
-          );
-        }
-      } else {
-        // Use general validation
-        const validation = this.validator.validateModel(model, {
-          allowPartial: false,
-        });
-        if (!validation.valid) {
-          throw new Error(
-            `Model validation failed: ${validation.errors.join(", ")}`,
-          );
-        }
-      }
+    if (!this.findGenerator(modelType)) {
+      return refused([`No form writes a ${modelType} model`]);
     }
-
-    // Route to appropriate fact generator
-    const result = await this.routeToFactGenerator(modelType, model, options);
-
-    this.logger.debug(`Model created successfully`, {
-      modelType,
-      factCount: result.factIds.length,
-      modelId: result.modelId,
+    // Requests to a disconnected Archivist wait, untimed, and go out on
+    // reconnect: a submit must not write after Portal stopped waiting.
+    if (!this.archivistService.isConnected()) return refused([NOT_CONNECTED]);
+    const preview = await this.previewModel(model, caller.visibleCollections);
+    if (caller.previewKey && caller.previewKey !== preview.key) {
+      return refused(
+        [
+          "What this would write changed since you reviewed it: preview it again",
+        ],
+        preview,
+      );
+    }
+    const refusal = refusalOf({
+      errors:
+        preview.validation?.valid === false
+          ? preview.validation.errors?.length
+            ? preview.validation.errors
+            : ["The model isn't valid"]
+          : [],
+      facts: preview.facts,
+      factCheck: preview.factCheck,
     });
+    if (refusal) return refused(refusal.reasons, preview);
 
+    if (!this.archivistService.isConnected()) {
+      return refused([NOT_CONNECTED], preview);
+    }
+    let written: any[];
+    try {
+      const response = await this.archivistService.createFactBatch(
+        preview.facts.map((fact) => ({
+          ...fact,
+          author: caller.author,
+          // A fact with no collection would be global; the payload's
+          // collection is on every fact, and the default fills a gap, as
+          // Portal does for a direct create (#1102).
+          collection_uid:
+            fact.collection_uid ?? caller.callerScope.defaultCollectionId,
+        })),
+        caller.callerScope,
+      );
+      written = response?.facts ?? [];
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      if (DENIALS.includes(reason)) throw error;
+      // A timeout may come after Archivist wrote the batch: a retry would
+      // make the new things twice (as session commit, #1163).
+      if (/timed? ?out/i.test(reason)) {
+        return {
+          success: false,
+          outcome: "uncertain",
+          message: SUBMIT_UNCERTAIN_MESSAGE,
+        };
+      }
+      return refused(reason.split("\n"), preview);
+    }
+    this.logger.log(`Submitted ${written.length} ${modelType} facts`);
     return {
-      modelType: modelType,
-      factIds: result.factIds,
-      modelId: result.modelId,
-      collection: options.collection || result.collection,
+      success: true,
+      outcome: "written",
+      preview,
+      facts: written,
+      // Fact UIDs stay the text Archivist answers (#31).
+      factIds: written.map((f: any): Uid => f.fact_uid),
     };
   }
 
   /**
-   * Persist pre-generated facts directly to Neo4j without regeneration
+   * A model's checks and facts through its writer, without asking Archivist
+   * for its verdict: the form preview adds that, and a modelling session
+   * asks once for all its payloads together (#1162). Throws when no writer
+   * handles the model.
+   */
+  async writeModel(
+    model: any,
+    visibleCollections: Uid[],
+  ): Promise<ModelPreview> {
+    const modelType = this.typeDetector.detectModelType(model);
+    const generator = this.findGenerator(modelType);
+    if (!generator) {
+      throw new Error(`No writer handles a ${modelType} model`);
+    }
+    const validation = generator.checkModel
+      ? await generator.checkModel(model, { visibleCollections })
+      : generator.validateModel(model, { allowPartial: true });
+    const facts = await generator.generateFacts(model, {
+      preview: true,
+      allowPartial: true,
+      collection: model.collection,
+      visibleCollections,
+    });
+    return { modelType, facts, validation };
+  }
+
+  /**
+   * Ask Archivist what a submit of these facts would be told, without writing
+   * them (#1105). Clarity2 copies none of Archivist's checks; the preview
+   * carries both its own validation and Archivist's verdict.
+   */
+  private async withFactCheck(
+    preview: ModelPreview,
+    visibleCollections: Uid[],
+  ): Promise<ModelPreview> {
+    if (!preview.facts?.length) return preview;
+    return {
+      ...preview,
+      factCheck: await this.archivistService.checkFacts(
+        preview.facts,
+        visibleCollections,
+      ),
+    };
+  }
+
+  /**
+   * Persist pre-generated facts through Archivist without regeneration
    * @param facts Array of facts to persist (already validated during preview)
    * @param options Persistence options
-   * @returns Persisted facts with real Neo4j fact_uids
+   * @returns Persisted facts with their stored fact_uids
    */
   async persistFacts(
     facts: Array<{
-      lh_object_uid: number;
-      rel_type_uid: number;
-      rh_object_uid: number;
+      lh_object_uid: Uid;
+      rel_type_uid: Uid;
+      rh_object_uid: Uid;
       partial_definition?: string;
-      collection_uid?: number;
+      collection_uid?: Uid;
       collection_name?: string;
       [key: string]: any;
     }>,
     options: { collection?: string; returnFullFacts?: boolean } = {},
+    callerScope: DeleteScope,
   ): Promise<{
     facts: any[];
-    factIds: number[];
+    factIds: Uid[];
     collection?: string;
   }> {
     this.logger.log(`Persisting ${facts.length} pre-generated facts`);
 
     try {
       // Use batch persistence for better performance
-      const response = await this.archivistService.createFactBatch(facts);
+      const response = await this.archivistService.createFactBatch(
+        facts,
+        callerScope,
+      );
 
       if (!response || !response.facts) {
         throw new Error("Failed to persist facts: No response from Archivist");
@@ -270,33 +377,10 @@ export class FactOrchestrationService {
         `Failed to persist facts: ${error.message}`,
         error.stack,
       );
-      throw new Error(`Fact persistence failed: ${error.message}`);
+      // Rethrown as is: the message is Archivist's reason for each rejected
+      // fact, and the form shows it verbatim (#1101)
+      throw error;
     }
-  }
-
-  /**
-   * Generate temporal entity facts (backward compatibility)
-   * Delegates to TemporalEntityGenerator
-   */
-  async generateTemporalEntityFacts(
-    model: any,
-    options: FactGenerationOptions,
-  ): Promise<any[]> {
-    return await this.temporalCompatibilityService.generateFacts(
-      model,
-      options,
-    );
-  }
-
-  /**
-   * Validate temporal entity (backward compatibility)
-   * Delegates to temporal compatibility service
-   */
-  validateIndividualTemporalEntity(
-    model: any,
-    options: { allowPartial: boolean },
-  ) {
-    return this.temporalCompatibilityService.validateModel(model, options);
   }
 
   /**
@@ -407,35 +491,13 @@ export class FactOrchestrationService {
         ];
     }
   }
-
-  /**
-   * Route to appropriate fact generator (stub implementation)
-   * Future: Replace with actual fact generation logic
-   */
-  private async routeToFactGenerator(
-    modelType: ModelType,
-    model: any,
-    options: any,
-  ): Promise<{ factIds: number[]; modelId?: number; collection?: string }> {
-    this.logger.debug(`Routing to fact generator for model type: ${modelType}`);
-
-    // Return stub implementation for now
-    const stubFactIds = [
-      Math.floor(Math.random() * 1000000) + 500000,
-      Math.floor(Math.random() * 1000000) + 500000,
-    ];
-
-    const stubModelId = Math.floor(Math.random() * 1000000) + 100000;
-
-    this.logger.debug(`Generated stub facts for ${modelType}`, {
-      factIds: stubFactIds,
-      modelId: stubModelId,
-    });
-
-    return {
-      factIds: stubFactIds,
-      modelId: stubModelId,
-      collection: options.collection || "Generated Models",
-    };
-  }
 }
+
+const NOT_CONNECTED = "Archivist isn't connected. Try again.";
+
+/** Archivist's denials of the caller's access, passed on as errors. */
+const DENIALS: readonly string[] = [
+  CREATE_DENIED_MESSAGE,
+  DELETE_DENIED_MESSAGE,
+  UPDATE_DENIED_MESSAGE,
+];

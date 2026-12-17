@@ -10,7 +10,7 @@ This document outlines the comprehensive testing strategy, framework, and best p
 - **Primary Framework**: pytest 8.0+
 - **Async Testing**: pytest-asyncio for WebSocket and async operations
 - **Coverage Analysis**: pytest-cov with 80% minimum threshold
-- **Mock Infrastructure**: Built-in unittest.mock with custom WebSocket utilities
+- **Mock Infrastructure**: Built-in unittest.mock
 
 ### **Directory Structure**
 ```
@@ -29,11 +29,6 @@ packages_py/nous/tests/
 │   ├── test_end_to_end_scenarios.py
 │   ├── test_langchain_agent_integration.py
 │   └── test_nous_websocket_integration.py
-├── websocket/                  # WebSocket-specific tests
-│   ├── test_websocket_protocols.py
-│   └── test_websocket_server.py
-└── utils/                      # Testing utilities
-    └── websocket_utils.py      # WebSocket testing framework
 ```
 
 ## 🧪 **Testing Categories**
@@ -61,17 +56,6 @@ packages_py/nous/tests/
 - **End-to-End Scenarios**: Complete user workflows
 - **LangChain Agent Integration**: Agent-to-service communication
 - **WebSocket Integration**: Real-time communication flows
-
-### **3. WebSocket Tests**
-**Purpose**: Test async WebSocket communication
-**Location**: `tests/websocket/`
-**Scope**: WebSocket protocols and server behavior
-**Dependencies**: Mock WebSocket servers and clients
-
-**Key Areas**:
-- **Protocol Validation**: Message format compliance
-- **Connection Management**: Connect, disconnect, reconnect scenarios
-- **Error Handling**: Network failures and recovery
 
 ## ⚙️ **Configuration Files**
 
@@ -127,30 +111,6 @@ output = coverage.json
 ```
 
 ## 🔧 **Testing Utilities**
-
-### **WebSocket Testing Framework**
-**File**: `tests/utils/websocket_utils.py`
-
-**Key Components**:
-- **MockWebSocketServer**: Simulates WebSocket server behavior
-- **MockWebSocketClient**: Simulates client connections
-- **Message Validators**: Ensures message format compliance
-- **Async Test Helpers**: Utilities for async test scenarios
-
-**Usage Example**:
-```python
-from tests.utils.websocket_utils import MockWebSocketServer, create_test_message
-
-async def test_websocket_communication():
-    server = MockWebSocketServer()
-    await server.start()
-    
-    message = create_test_message("test_action", {"key": "value"})
-    response = await server.send_message(message)
-    
-    assert response["status"] == "success"
-    await server.stop()
-```
 
 ### **Service Client Mocking**
 **File**: `tests/conftest.py`

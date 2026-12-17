@@ -6,12 +6,16 @@ import {
   UseGuards,
   Request,
   BadRequestException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { AuthGuard } from "../auth/auth.guard";
+import type { Uid } from "@relica/types";
 import { UserSettingsService, UserSettingsData } from "./user-settings.service";
+import { parseCollectionUid } from "./collection-uid";
 
 export interface UpdateUserSettingsDto {
-  default_collection_id?: number;
+  /** A collection's UID as text (#29), or null for none */
+  default_collection_id?: Uid | null;
   active_environment_id?: string;
 }
 
@@ -33,6 +37,8 @@ export class UserSettingsController {
       return {
         default_collection_id: null,
         active_environment_id: null,
+        person_uid: null,
+        owned_collection_ids: [],
       };
     }
 
@@ -41,6 +47,11 @@ export class UserSettingsController {
     return {
       default_collection_id: settings?.default_collection_id || null,
       active_environment_id: settings?.active_environment_id || null,
+      // Deliberately NOT accepted on PUT: person_uid stays non-client-settable.
+      person_uid: settings?.person_uid ?? null,
+      // Deliberately NOT accepted on PUT either: only Portal's internal calls
+      // change ownership (#1288).
+      owned_collection_ids: [...(settings?.owned_collection_ids ?? [])],
     };
   }
 
@@ -51,12 +62,31 @@ export class UserSettingsController {
   ) {
     const userId = this.getNumericUserId(req);
     if (userId === null) {
-      throw new BadRequestException("Guest sessions cannot update user settings");
+      throw new BadRequestException(
+        "Guest sessions cannot update user settings",
+      );
     }
 
     const settings: UserSettingsData = {};
     if (updateDto.default_collection_id !== undefined) {
-      settings.default_collection_id = updateDto.default_collection_id;
+      // Your default is visible and writable to you, so it can only be a
+      // collection you own (#1288); before, any collection could be named.
+      const wanted =
+        updateDto.default_collection_id == null
+          ? null
+          : parseCollectionUid(
+              updateDto.default_collection_id,
+              "default_collection_id",
+            );
+      if (
+        wanted != null &&
+        !(await this.userSettingsService.ownsCollection(userId, wanted))
+      ) {
+        throw new ForbiddenException(
+          "Only a collection you own can be your default",
+        );
+      }
+      settings.default_collection_id = wanted;
     }
     if (updateDto.active_environment_id !== undefined) {
       settings.active_environment_id = updateDto.active_environment_id;

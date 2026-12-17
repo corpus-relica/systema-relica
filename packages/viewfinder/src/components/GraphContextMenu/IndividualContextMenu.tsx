@@ -12,18 +12,21 @@ import Divider from "@mui/material/Divider";
 import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import { useUnloadEntity } from "../../hooks/useUnloadEntity";
+import type { Uid } from "@relica/types";
 
 const SHOW_ALL = "show 'all'";
 const REM_THIS = "rem this";
 const DELETE_THIS = "delete this!";
 
 interface IndividualContextMenuProps {
-  uid: number;
+  uid: Uid;
+  category: string;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
 }
 
@@ -41,9 +44,10 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
 
   const rootStore = useStores();
   const { authStore } = rootStore;
+  const { unloadEntities } = useUnloadEntity();
 
   const handleItemClick = useCallback(
-    (e) => {
+    (e: React.MouseEvent<HTMLElement>) => {
       const value = e.currentTarget.getAttribute("value");
       console.log(`Clicked item with value: ${value}`);
       switch (value) {
@@ -59,13 +63,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
           break;
         }
         case REM_THIS: {
-          const userId = authStore.userId;
-          const environmentId = rootStore.environmentId;
-          portalSocket.send(PortalUserActions.UNLOAD_ENTITIES, {
-            userId,
-            environmentId,
-            uids: [uid],
-          });
+          unloadEntities([uid]);
           handleClose();
           break;
         }
@@ -78,11 +76,9 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
           console.log(`Unknown value: ${value}`);
       }
     },
-    [uid, handleClose]
+    [uid, handleClose, unloadEntities],
   );
 
-  const menuItemClassName = ({ hover }) =>
-    hover ? "my-menuitem-hover" : "my-menuitem";
   return (
     <Menu
       open={open}
@@ -116,11 +112,7 @@ const IndividualContextMenu: React.FC<IndividualContextMenuProps> = (props) => {
       <MenuItem value={REM_THIS} onClick={handleItemClick}>
         rem this
       </MenuItem>
-      <MenuItem
-        value={DELETE_THIS}
-        onClick={handleItemClick}
-        className={menuItemClassName}
-      >
+      <MenuItem value={DELETE_THIS} onClick={handleItemClick}>
         delete this!
       </MenuItem>
     </Menu>

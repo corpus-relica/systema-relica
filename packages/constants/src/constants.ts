@@ -13,13 +13,10 @@ export const CLASSIFICATION_FACT_ENDPOINT = "/fact/classificationFact";
 export const FACTS_ABOUT_KIND_ENDPOINT = "/fact/factsAboutKind";
 export const FACTS_ABOUT_INDIVIDUAL_ENDPOINT = "/fact/factsAboutIndividual";
 export const FACTS_ABOUT_RELATION = "/fact/factsAboutRelation";
-export const ALL_RELATED_FACTS_ENDPOINT = "/fact/allRelatedFacts";
+export const ALL_RELATED_FACTS_ENDPOINT = "/fact/all-related";
 export const DEFINITIVE_FACTS_ENDPOINT = "/fact/definitiveFacts";
 export const RELATED_ON_SUBTYPE_CONE_ENDPOINT = "/fact/relatedOnUIDSubtypeCone";
 export const FACTS_RELATING_ENTITIES_ENDPOINT = "/fact/factsRelatingEntities";
-
-export const SIMPLE_VALIDATE_BINARY_FACT_ENDPOINT = "/validate/binaryFact";
-export const SIMPLE_VALIDATE_BINARY_FACTS_ENDPOINT = "/validate/binaryFacts";
 
 export const SUBMIT_BINARY_FACT_ENDPOINT = "/fact/fact";
 export const SUBMIT_BINARY_FACTS_ENDPOINT = "/fact/facts";
@@ -43,27 +40,23 @@ export const SUBMIT_NAME_ENDPOINT = "/submission/name";
 
 export const SUBMIT_DATE_ENDPOINT = "/submission/date";
 
-export const DESCENDANTS_ENDPOINT = "/concept/descendants";
-export const DELETE_ENTITY_ENDPOINT = "/concept/entity";
-
 export const ALL = "All";
 export const KIND = "kind";
 export const INDIVIDUAL = "individual";
 
 // Setup State IDs (shared between frontend and backend)
 export const SETUP_STATES = {
-  IDLE: 'idle',
-  CHECKING_DB: 'checking_db',
-  AWAITING_USER_CREDENTIALS: 'awaiting_user_credentials',
-  CREATING_ADMIN_USER: 'creating_admin_user',
-  SEEDING_DB: 'seeding_db',
-  BUILDING_CACHES: 'building_caches',
-  BUILDING_FACTS_CACHE: 'building_facts_cache',
-  BUILDING_LINEAGE_CACHE: 'building_lineage_cache',
-  BUILDING_SUBTYPES_CACHE: 'building_subtypes_cache',
-  BUILDING_CACHES_COMPLETE: 'building_caches_complete',
-  SETUP_COMPLETE: 'setup_complete',
-  ERROR: 'error'
+  IDLE: "idle",
+  CHECKING_DB: "checking_db",
+  AWAITING_USER_CREDENTIALS: "awaiting_user_credentials",
+  CREATING_ADMIN_USER: "creating_admin_user",
+  SEEDING_DB: "seeding_db",
+  BUILDING_CACHES: "building_caches",
+  BUILDING_TAXONOMY_CACHE: "building_taxonomy_cache",
+  BUILDING_EMBEDDINGS: "building_embeddings",
+  BUILDING_CACHES_COMPLETE: "building_caches_complete",
+  SETUP_COMPLETE: "setup_complete",
+  ERROR: "error",
 } as const;
 
-export type SetupStateId = typeof SETUP_STATES[keyof typeof SETUP_STATES];
+export type SetupStateId = (typeof SETUP_STATES)[keyof typeof SETUP_STATES];

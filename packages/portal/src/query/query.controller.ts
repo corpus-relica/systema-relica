@@ -10,6 +10,7 @@ import {
 import { QueryService, QueryExecuteOptions } from "./query.service";
 import { User } from "../shared/decorators/user.decorator";
 import { CollectionScopeInterceptor } from "../shared/interceptors/collection-scope.interceptor";
+import { uidsOf } from "../shared/uids";
 import { AuthenticatedRequest } from "../shared/middleware/auth.middleware";
 import {
   ExecuteQueryDto,
@@ -76,7 +77,7 @@ Optionally filter results by text search on name fields:
   @ApiResponse({ status: 500, description: "Query execution failed" })
   @UseInterceptors(CollectionScopeInterceptor)
   async executeQuery(
-    @User() user: AuthenticatedRequest['user'],
+    @User() user: AuthenticatedRequest["user"],
     @Body() body: ExecuteQueryDto,
   ): Promise<QueryExecuteResponseDto> {
     try {
@@ -90,9 +91,7 @@ Optionally filter results by text search on name fields:
         filterOptions: body.filterOptions,
       };
 
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       const results = await this.queryService.executeQuery(
         body.query,
         options,
@@ -111,6 +110,8 @@ Optionally filter results by text search on name fields:
     }
   }
 
+  // Scope read per request, not from the login token (#1288)
+  @UseInterceptors(CollectionScopeInterceptor)
   @Post("validate")
   @ApiOperation({
     summary: "Validate a GEL query without executing it",
@@ -133,7 +134,7 @@ Useful for validating queries before execution or providing real-time syntax fee
     type: QueryValidateResponseDto,
   })
   async validateQuery(
-    @User() user: AuthenticatedRequest['user'],
+    @User() user: AuthenticatedRequest["user"],
     @Body() body: ValidateQueryDto,
   ): Promise<QueryValidateResponseDto> {
     try {
@@ -141,9 +142,7 @@ Useful for validating queries before execution or providing real-time syntax fee
         throw new BadRequestException("query field is required");
       }
 
-      const visibleCollections = (user?.visibleCollections || [])
-        .map((uid) => Number(uid))
-        .filter((uid) => Number.isFinite(uid));
+      const visibleCollections = uidsOf(user?.visibleCollections);
       const result = await this.queryService.validateQuery(
         body.query,
         visibleCollections,

@@ -9,7 +9,7 @@ services:
 
   redis:
     container_name: redis
-    image: redis:latest
+    image: redis:8.8
     restart: always
     command: /bin/sh -c "redis-server --requirepass ${REDIS_PASSWORD:-redis}"
     volumes:
@@ -44,7 +44,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./packages/dataplex/init_scripts/postgres:/docker-entrypoint-initdb.d
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
     ports:
       - "127.0.0.1:5432:5432"
     networks:

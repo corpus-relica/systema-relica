@@ -1,3 +1,4 @@
+import { Uid } from "@relica/types";
 /**
  * Base types and interfaces for the Individual knowledge order
  *
@@ -9,21 +10,21 @@
  * Base interface for all individual entity models
  */
 export interface IndividualEntityModel {
-  uid: number | string;
+  uid: Uid;
   name: string;
   kind?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   description?: string;
   alternativeNames?: string[];
   collection?: {
-    uid?: number;
+    uid?: Uid;
     name?: string;
   };
-  languageUid?: number | string;
+  languageUid?: Uid;
   language?: string;
-  languageCommunityUid?: number | string;
+  languageCommunityUid?: Uid;
   languageCommunity?: string;
 }
 
@@ -34,12 +35,12 @@ export interface IIndividualReader<T extends IndividualEntityModel> {
   /**
    * Retrieve an individual entity model by UID
    */
-  retrieveIndividualModel(uid: number): Promise<T>;
+  retrieveIndividualModel(uid: Uid): Promise<T>;
 
   /**
    * List all individuals of a specific kind
    */
-  listIndividualsOfKind?(kindUid: number): Promise<T[]>;
+  listIndividualsOfKind?(kindUid: Uid): Promise<T[]>;
 
   /**
    * Search for individuals by name
@@ -59,12 +60,12 @@ export interface IIndividualWriter<T extends IndividualEntityModel> {
   /**
    * Update an existing individual entity
    */
-  updateIndividual(uid: number, model: Partial<T>): Promise<T>;
+  updateIndividual(uid: Uid, model: Partial<T>): Promise<T>;
 
   /**
    * Delete an individual entity
    */
-  deleteIndividual?(uid: number): Promise<void>;
+  deleteIndividual?(uid: Uid): Promise<void>;
 }
 
 /**
@@ -96,7 +97,7 @@ export interface ValidationResult {
  */
 export interface IndividualOperationOptions {
   collection?: {
-    uid?: number;
+    uid?: Uid;
     name?: string;
   };
   preview?: boolean;
@@ -109,10 +110,10 @@ export interface IndividualOperationOptions {
 export abstract class BaseIndividualReader<T extends IndividualEntityModel>
   implements IIndividualReader<T>
 {
-  abstract retrieveIndividualModel(uid: number): Promise<T>;
+  abstract retrieveIndividualModel(uid: Uid): Promise<T>;
 
   // Optional methods can have default implementations
-  async listIndividualsOfKind(kindUid: number): Promise<T[]> {
+  async listIndividualsOfKind(kindUid: Uid): Promise<T[]> {
     throw new Error("listIndividualsOfKind not implemented for this domain");
   }
 
@@ -128,9 +129,9 @@ export abstract class BaseIndividualWriter<T extends IndividualEntityModel>
   implements IIndividualWriter<T>
 {
   abstract createIndividual(model: T): Promise<T>;
-  abstract updateIndividual(uid: number, model: Partial<T>): Promise<T>;
+  abstract updateIndividual(uid: Uid, model: Partial<T>): Promise<T>;
 
-  async deleteIndividual(uid: number): Promise<void> {
+  async deleteIndividual(uid: Uid): Promise<void> {
     throw new Error("deleteIndividual not implemented for this domain");
   }
 }

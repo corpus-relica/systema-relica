@@ -1,0 +1,10 @@
+# One prettier (root package.json) and one config (.prettierrc) for every package (#1134).
+**/node_modules
+**/dist
+**/build
+**/coverage
+packages/coverage
+packages/dataplex
+
+# Frozen search eval sets: must stay byte-identical to what their generator writes (#960)
+packages/archivist/search-eval/sets

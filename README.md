@@ -1,416 +1,169 @@
-# Systema Relica (TypeScript Implementation)
+# Systema Relica
 
-> Semantic modeling platform for relationship-aware knowledge representation
+> A semantic modeling platform: data that carries the information needed to interpret it.
 
-## Implementation Note
+**Status: early, working, moving fast.** This is the reference implementation of [RELICA](https://relica.io). Every layer of the stack runs end to end — fact store, method runtime, semantic mapper, gateway, UI, AI agent — but APIs and schemas still change between versions, and the docs trail the code. Use it to explore, evaluate, and build experiments. Don't use it for anything you can't afford to migrate.
 
-This repository contains the **TypeScript implementation** of Systema Relica, designed for active development and broad community adoption. For those interested in the original philosophical implementation, see [systema-relica-clj](https://github.com/corpus-relica/systema-relica-clj).
+## Acknowledgment
+
+Systema Relica is built on **Gellish**, the formal language and taxonomic dictionary created by Dr. Andries van Renssen, which grew out of the ISO 15926 work. Relica's model, its seed ontology, and much of its modeling method come from his work. See [gellish.net](https://www.gellish.net/).
 
 ## Why
 
-Expression begets experience. Yesterday's applications were hamstrung by 1970s data abstraction commitments, and tomorrow's applications won't be best built on those foundations. Now is the time to reconsider fundamental assumptions about how data is organized and addressed in systems. 
+Expression begets experience. Yesterday's applications were hamstrung by 1970s data abstraction commitments, and tomorrow's applications won't be best built on those foundations.
 
-The specific problem: the information needed to interpret a database traditionally lives outside it. To empower next generation cognitive applications, we provide a semantic modeling platform that co-locates data with the information needed for its interpretation.
+The specific problem: the information needed to interpret a database traditionally lives *outside* it — in schemas, application code, documentation, and people's heads. That worked when the only thing reading the data was code written by someone who understood it. It breaks down when the reader is an AI system, or another application, or the same application five years later.
 
-## Table of Contents
+Systema Relica co-locates data with its meaning. Meaning is encoded at the point of creation (*constitutive semantics*) rather than inferred after the fact (*projected semantics*). The model is self-describing: kinds, relations, and roles are first-class entities in the same graph as the individuals they describe, so the model can be inspected, queried, and extended in its own terms.
 
-- [Install](#install)
-- [Usage](#usage)
-- [Deployment](#deployment)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [Contributing](#contributing)
-- [License](#license)
+## What it is
 
-## Install
+- **A fact-based model.** Everything is an atomic binary fact — two entities related by a kind of relation, each playing a role. Kinds and individuals, specialization and classification, aspects, states, occurrences: all expressed as facts in one store.
+- **Grounded in Gellish.** The modeling language descends from [Gellish](https://www.gellish.net/) and the ISO 15926 lineage — formal ontology methods proven in industrial engineering, applied here to domains of any kind. The base ontology ships in `seed_xls/`: the Gellish dictionary-taxonomy by Dr. Andries van Renssen, included with his permission and under its own terms (see [`seed_xls/README.md`](seed_xls/README.md)), plus Relica-authored extensions.
+- **Methods in the graph.** Operations on the model are defined *as* model content and executed by a graph-native method runtime, so behavior is as inspectable as data.
+- **AI as a component, not the authority.** The structure is the source of truth; the LLM is an interface to it. NOUS, the built-in agent, works on the model on the user's behalf — it reads and writes facts, it doesn't replace them.
 
-### Prerequisites
-- Docker 24.0+ and Docker Compose 2.0+
-- 8GB RAM minimum, 16GB recommended
-- 20GB free disk space
+## Quick start
 
-### Development Setup
+Run your own Relica with the appliance: one Docker image holding every service, with its own Postgres and Redis. It is the one way to run your own instance, production included while Relica is a prototype.
+
+**Prerequisites:** Docker 24+ with Compose v2 (on Docker Desktop, give its VM 12 GB or more while building), git, openssl. Linux is tested; macOS and Windows (WSL2) are covered in [`docs/self-hosting.md`](docs/self-hosting.md).
+
 ```bash
-# Clone the repository
 git clone https://github.com/corpus-relica/systema-relica.git
 cd systema-relica
 
-# Install dependencies
+docker/appliance/appliance.sh init     # settings with fresh secrets, in ~/.config/relica-appliance/
+docker/appliance/appliance.sh build    # builds the checked-out commit: on a fresh clone, the latest release
+docker/appliance/appliance.sh up
+```
+
+Then open http://localhost:8204. The setup wizard creates your admin account and seeds the knowledge graph from `seed_xls/`; the first seed takes a few minutes. [`docs/self-hosting.md`](docs/self-hosting.md) covers the requirements, the AI keys, backups and upgrades.
+
+### API tokens
+
+Programs that call Relica's API on your behalf sign in with an API token instead of your password:
+
+1. Sign in to the Viewfinder with your username and password.
+2. Open **Settings** (the gear in the top bar), find **API Access Tokens** and choose **Create Token**. Give it a name.
+3. Copy the token (it starts with `srt_`). It is shown only once; revoke it on the same page when you no longer need it.
+4. Send it as a bearer token to the address your Relica is served at: `http://localhost:8204` for the appliance, `http://localhost:2204` (Portal) in dev mode:
+
+```bash
+curl -H "Authorization: Bearer srt_…" http://localhost:8204/method/all
+```
+
+A token acts as the user who made it, with that user's collections, but never as an admin, even an admin's token: the admin-only actions (defining methods, library edits, user management) need a username and password sign-in. A token can't make or revoke tokens either.
+
+### AI keys (all optional)
+
+Relica runs without any of them; each one switches on a part of NOUS. Put them in the appliance's env file (`~/.config/relica-appliance/appliance.env`), or in `.env` in dev mode, and leave the ones you don't have empty: a placeholder value counts as a key, and the feature then fails with the provider's error instead of switching off.
+
+| Key | Adds | Without it |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | NOUS chat, document importer | chat and import fail. `NOUS_AGENT_MODEL` switches chat to another provider and `NOUS_IMPORT_MODEL` the importer (in the root `.env` for local runs; under pm2, export them before `pm2 start`) |
+| `OPENAI_API_KEY` | meaning search (embeddings), definition helper | search by name only; Suggest does nothing |
+| `TYPESAFE_API_KEY` | resolve judge, supertype placer | verdicts `ambiguous`, statuses `review` |
+
+- **TypeSafe.** The judge and the placer use TypeSafe's Jev model; a key comes with an account at [typesafe.ai](https://typesafe.ai/). The resolve judge can already use OpenAI's [Decisions API](https://developers.openai.com/api/docs/guides/decisions) instead (`JUDGE_PROVIDER=openai`, with `OPENAI_API_KEY`); the placer can't yet, and support for it is planned.
+- **What leaves your machine.** Chat sends graph text to the chat model's provider, and the judge's evidence cards and the placer's taxonomy go to theirs; both can hold text from your private collections.
+- **`calibrated`.** Resolve and suggest-supertype answer `calibrated: false` by default: their settings were measured on the Gellish 2012 library, with evaluation sets kept in a private repository, and haven't been measured on the 2020 library yet (#49).
+
+## Developing Relica
+
+Dev mode runs every service from source, with live reload, for working on Relica itself. To run Relica, use the appliance (Quick start above).
+
+**Prerequisites:** Node.js 22+, Yarn, Python 3.10+ (for NOUS), Docker 24+ with Compose, [tmux](https://github.com/tmux/tmux). 8GB RAM minimum, 16GB recommended.
+
+```bash
+git clone https://github.com/corpus-relica/systema-relica.git
+cd systema-relica
 yarn install
 
-# Copy environment template and configure
-cp .env.example .env
-# Edit .env with your values (or use defaults for development)
+cp .env.example .env        # defaults work for local dev
 
-# Start database containers (PostgreSQL, Redis)
-./scripts/start-databases.sh
-
-# Build and start all services
+./scripts/start-databases.sh   # PostgreSQL + Redis in Docker
 yarn build
 yarn start:dev
 ```
 
-### Running Services
+`yarn start:dev` needs [tmux](https://github.com/tmux/tmux): it starts every service in one tmux session, `systema-relica`, a pane per service (`tmux attach -t systema-relica` to watch them). Without tmux, install it, or start each service in its own terminal, from the repository root:
+
 ```bash
-# Start only databases (Docker)
-./scripts/start-databases.sh
-
-# Start all services locally
-yarn start:dev
-
-# Or start individual services
-yarn workspace @relica/archivist start:dev
-yarn workspace @relica/portal start:dev
-# etc.
+./scripts/start-archivist.sh
+./scripts/start-clarity2.sh
+./scripts/start-aperture.sh
+./scripts/start-shutter.sh
+./scripts/start-prism.sh
+./scripts/start-portal.sh
+./scripts/start-nous.sh
+./scripts/start-viewfinder.sh
 ```
 
-## Usage
+Then open the Viewfinder at http://localhost:5173. On first run, Prism walks you through creating an admin account and seeds the knowledge graph from `seed_xls/` — this takes a few minutes.
 
-After installation, the system will be available at:
-
-- **Frontend (Viewfinder)**: http://localhost:5173
-- **API Gateway (Portal)**: http://localhost:2204
-
-### Basic Troubleshooting
-
-**Services won't start:**
-- Ensure databases are running: `./scripts/start-databases.sh`
-- Check service logs in terminal output
-- Check port conflicts: `lsof -i :3000` (or relevant port)
-
-**Database connection issues:**
-- Verify environment variables in `.env`
-- Check database containers: `docker compose logs postgres redis`
-- Ensure containers are healthy: `docker compose ps`
-
-**Frontend not loading:**
-- Check backend is running: `curl http://localhost:2204/health`
-- Check browser console for errors
-- Verify no firewall blocking ports 5173 or 2204
-
-The platform enables applications to maintain persistent, relationship-aware representations of complex information using the Gellish Ontological Modeling Language.
-
-## Deployment
-
-### PM2 Deployment (Recommended for Stage/Dev)
-
-PM2 provides process management with auto-restart, log aggregation, and monitoring - ideal for stage and development deployments.
-
-#### Prerequisites
-- Node.js 18+
-- Python 3.10+ (for NOUS service)
-- PM2 installed globally: `npm install -g pm2`
-- Docker (for databases)
-
-#### Quick Start
-```bash
-# Configure environment (optional - defaults work for local dev)
-cp .env.stage.example .env.stage
-# Edit .env.stage if needed
-
-# Deploy everything (builds, starts databases, starts services)
-yarn deploy:stage
-```
-
-#### PM2 Commands
-```bash
-# Deployment
-yarn deploy:stage      # Build and start all services
-yarn deploy:stop       # Stop all services
-yarn deploy:restart    # Restart all services
-yarn deploy:status     # View status and recent logs
-yarn deploy:logs       # Stream all logs
-
-# Direct PM2 commands
-pm2 status             # Service status table
-pm2 logs               # Stream all logs
-pm2 logs portal        # Stream specific service logs
-pm2 monit              # Real-time monitoring dashboard
-pm2 restart portal     # Restart specific service
-```
-
-#### Service Ports
-| Service | Port | Description |
-|---------|------|-------------|
-| Viewfinder | — | Frontend (served by nginx from static build) |
-| Portal | 2204 | API Gateway (proxied by nginx) |
-| Archivist | 3000 | Data Layer (internal only) |
-| Clarity2 | 3001 | Semantic Mapper (internal only) |
-| Aperture | 3003 | Environment Manager (internal only) |
-| Shutter | 3004 | Auth Service (internal only) |
-| Prism | 3005 | System Initializer (internal only) |
-| NOUS | 3006 | AI/ML Service (internal only) |
-
-### Digital Ocean Droplet Provisioning
-
-Automated scripts for creating and configuring DO droplets as deployment targets.
-
-#### Prerequisites
-- [doctl](https://docs.digitalocean.com/reference/doctl/how-to/install/) installed and authenticated (`doctl auth init`)
-- SSH key registered in your DO account
-- DO API token configured for doctl
-
-#### Create a Droplet
-```bash
-# Create a stage droplet (Ubuntu 24.04, 8GB RAM)
-yarn droplet:create stage
-
-# Create a prod droplet
-yarn droplet:create prod
-
-# Custom region/size
-yarn droplet:create stage --region sfo3 --size s-2vcpu-4gb
-
-# Preview without creating
-yarn droplet:create stage --dry-run
-```
-
-#### Provision a Droplet
-```bash
-# Install all software and configure the droplet
-yarn droplet:provision <droplet-ip>
-
-# Preview without executing
-yarn droplet:provision <droplet-ip> --dry-run
-```
-
-This installs: Node.js 22 LTS, Yarn, Python 3, PM2, Docker CE + Compose, Git.
-Configures: UFW firewall (SSH/HTTP/HTTPS only), PM2 auto-start on reboot.
-
-#### Verify a Droplet
-```bash
-# Run health checks against a provisioned droplet
-yarn droplet:verify <droplet-ip>
-```
-
-#### Full Workflow
-```bash
-# 1. Create droplet
-yarn droplet:create stage
-# Note the IP from output
-
-# 2. Provision it (wait ~30s after creation for SSH)
-yarn droplet:provision <ip>
-
-# 3. Verify everything installed
-yarn droplet:verify <ip>
-
-# 4. Set up CD pipeline (see below)
-```
-
-### Continuous Deployment (GitHub Actions)
-
-Automated deployment via GitHub Actions. Code is rsynced from the GitHub Actions runner to the droplet, built on the droplet, and services are reloaded via PM2.
-
-#### How It Works
-- **Stage**: Auto-deploys on every push to `develop-ts`
-- **Production**: Auto-deploys on push to `main` (requires manual approval via GitHub Environments)
-
-#### GitHub Secrets Required
-
-Configure these in the repo's Settings > Secrets and variables > Actions:
-
-| Secret | Description |
-|--------|-------------|
-| `DO_STAGE_HOST` | Stage droplet IP address |
-| `DO_PROD_HOST` | Production droplet IP address |
-| `DO_SSH_KEY` | SSH private key for root access to droplets |
-
-#### GitHub Environments Required
-
-Create these in Settings > Environments:
-- **stage** - No protection rules (auto-deploy)
-- **production** - Add required reviewers for approval gate
-
-#### One-Time Droplet Setup
-
-Before the first deploy, manually place the environment file on each droplet:
-```bash
-# Copy env template and configure
-scp .env.stage.example root@<droplet-ip>:/opt/systema-relica/.env.stage
-ssh root@<droplet-ip> "vi /opt/systema-relica/.env.stage"
-# Edit with real values (DB passwords, JWT secret, API keys)
-```
-
-#### Deploy Flow
-```
-Push to develop-ts/main
-  → GitHub Actions checks out code
-  → Rsyncs to droplet (excludes node_modules, .env*, dist)
-  → SSHs into droplet
-  → yarn install → yarn build → docker compose up -d → pm2 reload
-  → nginx reload (updates config + frontend static files)
-  → Health check (pm2 status)
-```
-
-### Nginx Reverse Proxy + SSL
-
-Nginx provides HTTPS access, serves the frontend, and proxies API requests to Portal.
-
-#### How It Works
-```
-Internet → nginx (port 443/HTTPS)
-  ├── / ............... Frontend static files (viewfinder dist/)
-  ├── /socket.io ...... WebSocket proxy → Portal (localhost:2204)
-  └── /auth, /api, ... HTTP proxy → Portal (localhost:2204)
-```
-
-- Frontend is served directly by nginx from static build output (no PM2 process)
-- Portal API and WebSocket connections are proxied through nginx
-- All other backend services (Archivist, Clarity, etc.) are internal only
-- SSL certificates from Let's Encrypt with auto-renewal
-
-#### Domains
-| Environment | Domain | Droplet IP |
-|-------------|--------|------------|
-| Stage | stage.relica.dev | 142.93.126.46 |
-| Production | relica.dev | 159.65.218.179 |
-
-#### DNS Setup
-Point domain A records at the droplet IPs before running nginx setup:
-- `stage.relica.dev` → `142.93.126.46`
-- `relica.dev` → `159.65.218.179`
-
-#### One-Time Nginx Setup (per droplet)
-After provisioning and first deploy, SSH into each droplet and run:
-```bash
-# On the droplet (after code is deployed)
-cd /opt/systema-relica
-./scripts/setup-nginx.sh stage.relica.dev   # or relica.dev for prod
-```
-
-This installs nginx + certbot, obtains SSL certificates, and configures the reverse proxy.
-
-#### Nginx Config
-- Template: `config/nginx/systema-relica.conf` (version-controlled)
-- Deployed config: `/etc/nginx/sites-available/systema-relica`
-- Config is automatically updated on each CD deploy
-
-### Database Initialization
-
-PostgreSQL and Redis run as Docker containers. On first deploy, the database is automatically initialized.
-
-#### How It Works
-1. `docker compose up -d` starts postgres and redis containers
-2. On first start (empty data volume), Docker runs `init.sql` which creates all tables
-3. Prism's setup flow detects an empty database and prompts for admin user creation
-4. After admin user is created, Prism seeds the knowledge graph from `seed_xls/` files (~53K facts)
-5. Prism builds Redis caches (entity facts, lineage, subtypes)
-
-On subsequent starts, the data volume persists and initialization is skipped.
-
-#### Schema Ownership
-| Tables | Service | Init Method |
-|--------|---------|-------------|
-| `facts`, `entities` | Prism | init.sql |
-| `users`, `refresh_tokens`, `access_tokens`, `user_settings` | Shutter | init.sql + TypeORM |
-| `environments` | Aperture | init.sql + TypeORM |
-| `chat_history`, `vector_store` | NOUS | init.sql |
-| `modelling_session` | Clarity | init.sql |
-
-#### Seed Data
-- **Source:** `seed_xls/` (11 Gellish ontology XLS files)
-- **Generated:** `seed_csv/` (created by Prism from XLS on first run)
-- Prism processes XLS → CSV → PostgreSQL `facts` and `entities` tables
-
-#### Resetting the Database (Stage Only)
-```bash
-# On the droplet - removes all data, next deploy will re-initialize
-pm2 stop all
-docker compose down -v    # -v removes data volumes
-docker compose up -d
-pm2 start ecosystem.config.js
-# Prism will detect empty DB and start setup flow
-```
-
-### Database Backups
-
-#### Manual Backup
-```bash
-# On the droplet
-./scripts/backup-postgres.sh                    # Default: /opt/systema-relica/backups/
-./scripts/backup-postgres.sh --keep 14          # Keep last 14 backups
-./scripts/backup-postgres.sh --dir /mnt/backups # Custom directory
-```
-
-#### Automated Backups (Cron)
-```bash
-# One-time setup on each droplet
-./scripts/setup-backup-cron.sh            # Daily at 2 AM UTC, keep 7
-./scripts/setup-backup-cron.sh --keep 3   # Stage: fewer backups
-```
-
-#### Restoring from Backup
-```bash
-# On the droplet
-pm2 stop all
-./scripts/restore-postgres.sh /opt/systema-relica/backups/systema-relica_20260206_020000.sql.gz
-pm2 start ecosystem.config.js
-# Redis caches rebuild automatically on Prism startup
-```
-
-#### Backup Locations
-- Backup files: `/opt/systema-relica/backups/`
-- Backup logs: `/opt/systema-relica/logs/backup.log`
-- Cron schedule: `crontab -l` (look for `backup-postgres.sh`)
+**Troubleshooting:** check the databases are up (`docker compose ps`), the gateway answers (`curl http://localhost:2204/health`), and nothing else is on ports 2204, 3000–3006, or 5173.
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────┐
-│          Frontend Layer                     │
-│    Viewfinder (React/Vite)                  │
+│          Viewfinder (React/Vite)            │
 └─────────────────┬───────────────────────────┘
-                  │ HTTP/WebSocket
+                  │ HTTP / WebSocket
 ┌─────────────────▼───────────────────────────┐
-│          Gateway Layer                      │
-│         Portal (API Gateway)                │
+│          Portal (API gateway)               │
 └────┬─────┬──────┬──────┬──────┬──────┬─────┘
-     │     │      │      │      │      │
 ┌────▼──┐ ┌▼────┐ ┌▼────┐ ┌▼────┐ ┌▼───┐ ┌▼───┐
 │Prism  │ │Arch.│ │Aper.│ │Clar.│ │Shut│ │NOUS│
-│System │ │Data │ │Media│ │Sem. │ │Auth│ │ AI │
 └───────┘ └─────┘ └─────┘ └─────┘ └────┘ └────┘
-     │       │       │       │       │      │
-┌────▼───────▼───────▼───────▼───────▼──────▼─┐
-│     PostgreSQL     │  Redis  │ File Storage │
-└──────────────────────────────────────────────┘
+┌─────────────────────────────────────────────┐
+│        PostgreSQL (pgvector)  │  Redis      │
+└─────────────────────────────────────────────┘
 ```
 
-### Services
+| Service | What it does |
+|---|---|
+| **Archivist** | The fact store and direct model interface — queries, writes, lineage, and the method runtime |
+| **Clarity** | Semantic mapper — projects application-shaped objects from the graph |
+| **Aperture** | Environments: the working set of the model a user is looking at |
+| **Portal** | API gateway; routes and authenticates client traffic |
+| **Shutter** | Authentication and access control |
+| **Prism** | First-run setup, seeding, and cache building |
+| **NOUS** | AI services, including the conversational agent (Python) |
+| **Viewfinder** | The main UI |
 
-- **Portal**: API gateway and authentication orchestration
-- **Archivist**: Data persistence and knowledge graph operations
-- **Clarity**: Semantic object mapping and knowledge representation
-- **Aperture**: Environment management and media processing
-- **NOUS**: AI/ML inference and reasoning (Python)
-- **Prism**: System initialization and health monitoring
-- **Shutter**: Authentication and security policies
+Services talk over WebSocket with typed contracts (`packages/websocket-contracts`). See [`packages/README.md`](packages/README.md) for ports and namespaces.
 
-## Project Structure
+## Repository layout
 
 ```
-systema-relica/
-├── packages/              # TypeScript microservices
-│   ├── portal/            # API Gateway
-│   ├── archivist/         # Data service
-│   ├── clarity/           # Semantic mapper
-│   ├── aperture/          # Environment manager
-│   ├── prism/             # System coordinator
-│   ├── shutter/           # Auth service
-│   └── viewfinder/            # Frontend UI
-├── packages_py/           # Python services
-│   └── nous/              # AI/ML service
-├── seed_csv/              # Initial data files
-└── docker-compose.yml     # Database containers (postgres, redis)
+packages/         TypeScript services, UIs, and shared libraries
+packages_py/nous  AI service (Python)
+db/               Schema and migrations
+seed_xls/         Base ontology: Gellish dictionary (own terms) + Relica extensions
+docker/appliance/ The appliance: your own Relica in one Docker image
+docs/             Self-hosting, method runtime docs, ADRs (docs/dev/ADR), deployment
+CONTEXT.md        The project's vocabulary — start here if a term is unclear
 ```
+
+## Documentation
+
+- [`CONTEXT.md`](CONTEXT.md) — project vocabulary
+- [`docs/dev/ADR/`](docs/dev/ADR/) — architecture decision records
+- [`docs/METHOD_RUNTIME_API.md`](docs/METHOD_RUNTIME_API.md) — the method runtime
+- [`docs/self-hosting.md`](docs/self-hosting.md) — running your own instance with the appliance
+- [`docs/deployment.md`](docs/deployment.md) — running Relica on servers, as a worked example: PM2, CI/CD, nginx, backups
+- [thinking.relica.io](https://thinking.relica.io) — essays on the ideas behind it
 
 ## Contributing
 
-Questions and issues: [GitHub Issues](https://github.com/corpus-relica/systema-relica/issues)
+Issues, questions, and discussion are welcome. Pull requests require signing a Contributor License Agreement — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+Until the open-source release (2026-12-07) the project used a private issue tracker, numbered #1 to #1473. Issue numbers in commits from before that date, and in code and docs that describe work from before it, refer to that tracker, not to this repository's issues. `git blame` shows when a line was written.
 
 ## License
 
-[GNU General Public License](LICENSE) © Corpus Relica
+[GNU Affero General Public License v3.0](LICENSE) © Ad Specmentis Foundation, except the Gellish dictionary-taxonomy files in `seed_xls/`, which are Andries van Renssen's work under their own terms. See [NOTICE](NOTICE).
+
+If you run a modified version of Systema Relica as a network service, the AGPL requires you to make your modified source available to its users. For commercial licensing outside the AGPL, contact xtof@relica.io.

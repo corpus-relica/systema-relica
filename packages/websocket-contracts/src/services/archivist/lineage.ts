@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseRequestSchema, BaseResponseSchema } from "../../base";
+import { uidSchema } from "@relica/types";
 
 // =====================================================
 // LINEAGE MESSAGE TYPES
@@ -9,7 +10,7 @@ import { BaseRequestSchema, BaseResponseSchema } from "../../base";
  * Lineage query data structure
  */
 export const LineageQueryMessageSchema = z.object({
-  uid: z.number(),
+  uid: uidSchema,
 });
 
 export type LineageQueryMessage = z.infer<typeof LineageQueryMessageSchema>;
@@ -28,24 +29,31 @@ export type LineageGetRequest = z.infer<typeof LineageGetRequestSchema>;
 
 export const LineageGetResponseSchema = BaseResponseSchema.extend({
   data: z.object({
-    data: z.array(z.number()), // Array of entity UIDs in lineage order
+    data: z.array(uidSchema), // Array of entity UIDs in lineage order
   }),
 });
 
 export type LineageGetResponse = z.infer<typeof LineageGetResponseSchema>;
 
 // =====================================================
-// CORE-SAMPE GET CONTRACT
+// CORE-SAMPLE GET CONTRACT
 // =====================================================
 
+/**
+ * The facts of one relation type with a kind or one of its supertypes on
+ * either end (#1251), each once, read in the caller's collections (#1173):
+ * an empty list sees nothing. Which end plays which role is the caller's to
+ * read from the fact's phrase (#1248).
+ */
 export const CoreSampleQueryMessageSchema = z.object({
-  uid: z.number(),
-  relTypeUid: z.number(),
+  uid: uidSchema,
+  relTypeUid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 export const CoreSampleGetRequestSchema = BaseRequestSchema.extend({
   service: z.literal("archivist"),
-  action: z.literal("core-sample:get"),
+  action: z.literal("lineage:get-core-sample"),
   payload: CoreSampleQueryMessageSchema,
 });
 

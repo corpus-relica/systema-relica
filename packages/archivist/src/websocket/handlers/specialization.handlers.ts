@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Socket } from 'socket.io';
-import { GellishBaseService } from '../../gellish-base/gellish-base.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
+import { GellishBaseService } from "../../gellish-base/gellish-base.service";
 import {
   SpecializationFactGetRequest,
   SpecializationHierarchyGetRequest,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
+import { Uid } from "@relica/types";
 
 @Injectable()
 export class SpecializationHandlers {
@@ -13,7 +14,7 @@ export class SpecializationHandlers {
   constructor(private readonly gellishBaseService: GellishBaseService) {}
 
   async handleSpecializationFactGet(
-    data: SpecializationFactGetRequest & { visibleCollections?: number[] },
+    data: SpecializationFactGetRequest & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
     const vc = data.visibleCollections || [];

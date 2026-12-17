@@ -1,155 +1,156 @@
 /**
- * DNKO — Define New Kind of Occurrence
+ * DNKO — Define New Kind of Occurrence (#1168).
  *
- * Defines a new kind of occurrence (activity, process, event, or function).
- * Based on the ontological spec: _test-occurrence-procedure-layer1.md
- *
- * MVP Steps (1–4 of 9):
- *   1. Base definition (name + supertype)
- *   2. Definitional subject — 4888 (skippable)
- *   3. Intended performer — 4731 (skippable)
- *   4. Subject — 4746 (skippable, terminal)
- *
- * Deferred to follow-up: enablers (4768), part occurrences,
- * inputs (4773), outputs (4774), involvements (4767).
+ * Fills the Kind of Occurrence payload (#1114): what it involves by
+ * definition (occurrence first, one of the offered "by definition involved
+ * as" relations), what sets it apart, and its name forms. Intent review: see
+ * the comment on #1168.
  */
-
-import type { StepSpec } from "@relica/types";
+import { DEFINING_INVOLVEMENTS } from "@relica/types";
+import type { ProcedureDefinition } from "../../types/session-model.types";
+import {
+  ROOTS,
+  defineNew,
+  definingAspectsStep,
+  drafts,
+  emptyMeta,
+  finalizeDefiningAspects,
+  otherNamesStep,
+  searchKinds,
+  whatItIsStep,
+} from "./shared";
 
 export const DNKO_PROCEDURE_ID = "DNKO";
 
-export const DNKO_STEPS: StepSpec[] = [
-  // -----------------------------------------------------------------------
-  // Step 1: Base Definition (Establish Specialization)
-  // -----------------------------------------------------------------------
-  {
-    id: "dnko-base-definition",
-    label: "Base Definition",
-    description: "Choose a supertype and name the new occurrence concept",
-    fields: [
-      {
-        id: "name",
-        label: "New Concept Name",
-        required: true,
-        sources: [{ kind: "context" }],
-      },
-      {
-        id: "supertype",
-        label: "Supertype Concept",
-        required: true,
-        sources: [
-          {
-            kind: "knowledge-graph",
-            gelQuery:
-              "?1.Supertype Concept > 1146.is a specialization of > 193671.occurrence",
-            matchVar: 1,
-          },
-        ],
-      },
-      {
-        id: "definition",
-        label: "Partial Definition",
-        required: false,
-        sources: [{ kind: "context" }],
-      },
-    ],
-    createPatterns: ["?subject 1146 ?supertype"],
-  },
+const nameForms = (
+  id: string,
+  label: string,
+  path: string,
+  description: string,
+) => ({
+  id,
+  label,
+  required: false,
+  description,
+  valueType: "text" as const,
+  many: true,
+  payloadPath: path,
+  sources: [{ kind: "context" as const }],
+});
 
-  // -----------------------------------------------------------------------
-  // Step 2: Definitional Subject (4888)
-  // -----------------------------------------------------------------------
-  {
-    id: "dnko-definitional-subject",
-    label: "Definitional Subject",
-    description:
-      "Specify the physical object kind that is by definition the subject of this occurrence",
-    skippable: true,
-    fields: [
-      {
-        id: "definitional-subject",
-        label: "Subject Kind",
-        required: false,
-        sources: [
-          {
-            kind: "knowledge-graph",
-            gelQuery:
-              "?1.Subject Kind > 1146.is a specialization of > 730044.physical object",
-            matchVar: 1,
-          },
-          {
-            kind: "child-procedure",
-            procedureId: "DNKPO",
-            returnField: "name",
-          },
-        ],
-      },
-    ],
-    createPatterns: ["?subject 4888 ?definitional-subject"],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 3: Intended Performer (4731)
-  // -----------------------------------------------------------------------
-  {
-    id: "dnko-performer",
-    label: "Intended Performer",
-    description:
-      "Specify which kind of physical object is by definition the performer of this occurrence",
-    skippable: true,
-    fields: [
-      {
-        id: "performer",
-        label: "Performer Kind",
-        required: false,
-        sources: [
-          {
-            kind: "knowledge-graph",
-            gelQuery:
-              "?1.Performer Kind > 1146.is a specialization of > 730044.physical object",
-            matchVar: 1,
-          },
-          {
-            kind: "child-procedure",
-            procedureId: "DNKPO",
-            returnField: "name",
-          },
-        ],
-      },
-    ],
-    createPatterns: ["?subject 5531 ?performer"],
-  },
-
-  // -----------------------------------------------------------------------
-  // Step 4: Subject (4746) — terminal
-  // -----------------------------------------------------------------------
-  {
-    id: "dnko-subject",
-    label: "Subject",
-    description:
-      "Specify which kind of physical object can be the subject of this occurrence",
-    skippable: true,
-    terminal: true,
-    fields: [
-      {
-        id: "subject-entity",
-        label: "Subject Kind",
-        required: false,
-        sources: [
-          {
-            kind: "knowledge-graph",
-            gelQuery:
-              "?1.Subject Kind > 1146.is a specialization of > 730044.physical object",
-            matchVar: 1,
-          },
-          {
-            kind: "child-procedure",
-            procedureId: "DNKPO",
-            returnField: "name",
-          },
-        ],
-      },
-    ],
-    createPatterns: ["?subject 4746 ?subject-entity"],
-  },
-];
+export const DNKO: ProcedureDefinition = {
+  id: DNKO_PROCEDURE_ID,
+  label: "Define Kind of Occurrence",
+  description:
+    "A new kind of occurrence (an activity, process or event): what it involves and what sets it apart.",
+  category: "occurrence",
+  payloadType: "kind-of-occurrence",
+  rootable: true,
+  steps: [
+    whatItIsStep({
+      id: "dnko-what",
+      kindLabel: "kind of occurrence",
+      root: ROOTS.occurrence,
+      rootLabel: "kinds of occurrence",
+      example: "E-bike charging is a battery charging that …",
+    }),
+    {
+      id: "dnko-involvements",
+      label: "What it involves",
+      description:
+        "What every occurrence of this kind involves, and how: e-bike charging is by definition concerning an e-bike battery.",
+      skippable: true,
+      fields: [
+        {
+          id: "defining-involvements",
+          label: "Involvements",
+          required: false,
+          payloadPath: "defining_involvements",
+          sources: [],
+          columns: [
+            {
+              id: "relation",
+              label: "Involved as",
+              required: true,
+              valueType: "entity",
+              payloadPath: "relation",
+              sources: [{ kind: "context" }],
+              options: DEFINING_INVOLVEMENTS.map((i) => ({
+                value: { uid: i.relation, name: i.phrase, isDraft: false },
+                label: i.involvedAs,
+              })),
+            },
+            {
+              id: "kind",
+              label: "Kind",
+              required: true,
+              valueType: "entity",
+              payloadPath: "kind",
+              sources: [
+                searchKinds(ROOTS.anything, "kinds"),
+                drafts("physical-object", "role", "aspect", "occurrence"),
+                defineNew(
+                  "DNKPO",
+                  "Define a new kind of physical object",
+                  "{parent} {row.relation} {new}",
+                  "{parent} by definition involves a {new}, in the way picked in its row",
+                ),
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    definingAspectsStep("dnko-aspects"),
+    otherNamesStep({
+      id: "dnko-names",
+      terminal: true,
+      extra: [
+        nameForms(
+          "noun-forms",
+          "Noun forms",
+          "alt_names.noun_forms",
+          'e.g. "turn" for "turning".',
+        ),
+        nameForms(
+          "active-forms",
+          "Active forms",
+          "alt_names.active_forms",
+          'e.g. "acceptance testing" for "acceptance test".',
+        ),
+      ],
+    }),
+  ],
+  emptyPayload: () => ({
+    modelType: "kind-of-occurrence",
+    uid: null,
+    name: "",
+    nature: "kind",
+    category: "occurrence",
+    definitions: [],
+    supertypes: [],
+    defining_aspects: [],
+    defining_involvements: [],
+    alt_names: {
+      synonyms: [],
+      abbrevs: [],
+      codes: [],
+      noun_forms: [],
+      active_forms: [],
+    },
+    meta: emptyMeta(),
+  }),
+  finalizePayload: (payload, context) => ({
+    ...payload,
+    defining_aspects: finalizeDefiningAspects(
+      payload.defining_aspects,
+      context,
+    ),
+    defining_involvements: (payload.defining_involvements ?? []).map(
+      (row: any) => ({
+        relation: row.relation ?? null,
+        kind: row.kind ?? null,
+      }),
+    ),
+  }),
+};

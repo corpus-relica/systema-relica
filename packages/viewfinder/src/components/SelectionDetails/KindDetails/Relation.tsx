@@ -1,38 +1,76 @@
-import React, { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React from "react";
+import {
+  EntityRefLink,
+  EntityRefList,
+  NamedRef,
+} from "../shared/EntityRefList";
+import { Line, Section } from "../shared/OneStep";
+import type { Uid } from "@relica/types";
 
-import {retrieveKindModel} from "../../../CCClient.js";
+/** A required role, with the relation or ancestor that declares it. */
+interface RequiredRole extends NamedRef {
+  definedOn: NamedRef;
+}
 
-const RelationKindDetails: React.FC = (data) => {
-  const {category,
-         "required-kind-of-role-1":reqRole1,
-         "required-kind-of-role-2":reqRole2} = data
+interface RelationKindDetailsProps {
+  uid: Uid;
+  required_roles?: {
+    role1: RequiredRole | null;
+    role2: RequiredRole | null;
+  };
+  realization_of?: NamedRef[];
+  realized_by?: NamedRef[];
+  [key: string]: any;
+}
 
-  const { isLoading:reqRole1IsLoading, error:reqRole1Error, data:reqRole1Data } = useQuery({
-    queryKey: ["kindModel", reqRole1],
-    queryFn: () =>
-      reqRole1
-        ? retrieveKindModel(reqRole1).then((res) => res.kind)
-        : Promise.resolve(null),
-  });
+/** "relator (from relation)" when an ancestor declares it (#841). */
+const RoleLine: React.FC<{
+  label: string;
+  role: RequiredRole | null | undefined;
+  uid: Uid;
+}> = ({ label, role, uid }) => (
+  <Line>
+    {label}:{" "}
+    {role ? (
+      <>
+        <EntityRefLink entity={role} />
+        {role.definedOn.uid !== uid && (
+          <>
+            {" "}
+            (from <EntityRefLink entity={role.definedOn} />)
+          </>
+        )}
+      </>
+    ) : (
+      "None"
+    )}
+  </Line>
+);
 
-  const { isLoading:reqRole2IsLoading, error:reqRole2Error, data:reqRole2Data } = useQuery({
-    queryKey: ["kindModel", reqRole2],
-    queryFn: () =>
-      reqRole2
-        ? retrieveKindModel(reqRole2).then((res) => res.kind)
-        : Promise.resolve(null),
-  });
-
-  if (reqRole1IsLoading || reqRole2IsLoading) return <div>Loading...</div>;
-  if (reqRole1Error) return <div>Error: {reqRole1Error.message}</div>;
-  if (reqRole2Error) return <div>Error: {reqRole2Error.message}</div>;
-
-  console.log("RelationKindDetails", reqRole1Data, reqRole2Data)
-  return <div>
-    <div>Required Role 1: {reqRole1} - {reqRole1Data?.name}</div>
-    <div>Required Role 2: {reqRole2} - {reqRole2Data?.name}</div>
-    </div>;
-};
+/**
+ * A kind of relation (#1232), read from the model: its required roles,
+ * named, with the kind that declares each (no second model fetch per
+ * role), and its realizations both ways. Its reading phrases are in the
+ * Names section, as "Reads as" (#1227).
+ */
+const RelationKindDetails: React.FC<RelationKindDetailsProps> = ({
+  uid,
+  required_roles,
+  realization_of,
+  realized_by,
+}) => (
+  <>
+    <Section title="Required roles">
+      <RoleLine label="Role 1" role={required_roles?.role1} uid={uid} />
+      <RoleLine label="Role 2" role={required_roles?.role2} uid={uid} />
+    </Section>
+    <EntityRefList
+      title="Can be a realization of"
+      refs={realization_of}
+      hideWhenEmpty
+    />
+    <EntityRefList title="Realizations" refs={realized_by} hideWhenEmpty />
+  </>
+);
 
 export default RelationKindDetails;

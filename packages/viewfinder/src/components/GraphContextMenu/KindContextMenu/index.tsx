@@ -5,6 +5,7 @@ import React, {
   useState,
   useCallback,
 } from "react";
+import { useStore } from "react-admin";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Divider from "@mui/material/Divider";
@@ -18,16 +19,12 @@ import KindContextOccurrenceSubmenu from "./submenu/Occurrence";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { portalSocket } from "../../../socket";
 
-import {
-  getAllRelatedFacts,
-  getSubtypes,
-  getSubtypesCone,
-  getClassified,
-  getSpecializationHierarchy,
-} from "../../../RLCBaseClient";
+import { getSubtypes, getClassified } from "../../../RLCBaseClient";
 
 import { useStores } from "../../../context/RootStoreContext";
-import { Fact } from "../../../types";
+import { useUnloadEntity } from "../../../hooks/useUnloadEntity";
+import type { Fact } from "@relica/types";
+import type { Uid } from "@relica/types";
 
 const ADD_PARENT = "add parent";
 const RE_PARENT = "reparent";
@@ -41,7 +38,7 @@ const UNLOAD_SUBTYPES_CONE = "unload subtypes cone";
 const DELETE_THIS = "delete this!";
 
 interface KindContextMenuProps {
-  uid: number;
+  uid: Uid;
   category: string;
   open: boolean;
   handleClose: () => void;
@@ -53,13 +50,19 @@ interface KindContextMenuProps {
   setClassifiedDialogueIsOpen: (isOpen: boolean) => void;
   setPossibleClassified: (classified: any) => void;
   setExistingClassified: (classified: any) => void;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
 }
 
 const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
   const rootStore = useStores();
   const { factDataStore, authStore } = rootStore;
+  const { unloadEntity } = useUnloadEntity();
+  // #948: reveal the Usages tab in KindDetails after selecting the relation
+  const [, setRequestedTab] = useStore<string | null>(
+    "kindDetails.requestedTab",
+    null,
+  );
   const {
     uid,
     category,
@@ -96,7 +99,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           const existingClassified = classified
             .filter((individual: any) => {
               const foo = factDataStore.findDefinitiveFacts(
-                individual.lh_object_uid
+                individual.lh_object_uid,
               );
               return (
                 factDataStore.findDefinitiveFacts(individual.lh_object_uid)
@@ -122,7 +125,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           const existingSubtypes = subtypes
             .filter((subtype) => {
               const foo = factDataStore.findDefinitiveFacts(
-                subtype.lh_object_uid
+                subtype.lh_object_uid,
               );
               return (
                 factDataStore.findDefinitiveFacts(subtype.lh_object_uid)
@@ -144,11 +147,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           handleClose();
           break;
         case UNLOAD_THIS:
-          portalSocket.send(PortalUserActions.UNLOAD_ENTITY, {
-            userId,
-            environmentId,
-            uid,
-          });
+          unloadEntity(uid);
           handleClose();
           break;
         case UNLOAD_SUBTYPES_CONE:
@@ -176,11 +175,20 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           break;
       }
     },
-    [uid]
+    [uid],
   );
 
-  const menuItemClassName = ({ hover }) =>
-    hover ? "my-menuitem-hover" : "my-menuitem";
+  // #948: select the relation kind (server round-trip sets selectedNode) and
+  // flag the Usages tab for reveal once KindDetails loads it.
+  const handleShowUsages = useCallback(() => {
+    portalSocket.send(PortalUserActions.SELECT_ENTITY, {
+      uid,
+      userId: authStore.userId,
+      environmentId: rootStore.environmentId,
+    });
+    setRequestedTab("usages");
+    handleClose();
+  }, [uid, handleClose, setRequestedTab]);
 
   let submenu: any = null;
   switch (category) {
@@ -211,7 +219,7 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
     case "relation":
       submenu = (
         <>
-          <KindContextRelationSubmenu />
+          <KindContextRelationSubmenu onShowUsages={handleShowUsages} />
           <Divider />
         </>
       );
@@ -223,6 +231,25 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
           <Divider />
         </>
       );
+      break;
+    case "information":
+      // #866 made information (970002) its own category — before that,
+      // document/information kinds reported "aspect" and got this submenu.
+      // Reuse the aspect submenu until a dedicated information one exists
+      // (#885 tracks the dedicated reader/surface).
+      submenu = (
+        <>
+          <KindContextAspectSubmenu />
+          <Divider />
+        </>
+      );
+      break;
+    default:
+      // Unknown/new category: no category-specific submenu, but log so the
+      // next new quintessential category degrades visibly, not silently.
+      if (category) {
+        console.warn(`KindContextMenu: no submenu for category "${category}"`);
+      }
       break;
   }
 
@@ -270,17 +297,13 @@ const KindContextMenu: React.FC<KindContextMenuProps> = (props) => {
       </MenuItem>
       <Divider />
       <MenuItem value={UNLOAD_THIS} onClick={handleItemClick}>
-        unoad this
+        unload this
       </MenuItem>
       <MenuItem value={UNLOAD_SUBTYPES_CONE} onClick={handleItemClick}>
         unload subtypes cone
       </MenuItem>
       <Divider />
-      <MenuItem
-        value={DELETE_THIS}
-        className={menuItemClassName}
-        onClick={handleItemClick}
-      >
+      <MenuItem value={DELETE_THIS} onClick={handleItemClick}>
         delete this!
       </MenuItem>
     </Menu>

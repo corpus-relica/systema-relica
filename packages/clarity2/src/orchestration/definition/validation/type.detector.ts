@@ -1,11 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common";
 import {
   ModelType,
-  TemporalType,
   NatureCategoryType,
 } from "../../../types/fact-generation.types";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 import { ENTITY_CATEGORIES } from "../../../constants";
+import { Uid } from "@relica/types";
 
 /**
  * TypeDetector - Detects and identifies model types
@@ -23,7 +23,8 @@ export class TypeDetector {
    * Detect model type from UID by querying Archivist
    */
   async detectFromUid(
-    uid: number,
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<{ domain: string; entityType: string; category: string }> {
     if (!this.archivistService) {
       throw new Error(
@@ -32,7 +33,10 @@ export class TypeDetector {
     }
 
     const entityType = await this.archivistService.getEntityType(uid);
-    const category = await this.archivistService.getEntityCategory(uid);
+    const category = await this.archivistService.getEntityCategory(
+      uid,
+      visibleCollections,
+    );
 
     // Map to domain based on category
     let domain = "unknown";
@@ -43,6 +47,11 @@ export class TypeDetector {
       case ENTITY_CATEGORIES.ASPECT:
         domain = "aspect";
         break;
+      case ENTITY_CATEGORIES.INFORMATION:
+        // #866: information is detected as its own category; #885 added the
+        // dedicated information domain reader (see model.reader).
+        domain = "information";
+        break;
       case ENTITY_CATEGORIES.ROLE:
         domain = "role";
         break;
@@ -51,6 +60,9 @@ export class TypeDetector {
         break;
       case ENTITY_CATEGORIES.OCCURRENCE:
         domain = "occurrence";
+        break;
+      case ENTITY_CATEGORIES.STATE:
+        domain = "state";
         break;
       case ENTITY_CATEGORIES.ANYTHING:
         domain = "entity";
@@ -75,33 +87,17 @@ export class TypeDetector {
     if ("modelType" in model) {
       const simpleTypes = [
         ModelType.BINARY_FACT,
-        ModelType.CLASSIFICATION,
         ModelType.DATE,
         ModelType.COLLECTION,
-        ModelType.ASPECT,
-        ModelType.ROLE,
+        ModelType.QUALIFY_ASPECT,
+        ModelType.QUALIFY_INFORMATION,
+        ModelType.PIECE_OF_INFORMATION,
+        ModelType.TEMPORAL_ENTITY,
+        ModelType.NAME,
       ];
       if (simpleTypes.includes(model.modelType as ModelType)) {
         this.logger.debug(`Detected simple model type: ${model.modelType}`);
         return model.modelType as ModelType;
-      }
-    }
-
-    // Check for explicit type field (temporal entities)
-    if ("type" in model) {
-      if (model.type === "point-in-time" || model.type === "period-in-time") {
-        this.logger.debug(`Detected temporal entity type: ${model.type}`);
-        return ModelType.TEMPORAL_ENTITY;
-      }
-    }
-
-    // Check for temporalType field from frontend forms (Phase 2 support)
-    if ("temporalType" in model) {
-      if (model.temporalType === "point" || model.temporalType === "period") {
-        this.logger.debug(
-          `Detected temporal entity from form field: ${model.temporalType}`,
-        );
-        return ModelType.TEMPORAL_ENTITY;
       }
     }
 
@@ -111,18 +107,11 @@ export class TypeDetector {
       "supertypes" in model &&
       ("intrinsicAspects" in model || "synonyms" in model || "codes" in model)
     ) {
-      // This is likely a physical object definition form
-      if (model.uid && typeof model.uid === "number" && model.uid > 1) {
-        this.logger.debug(
-          "Detected individual physical object from form structure",
-        );
-        return ModelType.INDIVIDUAL_PHYSICAL_OBJECT;
-      } else {
-        this.logger.debug(
-          "Detected kind of physical object from form structure",
-        );
-        return ModelType.KIND_OF_PHYSICAL_OBJECT;
-      }
+      // A kind of physical object's form (it has supertypes). #31: the old
+      // "uid > 1 means an individual" test went: a kind form's payload has
+      // the temporary UID "1", and on text UIDs the test was always false.
+      this.logger.debug("Detected kind of physical object from form structure");
+      return ModelType.KIND_OF_PHYSICAL_OBJECT;
     }
 
     // Check for relation form structure (Phase 4)
@@ -133,14 +122,10 @@ export class TypeDetector {
         "realizedRequiredRole1" in model ||
         "conceptualRequiredRole1" in model)
     ) {
-      // This is likely a relation definition form
-      if (model.uid && typeof model.uid === "number" && model.uid > 1) {
-        this.logger.debug("Detected individual relation from form structure");
-        return ModelType.INDIVIDUAL_RELATION;
-      } else {
-        this.logger.debug("Detected kind of relation from form structure");
-        return ModelType.KIND_OF_RELATION;
-      }
+      // A relation definition form; individual relations are not modelled
+      // as entities (#1107)
+      this.logger.debug("Detected kind of relation from form structure");
+      return ModelType.KIND_OF_RELATION;
     }
 
     // Check for occurrence form structure (Phase 4)
@@ -150,14 +135,9 @@ export class TypeDetector {
       "involvements" in model &&
       Array.isArray(model.involvements)
     ) {
-      // This is likely an occurrence definition form
-      if (model.uid && typeof model.uid === "number" && model.uid > 1) {
-        this.logger.debug("Detected individual occurrence from form structure");
-        return ModelType.INDIVIDUAL_OCCURRENCE;
-      } else {
-        this.logger.debug("Detected kind of occurrence from form structure");
-        return ModelType.KIND_OF_OCCURRENCE;
-      }
+      // A kind of occurrence's form (it has supertypes); see above (#31).
+      this.logger.debug("Detected kind of occurrence from form structure");
+      return ModelType.KIND_OF_OCCURRENCE;
     }
 
     // Check nature/category combination
@@ -172,7 +152,9 @@ export class TypeDetector {
         "physical-object",
         "aspect",
         "role",
+        "information",
         "relation",
+        "state",
         "occurrence",
       ];
       if (!validCategories.includes(model.category)) {
@@ -198,10 +180,12 @@ export class TypeDetector {
         "kind-of-role": ModelType.KIND_OF_ROLE,
         "kind-of-relation": ModelType.KIND_OF_RELATION,
         "kind-of-occurrence": ModelType.KIND_OF_OCCURRENCE,
+        "kind-of-state": ModelType.KIND_OF_STATE,
+        "kind-of-information": ModelType.KIND_OF_INFORMATION,
         "individual-physical-object": ModelType.INDIVIDUAL_PHYSICAL_OBJECT,
         "individual-aspect": ModelType.INDIVIDUAL_ASPECT,
-        "individual-relation": ModelType.INDIVIDUAL_RELATION,
         "individual-occurrence": ModelType.INDIVIDUAL_OCCURRENCE,
+        "individual-state": ModelType.INDIVIDUAL_STATE,
         "individual-anything": ModelType.INDIVIDUAL_ANYTHING,
       };
 
@@ -209,25 +193,6 @@ export class TypeDetector {
     }
 
     throw new Error("Unable to detect model type from provided data");
-  }
-
-  /**
-   * Detect temporal entity type specifically
-   * Extracted from ModellingService.determineTemporalType()
-   */
-  detectTemporalType(model: any): TemporalType | null {
-    // Handle frontend form field
-    if (model.temporalType === "point" || model.temporalType === "period") {
-      return model.temporalType === "point"
-        ? TemporalType.POINT
-        : TemporalType.PERIOD;
-    }
-
-    // Handle semantic model field
-    if (model.type === "point-in-time") return TemporalType.POINT;
-    if (model.type === "period-in-time") return TemporalType.PERIOD;
-
-    return null;
   }
 
   /**
@@ -245,14 +210,18 @@ export class TypeDetector {
       | "physical-object"
       | "aspect"
       | "role"
+      | "information"
       | "relation"
+      | "state"
       | "occurrence"
     > = [
       "anything",
       "physical-object",
       "aspect",
       "role",
+      "information",
       "relation",
+      "state",
       "occurrence",
     ];
 

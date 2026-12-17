@@ -123,7 +123,6 @@ All panels consume data from Clarity2's semantic model API:
 - `useEntityDetails(uid)` - Single entity semantic model
 - `useEntityDetailsBatch(uids)` - Multiple entities
 - `useFactDetails(factUid)` - Single fact semantic model  
-- `useFactDetailsBatch(factUids)` - Multiple facts
 - `useEntityCollections(entityUid)` - Entity's collections
 - `useAllCollections()` - All available collections
 
@@ -175,7 +174,7 @@ All panels consume data from Clarity2's semantic model API:
 
 Unit tests verify the panel routing logic:
 ```bash
-yarn test useSelectionState.test.ts
+yarn workspace @relica/viewfinder test useSelectionState
 ```
 
 Integration testing will expand in RLC-161.

@@ -4,7 +4,7 @@ import ConceptUI from "./components/ConceptUI";
 import { ConceptConfig } from "./components/ConceptUI";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 //@ts-ignore
-import { Fact } from "@relica/types";
+import { Fact, Uid, tempUid } from "@relica/types";
 
 const queryClient = new QueryClient();
 
@@ -21,25 +21,26 @@ export interface FactConfig {
 
 const App = ({ config, setFact }: BinaryFactUIProps) => {
   const { lh, rel, rh } = config;
-  const [lh_object_uid, setLHObjectUID] = useState(-1);
+  const [lh_object_uid, setLHObjectUID] = useState<Uid | null>(null);
   const [lh_object_name, setLHObjectName] = useState("");
-  const [rel_type_uid, setRelTypeUID] = useState(-1);
+  const [rel_type_uid, setRelTypeUID] = useState<Uid | null>(null);
   const [rel_type_name, setRelTypeName] = useState("");
-  const [rh_object_uid, setRHObjectUID] = useState(-1);
+  const [rh_object_uid, setRHObjectUID] = useState<Uid | null>(null);
   const [rh_object_name, setRHObjectName] = useState("");
 
   const updateFact = () => {
     if (
-      lh_object_uid !== -1 &&
+      lh_object_uid !== null &&
       lh_object_name !== "" &&
-      rel_type_uid !== -1 &&
+      rel_type_uid !== null &&
       rel_type_name !== "" &&
-      rh_object_uid !== -1 &&
+      rh_object_uid !== null &&
       rh_object_name !== ""
     ) {
       if (!setFact) return;
       setFact({
-        fact_uid: -1, // Placeholder - will be assigned by database on persist
+        // A new fact: a temporary UID, replaced by a real one when it is stored.
+        fact_uid: tempUid(1),
         lh_object_uid,
         lh_object_name,
         rel_type_uid,
@@ -65,19 +66,19 @@ const App = ({ config, setFact }: BinaryFactUIProps) => {
     rh_object_name,
   ]);
 
-  const handleChangeLH = ({ uid, name }: { uid: number; name: string }) => {
+  const handleChangeLH = ({ uid, name }: { uid: Uid; name: string }) => {
     setLHObjectUID(uid);
     setLHObjectName(name);
     // updateFact();
   };
 
-  const handleChangeREL = ({ uid, name }: { uid: number; name: string }) => {
+  const handleChangeREL = ({ uid, name }: { uid: Uid; name: string }) => {
     setRelTypeUID(uid);
     setRelTypeName(name);
     // updateFact();
   };
 
-  const handleChangeRH = ({ uid, name }: { uid: number; name: string }) => {
+  const handleChangeRH = ({ uid, name }: { uid: Uid; name: string }) => {
     setRHObjectUID(uid);
     setRHObjectName(name);
     // updateFact();

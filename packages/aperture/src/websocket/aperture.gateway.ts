@@ -11,11 +11,22 @@ import {
   ApertureActions,
   ApertureEvents,
   FactEvents,
-  ConceptEvents,
+  EntityEvents,
+  CollectionUpdatedEventSchema,
+  EntityRenamedEventSchema,
+  FactsResyncedEventSchema,
+  FactUpdatedEventSchema,
+  type EnvironmentChangeOrigin,
+  type EntitiesDeletedEvent,
+  type FactsDeletedEvent,
 } from "@relica/websocket-contracts";
 import { BaseGateway } from "@relica/websocket-contracts/server";
 import { Server, Socket } from "socket.io";
-import { EnvironmentService } from "../environment/environment.service";
+import type { Uid } from "@relica/types";
+import {
+  EnvironmentService,
+  FactPatch,
+} from "../environment/environment.service";
 
 @Injectable()
 @WebSocketGateway(BaseGateway.createGatewayConfig())
@@ -38,74 +49,147 @@ export class ApertureGateway extends BaseGateway {
   }
 
   protected onGatewayInit(server: Server): void {
-    // Set up fact deletion event listener from Archivist
-    this.archivistClient.on(FactEvents.DELETED, async (eventData: any) => {
-      await this.handleFactDeleted(eventData);
-    });
+    // Archivist announces every committed deletion, whoever made it (#1050).
+    this.archivistClient.on(FactEvents.DELETED, (event: FactsDeletedEvent) =>
+      this.evictDeleted(event?.fact_uids ?? [], []),
+    );
+    this.archivistClient.on(
+      EntityEvents.DELETED,
+      (event: EntitiesDeletedEvent) =>
+        this.evictDeleted(
+          (event?.deletedFacts ?? []).map((fact) => fact.fact_uid),
+          event?.uids ?? [],
+        ),
+    );
 
-    // Set up entity deletion event listener from Archivist
-    this.archivistClient.on(ConceptEvents.DELETED, async (eventData: any) => {
-      await this.handleEntityDeleted(eventData);
+    // And every committed rewrite of existing facts (#1377): an edit, a
+    // rename, a collection update.
+    this.archivistClient.on(FactEvents.UPDATED, (event: unknown) => {
+      const parsed = FactUpdatedEventSchema.safeParse(event);
+      if (!parsed.success) return this.ignore(FactEvents.UPDATED, event);
+      const { fact } = parsed.data;
+      return this.applyChanges([{ fact_uid: fact.fact_uid, set: fact }]);
     });
+    // And facts changed by direct SQL, named afterwards with `facts:touched`
+    // (#951): the rows as they now read, and those that no longer exist. One
+    // run per event, so a migration is a few changes, not one per fact.
+    this.archivistClient.on(FactEvents.RESYNCED, (event: unknown) => {
+      const parsed = FactsResyncedEventSchema.safeParse(event);
+      if (!parsed.success) return this.ignore(FactEvents.RESYNCED, event);
+      const { facts, missing } = parsed.data;
+      if (facts.length === 0 && missing.length === 0) {
+        return this.environmentChanges;
+      }
+      return this.serialize(async () => {
+        if (facts.length) {
+          await this.runChanges(
+            facts.map((fact) => ({ fact_uid: fact.fact_uid, set: fact })),
+          );
+        }
+        if (missing.length) await this.runEviction(missing, []);
+      });
+    });
+    this.archivistClient.on(EntityEvents.RENAMED, (event: unknown) => {
+      const parsed = EntityRenamedEventSchema.safeParse(event);
+      if (!parsed.success) return this.ignore(EntityEvents.RENAMED, event);
+      return this.applyChanges(parsed.data.changes);
+    });
+    this.archivistClient.on(
+      EntityEvents.COLLECTION_UPDATED,
+      (event: unknown) => {
+        const parsed = CollectionUpdatedEventSchema.safeParse(event);
+        if (!parsed.success) {
+          return this.ignore(EntityEvents.COLLECTION_UPDATED, event);
+        }
+        const { collection_uid, collection_name, facts } = parsed.data;
+        return this.applyChanges(
+          facts.map((fact) => ({ fact_uid: fact.fact_uid, set: fact })),
+          { uid: collection_uid, name: collection_name },
+        );
+      },
+    );
   }
 
-  private async handleFactDeleted(eventData: any): Promise<void> {
-    const { fact_uid, deletedFact } = eventData;
+  // Cascades, not requests. These fire because facts or entities were deleted
+  // or rewritten in the GRAPH, so they change every environment holding them
+  // — there is no requesting actor, and so deliberately no `origin` (#995).
+  // Neither `user` nor `agent` would be true.
+  //
+  // They run one at a time, in the order Archivist announced them: each reads
+  // and rewrites whole environments, and a batch delete announces each fact
+  // separately, so two overlapping runs would each save a copy without the
+  // other's change.
+  private environmentChanges: Promise<void> = Promise.resolve();
 
+  private serialize(work: () => Promise<void>): Promise<void> {
+    this.environmentChanges = this.environmentChanges.then(work);
+    return this.environmentChanges;
+  }
+
+  private evictDeleted(factUids: Uid[], entityUids: Uid[]): Promise<void> {
+    if (factUids.length === 0 && entityUids.length === 0) {
+      return this.environmentChanges;
+    }
+    return this.serialize(() => this.runEviction(factUids, entityUids));
+  }
+
+  private applyChanges(
+    patches: FactPatch[],
+    collection?: { uid: Uid; name: string },
+  ): Promise<void> {
+    if (patches.length === 0 && !collection) return this.environmentChanges;
+    return this.serialize(() => this.runChanges(patches, collection));
+  }
+
+  private async runChanges(
+    patches: FactPatch[],
+    collection?: { uid: Uid; name: string },
+  ): Promise<void> {
     try {
-      // Find all environments that contain this fact
-      const affectedEnvironments =
-        await this.environmentService.findEnvironmentsWithFact(fact_uid);
-
-      for (const environment of affectedEnvironments) {
-        // Remove the fact from each environment
-        await this.environmentService.removeFacts(
-          environment.id,
-          environment.userId.toString(),
-          [fact_uid],
-        );
-
-        // Broadcast facts unloaded event for this environment
-        this.broadcastFactsUnloaded(
-          [fact_uid],
-          deletedFact
-            ? [deletedFact.lh_object_uid, deletedFact.rh_object_uid]
-            : [],
-          environment.userId,
-          environment.id,
-        );
+      const changed = await this.environmentService.applyChanges(
+        patches,
+        collection,
+      );
+      for (const { environment, facts } of changed) {
+        this.server.emit(ApertureEvents.UPDATED_FACTS, {
+          facts,
+          userId: environment.userId,
+          environmentId: environment.id,
+        });
       }
     } catch (error) {
-      this.logger.error("Error handling fact deletion event:", error);
+      this.logger.error("Error applying fact changes to environments:", error);
     }
   }
 
-  private async handleEntityDeleted(eventData: any): Promise<void> {
-    const { uid } = eventData;
+  private ignore(event: string, payload: unknown): Promise<void> {
+    this.logger.warn(`Ignoring a malformed ${event} event`, payload);
+    return this.environmentChanges;
+  }
 
+  private async runEviction(factUids: Uid[], entityUids: Uid[]): Promise<void> {
     try {
-      // Find all environments that contain this entity
-      const affectedEnvironments =
-        await this.environmentService.findEnvironmentsWithEntity(uid);
-
-      for (const environment of affectedEnvironments) {
-        // Remove the entity from each environment (removes all facts involving this entity)
-        const result = await this.environmentService.removeEntity(
-          environment.id,
-          environment.userId.toString(),
-          uid,
-        );
-
-        // Broadcast facts unloaded event for this environment
+      const evicted = await this.environmentService.evictDeleted(
+        factUids,
+        entityUids,
+      );
+      for (const {
+        environment,
+        removedFactUids,
+        orphanedEntityUids,
+      } of evicted) {
         this.broadcastFactsUnloaded(
-          result.removedFactUids,
-          [uid], // The deleted entity
+          removedFactUids,
+          orphanedEntityUids,
           environment.userId,
           environment.id,
         );
       }
     } catch (error) {
-      this.logger.error("Error handling entity deletion event:", error);
+      this.logger.error(
+        "Error evicting deleted facts from environments:",
+        error,
+      );
     }
   }
 
@@ -196,7 +280,7 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId, uid } = payload;
+        const { userId, environmentId, uid, origin } = payload;
         await this.environmentService.selectEntity(environmentId, userId, uid);
 
         // Broadcast to all clients
@@ -204,6 +288,7 @@ export class ApertureGateway extends BaseGateway {
           uid,
           userId,
           environmentId,
+          origin,
         });
 
         return {
@@ -222,13 +307,14 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId } = payload;
+        const { userId, environmentId, origin } = payload;
         await this.environmentService.deselectEntity(environmentId, userId);
 
         // Broadcast to all clients
         this.server.emit(ApertureEvents.ENTITY_DESELECTED, {
           userId,
           environmentId,
+          origin,
         });
 
         return {};
@@ -253,6 +339,7 @@ export class ApertureGateway extends BaseGateway {
           uid,
           userId,
           environmentId,
+          origin: payload.origin,
         });
 
         return {
@@ -278,6 +365,7 @@ export class ApertureGateway extends BaseGateway {
         this.server.emit(ApertureEvents.FACT_DESELECTED, {
           userId,
           environmentId,
+          origin: payload.origin,
         });
 
         return {};
@@ -310,6 +398,7 @@ export class ApertureGateway extends BaseGateway {
           [],
           Number(userId),
           environment.id,
+          payload.origin,
         );
 
         return { factUids };
@@ -352,40 +441,55 @@ export class ApertureGateway extends BaseGateway {
   }
 
   // Helper method to broadcast facts loaded
-  broadcastFactsLoaded(facts: any[], userId: string, environmentId: string) {
+  //
+  // `origin` (#995) is passed straight through from the request payload.
+  // Aperture never decides who caused a change, it only reports what the
+  // caller declared. Undefined means only that no provenance was supplied;
+  // legacy calls and actorless system cascades both omit it.
+  broadcastFactsLoaded(
+    facts: any[],
+    userId: string,
+    environmentId: string,
+    origin?: EnvironmentChangeOrigin,
+  ) {
     this.server.emit(ApertureEvents.LOADED_FACTS, {
       facts,
       userId,
       environmentId,
+      origin,
     });
   }
 
   // Helper method to broadcast facts unloaded
   broadcastFactsUnloaded(
-    factUids: number[],
-    modelUids: number[],
+    factUids: Uid[],
+    modelUids: Uid[],
     userId: number | string,
     environmentId: string,
+    origin?: EnvironmentChangeOrigin,
   ) {
     this.server.emit(ApertureEvents.UNLOADED_FACTS, {
       factUids,
       modelUids,
       userId,
       environmentId,
+      origin,
     });
   }
 
   // Helper method to broadcast entity unloaded
   broadcastEntityUnloaded(
-    entityUid: number,
+    entityUid: Uid,
     userId: number | string,
     environmentId: string,
+    origin?: EnvironmentChangeOrigin,
   ) {
     this.server.emit(ApertureEvents.UNLOADED_FACTS, {
       factUids: [], // No specific facts, entity was deleted
       modelUids: [entityUid],
       userId,
       environmentId,
+      origin,
     });
   }
 
@@ -432,6 +536,7 @@ export class ApertureGateway extends BaseGateway {
           factsToLoad,
           userId.toString(),
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -485,6 +590,7 @@ export class ApertureGateway extends BaseGateway {
           factsToLoad,
           userId.toString(),
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -505,8 +611,12 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, uid, visibleCollections } =
-          payload;
+        const {
+          userId,
+          environmentId: envId,
+          uid,
+          visibleCollections,
+        } = payload;
 
         // Get specialization fact from Archivist
         const result = await this.archivistClient.getSpecializationFact(
@@ -535,7 +645,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -582,7 +697,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -625,7 +745,7 @@ export class ApertureGateway extends BaseGateway {
         if (environment.selectedEntityId) {
           const relResult = await this.archivistClient.getFactsRelatingEntities(
             entityUid,
-            parseInt(environment.selectedEntityId),
+            environment.selectedEntityId,
             vc,
           );
           relatingFacts = relResult.facts || [];
@@ -649,6 +769,7 @@ export class ApertureGateway extends BaseGateway {
           allNewFacts,
           userId.toString(),
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -696,7 +817,7 @@ export class ApertureGateway extends BaseGateway {
         );
 
         // Find candidate model UIDs to remove (entities referenced in removed facts)
-        const candidateModelUids = new Set<number>();
+        const candidateModelUids = new Set<Uid>();
         factsToRemove.forEach((fact: any) => {
           candidateModelUids.add(fact.lh_object_uid);
           candidateModelUids.add(fact.rh_object_uid);
@@ -720,6 +841,7 @@ export class ApertureGateway extends BaseGateway {
           finalModelUidsToRemove,
           userId,
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -764,6 +886,7 @@ export class ApertureGateway extends BaseGateway {
               environmentId,
               entityUid,
               visibleCollections,
+              origin: payload.origin,
             },
             id: message.id,
           });
@@ -830,7 +953,7 @@ export class ApertureGateway extends BaseGateway {
         );
 
         // Find candidate model UIDs to remove
-        const candidateModelUids = new Set<number>();
+        const candidateModelUids = new Set<Uid>();
         factsToRemove.forEach((fact: any) => {
           candidateModelUids.add(fact.lh_object_uid);
           candidateModelUids.add(fact.rh_object_uid);
@@ -854,6 +977,7 @@ export class ApertureGateway extends BaseGateway {
           finalModelUidsToRemove,
           userId,
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -886,6 +1010,7 @@ export class ApertureGateway extends BaseGateway {
           result.facts,
           "" + payload.userId,
           payload.environmentId,
+          payload.origin,
         );
 
         return result;
@@ -931,7 +1056,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -978,7 +1108,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1029,7 +1164,7 @@ export class ApertureGateway extends BaseGateway {
         );
 
         // Find candidate model UIDs to remove
-        const candidateModelUids = new Set<number>();
+        const candidateModelUids = new Set<Uid>();
         factsToRemove.forEach((fact: any) => {
           candidateModelUids.add(fact.lh_object_uid);
           candidateModelUids.add(fact.rh_object_uid);
@@ -1053,6 +1188,7 @@ export class ApertureGateway extends BaseGateway {
           finalModelUidsToRemove,
           userId,
           environment.id,
+          payload.origin,
         );
 
         return {
@@ -1074,8 +1210,12 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid, visibleCollections } =
-          payload;
+        const {
+          userId,
+          environmentId: envId,
+          entityUid,
+          visibleCollections,
+        } = payload;
 
         // Get classified entities from Archivist
         const result = await this.archivistClient.getClassified(
@@ -1103,7 +1243,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1122,8 +1267,12 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid, visibleCollections } =
-          payload;
+        const {
+          userId,
+          environmentId: envId,
+          entityUid,
+          visibleCollections,
+        } = payload;
 
         // Get classification fact from Archivist
         const result = await this.archivistClient.getClassificationFact(
@@ -1151,7 +1300,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1171,12 +1325,17 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
+        const {
+          userId,
+          environmentId: envId,
+          entityUid,
+          visibleCollections,
+        } = payload;
 
         // Get composition relationships from Archivist (1190 is composition relation type)
         const result = await this.archivistClient.getRecursiveRelations(
           entityUid,
-          1190,
+          "1190",
           visibleCollections,
         );
 
@@ -1200,7 +1359,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1219,12 +1383,17 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
+        const {
+          userId,
+          environmentId: envId,
+          entityUid,
+          visibleCollections,
+        } = payload;
 
         // Get incoming composition relationships from Archivist (1190 is composition relation type)
         const result = await this.archivistClient.getRecursiveRelationsTo(
           entityUid,
-          1190,
+          "1190",
           visibleCollections,
         );
 
@@ -1248,7 +1417,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1268,12 +1442,17 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
+        const {
+          userId,
+          environmentId: envId,
+          entityUid,
+          visibleCollections,
+        } = payload;
 
         // Get connection relationships from Archivist (1487 is connection relation type)
         const result = await this.archivistClient.getRecursiveRelations(
           entityUid,
-          1487,
+          "1487",
           visibleCollections,
         );
 
@@ -1297,7 +1476,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1316,12 +1500,17 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, entityUid, visibleCollections } = payload;
+        const {
+          userId,
+          environmentId: envId,
+          entityUid,
+          visibleCollections,
+        } = payload;
 
         // Get incoming connection relationships from Archivist (1487 is connection relation type)
         const result = await this.archivistClient.getRecursiveRelationsTo(
           entityUid,
-          1487,
+          "1487",
           visibleCollections,
         );
 
@@ -1345,7 +1534,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1365,10 +1559,18 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, uid, visibleCollections } = payload;
+        const {
+          userId,
+          environmentId: envId,
+          uid,
+          visibleCollections,
+        } = payload;
 
         // Get required roles from Archivist
-        const result = await this.archivistClient.getRequiredRoles(uid, visibleCollections);
+        const result = await this.archivistClient.getRequiredRoles(
+          uid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = envId
@@ -1390,7 +1592,12 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,
@@ -1409,10 +1616,18 @@ export class ApertureGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        const { userId, environmentId: envId, uid, visibleCollections } = payload;
+        const {
+          userId,
+          environmentId: envId,
+          uid,
+          visibleCollections,
+        } = payload;
 
         // Get role players from Archivist
-        const result = await this.archivistClient.getRolePlayers(uid, visibleCollections);
+        const result = await this.archivistClient.getRolePlayers(
+          uid,
+          visibleCollections,
+        );
 
         // Get environment
         const environment = envId
@@ -1442,7 +1657,71 @@ export class ApertureGateway extends BaseGateway {
         }
 
         // Broadcast facts loaded event
-        this.broadcastFactsLoaded(facts, userId.toString(), environment.id);
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
+
+        return {
+          environment: updatedEnvironment,
+          facts: facts,
+        };
+      },
+      message,
+      client,
+    );
+  }
+
+  // #948: load a single fact instance into the environment. Server re-fetches
+  // the fact by uid with collection scoping — never trusts a client-supplied
+  // fact payload.
+  @SubscribeMessage(ApertureActions.RELATION_INSTANCE_LOAD)
+  async relationInstanceLoad(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() message: any,
+  ) {
+    return this.handleMessage(
+      async (payload) => {
+        const {
+          userId,
+          environmentId: envId,
+          factUid,
+          visibleCollections,
+        } = payload;
+
+        const fact = await this.archivistClient.getFact(
+          factUid,
+          visibleCollections || [],
+        );
+
+        // Presence must be keyed on a row field — the socket client resolves
+        // a truthy {success, data: null} wrapper on misses (#937).
+        if (!fact || !fact.fact_uid) {
+          throw new Error(`Fact ${factUid} not found`);
+        }
+
+        const environment = envId
+          ? await this.environmentService.findOne(
+              envId.toString(),
+              userId.toString(),
+            )
+          : await this.environmentService.findDefaultForUser(userId.toString());
+
+        const facts = [fact];
+        const updatedEnvironment = await this.environmentService.addFacts(
+          environment.id,
+          userId.toString(),
+          facts,
+        );
+
+        this.broadcastFactsLoaded(
+          facts,
+          userId.toString(),
+          environment.id,
+          payload.origin,
+        );
 
         return {
           environment: updatedEnvironment,

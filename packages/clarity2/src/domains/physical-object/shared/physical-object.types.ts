@@ -17,6 +17,7 @@ import {
   FactGenerationOptions,
   ModelType,
 } from "../../../types/fact-generation.types";
+import { Uid } from "@relica/types";
 
 // Re-export for convenience
 export { Fact, ValidationResult, FactGenerationOptions, ModelType };
@@ -30,11 +31,11 @@ export { Fact, ValidationResult, FactGenerationOptions, ModelType };
  * This interface handles complex aspect creation workflows in the UI
  */
 export interface PhysicalObjectModel {
-  uid: number | string;
+  uid: Uid;
   name: string;
   definition: string;
   supertype?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   languageUid?: string;
@@ -42,7 +43,7 @@ export interface PhysicalObjectModel {
   languageCommunityUid?: string;
   languageCommunity?: string;
   collection?: {
-    uid: number;
+    uid: Uid;
     name: string;
   };
   synonyms?: string[];
@@ -50,11 +51,11 @@ export interface PhysicalObjectModel {
   codes?: string[];
   intrinsicAspects?: IntrinsicAspect[];
   part?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   func?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
 }
@@ -63,19 +64,19 @@ export interface IntrinsicAspect {
   name?: string;
   definition?: string;
   existingIntrinsicAspect?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   supertypeIntrinsicAspect?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   conceptualAspect?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   existingQualificationOfConceptualAspect?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   newQualificationOfConceptualAspect?: {

@@ -52,6 +52,10 @@ Each ADR follows this structure:
 | [021](021-type-discrimination-specialization-hierarchy.md) | Type Discrimination via Specialization Hierarchy | Accepted | 2025-11-06 |
 | [022](022-jwt-signing-authority-portal-delegates-to-shutter.md) | JWT Signing Authority: Portal Delegates to Shutter | Accepted | — |
 | [023](023-gel-placeholder-syntax-unification.md) | Unify GEL Placeholder Syntax on `?`-Prefix Convention | Accepted | 2026-02-28 |
+| [024](024-defensive-deployment-hardening.md) | Defensive Deployment Hardening: Artifact-Only Deploy, Per-Service Secrets | Proposed | 2026-04-13 |
+| [025](025-method-definition-meta-ontology.md) | Method Definition Meta-Ontology | Accepted | 2026-05-22 |
+| [026](026-nous-routes-through-portal-as-on-behalf-of-client.md) | NOUS Routes Through Portal as an On-Behalf-Of Client | Proposed | 2026-07-31 |
+| [028](028-modelling-sessions.md) | Modelling Sessions: a Step-by-Step Procedure that Fills the Forms' Payloads | Accepted | 2026-09-30 |
 
 ## Creating a New ADR
 

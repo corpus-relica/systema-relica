@@ -16,7 +16,7 @@ class AuthStore {
   refreshToken: string | null = null;
   expiresAt: number | null = null;
   isLoading = false;
-  error = '';
+  error = "";
 
   constructor() {
     makeAutoObservable(this);
@@ -24,10 +24,10 @@ class AuthStore {
   }
 
   private loadFromStorage() {
-    const token = localStorage.getItem('access_token');
-    const refreshToken = localStorage.getItem('refresh_token');
-    const userStr = localStorage.getItem('user');
-    const expiresAtStr = localStorage.getItem('expires_at');
+    const token = localStorage.getItem("access_token");
+    const refreshToken = localStorage.getItem("refresh_token");
+    const userStr = localStorage.getItem("user");
+    const expiresAtStr = localStorage.getItem("expires_at");
 
     if (token && userStr) {
       try {
@@ -40,7 +40,7 @@ class AuthStore {
           this.isAuthenticated = true;
         });
       } catch (error) {
-        console.error('Failed to parse user from storage:', error);
+        console.error("Failed to parse user from storage:", error);
         this.clearAuth();
       }
     }
@@ -55,7 +55,7 @@ class AuthStore {
   }
 
   clearError() {
-    this.error = '';
+    this.error = "";
   }
 
   setAuthenticated(authenticated: boolean, user?: User, token?: string) {
@@ -65,8 +65,8 @@ class AuthStore {
       if (token) this.token = token;
 
       if (authenticated && user && token) {
-        localStorage.setItem('access_token', token);
-        localStorage.setItem('user', JSON.stringify(user));
+        localStorage.setItem("access_token", token);
+        localStorage.setItem("user", JSON.stringify(user));
       }
     });
   }
@@ -83,12 +83,12 @@ class AuthStore {
       }
     });
 
-    localStorage.setItem('access_token', accessToken);
+    localStorage.setItem("access_token", accessToken);
     if (refreshToken) {
-      localStorage.setItem('refresh_token', refreshToken);
+      localStorage.setItem("refresh_token", refreshToken);
     }
     if (expiresIn) {
-      localStorage.setItem('expires_at', String(Date.now() + expiresIn * 1000));
+      localStorage.setItem("expires_at", String(Date.now() + expiresIn * 1000));
     }
   }
 
@@ -99,13 +99,13 @@ class AuthStore {
       this.token = null;
       this.refreshToken = null;
       this.expiresAt = null;
-      this.error = '';
+      this.error = "";
     });
 
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('expires_at');
-    localStorage.removeItem('user');
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+    localStorage.removeItem("expires_at");
+    localStorage.removeItem("user");
   }
 
   logout() {
@@ -117,7 +117,7 @@ class AuthStore {
   }
 
   get userDisplayName() {
-    return this.user?.fullName || this.user?.username || 'Unknown User';
+    return this.user?.fullName || this.user?.username || "Unknown User";
   }
 
   // get user() {
@@ -129,7 +129,7 @@ class AuthStore {
   }
 
   get userId() {
-    return this.user?.id || '';
+    return this.user?.id || "";
   }
 }
 

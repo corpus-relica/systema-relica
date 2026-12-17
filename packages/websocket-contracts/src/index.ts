@@ -1,19 +1,19 @@
 /**
  * @fileoverview WebSocket Contracts - Shared API contracts and types for Relica services
- * 
+ *
  * This package provides:
  * - Type-safe WebSocket message schemas
  * - Action constants for direct use as WebSocket topics
  * - Optional validation utilities for development
  * - Clean service boundaries with TypeScript safety
- * 
+ *
  * @example
  * ```typescript
  * import { PrismActions, ValidationUtils } from '@relica/websocket-contracts';
- * 
+ *
  * // Use action directly as WebSocket topic
  * const topic = PrismActions.GET_SETUP_STATUS; // 'setup/get-status'
- * 
+ *
  * // Optional validation for debugging
  * const validation = ValidationUtils.validateBaseMessage(message);
  * if (validation.success) {
@@ -25,21 +25,21 @@
  */
 
 // Base message types
-export * from './base';
+export * from "./base";
 
 // Service-specific contracts
-export * from './services/prism';
-export * from './services/archivist';
-export * from './services/aperture';
-export * from './services/clarity';
-export * from './services/portal';
-export * from './services/nous';
+export * from "./services/prism";
+export * from "./services/archivist";
+export * from "./services/aperture";
+export * from "./services/clarity";
+export * from "./services/portal";
+export * from "./services/nous";
 
 // Simplified validation utilities
-export * from './validation';
+export * from "./validation";
 
 // Utilities
-export * from './utils';
+export * from "./utils";
 
 // Gateway base classes and error handling
 // NOTE: Gateway exports are now in server.ts to avoid browser compatibility issues
@@ -50,7 +50,7 @@ export {
   SetupStatusBroadcastEventSchema,
   type SetupStatusBroadcastEvent,
   type PrismEventType,
-} from './services/prism';
+} from "./services/prism";
 
 export {
   // Fact operations
@@ -76,7 +76,7 @@ export {
   type FactGetDefinitiveBatchRequest,
   type FactGetDefinitiveBatchResponse,
   type FactGetDefinitiveBatchMessage,
-  
+
   // Search operations
   SearchActions,
   SearchEvents,
@@ -85,32 +85,21 @@ export {
   type SearchMessage,
   type SearchGeneralRequest,
   type SearchGeneralResponse,
-  
-  // Concept operations
-  ConceptActions,
-  ConceptEvents,
-  type ConceptActionType,
-  type ConceptEventType,
-  type ConceptMessage,
-  type ConceptGetRequest,
-  type ConceptGetResponse,
-  type ConceptDeleteRequest,
-  type ConceptDeleteResponse,
-  
+
   // Query operations
   QueryActions,
   QueryEvents,
   type QueryActionType,
   type QueryEventType,
   type QueryMessage,
-  
+
   // Kind operations
   KindActions,
   KindEvents,
   type KindActionType,
   type KindEventType,
   type KindMessage,
-  
+
   // UID operations
   UIDActions,
   UIDEvents,
@@ -126,7 +115,7 @@ export {
   type DefinitionMessage,
   type DefinitionUpdateRequest,
   type DefinitionUpdateResponse,
-  
+
   // Submission operations
   SubmissionActions,
   SubmissionEvents,
@@ -135,14 +124,14 @@ export {
   type SubmissionMessage,
   type SubmissionSubmitRequest,
   type SubmissionSubmitResponse,
-  
+
   // Validation operations
   ValidationActions,
   ValidationEvents,
   type ValidationActionType,
   type ValidationEventType,
   type ValidationMessage,
-  
+
   // Lineage operations
   LineageActions,
   LineageEvents,
@@ -151,10 +140,14 @@ export {
   type LineageQueryMessage,
   type LineageGetRequest,
   type LineageGetResponse,
-  
+
   // Entity operations
   EntityActions,
+  EntityEvents,
   type EntityActionType,
+  type EntityEventType,
+  type EntityDeleteRequest,
+  type EntityDeleteResponse,
   type EntityBatchResolveRequest,
   type EntityBatchResolveResponse,
   type EntityCategoryGetRequest,
@@ -180,6 +173,7 @@ export {
   type MethodActionType,
   type MethodEventType,
   type ParamDef,
+  type MethodReturnEntry,
   type MethodInfo,
   type MethodInvokeRequest,
   type MethodInvokeResponse,
@@ -187,7 +181,24 @@ export {
   type MethodListResponse,
   type MethodResolveRequest,
   type MethodResolveResponse,
-} from './services/archivist';
+  type MethodDefinitionRecord,
+  type DryRunResult,
+  DryRunValidationSchema,
+  type DryRunValidation,
+  MAX_SCRIPT_STEPS,
+  SCRIPT_REF,
+  MethodScriptStepSchema,
+  MethodScriptSchema,
+  MethodDryRunScriptInputSchema,
+  MethodDryRunScriptPayloadSchema,
+  MethodDryRunScriptResultSchema,
+  type MethodScriptStep,
+  type MethodScript,
+  type MethodDryRunScriptInput,
+  type MethodDryRunScriptPayload,
+  type MethodScriptStepResult,
+  type MethodDryRunScriptResult,
+} from "./services/archivist";
 
 export {
   // Aperture operations
@@ -226,7 +237,7 @@ export {
   type EntityDeselectedEvent,
   type Fact,
   type Environment,
-} from './services/aperture';
+} from "./services/aperture";
 
 export {
   // Portal user actions (viewfinder → portal)
@@ -264,7 +275,7 @@ export {
   type LoadedModelsEvent,
   type UnloadedModelsEvent,
   type UpdateCategoryDescendantsCacheEvent,
-} from './services/portal';
+} from "./services/portal";
 
 export {
   // Clarity operations
@@ -306,7 +317,7 @@ export {
   type SessionCommitResponse,
   type SessionAbortRequest,
   type SessionAbortResponse,
-} from './services/clarity';
+} from "./services/clarity";
 
 export {
   // NOUS operations
@@ -320,14 +331,45 @@ export {
   type PongResponse,
   type ChatReceiptAcknowledgment,
   type NOUSErrorResponse,
+  type NOUSCallerAuth,
+  type ChatErrorEvent,
+  type ChatProgressEvent,
   type NOUSRequest,
   type NOUSResponse,
   ProcessChatInputRequestSchema,
   GenerateResponseRequestSchema,
   PingRequestSchema,
   ChatResponseSchema,
+  ChatErrorEventSchema,
+  ChatProgressEventSchema,
+  NOUSCallerAuthSchema,
   AIResponseSchema,
   PongResponseSchema,
   ChatReceiptAcknowledgmentSchema,
   ErrorResponseSchema,
-} from './services/nous';
+  EMBED_MAX_TEXTS_PER_REQUEST,
+  NOUSEmbedRequestSchema,
+  NOUSEmbedResponseSchema,
+  type NOUSEmbedRequest,
+  type NOUSEmbedResponse,
+  NOUSJudgeItemSchema,
+  NOUSJudgeRequestSchema,
+  NOUSJudgementSchema,
+  NOUSJudgeResponseSchema,
+  type NOUSJudgeItem,
+  type NOUSJudgeRequest,
+  type NOUSJudgement,
+  type NOUSJudgeResponse,
+  PLACE_MAX_SPINE_ROWS,
+  PLACE_MAX_FOUND,
+  NOUSPlaceSpineRowSchema,
+  NOUSPlaceConceptSchema,
+  NOUSPlaceRequestSchema,
+  NOUSPlacementSchema,
+  NOUSPlaceResponseSchema,
+  type NOUSPlaceSpineRow,
+  type NOUSPlaceConcept,
+  type NOUSPlaceRequest,
+  type NOUSPlacement,
+  type NOUSPlaceResponse,
+} from "./services/nous";

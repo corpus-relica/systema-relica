@@ -6,6 +6,8 @@ import Divider from "@mui/material/Divider";
 import { portalSocket } from "../../socket";
 import { PortalUserActions } from "@relica/websocket-contracts";
 import { useStores } from "../../context/RootStoreContext";
+import { useUnloadEntity } from "../../hooks/useUnloadEntity";
+import type { Uid } from "@relica/types";
 
 const LOAD_QUALIFIER = "load qualifier";
 const LOAD_ALL_RELATED = "load all related";
@@ -13,23 +15,23 @@ const UNLOAD_THIS = "unload this";
 const DELETE_THIS = "delete this!";
 
 interface QualificationContextMenuProps {
-  uid: number;
+  uid: Uid;
   open: boolean;
   handleClose: () => void;
   x: number;
   y: number;
-  setUidToDelete: (uid: number) => void;
+  setUidToDelete: (uid: Uid) => void;
   setWarnIsOpen: (isOpen: boolean) => void;
 }
 
 const QualificationContextMenu: React.FC<QualificationContextMenuProps> = (
   props,
 ) => {
-  const { uid, open, handleClose, x, y, setUidToDelete, setWarnIsOpen } =
-    props;
+  const { uid, open, handleClose, x, y, setUidToDelete, setWarnIsOpen } = props;
 
   const rootStore = useStores();
   const { authStore } = rootStore;
+  const { unloadEntity } = useUnloadEntity();
 
   const handleItemClick = useCallback(
     (e: React.MouseEvent<HTMLLIElement>) => {
@@ -58,11 +60,7 @@ const QualificationContextMenu: React.FC<QualificationContextMenuProps> = (
           handleClose();
           break;
         case UNLOAD_THIS:
-          portalSocket.send(PortalUserActions.UNLOAD_ENTITY, {
-            userId,
-            environmentId,
-            uid,
-          });
+          unloadEntity(uid);
           handleClose();
           break;
         case DELETE_THIS:
@@ -72,7 +70,7 @@ const QualificationContextMenu: React.FC<QualificationContextMenuProps> = (
           break;
       }
     },
-    [uid, handleClose, authStore.userId, rootStore.environmentId],
+    [uid, handleClose, authStore.userId, rootStore.environmentId, unloadEntity],
   );
 
   return (

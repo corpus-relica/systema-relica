@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject } from "@nestjs/common";
 import { ArchivistService } from "../archivist/archivist.service";
+import { Uid } from "@relica/types";
 
 /**
  * Base service for individual entity operations
@@ -19,14 +20,20 @@ export class IndividualBaseService {
    * Retrieve the kind/type that an individual belongs to
    * Uses the 1225 relation (is classified as a)
    */
-  async retrieveIndividualKind(uid: number, visibleCollections: number[]): Promise<{
-    kindUid: number;
+  async retrieveIndividualKind(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<{
+    kindUid: Uid;
     kindName: string;
   } | null> {
     try {
       // Use the archivistClient's getClassificationFact method
       const classificationFacts =
-        await this.archivistClient.getClassificationFact(uid, visibleCollections);
+        await this.archivistClient.getClassificationFact(
+          uid,
+          visibleCollections,
+        );
 
       if (classificationFacts && classificationFacts.length > 0) {
         // Return the first classification (usually there's only one)
@@ -51,22 +58,25 @@ export class IndividualBaseService {
    * Retrieve properties/aspects of an individual
    * Common pattern for getting individual-specific attributes
    */
-  async retrieveIndividualProperties(uid: number, visibleCollections: number[]): Promise<any[]> {
+  async retrieveIndividualProperties(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<any[]> {
     try {
       // Use getRelatedFacts for aspect relations
       const aspectFacts = await this.archivistService.getRelatedFacts(
         uid,
-        1726,
+        "1726",
         visibleCollections,
       ); // has as aspect
       const possessFacts = await this.archivistService.getRelatedFacts(
         uid,
-        1727,
+        "1727",
         visibleCollections,
       ); // possesses
       const propertyFacts = await this.archivistService.getRelatedFacts(
         uid,
-        2069,
+        "2069",
         visibleCollections,
       ); // has property
 
@@ -84,16 +94,27 @@ export class IndividualBaseService {
    * Retrieve the temporal context of an individual
    * E.g., when it existed, was created, etc.
    */
-  async retrieveIndividualTemporalContext(uid: number, visibleCollections: number[]): Promise<any> {
+  async retrieveIndividualTemporalContext(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<any> {
     try {
       // Try various temporal relations
       const existsDuring = await this.archivistService.getRelatedFacts(
         uid,
-        5476,
+        "5476",
         visibleCollections,
       );
-      const createdAt = await this.archivistService.getRelatedFacts(uid, 5477, visibleCollections);
-      const endedAt = await this.archivistService.getRelatedFacts(uid, 5478, visibleCollections);
+      const createdAt = await this.archivistService.getRelatedFacts(
+        uid,
+        "5477",
+        visibleCollections,
+      );
+      const endedAt = await this.archivistService.getRelatedFacts(
+        uid,
+        "5478",
+        visibleCollections,
+      );
 
       // Return the first found temporal context
       const temporalFacts = [...existsDuring, ...createdAt, ...endedAt];
@@ -110,11 +131,22 @@ export class IndividualBaseService {
   /**
    * Retrieve the spatial/location context of an individual
    */
-  async retrieveIndividualSpatialContext(uid: number, visibleCollections: number[]): Promise<any> {
+  async retrieveIndividualSpatialContext(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<any> {
     try {
       // Try various spatial relations
-      const locatedAt = await this.archivistService.getRelatedFacts(uid, 5479, visibleCollections);
-      const existsAt = await this.archivistService.getRelatedFacts(uid, 5480, visibleCollections);
+      const locatedAt = await this.archivistService.getRelatedFacts(
+        uid,
+        "5479",
+        visibleCollections,
+      );
+      const existsAt = await this.archivistService.getRelatedFacts(
+        uid,
+        "5480",
+        visibleCollections,
+      );
 
       // Return the first found spatial context
       const spatialFacts = [...locatedAt, ...existsAt];
@@ -133,14 +165,17 @@ export class IndividualBaseService {
    * Uses the archivistClient's getClassified or getClassifiedRecursive methods
    */
   async listIndividualsOfKind(
-    kindUid: number,
-    visibleCollections: number[],
+    kindUid: Uid,
+    visibleCollections: Uid[],
     recursive: boolean = false,
   ): Promise<any[]> {
     try {
       // Use either getClassified or getClassifiedRecursive based on needs
       const classified = recursive
-        ? await this.archivistClient.getClassifiedRecursive(kindUid, visibleCollections)
+        ? await this.archivistClient.getClassifiedRecursive(
+            kindUid,
+            visibleCollections,
+          )
         : await this.archivistClient.getClassified(kindUid, visibleCollections);
 
       // The response is already an array of classified entities
@@ -166,17 +201,23 @@ export class IndividualBaseService {
    * Check if an entity is an individual (not a kind/type)
    * Individuals are classified (1225) but don't specialize (1146)
    */
-  async isIndividual(uid: number, visibleCollections: number[]): Promise<boolean> {
+  async isIndividual(uid: Uid, visibleCollections: Uid[]): Promise<boolean> {
     try {
       // Check if entity has classification facts (is classified as something)
       const classificationFacts =
-        await this.archivistClient.getClassificationFact(uid, visibleCollections);
+        await this.archivistClient.getClassificationFact(
+          uid,
+          visibleCollections,
+        );
       const isClassified =
         classificationFacts && classificationFacts.length > 0;
 
       // Check if entity has specialization facts (specializes something)
       const specializationFacts =
-        await this.archivistClient.getSpecializationFact(uid, visibleCollections);
+        await this.archivistClient.getSpecializationFact(
+          uid,
+          visibleCollections,
+        );
       const doesSpecialize =
         specializationFacts && specializationFacts.length > 0;
 
@@ -194,10 +235,10 @@ export class IndividualBaseService {
    */
   async createIndividual(
     name: string,
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
     description?: string,
-    collectionUid?: number,
+    collectionUid?: Uid,
   ): Promise<any> {
     try {
       // Use archivistClient's createIndividual method
@@ -223,17 +264,17 @@ export class IndividualBaseService {
    * This is a helper for when you need to create the fact separately
    */
   protected createClassificationFact(
-    individualUid: number,
+    individualUid: Uid,
     individualName: string,
-    kindUid: number,
+    kindUid: Uid,
     kindName: string,
-    collectionUid?: number,
+    collectionUid?: Uid,
     collectionName?: string,
   ): any {
     return {
       lh_object_uid: individualUid,
       lh_object_name: individualName,
-      rel_type_uid: 1225,
+      rel_type_uid: "1225",
       rel_type_name: "is classified as a",
       rh_object_uid: kindUid,
       rh_object_name: kindName,

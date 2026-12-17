@@ -1,537 +1,692 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
-  Divider,
-  FormControl,
-  FormHelperText,
-  List,
-  ListItemButton,
-  ListItemText,
+  IconButton,
+  MenuItem,
+  Stack,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import SearchIcon from "@mui/icons-material/Search";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import { isDraftId } from "@relica/types";
 import type {
-  ResolvedField,
+  CellValue,
   EntityRef,
-  FieldSourceSpec,
+  FieldSpec,
+  FieldValueData,
   OptionRef,
+  ResolvedField,
+  RowValue,
 } from "@relica/types";
-import { useFactSearchUIFunctions } from "../../../hooks/useFactSearchUIFunctions";
-import { portalSocket } from "../../../socket";
+import SuggestDefinition from "../ui/SuggestDefinition";
+import { useDraftChipEdit } from "./SessionDrafts";
+import { EntityPickerModal } from "./EntityPickerModal";
+import {
+  acceptsTypedName,
+  childProcedureOf,
+  constraintOf,
+  describeValue,
+  emptyRow,
+  isCardinality,
+  isEntityRef,
+  parseCardinality,
+  pickerOf,
+  rowsOf,
+  searchOf,
+  valueTypeOf,
+  withCell,
+  withItem,
+} from "./sessionValues";
 
-const PAGE_SIZE = 20;
-const SEARCH_DEBOUNCE_MS = 400;
+/** Where "Define new" puts the new entity: the field, or a cell of a row. */
+export interface DefineNewTarget {
+  fieldId: string;
+  procedureId: string;
+  row?: number;
+  column?: string;
+  name?: string;
+}
 
 interface FieldRendererProps {
   field: ResolvedField;
-  onSetField: (fieldId: string, value: EntityRef | string | null) => void;
-  onPushChild: (fieldId: string, procedureId: string) => void;
-}
-
-/** Extract knowledge-graph source from field sources */
-const getKGSource = (sources: FieldSourceSpec[]) =>
-  sources.find(
-    (s): s is Extract<FieldSourceSpec, { kind: "knowledge-graph" }> =>
-      s.kind === "knowledge-graph",
-  );
-
-/** Find the child-procedure source (if any) */
-const getChildProcedureSource = (sources: FieldSourceSpec[]) =>
-  sources.find(
-    (s): s is Extract<FieldSourceSpec, { kind: "child-procedure" }> =>
-      s.kind === "child-procedure",
-  );
-
-interface KGCandidate {
-  uid: number;
-  name: string;
-  isDraft?: boolean;
-  derivedFrom?: EntityRef[];
-  /** The fact row that produced this candidate — used for captureFields */
-  _fact?: any;
+  /** The step's other fields, for the definition suggestion (✨). */
+  stepFields: ResolvedField[];
+  disabled?: boolean;
+  onSet: (value: FieldValueData) => void;
+  onDefineNew: (target: DefineNewTarget) => void;
 }
 
 /**
- * Renders a single ResolvedField based on its FieldSpec.sources.
- *
- * Source mapping:
- *  - context         → read-only text / editable TextField
- *  - knowledge-graph → searchable list with server-side filtering + pagination
- *  - draft           → separate section showing matching draft entities
- *  - child-procedure → "Define New" button that dispatches PUSH_CHILD
+ * One field of a session step (#1157), drawn from its spec: text, an entity
+ * picked with a search (#1169) or among the suggestions and drafts, a
+ * choice, a cardinality, a list of any of those, or a list of rows. Text is
+ * sent when you leave the field; a pick is sent at once.
  */
-export const FieldRenderer: React.FC<FieldRendererProps> = ({
+export function FieldRenderer({
   field,
-  onSetField,
-  onPushChild,
-}) => {
-  const { spec, currentValue, validationIssues } = field;
-  const sources = spec.sources;
-
-  const isContextOnly =
-    sources.length === 1 && sources[0].kind === "context";
-
-  const kgSource = getKGSource(sources);
-  const childProcSource = getChildProcedureSource(sources);
-
-  const currentEntityRef =
-    currentValue && typeof currentValue === "object" && (currentValue as EntityRef).name
-      ? (currentValue as EntityRef)
-      : null;
-
-  const errorIssues = validationIssues.filter((v) => v.severity === "error");
-  const warnIssues = validationIssues.filter((v) => v.severity === "warning");
-  const hasError = errorIssues.length > 0;
-
+  stepFields,
+  disabled,
+  onSet,
+  onDefineNew,
+}: FieldRendererProps) {
+  const { spec, currentValue } = field;
   return (
-    <FormControl fullWidth error={hasError} sx={{ mb: 2 }}>
-      <Typography variant="subtitle2" gutterBottom>
+    <Box>
+      <Typography variant="subtitle2">
         {spec.label}
         {spec.required && (
-          <Typography component="span" color="error.main" sx={{ ml: 0.5 }}>
-            *
+          <Typography component="span" color="error.main">
+            {" *"}
           </Typography>
         )}
       </Typography>
-
-      {/* Current value display */}
-      {currentEntityRef && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
-          <Chip
-            label={currentEntityRef.name}
-            variant="outlined"
-            size="small"
-            onDelete={() => onSetField(spec.id, null)}
-          />
-          {currentEntityRef.isDraft && (
-            <Chip
-              label="Draft"
-              size="small"
-              sx={{
-                bgcolor: "warning.light",
-                color: "warning.contrastText",
-                height: 20,
-                fontSize: "0.7rem",
-              }}
-            />
-          )}
-        </Box>
+      {spec.description && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ display: "block", mb: 1 }}
+        >
+          {spec.description}
+        </Typography>
       )}
-
-      {/* Context-only: editable text or read-only display */}
-      {isContextOnly && !currentEntityRef && (
-        <ContextField
-          fieldId={spec.id}
-          currentValue={typeof currentValue === "string" ? currentValue : ""}
-          onSetField={onSetField}
+      {spec.columns ? (
+        <RowsField
+          field={field}
+          disabled={disabled}
+          onSet={onSet}
+          onDefineNew={onDefineNew}
         />
-      )}
-
-      {/* KG search + draft section */}
-      {kgSource && (
-        <KGSearchField
-          gelQuery={kgSource.gelQuery}
-          matchVar={kgSource.matchVar}
-          captureFields={kgSource.captureFields}
-          sessionCandidates={field.candidates}
-          onSelect={(entity) => {
-            onSetField(spec.id, {
-              uid: entity.uid,
-              name: entity.name,
-              isDraft: entity.isDraft ?? false,
-            });
-            // Auto-populate companion fields from the matched fact
-            if (kgSource.captureFields) {
-              const derivedSource =
-                !entity._fact && entity.derivedFrom && entity.derivedFrom.length > 0
-                  ? entity.derivedFrom[entity.derivedFrom.length - 1]
-                  : null;
-              for (const [targetFieldId, factPart] of Object.entries(
-                kgSource.captureFields,
-              )) {
-                if (entity._fact) {
-                  const fact = entity._fact;
-                  const uid = fact[`${factPart}_uid`];
-                  const name = fact[`${factPart}_name`];
-                  if (uid != null && name) {
-                    onSetField(targetFieldId, {
-                      uid,
-                      name,
-                      isDraft: false,
-                    });
-                  }
-                } else if (derivedSource) {
-                  onSetField(targetFieldId, {
-                    uid: derivedSource.uid,
-                    name: derivedSource.name,
-                    isDraft: derivedSource.isDraft,
-                  });
-                }
-              }
-            }
-          }}
-          childProcSource={childProcSource}
-          onPushChild={
-            childProcSource
-              ? () => onPushChild(spec.id, childProcSource.procedureId)
-              : undefined
+      ) : spec.many ? (
+        <ListField
+          spec={spec}
+          items={Array.isArray(currentValue) ? (currentValue as any[]) : []}
+          candidates={field.candidates}
+          disabled={disabled}
+          onSet={onSet}
+          onDefineNew={(name) =>
+            defineNewFor(spec, name, onDefineNew, { fieldId: spec.id })
+          }
+        />
+      ) : (
+        <SingleValue
+          spec={spec}
+          value={currentValue as CellValue}
+          candidates={field.candidates}
+          stepFields={stepFields}
+          disabled={disabled}
+          onChange={(value) => onSet(value as FieldValueData)}
+          onDefineNew={(name) =>
+            defineNewFor(spec, name, onDefineNew, { fieldId: spec.id })
           }
         />
       )}
-
-      {/* Standalone child-procedure button (no KG source) */}
-      {!kgSource && childProcSource && (
-        <Button
-          variant="outlined"
-          size="small"
-          startIcon={<AddIcon />}
-          onClick={() => onPushChild(spec.id, childProcSource.procedureId)}
+      {field.validationIssues.map((issue) => (
+        <Alert
+          key={issue.code + issue.message}
+          severity={issue.severity === "error" ? "error" : "warning"}
+          sx={{ mt: 1 }}
         >
-          Define New {spec.label}
-        </Button>
-      )}
-
-      {/* Validation messages */}
-      {errorIssues.map((issue) => (
-        <FormHelperText key={issue.code} error>
           {issue.message}
-        </FormHelperText>
+        </Alert>
       ))}
-      {warnIssues.map((issue) => (
-        <FormHelperText key={issue.code} sx={{ color: "warning.main" }}>
-          {issue.message}
-        </FormHelperText>
-      ))}
-    </FormControl>
+    </Box>
   );
-};
+}
+
+function defineNewFor(
+  spec: FieldSpec,
+  name: string | undefined,
+  onDefineNew: (target: DefineNewTarget) => void,
+  target: Omit<DefineNewTarget, "procedureId">,
+) {
+  const child = childProcedureOf(spec);
+  if (child) onDefineNew({ ...target, procedureId: child.procedureId, name });
+}
 
 // ---------------------------------------------------------------------------
-// Context field (text input)
+// One value (a field or a cell)
 // ---------------------------------------------------------------------------
 
-const ContextField: React.FC<{
-  fieldId: string;
-  currentValue: string;
-  onSetField: (fieldId: string, value: string | null) => void;
-}> = ({ fieldId, currentValue, onSetField }) => {
-  const [localValue, setLocalValue] = useState(currentValue);
+function SingleValue({
+  spec,
+  value,
+  candidates,
+  stepFields = [],
+  row,
+  disabled,
+  onChange,
+  onDefineNew,
+}: {
+  spec: FieldSpec;
+  value: CellValue;
+  candidates: OptionRef[];
+  stepFields?: ResolvedField[];
+  row?: RowValue;
+  disabled?: boolean;
+  onChange: (value: CellValue) => void;
+  onDefineNew?: (name?: string) => void;
+}) {
+  if (spec.options?.length) {
+    const index = spec.options.findIndex((o) =>
+      isEntityRef(o.value) && isEntityRef(value)
+        ? o.value.uid === value.uid
+        : o.value === value,
+    );
+    return (
+      <TextField
+        select
+        size="small"
+        fullWidth
+        disabled={disabled}
+        value={index >= 0 ? String(index) : ""}
+        onChange={(e) => onChange(spec.options![Number(e.target.value)].value)}
+      >
+        {spec.options.map((option, i) => (
+          <MenuItem key={option.label} value={String(i)}>
+            {option.label}
+          </MenuItem>
+        ))}
+      </TextField>
+    );
+  }
+  switch (valueTypeOf(spec)) {
+    case "cardinality":
+      return (
+        <CardinalityInput
+          value={value}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      );
+    case "text":
+      return (
+        <TextInput
+          spec={spec}
+          value={typeof value === "string" ? value : ""}
+          stepFields={stepFields}
+          disabled={disabled}
+          onChange={onChange}
+        />
+      );
+    default:
+      return (
+        <EntityInput
+          spec={spec}
+          value={value}
+          candidates={candidates}
+          row={row}
+          disabled={disabled}
+          onChange={onChange}
+          onDefineNew={onDefineNew}
+        />
+      );
+  }
+}
 
-  useEffect(() => {
-    setLocalValue(currentValue);
-  }, [currentValue]);
+/** Text, sent when you leave the field or press Enter. */
+function TextInput({
+  spec,
+  value,
+  stepFields,
+  disabled,
+  onChange,
+}: {
+  spec: FieldSpec;
+  value: string;
+  stepFields: ResolvedField[];
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setDraft(value), [value]);
+  const send = (text: string) => {
+    if (text !== value) onChange(text);
+  };
 
+  const suggest = spec.suggestDefinition;
+  const supertype = suggest
+    ? stepFields.find((f) => f.spec.id === suggest.supertypeField)?.currentValue
+    : undefined;
+  const kindName = suggest
+    ? stepFields.find((f) => f.spec.id === suggest.nameField)?.currentValue
+    : undefined;
+
+  return (
+    <>
+      <TextField
+        size="small"
+        fullWidth
+        multiline={Boolean(suggest)}
+        disabled={disabled}
+        value={draft}
+        placeholder={suggest ? "that …" : undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => send(draft)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !suggest) send(draft);
+        }}
+        InputProps={
+          suggest
+            ? {
+                endAdornment: (
+                  <SuggestDefinition
+                    supertypeUid={
+                      isEntityRef(supertype) && !isDraftId(supertype.uid)
+                        ? supertype.uid
+                        : null
+                    }
+                    kindName={typeof kindName === "string" ? kindName : ""}
+                    onSuggest={(clause) => {
+                      setDraft(clause);
+                      onChange(clause);
+                    }}
+                    onNote={setNote}
+                  />
+                ),
+              }
+            : undefined
+        }
+      />
+      {note && (
+        <Typography variant="caption" color="text.secondary">
+          {note}
+        </Typography>
+      )}
+    </>
+  );
+}
+
+/**
+ * An entity: search the graph (limited to the field's kind), pick a
+ * suggestion or something defined earlier in the session, type a new name
+ * where the field takes one, or define a new one with a child procedure.
+ */
+function EntityInput({
+  spec,
+  value,
+  candidates,
+  row,
+  disabled,
+  onChange,
+  onDefineNew,
+}: {
+  spec: FieldSpec;
+  value: CellValue;
+  candidates: OptionRef[];
+  row?: RowValue;
+  disabled?: boolean;
+  onChange: (value: CellValue) => void;
+  onDefineNew?: (name?: string) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const [typed, setTyped] = useState(typeof value === "string" ? value : "");
+  useEffect(() => setTyped(typeof value === "string" ? value : ""), [value]);
+  const search = searchOf(spec);
+  const constraint = search ? constraintOf(search, row) : undefined;
+  const canSearch =
+    Boolean(search) && (!search?.fromColumn || constraint !== undefined);
+  const child = childProcedureOf(spec);
+  const typedName = acceptsTypedName(spec);
+  const draftEdit = useDraftChipEdit(value);
+
+  return (
+    <Stack spacing={1}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        {isEntityRef(value) ? (
+          <Chip
+            label={describeValue(value)}
+            color={value.isDraft ? "secondary" : "primary"}
+            variant="outlined"
+            {...draftEdit}
+            onDelete={disabled ? undefined : () => onChange(null)}
+          />
+        ) : typedName ? (
+          <TextField
+            size="small"
+            placeholder="Pick one, or type a new name"
+            disabled={disabled}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() =>
+              typed !== (value ?? "") && onChange(typed.trim() || null)
+            }
+          />
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            Nothing picked
+          </Typography>
+        )}
+        {search && (
+          <Tooltip
+            title={
+              canSearch
+                ? `Search ${search.label ?? "the graph"}`
+                : "Pick the entity it depends on first"
+            }
+          >
+            <span>
+              <IconButton
+                size="small"
+                disabled={disabled || !canSearch}
+                onClick={() => setPicking(true)}
+                aria-label={`Search for ${spec.label}`}
+              >
+                <SearchIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+        {child && onDefineNew && (
+          <Button
+            size="small"
+            startIcon={<AddIcon />}
+            disabled={disabled}
+            onClick={() =>
+              onDefineNew(typeof value === "string" ? value : undefined)
+            }
+          >
+            {child.label ?? "Define new"}
+          </Button>
+        )}
+      </Box>
+      <Candidates
+        candidates={candidates}
+        disabled={disabled}
+        onPick={onChange}
+      />
+      <EntityPickerModal
+        open={picking}
+        constraintUid={constraint}
+        picker={search ? pickerOf(search) : "kinds"}
+        onPick={onChange}
+        onClose={() => setPicking(false)}
+      />
+    </Stack>
+  );
+}
+
+function Candidates({
+  candidates,
+  disabled,
+  onPick,
+}: {
+  candidates: OptionRef[];
+  disabled?: boolean;
+  onPick: (entity: EntityRef) => void;
+}) {
+  if (!candidates.length) return null;
+  // A kind still being defined further up (you came here from it) says what
+  // it already states, in plain sight: pick it only for something else.
+  const notes = candidates
+    .filter((c) => c.inProgress && c.rationale)
+    .map((c) => c.rationale as string);
+  return (
+    <Box>
+      <Box
+        sx={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 0.5,
+          alignItems: "center",
+        }}
+      >
+        <AutoAwesomeIcon fontSize="inherit" color="action" />
+        {candidates.map((candidate) => (
+          <Tooltip
+            key={`${candidate.source}:${candidate.uid}`}
+            title={candidate.rationale ?? ""}
+          >
+            <Chip
+              size="small"
+              label={
+                candidate.inProgress
+                  ? `${candidate.name} (being defined)`
+                  : candidate.source === "draft"
+                    ? `${candidate.name} (new)`
+                    : candidate.name
+              }
+              variant="outlined"
+              color={candidate.source === "draft" ? "secondary" : "default"}
+              disabled={disabled}
+              onClick={() =>
+                onPick({
+                  uid: candidate.uid,
+                  name: candidate.name,
+                  isDraft: candidate.isDraft,
+                })
+              }
+            />
+          </Tooltip>
+        ))}
+      </Box>
+      {notes.map((note) => (
+        <Typography
+          key={note}
+          variant="caption"
+          color="text.secondary"
+          sx={{ display: "block", mt: 0.5 }}
+        >
+          {note}
+        </Typography>
+      ))}
+    </Box>
+  );
+}
+
+function CardinalityInput({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: CellValue;
+  disabled?: boolean;
+  onChange: (value: CellValue) => void;
+}) {
+  const shown = isCardinality(value) ? `${value.min},${value.max}` : "";
+  const [text, setText] = useState(shown);
+  const [bad, setBad] = useState(false);
+  useEffect(() => setText(shown), [shown]);
   return (
     <TextField
       size="small"
-      value={localValue}
-      onChange={(e) => setLocalValue(e.target.value)}
+      placeholder="min,max"
+      sx={{ width: 110 }}
+      disabled={disabled}
+      value={text}
+      error={bad}
+      helperText={bad ? 'e.g. "1,1" or "0,n"' : undefined}
+      onChange={(e) => setText(e.target.value)}
       onBlur={() => {
-        if (localValue !== currentValue) {
-          onSetField(
-            fieldId,
-            localValue.trim() === "" ? null : localValue,
-          );
+        if (!text.trim()) {
+          setBad(false);
+          if (value !== null) onChange(null);
+          return;
         }
+        const parsed = parseCardinality(text);
+        setBad(!parsed);
+        if (parsed) onChange(parsed);
       }}
-      fullWidth
     />
   );
-};
+}
 
 // ---------------------------------------------------------------------------
-// KG search field with pagination + draft section
+// Lists and rows
 // ---------------------------------------------------------------------------
 
-const KGSearchField: React.FC<{
-  gelQuery: string;
-  matchVar: number;
-  captureFields?: Record<string, "lh_object" | "rh_object">;
-  sessionCandidates?: OptionRef[];
-  onSelect: (entity: KGCandidate) => void;
-  childProcSource?: ReturnType<typeof getChildProcedureSource>;
-  onPushChild?: () => void;
-}> = ({ gelQuery, matchVar, captureFields: _captureFields, sessionCandidates, onSelect, onPushChild }) => {
-  const { executeQuery } = useFactSearchUIFunctions(portalSocket);
-  const executeQueryRef = useRef(executeQuery);
-  executeQueryRef.current = executeQuery;
-
-  const [searchTerm, setSearchTerm] = useState("");
-  const [candidates, setCandidates] = useState<KGCandidate[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const runQuery = useCallback(
-    async (term: string, pg: number) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const filterOptions = term
-          ? {
-              search: {
-                field: "lh_object_name",
-                term,
-                mode: "contains" as const,
-              },
-            }
-          : undefined;
-
-        const result = await executeQueryRef.current(gelQuery, {
-          page: pg,
-          pageSize: PAGE_SIZE,
-          filterOptions,
-        });
-
-        // Map vars → candidates (same logic as ArchivistKGDelegate)
-        const resolvedVar = result?.vars?.find(
-          (v: { uid: number }) => v.uid === matchVar,
-        );
-        const nameMap = new Map<number, string>();
-        const facts = result?.facts ?? [];
-        for (const f of facts) {
-          nameMap.set(f.lh_object_uid, f.lh_object_name);
-          nameMap.set(f.rh_object_uid, f.rh_object_name);
-        }
-
-        // Build a map from candidate UID → originating fact (for captureFields)
-        const factByCandidate = new Map<number, any>();
-        for (const f of facts) {
-          // matchVar corresponds to lh_object or rh_object depending on query
-          // Check both sides; first match wins
-          if (!factByCandidate.has(f.lh_object_uid)) {
-            factByCandidate.set(f.lh_object_uid, f);
-          }
-          if (!factByCandidate.has(f.rh_object_uid)) {
-            factByCandidate.set(f.rh_object_uid, f);
-          }
-        }
-
-        if (resolvedVar?.possibleValues) {
-          const mapped = resolvedVar.possibleValues.map(
-            (pv: number | { uid: number; name: string }) => {
-              const uid = typeof pv === "number" ? pv : pv.uid;
-              const name =
-                typeof pv === "number"
-                  ? nameMap.get(pv) ?? `entity-${pv}`
-                  : pv.name;
-              return { uid, name, _fact: factByCandidate.get(uid) };
-            },
-          );
-          setCandidates(mapped);
-        } else {
-          setCandidates([]);
-        }
-        setTotalCount(result?.totalCount ?? 0);
-      } catch (err: any) {
-        setError(err?.message ?? "Query failed");
-        setCandidates([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [gelQuery, matchVar],
-  );
-
-  // Initial load — run once per gelQuery/matchVar
-  useEffect(() => {
-    runQuery("", 1);
-  }, [runQuery]);
-
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      setPage(1);
-      runQuery(value.trim(), 1);
-    }, SEARCH_DEBOUNCE_MS);
+function ListField({
+  spec,
+  items,
+  candidates,
+  disabled,
+  onSet,
+  onDefineNew,
+}: {
+  spec: FieldSpec;
+  items: Array<EntityRef | string>;
+  candidates: OptionRef[];
+  disabled?: boolean;
+  onSet: (value: FieldValueData) => void;
+  onDefineNew: (name?: string) => void;
+}) {
+  const [adding, setAdding] = useState<CellValue>(null);
+  const add = (item: CellValue) => {
+    if (item === null || item === "") return;
+    onSet(withItem(items as any[], items.length, item) as FieldValueData);
+    setAdding(null);
   };
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
-
-  const handlePageChange = (newPage: number) => {
-    setPage(newPage);
-    runQuery(searchTerm.trim(), newPage);
-  };
-
-  const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
   return (
-    <Box>
-      {/* Search input + Define New button */}
-      <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", mb: 1 }}>
-        <TextField
-          size="small"
-          placeholder="Search by name..."
-          value={searchTerm}
-          onChange={(e) => handleSearchChange(e.target.value)}
-          fullWidth
-        />
-        {onPushChild && (
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<AddIcon />}
-            onClick={onPushChild}
-            sx={{ whiteSpace: "nowrap", mt: 0.25 }}
-          >
-            Define New
-          </Button>
-        )}
+    <Stack spacing={1}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+        {items.map((item, i) => (
+          <ItemChip
+            key={`${describeValue(item)}-${i}`}
+            item={item}
+            onDelete={
+              disabled
+                ? undefined
+                : () =>
+                    onSet(withItem(items as any[], i, null) as FieldValueData)
+            }
+          />
+        ))}
       </Box>
+      <SingleValue
+        spec={{ ...spec, many: false }}
+        value={adding}
+        candidates={candidates.filter(
+          (c) => !items.some((item) => isEntityRef(item) && item.uid === c.uid),
+        )}
+        disabled={disabled}
+        onChange={(value) =>
+          valueTypeOf(spec) === "text" ? add(value) : add(value)
+        }
+        onDefineNew={onDefineNew}
+      />
+    </Stack>
+  );
+}
 
-      {/* Results container */}
-      <Box
-        sx={{
-          border: "1px solid",
-          borderColor: "divider",
-          borderRadius: 1,
-          maxHeight: 280,
-          overflow: "auto",
-        }}
-      >
-        {/* Session-context candidates from backend resolver */}
-        {sessionCandidates && sessionCandidates.length > 0 && (
-          <>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ px: 1.5, pt: 1, pb: 0, display: "block" }}
-            >
-              In Session Context
-            </Typography>
-            <List dense disablePadding>
-              {sessionCandidates.map((c) => (
-                <ListItemButton
-                  key={`${c.source}:${c.uid}`}
-                  onClick={() =>
-                    onSelect({
-                      uid: c.uid,
-                      name: c.name,
-                      isDraft: c.isDraft,
-                      derivedFrom: c.derivedFrom,
-                    })
-                  }
-                  sx={c.source === "draft" ? { bgcolor: "action.hover" } : undefined}
-                >
-                  <ListItemText
-                    primary={c.name}
-                    secondary={
-                      c.source === "draft"
-                        ? `Draft UID: ${c.uid}`
-                        : `UID: ${c.uid}`
-                    }
-                    secondaryTypographyProps={{
-                      variant: "caption",
-                      color: "text.secondary",
-                    }}
-                  />
-                  <Chip
-                    label={c.source === "draft" ? "Draft" : "KG"}
-                    size="small"
-                    sx={{
-                      bgcolor:
-                        c.source === "draft" ? "warning.light" : "info.light",
-                      color:
-                        c.source === "draft"
-                          ? "warning.contrastText"
-                          : "info.contrastText",
-                      height: 20,
-                      fontSize: "0.7rem",
-                      ml: 1,
-                    }}
-                  />
-                </ListItemButton>
-              ))}
-            </List>
-            <Divider />
-          </>
-        )}
+/** One item of a list; a finished draft's chip opens it. */
+function ItemChip({
+  item,
+  onDelete,
+}: {
+  item: CellValue;
+  onDelete?: () => void;
+}) {
+  const draftEdit = useDraftChipEdit(item);
+  return (
+    <Chip
+      label={describeValue(item)}
+      color={isEntityRef(item) && item.isDraft ? "secondary" : "default"}
+      {...draftEdit}
+      onDelete={onDelete}
+    />
+  );
+}
 
-        {/* KG Results */}
-        {loading && (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, p: 1.5 }}>
-            <CircularProgress size={16} />
-            <Typography variant="body2" color="text.secondary">
-              Searching...
-            </Typography>
-          </Box>
-        )}
-        {error && (
-          <Typography variant="body2" color="error" sx={{ p: 1.5 }}>
-            {error}
-          </Typography>
-        )}
-        {!loading && !error && candidates.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
-            No matching entities found.
-          </Typography>
-        )}
-        {!loading && candidates.length > 0 && (
-          <List dense disablePadding>
-            {candidates.map((c) => (
-              <ListItemButton key={c.uid} onClick={() => onSelect(c)}>
-                <ListItemText
-                  primary={c.name}
-                  secondary={`UID: ${c.uid}`}
-                  secondaryTypographyProps={{
-                    variant: "caption",
-                    color: "text.secondary",
-                  }}
-                />
-              </ListItemButton>
-            ))}
-          </List>
-        )}
-      </Box>
-
-      {/* Pagination */}
-      {!loading && totalCount > PAGE_SIZE && (
+function RowsField({
+  field,
+  disabled,
+  onSet,
+  onDefineNew,
+}: {
+  field: ResolvedField;
+  disabled?: boolean;
+  onSet: (value: FieldValueData) => void;
+  onDefineNew: (target: DefineNewTarget) => void;
+}) {
+  const { spec } = field;
+  const rows = rowsOf(field.currentValue);
+  const columns = spec.columns ?? [];
+  return (
+    <Stack spacing={1}>
+      {rows.map((row, index) => (
         <Box
+          key={index}
           sx={{
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: 1,
-            mt: 0.5,
+            p: 1,
+            border: "1px solid",
+            borderColor: "divider",
+            borderRadius: 1,
           }}
         >
-          <Button
-            size="small"
-            disabled={page <= 1}
-            onClick={() => handlePageChange(page - 1)}
-            sx={{ minWidth: 32 }}
+          <Box
+            sx={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
           >
-            &lt;
-          </Button>
-          <Typography variant="caption" color="text.secondary">
-            {page} / {pageCount}
-          </Typography>
-          <Button
-            size="small"
-            disabled={page >= pageCount}
-            onClick={() => handlePageChange(page + 1)}
-            sx={{ minWidth: 32 }}
-          >
-            &gt;
-          </Button>
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-            ({totalCount} total)
-          </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {index + 1}
+            </Typography>
+            <IconButton
+              size="small"
+              disabled={disabled}
+              aria-label="Remove row"
+              onClick={() => onSet(withItem(rows, index, null))}
+            >
+              <DeleteOutlineIcon fontSize="small" />
+            </IconButton>
+          </Box>
+          <Stack spacing={1}>
+            {columns.map((column) => (
+              <Box key={column.id}>
+                <Typography variant="caption" fontWeight="medium">
+                  {column.label}
+                  {column.required ? " *" : ""}
+                </Typography>
+                {column.description && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: "block" }}
+                  >
+                    {column.description}
+                  </Typography>
+                )}
+                <SingleValue
+                  spec={column}
+                  value={row[column.id] ?? null}
+                  candidates={field.columnCandidates?.[column.id] ?? []}
+                  row={row}
+                  disabled={disabled}
+                  onChange={(cell) =>
+                    onSet(withCell(rows, index, column.id, cell))
+                  }
+                  onDefineNew={(name) =>
+                    defineNewFor(column, name, onDefineNew, {
+                      fieldId: spec.id,
+                      row: index,
+                      column: column.id,
+                    })
+                  }
+                />
+              </Box>
+            ))}
+          </Stack>
         </Box>
-      )}
-
-      {/* Draft entities removed — the Session Facts table conveys this now */}
-    </Box>
+      ))}
+      <Box>
+        <Button
+          size="small"
+          startIcon={<AddIcon />}
+          disabled={disabled}
+          onClick={() => onSet([...rows, emptyRow(spec)])}
+        >
+          Add {spec.label.toLowerCase().replace(/s$/, "")}
+        </Button>
+      </Box>
+    </Stack>
   );
-};
+}

@@ -1,0 +1,1017 @@
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { ConfigService } from "@nestjs/config";
+import { MethodRegistry } from "../src/method-runtime/method-registry";
+import { MethodRuntimeService } from "../src/method-runtime/method-runtime.service";
+import { MethodInterpreterService } from "../src/method-runtime/dsl/method-interpreter.service";
+import { QueryService } from "../src/query/query.service";
+import { GellishToSQLConverter } from "../src/query/GellishToSQLConverter";
+import { QueryResultProcessor } from "../src/query/query-result-processor.service";
+import { GraphServicePg } from "../src/graph/graph.service.pg";
+import { FactService } from "../src/fact/fact.service";
+import { CacheService } from "../src/cache/cache.service";
+import { GellishBaseService } from "../src/gellish-base/gellish-base.service";
+import { LinearizationService } from "../src/linearization/linearization.service";
+import { UIDService } from "../src/uid/uid.service";
+import { EntityService } from "../src/entity/entity.service";
+import { TypeDetectorService } from "../src/method-runtime/resolution/type-detector";
+import { ResolvedResult } from "../src/method-runtime/resolution/resolution.types";
+import {
+  e2ePool,
+  e2eRedis,
+  insertFacts,
+  mintIndividual,
+  nonLibraryCollectionsSql,
+} from "../test/e2e/harness";
+import { withRealValidation } from "../test/e2e/method-services";
+import { Uid, isUid } from "@relica/types";
+
+/**
+ * Graph-borne City methods — content check (#929 + #938 + #943, city/media tranche)
+ *
+ * Eight instance methods (2069-wired) on kind 700008 (city). These methods OWN
+ * the current/head resolution rules: a caller (a scheduled job, a view) asks
+ * them and never reconstructs them from the facts.
+ *
+ *   getLandmarks()             → { landmarks: entityUid[] }
+ *   getCurrentWeather()        → { currentWeather: stateUid[] }   (excludes 4672-ended)
+ *   getHistoricalWeather()     → { weatherStates: stateUid[] }    (1199 supplies ordering)
+ *   recordWeather(...)         → { weatherState: stateUid }       (mint-or-transition + full snapshot)
+ *   getPopulation()            → { population: aspectUid[] }      (open demographic state's aspect, 0/1)
+ *   getPopulationHistory()     → { populations, possessions, anchors }  (see #938 below)
+ *   recordPopulation(value, atMs) → { demographicState, population }
+ *   getCoordinates()           → { latitude, longitude }          (5025 fact refs — see #943 below)
+ *
+ * #943 COORDINATES: latitude/longitude are quantified aspects on the city
+ * (1727-possessed, 1225 ⊂ library 553060/553059, 5025-valued in signed decimal
+ * degrees with uom degree (angle); City Hall reference points, written at FULL
+ * precision by direct SQL — addQuantitativeAspect would .toFixed(2) them).
+ * getCoordinates returns the 5025 quantification fact refs: lh is the aspect,
+ * rh is the value entity whose NAME is the signed decimal string. A city
+ * missing a coordinate returns an empty array for that key — a caller must
+ * skip that city loudly, never poll NaN. The coordinates are the methods'
+ * contract with every caller as text at full precision: compared as
+ * byte-identical strings, never with toBeCloseTo (#943).
+ *
+ * #938 STATE ARCHITECTURE: population history = demographic states of the city
+ * (5448), each possessing its own resident-population aspect (1727) and
+ * anchored by a 4872 period (closed for historical states, open for the
+ * current one; period names carry the begin ms: `period·{ms}`). The current
+ * population is the aspect of the state with no 4672 ender — NOT a 1393 chain
+ * head (the pre-#938 model). Transitions ride changeInto directly (dispatched
+ * ON the kind-filtered current state), never transitionTo: transitionTo's
+ * terminal-state resolution (`!?1 > 1199 > ?` + first()) is unfiltered by
+ * state kind and picks arbitrarily once a city occupies BOTH weather and
+ * demographic states (#761 limitation — recordWeather was re-routed in #938
+ * for the same reason).
+ *
+ * Every #928/#929/#938 mint UID the assertions and fixtures use is resolved
+ * BY NAME, so the check survives a destructive reseed.
+ *
+ * Content check (#1056): checks these methods as stored on dev, on a
+ * throwaway clone of the dev snapshot (`yarn workspace @relica/archivist
+ * content:check`). It installs nothing, and fails if a method is missing. A
+ * failure is a finding about dev content.
+ */
+
+const CITY_KIND_UID = "700008"; // library-stable mount kind
+const LAKE_KIND_UID = "700080";
+
+// Library-stable relation/aspect UIDs (seed corpus, same class as 5020/5025)
+const CLASSIFICATION_REL = "1225";
+const STATE_REL = "5448"; // being in state (occupant-first)
+const STATE_CHANGE_REL = "1199"; // prestate-first: old > 1199 > new
+const CAUSE_BEGIN_REL = "4671";
+const CAUSE_END_REL = "4672";
+const PERIOD_REL = "4872"; // occurrence during period (state → period)
+const PERIOD_BEGIN_REL = "1384"; // period → begin point (point name = epoch ms)
+const PERIOD_END_REL = "1281"; // period → end point (absent = open period)
+const POSSESSION_REL = "1727";
+const QUALIFICATION_TARGET_REL = "5020";
+const VALUE_REL = "5025";
+const LATITUDE_UID = "553060"; // library kind ⊂ 550029 angle (#943)
+const LONGITUDE_UID = "553059"; // library kind ⊂ 550029 angle (#943)
+const TEMPERATURE_UID = "550038";
+const RELATIVE_HUMIDITY_UID = "550686";
+const ATMOSPHERIC_PRESSURE_UID = "552775";
+const WIND_SPEED_UID = "553143";
+// recordWeather writes the wind direction as an angle (#1268): the library
+// kind "wind direction" (553777) is a role, under "direction angle".
+const WIND_DIRECTION_UID = "550029";
+
+/** #928/#929/#938 mint UIDs are dev-DB allocations — resolved by (name, parent). */
+interface MintUids {
+  havingAsLandmark: Uid; // ⊂ 4668
+  weatherState: Uid; // ⊂ 790123
+  skyCondition: Uid; // ⊂ 551008
+  weatherPhenomenon: Uid; // ⊂ 551008
+  residentPopulation: Uid; // ⊂ 551004
+  weatherChange: Uid; // ⊂ 192550 (#929 mint)
+  apparentTemperature: Uid; // ⊂ 550038 (#929 mint)
+  precipitationAccumulation: Uid; // ⊂ 551004 (#929 mint)
+  demographicState: Uid; // ⊂ 790123 (#938 mint)
+  census: Uid; // ⊂ 193424 (#938 mint — via-occurrence kind for population transitions)
+  uomDegF: Uid;
+  uomPercent: Uid;
+  uomMph: Uid;
+  uomHpa: Uid;
+  uomMm: Uid;
+  uomDegAngle: Uid;
+  uomPersons: Uid;
+}
+
+/** The eight City methods under check (2069-wired on 700008). */
+const CITY_METHOD_NAMES = [
+  "getLandmarks",
+  "getCurrentWeather",
+  "getHistoricalWeather",
+  "getPopulation",
+  "getPopulationHistory",
+  "recordPopulation",
+  "recordWeather",
+  "getCoordinates",
+];
+
+/**
+ * Methods that must exist on dev: the eight City methods, plus the state
+ * write primitives the record methods compose.
+ */
+const REQUIRED_METHODS: Array<{ kindUid: Uid; name: string }> = [
+  ...CITY_METHOD_NAMES.map((name) => ({ kindUid: CITY_KIND_UID, name })),
+  { kindUid: "730044", name: "enterStateAt" },
+  { kindUid: "790123", name: "changeInto" },
+];
+
+describe("Graph-borne City methods — content check (#929)", () => {
+  let pgPool: Pool;
+  let redis: Redis;
+  let graphService: GraphServicePg;
+  let cacheService: CacheService;
+  let factService: FactService;
+  let uidService: UIDService;
+  let registry: MethodRegistry;
+  let runtime: MethodRuntimeService;
+
+  let collectionUid: Uid;
+  let uids: MintUids;
+
+  // Qualification vocabulary (resolved by name via 1726)
+  let clearUid: Uid;
+  let partlyCloudyUid: Uid;
+  let fogUid: Uid;
+  let drizzleUid: Uid;
+
+  // Fixture individuals
+  let cityUid: Uid;
+  let landmarkUid: Uid;
+  let weatherState1: Uid;
+  let weatherState2: Uid;
+  let popState1: Uid;
+  let popState2: Uid;
+  let popState3: Uid;
+  let popAspect1: Uid;
+  let popAspect2: Uid;
+  let popAspect3: Uid;
+
+  const T1 = Date.UTC(2026, 6, 1, 12, 0, 0);
+  const T2 = Date.UTC(2026, 6, 1, 18, 30, 0);
+
+  // Unique quantitative values so findOrNew interning creates fresh value
+  // entities.
+  const vSeed = Date.now() % 100000;
+
+  // Population observations (#938): REAL historical dates prove negative-epoch
+  // handling (pre-1970 census timestamps in the backfill). The per-run offset
+  // keeps the interned time points DISJOINT from any live census points.
+  const P_OFFSET = (vSeed + 1) * 1000;
+  const P1_MS = Date.UTC(1950, 3, 1) + P_OFFSET; // negative epoch
+  const P2_MS = Date.UTC(1960, 3, 1) + P_OFFSET; // negative epoch
+  const P3_MS = Date.UTC(1970, 3, 1) + P_OFFSET;
+  const POP1 = Number(`${vSeed}31`);
+  const POP2 = Number(`${vSeed}32`);
+  const POP3 = Number(`${vSeed}33`);
+  const OBS1 = {
+    temperatureF: Number(`${vSeed}.11`),
+    apparentTemperatureF: Number(`${vSeed}.12`),
+    relativeHumidityPct: Number(`${vSeed}.13`),
+    windSpeedMph: Number(`${vSeed}.14`),
+    windDirectionDeg: Number(`${vSeed}.15`),
+    surfacePressureHpa: Number(`${vSeed}.16`),
+    precipitationMm: Number(`${vSeed}.17`),
+  };
+  const OBS2 = {
+    temperatureF: Number(`${vSeed}.21`),
+    apparentTemperatureF: Number(`${vSeed}.22`),
+    relativeHumidityPct: Number(`${vSeed}.23`),
+    windSpeedMph: Number(`${vSeed}.24`),
+    windDirectionDeg: Number(`${vSeed}.25`),
+    surfacePressureHpa: Number(`${vSeed}.26`),
+    precipitationMm: Number(`${vSeed}.27`),
+  };
+
+  const suffix = `city929_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
+
+  const unwrap = (result: any) => result?.raw ?? result;
+
+  const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
+    return res.rows;
+  };
+
+  const resolveKind = async (name: string, parentUid: Uid): Promise<Uid> => {
+    const res = await pgPool.query(
+      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1146' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
+      [name, parentUid],
+    );
+    if (res.rows.length === 0)
+      throw new Error(
+        `kind not seeded: "${name}" ⊂ ${parentUid} (run #928/#929 mint scripts)`,
+      );
+    return res.rows[0].lh_object_uid;
+  };
+
+  const resolveQualification = async (
+    name: string,
+    aspectKindUid: Uid,
+  ): Promise<Uid> => {
+    const res = await pgPool.query(
+      `SELECT lh_object_uid FROM facts WHERE rel_type_uid = '1726' AND lh_object_name = $1 AND rh_object_uid = $2 LIMIT 1`,
+      [name, aspectKindUid],
+    );
+    if (res.rows.length === 0)
+      throw new Error(
+        `qualification not seeded: "${name}" (1726 → ${aspectKindUid})`,
+      );
+    return res.rows[0].lh_object_uid;
+  };
+
+  const createFact = async (
+    lhUid: Uid,
+    lhName: string,
+    relUid: Uid,
+    relName: string,
+    rhUid: Uid,
+    rhName: string,
+  ): Promise<Uid> => {
+    const [row] = await insertFacts(factService, [
+      {
+        lh_object_uid: lhUid,
+        lh_object_name: lhName,
+        rel_type_uid: relUid,
+        rel_type_name: relName,
+        rh_object_uid: rhUid,
+        rh_object_name: rhName,
+        collection_uid: collectionUid,
+      },
+    ]);
+    return row.fact_uid;
+  };
+
+  const createIndividual = async (
+    kindUid: Uid,
+    kindName: string,
+    name: string,
+  ): Promise<Uid> => {
+    const { uid } = await mintIndividual(factService, {
+      name,
+      kindUid,
+      kindName,
+      collectionUid,
+    });
+    return uid;
+  };
+
+  const invokeOn = async (
+    entityUid: Uid,
+    methodName: string,
+    params: Record<string, unknown> = {},
+  ): Promise<any> => {
+    const result: ResolvedResult = await runtime.invoke(
+      entityUid,
+      methodName,
+      params,
+      [collectionUid],
+      collectionUid,
+    );
+    return unwrap(result);
+  };
+
+  const aspectsOf = async (
+    stateUid: Uid,
+  ): Promise<Map<Uid, { aspectUid: Uid; kindUid: Uid }>> => {
+    // aspect → (its 1225 kind) for every 1727 possession of the state
+    const possessions = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid = $2",
+      [stateUid, POSSESSION_REL],
+    );
+    const out = new Map<Uid, { aspectUid: Uid; kindUid: Uid }>();
+    for (const p of possessions) {
+      const aspectUid = p.rh_object_uid;
+      const cls = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+        aspectUid,
+        CLASSIFICATION_REL,
+      ]);
+      out.set(aspectUid, {
+        aspectUid,
+        kindUid: cls.length ? cls[0].rh_object_uid : 0,
+      });
+    }
+    return out;
+  };
+
+  const quantValue = async (
+    stateAspects: Map<Uid, { aspectUid: Uid; kindUid: Uid }>,
+    kindUid: Uid,
+  ): Promise<{ value: string; uomUid: Uid } | null> => {
+    const aspect = [...stateAspects.values()].find(
+      (a) => a.kindUid === kindUid,
+    );
+    if (!aspect) return null;
+    const valFacts = await queryFacts(
+      "lh_object_uid = $1 AND rel_type_uid = $2",
+      [aspect.aspectUid, VALUE_REL],
+    );
+    if (valFacts.length !== 1) return null;
+    return {
+      value: String(valFacts[0].rh_object_name),
+      uomUid: valFacts[0].uom_uid,
+    };
+  };
+
+  beforeAll(async () => {
+    pgPool = e2ePool();
+    redis = e2eRedis({ lazyConnect: true });
+
+    await pgPool.query("SELECT 1");
+    await redis.connect();
+    await redis.ping();
+
+    const collRows = await pgPool.query(nonLibraryCollectionsSql(1));
+    if (collRows.rows.length === 0) {
+      throw new Error(
+        "Content check: no collection found in the database checked",
+      );
+    }
+    collectionUid = collRows.rows[0].collection_uid;
+
+    const configService = new ConfigService();
+    graphService = new GraphServicePg(configService);
+    await graphService.execQuery("SELECT 1");
+
+    const linearizationService = new LinearizationService(
+      graphService,
+      null as any,
+    );
+    cacheService = new CacheService(redis, linearizationService);
+    const gellishBaseService = new GellishBaseService(
+      graphService,
+      cacheService,
+    );
+    (linearizationService as any).gellishBaseService = gellishBaseService;
+
+    uidService = new UIDService(graphService);
+    await uidService.onModuleInit();
+
+    factService = new FactService(
+      graphService,
+      gellishBaseService,
+      cacheService,
+      { deleteEntity: jest.fn() } as any,
+      uidService,
+      null as any, // validationService: the real one, below
+      { executeQuery: jest.fn() } as any,
+    );
+    withRealValidation(factService);
+
+    const entityService = new EntityService(
+      graphService,
+      cacheService,
+      gellishBaseService,
+    );
+    const typeDetector = new TypeDetectorService(graphService, cacheService);
+    const converter = new GellishToSQLConverter({} as any);
+    const processor = new QueryResultProcessor();
+    const queryService = new QueryService(
+      graphService,
+      gellishBaseService,
+      converter,
+      processor,
+    );
+    const interpreter = new MethodInterpreterService(queryService);
+    registry = new MethodRegistry(graphService);
+
+    const defKindUid = await registry.resolveMethodDefKindUid();
+    if (!defKindUid) {
+      throw new Error(
+        "Content check: Relica method definition kind not found in the database checked",
+      );
+    }
+
+    const passthroughResolution = {
+      resolve: async (raw: any): Promise<ResolvedResult> => ({
+        type: "passthrough",
+        raw,
+      }),
+    };
+
+    runtime = new MethodRuntimeService(
+      registry,
+      interpreter,
+      factService,
+      gellishBaseService,
+      cacheService,
+      entityService as any,
+      graphService,
+      passthroughResolution as any,
+      typeDetector,
+    );
+
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
+        );
+      }
+    }
+
+    // ----------------------------------------------------------------
+    // Resolve every mint UID by name (#928 + #929 — reseed-tolerant).
+    // ----------------------------------------------------------------
+    uids = {
+      havingAsLandmark: await resolveKind("having as landmark", "4668"),
+      weatherState: await resolveKind("weather state", "790123"),
+      skyCondition: await resolveKind("sky condition", "551008"),
+      weatherPhenomenon: await resolveKind("weather phenomenon", "551008"),
+      residentPopulation: await resolveKind("resident population", "551004"),
+      weatherChange: await resolveKind("weather change", "192550"),
+      apparentTemperature: await resolveKind(
+        "apparent temperature",
+        TEMPERATURE_UID,
+      ),
+      precipitationAccumulation: await resolveKind(
+        "precipitation accumulation",
+        "551004",
+      ),
+      demographicState: await resolveKind("demographic state", "790123"),
+      census: await resolveKind("census", "193424"),
+      uomDegF: await resolveKind("degree Fahrenheit", "5467"),
+      uomPercent: await resolveKind("percent", "5467"),
+      uomMph: await resolveKind("mile per hour", "5467"),
+      uomHpa: await resolveKind("hectopascal", "5467"),
+      uomMm: await resolveKind("millimetre", "5467"),
+      uomDegAngle: await resolveKind("degree (angle)", "5467"),
+      uomPersons: await resolveKind("persons", "5467"),
+    };
+    clearUid = await resolveQualification("clear", uids.skyCondition);
+    partlyCloudyUid = await resolveQualification(
+      "partly cloudy",
+      uids.skyCondition,
+    );
+    fogUid = await resolveQualification("fog", uids.weatherPhenomenon);
+    drizzleUid = await resolveQualification("drizzle", uids.weatherPhenomenon);
+
+    // ----------------------------------------------------------------
+    // Fixture: a throwaway city with one landmark. Weather states AND
+    // demographic states are created BY recordWeather/recordPopulation
+    // in the tests (both write paths are themselves under test — #938).
+    // ----------------------------------------------------------------
+    cityUid = await createIndividual(
+      CITY_KIND_UID,
+      "city",
+      uniqueName("TestCity"),
+    );
+    landmarkUid = await createIndividual(
+      LAKE_KIND_UID,
+      "lake",
+      uniqueName("TestLake"),
+    );
+    await createFact(
+      cityUid,
+      uniqueName("TestCity"),
+      uids.havingAsLandmark,
+      "having as landmark",
+      landmarkUid,
+      uniqueName("TestLake"),
+    );
+  }, 120000);
+
+  // No data cleanup: the spec runs on its own clone, dropped after the file.
+  afterAll(async () => {
+    if (pgPool) await pgPool.end();
+    if (redis) redis.disconnect();
+  });
+
+  const itWithTimeout = (
+    name: string,
+    fn: () => Promise<void>,
+    timeout?: number,
+  ) => it(name, fn, timeout ?? 30000);
+
+  // ==================================================================
+  // Registry
+  // ==================================================================
+
+  itWithTimeout(
+    "defines all eight methods on 700008, exactly once each",
+    async () => {
+      for (const name of CITY_METHOD_NAMES) {
+        const def = await registry.lookup(CITY_KIND_UID, name);
+        expect(def).toBeTruthy();
+        // exactly one definition row per name (defineMethod has no dedupe)
+        const rows = await queryFacts(
+          `rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_name = 'Relica method definition'`,
+          [name],
+        );
+        expect(rows.length).toBe(1);
+      }
+    },
+  );
+
+  // ==================================================================
+  // Read methods (Task 3)
+  // ==================================================================
+
+  itWithTimeout("getLandmarks returns the city landmarks", async () => {
+    const r = await invokeOn(cityUid, "getLandmarks");
+    expect(r.returnMap?.landmarks).toEqual([landmarkUid]);
+  });
+
+  // ==================================================================
+  // getCoordinates — #943 graph-borne registry
+  // ==================================================================
+
+  itWithTimeout(
+    "getCoordinates returns full-precision City Hall coordinates for the seeded cities",
+    async () => {
+      const SEEDED = [
+        { name: "Oakland", lat: "37.8044", lon: "-122.2712" },
+        { name: "San Francisco", lat: "37.7793", lon: "-122.4193" },
+        { name: "Berkeley", lat: "37.8697", lon: "-122.2728" },
+      ];
+      for (const city of SEEDED) {
+        const rows = await queryFacts(
+          "rel_type_uid = '1225' AND lh_object_name = $1 AND rh_object_uid = $2",
+          [city.name, CITY_KIND_UID],
+        );
+        expect(rows.length).toBe(1); // seeded city individual (#928)
+        const uid = rows[0].lh_object_uid;
+
+        // Scope to the CITY's collection (the harness collectionUid is an
+        // arbitrary first row and may not see the #943 coordinate facts).
+        const cityCollection = rows[0].collection_uid;
+        const result: ResolvedResult = await runtime.invoke(
+          uid,
+          "getCoordinates",
+          {},
+          [cityCollection],
+        );
+        const r = unwrap(result);
+        const latFacts = r.returnMap?.latitude ?? [];
+        const lonFacts = r.returnMap?.longitude ?? [];
+        expect(latFacts.length).toBe(1);
+        expect(lonFacts.length).toBe(1);
+
+        const [latRow] = await queryFacts("fact_uid = $1", [latFacts[0]]);
+        expect(latRow.rel_type_uid).toBe(VALUE_REL);
+        expect(String(latRow.rh_object_name)).toBe(city.lat);
+        expect(latRow.uom_uid).toBe(uids.uomDegAngle);
+        const latCls = await queryFacts(
+          "lh_object_uid = $1 AND rel_type_uid = $2",
+          [latRow.lh_object_uid, CLASSIFICATION_REL],
+        );
+        expect(latCls.map((f) => f.rh_object_uid)).toContain(LATITUDE_UID);
+
+        const [lonRow] = await queryFacts("fact_uid = $1", [lonFacts[0]]);
+        expect(lonRow.rel_type_uid).toBe(VALUE_REL);
+        expect(String(lonRow.rh_object_name)).toBe(city.lon);
+        expect(lonRow.uom_uid).toBe(uids.uomDegAngle);
+        const lonCls = await queryFacts(
+          "lh_object_uid = $1 AND rel_type_uid = $2",
+          [lonRow.lh_object_uid, CLASSIFICATION_REL],
+        );
+        expect(lonCls.map((f) => f.rh_object_uid)).toContain(LONGITUDE_UID);
+      }
+    },
+    60000,
+  );
+
+  itWithTimeout(
+    "getCoordinates is empty on a city without coordinates (skip-loudly contract)",
+    async () => {
+      const r = await invokeOn(cityUid, "getCoordinates");
+      expect(r.returnMap?.latitude ?? []).toEqual([]);
+      expect(r.returnMap?.longitude ?? []).toEqual([]);
+    },
+  );
+
+  itWithTimeout("population readers are empty before any record", async () => {
+    const head = await invokeOn(cityUid, "getPopulation");
+    expect(head.returnMap?.population ?? []).toEqual([]);
+    const hist = await invokeOn(cityUid, "getPopulationHistory");
+    expect(hist.returnMap?.populations ?? []).toEqual([]);
+    expect(hist.returnMap?.possessions ?? []).toEqual([]);
+    expect(hist.returnMap?.anchors ?? []).toEqual([]);
+  });
+
+  // ==================================================================
+  // recordPopulation — #938 state architecture
+  // ==================================================================
+
+  itWithTimeout(
+    "recordPopulation mints the first demographic state with an open period (negative epoch)",
+    async () => {
+      const r = await invokeOn(cityUid, "recordPopulation", {
+        value: POP1,
+        atMs: P1_MS,
+      });
+      popState1 = r.returnMap?.demographicState;
+      popAspect1 = r.returnMap?.population;
+      expect(isUid(popState1)).toBe(true);
+      expect(isUid(popAspect1)).toBe(true);
+
+      // occupancy + classification
+      const occ = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [cityUid, STATE_REL, popState1],
+      );
+      expect(occ.length).toBe(1);
+      const cls = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+        popState1,
+        CLASSIFICATION_REL,
+      ]);
+      expect(cls.map((f) => f.rh_object_uid)).toContain(uids.demographicState);
+
+      // the quantified aspect hangs on the STATE, not the city (#938)
+      const aspects = await aspectsOf(popState1);
+      expect(aspects.size).toBe(1);
+      const q = await quantValue(aspects, uids.residentPopulation);
+      expect(q).toBeTruthy();
+      expect(Number(q!.value)).toBe(POP1);
+      expect(q!.uomUid).toBe(uids.uomPersons);
+      const direct = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [cityUid, POSSESSION_REL, popAspect1],
+      );
+      expect(direct.length).toBe(0);
+
+      // open 4872 period anchored at P1_MS (name carries the begin ms; no 1281 end)
+      const anchor = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [popState1, PERIOD_REL],
+      );
+      expect(anchor.length).toBe(1);
+      const periodUid = anchor[0].rh_object_uid;
+      expect(String(anchor[0].rh_object_name)).toBe(`period·${P1_MS}`);
+      const begin = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [periodUid, PERIOD_BEGIN_REL],
+      );
+      expect(begin.length).toBe(1);
+      const end = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+        periodUid,
+        PERIOD_END_REL,
+      ]);
+      expect(end.length).toBe(0);
+
+      // reader: the new aspect is current
+      const head = await invokeOn(cityUid, "getPopulation");
+      expect(head.returnMap?.population).toEqual([popAspect1]);
+    },
+    60000,
+  );
+
+  itWithTimeout(
+    "recordPopulation transitions via a census occurrence, closes the prior period on an interned point",
+    async () => {
+      const r = await invokeOn(cityUid, "recordPopulation", {
+        value: POP2,
+        atMs: P2_MS,
+      });
+      popState2 = r.returnMap?.demographicState;
+      popAspect2 = r.returnMap?.population;
+      expect(isUid(popState2)).toBe(true);
+      expect(popState2).not.toBe(popState1);
+
+      // transition wiring: old > 1199 > new; ONE census occurrence 4672-ends old, 4671-begins new
+      const chain = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [popState1, STATE_CHANGE_REL, popState2],
+      );
+      expect(chain.length).toBe(1);
+      const endCause = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [CAUSE_END_REL, popState1],
+      );
+      expect(endCause.length).toBe(1);
+      const beginCause = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [CAUSE_BEGIN_REL, popState2],
+      );
+      expect(beginCause.length).toBe(1);
+      expect(endCause[0].lh_object_uid).toBe(beginCause[0].lh_object_uid);
+      const occUid = endCause[0].lh_object_uid;
+      const occCls = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [occUid, CLASSIFICATION_REL],
+      );
+      expect(occCls.map((f) => f.rh_object_uid)).toContain(uids.census);
+
+      // prior period closed at P2_MS on the SAME interned point the new period begins on
+      const anchor1 = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [popState1, PERIOD_REL],
+      );
+      const period1 = anchor1[0].rh_object_uid;
+      const end1 = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [period1, PERIOD_END_REL],
+      );
+      expect(end1.length).toBe(1);
+      const anchor2 = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [popState2, PERIOD_REL],
+      );
+      expect(anchor2.length).toBe(1);
+      const period2 = anchor2[0].rh_object_uid;
+      expect(String(anchor2[0].rh_object_name)).toBe(`period·${P2_MS}`);
+      const begin2 = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [period2, PERIOD_BEGIN_REL],
+      );
+      expect(begin2.length).toBe(1);
+      expect(end1[0].rh_object_uid).toBe(begin2[0].rh_object_uid); // findOrCreatePoint interning
+      const end2 = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [period2, PERIOD_END_REL],
+      );
+      expect(end2.length).toBe(0);
+
+      // readers: head moves; history returns both aspects + pairing fact-refs
+      const head = await invokeOn(cityUid, "getPopulation");
+      expect(head.returnMap?.population).toEqual([popAspect2]);
+      const hist = await invokeOn(cityUid, "getPopulationHistory");
+      expect([...(hist.returnMap?.populations ?? [])].sort()).toEqual(
+        [popAspect1, popAspect2].sort(),
+      );
+      const possessions = hist.returnMap?.possessions ?? [];
+      const anchors = hist.returnMap?.anchors ?? [];
+      expect(possessions.length).toBe(2);
+      expect(anchors.length).toBe(2);
+      const possRows = await queryFacts("fact_uid = ANY($1::text[])", [
+        possessions,
+      ]);
+      const possMap = new Map(
+        possRows.map((f) => [f.lh_object_uid, f.rh_object_uid]),
+      );
+      expect(possMap.get(popState1)).toBe(popAspect1);
+      expect(possMap.get(popState2)).toBe(popAspect2);
+      const anchorRows = await queryFacts("fact_uid = ANY($1::text[])", [
+        anchors,
+      ]);
+      const anchorMap = new Map(
+        anchorRows.map((f) => [f.lh_object_uid, f.rh_object_uid]),
+      );
+      expect(anchorMap.get(popState1)).toBe(period1);
+      expect(anchorMap.get(popState2)).toBe(period2);
+    },
+    60000,
+  );
+
+  itWithTimeout(
+    "weather readers are empty before any record (and blind to demographic states)",
+    async () => {
+      const cur = await invokeOn(cityUid, "getCurrentWeather");
+      expect(cur.returnMap?.currentWeather ?? []).toEqual([]);
+      const hist = await invokeOn(cityUid, "getHistoricalWeather");
+      expect(hist.returnMap?.weatherStates ?? []).toEqual([]);
+    },
+  );
+
+  // ==================================================================
+  // recordWeather — mint branch (Task 5) + current semantics (Task 4)
+  // ==================================================================
+
+  itWithTimeout(
+    "recordWeather mints the first weather state with the complete snapshot (empty phenomena)",
+    async () => {
+      const r = await invokeOn(cityUid, "recordWeather", {
+        skyQualificationUid: clearUid,
+        phenomenaUids: [],
+        atMs: T1,
+        ...OBS1,
+      });
+      weatherState1 = r.returnMap?.weatherState;
+      expect(isUid(weatherState1)).toBe(true);
+
+      // occupancy + classification
+      const occ = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [cityUid, STATE_REL, weatherState1],
+      );
+      expect(occ.length).toBe(1);
+      const cls = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+        weatherState1,
+        CLASSIFICATION_REL,
+      ]);
+      expect(cls.map((f) => f.rh_object_uid)).toContain(uids.weatherState);
+
+      // complete snapshot: 1 sky + 0 phenomena + 7 quantified = 8 aspects
+      const aspects = await aspectsOf(weatherState1);
+      expect(aspects.size).toBe(8);
+      const kinds = [...aspects.values()].map((a) => a.kindUid);
+      expect(kinds).toContain(uids.skyCondition);
+      expect(kinds.filter((k) => k === uids.weatherPhenomenon).length).toBe(0);
+
+      // sky qualification target
+      const skyAspect = [...aspects.values()].find(
+        (a) => a.kindUid === uids.skyCondition,
+      )!;
+      const skyQual = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [skyAspect.aspectUid, QUALIFICATION_TARGET_REL],
+      );
+      expect(skyQual[0].rh_object_uid).toBe(clearUid);
+
+      // all 7 quantified values with correct UOMs
+      const expectQuant = async (kindUid: Uid, value: number, uomUid: Uid) => {
+        const q = await quantValue(aspects, kindUid);
+        expect(q).toBeTruthy();
+        expect(Number(q!.value)).toBeCloseTo(value, 2);
+        expect(q!.uomUid).toBe(uomUid);
+      };
+      await expectQuant(TEMPERATURE_UID, OBS1.temperatureF, uids.uomDegF);
+      await expectQuant(
+        uids.apparentTemperature,
+        OBS1.apparentTemperatureF,
+        uids.uomDegF,
+      );
+      await expectQuant(
+        RELATIVE_HUMIDITY_UID,
+        OBS1.relativeHumidityPct,
+        uids.uomPercent,
+      );
+      await expectQuant(WIND_SPEED_UID, OBS1.windSpeedMph, uids.uomMph);
+      await expectQuant(
+        WIND_DIRECTION_UID,
+        OBS1.windDirectionDeg,
+        uids.uomDegAngle,
+      );
+      await expectQuant(
+        ATMOSPHERIC_PRESSURE_UID,
+        OBS1.surfacePressureHpa,
+        uids.uomHpa,
+      );
+      await expectQuant(
+        uids.precipitationAccumulation,
+        OBS1.precipitationMm,
+        uids.uomMm,
+      );
+
+      // now current
+      const cur = await invokeOn(cityUid, "getCurrentWeather");
+      expect(cur.returnMap?.currentWeather).toEqual([weatherState1]);
+    },
+    60000,
+  );
+
+  itWithTimeout(
+    "recordWeather transitions from the current state (1199 + 4671/4672) and re-snapshots (2 phenomena)",
+    async () => {
+      const r = await invokeOn(cityUid, "recordWeather", {
+        skyQualificationUid: partlyCloudyUid,
+        phenomenaUids: [fogUid, drizzleUid],
+        atMs: T2,
+        ...OBS2,
+      });
+      weatherState2 = r.returnMap?.weatherState;
+      expect(isUid(weatherState2)).toBe(true);
+      expect(weatherState2).not.toBe(weatherState1);
+
+      // transition wiring: old > 1199 > new
+      const chain = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [weatherState1, STATE_CHANGE_REL, weatherState2],
+      );
+      expect(chain.length).toBe(1);
+
+      // one weather-change occurrence causes end of old (4672) and begin of new (4671)
+      const endCause = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [CAUSE_END_REL, weatherState1],
+      );
+      expect(endCause.length).toBe(1);
+      const beginCause = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [CAUSE_BEGIN_REL, weatherState2],
+      );
+      expect(beginCause.length).toBe(1);
+      expect(endCause[0].lh_object_uid).toBe(beginCause[0].lh_object_uid);
+      const occUid = endCause[0].lh_object_uid;
+      const occCls = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [occUid, CLASSIFICATION_REL],
+      );
+      expect(occCls.map((f) => f.rh_object_uid)).toContain(uids.weatherChange);
+
+      // full snapshot on the NEW state: 1 sky + 2 phenomena + 7 quantified = 10
+      const aspects = await aspectsOf(weatherState2);
+      expect(aspects.size).toBe(10);
+      const phenomAspects = [...aspects.values()].filter(
+        (a) => a.kindUid === uids.weatherPhenomenon,
+      );
+      expect(phenomAspects.length).toBe(2);
+      const phenomTargets: Uid[] = [];
+      for (const pa of phenomAspects) {
+        const q = await queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [
+          pa.aspectUid,
+          QUALIFICATION_TARGET_REL,
+        ]);
+        phenomTargets.push(q[0].rh_object_uid);
+      }
+      expect(phenomTargets.sort()).toEqual([fogUid, drizzleUid].sort());
+
+      // fresh quantitative values on the new state (per-invocation completeness)
+      const t = await quantValue(aspects, TEMPERATURE_UID);
+      expect(Number(t!.value)).toBeCloseTo(OBS2.temperatureF, 2);
+    },
+    60000,
+  );
+
+  itWithTimeout(
+    "current/head semantics: ended state excluded, history keeps both, 1199 supplies ordering",
+    async () => {
+      const cur = await invokeOn(cityUid, "getCurrentWeather");
+      expect(cur.returnMap?.currentWeather).toEqual([weatherState2]);
+
+      const hist = await invokeOn(cityUid, "getHistoricalWeather");
+      expect([...(hist.returnMap?.weatherStates ?? [])].sort()).toEqual(
+        [weatherState1, weatherState2].sort(),
+      );
+
+      // ordering is recoverable from the 1199 chain
+      const chain = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2",
+        [weatherState1, STATE_CHANGE_REL],
+      );
+      expect(chain.map((f) => f.rh_object_uid)).toEqual([weatherState2]);
+    },
+  );
+
+  // ==================================================================
+  // Series coexistence (#938 — the reason both record methods ride
+  // changeInto instead of transitionTo)
+  // ==================================================================
+
+  itWithTimeout(
+    "series coexist: population transition stays kind-local with live weather states present",
+    async () => {
+      // The city now occupies BOTH series: weatherState2 (current) + popState2 (current).
+      const r = await invokeOn(cityUid, "recordPopulation", {
+        value: POP3,
+        atMs: P3_MS,
+      });
+      popState3 = r.returnMap?.demographicState;
+      popAspect3 = r.returnMap?.population;
+      expect(isUid(popState3)).toBe(true);
+
+      // the population chain extended from popState2 — NOT from a weather state
+      const chain = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = $2 AND rh_object_uid = $3",
+        [popState2, STATE_CHANGE_REL, popState3],
+      );
+      expect(chain.length).toBe(1);
+      const intoPop3 = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [STATE_CHANGE_REL, popState3],
+      );
+      expect(intoPop3.length).toBe(1);
+
+      // a census occurrence ended popState2; the current weather state is untouched
+      const endCause = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [CAUSE_END_REL, popState2],
+      );
+      expect(endCause.length).toBe(1);
+      const wEnd = await queryFacts(
+        "rel_type_uid = $1 AND rh_object_uid = $2",
+        [CAUSE_END_REL, weatherState2],
+      );
+      expect(wEnd.length).toBe(0);
+
+      // readers stay series-local in both directions
+      const curW = await invokeOn(cityUid, "getCurrentWeather");
+      expect(curW.returnMap?.currentWeather).toEqual([weatherState2]);
+      const head = await invokeOn(cityUid, "getPopulation");
+      expect(head.returnMap?.population).toEqual([popAspect3]);
+      const hist = await invokeOn(cityUid, "getPopulationHistory");
+      expect([...(hist.returnMap?.populations ?? [])].sort()).toEqual(
+        [popAspect1, popAspect2, popAspect3].sort(),
+      );
+    },
+    60000,
+  );
+});

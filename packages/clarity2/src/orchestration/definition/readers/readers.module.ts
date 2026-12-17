@@ -10,9 +10,11 @@ import { FoundationModule } from "../../../foundation/foundation.module";
 // Import domain readers
 import { PhysicalObjectModule } from "../../../domains/physical-object/physical-object.module";
 import { AspectModule } from "../../../domains/aspect/aspect.module";
+import { InformationModule } from "../../../domains/information/information.module";
 import { RoleModule } from "../../../domains/role/role.module";
 import { RelationModule } from "../../../domains/relation/relation.module";
 import { OccurrenceModule } from "../../../domains/occurrence/occurrence.module";
+import { StateModule } from "../../../domains/state/state.module";
 
 // Import validation for type detection
 import { ValidationModule } from "../validation/validation.module";
@@ -22,9 +24,11 @@ import { ValidationModule } from "../validation/validation.module";
     FoundationModule, // Provides ArchivistService and EntityBaseService
     PhysicalObjectModule,
     AspectModule,
+    InformationModule,
     RoleModule,
     RelationModule,
     OccurrenceModule,
+    StateModule,
     ValidationModule,
   ],
   providers: [ModelReader, NameReader, DefinitionReader, PullReader],

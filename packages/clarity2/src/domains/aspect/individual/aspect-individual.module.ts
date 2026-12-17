@@ -2,7 +2,6 @@ import { Module } from "@nestjs/common";
 import { CoreModule } from "../../../foundation/core/core.module";
 import { InstancingModule } from "../../../foundation/primitives/instancing/instancing.module";
 import { AspectIndividualReader } from "./aspect-individual.reader";
-import { AspectIndividualWriter } from "./aspect-individual.writer";
 import { AspectValidator } from "../shared/aspect.validator";
 
 /**
@@ -16,7 +15,6 @@ import { AspectValidator } from "../shared/aspect.validator";
   imports: [CoreModule, InstancingModule],
   providers: [
     AspectIndividualReader,
-    AspectIndividualWriter,
     AspectValidator, // Shared validator works for both kinds and individuals
     {
       provide: "ARCHIVIST_CLIENT",
@@ -27,6 +25,6 @@ import { AspectValidator } from "../shared/aspect.validator";
       },
     },
   ],
-  exports: [AspectIndividualReader, AspectIndividualWriter, AspectValidator],
+  exports: [AspectIndividualReader, AspectValidator],
 })
 export class AspectIndividualModule {}

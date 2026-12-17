@@ -1,13 +1,5 @@
 /**
- * Quintessential semantic model schemas
- * 
- * Central export point for all Zod schemas that mirror the existing
- * semantic model interfaces from Clarity2.
- * 
- * This is part of Phase 1 - adding schemas alongside existing interfaces
- * without breaking changes.
+ * Quintessential read models: what Clarity2's readers return from
+ * `get_model` (#1247). Write input is the modelling payloads, never these.
  */
-
-// Export all schemas and types from the centralized file
-// This approach avoids circular dependency issues
-export * from './schemas';
+export * from "./schemas";

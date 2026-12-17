@@ -13,6 +13,7 @@ import {
   ALL,
 } from "@relica/constants";
 import qs from "qs"; // You may need to install the 'qs' library
+import type { Uid } from "@relica/types";
 
 const PORTAL_URL =
   import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
@@ -56,7 +57,10 @@ function applyIncomingRefreshSync(message: RefreshSyncMessage): void {
   applyTokensLocally(message.accessToken, message.refreshToken);
 }
 
-function broadcastRefreshSync(accessToken: string, refreshToken?: string): void {
+function broadcastRefreshSync(
+  accessToken: string,
+  refreshToken?: string,
+): void {
   const message: RefreshSyncMessage = {
     type: "refresh-success",
     senderId: TAB_ID,
@@ -70,7 +74,10 @@ function broadcastRefreshSync(accessToken: string, refreshToken?: string): void 
   }
 
   try {
-    localStorage.setItem(TOKEN_REFRESH_STORAGE_EVENT_KEY, JSON.stringify(message));
+    localStorage.setItem(
+      TOKEN_REFRESH_STORAGE_EVENT_KEY,
+      JSON.stringify(message),
+    );
   } catch {
     // best-effort fallback signal only
   }
@@ -78,7 +85,10 @@ function broadcastRefreshSync(accessToken: string, refreshToken?: string): void 
 
 function hasRecentSiblingRefresh(): boolean {
   const hasAccessToken = Boolean(localStorage.getItem("access_token"));
-  return hasAccessToken && Date.now() - lastSiblingRefreshAt <= TOKEN_REFRESH_SUPPRESSION_MS;
+  return (
+    hasAccessToken &&
+    Date.now() - lastSiblingRefreshAt <= TOKEN_REFRESH_SUPPRESSION_MS
+  );
 }
 
 function setupCrossTabRefreshSync(): void {
@@ -210,7 +220,7 @@ export default axiosInstance;
 
 export const uidSearch = async (
   searchTerm: string,
-  collectionUID: string = ""
+  collectionUID: string = "",
 ) => {
   try {
     const response = await axiosInstance.get(UID_SEARCH_ENDPOINT, {
@@ -243,7 +253,9 @@ export const performSearch = async (
   searchTerm: string,
   page: number,
   pageSize: number,
-  filter: { type: string; uid: number } | undefined,
+  filter:
+    | { type: string; uid: Uid; exclude?: Uid[]; withoutValues?: boolean }
+    | undefined,
 ) => {
   if (typeof cancelToken != typeof undefined) {
     cancelToken.cancel("Operation canceled due to new request.");
@@ -269,7 +281,7 @@ export const performSearch = async (
 };
 
 export const performUidSearch = async (
-  uid: number,
+  uid: Uid,
   page: number,
   pageSize: number,
 ) => {
@@ -291,9 +303,9 @@ export const performUidSearch = async (
 // Filter options type for text search
 interface FilterOptions {
   search?: {
-    field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
+    field: "lh_object_name" | "rh_object_name" | "rel_type_name";
     term: string;
-    mode: 'contains' | 'prefix' | 'fuzzy';
+    mode: "contains" | "prefix" | "fuzzy";
   };
 }
 
@@ -302,7 +314,7 @@ export const performQuery = async (
   executeQueryFn: (query: string, options?: any) => Promise<any>,
   page: number = 1,
   pageSize: number = 50,
-  filterOptions?: FilterOptions
+  filterOptions?: FilterOptions,
 ) => {
   // If no WebSocket function provided, fall back to HTTP (for backward compatibility)
   if (!executeQueryFn) {

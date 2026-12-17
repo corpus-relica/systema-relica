@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class KindsService {
@@ -13,6 +14,7 @@ export class KindsService {
     skip: number,
     pageSize: number,
     filterParams: any,
+    visibleCollections: Uid[] = [],
   ) {
     try {
       return await this.archivistClient.getKindsList(
@@ -21,6 +23,7 @@ export class KindsService {
         skip,
         pageSize,
         filterParams,
+        visibleCollections,
       );
     } catch (error) {
       this.logger.error(`Failed to get kinds list:`, error);

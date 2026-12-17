@@ -1,7 +1,7 @@
 # ADR-020: Deployment Architecture — Database-Only Docker, PM2 Services, rsync CD
 
 **Date**: 2026-02-05
-**Status**: Accepted
+**Status**: Accepted — amended by [ADR-024](024-defensive-deployment-hardening.md) (2026-04-13): builds move to CI and deploys ship an artifact tarball rather than the full source tree. PM2-as-runtime and databases-in-Docker remain authoritative.
 **Context**: Service Dockerfiles had drifted out of sync with the codebase, and the project needed a deployment strategy for V1.0 staging and production
 **Decision**: Containerize only databases (PostgreSQL, Redis), run application services natively via PM2, deploy via rsync + on-droplet build
 
@@ -33,7 +33,7 @@ PostgreSQL and Redis run in Docker containers with persistent volumes. These ben
 All 7 TypeScript services and the NOUS Python service run as native processes managed by PM2. PM2 provides auto-restart, log aggregation, memory limits, and systemd integration for reboot survival.
 
 ### Layer 3: rsync-based Continuous Deployment
-GitHub Actions rsyncs source code to the droplet, then executes an on-droplet build-and-reload script. Stage deploys automatically on push to `develop-ts`; production deploys on push to `main`.
+GitHub Actions rsyncs source code to the droplet, then executes an on-droplet build-and-reload script. Stage deploys automatically on push to `develop`; production deploys on push to `main`.
 
 ```
 ┌─────────────────────────────────────────────────────┐
@@ -53,7 +53,7 @@ GitHub Actions rsyncs source code to the droplet, then executes an on-droplet bu
 └─────────────────────────────────────────────────────┘
 
 CD Pipeline:
-  Push to develop-ts
+  Push to develop
     → GitHub Actions checkout
     → rsync to droplet (excludes node_modules, .env, dist)
     → SSH: deploy-cd.sh

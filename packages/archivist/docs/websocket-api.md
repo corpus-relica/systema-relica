@@ -210,7 +210,7 @@ socket.on('fact:error', (error) => {
 
 **Atomic Transactions**: Batch submissions are atomic - either all facts are created successfully or none are created.
 
-**Temporary UIDs**: Facts can reference temporary UIDs (1-100) which are resolved to permanent UIDs during submission.
+**Temporary UIDs**: Facts can reference temporary UIDs (1–99, `@relica/types` `isTempUid`, #1263), each resolved to one new permanent UID across the batch. Any other UID (0, 100 and up) names an existing thing.
 
 ### Retrieve Facts
 
@@ -638,82 +638,25 @@ socket.on('completion:relations:results', (results) => {
 });
 ```
 
-## 🧩 Concept Operations
+## 🧩 Entity Operations
 
-### Get Concept
+### Delete Entity
 
-**Event**: `concept:get`
-**Response**: `concept:retrieved` | `concept:error`
+Deletes the entity and every fact it takes part in. `deleteScope` describes the caller; Portal builds it from the session.
 
-```javascript
-// Request
-socket.emit('concept:get', {
-  uid: 123456
-});
-
-// Response
-socket.on('concept:retrieved', (concept) => {
-  console.log('Concept details:', concept);
-});
-```
-
-### Create Concept
-
-**Event**: `concept:create`
-**Response**: `concept:created` | `concept:error`
+**Event**: `entity:delete` (`entity:delete-batch` takes `uids` instead of `uid`)
+**Broadcast after commit**: `entity:deleted` `{ uids, deletedFacts }`
 
 ```javascript
 // Request
-socket.emit('concept:create', {
-  data: {
-    name: 'New Concept',
-    definition: 'Definition of the new concept',
-    supertypes: [123456],
-    properties: {}
-  }
-});
-
-// Response
-socket.on('concept:created', (result) => {
-  console.log('Concept created:', result);
-});
-```
-
-### Update Concept
-
-**Event**: `concept:update`
-**Response**: `concept:updated` | `concept:error`
-
-```javascript
-// Request
-socket.emit('concept:update', {
+socket.emit('entity:delete', {
   uid: 123456,
-  data: {
-    definition: 'Updated definition',
-    properties: { color: 'blue' }
-  }
+  deleteScope
 });
 
-// Response
-socket.on('concept:updated', (result) => {
-  console.log('Concept updated:', result);
-});
-```
-
-### Delete Concept
-
-**Event**: `concept:delete`
-**Response**: `concept:deleted` | `concept:error`
-
-```javascript
-// Request
-socket.emit('concept:delete', {
-  uid: 123456
-});
-
-// Response
-socket.on('concept:deleted', (result) => {
-  console.log('Concept deleted:', result);
+// Every connected service hears the committed deletion
+socket.on('entity:deleted', ({ uids, deletedFacts }) => {
+  console.log('Entities deleted:', uids);
 });
 ```
 

@@ -54,7 +54,7 @@ Client → Portal → Shutter (auth validation) → [Business Service]
 
 ### Data Flow
 ```
-Write Operations: Frontend → Portal → Archivist → Neo4j/PostgreSQL
+Write Operations: Frontend → Portal → Archivist → PostgreSQL
 Read Operations: Frontend → Portal → Clarity → Archivist → Database
 Real-time: Any Service → Portal → Frontend (via WebSocket events)
 ```
@@ -69,13 +69,14 @@ yarn install
 # Build all packages
 yarn build
 
-# Run type checking across all packages
+# Run type checking across all packages, one at a time
 yarn type-check
 
-# Run tests across all packages
+# Run every package's tests, one at a time (packages with none are listed as skipped)
 yarn test
 
-# Start all services for development
+# Start all services for development (needs tmux: one tmux session, systema-relica,
+# with a pane per service; without tmux, run each scripts/start-*.sh in its own terminal)
 yarn start:dev
 
 # Start only databases
@@ -100,9 +101,8 @@ yarn workspace @relica/prism test
 
 | Database | Port | Purpose | Services |
 |----------|------|---------|----------|
-| **PostgreSQL** | 5432 | User data, environments, sessions | Prism, Shutter, Aperture |
-| **Neo4j** | 7687/7474 | Knowledge graph, relationships | Archivist, Clarity |
-| **Redis** | 6379 | Caching, session storage | Prism, Portal |
+| **PostgreSQL** | 5432 | Knowledge graph (facts), users, environments | Archivist, Shutter, Aperture, Prism |
+| **Redis** | 6379 | Taxonomy caches (lineage, subtypes) | Archivist, Prism |
 
 ## 🔧 Service Responsibilities
 
@@ -113,7 +113,7 @@ yarn workspace @relica/prism test
 - **No business logic** - pure routing layer
 
 ### Archivist (Data Layer)
-- Manages all data persistence (PostgreSQL + Neo4j)
+- Manages the knowledge graph in PostgreSQL, with taxonomy caches in Redis
 - Handles CRUD operations for facts, entities, concepts
 - Manages knowledge graph relationships
 - Provides search and query capabilities
@@ -267,8 +267,8 @@ curl http://localhost:3005/health  # Prism
 # Available in browser dev tools → Network → WS
 
 # Check database connections
-docker logs systema-relica-postgres-1
-docker logs systema-relica-neo4j-1
+docker logs postgres
+docker logs redis
 ```
 
 ## 📚 Additional Documentation

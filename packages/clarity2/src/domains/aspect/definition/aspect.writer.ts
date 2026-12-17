@@ -1,44 +1,87 @@
+import { tempAfter, tempsLeftAfter } from "../../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  ModelType,
 } from "../shared/aspect.types";
-import { KindOfAspect, IndividualAspect } from "@relica/types";
+import { PayloadOf, Uid } from "@relica/types";
 import {
-  ASPECT_RELATION_UIDS,
   ASPECT_MODEL_TYPES,
   ASPECT_DEFAULTS,
+  KIND_OF_ASPECT_RELATIONS,
 } from "../shared/aspect.constants";
 import { AspectValidator } from "../shared/aspect.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import {
+  MAX_TEMP_UID,
+  Named,
+  Relation,
+  definitionOf,
+} from "../../kind-definition";
+import { FactOf, qualificationFact } from "../../qualification";
+import {
+  numberReaders,
+  individualAspectFacts,
+  lookUpAspectPicks,
+  resolveAspectValue,
+} from "../../individual-aspect";
+
+type KindOfAspectPayload = PayloadOf<"kind-of-aspect">;
+type IndividualAspectPayload = PayloadOf<"individual-aspect">;
+
+/** A model without a payload tag. */
+type UntaggedModel = { modelType?: never; [key: string]: unknown };
+
+/**
+ * The Kind of Aspect form's payload (#1106). Clarity2 refuses a model with
+ * this tag whose shape doesn't match it before any writer runs, so the tag
+ * is enough here. A model without a tag is refused (#1247).
+ */
+const isKindOfAspectPayload = (model: unknown): model is KindOfAspectPayload =>
+  (model as { modelType?: unknown })?.modelType === "kind-of-aspect";
+
+/** The Individual Aspect form's payload (#1118), likewise. */
+const isIndividualAspectPayload = (
+  model: unknown,
+): model is IndividualAspectPayload =>
+  (model as { modelType?: unknown })?.modelType ===
+  ASPECT_MODEL_TYPES.INDIVIDUAL_ASPECT;
+
+const UNTAGGED_INDIVIDUAL =
+  "Aspects of individuals are written from the Individual Aspect form's payload (modelType individual-aspect)";
+
+const UNTAGGED_KIND =
+  "A kind of aspect is written from the Kind of Aspect form's payload (modelType kind-of-aspect)";
 
 /**
  * Aspect Writer
  * Handles fact generation for aspect models
  * Renamed from AspectGenerationService as part of domains-first refactoring
  *
- * Generates facts for aspects including:
- * - Specialization facts (1146): aspect -> is specialization of -> supertype
- * - Qualification facts (1726): qualification -> is qualification of -> aspect
- * - Possessor facts (2069): possessor -> can have as aspect a -> aspect
+ * A kind of aspect is written from the Kind of Aspect form's payload (#1111,
+ * docs/dev/modelling-expressions.md): its specializations (1146), its
+ * alternative names and the values the form adds (1726). An aspect of an
+ * individual is written from the Individual Aspect form's payload (#1118)
+ * by the shared `domains/individual-aspect.ts`: its classification, its
+ * possession and its value. New values of an existing kind are written by
+ * QualifyAspectWriter (#1122) and, for kinds of information, the
+ * information domain's QualifyInformationWriter (#1123).
  */
 @Injectable()
 export class AspectWriter implements FactGenerator {
   private readonly logger = new Logger(AspectWriter.name);
-  private tempUidCounter = 1;
 
   constructor(
     private readonly validator: AspectValidator,
     private readonly nameReader: NameReader,
+    private readonly archivistService: ArchivistService,
   ) {}
 
   canHandle(modelType: string): boolean {
     return (
-      modelType === ModelType.ASPECT ||
-      modelType === ASPECT_MODEL_TYPES.ASPECT ||
       modelType === ASPECT_MODEL_TYPES.KIND_OF_ASPECT ||
       modelType === ASPECT_MODEL_TYPES.INDIVIDUAL_ASPECT
     );
@@ -46,181 +89,87 @@ export class AspectWriter implements FactGenerator {
 
   getSupportedTypes(): string[] {
     return [
-      ModelType.ASPECT,
-      ASPECT_MODEL_TYPES.ASPECT,
       ASPECT_MODEL_TYPES.KIND_OF_ASPECT,
       ASPECT_MODEL_TYPES.INDIVIDUAL_ASPECT,
     ];
   }
 
+  /** Any model that isn't one of the two payloads is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    return this.validator.validateModel(model);
+    if (isIndividualAspectPayload(model) || isKindOfAspectPayload(model)) {
+      return { valid: true, errors: [], warnings: [] };
+    }
+    const untagged =
+      (model as { nature?: unknown })?.nature === "individual"
+        ? UNTAGGED_INDIVIDUAL
+        : UNTAGGED_KIND;
+    return { valid: false, errors: [untagged], warnings: [] };
+  }
+
+  /**
+   * The Kind of Aspect checks (#1111), with each supertype's category and
+   * name from the caller's collections, and the Individual Aspect checks
+   * (#1118). Any other model is refused by validateModel.
+   */
+  async checkModel(
+    model: unknown,
+    options: { visibleCollections?: Uid[] },
+  ): Promise<ValidationResult> {
+    if (isIndividualAspectPayload(model)) {
+      const picked = await lookUpAspectPicks(
+        model,
+        options.visibleCollections,
+        {
+          nameReader: this.nameReader,
+          archivistService: this.archivistService,
+        },
+      );
+      return this.validator.checkIndividualAspect(model, picked);
+    }
+    if (!isKindOfAspectPayload(model)) return this.validateModel(model);
+
+    const uids = [...new Set(model.supertypes.filter(Boolean))];
+    const names = await this.nameReader.resolveNames(
+      uids,
+      options.visibleCollections,
+    );
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(
+          uids,
+          options.visibleCollections ?? [],
+        )
+      : new Map<Uid, { nature: string; category: string }>();
+    return this.validator.checkKindOfAspect(model, { metadata, names });
   }
 
   async generateFacts(
-    model: KindOfAspect | IndividualAspect,
+    model: KindOfAspectPayload | IndividualAspectPayload | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
-    this.logger.debug("Generating aspect facts", { modelName: model.name, nature: model.nature });
+    this.logger.debug("Generating aspect facts", {
+      modelName: model.name,
+      nature: model.nature,
+    });
 
-    // Collect all UIDs that need name resolution
-    const uidsToResolve = this.collectUidsForResolution(model);
+    if (isIndividualAspectPayload(model)) {
+      const facts = await this.individualAspectFacts(model, options);
+      this.logger.debug(
+        `Generated ${facts.length} facts for individual aspect: ${model.name}`,
+      );
+      return facts;
+    }
+    if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
 
-    // Batch resolve all names upfront (if enabled in options)
+    if (!isKindOfAspectPayload(model)) throw new Error(UNTAGGED_KIND);
+
     const nameMap =
       options?.resolveNames !== false
-        ? await this.resolveNames(uidsToResolve)
-        : new Map<number, string>();
-
-    const facts: Fact[] = [];
-
-    // Extract collection from model.meta (form sends { uid, name } object)
-    const metaCollection = (model as any).meta?.collection;
-    const collectionUid: number =
-      typeof metaCollection === 'object' ? metaCollection?.uid :
-      typeof metaCollection === 'number' ? metaCollection :
-      options?.collection?.uid || ASPECT_DEFAULTS.COLLECTION_UID;
-    const collectionName: string =
-      typeof metaCollection === 'object' ? metaCollection?.name :
-      options?.collection?.name || ASPECT_DEFAULTS.COLLECTION_NAME;
-
-    // Handle KindOfAspect
-    if (model.nature === "kind") {
-      const kindModel = model as KindOfAspect;
-      const supertypeNames = (model as any).supertypeNames || [];
-
-      // Generate specialization facts for each supertype
-      if (kindModel.supertypes?.length) {
-        for (let i = 0; i < kindModel.supertypes.length; i++) {
-          const supertypeUid = kindModel.supertypes[i];
-          const supertypeName =
-            supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
-
-          for (const definition of kindModel.definitions || []) {
-            //@ts-ignore
-            if (kindModel.type === "qualitative") {
-              facts.push({
-                lh_object_uid: kindModel.uid,
-                lh_object_name: kindModel.name,
-                rel_type_uid: 1726,
-                rel_type_name: "is a qualification of",
-                rh_object_uid: supertypeUid,
-                rh_object_name: supertypeName,
-                collection_uid: collectionUid,
-                collection_name: collectionName,
-                partial_definition: definition,
-                full_definition: definition,
-                language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
-                approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-              });
-            } else {
-              facts.push({
-                lh_object_uid: kindModel.uid,
-                lh_object_name: kindModel.name,
-                rel_type_uid: ASPECT_RELATION_UIDS.SPECIALIZATION_UID,
-                rel_type_name: "is a specialization of",
-                rh_object_uid: supertypeUid,
-                rh_object_name: supertypeName,
-                collection_uid: collectionUid,
-                collection_name: collectionName,
-                partial_definition: definition,
-                full_definition: definition,
-                language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
-                approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-              });
-            }
-          }
-        }
-      }
-
-      // Generate alternative name facts
-      facts.push(...this.generateAlternativeNameFacts(kindModel, collectionUid, collectionName));
-    }
-    // Handle IndividualAspect
-    else if (model.nature === "individual") {
-      // Cast to any to handle extended properties that might be present
-      const individualModel = model as IndividualAspect & {
-        qualification_value?: number | string;
-      };
-      const classifierNames = (model as any).classifierNames || [];
-
-      // Generate classification facts
-      if (individualModel.classifiers?.length) {
-        for (let i = 0; i < individualModel.classifiers.length; i++) {
-          const classifierUid = individualModel.classifiers[i];
-          const classifierName =
-            classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
-
-          facts.push({
-            lh_object_uid: individualModel.uid,
-            lh_object_name: individualModel.name,
-            rel_type_uid: 1225, // is classified as a
-            rel_type_name: "is classified as a",
-            rh_object_uid: classifierUid,
-            rh_object_name: classifierName,
-            partial_definition: `${individualModel.name} is classified as a ${classifierName}`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
-            approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-
-      // Generate possession facts
-      if (individualModel.possessed_by?.length) {
-        const possessedByNames = (model as any).possessed_by_names || [];
-        for (let i = 0; i < individualModel.possessed_by.length; i++) {
-          const possessor = individualModel.possessed_by[i];
-          // Handle both number and object formats
-          const possessorUid =
-            typeof possessor === "number" ? possessor : possessor.uid;
-          const possessorName =
-            possessedByNames[i] ||
-            (typeof possessor === "number"
-              ? nameMap.get(possessorUid) || `Entity ${possessorUid}`
-              : possessor.name);
-
-          facts.push({
-            lh_object_uid: possessorUid,
-            lh_object_name: possessorName,
-            rel_type_uid: 1727, // has as aspect
-            rel_type_name: "has as aspect",
-            rh_object_uid: individualModel.uid,
-            rh_object_name: individualModel.name,
-            partial_definition: `${possessorName} has as aspect ${individualModel.name}`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
-            approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-
-      // Generate quantification fact if value is present
-      if (
-        individualModel.qualification_value !== null &&
-        individualModel.qualification_value !== undefined
-      ) {
-        facts.push({
-          lh_object_uid: individualModel.uid,
-          lh_object_name: individualModel.name,
-          rel_type_uid: ASPECT_RELATION_UIDS.QUANTIFIED_AS_UID,
-          rel_type_name: "is quantified as",
-          rh_object_uid: null,
-          rh_object_name: individualModel.qualification_value.toString(),
-          partial_definition: `${individualModel.name} is quantified as ${individualModel.qualification_value}`,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
-          approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
-
-      // Generate alternative name facts
-      facts.push(...this.generateAlternativeNameFacts(individualModel, collectionUid, collectionName));
-    }
-
+        ? await this.nameReader.resolveNames(
+            [...new Set(model.supertypes.filter(Boolean))],
+            options?.visibleCollections,
+          )
+        : new Map<Uid, string>();
+    const facts = this.kindOfAspectFacts(model, nameMap);
     this.logger.debug(
       `Generated ${facts.length} facts for aspect: ${model.name}`,
     );
@@ -228,11 +177,153 @@ export class AspectWriter implements FactGenerator {
   }
 
   /**
-   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
+   * A new kind of aspect (#1111), in this order: its specializations, its
+   * alternative names, and the values the form adds, with temp UIDs after
+   * the kind's in row order. Rows left empty are skipped; the form's checks
+   * report them.
+   */
+  private kindOfAspectFacts(
+    payload: KindOfAspectPayload,
+    nameMap: Map<Uid, string>,
+  ): Fact[] {
+    const { collection } = payload.meta;
+    const R = KIND_OF_ASPECT_RELATIONS;
+
+    const supertypes = payload.supertypes
+      .map((uid, i) => ({ uid, clause: payload.definitions[i] ?? "" }))
+      .filter((s) => s.uid);
+    const values = payload.values.filter((v) => v.name.trim());
+
+    if (values.length > tempsLeftAfter(payload.uid)) {
+      throw new Error(
+        `A kind of aspect can have at most ${tempsLeftAfter(payload.uid)} new values in one submit`,
+      );
+    }
+
+    const named = (uid: Uid): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
+    const fact = (
+      lh: Named,
+      rel: Relation,
+      rh: Named,
+      extra: Partial<Fact> = {},
+    ): Fact => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
+
+    const aspect: Named = { uid: payload.uid, name: payload.name };
+    const facts: Fact[] = [];
+
+    for (const { uid, clause } of supertypes) {
+      const supertype = named(uid);
+      facts.push(
+        fact(
+          aspect,
+          R.SPECIALIZATION,
+          supertype,
+          definitionOf(supertype.name, clause),
+        ),
+      );
+    }
+
+    facts.push(
+      ...this.generateAlternativeNameFacts(
+        payload,
+        collection.uid,
+        collection.name,
+      ),
+    );
+
+    values.forEach((v, i) => {
+      const value: Named = {
+        uid: tempAfter(payload.uid, 1 + i),
+        name: v.name.trim(),
+      };
+      facts.push(qualificationFact(fact, value, aspect, v.definition));
+    });
+
+    return facts;
+  }
+
+  /**
+   * An aspect of an individual (#1118): its classification, its possession
+   * and its value, by the shared `domains/individual-aspect.ts`. A number is
+   * interned by its text: an existing value of 928234 with that exact text
+   * is reused, else it is new. A new quality or number takes the temp UID
+   * after the aspect's. Parts not picked yet are left out.
+   */
+  private async individualAspectFacts(
+    payload: IndividualAspectPayload,
+    options?: FactGenerationOptions,
+  ): Promise<Fact[]> {
+    const { collection } = payload.meta;
+    const value = payload.value;
+    const scope = options?.visibleCollections ?? [];
+    const picks = [
+      payload.kind,
+      payload.possessor,
+      value.mode === "quality" && !value.newQuality ? value.quality : 0,
+      value.mode === "number" ? value.unit : 0,
+    ];
+    const uids = [...new Set(picks.filter(Boolean))];
+    const nameMap =
+      options?.resolveNames !== false
+        ? await this.nameReader.resolveNames(uids, options?.visibleCollections)
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named | null =>
+      uid ? { uid, name: nameMap.get(uid) || `Entity ${uid}` } : null;
+
+    if (tempsLeftAfter(payload.uid) < 1) {
+      throw new Error(
+        `The aspect's temporary UID must be below ${MAX_TEMP_UID}`,
+      );
+    }
+    const next = tempAfter(payload.uid, 1);
+
+    const resolved = await resolveAspectValue(value, payload.kind, {
+      named,
+      ...numberReaders(this.archivistService, this.nameReader, scope),
+      newValueUid: () => ({ uid: next, first: true }),
+    });
+
+    const fact: FactOf = (lh, rel, rh, extra = {}) => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
+
+    return individualAspectFacts(fact, {
+      aspect: { uid: payload.uid, name: payload.name.trim() },
+      kind: named(payload.kind),
+      possessor: named(payload.possessor),
+      value: resolved,
+    });
+  }
+
+  /**
+   * Generate facts for alternative names (synonyms, abbreviations, codes)
    */
   private generateAlternativeNameFacts(
-    model: KindOfAspect | IndividualAspect,
-    collectionUid: number,
+    model: Pick<KindOfAspectPayload, "uid" | "name" | "alt_names">,
+    collectionUid: Uid,
     collectionName: string,
   ): Fact[] {
     const facts: Fact[] = [];
@@ -248,14 +339,13 @@ export class AspectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: model.uid,
             lh_object_name: synonym,
-            rel_type_uid: 1981,
+            rel_type_uid: "1981",
             rel_type_name: "is a synonym of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
+            partial_definition: "",
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -268,14 +358,13 @@ export class AspectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: model.uid,
             lh_object_name: abbreviation,
-            rel_type_uid: 1982,
+            rel_type_uid: "1982",
             rel_type_name: "is an abbreviation of",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
+            partial_definition: "",
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -288,34 +377,13 @@ export class AspectWriter implements FactGenerator {
           facts.push({
             lh_object_uid: model.uid,
             lh_object_name: code,
-            rel_type_uid: 1983,
+            rel_type_uid: "1983",
             rel_type_name: "is a code for",
             rh_object_uid: model.uid,
             rh_object_name: model.name,
-            partial_definition: `'${code}' is a code for '${model.name}'`,
+            partial_definition: "",
             collection_uid: collectionUid,
             collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
-            approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.inverses?.length) {
-      for (const inverse of alt_names.inverses) {
-        if (inverse.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: inverse,
-            rel_type_uid: 1986,
-            rel_type_name: "is an inverse of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: ASPECT_DEFAULTS.LANGUAGE_UID,
             approval_status: ASPECT_DEFAULTS.APPROVAL_STATUS,
           });
         }
@@ -323,55 +391,5 @@ export class AspectWriter implements FactGenerator {
     }
 
     return facts;
-  }
-
-  /**
-   * Collect all UIDs that need name resolution from the model
-   */
-  private collectUidsForResolution(
-    model: KindOfAspect | IndividualAspect,
-  ): number[] {
-    const uids: number[] = [];
-
-    if (model.nature === "kind") {
-      const kindModel = model as KindOfAspect;
-      // Collect from supertypes
-      uids.push(...(kindModel.supertypes || []));
-    } else if (model.nature === "individual") {
-      const individualModel = model as IndividualAspect;
-      // Collect from classifiers
-      uids.push(...(individualModel.classifiers || []));
-      // Collect from possessed_by (extract UIDs if objects)
-      const possessedByUids = (individualModel.possessed_by || []).map((p) =>
-        typeof p === "number" ? p : p.uid,
-      );
-      uids.push(...possessedByUids);
-    }
-
-    // Return unique UIDs
-    return [...new Set(uids)];
-  }
-
-  /**
-   * Batch resolve entity names from UIDs
-   */
-  private async resolveNames(uids: number[]): Promise<Map<number, string>> {
-    if (!uids || uids.length === 0) {
-      return new Map();
-    }
-
-    try {
-      const response = await this.nameReader.getNameBatch(uids, []);
-      const nameMap = new Map<number, string>();
-
-      response.names.forEach((item) => {
-        nameMap.set(item.uid, item.name);
-      });
-
-      return nameMap;
-    } catch (error) {
-      this.logger.warn("Failed to resolve names, using placeholders", error);
-      return new Map();
-    }
   }
 }

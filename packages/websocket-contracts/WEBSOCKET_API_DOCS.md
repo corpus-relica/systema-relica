@@ -520,23 +520,6 @@ Gets multiple semantic models by IDs.
 }
 ```
 
-##### `model/create`
-Creates a new semantic model.
-
-**Request**:
-```typescript
-{
-  action: 'model/create',
-  data: {
-    name: string,
-    description?: string,
-    schema: any
-  },
-  correlationId: string,
-  timestamp: number
-}
-```
-
 ##### `model/update`
 Updates an existing semantic model.
 

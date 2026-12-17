@@ -1,7 +1,6 @@
-import "@fontsource/roboto/300.css";
-import "@fontsource/roboto/400.css";
-import "@fontsource/roboto/500.css";
-import "@fontsource/roboto/700.css";
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/500.css";
 
 import React, { useEffect, useState, useContext } from "react";
 import {
@@ -22,6 +21,7 @@ import { Route } from "react-router-dom";
 
 import { authProvider } from "./authProvider";
 import { getSetupStatus, loadUserEnvironment } from "./PortalClient";
+import { SetupStatusFailure, setupStatusFailureOf } from "./api/setupStatus";
 import { SetupStatus } from "@relica/websocket-contracts";
 import { SETUP_STATES } from "@relica/constants";
 import { SetupWizard } from "./pages/Setup";
@@ -44,11 +44,16 @@ import Users from "./pages/Users";
 import Modelling from "./pages/Modelling/";
 import Collections from "./pages/Collections";
 import { ModellingSessionPage } from "./pages/Modelling/session";
-import Dashboard from "./Dashboard";
+import Dashboard from "./pages/Dashboard";
 import KindsListPage from "./components/KindsListPage";
 import Playground from "./pages/Playground";
+import MethodWorkspace from "./pages/MethodWorkspace";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Box, Typography, CircularProgress, Button } from "@mui/material";
+import { ThemeProvider } from "@mui/material/styles";
+import CssBaseline from "@mui/material/CssBaseline";
+import { darkTheme, lightTheme } from "./theme";
 
 const queryClient = new QueryClient();
 
@@ -63,7 +68,7 @@ const dataProvider = new Proxy(defaultDataProvider, {
       if (resource.startsWith("db/")) {
         return (ArchivistDataProvider as any)[name](
           resource.substring(3),
-          params
+          params,
         );
       }
       if (resource.startsWith("env/")) {
@@ -85,22 +90,19 @@ console.log(memStore);
 export const App = () => {
   const rootStore: any = useStores();
   const { factDataStore } = rootStore;
-  const { setCategories } = factDataStore;
 
   // State for setup status
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
 
   const [isCheckingSetup, setIsCheckingSetup] = useState(true);
-  const [setupError, setSetupError] = useState<string>("");
+  const [setupError, setSetupError] = useState<SetupStatusFailure | null>(null);
 
   // Check setup status on app startup
   useEffect(() => {
     const checkSetup = async () => {
       try {
         console.log("🔧 Checking setup status...");
-        const result = await getSetupStatus();
-        console.log("🔧 Setup status result:", result);
-        const status = result.status as SetupStatus;
+        const status = await getSetupStatus();
         console.log("!!!!! 🔧 Setup status checked:", status);
         setSetupStatus(status);
         setIsCheckingSetup(false);
@@ -110,23 +112,10 @@ export const App = () => {
           // await initializeApp();
         }
       } catch (error) {
+        // Not "setup is required": a backend that can't answer says nothing
+        // about setup, so say what failed instead of opening the wizard (#1367).
         console.error("Failed to check setup status:", error);
-        setSetupError(
-          `Setup check failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-
-        // If we can't check setup status, assume setup is required
-        // This handles cases where the API is down or auth is needed
-        console.log("🔧 Assuming setup is required due to API error");
-        setSetupStatus({
-          status: SETUP_STATES.IDLE,
-          stage: null,
-          message: "Setup required - unable to verify system status",
-          progress: 0,
-          timestamp: new Date().toISOString(),
-        });
+        setSetupError(setupStatusFailureOf(error));
         setIsCheckingSetup(false);
       }
     };
@@ -147,9 +136,6 @@ export const App = () => {
   //       factDataStore.addFacts(userEnv.facts);
   //     }
 
-  //     // Establish categories
-  //     await establishCats();
-
   //     console.log("✅ Application ready!");
 
   //   } catch (error) {
@@ -158,49 +144,63 @@ export const App = () => {
   //   }
   // };
 
-  // Show loading screen while checking setup
   if (isCheckingSetup) {
     return (
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-          fontSize: "1.2rem",
-        }}
-      >
-        🔄 Initializing Systema Relica...
-      </div>
+      <ThemeProvider theme={darkTheme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            height: "100vh",
+            gap: 2,
+          }}
+        >
+          <CircularProgress size={32} />
+          <Typography variant="body1" color="text.secondary">
+            Initializing Systema Relica...
+          </Typography>
+        </Box>
+      </ThemeProvider>
     );
   }
 
-  // Show error if we can't determine setup status
-  if (setupError && !setupStatus) {
-    console.log("❌ Setup status check failed:", setupError);
+  if (setupError) {
     return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-          fontSize: "1.2rem",
-          padding: "2rem",
-        }}
-      >
-        <div style={{ marginBottom: "1rem" }}>❌ Setup Status Check Failed</div>
-        <div style={{ fontSize: "1rem", color: "#666", textAlign: "center" }}>
-          {setupError}
-        </div>
-        <button
-          onClick={() => window.location.reload()}
-          style={{ marginTop: "1rem", padding: "0.5rem 1rem" }}
+      <ThemeProvider theme={darkTheme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            height: "100vh",
+            gap: 2,
+            p: 4,
+          }}
         >
-          🔄 Retry
-        </button>
-      </div>
+          <Typography variant="h6" color="error">
+            {setupError.title}
+          </Typography>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ textAlign: "center" }}
+          >
+            {setupError.message}
+          </Typography>
+          <Button
+            variant="outlined"
+            onClick={() => window.location.reload()}
+            sx={{ mt: 1 }}
+          >
+            Retry
+          </Button>
+        </Box>
+      </ThemeProvider>
     );
   }
 
@@ -215,14 +215,13 @@ export const App = () => {
           localStorage.removeItem("access_token");
 
           try {
-            const result = await getSetupStatus();
-            const status = result.status as SetupStatus;
+            const status = await getSetupStatus();
             setSetupStatus(status);
 
             console.log(
               "🔧 Setup status re-checked:",
               status,
-              SETUP_STATES.SETUP_COMPLETE
+              SETUP_STATES.SETUP_COMPLETE,
             );
 
             if (status.status === SETUP_STATES.SETUP_COMPLETE) {
@@ -233,7 +232,7 @@ export const App = () => {
           } catch (error) {
             console.error(
               "Failed to re-check setup status after completion:",
-              error
+              error,
             );
             // Fallback to page reload if something goes wrong
             window.location.reload();
@@ -253,6 +252,8 @@ export const App = () => {
         authProvider={authProvider}
         store={memStore}
         loginPage={Login}
+        theme={lightTheme}
+        darkTheme={darkTheme}
       >
         <Resource name="db/kinds" list={KindsListPage} />
         <CustomRoutes>
@@ -263,6 +264,7 @@ export const App = () => {
           <Route path="/settings" element={<Settings />} />
           <Route path="/users" element={<Users />} />
           <Route path="/playground" element={<Playground />} />
+          <Route path="/methods" element={<MethodWorkspace />} />
         </CustomRoutes>
       </Admin>
 

@@ -24,7 +24,9 @@ import {
 import { PrismEvents } from "@relica/websocket-contracts";
 import { SETUP_STATES } from "@relica/constants";
 import { withRetry, SetupError } from "../../utils/ErrorHandler";
+import { setupStatusFailureOf } from "../../api/setupStatus";
 import ProgressStage from "./ProgressStage";
+import SetupErrorStage from "./SetupErrorStage";
 import UserSetupForm from "./UserSetupForm";
 import DebugPanel from "../../components/DebugPanel";
 
@@ -34,15 +36,15 @@ const WizardContainer = styled(Container)(({ theme }) => ({
   flexDirection: "column",
   justifyContent: "center",
   padding: theme.spacing(3),
-  background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+  backgroundColor: theme.palette.background.default,
 }));
 
 const WelcomePaper = styled(Paper)(({ theme }) => ({
   padding: theme.spacing(4),
   textAlign: "center",
   marginBottom: theme.spacing(3),
-  background: "rgba(255, 255, 255, 0.95)",
-  backdropFilter: "blur(10px)",
+  backgroundColor: theme.palette.background.paper,
+  border: `1px solid ${theme.palette.divider}`,
 }));
 
 interface SetupWizardProps {
@@ -59,6 +61,8 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
+  const [startingSetup, setStartingSetup] = useState(false);
   const [guestTokenObtained, setGuestTokenObtained] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
@@ -87,7 +91,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     return () => {
       portalSocket.off(
         PrismEvents.SETUP_STATUS_UPDATE,
-        handleSetupStatusUpdate
+        handleSetupStatusUpdate,
       );
     };
   }, [error]);
@@ -119,13 +123,10 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
 
   const checkSetupStatus = async (showErrors = true) => {
     try {
-      const result = await withRetry(() => getSetupStatus(), {
+      const statusData = await withRetry(() => getSetupStatus(), {
         maxRetries: 3,
         baseDelay: 1000,
       });
-
-      // The HTTP API returns { success: true, status: {...} } so we need the status field
-      const statusData = result.status || result;
       setSetupStatus(statusData);
       setLoading(false);
       setRetryCount(0); // Reset retry count on success
@@ -140,13 +141,9 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       setRetryCount((prev) => prev + 1);
 
       if (showErrors) {
-        const setupError =
-          err instanceof SetupError ? err : SetupError.fromError(err);
-        setError(
-          `Connection failed: ${setupError.message}${
-            setupError.retryable ? " (retrying...)" : ""
-          }`
-        );
+        // Says which side failed (#1367); the retries have already run.
+        const failure = setupStatusFailureOf(err);
+        setError(`${failure.title}. ${failure.message}`);
       }
 
       setLoading(false);
@@ -173,13 +170,14 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       const setupError =
         err instanceof SetupError ? err : SetupError.fromError(err);
       setError(
-        `Authentication failed: ${setupError.message}. Please refresh and try again.`
+        `Authentication failed: ${setupError.message}. Please refresh and try again.`,
       );
     }
   };
 
   const handleStartSetup = async () => {
     setError("");
+    setStartingSetup(true);
 
     try {
       await obtainGuestToken();
@@ -193,18 +191,22 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
         // Status will be updated by the WebSocket or polling
         await checkSetupStatus(false); // Don't show errors immediately
       } else {
-        setError(result.message || "Setup initiation failed");
+        // Portal answers {success: false, error} (#1382)
+        setError(result.error || result.message || "Setup initiation failed");
       }
     } catch (err) {
       console.error("Failed to start setup:", err);
       const setupError =
         err instanceof SetupError ? err : SetupError.fromError(err);
       setError(`Setup failed to start: ${setupError.message}`);
+    } finally {
+      setStartingSetup(false);
     }
   };
 
   const handleCreateAdminUser = async (userData: AdminUserData) => {
     setError("");
+    setCreatingAdmin(true);
 
     try {
       const result = await withRetry(() => createAdminUser(userData), {
@@ -229,13 +231,18 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
         // Setup will continue automatically
         await checkSetupStatus(false);
       } else {
-        setError(result.message || "Failed to create admin user");
+        // Prism's reason, e.g. "Email isn't a valid address" (#1382)
+        setError(
+          result.error || result.message || "Failed to create admin user",
+        );
       }
     } catch (err) {
       console.error("Failed to create admin user:", err);
       const setupError =
         err instanceof SetupError ? err : SetupError.fromError(err);
       setError(`User creation failed: ${setupError.message}`);
+    } finally {
+      setCreatingAdmin(false);
     }
   };
 
@@ -309,9 +316,26 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       <WizardContainer maxWidth="md">
         <UserSetupForm
           onSubmit={handleCreateAdminUser}
-          loading={setupStatus.status === SETUP_STATES.CREATING_ADMIN_USER}
+          loading={creatingAdmin}
           error={error}
         />
+      </WizardContainer>
+    );
+  }
+
+  // Setup stopped: say why and offer Try again (#1382)
+  if (setupStatus.status === SETUP_STATES.ERROR) {
+    return (
+      <WizardContainer maxWidth="md">
+        <Paper elevation={10}>
+          <SetupErrorStage
+            error={setupStatus.error}
+            requestError={error && error !== setupStatus.error ? error : ""}
+            onTryAgain={handleStartSetup}
+            trying={startingSetup}
+          />
+        </Paper>
+        {import.meta.env.DEV && <DebugPanel />}
       </WizardContainer>
     );
   }

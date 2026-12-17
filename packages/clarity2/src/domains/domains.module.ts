@@ -4,6 +4,9 @@ import { AspectModule } from "./aspect/aspect.module";
 import { RoleModule } from "./role/role.module";
 import { RelationModule } from "./relation/relation.module";
 import { OccurrenceModule } from "./occurrence/occurrence.module";
+import { StateModule } from "./state/state.module";
+import { InformationModule } from "./information/information.module";
+import { TemporalEntityModule } from "./temporal-entity/temporal-entity.module";
 
 @Module({
   imports: [
@@ -12,6 +15,9 @@ import { OccurrenceModule } from "./occurrence/occurrence.module";
     RoleModule,
     RelationModule,
     OccurrenceModule,
+    StateModule,
+    InformationModule,
+    TemporalEntityModule,
   ],
   exports: [
     PhysicalObjectModule,
@@ -19,6 +25,9 @@ import { OccurrenceModule } from "./occurrence/occurrence.module";
     RoleModule,
     RelationModule,
     OccurrenceModule,
+    StateModule,
+    InformationModule,
+    TemporalEntityModule,
   ],
 })
 export class DomainsModule {}

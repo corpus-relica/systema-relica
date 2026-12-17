@@ -1,1228 +1,1239 @@
-import { describe, it, expect, beforeEach } from '@jest/globals';
-import type { StepSpec, EntityRef } from '@relica/types';
+import { describe, it, expect, jest } from "@jest/globals";
+import type { EntityRef, RowValue } from "@relica/types";
+import { SessionNotFoundError } from "../session/modelling-runtime";
+import { caller, fakeWriter, kg, setup, SCOPE } from "./session-fixtures";
 
-import { ModellingRuntime } from '../session/modelling-runtime';
-import { ProcedureRegistry } from '../session/procedure-registry';
-import { NullStepContextResolver } from '../session/null-step-context-resolver';
-import type { SemanticQueryService } from '../types/session-model.types';
+// The modelling session runtime (#1157): a person defines one concept step by
+// step, with nested "define new"; the payloads go through the forms' writers.
 
-// ---------------------------------------------------------------------------
-// Test fixtures — minimal StepSpec arrays
-// ---------------------------------------------------------------------------
+const BICYCLE = kg("1000000500", "bicycle");
+const BATTERY = kg("1000000600", "battery");
 
-const STEP_A1: StepSpec = {
-  id: 'a1',
-  label: 'Step A1',
-  description: 'First step of PROC_A',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'field1',
-      label: 'Field 1',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_A2: StepSpec = {
-  id: 'a2',
-  label: 'Step A2',
-  description: 'Second step of PROC_A',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'field2',
-      label: 'Field 2',
-      required: false,
-      sources: [
-        { kind: 'context' },
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_B',
-          returnField: 'resultField',
-        },
-      ],
-    },
-  ],
-  terminal: true,
-};
-
-const STEP_B1: StepSpec = {
-  id: 'b1',
-  label: 'Step B1',
-  description: 'Only step of PROC_B',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'resultField',
-      label: 'Result',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-  terminal: true,
-};
-
-const STEP_C1: StepSpec = {
-  id: 'c1',
-  label: 'Skippable Step',
-  description: 'A skippable step',
-  createPatterns: [],
-  skippable: true,
-  fields: [
-    {
-      id: 'optionalField',
-      label: 'Optional',
-      required: false,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_C2: StepSpec = {
-  id: 'c2',
-  label: 'Final Step',
-  description: 'Terminal',
-  createPatterns: [],
-  terminal: true,
-  fields: [],
-};
-
-const STEP_D1: StepSpec = {
-  id: 'd1',
-  label: 'Step D1',
-  description: 'First duplicate field step',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'shared',
-      label: 'Shared',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_D2: StepSpec = {
-  id: 'd2',
-  label: 'Step D2',
-  description: 'Second duplicate field step',
-  createPatterns: [],
-  terminal: true,
-  fields: [
-    {
-      id: 'shared',
-      label: 'Shared Again',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_E1: StepSpec = {
-  id: 'e1',
-  label: 'Entity Step',
-  description: 'Creates the subject entity',
-  createPatterns: ['?subject 1146 ?supertype'],
-  fields: [
-    {
-      id: 'name',
-      label: 'Name',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-    {
-      id: 'supertype',
-      label: 'Supertype',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_E2: StepSpec = {
-  id: 'e2',
-  label: 'Review',
-  description: 'Terminal review step',
-  createPatterns: [],
-  terminal: true,
-  fields: [],
-};
-
-const STEP_PARENT: StepSpec = {
-  id: 'p1',
-  label: 'Parent',
-  description: 'Push child',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'child',
-      label: 'Child',
-      required: false,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_CHILD',
-          returnField: 'grandchild',
-        },
-      ],
-    },
-  ],
-};
-
-const STEP_CHILD: StepSpec = {
-  id: 'c1',
-  label: 'Child',
-  description: 'Push grandchild',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'grandchild',
-      label: 'Grandchild',
-      required: false,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_GRANDCHILD',
-          returnField: 'name',
-        },
-      ],
-    },
-  ],
-};
-
-const STEP_GRANDCHILD: StepSpec = {
-  id: 'g1',
-  label: 'Grandchild',
-  description: 'Creates draft output',
-  terminal: true,
-  createPatterns: ['?subject 1146 ?supertype'],
-  fields: [
-    {
-      id: 'name',
-      label: 'Name',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-    {
-      id: 'supertype',
-      label: 'Supertype',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_RETURN_PARENT: StepSpec = {
-  id: 'rp1',
-  label: 'Return Parent',
-  description: 'Invokes a multi-step child',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'result',
-      label: 'Result',
-      required: false,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_MULTI_CHILD',
-          returnField: 'name',
-        },
-      ],
-    },
-  ],
-};
-
-const STEP_MULTI_CHILD_1: StepSpec = {
-  id: 'mc1',
-  label: 'Name',
-  description: 'Captures the child return value',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'name',
-      label: 'Name',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_MULTI_CHILD_2: StepSpec = {
-  id: 'mc2',
-  label: 'Review',
-  description: 'Terminal child review',
-  terminal: true,
-  createPatterns: [],
-  fields: [],
-};
-
-const STEP_F1: StepSpec = {
-  id: 'f1',
-  label: 'Step F1',
-  description: 'First step',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'first',
-      label: 'First',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_F2: StepSpec = {
-  id: 'f2',
-  label: 'Step F2',
-  description: 'Second step',
-  createPatterns: [],
-  fields: [
-    {
-      id: 'second',
-      label: 'Second',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_F3: StepSpec = {
-  id: 'f3',
-  label: 'Step F3',
-  description: 'Third step',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'third',
-      label: 'Third',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_OVERWRITE_PARENT: StepSpec = {
-  id: 'op1',
-  label: 'Overwrite Parent',
-  description: 'Receives a child-produced value',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'child-entity',
-      label: 'Child Entity',
-      required: false,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_CHILD_ENTITY',
-          returnField: 'name',
-        },
-      ],
-    },
-  ],
-};
-
-const STEP_CHILD_ENTITY: StepSpec = {
-  id: 'ce1',
-  label: 'Create Entity',
-  description: 'Creates a draft entity and returns it',
-  terminal: true,
-  createPatterns: ['?subject 1146 ?supertype'],
-  fields: [
-    {
-      id: 'name',
-      label: 'Name',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-    {
-      id: 'supertype',
-      label: 'Supertype',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_MULTI_BUNDLE_CHILD: StepSpec = {
-  id: 'mb1',
-  label: 'Create Two Bundles',
-  description: 'Creates one returned entity and one unrelated draft entity',
-  terminal: true,
-  createPatterns: ['?subject 1146 ?supertype', '?extra 1146 ?extra-supertype'],
-  fields: [
-    {
-      id: 'name',
-      label: 'Name',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-    {
-      id: 'supertype',
-      label: 'Supertype',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-    {
-      id: 'extra',
-      label: 'Extra',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-    {
-      id: 'extra-supertype',
-      label: 'Extra Supertype',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_PROPAGATION_PARENT: StepSpec = {
-  id: 'pp1',
-  label: 'Propagation Parent',
-  description: 'Copies a child-created draft entity into another field',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'child-entity',
-      label: 'Child Entity',
-      required: false,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_CHILD_ENTITY',
-          returnField: 'name',
-        },
-      ],
-    },
-    {
-      id: 'mirrored-entity',
-      label: 'Mirrored Entity',
-      required: true,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_MULTI_BUNDLE_PARENT: StepSpec = {
-  id: 'mbp1',
-  label: 'Multi Bundle Parent',
-  description: 'Adopts only part of a child frame output',
-  terminal: true,
-  createPatterns: [],
-  fields: [
-    {
-      id: 'child-entity',
-      label: 'Child Entity',
-      required: false,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_MULTI_BUNDLE_CHILD',
-          returnField: 'name',
-        },
-      ],
-    },
-    {
-      id: 'mirrored-entity',
-      label: 'Mirrored Entity',
-      required: false,
-      sources: [{ kind: 'context' }],
-    },
-  ],
-};
-
-const STEP_COMMIT_REVISE_PARENT: StepSpec = {
-  id: 'cr1',
-  label: 'Commit Revise Parent',
-  description: 'Produces a fact from a returned child value',
-  terminal: true,
-  createPatterns: ['?subject 5652 ?child-entity'],
-  fields: [
-    {
-      id: 'child-entity',
-      label: 'Child Entity',
-      required: true,
-      sources: [
-        {
-          kind: 'child-procedure',
-          procedureId: 'PROC_CHILD_ENTITY',
-          returnField: 'name',
-        },
-      ],
-    },
-  ],
-};
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeEntityRef(uid: number, name: string): EntityRef {
-  return { uid, name, isDraft: uid < 0 };
+/** Walk DNKPO from "What it is" to the last step without filling anything else. */
+async function toLastStep(runtime: any, sessionId: string, who = caller()) {
+  let vm = await runtime.get(sessionId, who);
+  if (!vm.currentStep.skippable) {
+    vm = await runtime.apply(sessionId, { type: "NEXT" }, who);
+  }
+  while (!vm.isTerminalStep) {
+    vm = await runtime.apply(sessionId, { type: "SKIP" }, who);
+  }
+  return vm;
 }
 
-const nullQueryService: SemanticQueryService = {
-  queryCandidates: async () => [],
-  directSupertypes: async () => [],
-  discriminatingConceptualAspects: async () => [],
-  qualifyingAspectsForSupertypeAxes: async () => [],
-  candidateConceptualAspectsForNewQualification: async () => [],
-};
-
-function createRuntime(registry?: ProcedureRegistry): ModellingRuntime {
-  const reg =
-    registry ??
-    new ProcedureRegistry()
-      .register('PROC_A', [STEP_A1, STEP_A2])
-      .register('PROC_B', [STEP_B1])
-      .register('PROC_C', [STEP_C1, STEP_C2])
-      .register('PROC_D', [STEP_D1, STEP_D2])
-      .register('PROC_E', [STEP_E1, STEP_E2])
-      .register('PROC_PARENT', [STEP_PARENT])
-      .register('PROC_CHILD', [STEP_CHILD])
-      .register('PROC_GRANDCHILD', [STEP_GRANDCHILD])
-      .register('PROC_RETURN_PARENT', [STEP_RETURN_PARENT])
-      .register('PROC_MULTI_CHILD', [STEP_MULTI_CHILD_1, STEP_MULTI_CHILD_2])
-      .register('PROC_F', [STEP_F1, STEP_F2, STEP_F3])
-      .register('PROC_OVERWRITE_PARENT', [STEP_OVERWRITE_PARENT])
-      .register('PROC_CHILD_ENTITY', [STEP_CHILD_ENTITY])
-      .register('PROC_MULTI_BUNDLE_CHILD', [STEP_MULTI_BUNDLE_CHILD])
-      .register('PROC_PROPAGATION_PARENT', [STEP_PROPAGATION_PARENT])
-      .register('PROC_MULTI_BUNDLE_PARENT', [STEP_MULTI_BUNDLE_PARENT])
-      .register('PROC_COMMIT_REVISE_PARENT', [STEP_COMMIT_REVISE_PARENT]);
-  return new ModellingRuntime(
-    reg,
-    new NullStepContextResolver(),
-    nullQueryService,
+async function startEbike(runtime: any, who = caller()) {
+  return runtime.init(
+    "DNKPO",
+    {
+      "dnkpo-what": {
+        name: "e-bike",
+        supertype: BICYCLE,
+        definition: "that has a motor",
+      },
+    },
+    who,
   );
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-describe('ModellingRuntime', () => {
-  let runtime: ModellingRuntime;
-
-  beforeEach(() => {
-    runtime = createRuntime();
-  });
-
-  // -------------------------------------------------------------------------
-  // Init
-  // -------------------------------------------------------------------------
-
-  describe('init', () => {
-    it('should return sessionId and viewModel at first step', async () => {
-      const { sessionId, viewModel } = await runtime.init('PROC_A');
-      expect(sessionId).toBeDefined();
-      expect(viewModel.activeFrame.currentStepId).toBe('a1');
-      expect(viewModel.status).toBe('in-progress');
-    });
-
-    it('should have a single frame in the stack', async () => {
-      const { viewModel } = await runtime.init('PROC_A');
-      expect(viewModel.stack).toHaveLength(1);
-      expect(viewModel.stack[0].procedureId).toBe('PROC_A');
-    });
-
-    it('should pre-populate fieldValues from initialContext', async () => {
-      const entity = makeEntityRef(100, 'TestEntity');
-      const { sessionId } = await runtime.init('PROC_A', {
-        field1: entity,
-      });
-      // The NullStepContextResolver doesn't expose fieldValues directly,
-      // but we can verify by calling NEXT (which should pass since field1 is set)
-      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vm.activeFrame.currentStepId).toBe('a2');
-    });
-
-    it('should throw for unknown procedureId', async () => {
-      await expect(runtime.init('UNKNOWN')).rejects.toThrow(
-        'Unknown procedure',
-      );
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // SET_FIELD
-  // -------------------------------------------------------------------------
-
-  describe('SET_FIELD', () => {
-    it('should set a field value', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      const entity = makeEntityRef(-1, 'Draft');
-      const vm = await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: entity,
-      });
-      expect(vm.activeFrame.currentStepId).toBe('a1'); // still on same step
-      expect(vm.status).toBe('in-progress');
-    });
-
-    it('should clear a field with null', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(-1, 'Draft'),
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: null,
-      });
-      // field1 is now null → NEXT should fail validation
-      const vmNext = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmNext.activeFrame.currentStepId).toBe('a1');
-      expect(vmNext.validationIssues.length).toBeGreaterThan(0);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // NEXT — linear step advancement
-  // -------------------------------------------------------------------------
-
-  describe('NEXT', () => {
-    it('should advance to next step when required fields are set', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vm.activeFrame.currentStepId).toBe('a2');
-    });
-
-    it('should reject NEXT with validation issues when required field is missing', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      // Don't set field1 (required)
-      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vm.activeFrame.currentStepId).toBe('a1'); // did not advance
-      expect(vm.validationIssues.length).toBeGreaterThan(0);
-      expect(vm.validationIssues[0].code).toBe('REQUIRED_FIELD_MISSING');
-    });
-
-    it('should transition to pending-commit on terminal root step', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      // Fill step a1
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      // Now on step a2 (terminal, no required fields)
-      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vm.status).toBe('pending-commit');
-    });
-
-    it('should not leak same-id field values into later steps', async () => {
-      const { sessionId } = await runtime.init('PROC_D');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'shared',
-        value: 'Step 1 value',
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-
-      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vm.activeFrame.currentStepId).toBe('d2');
-      expect(vm.validationIssues[0].code).toBe('REQUIRED_FIELD_MISSING');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // SKIP
-  // -------------------------------------------------------------------------
-
-  describe('SKIP', () => {
-    it('should advance on skippable step', async () => {
-      const { sessionId } = await runtime.init('PROC_C');
-      const vm = await runtime.apply(sessionId, { type: 'SKIP' });
-      expect(vm.activeFrame.currentStepId).toBe('c2');
-    });
-
-    it('should not advance on non-skippable step', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      // step a1 is not skippable — SCION won't match the transition
-      const vm = await runtime.apply(sessionId, { type: 'SKIP' });
-      expect(vm.activeFrame.currentStepId).toBe('a1');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // PUSH_CHILD
-  // -------------------------------------------------------------------------
-
-  describe('PUSH_CHILD', () => {
-    it('should push a child frame onto the stack', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      // Move to step a2 first
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-
-      const vm = await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'field2',
-        procedureId: 'PROC_B',
-      });
-      expect(vm.stack).toHaveLength(2);
-      expect(vm.activeFrame.procedureId).toBe('PROC_B');
-      expect(vm.activeFrame.currentStepId).toBe('b1');
-    });
-
-    it('should set parentReturn on child frame', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-
-      const vm = await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'field2',
-        procedureId: 'PROC_B',
-      });
-      // Stack[1] is the child — verify it's the active frame with PROC_B
-      expect(vm.stack[1].procedureId).toBe('PROC_B');
-      expect(vm.stack[0].procedureId).toBe('PROC_A');
-    });
-
-    it('should not inherit the parent subject unless explicitly seeded', async () => {
-      const { sessionId } = await runtime.init('PROC_OVERWRITE_PARENT', {
-        subject: makeEntityRef(200, 'Pump'),
-      });
-
-      const vm = await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child-entity',
-        procedureId: 'PROC_CHILD_ENTITY',
-      });
-
-      expect(vm.stack).toHaveLength(2);
-      expect(vm.activeFrame.procedureId).toBe('PROC_CHILD_ENTITY');
-      expect(vm.draftEntities).toHaveLength(0);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // RETURN (child completion via NEXT on terminal child step)
-  // -------------------------------------------------------------------------
-
-  describe('child return', () => {
-    let sessionId: string;
-
-    beforeEach(async () => {
-      const result = await runtime.init('PROC_A');
-      sessionId = result.sessionId;
-
-      // Advance to a2
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-
-      // Push child PROC_B
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'field2',
-        procedureId: 'PROC_B',
+describe("ModellingRuntime", () => {
+  describe("starting a session", () => {
+    it("lists the procedures with what they fill", () => {
+      const { runtime } = setup();
+      const ids = runtime.listProcedures().map((p) => p.id);
+      expect(ids).toEqual(["DNKPO", "DNKA", "DNKR", "DNKRel", "DNKO"]);
+      expect(runtime.listProcedures()[0]).toMatchObject({
+        payloadType: "kind-of-physical-object",
+        category: "physical-object",
+        rootable: true,
       });
     });
 
-    it('should pop child frame on NEXT at terminal child step', async () => {
-      // Fill child required field
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'resultField',
-        value: makeEntityRef(-1, 'NewAspect'),
-      });
-      const vm = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vm.stack).toHaveLength(1);
-      expect(vm.activeFrame.procedureId).toBe('PROC_A');
-      expect(vm.activeFrame.currentStepId).toBe('a2');
-    });
-
-    it('should inject return value into parent field', async () => {
-      const childEntity = makeEntityRef(-1, 'NewAspect');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'resultField',
-        value: childEntity,
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      // After return, parent can proceed to commit (a2 is terminal, field2 now has value)
-      const vmCommit = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmCommit.status).toBe('pending-commit');
-    });
-
-    it('should return the child subject entity rather than a duplicate string identity', async () => {
-      const { sessionId } = await runtime.init('PROC_OVERWRITE_PARENT');
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child-entity',
-        procedureId: 'PROC_CHILD_ENTITY',
-        seedContext: {
-          supertype: makeEntityRef(790229, 'aspect'),
+    it("pre-fills any step, by step and field (#1161)", async () => {
+      const { runtime } = setup();
+      const { sessionId, viewModel } = await runtime.init(
+        "DNKPO",
+        {
+          "dnkpo-what": {
+            name: "e-bike",
+            supertype: BICYCLE,
+            definition: "that has a motor",
+          },
+          "dnkpo-names": { abbreviations: ["ebike"] },
         },
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Drive Type',
-      });
-
-      const vmAfterReturn = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmAfterReturn.draftEntities).toHaveLength(1);
-      expect(vmAfterReturn.draftEntities[0].uid).toBeLessThan(0);
-      expect(vmAfterReturn.draftEntities[0].name).toBe('Drive Type');
-    });
-
-    it('should return values authored on an earlier child step', async () => {
-      const { sessionId: multiSessionId } =
-        await runtime.init('PROC_RETURN_PARENT');
-
-      await runtime.apply(multiSessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'result',
-        procedureId: 'PROC_MULTI_CHILD',
-      });
-      await runtime.apply(multiSessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Returned Name',
-      });
-      await runtime.apply(multiSessionId, { type: 'NEXT' });
-
-      const vmAfterReturn = await runtime.apply(multiSessionId, {
-        type: 'NEXT',
-      });
-      expect(vmAfterReturn.stack).toHaveLength(1);
-
-      const vmPendingCommit = await runtime.apply(multiSessionId, {
-        type: 'NEXT',
-      });
-      expect(vmPendingCommit.status).toBe('pending-commit');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // BACK
-  // -------------------------------------------------------------------------
-
-  describe('BACK', () => {
-    it('should retreat to previous step', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
+        caller(),
+      );
+      expect(viewModel.stepNumber).toBe(1);
+      expect(viewModel.stack[0].subjectName).toBe("e-bike");
+      const names = await runtime.apply(sessionId, { type: "NEXT" }, caller());
       expect(
-        (await runtime.apply(sessionId, { type: 'BACK' })).activeFrame
-          .currentStepId,
-      ).toBe('a1');
+        names.resolvedFields.find((f) => f.spec.id === "abbreviations")
+          ?.currentValue,
+      ).toEqual(["ebike"]);
     });
 
-    it('should be a no-op on first step of root frame', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      const vm = await runtime.apply(sessionId, { type: 'BACK' });
-      expect(vm.activeFrame.currentStepId).toBe('a1');
-      expect(vm.stack).toHaveLength(1);
+    it("refuses a pre-fill for a step or field that does not exist", async () => {
+      const { runtime } = setup();
+      await expect(
+        runtime.init("DNKPO", { nowhere: { name: "x" } }, caller()),
+      ).rejects.toThrow('No step "nowhere"');
+      await expect(
+        runtime.init("DNKPO", { "dnkpo-what": { colour: "x" } }, caller()),
+      ).rejects.toThrow('has no field "colour"');
     });
 
-    it('should pop child frame on BACK from first step of child', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'field2',
-        procedureId: 'PROC_B',
-      });
-
-      const vm = await runtime.apply(sessionId, { type: 'BACK' });
-      expect(vm.stack).toHaveLength(1);
-      expect(vm.activeFrame.procedureId).toBe('PROC_A');
+    it("refuses a caller with no collections: nothing is read unscoped (#990)", async () => {
+      const { runtime } = setup();
+      await expect(
+        runtime.init("DNKPO", undefined, {
+          actor: { userId: "7", kind: "user" },
+          readContext: { visibleCollections: [] },
+        }),
+      ).rejects.toThrow("visible collections");
     });
 
-    it('should preserve draft entities still referenced by step state on BACK', async () => {
-      const { sessionId } = await runtime.init('PROC_E');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Centrifugal Pump',
+    it("previews the session from the start", async () => {
+      const { runtime, writer } = setup();
+      const { viewModel } = await startEbike(runtime);
+      expect(viewModel.preview?.key).toBeTruthy();
+      expect(viewModel.preview?.facts[0]).toMatchObject({
+        lh_object_uid: "1",
+        lh_object_name: "e-bike",
+        rh_object_uid: BICYCLE.uid,
       });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'supertype',
-        value: makeEntityRef(730044, 'Physical Object'),
+      expect((writer as any).models[0].supertypes).toEqual([BICYCLE.uid]);
+    });
+  });
+
+  describe("ownership (#1159)", () => {
+    it("answers another user exactly as for an unknown session", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      const other = caller("8");
+      await expect(runtime.get(sessionId, other)).rejects.toThrow(
+        SessionNotFoundError,
+      );
+      await expect(
+        runtime.apply(sessionId, { type: "NEXT" }, other),
+      ).rejects.toThrow("Session not found");
+      await expect(runtime.abort(sessionId, other)).rejects.toThrow(
+        "Session not found",
+      );
+      await expect(
+        runtime.commit(
+          sessionId,
+          { previewKey: "x", collection: { uid: "1", name: "" } },
+          other,
+          async () => [],
+        ),
+      ).rejects.toThrow("Session not found");
+      await expect(runtime.get("no-such-session", caller())).rejects.toThrow(
+        "Session not found",
+      );
+      // The owner still has it
+      await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
+        sessionId,
       });
-
-      const vmAfterNext = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmAfterNext.draftEntities).toHaveLength(1);
-      expect(vmAfterNext.draftFacts).toHaveLength(1);
-
-      const vmAfterBack = await runtime.apply(sessionId, { type: 'BACK' });
-      expect(vmAfterBack.activeFrame.currentStepId).toBe('e1');
-      expect(vmAfterBack.draftFacts).toHaveLength(0);
-      expect(vmAfterBack.draftEntities).toHaveLength(1);
     });
 
-    it('should invalidate grandchild draft output when discarding a child frame', async () => {
-      const { sessionId } = await runtime.init('PROC_PARENT');
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child',
-        procedureId: 'PROC_CHILD',
+    it("lists only the caller's own sessions", async () => {
+      const { runtime } = setup();
+      await startEbike(runtime);
+      await startEbike(runtime, caller("8"));
+      const mine = await runtime.list(caller());
+      expect(mine).toHaveLength(1);
+      expect(mine[0]).toMatchObject({
+        procedureId: "DNKPO",
+        subjectName: "e-bike",
+        currentStepLabel: "What it is",
+        status: "in-progress",
       });
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'grandchild',
-        procedureId: 'PROC_GRANDCHILD',
-        seedContext: {
-          supertype: makeEntityRef(790229, 'aspect'),
+    });
+
+    it("records who made each change (#1161)", async () => {
+      const { runtime, store } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that has a motor",
+          fromProposalId: "p1",
         },
+        caller(),
+      );
+      const record = await store.get(sessionId);
+      expect(record?.history.map((h) => h.event)).toEqual([
+        "INIT",
+        "SET_FIELD",
+      ]);
+      expect(record?.history[1]).toMatchObject({
+        actor: { userId: "7", kind: "user" },
+        fieldId: "definition",
+        fromProposalId: "p1",
       });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Drive Type',
-      });
-      const vmAfterGrandchild = await runtime.apply(sessionId, {
-        type: 'NEXT',
-      });
-      expect(vmAfterGrandchild.draftEntities).toHaveLength(1);
-      expect(vmAfterGrandchild.stack).toHaveLength(2);
+    });
+  });
 
-      const vmAfterDiscardChild = await runtime.apply(sessionId, {
-        type: 'BACK',
-      });
-      expect(vmAfterDiscardChild.stack).toHaveLength(1);
-      expect(vmAfterDiscardChild.draftEntities).toHaveLength(0);
-      expect(vmAfterDiscardChild.draftFacts).toHaveLength(0);
+  describe("driving a session", () => {
+    it("refuses NEXT while a required field is empty, naming it", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await runtime.init("DNKPO", undefined, caller());
+      const vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      expect(vm.currentStep.id).toBe("dnkpo-what");
+      expect(vm.validationIssues.map((i) => i.fieldId)).toEqual([
+        "name",
+        "supertype",
+        "definition",
+      ]);
     });
 
-    it('should clear later-step plain values when backing up', async () => {
-      const { sessionId } = await runtime.init('PROC_F');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'first',
-        value: 'one',
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'second',
-        value: 'two',
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'third',
-        value: 'three',
-      });
+    it("refuses a field that is not on the step, and a list for a single value", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await expect(
+        runtime.apply(
+          sessionId,
+          { type: "SET_FIELD", fieldId: "codes", value: [] },
+          caller(),
+        ),
+      ).rejects.toThrow('has no field "codes"');
+      await expect(
+        runtime.apply(
+          sessionId,
+          { type: "SET_FIELD", fieldId: "name", value: ["a"] },
+          caller(),
+        ),
+      ).rejects.toThrow("takes one value");
+    });
 
-      const vmAfterBack = await runtime.apply(sessionId, { type: 'BACK' });
-      expect(vmAfterBack.activeFrame.currentStepId).toBe('f2');
+    it("marks the preview stale after a change on the step, fresh after moving on", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      let vm = await runtime.apply(
+        sessionId,
+        { type: "SET_FIELD", fieldId: "name", value: "pedelec" },
+        caller(),
+      );
+      expect(vm.preview?.stale).toBe(true);
+      vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      expect(vm.preview?.stale).toBeUndefined();
+      expect(vm.preview?.facts[0].lh_object_name).toBe("pedelec");
+    });
 
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      const vmAtStepThree = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmAtStepThree.activeFrame.currentStepId).toBe('f3');
-      expect(vmAtStepThree.validationIssues[0].code).toBe(
-        'REQUIRED_FIELD_MISSING',
+    it("keeps values when going back, and does nothing on the root's first step (#1161)", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(
+        sessionId,
+        { type: "SET_FIELD", fieldId: "synonyms", value: ["pedelec"] },
+        caller(),
+      );
+      await runtime.apply(sessionId, { type: "BACK" }, caller());
+      let vm = await runtime.apply(sessionId, { type: "BACK" }, caller());
+      expect(vm.currentStep.id).toBe("dnkpo-what");
+      expect(vm.isFirstStepOfRoot).toBe(true);
+      vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      expect(
+        vm.resolvedFields.find((f) => f.spec.id === "synonyms")?.currentValue,
+      ).toEqual(["pedelec"]);
+    });
+
+    it("drops what a skipped step held", async () => {
+      const { runtime, writer } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(
+        sessionId,
+        { type: "SET_FIELD", fieldId: "synonyms", value: ["pedelec"] },
+        caller(),
+      );
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
+      const last = (writer as any).models.at(-1);
+      expect(last.alt_names.synonyms).toEqual([]);
+    });
+
+    it("refuses SKIP on a step that must be filled", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await expect(
+        runtime.apply(sessionId, { type: "SKIP" }, caller()),
+      ).rejects.toThrow("can't be skipped");
+    });
+  });
+
+  describe("defining something new along the way (#1163)", () => {
+    async function toParts(runtime: any) {
+      const started = await startEbike(runtime);
+      for (let i = 0; i < 3; i++) {
+        await runtime.apply(
+          started.sessionId,
+          { type: i === 0 ? "NEXT" : "SKIP" },
+          caller(),
+        );
+      }
+      const vm = await runtime.get(started.sessionId, caller());
+      expect(vm.currentStep.id).toBe("dnkpo-parts");
+      return started.sessionId;
+    }
+
+    it("pushes a child for a row cell, and its new kind comes back into that cell", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
+      let vm = await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
+        },
+        caller(),
+      );
+      expect(vm.stack.map((f) => f.procedureId)).toEqual(["DNKPO", "DNKPO"]);
+      expect(vm.activeFrame.subjectName).toBe("hub motor");
+      expect(vm.drafts.map((d) => d.name)).toEqual(["e-bike", "hub motor"]);
+
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "supertype",
+          value: kg("1000000700", "electric motor"),
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that turns the wheel",
+        },
+        caller(),
+      );
+      vm = await runtime.get(sessionId, caller());
+      for (let guard = 0; vm.stack.length > 1; guard++) {
+        if (guard > 20) throw new Error("child never returned");
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+      }
+      expect(vm.currentStep.id).toBe("dnkpo-parts");
+      const rows = vm.resolvedFields[0].currentValue as RowValue[];
+      expect((rows[0].part as EntityRef).name).toBe("hub motor");
+      expect((rows[0].part as EntityRef).isDraft).toBe(true);
+      expect(vm.drafts.find((d) => d.name === "hub motor")?.complete).toBe(
+        true,
       );
     });
 
-    it('should invalidate child draft output when overwriting a returned value', async () => {
-      const { sessionId } = await runtime.init('PROC_OVERWRITE_PARENT');
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child-entity',
-        procedureId: 'PROC_CHILD_ENTITY',
-        seedContext: {
-          supertype: makeEntityRef(790229, 'aspect'),
+    it("writes the child first, the parent referring to it by the child's temp UID", async () => {
+      const writer = fakeWriter();
+      const { runtime } = setup({ writer });
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
         },
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Drive Type',
-      });
-
-      const vmAfterReturn = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmAfterReturn.stack).toHaveLength(1);
-      expect(vmAfterReturn.draftEntities).toHaveLength(1);
-      expect(vmAfterReturn.draftFacts).toHaveLength(1);
-
-      const vmAfterOverwrite = await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'child-entity',
-        value: makeEntityRef(100, 'Operating Principle'),
-      });
-      expect(vmAfterOverwrite.draftEntities).toHaveLength(0);
-      expect(vmAfterOverwrite.draftFacts).toHaveLength(0);
-    });
-
-    it('should preserve a child subtree that is still referenced elsewhere', async () => {
-      const { sessionId } = await runtime.init('PROC_PROPAGATION_PARENT');
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child-entity',
-        procedureId: 'PROC_CHILD_ENTITY',
-        seedContext: {
-          supertype: makeEntityRef(790229, 'aspect'),
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "supertype",
+          value: kg("1000000700", "electric motor"),
         },
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Drive Type',
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'mirrored-entity',
-        value: makeEntityRef(-1, 'Drive Type'),
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'child-entity',
-        value: makeEntityRef(100, 'Operating Principle'),
-      });
-
-      const vmAfterOverwrite = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmAfterOverwrite.status).toBe('pending-commit');
-      expect(vmAfterOverwrite.draftEntities).toHaveLength(1);
-      expect(vmAfterOverwrite.draftFacts).toHaveLength(1);
-    });
-
-    it('should preserve only the adopted portion of a child frame output', async () => {
-      const { sessionId } = await runtime.init('PROC_MULTI_BUNDLE_PARENT');
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child-entity',
-        procedureId: 'PROC_MULTI_BUNDLE_CHILD',
-        seedContext: {
-          supertype: makeEntityRef(790229, 'aspect'),
-          extra: 'Auxiliary Aspect',
-          'extra-supertype': makeEntityRef(790229, 'aspect'),
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that turns the wheel",
         },
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Drive Type',
-      });
-
-      const vmAfterReturn = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmAfterReturn.draftEntities).toHaveLength(2);
-      expect(vmAfterReturn.draftFacts).toHaveLength(2);
-
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'mirrored-entity',
-        value: makeEntityRef(-1, 'Drive Type'),
-      });
-
-      const vmAfterOverwrite = await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'child-entity',
-        value: makeEntityRef(100, 'Operating Principle'),
-      });
-
-      expect(vmAfterOverwrite.draftEntities).toHaveLength(1);
-      expect(vmAfterOverwrite.draftEntities[0].name).toBe('Drive Type');
-      expect(vmAfterOverwrite.draftFacts).toHaveLength(1);
-      expect(vmAfterOverwrite.draftFacts[0].lh_object_name).toBe('Drive Type');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // Pending-commit lifecycle
-  // -------------------------------------------------------------------------
-
-  describe('pending-commit lifecycle', () => {
-    let sessionId: string;
-
-    beforeEach(async () => {
-      const result = await runtime.init('PROC_A');
-      sessionId = result.sessionId;
-
-      // Navigate to pending-commit
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' }); // → a2
-      await runtime.apply(sessionId, { type: 'NEXT' }); // → pending-commit
+        caller(),
+      );
+      let vm = await runtime.get(sessionId, caller());
+      for (let guard = 0; vm.stack.length > 1; guard++) {
+        if (guard > 20) throw new Error("child never returned");
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+      }
+      const facts = vm.preview!.facts;
+      const child = facts.find(
+        (f) => f.lh_object_name === "hub motor" && f.rel_type_uid === "1146",
+      )!;
+      const parent = facts.find((f) => f.lh_object_name === "e-bike")!;
+      const part = facts.find((f) => f.rel_type_uid === "5519")!;
+      expect(child.lh_object_uid).toBe("1");
+      expect(parent.lh_object_uid).toBe("2"); // the next temp after the child
+      expect(part.lh_object_uid).toBe(child.lh_object_uid);
+      expect(part.rh_object_uid).toBe(parent.lh_object_uid);
     });
 
-    it('should be in pending-commit status', async () => {
-      // Re-check by applying a no-op — but we can't since SCION doesn't
-      // match unknown events. Instead verify from the last NEXT result.
-      // Let's just use BACK to verify we were in pending-commit
-      const vm = await runtime.apply(sessionId, { type: 'BACK' });
-      // BACK from pending_commit returns to running at last step
-      expect(vm.status).toBe('in-progress');
-      expect(vm.activeFrame.currentStepId).toBe('a2');
-    });
-
-    it('should allow BACK to return to last step for revision', async () => {
-      const vm = await runtime.apply(sessionId, { type: 'BACK' });
-      expect(vm.status).toBe('in-progress');
-      expect(vm.activeFrame.currentStepId).toBe('a2');
-    });
-
-    it('should invalidate terminal-step facts when leaving pending-commit for revision', async () => {
-      const { sessionId } = await runtime.init('PROC_COMMIT_REVISE_PARENT', {
-        subject: makeEntityRef(200, 'Pump'),
-      });
-      await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'child-entity',
-        procedureId: 'PROC_CHILD_ENTITY',
-        seedContext: {
-          supertype: makeEntityRef(790229, 'aspect'),
+    it("discards a child when going back past its first step", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
         },
-      });
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'name',
-        value: 'Drive Type',
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-
-      const vmPendingCommit = await runtime.apply(sessionId, { type: 'NEXT' });
-      expect(vmPendingCommit.status).toBe('pending-commit');
-      expect(vmPendingCommit.draftFacts).toHaveLength(2);
-
-      const vmAfterBack = await runtime.apply(sessionId, { type: 'BACK' });
-      expect(vmAfterBack.status).toBe('in-progress');
-      expect(vmAfterBack.activeFrame.currentStepId).toBe('cr1');
-      expect(vmAfterBack.draftFacts).toHaveLength(1);
-      expect(vmAfterBack.draftEntities).toHaveLength(1);
+        caller(),
+      );
+      const vm = await runtime.apply(sessionId, { type: "BACK" }, caller());
+      expect(vm.stack).toHaveLength(1);
+      expect(vm.drafts.map((d) => d.name)).toEqual(["e-bike"]);
     });
 
-    it('should allow ABORT from pending-commit', async () => {
-      runtime.abort(sessionId);
+    it("drops a finished child once nothing refers to it", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "supertype",
+          value: kg("1000000700", "electric motor"),
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that turns the wheel",
+        },
+        caller(),
+      );
+      let vm = await runtime.get(sessionId, caller());
+      for (let guard = 0; vm.stack.length > 1; guard++) {
+        if (guard > 20) throw new Error("child never returned");
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+      }
+      vm = await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "defining-components",
+          value: [{ part: BATTERY }],
+        },
+        caller(),
+      );
+      expect(vm.drafts.map((d) => d.name)).toEqual(["e-bike"]);
+    });
+
+    it("refuses a child procedure the field does not offer", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
       await expect(
-        runtime.apply(sessionId, { type: 'NEXT' }),
-      ).rejects.toThrow('Session not found');
+        runtime.apply(
+          sessionId,
+          {
+            type: "PUSH_CHILD",
+            fieldId: "defining-components",
+            procedureId: "DNKR",
+            target: { column: "part" },
+          },
+          caller(),
+        ),
+      ).rejects.toThrow("can't define a new one with DNKR");
+    });
+
+    it("offers a finished child as a candidate where its category fits", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "supertype",
+          value: kg("1000000700", "electric motor"),
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that turns the wheel",
+        },
+        caller(),
+      );
+      let vm = await runtime.get(sessionId, caller());
+      for (let guard = 0; vm.stack.length > 1; guard++) {
+        if (guard > 20) throw new Error("child never returned");
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+      }
+      const parts = vm.resolvedFields[0].columnCandidates?.part ?? [];
+      expect(parts.map((c) => [c.name, c.source])).toEqual([
+        ["hub motor", "draft"],
+      ]);
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Commit
-  // -------------------------------------------------------------------------
+  describe("commit (#1163)", () => {
+    it("writes the reviewed preview to the chosen collection, then the session is gone", async () => {
+      const { runtime, store } = setup();
+      const { sessionId } = await startEbike(runtime);
+      const vm = await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      expect(pending.status).toBe("pending-commit");
+      expect(vm.isTerminalStep).toBe(true);
 
-  describe('commit', () => {
-    it('should remove session after successful commit', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
+      let written: any[] = [];
+      const persisted = await runtime.commit(
+        sessionId,
+        {
+          previewKey: pending.preview!.key,
+          collection: { uid: "1000000000", name: "" },
+        },
+        caller(),
+        async (facts) => {
+          written = facts;
+          return facts.map((f, i) => ({ ...f, fact_uid: `${2000000000 + i}` }));
+        },
+      );
+      expect(persisted).toHaveLength(1);
+      expect(written[0]).toMatchObject({
+        lh_object_name: "e-bike",
+        collection_uid: "1000000000",
       });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      await runtime.apply(sessionId, { type: 'NEXT' }); // → pending-commit
+      expect(await store.get(sessionId)).toBeUndefined();
+    });
 
-      const facts = await runtime.commit(sessionId, 500001, 'TestCollection');
-      expect(facts).toBeDefined();
-
+    it("refuses a commit whose preview is out of date, and keeps the session", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
       await expect(
-        runtime.apply(sessionId, { type: 'NEXT' }),
-      ).rejects.toThrow('Session not found');
+        runtime.commit(
+          sessionId,
+          { previewKey: "stale", collection: { uid: "1", name: "" } },
+          caller(),
+          async () => [],
+        ),
+      ).rejects.toThrow("changed since you reviewed it");
+      await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
+        status: "pending-commit",
+      });
     });
-  });
 
-  // -------------------------------------------------------------------------
-  // Abort
-  // -------------------------------------------------------------------------
-
-  describe('abort', () => {
-    it('should remove session', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      runtime.abort(sessionId);
+    it("refuses a commit before the procedure is finished", async () => {
+      const { runtime } = setup();
+      const { sessionId, viewModel } = await startEbike(runtime);
       await expect(
-        runtime.apply(sessionId, { type: 'NEXT' }),
-      ).rejects.toThrow('Session not found');
+        runtime.commit(
+          sessionId,
+          {
+            previewKey: viewModel.preview!.key,
+            collection: { uid: "1", name: "" },
+          },
+          caller(),
+          async () => [],
+        ),
+      ).rejects.toThrow("Finish the procedure first");
     });
 
-    it('should throw for unknown session', () => {
-      expect(() => runtime.abort('nonexistent')).toThrow('Session not found');
+    it("refuses a commit while the checks list errors", async () => {
+      const { runtime } = setup({
+        writer: fakeWriter(["Defining aspect 1: pick its value."]),
+      });
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      await expect(
+        runtime.commit(
+          sessionId,
+          {
+            previewKey: pending.preview!.key,
+            collection: { uid: "1", name: "" },
+          },
+          caller(),
+          async () => [],
+        ),
+      ).rejects.toThrow("pick its value");
+    });
+
+    it("refuses before writing when Archivist's dry run rejects a fact (#1261)", async () => {
+      const { runtime, checker } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      checker.checkFacts.mockResolvedValue({
+        status: "checked",
+        valid: false,
+        message: "Batch validation failed: 1 of 1 facts failed validation",
+        validationErrors: [
+          {
+            index: 0,
+            lh_object_name: "e-bike",
+            rel_type_name: "is a specialization of",
+            rh_object_name: "bicycle",
+            message: "role not playable",
+          },
+        ] as any,
+      } as any);
+      const persist = jest.fn(async () => [] as any[]);
+      await expect(
+        runtime.commit(
+          sessionId,
+          {
+            previewKey: pending.preview!.key,
+            collection: { uid: "1", name: "" },
+          },
+          caller(),
+          persist,
+        ),
+      ).rejects.toThrow(
+        "fact 1 (e-bike / is a specialization of / bicycle): role not playable",
+      );
+      expect(persist).not.toHaveBeenCalled();
+      await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
+        status: "pending-commit",
+      });
+    });
+
+    it("still commits when Archivist's dry run couldn't run (#1261)", async () => {
+      const { runtime, checker } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      checker.checkFacts.mockResolvedValue({
+        status: "unavailable",
+        message: "timeout",
+        validationErrors: [],
+      } as any);
+      const persisted = await runtime.commit(
+        sessionId,
+        {
+          previewKey: pending.preview!.key,
+          collection: { uid: "1", name: "" },
+        },
+        caller(),
+        async (facts) => facts,
+      );
+      expect(persisted).toHaveLength(1);
+    });
+
+    it("keeps the session waiting when Archivist rejects the batch", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await toLastStep(runtime, sessionId);
+      const pending = await runtime.apply(
+        sessionId,
+        { type: "SKIP" },
+        caller(),
+      );
+      await expect(
+        runtime.commit(
+          sessionId,
+          {
+            previewKey: pending.preview!.key,
+            collection: { uid: "1", name: "" },
+          },
+          caller(),
+          async () => {
+            throw new Error(
+              "Batch validation failed: fact 1: role not playable",
+            );
+          },
+        ),
+      ).rejects.toThrow("role not playable");
+      await expect(runtime.get(sessionId, caller())).resolves.toMatchObject({
+        status: "pending-commit",
+      });
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Frame stack invariants
-  // -------------------------------------------------------------------------
-
-  describe('frame stack invariants', () => {
-    it('should maintain outermost-first ordering', async () => {
-      const { sessionId } = await runtime.init('PROC_A');
-      await runtime.apply(sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(sessionId, { type: 'NEXT' });
-      const vm = await runtime.apply(sessionId, {
-        type: 'PUSH_CHILD',
-        fieldId: 'field2',
-        procedureId: 'PROC_B',
-      });
-      expect(vm.stack[0].procedureId).toBe('PROC_A');
-      expect(vm.stack[1].procedureId).toBe('PROC_B');
+  describe("the store (#1160)", () => {
+    it("restores a session mid-procedure, child open, to the same view model", async () => {
+      const { runtime, store } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
+      const before = await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
+        },
+        caller(),
+      );
+      const record = await store.get(sessionId);
+      // Everything is plain data
+      expect(JSON.parse(JSON.stringify(record))).toEqual(record);
+      const after = await runtime.get(sessionId, caller());
+      expect(after).toEqual(before);
     });
 
-    it('should correctly handle multiple unique sessions', async () => {
-      const s1 = await runtime.init('PROC_A');
-      const s2 = await runtime.init('PROC_A');
-      expect(s1.sessionId).not.toBe(s2.sessionId);
+    it("forgets a session nobody changed for a day", async () => {
+      // The runtime's own store runs on the real clock, so the session must
+      // be made "now": a fixed date expires it there a day later.
+      let now = Date.now();
+      const { runtime } = setup({ now: () => new Date(now) });
+      const { InMemorySessionStore } = await import("../session/session-store");
+      const store = new InMemorySessionStore(24 * 3600 * 1000, () => now);
+      const { sessionId } = await startEbike(runtime);
+      const record = await (runtime as any).store.get(sessionId);
+      await store.save(record);
+      now += 24 * 3600 * 1000 + 1;
+      expect(await store.get(sessionId)).toBeUndefined();
+    });
+  });
 
-      // Advance s1, leave s2 at start
-      await runtime.apply(s1.sessionId, {
-        type: 'SET_FIELD',
-        fieldId: 'field1',
-        value: makeEntityRef(100, 'Entity'),
-      });
-      await runtime.apply(s1.sessionId, { type: 'NEXT' });
+  it("sends no candidate list for a field picked by search (#1169)", async () => {
+    const { runtime, graph } = setup();
+    const { viewModel } = await startEbike(runtime);
+    const supertype = viewModel.resolvedFields.find(
+      (f) => f.spec.id === "supertype",
+    )!;
+    expect(supertype.candidates).toEqual([]);
+    expect(supertype.spec.sources[0]).toMatchObject({
+      kind: "search",
+      search: { type: "constraint", uid: "730044" },
+    });
+    expect(graph.executeGEL).not.toHaveBeenCalled();
+  });
 
-      const vm1 = await runtime.apply(s1.sessionId, { type: 'BACK' });
-      const vm2 = await runtime.apply(s2.sessionId, { type: 'BACK' });
-      // s1 went to a2 then back to a1; s2 stayed at a1 (no-op BACK)
-      expect(vm1.activeFrame.currentStepId).toBe('a1');
-      expect(vm2.activeFrame.currentStepId).toBe('a1');
+  it("offers the supertype's discriminating aspects as suggestions, scoped", async () => {
+    const { runtime, graph } = setup();
+    graph.executeGEL.mockImplementation(async (patterns: string[]) =>
+      patterns[0].includes("5652") ? [kg("550010", "drive")] : [],
+    );
+    const { sessionId } = await startEbike(runtime);
+    await runtime.apply(sessionId, { type: "NEXT" }, caller());
+    const vm = await runtime.apply(sessionId, { type: "SKIP" }, caller());
+    expect(vm.currentStep.id).toBe("dnkpo-aspects");
+    const aspect = vm.resolvedFields[0].columnCandidates?.aspect ?? [];
+    expect(aspect.map((c) => [c.name, c.rationale])).toEqual([
+      ["drive", "bicycle tells its subtypes apart by it"],
+    ]);
+  });
+
+  describe("values must fit their field (review)", () => {
+    it("refuses an object for a text field and a typed name where only a pick will do", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await expect(
+        runtime.apply(
+          sessionId,
+          { type: "SET_FIELD", fieldId: "definition", value: { x: 1 } as any },
+          caller(),
+        ),
+      ).rejects.toThrow("takes text");
+      await expect(
+        runtime.apply(
+          sessionId,
+          { type: "SET_FIELD", fieldId: "supertype", value: "bicycle" },
+          caller(),
+        ),
+      ).rejects.toThrow("not a typed name");
+    });
+
+    it("refuses a draft that isn't finished, or the frame's own subject", async () => {
+      const { runtime } = setup();
+      const { sessionId, viewModel } = await startEbike(runtime);
+      const own = viewModel.drafts[0];
+      await expect(
+        runtime.apply(
+          sessionId,
+          {
+            type: "SET_FIELD",
+            fieldId: "supertype",
+            value: { uid: own.uid, name: own.name, isDraft: true },
+          },
+          caller(),
+        ),
+      ).rejects.toThrow("before it is defined");
+    });
+
+    it("refuses a pre-fill that refers to a draft", async () => {
+      const { runtime } = setup();
+      await expect(
+        runtime.init(
+          "DNKPO",
+          {
+            "dnkpo-what": {
+              supertype: { uid: "-5", name: "x", isDraft: true },
+            },
+          },
+          caller(),
+        ),
+      ).rejects.toThrow("can't refer to a draft");
+    });
+
+    it("refuses a row with a column the field doesn't have", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await startEbike(runtime);
+      await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
+      await expect(
+        runtime.apply(
+          sessionId,
+          {
+            type: "SET_FIELD",
+            fieldId: "defining-aspects",
+            value: [{ colour: null }],
+          },
+          caller(),
+        ),
+      ).rejects.toThrow('has no column "colour"');
+    });
+  });
+
+  it("refuses to commit again after a commit that timed out", async () => {
+    const { runtime } = setup();
+    const { sessionId } = await startEbike(runtime);
+    await toLastStep(runtime, sessionId);
+    const pending = await runtime.apply(sessionId, { type: "SKIP" }, caller());
+    const input = {
+      previewKey: pending.preview!.key,
+      collection: { uid: "1", name: "" },
+    };
+    await expect(
+      runtime.commit(sessionId, input, caller(), async () => {
+        throw new Error("Request timeout after 30000ms");
+      }),
+    ).rejects.toThrow("may have been written");
+    await expect(
+      runtime.commit(sessionId, input, caller(), async () => []),
+    ).rejects.toThrow("may have been written");
+  });
+
+  it("never reads with an empty scope", async () => {
+    const { runtime, graph } = setup();
+    await startEbike(runtime, {
+      actor: { userId: "7", kind: "user" },
+      readContext: SCOPE,
+    });
+    for (const call of graph.executeGEL.mock.calls) {
+      expect((call as any[])[2].visibleCollections.length).toBeGreaterThan(0);
+    }
+  });
+  describe("rows and reopening a finished child (live check, 2026-09-30)", () => {
+    /** e-bike at its parts step. */
+    async function toParts(runtime: any) {
+      const { sessionId } = await startEbike(runtime);
+      await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
+      await runtime.apply(sessionId, { type: "SKIP" }, caller());
+      return sessionId;
+    }
+
+    /** A hub motor defined as a part, back at the parts step. */
+    async function withHubMotor(runtime: any) {
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-components",
+          procedureId: "DNKPO",
+          target: { column: "part" },
+          name: "hub motor",
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "supertype",
+          value: kg("1000000700", "electric motor"),
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that turns the wheel",
+        },
+        caller(),
+      );
+      let vm = await runtime.get(sessionId, caller());
+      while (vm.stack.length > 1) {
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+      }
+      const hub = vm.drafts.find((d: any) => d.name === "hub motor");
+      return { sessionId, vm, hubUid: hub.uid as number };
+    }
+
+    const lastPayloadOf = (writer: any, name: string) =>
+      [...writer.models].reverse().find((m: any) => m.name === name);
+
+    it("drops a row left wholly empty on NEXT", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "defining-components",
+          value: [{ part: null, "per-whole": null, "per-part": null }],
+        },
+        caller(),
+      );
+      const vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      expect(vm.currentStep.id).toBe("dnkpo-functions");
+      await runtime.apply(sessionId, { type: "BACK" }, caller());
+      const back = await runtime.get(sessionId, caller());
+      expect(back.resolvedFields[0].currentValue).toEqual([]);
+    });
+
+    it("refuses NEXT on a row missing a required cell, naming the row", async () => {
+      const { runtime } = setup();
+      const sessionId = await toParts(runtime);
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "defining-components",
+          value: [
+            { part: BATTERY },
+            { part: null, "per-whole": { min: 1, max: 1 } },
+          ],
+        },
+        caller(),
+      );
+      const vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      expect(vm.currentStep.id).toBe("dnkpo-parts");
+      expect(vm.validationIssues.map((i: any) => i.message)).toEqual([
+        "Parts, row 2: Part is required",
+      ]);
+    });
+
+    it("reopens a finished child with its values, even from the review, and keeps its place", async () => {
+      const { runtime, writer } = setup();
+      const { sessionId, hubUid } = await withHubMotor(runtime);
+      await runtime.apply(sessionId, { type: "NEXT" }, caller()); // parts, kept
+      await runtime.apply(sessionId, { type: "SKIP" }, caller()); // functions
+      let vm = await runtime.apply(sessionId, { type: "NEXT" }, caller()); // roles
+      expect(vm.status).toBe("pending-commit");
+
+      vm = await runtime.apply(
+        sessionId,
+        { type: "EDIT_DRAFT", uid: hubUid },
+        caller(),
+      );
+      expect(vm.status).toBe("in-progress");
+      expect(vm.stack.map((f: any) => f.procedureId)).toEqual([
+        "DNKPO",
+        "DNKPO",
+      ]);
+      expect(vm.activeFrame.subjectName).toBe("hub motor");
+      expect(
+        vm.resolvedFields.find((f: any) => f.spec.id === "definition")
+          ?.currentValue,
+      ).toBe("that turns the wheel");
+
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "definition",
+          value: "that drives the hub",
+        },
+        caller(),
+      );
+      while (vm.stack.length > 1 || !vm.isTerminalStep) {
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+        if (vm.stack.length === 1) break;
+      }
+      expect(vm.stack).toHaveLength(1);
+      expect(vm.currentStep.id).toBe("dnkpo-roles");
+      expect(vm.drafts.filter((d: any) => d.name === "hub motor")).toHaveLength(
+        1,
+      );
+      expect(lastPayloadOf(writer, "hub motor").definitions).toEqual([
+        "that drives the hub",
+      ]);
+
+      // Still in the e-bike's parts, and the session can be finished again.
+      await runtime.apply(sessionId, { type: "BACK" }, caller());
+      const parts = await runtime.apply(sessionId, { type: "BACK" }, caller());
+      const rows = parts.resolvedFields[0].currentValue as RowValue[];
+      expect((rows[0].part as EntityRef).uid).toBe(hubUid);
+    });
+
+    it("leaves the draft as it was when going back past its first step", async () => {
+      const { runtime, writer } = setup();
+      const { sessionId, hubUid } = await withHubMotor(runtime);
+      await runtime.apply(
+        sessionId,
+        { type: "EDIT_DRAFT", uid: hubUid },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        { type: "SET_FIELD", fieldId: "definition", value: "changed my mind" },
+        caller(),
+      );
+      const vm = await runtime.apply(sessionId, { type: "BACK" }, caller());
+      expect(vm.stack).toHaveLength(1);
+      expect(vm.currentStep.id).toBe("dnkpo-parts");
+      expect(vm.drafts.find((d: any) => d.uid === hubUid)?.complete).toBe(true);
+      expect(lastPayloadOf(writer, "hub motor").definitions).toEqual([
+        "that turns the wheel",
+      ]);
+    });
+
+    it("refuses to reopen the root, a draft already open, or one that doesn't exist", async () => {
+      const { runtime } = setup();
+      const { sessionId, vm, hubUid } = await withHubMotor(runtime);
+      const root = vm.stack[0];
+      const rootUid = vm.drafts.find((d: any) => d.name === "e-bike").uid;
+      expect(root.procedureId).toBe("DNKPO");
+      await expect(
+        runtime.apply(
+          sessionId,
+          { type: "EDIT_DRAFT", uid: rootUid },
+          caller(),
+        ),
+      ).rejects.toThrow("e-bike is already open");
+      await expect(
+        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: "-99" }, caller()),
+      ).rejects.toThrow("No such draft");
+      await runtime.apply(
+        sessionId,
+        { type: "EDIT_DRAFT", uid: hubUid },
+        caller(),
+      );
+      await expect(
+        runtime.apply(sessionId, { type: "EDIT_DRAFT", uid: hubUid }, caller()),
+      ).rejects.toThrow("hub motor is already open");
+    });
+  });
+  describe("why a child is being defined, and its parent as a pick (#1157)", () => {
+    const involvedAs = (vm: any, label: string) =>
+      vm.resolvedFields[0].spec.columns
+        .find((c: any) => c.id === "relation")
+        .options.find((o: any) => o.label === label).value;
+
+    it("says what the parent's field states, and offers the parent with that as its reason", async () => {
+      const { runtime } = setup();
+      const { sessionId, viewModel } = await startEbike(runtime);
+      const ebike = viewModel.drafts[0];
+      await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(sessionId, { type: "SKIP" }, caller()); // names
+      await runtime.apply(sessionId, { type: "SKIP" }, caller()); // aspects
+      await runtime.apply(sessionId, { type: "SKIP" }, caller()); // parts
+      let vm = await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "intended-functions",
+          procedureId: "DNKO",
+          name: "riding",
+        },
+        caller(),
+      );
+      const purpose =
+        "e-bike is by definition intended to be suitable for a riding";
+      expect(vm.activeFrame.purpose).toBe(purpose);
+      expect(vm.stack[0].purpose).toBeUndefined();
+
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "supertype",
+          value: kg("193437", "activity"),
+        },
+        caller(),
+      );
+      await runtime.apply(
+        sessionId,
+        { type: "SET_FIELD", fieldId: "definition", value: "that moves you" },
+        caller(),
+      );
+      vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      expect(vm.currentStep.id).toBe("dnko-involvements");
+      const offered = vm.resolvedFields[0].columnCandidates.kind.find(
+        (c: any) => c.uid === ebike.uid,
+      );
+      expect(offered).toMatchObject({ inProgress: true, isDraft: true });
+      expect(offered.rationale).toContain(purpose);
+
+      // Picking it states something else: every riding involves an e-bike.
+      vm = await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "defining-involvements",
+          value: [
+            {
+              relation: involvedAs(vm, "mechanism"),
+              kind: { uid: ebike.uid, name: "e-bike", isDraft: true },
+            },
+          ],
+        },
+        caller(),
+      );
+      expect(vm.resolvedFields[0].currentValue[0].kind.uid).toBe(ebike.uid);
+
+      // Back in the e-bike, the session finishes and previews both, each
+      // referring to the other.
+      while (vm.stack.length > 1) {
+        vm = await runtime.apply(
+          sessionId,
+          { type: vm.currentStep.skippable ? "SKIP" : "NEXT" },
+          caller(),
+        );
+      }
+      await runtime.apply(sessionId, { type: "NEXT" }, caller()); // functions
+      vm = await runtime.apply(sessionId, { type: "NEXT" }, caller()); // roles
+      expect(vm.status).toBe("pending-commit");
+      expect(vm.preview.errors).toEqual([]);
+    });
+
+    it("reads a row's cell, and falls back when it is empty", async () => {
+      const { runtime } = setup();
+      const { sessionId } = await runtime.init(
+        "DNKO",
+        {
+          "dnko-what": {
+            name: "riding",
+            supertype: kg("193437", "activity"),
+            definition: "that moves you",
+          },
+        },
+        caller(),
+      );
+      let vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      await runtime.apply(
+        sessionId,
+        {
+          type: "SET_FIELD",
+          fieldId: "defining-involvements",
+          value: [{ relation: involvedAs(vm, "performer") }],
+        },
+        caller(),
+      );
+      vm = await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-involvements",
+          procedureId: "DNKPO",
+          target: { row: 0, column: "kind" },
+          name: "rider",
+        },
+        caller(),
+      );
+      expect(vm.activeFrame.purpose).toBe(
+        "riding has by definition as possible performer a rider",
+      );
+      await runtime.apply(sessionId, { type: "BACK" }, caller());
+      vm = await runtime.apply(
+        sessionId,
+        {
+          type: "PUSH_CHILD",
+          fieldId: "defining-involvements",
+          procedureId: "DNKPO",
+          target: { column: "kind" },
+          name: "saddle",
+        },
+        caller(),
+      );
+      expect(vm.activeFrame.purpose).toBe(
+        "riding by definition involves a saddle, in the way picked in its row",
+      );
+    });
+
+    it("never offers the frame's own subject", async () => {
+      const { runtime } = setup();
+      const { sessionId, viewModel } = await startEbike(runtime);
+      const vm = await runtime.apply(sessionId, { type: "NEXT" }, caller());
+      const all = vm.resolvedFields.flatMap((f: any) => [
+        ...f.candidates,
+        ...Object.values(f.columnCandidates ?? {}).flat(),
+      ]);
+      expect(all.some((c: any) => c.uid === viewModel.drafts[0].uid)).toBe(
+        false,
+      );
     });
   });
 });

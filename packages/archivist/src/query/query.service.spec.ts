@@ -1,16 +1,16 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { QueryService } from './query.service';
-import { GraphServicePg } from '../graph/graph.service.pg';
-import { GellishBaseService } from '../gellish-base/gellish-base.service';
-import { GellishToSQLConverter } from './GellishToSQLConverter';
-import { QueryResultProcessor } from './query-result-processor.service';
+import { Test, TestingModule } from "@nestjs/testing";
+import { QueryService } from "./query.service";
+import { GraphServicePg } from "../graph/graph.service.pg";
+import { GellishBaseService } from "../gellish-base/gellish-base.service";
+import { GellishToSQLConverter } from "./GellishToSQLConverter";
+import { QueryResultProcessor } from "./query-result-processor.service";
 
-describe('QueryService', () => {
+describe("QueryService", () => {
   let queryService: QueryService;
   let gellishToSQLConverter: GellishToSQLConverter;
   let graphServicePg: GraphServicePg;
 
-  describe('PostgreSQL Query Execution', () => {
+  describe("PostgreSQL Query Execution", () => {
     beforeEach(async () => {
       const module: TestingModule = await Test.createTestingModule({
         providers: [
@@ -31,12 +31,12 @@ describe('QueryService', () => {
             provide: GellishToSQLConverter,
             useValue: {
               processParserResult: jest.fn().mockResolvedValue({
-                query: 'SELECT * FROM facts LIMIT $pageSize OFFSET $offset',
+                query: "SELECT * FROM facts LIMIT $pageSize OFFSET $offset",
                 params: { pageSize: 10, offset: 0 },
               }),
               buildFilterOnlyQuery: jest.fn().mockReturnValue({
                 query:
-                  'SELECT * FROM facts ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset',
+                  "SELECT * FROM facts ORDER BY created_at DESC LIMIT $pageSize OFFSET $offset",
                 params: { pageSize: 20, offset: 0 },
               }),
             },
@@ -61,13 +61,13 @@ describe('QueryService', () => {
       graphServicePg = module.get<GraphServicePg>(GraphServicePg);
     });
 
-    it('should be defined', () => {
+    it("should be defined", () => {
       expect(queryService).toBeDefined();
     });
 
-    it('should use SQL converter for queries', async () => {
+    it("should use SQL converter for queries", async () => {
       const parserResult = {
-        type: 'facts' as const,
+        type: "facts" as const,
         content: [],
       };
 
@@ -83,21 +83,21 @@ describe('QueryService', () => {
       expect(gellishToSQLConverter.processParserResult).toHaveBeenCalled();
     });
 
-    it('should execute PostgreSQL query via GraphServicePg', async () => {
+    it("should execute PostgreSQL query via GraphServicePg", async () => {
       const parserResult = {
-        type: 'facts' as const,
+        type: "facts" as const,
         content: [],
       };
 
       const mockFacts = [
         {
-          fact_uid: 1001,
-          lh_object_uid: 100,
-          lh_object_name: 'Test Entity',
-          rel_type_uid: 1146,
-          rel_type_name: 'is a specialization of',
-          rh_object_uid: 200,
-          rh_object_name: 'Parent Entity',
+          fact_uid: "1001",
+          lh_object_uid: "100",
+          lh_object_name: "Test Entity",
+          rel_type_uid: "1146",
+          rel_type_name: "is a specialization of",
+          rh_object_uid: "200",
+          rh_object_name: "Parent Entity",
         },
       ];
 
@@ -108,7 +108,7 @@ describe('QueryService', () => {
         .mockResolvedValueOnce([{ total: 1 }]); // Count results
 
       // Mock result processor to return the facts
-      const queryResultProcessor = queryService['queryResultProcessor'];
+      const queryResultProcessor = queryService["queryResultProcessor"];
       queryResultProcessor.processSQLResults = jest.fn().mockReturnValue({
         facts: mockFacts,
         variables: new Map(),
@@ -122,7 +122,7 @@ describe('QueryService', () => {
       expect(result.totalCount).toBe(1);
     });
 
-    it('should handle filter-only queries via PostgreSQL', async () => {
+    it("should handle filter-only queries via PostgreSQL", async () => {
       // Mock PostgreSQL to return empty results and count
       graphServicePg.execQuery = jest
         .fn()
@@ -138,17 +138,17 @@ describe('QueryService', () => {
       expect(result.totalCount).toBe(0);
     });
 
-    it('should convert named parameters to positional parameters', async () => {
+    it("should convert named parameters to positional parameters", async () => {
       const parserResult = {
-        type: 'facts' as const,
+        type: "facts" as const,
         content: [],
       };
 
       // Set up the mock to return a query with named params
       gellishToSQLConverter.processParserResult = jest.fn().mockResolvedValue({
         query:
-          'SELECT * FROM facts WHERE lh_object_uid = $lhUid LIMIT $pageSize OFFSET $offset',
-        params: { lhUid: 123, pageSize: 10, offset: 0 },
+          "SELECT * FROM facts WHERE lh_object_uid = $lhUid LIMIT $pageSize OFFSET $offset",
+        params: { lhUid: "123", pageSize: 10, offset: 0 },
       });
 
       // Mock PostgreSQL responses
@@ -170,15 +170,15 @@ describe('QueryService', () => {
       expect(Array.isArray(values)).toBe(true);
     });
 
-    it('should properly handle count query', async () => {
+    it("should properly handle count query", async () => {
       const parserResult = {
-        type: 'facts' as const,
+        type: "facts" as const,
         content: [],
       };
 
       graphServicePg.execQuery = jest
         .fn()
-        .mockResolvedValueOnce([{ fact_uid: 1 }, { fact_uid: 2 }]) // Query results
+        .mockResolvedValueOnce([{ fact_uid: "1" }, { fact_uid: "2" }]) // Query results
         .mockResolvedValueOnce([{ total: 42 }]); // Count results
 
       const result = await queryService.interpretQuery(parserResult, 1, 10);

@@ -1,0 +1,219 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import KindSections from "../KindDetails/KindSections";
+import IndividualAspectDetails from "../IndividualDetails/Aspect";
+import IndividualInformationDetails from "../IndividualDetails/Information";
+
+// Clicking a name loads it in the graph; the socket and stores stay out.
+const loadInGraph = jest.fn();
+jest.mock("../shared/useLoadInGraph", () => ({
+  useLoadInGraph: () => loadInGraph,
+}));
+// The relation and role sections read the socket; not under test here.
+jest.mock("../KindDetails/Relation", () => () => null);
+jest.mock("../KindDetails/Role", () => () => null);
+
+// An aspect or information kind's panel below its common part (#1226).
+const AspectKindDetails = (props: any) => (
+  <KindSections data={{ category: "aspect", ...props }} />
+);
+const InformationKindDetails = (props: any) => (
+  <KindSections data={{ category: "information", ...props }} />
+);
+
+beforeEach(() => loadInGraph.mockClear());
+
+// Shaped like the models Clarity2 returns on dev (#1156).
+describe("kind panels", () => {
+  it("lists an aspect kind's values", () => {
+    render(
+      <AspectKindDetails
+        nature="kind"
+        values={[
+          { uid: 1000004349, name: "clear" },
+          { uid: 1000004351, name: "overcast" },
+        ]}
+        values_total={2}
+        value_of={[]}
+      />,
+    );
+
+    expect(screen.getByText("Values")).toBeInTheDocument();
+    expect(screen.getByText("overcast")).toBeInTheDocument();
+    expect(screen.queryByText("Value of")).not.toBeInTheDocument();
+    expect(screen.queryByText(/more/)).not.toBeInTheDocument();
+  });
+
+  it("says how many values it doesn't show", () => {
+    render(
+      <AspectKindDetails
+        nature="kind"
+        values={[{ uid: 1, name: "0" }]}
+        values_total={2304}
+        value_of={[]}
+      />,
+    );
+
+    expect(screen.getByText("and 2,303 more")).toBeInTheDocument();
+  });
+
+  it("shows None for a kind with no values", () => {
+    render(<AspectKindDetails nature="kind" values={[]} values_total={0} />);
+
+    expect(screen.getByText("Values")).toBeInTheDocument();
+    expect(screen.getByText("None")).toBeInTheDocument();
+  });
+
+  it("says what a value is a value of, and lists no empty Values", () => {
+    render(
+      <AspectKindDetails
+        nature="qualification"
+        values={[]}
+        values_total={0}
+        value_of={[{ uid: 1000004336, name: "sky condition" }]}
+      />,
+    );
+
+    expect(screen.getByText("Value of")).toBeInTheDocument();
+    expect(screen.getByText("sky condition")).toBeInTheDocument();
+    expect(screen.queryByText("Values")).not.toBeInTheDocument();
+  });
+
+  it("calls an information kind's values its pieces of information", () => {
+    render(
+      <InformationKindDetails
+        nature="kind"
+        values={[{ uid: 1000000075, name: "Test Information" }]}
+        values_total={9}
+        value_of={[]}
+      />,
+    );
+
+    expect(screen.getByText("Pieces of information")).toBeInTheDocument();
+    expect(screen.getByText("and 8 more")).toBeInTheDocument();
+  });
+
+  it("shows a standard's editions as a tree whose ends are both current (#1186)", () => {
+    const standard = { uid: 491997, name: "MSS SP-75" };
+    const e1993 = { uid: 491998, name: "MSS SP-75, 1993 edition" };
+    const e1998 = { uid: 491999, name: "MSS SP-75, 1998 edition" };
+    render(
+      <InformationKindDetails
+        uid={e1998.uid}
+        nature="qualification"
+        values={[]}
+        values_total={0}
+        value_of={[{ uid: 1, name: "MSS standard" }]}
+        versions={[
+          { ...standard, status: null, next_of: [] },
+          { ...e1993, status: null, next_of: [standard] },
+          { ...e1998, status: null, next_of: [standard] },
+        ]}
+        current_versions={[e1993, e1998]}
+        version_of={[standard]}
+      />,
+    );
+    expect(screen.getByText("Versions")).toBeInTheDocument();
+    expect(screen.getByText("MSS SP-75")).toBeInTheDocument();
+    expect(screen.getByText("(current, after MSS SP-75)")).toBeInTheDocument();
+    expect(
+      screen.getByText("(this one, current, after MSS SP-75)"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Version of")).not.toBeInTheDocument();
+  });
+
+  it("loads a value in the graph when it is clicked", () => {
+    render(
+      <AspectKindDetails
+        nature="kind"
+        values={[{ uid: 1000004351, name: "overcast" }]}
+        values_total={1}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("overcast"));
+    expect(loadInGraph).toHaveBeenCalledWith(1000004351);
+  });
+});
+
+describe("individual aspect panel", () => {
+  it("shows the possessor and a quality", () => {
+    render(
+      <IndividualAspectDetails
+        possessed_by={[{ uid: "1000004539", name: "Oakland - state" }]}
+        qualification_value={{
+          uid: "1000004351",
+          name: "overcast",
+          kind: "quality",
+          unit: null,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Aspect of")).toBeInTheDocument();
+    expect(screen.getByText("Oakland - state")).toBeInTheDocument();
+    expect(screen.getByText("overcast")).toBeInTheDocument();
+  });
+
+  it("shows a number as stored, with its unit", () => {
+    render(
+      <IndividualAspectDetails
+        possessed_by={[]}
+        qualification_value={{
+          uid: "1000004526",
+          name: "55.4",
+          kind: "number",
+          unit: { uid: "1000004343", name: "degree Fahrenheit" },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("55.4")).toBeInTheDocument();
+    expect(screen.getByText("degree Fahrenheit")).toBeInTheDocument();
+  });
+
+  it("shows None for no possessor and no value", () => {
+    render(
+      <IndividualAspectDetails possessed_by={[]} qualification_value={null} />,
+    );
+
+    expect(screen.getAllByText("None")).toHaveLength(2);
+  });
+});
+
+describe("individual information panel", () => {
+  it("shows its status and carriers (#1186: versions and parts are on the value panel)", () => {
+    render(
+      <IndividualInformationDetails
+        carriers={[{ uid: "1000004362", name: "skyline.jpg" }]}
+        status={{
+          uid: "880001",
+          name: "review status",
+          value: { uid: "1000003805", name: "under review" },
+        }}
+      />,
+    );
+
+    expect(screen.getByText("under review")).toBeInTheDocument();
+    expect(screen.getByText("skyline.jpg")).toBeInTheDocument();
+    expect(screen.queryByText("Versions")).not.toBeInTheDocument();
+    expect(screen.queryByText("Includes")).not.toBeInTheDocument();
+  });
+
+  it("shows a status with no value by the aspect's name", () => {
+    render(
+      <IndividualInformationDetails
+        status={{ uid: "880000", name: "draft status", value: null }}
+      />,
+    );
+
+    expect(screen.getByText("draft status")).toBeInTheDocument();
+  });
+
+  it("shows None for an information individual with no carriers or status", () => {
+    render(<IndividualInformationDetails />);
+
+    expect(screen.getAllByText("None")).toHaveLength(2);
+    expect(screen.queryByText("Versions")).not.toBeInTheDocument();
+  });
+});

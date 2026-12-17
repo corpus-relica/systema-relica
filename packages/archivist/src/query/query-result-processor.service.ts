@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { Fact } from '@relica/types';
-import { GELAtom, Position, isVariableRef } from './gel-ir';
+import { Injectable } from "@nestjs/common";
+import { Fact, Uid } from "@relica/types";
+import { GELAtom, Position, isVariableRef } from "./gel-ir";
 
 /**
  * Service responsible for processing SQL query results and resolving variables.
@@ -59,6 +59,8 @@ export class QueryResultProcessor {
           validity_context_uid: row.validity_context_uid,
           validity_context_name: row.validity_context_name,
           intention: row.intention,
+          // When Relica recorded the row (the export's Created column, #1451).
+          created_at: row.created_at,
         };
         const factKey = JSON.stringify(fact);
         if (!uniqueFacts.has(factKey)) {
@@ -69,12 +71,13 @@ export class QueryResultProcessor {
       // Extract variables (columns starting with var_)
       Object.keys(row).forEach((key) => {
         if (
-          key.startsWith('var_') &&
+          key.startsWith("var_") &&
           row[key] !== null &&
           row[key] !== undefined
         ) {
-          const s: Set<number> = variables.get(key) || new Set<number>();
-          s.add(Number(row[key]));
+          // A variable's values are UIDs as stored: text (`#34E-1` is one)
+          const s: Set<Uid> = variables.get(key) || new Set<Uid>();
+          s.add(row[key]);
           variables.set(key, s);
         }
       });
@@ -100,21 +103,27 @@ export class QueryResultProcessor {
   ): any[] {
     const result: Record<
       number,
-      { uid: number; name: string; possibleValues: number[]; isResolved: boolean }
+      {
+        /** The placeholder's number (the N of ?N), not a UID. */
+        uid: number;
+        name: string;
+        possibleValues: Uid[];
+        isResolved: boolean;
+      }
     > = {};
 
     for (const atom of originalAtoms) {
-      const positions: Array<{ key: 'lh' | 'rel' | 'rh' }> = [
-        { key: 'lh' },
-        { key: 'rel' },
-        { key: 'rh' },
+      const positions: Array<{ key: "lh" | "rel" | "rh" }> = [
+        { key: "lh" },
+        { key: "rel" },
+        { key: "rh" },
       ];
 
       for (const { key } of positions) {
         const pos: Position = atom[key];
         if (isVariableRef(pos) && !pos.anonymous) {
           const varName = `var_${pos.id}`;
-          const matchingVar: Set<number> | undefined = variables.get(varName);
+          const matchingVar: Set<Uid> | undefined = variables.get(varName);
           const resolvedValues = matchingVar ? Array.from(matchingVar) : [];
 
           if (!result[pos.id]) {

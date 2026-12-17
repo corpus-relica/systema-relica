@@ -11,7 +11,7 @@ import Divider from "@mui/material/Divider";
 interface KindContextAspectSubmenuProps {}
 
 const KindContextAspectSubmenu: React.FC<KindContextAspectSubmenuProps> = (
-  props
+  props,
 ) => {
   return (
     <>

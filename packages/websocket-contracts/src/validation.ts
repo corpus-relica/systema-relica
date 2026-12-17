@@ -1,10 +1,10 @@
-import { z } from 'zod';
-import { BaseRequestSchema, BaseResponseSchema, BaseEventSchema } from './base';
+import { z } from "zod";
+import { BaseRequestSchema, BaseResponseSchema, BaseEventSchema } from "./base";
 
 /**
  * Simple validation result type
  */
-export type ValidationResult<T = any> = 
+export type ValidationResult<T = any> =
   | { success: true; data: T }
   | { success: false; error: string };
 
@@ -18,15 +18,22 @@ export const ValidationUtils = {
    */
   validateBaseMessage(message: unknown): ValidationResult {
     try {
-      const schema = z.union([BaseRequestSchema, BaseResponseSchema, BaseEventSchema]);
+      const schema = z.union([
+        BaseRequestSchema,
+        BaseResponseSchema,
+        BaseEventSchema,
+      ]);
       const result = schema.parse(message);
       return { success: true, data: result };
     } catch (error) {
-      return { 
-        success: false, 
-        error: error instanceof z.ZodError 
-          ? `Validation failed: ${error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`
-          : error instanceof Error ? error.message : 'Unknown validation error'
+      return {
+        success: false,
+        error:
+          error instanceof z.ZodError
+            ? `Validation failed: ${error.issues.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`
+            : error instanceof Error
+              ? error.message
+              : "Unknown validation error",
       };
     }
   },
@@ -34,16 +41,22 @@ export const ValidationUtils = {
   /**
    * Validate message against a specific Zod schema
    */
-  validateWithSchema<T>(schema: z.ZodSchema<T>, message: unknown): ValidationResult<T> {
+  validateWithSchema<T>(
+    schema: z.ZodSchema<T>,
+    message: unknown,
+  ): ValidationResult<T> {
     try {
       const result = schema.parse(message);
       return { success: true, data: result };
     } catch (error) {
       return {
         success: false,
-        error: error instanceof z.ZodError 
-          ? `Schema validation failed: ${error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`
-          : error instanceof Error ? error.message : 'Unknown validation error'
+        error:
+          error instanceof z.ZodError
+            ? `Schema validation failed: ${error.issues.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`
+            : error instanceof Error
+              ? error.message
+              : "Unknown validation error",
       };
     }
   },
@@ -54,17 +67,26 @@ export const ValidationUtils = {
  * Logs validation results to console when enabled
  */
 export const createDebugValidator = (enabled = false) => ({
-  validateMessage(schema: z.ZodSchema, message: unknown, actionName?: string): ValidationResult {
+  validateMessage(
+    schema: z.ZodSchema,
+    message: unknown,
+    actionName?: string,
+  ): ValidationResult {
     const result = ValidationUtils.validateWithSchema(schema, message);
-    
+
     if (enabled) {
       if (result.success) {
-        console.log(`✅ Validation passed${actionName ? ` for ${actionName}` : ''}`);
+        console.log(
+          `✅ Validation passed${actionName ? ` for ${actionName}` : ""}`,
+        );
       } else {
-        console.error(`❌ Validation failed${actionName ? ` for ${actionName}` : ''}:`, result.error);
+        console.error(
+          `❌ Validation failed${actionName ? ` for ${actionName}` : ""}:`,
+          result.error,
+        );
       }
     }
-    
+
     return result;
   },
 });

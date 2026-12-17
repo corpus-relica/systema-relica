@@ -2,6 +2,8 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ArchivistService } from "../../../core/archivist/archivist.service";
 import { PointInTimeIndividualAspect } from "../../../../types/semantic-models";
 import { HAS_ON_SCALE_AS_VALUE } from "../../../../constants/temporal-entities.constants";
+import { msOfTimeValueName } from "../time-value";
+import { Uid } from "@relica/types";
 
 /**
  * Point-in-Time Reader Service
@@ -24,7 +26,7 @@ export class PointInTimeReader {
    */
   async enrichPointInTimeAspect(
     baseModel: any,
-    visibleCollections: number[] = [],
+    visibleCollections: Uid[] = [],
   ): Promise<PointInTimeIndividualAspect> {
     try {
       this.logger.debug(
@@ -32,20 +34,18 @@ export class PointInTimeReader {
       );
 
       // Get timestamp value
-      const timestampValue = await this.retrieveTimestampValue(baseModel.uid, visibleCollections);
+      const timestampValue = await this.retrieveTimestampValue(
+        baseModel.uid,
+        visibleCollections,
+      );
 
-      // Find periods where this point is the start
-      // Note: We need to find facts where this point is the RH object
-      // This requires a different approach - we'll get all facts and filter
-      // TODO: Consider adding inverse relationship query to ArchivistService
-      const isStartOfPeriods: number[] = [];
-      const isEndOfPeriods: number[] = [];
-
-      // Format timestamps
-      const unixTimeMs = Number(timestampValue);
-      const date = new Date(unixTimeMs);
-      const isoString = date.toISOString();
-      const formattedDisplay = this.formatTimestampForDisplay(date);
+      // Format timestamps; a point with no readable value has no time.
+      const unixTimeMs = timestampValue;
+      const date = unixTimeMs === null ? null : new Date(unixTimeMs);
+      const isoString = date ? date.toISOString() : null;
+      const formattedDisplay = date
+        ? this.formatTimestampForDisplay(date)
+        : null;
 
       return {
         ...baseModel,
@@ -54,8 +54,6 @@ export class PointInTimeReader {
         unix_time_ms: unixTimeMs,
         iso_string: isoString,
         formatted_display: formattedDisplay,
-        is_start_of_periods: isStartOfPeriods,
-        is_end_of_periods: isEndOfPeriods,
       };
     } catch (error) {
       this.logger.error(
@@ -67,12 +65,16 @@ export class PointInTimeReader {
   }
 
   /**
-   * Retrieves the timestamp value for a point-in-time
+   * The point's time in ms: the NAME of its value (point > 5025 > value),
+   * never the value's UID (#1226), or null if it has none.
    *
    * @param uid - The UID of the point-in-time
-   * @returns The timestamp value
+   * @returns The time in ms, or null
    */
-  private async retrieveTimestampValue(uid: number, visibleCollections: number[]): Promise<number> {
+  private async retrieveTimestampValue(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<number | null> {
     try {
       // Get timestamp value using "has on scale as value" relation
       const valueResult = await this.archivistService.getRelatedFacts(
@@ -83,11 +85,10 @@ export class PointInTimeReader {
 
       if (valueResult.length === 0) {
         this.logger.warn(`No timestamp value found for point-in-time ${uid}`);
-        return 0;
+        return null;
       }
 
-      // The value is stored in rh_object_uid
-      return valueResult[0].rh_object_uid;
+      return msOfTimeValueName(valueResult[0].rh_object_name);
     } catch (error) {
       this.logger.error(`Failed to retrieve timestamp value for ${uid}`, error);
       throw error;
@@ -118,8 +119,8 @@ export class PointInTimeReader {
    * @param classifierUid - The classifier UID of the aspect
    * @returns True if the aspect is a point-in-time
    */
-  isPointInTime(classifierUid: number): boolean {
+  isPointInTime(classifierUid: Uid): boolean {
     // 550023 is the UID for "point in time" classification
-    return classifierUid === 550023;
+    return classifierUid === "550023";
   }
 }

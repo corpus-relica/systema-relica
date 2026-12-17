@@ -1,8 +1,15 @@
-import { Injectable, Logger } from "@nestjs/common";
+import {
+  BadGatewayException,
+  HttpException,
+  Injectable,
+  Logger,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { HttpService } from "@nestjs/axios";
-import { firstValueFrom } from "rxjs";
-import { AxiosRequestConfig } from "axios";
+import { firstValueFrom, Observable } from "rxjs";
+import { AxiosRequestConfig, AxiosResponse } from "axios";
+import type { Uid } from "@relica/types";
+import { uidsOf } from "../uids";
 
 @Injectable()
 export class ShutterRestClientService {
@@ -96,6 +103,8 @@ export class ShutterRestClientService {
           valid: true,
           user: {
             userId: response.data.user_id,
+            // Stamped as the author of this token's facts (#1102)
+            username: response.data.username,
             tokenType: "api",
             tokenId: response.data.token_id,
           },
@@ -149,11 +158,13 @@ export class ShutterRestClientService {
   async mintScopedToken(payload: {
     sub: string;
     userId: number;
+    username?: string;
     email: string;
     admin: boolean;
-    defaultCollectionId: number;
-    visibleCollections: number[];
-    environmentId?: number;
+    defaultCollectionId: Uid | null;
+    visibleCollections: Uid[];
+    environmentId?: string;
+    personUid?: Uid;
   }): Promise<{ access_token: string }> {
     try {
       const response = await firstValueFrom(
@@ -252,8 +263,10 @@ export class ShutterRestClientService {
   }
 
   async getUserSettings(token: string): Promise<{
-    default_collection_id: number | null;
+    default_collection_id: Uid | null;
     active_environment_id: string | null;
+    person_uid: Uid | null;
+    owned_collection_ids?: Uid[];
   }> {
     try {
       const config: AxiosRequestConfig = {
@@ -270,6 +283,8 @@ export class ShutterRestClientService {
       return {
         default_collection_id: null,
         active_environment_id: null,
+        person_uid: null,
+        owned_collection_ids: [],
       };
     }
   }
@@ -277,11 +292,11 @@ export class ShutterRestClientService {
   async updateUserSettings(
     token: string,
     settings: {
-      default_collection_id?: number | null;
+      default_collection_id?: Uid | null;
       active_environment_id?: string;
     },
   ): Promise<{
-    default_collection_id: number | null;
+    default_collection_id: Uid | null;
     active_environment_id: string | null;
   }> {
     try {
@@ -310,6 +325,82 @@ export class ShutterRestClientService {
     }
   }
 
+  createApiToken(jwt: string, name: unknown): Promise<unknown> {
+    return this.relay(
+      this.httpService.post(
+        `${this.baseUrl}/api/tokens/create`,
+        { name },
+        bearer(jwt),
+      ),
+    );
+  }
+
+  listApiTokens(jwt: string): Promise<unknown> {
+    return this.relay(
+      this.httpService.get(`${this.baseUrl}/api/tokens`, bearer(jwt)),
+    );
+  }
+
+  revokeApiToken(jwt: string, tokenId: number): Promise<unknown> {
+    return this.relay(
+      this.httpService.delete(
+        `${this.baseUrl}/api/tokens/${tokenId}`,
+        bearer(jwt),
+      ),
+    );
+  }
+
+  userSettingsOf(jwt: string): Promise<unknown> {
+    return this.relay(
+      this.httpService.get(`${this.baseUrl}/api/user-settings`, bearer(jwt)),
+    );
+  }
+
+  putUserSettings(
+    jwt: string,
+    settings: {
+      default_collection_id?: unknown;
+      active_environment_id?: unknown;
+    },
+  ): Promise<unknown> {
+    return this.relay(
+      this.httpService.put(
+        `${this.baseUrl}/api/user-settings`,
+        settings,
+        bearer(jwt),
+      ),
+    );
+  }
+
+  /**
+   * Record that a user owns a collection (#1288). Shutter's internal route,
+   * open only to loopback callers: Portal decides when, never a client.
+   * Returns the user's owned collections afterwards.
+   */
+  async addCollectionOwner(userId: number, collectionUid: Uid): Promise<Uid[]> {
+    const response = await firstValueFrom(
+      this.httpService.post(`${this.baseUrl}/api/internal/collection-owners`, {
+        user_id: userId,
+        collection_uid: collectionUid,
+      }),
+    );
+    return uidsOf(response.data?.owned_collection_ids);
+  }
+
+  /** Forget that a user owns a collection, after it is deleted (#1288). */
+  async removeCollectionOwner(
+    userId: number,
+    collectionUid: Uid,
+  ): Promise<Uid[]> {
+    // A UID in a path is encoded: a "#" would start the URL's fragment.
+    const response = await firstValueFrom(
+      this.httpService.delete(
+        `${this.baseUrl}/api/internal/collection-owners/${userId}/${encodeURIComponent(collectionUid)}`,
+      ),
+    );
+    return uidsOf(response.data?.owned_collection_ids);
+  }
+
   async listUsers(adminToken: string): Promise<any> {
     try {
       const config: AxiosRequestConfig = {
@@ -326,4 +417,24 @@ export class ShutterRestClientService {
       throw new Error("Failed to list users");
     }
   }
+
+  private async relay<T>(request: Observable<AxiosResponse<T>>): Promise<T> {
+    try {
+      return (await firstValueFrom(request)).data;
+    } catch (error) {
+      const status = error?.response?.status;
+      if (typeof status === "number") {
+        throw new HttpException(
+          error.response.data ?? error.response.statusText,
+          status,
+        );
+      }
+      this.logger.error("Shutter didn't answer", error);
+      throw new BadGatewayException("Shutter didn't answer");
+    }
+  }
+}
+
+function bearer(jwt: string): AxiosRequestConfig {
+  return { headers: { Authorization: `Bearer ${jwt}` } };
 }

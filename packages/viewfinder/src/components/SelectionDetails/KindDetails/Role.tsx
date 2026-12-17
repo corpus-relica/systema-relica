@@ -1,90 +1,44 @@
-import React, { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { REQUIRES_ROLE_1, REQUIRES_ROLE_2, type Uid } from "@relica/types";
+import React from "react";
+import { Grant, GrantGroups } from "../shared/GrantGroups";
+import { RelatedGroups, RelatedRef } from "../shared/OneStep";
 
-import { retrieveKindModel } from "../../../CCClient";
+interface RoleKindDetailsProps {
+  possible_players?: Grant[];
+  required_by?: RelatedRef[];
+  [key: string]: any;
+}
 
-const RoleKindDetails: React.FC = (data) => {
-  const {
-    category,
-    "possible-kinds-of-role-players": possRolePlayers,
-    "requiring-kinds-of-relations": reqRels
-  } = data;
-
-  // Query for possible role players (array of UIDs)
-  const possRolePlayersQueries = useQuery({
-    queryKey: ["kindModels", possRolePlayers],
-    queryFn: () =>
-      possRolePlayers && possRolePlayers.length > 0
-        ? Promise.all(
-            possRolePlayers.map((uid) =>
-              retrieveKindModel(uid).then((res) => ({
-                uid,
-                ...res.kind
-              }))
-            )
-          )
-        : Promise.resolve([]),
-    enabled: !!possRolePlayers && possRolePlayers.length > 0
-  });
-
-  // Query for requiring relations (array of UIDs)
-  const reqRelsQueries = useQuery({
-    queryKey: ["kindModels", reqRels],
-    queryFn: () =>
-      reqRels && reqRels.length > 0
-        ? Promise.all(
-            reqRels.map((uid) =>
-              retrieveKindModel(uid).then((res) => ({
-                uid,
-                ...res.kind
-              }))
-            )
-          )
-        : Promise.resolve([]),
-    enabled: !!reqRels && reqRels.length > 0
-  });
-
-  if (possRolePlayersQueries.isLoading || reqRelsQueries.isLoading) return <div>Loading...</div>;
-  if (possRolePlayersQueries.error) return <div>Error: {possRolePlayersQueries.error.message}</div>;
-  if (reqRelsQueries.error) return <div>Error: {reqRelsQueries.error.message}</div>;
-
-  const possRolePlayersData = possRolePlayersQueries.data || [];
-  const reqRelsData = reqRelsQueries.data || [];
-
-  console.log("RoleKindDetails", possRolePlayersData, reqRelsData);
-  
-  return (
-    <div>
-      <div>
-        <h4>Possible Kinds of Role Players:</h4>
-        {possRolePlayersData.length > 0 ? (
-          <ul>
-            {possRolePlayersData.map((item) => (
-              <li key={item.uid}>
-                {item.uid} - {item.name}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div>None</div>
-        )}
-      </div>
-      <div>
-        <h4>Requiring Kinds of Relations:</h4>
-        {reqRelsData.length > 0 ? (
-          <ul>
-            {reqRelsData.map((item) => (
-              <li key={item.uid}>
-                {item.uid} - {item.name}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div>None</div>
-        )}
-      </div>
-    </div>
-  );
+/** Which place a requiring relation gives the role (5944 / 5945, #16). */
+const PLACE: Record<Uid, string> = {
+  [REQUIRES_ROLE_1]: "as role 1",
+  [REQUIRES_ROLE_2]: "as role 2",
 };
+
+/**
+ * A kind of role (#1232), read from the model: the kinds that can play it,
+ * inherited from the nearest level of its chain that grants any, grouped by
+ * that level as a kind's roles are (#1201), and the relations that require
+ * it, by place. On Gellish 2020 "by definition a role of" (5343) is the grant
+ * itself, so it shows among the players (#16).
+ */
+const RoleKindDetails: React.FC<RoleKindDetailsProps> = ({
+  possible_players,
+  required_by,
+}) => (
+  <>
+    <GrantGroups title="Possible players" grants={possible_players} />
+    <RelatedGroups
+      title="Required by"
+      items={(required_by ?? []).map((item) => ({
+        ...item,
+        relation: {
+          ...item.relation,
+          name: PLACE[item.relation.uid] ?? item.relation.name,
+        },
+      }))}
+    />
+  </>
+);
 
 export default RoleKindDetails;

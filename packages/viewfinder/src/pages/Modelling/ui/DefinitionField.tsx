@@ -1,12 +1,10 @@
 import React from "react";
 import Grid from "@mui/material/Grid";
-import { Field, useFormikContext } from "formik";
+import { Field, getIn, useFormikContext } from "formik";
 import IconButton from "@mui/material/IconButton";
 import { AutoAwesome as AutoAwesomeIcon } from "@mui/icons-material";
 
 import { conjureDefinitionViaWebSocket } from "../../../CCClient";
-
-import _ from "lodash";
 
 const DefinitionField = (props: any) => {
   const { name, termName, supertype, label } = props;
@@ -14,25 +12,26 @@ const DefinitionField = (props: any) => {
 
   const conjureDef = async (
     values: any,
-    setFieldValue: (field: string, value: any) => void
+    setFieldValue: (field: string, value: any) => void,
   ) => {
-    const name = _.get(values, termName);
-    const st = _.get(values, supertype);
+    const term = getIn(values, termName);
+    const st = getIn(values, supertype);
 
-    if (name && st?.lh_object_uid) {
+    if (term && st?.lh_object_uid) {
       try {
         const completion = await conjureDefinitionViaWebSocket(
           st.lh_object_uid,
-          name
+          term,
         );
-        setFieldValue(name, completion);
+        // The definition field, not a field named after the term (#1110).
+        if (completion) setFieldValue(name, completion);
       } catch (error) {
         console.error("Failed to generate definition:", error);
         // Could show a toast notification here
       }
     } else {
       console.warn("Missing required fields for definition generation:", {
-        name,
+        term,
         supertypeUID: st?.lh_object_uid,
       });
     }

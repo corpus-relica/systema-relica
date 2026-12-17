@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from "react";
 import {
   TextField,
   Box,
@@ -16,7 +16,7 @@ import {
   Tooltip,
   CircularProgress,
   Divider,
-} from '@mui/material';
+} from "@mui/material";
 import {
   ExpandMore as ExpandMoreIcon,
   Help as HelpIcon,
@@ -24,7 +24,7 @@ import {
   CheckCircle as ValidIcon,
   Error as ErrorIcon,
   Warning as WarningIcon,
-} from '@mui/icons-material';
+} from "@mui/icons-material";
 
 interface GelQueryValidation {
   isValid: boolean;
@@ -55,29 +55,29 @@ const QUERY_TEMPLATES: QueryTemplate[] = [
     description: "Find all facts involving entities of a specific type",
     category: "Basic Queries",
     query: `101.Pump A > 1190.has as part > ?1
-?1 > 5935.is classified as > 40043.bearing`
+?1 > 5935.is classified as > 40043.bearing`,
   },
   {
     name: "Recent Facts",
     description: "Facts created in the last 30 days (conceptual)",
-    category: "Temporal Queries", 
+    category: "Temporal Queries",
     query: `@VALIDITY=recent
 101.Pump A > 1190.has as part > ?
-101.Pump A > 1726.rotation speed > ?`
+101.Pump A > 1726.rotation speed > ?`,
   },
   {
     name: "Classification Hierarchy",
     description: "All classification relationships",
     category: "Taxonomic Queries",
     query: `?1 > 5935.is classified as > ?2
-?2 > 1146.is a specialization of > 40043.machine`
+?2 > 1146.is a specialization of > 40043.machine`,
   },
   {
     name: "Property Queries",
     description: "Entities with specific property values",
     category: "Property Queries",
     query: `?1 > 1726.rotation speed > ?2
-?2 > 5024.equals > "3000 rpm"`
+?2 > 5024.equals > "3000 rpm"`,
   },
   {
     name: "Complex Relationships",
@@ -85,18 +85,18 @@ const QUERY_TEMPLATES: QueryTemplate[] = [
     category: "Advanced Queries",
     query: `101.Pump A > 1190.has as part > ?1
 ?1 > 1190.has as part > ?2
-?2 > 5935.is classified as > 40043.seal`
+?2 > 5935.is classified as > 40043.seal`,
   },
   {
     name: "Subtype Exploration",
     description: "Find all subtypes of a given entity type",
     category: "Taxonomic Queries",
     query: `v40043.pump > 1190.has as part > ?1
-?1 > 5935.is classified as > 40043.bearing`
-  }
+?1 > 5935.is classified as > 40043.bearing`,
+  },
 ];
 
-const STORAGE_KEY = 'gelQueryHistory';
+const STORAGE_KEY = "gelQueryHistory";
 
 export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
   query,
@@ -125,22 +125,28 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
         setQueryHistory(Array.isArray(history) ? history.slice(0, 10) : []);
       }
     } catch (error) {
-      console.warn('Failed to load query history:', error);
+      console.warn("Failed to load query history:", error);
     }
   }, []);
 
   // Save query to history when validated successfully
-  const saveToHistory = useCallback((queryText: string) => {
-    if (!queryText.trim()) return;
-    
-    try {
-      const newHistory = [queryText, ...queryHistory.filter(q => q !== queryText)].slice(0, 10);
-      setQueryHistory(newHistory);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newHistory));
-    } catch (error) {
-      console.warn('Failed to save query history:', error);
-    }
-  }, [queryHistory]);
+  const saveToHistory = useCallback(
+    (queryText: string) => {
+      if (!queryText.trim()) return;
+
+      try {
+        const newHistory = [
+          queryText,
+          ...queryHistory.filter((q) => q !== queryText),
+        ].slice(0, 10);
+        setQueryHistory(newHistory);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(newHistory));
+      } catch (error) {
+        console.warn("Failed to save query history:", error);
+      }
+    },
+    [queryHistory],
+  );
 
   const handleValidate = useCallback(() => {
     if (onValidate && query.trim()) {
@@ -155,23 +161,32 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
     }
   }, [validation?.isValid, query, saveToHistory]);
 
-  const handleTemplateSelect = useCallback((template: QueryTemplate) => {
-    onQueryChange(template.query);
-    setExpandedSections(prev => ({ ...prev, templates: false }));
-  }, [onQueryChange]);
+  const handleTemplateSelect = useCallback(
+    (template: QueryTemplate) => {
+      onQueryChange(template.query);
+      setExpandedSections((prev) => ({ ...prev, templates: false }));
+    },
+    [onQueryChange],
+  );
 
-  const handleHistorySelect = useCallback((historyQuery: string) => {
-    onQueryChange(historyQuery);
-    setExpandedSections(prev => ({ ...prev, history: false }));
-  }, [onQueryChange]);
+  const handleHistorySelect = useCallback(
+    (historyQuery: string) => {
+      onQueryChange(historyQuery);
+      setExpandedSections((prev) => ({ ...prev, history: false }));
+    },
+    [onQueryChange],
+  );
 
-  const groupedTemplates = QUERY_TEMPLATES.reduce((acc, template) => {
-    if (!acc[template.category]) {
-      acc[template.category] = [];
-    }
-    acc[template.category].push(template);
-    return acc;
-  }, {} as Record<string, QueryTemplate[]>);
+  const groupedTemplates = QUERY_TEMPLATES.reduce(
+    (acc, template) => {
+      if (!acc[template.category]) {
+        acc[template.category] = [];
+      }
+      acc[template.category].push(template);
+      return acc;
+    },
+    {} as Record<string, QueryTemplate[]>,
+  );
 
   const getValidationIcon = () => {
     if (isValidating) return <CircularProgress size={20} />;
@@ -182,7 +197,11 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
 
   return (
     <Box>
-      <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Typography
+        variant="h6"
+        gutterBottom
+        sx={{ display: "flex", alignItems: "center", gap: 1 }}
+      >
         Custom GEL Query
         <Tooltip title="Gellish Expression Language for advanced fact filtering">
           <IconButton size="small">
@@ -190,7 +209,7 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
           </IconButton>
         </Tooltip>
       </Typography>
-      
+
       {/* Query Input */}
       <TextField
         fullWidth
@@ -200,17 +219,17 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
         onChange={(e) => onQueryChange(e.target.value)}
         placeholder="Write your GEL query here...&#10;&#10;Example:&#10;101.Pump A > 1190.has as part > ?1&#10;?1 > 5935.is classified as > 40043.bearing"
         variant="outlined"
-        sx={{ 
-          mb: 2, 
-          '& .MuiInputBase-input': { 
+        sx={{
+          mb: 2,
+          "& .MuiInputBase-input": {
             fontFamily: 'Monaco, Consolas, "Courier New", monospace',
-            fontSize: '14px',
+            fontSize: "14px",
             lineHeight: 1.4,
-          }
+          },
         }}
         helperText="Use GEL syntax to filter facts with complex logic"
       />
-      
+
       {/* Validation Feedback */}
       {(validation || isValidating) && (
         <Box sx={{ mb: 2 }}>
@@ -223,19 +242,29 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
               <Box>
                 <Typography variant="body2">Query is valid</Typography>
                 {validation.estimatedResultCount !== undefined && (
-                  <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    display="block"
+                    sx={{ mt: 0.5 }}
+                  >
                     Estimated results: {validation.estimatedResultCount} facts
                   </Typography>
                 )}
                 {validation.estimatedExecutionTime && (
                   <Typography variant="caption" display="block">
-                    Estimated execution time: {validation.estimatedExecutionTime}
+                    Estimated execution time:{" "}
+                    {validation.estimatedExecutionTime}
                   </Typography>
                 )}
                 {validation.warnings && validation.warnings.length > 0 && (
                   <Box sx={{ mt: 1 }}>
                     {validation.warnings.map((warning, index) => (
-                      <Typography key={index} variant="caption" display="block" sx={{ color: 'warning.main' }}>
+                      <Typography
+                        key={index}
+                        variant="caption"
+                        display="block"
+                        sx={{ color: "warning.main" }}
+                      >
                         ⚠️ {warning}
                       </Typography>
                     ))}
@@ -247,7 +276,14 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
             <Alert severity="error" icon={<ErrorIcon />}>
               <Typography variant="body2" component="div">
                 Query validation errors:
-                <Box component="ul" sx={{ margin: '8px 0', paddingLeft: '20px', fontSize: '0.875rem' }}>
+                <Box
+                  component="ul"
+                  sx={{
+                    margin: "8px 0",
+                    paddingLeft: "20px",
+                    fontSize: "0.875rem",
+                  }}
+                >
                   {validation?.errors?.map((error, index) => (
                     <li key={index}>{error}</li>
                   ))}
@@ -257,9 +293,9 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
           )}
         </Box>
       )}
-      
+
       {/* Action Buttons */}
-      <Box sx={{ mb: 2, display: 'flex', gap: 1, alignItems: 'center' }}>
+      <Box sx={{ mb: 2, display: "flex", gap: 1, alignItems: "center" }}>
         <Button
           variant="outlined"
           onClick={handleValidate}
@@ -268,29 +304,44 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
         >
           Validate Query
         </Button>
-        
+
         <Tooltip title="Query Templates">
-          <IconButton 
-            onClick={() => setExpandedSections(prev => ({ ...prev, templates: !prev.templates }))}
-            color={expandedSections.templates ? 'primary' : 'default'}
+          <IconButton
+            onClick={() =>
+              setExpandedSections((prev) => ({
+                ...prev,
+                templates: !prev.templates,
+              }))
+            }
+            color={expandedSections.templates ? "primary" : "default"}
           >
             <HelpIcon />
           </IconButton>
         </Tooltip>
-        
+
         <Tooltip title="Query History">
-          <IconButton 
-            onClick={() => setExpandedSections(prev => ({ ...prev, history: !prev.history }))}
-            color={expandedSections.history ? 'primary' : 'default'}
+          <IconButton
+            onClick={() =>
+              setExpandedSections((prev) => ({
+                ...prev,
+                history: !prev.history,
+              }))
+            }
+            color={expandedSections.history ? "primary" : "default"}
             disabled={queryHistory.length === 0}
           >
             <HistoryIcon />
           </IconButton>
         </Tooltip>
       </Box>
-      
+
       {/* Query Templates */}
-      <Accordion expanded={expandedSections.templates} onChange={(_, expanded) => setExpandedSections(prev => ({ ...prev, templates: expanded }))}>
+      <Accordion
+        expanded={expandedSections.templates}
+        onChange={(_, expanded) =>
+          setExpandedSections((prev) => ({ ...prev, templates: expanded }))
+        }
+      >
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
           <Typography>Query Templates & Examples</Typography>
         </AccordionSummary>
@@ -309,15 +360,15 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
                       e.stopPropagation(); // Prevent accordion collapse
                       handleTemplateSelect(template);
                     }}
-                    sx={{ 
-                      border: 1, 
-                      borderColor: 'divider', 
-                      borderRadius: 1, 
+                    sx={{
+                      border: 1,
+                      borderColor: "divider",
+                      borderRadius: 1,
                       mb: 1,
-                      '&:hover': {
-                        borderColor: 'primary.main',
-                        backgroundColor: 'action.hover',
-                      }
+                      "&:hover": {
+                        borderColor: "primary.main",
+                        backgroundColor: "action.hover",
+                      },
                     }}
                   >
                     <ListItemText
@@ -327,17 +378,18 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
                           <Typography variant="body2" color="textSecondary">
                             {template.description}
                           </Typography>
-                          <Typography 
-                            variant="caption" 
-                            sx={{ 
-                              fontFamily: 'Monaco, Consolas, "Courier New", monospace',
-                              display: 'block',
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              fontFamily:
+                                'Monaco, Consolas, "Courier New", monospace',
+                              display: "block",
                               mt: 0.5,
                               p: 1,
-                              backgroundColor: 'rgba(0, 0, 0, 0.1)',
-                              color: 'text.primary',
+                              backgroundColor: "rgba(0, 0, 0, 0.1)",
+                              color: "text.primary",
                               borderRadius: 0.5,
-                              whiteSpace: 'pre-line',
+                              whiteSpace: "pre-line",
                             }}
                           >
                             {template.query}
@@ -348,7 +400,8 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
                   </ListItem>
                 ))}
               </List>
-              {Object.keys(groupedTemplates).indexOf(category) < Object.keys(groupedTemplates).length - 1 && (
+              {Object.keys(groupedTemplates).indexOf(category) <
+                Object.keys(groupedTemplates).length - 1 && (
                 <Divider sx={{ my: 2 }} />
               )}
             </Box>
@@ -358,7 +411,12 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
 
       {/* Query History */}
       {queryHistory.length > 0 && (
-        <Accordion expanded={expandedSections.history} onChange={(_, expanded) => setExpandedSections(prev => ({ ...prev, history: expanded }))}>
+        <Accordion
+          expanded={expandedSections.history}
+          onChange={(_, expanded) =>
+            setExpandedSections((prev) => ({ ...prev, history: expanded }))
+          }
+        >
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
             <Typography>Query History ({queryHistory.length})</Typography>
           </AccordionSummary>
@@ -372,29 +430,30 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
                     e.stopPropagation(); // Prevent accordion collapse
                     handleHistorySelect(historyQuery);
                   }}
-                  sx={{ 
-                    border: 1, 
-                    borderColor: 'divider', 
-                    borderRadius: 1, 
+                  sx={{
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 1,
                     mb: 1,
-                    '&:hover': {
-                      borderColor: 'primary.main',
-                      backgroundColor: 'action.hover',
-                    }
+                    "&:hover": {
+                      borderColor: "primary.main",
+                      backgroundColor: "action.hover",
+                    },
                   }}
                 >
                   <ListItemText
                     primary={
-                      <Typography 
-                        variant="body2" 
-                        sx={{ 
-                          fontFamily: 'Monaco, Consolas, "Courier New", monospace',
-                          whiteSpace: 'pre-line',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          display: '-webkit-box',
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontFamily:
+                            'Monaco, Consolas, "Courier New", monospace',
+                          whiteSpace: "pre-line",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          display: "-webkit-box",
                           WebkitLineClamp: 3,
-                          WebkitBoxOrient: 'vertical',
+                          WebkitBoxOrient: "vertical",
                         }}
                       >
                         {historyQuery}
@@ -409,15 +468,30 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
       )}
 
       {/* Basic Documentation */}
-      <Accordion expanded={expandedSections.documentation} onChange={(_, expanded) => setExpandedSections(prev => ({ ...prev, documentation: expanded }))}>
+      <Accordion
+        expanded={expandedSections.documentation}
+        onChange={(_, expanded) =>
+          setExpandedSections((prev) => ({ ...prev, documentation: expanded }))
+        }
+      >
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
           <Typography>GEL Syntax Quick Reference</Typography>
         </AccordionSummary>
         <AccordionDetails>
-          <Box sx={{ '& > *': { mb: 2 } }}>
+          <Box sx={{ "& > *": { mb: 2 } }}>
             <Box>
-              <Typography variant="subtitle2" color="primary">Basic Fact Structure</Typography>
-              <Typography variant="body2" sx={{ fontFamily: 'monospace', backgroundColor: 'grey.100', p: 1, borderRadius: 0.5 }}>
+              <Typography variant="subtitle2" color="primary">
+                Basic Fact Structure
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "monospace",
+                  backgroundColor: "grey.100",
+                  p: 1,
+                  borderRadius: 0.5,
+                }}
+              >
                 LH &gt; REL &gt; RH
               </Typography>
               <Typography variant="caption">
@@ -426,8 +500,18 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
             </Box>
 
             <Box>
-              <Typography variant="subtitle2" color="primary">Entity Format</Typography>
-              <Typography variant="body2" sx={{ fontFamily: 'monospace', backgroundColor: 'grey.100', p: 1, borderRadius: 0.5 }}>
+              <Typography variant="subtitle2" color="primary">
+                Entity Format
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "monospace",
+                  backgroundColor: "grey.100",
+                  p: 1,
+                  borderRadius: 0.5,
+                }}
+              >
                 101.Pump A &gt; 1190.has as part &gt; 201.Impeller
               </Typography>
               <Typography variant="caption">
@@ -436,19 +520,42 @@ export const GelQueryEditor: React.FC<GelQueryEditorProps> = ({
             </Box>
 
             <Box>
-              <Typography variant="subtitle2" color="primary">Query Placeholders</Typography>
-              <Typography variant="body2" sx={{ fontFamily: 'monospace', backgroundColor: 'grey.100', p: 1, borderRadius: 0.5, whiteSpace: 'pre-line' }}>
+              <Typography variant="subtitle2" color="primary">
+                Query Placeholders
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "monospace",
+                  backgroundColor: "grey.100",
+                  p: 1,
+                  borderRadius: 0.5,
+                  whiteSpace: "pre-line",
+                }}
+              >
                 {`101.Pump A > 1190.has as part > ?1
 ?1 > 5935.is classified as > 40043.bearing`}
               </Typography>
               <Typography variant="caption">
-                Use numbered placeholders (?1, ?2, etc.) to reference unknown entities across statements
+                Use numbered placeholders (?1, ?2, etc.) to reference unknown
+                entities across statements
               </Typography>
             </Box>
 
             <Box>
-              <Typography variant="subtitle2" color="primary">Taxonomic Queries</Typography>
-              <Typography variant="body2" sx={{ fontFamily: 'monospace', backgroundColor: 'grey.100', p: 1, borderRadius: 0.5, whiteSpace: 'pre-line' }}>
+              <Typography variant="subtitle2" color="primary">
+                Taxonomic Queries
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "monospace",
+                  backgroundColor: "grey.100",
+                  p: 1,
+                  borderRadius: 0.5,
+                  whiteSpace: "pre-line",
+                }}
+              >
                 {`^40043.pump    # All supertypes of pump
 v40043.pump    # All subtypes of pump`}
               </Typography>
@@ -458,8 +565,19 @@ v40043.pump    # All subtypes of pump`}
             </Box>
 
             <Box>
-              <Typography variant="subtitle2" color="primary">Metadata</Typography>
-              <Typography variant="body2" sx={{ fontFamily: 'monospace', backgroundColor: 'grey.100', p: 1, borderRadius: 0.5, whiteSpace: 'pre-line' }}>
+              <Typography variant="subtitle2" color="primary">
+                Metadata
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  fontFamily: "monospace",
+                  backgroundColor: "grey.100",
+                  p: 1,
+                  borderRadius: 0.5,
+                  whiteSpace: "pre-line",
+                }}
+              >
                 {`@INTENTION=question
 101.Pump A > 1190.has as part > ?`}
               </Typography>

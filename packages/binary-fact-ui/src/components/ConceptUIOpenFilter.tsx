@@ -1,14 +1,14 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { Box, FormField, TextInput } from "grommet";
 import FactTable from "./FactTable";
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 
 interface ConceptUIOpenFilterProps {
   filter: {
     type: string;
-    uid: number;
+    uid: Uid;
   };
-  onChange?: ({ uid, name }: { uid: number; name: string }) => void;
+  onChange?: ({ uid, name }: { uid: Uid; name: string }) => void;
 }
 
 const ConceptUIOpenFilter = ({
@@ -17,7 +17,7 @@ const ConceptUIOpenFilter = ({
 }: ConceptUIOpenFilterProps) => {
   // const { uid, type } = filter;
   const [factTableIsOpen, setFactTableIsOpen] = useState(false);
-  const [chosenUID, setChosenUID] = useState(undefined);
+  const [chosenUID, setChosenUID] = useState<Uid | undefined>(undefined);
   const [name, setName] = useState("");
   const [border, setBorder] = useState<any | null>(null);
 

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Socket } from "socket.io";
+import { isUid } from "@relica/types";
 import { ModelReader } from "../../../orchestration/definition/readers/model.reader";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
 import { DefinitionReader } from "../../../orchestration/definition/readers/definition.reader";
@@ -30,8 +31,10 @@ export class DefinitionReadHandlers {
   async handleModelGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
-      if (!uid) {
-        throw new Error("UID is required for MODEL_GET");
+      if (!isUid(uid)) {
+        throw new Error(
+          "A UID (text: digits, or # and a number) is required for MODEL_GET",
+        );
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
@@ -52,8 +55,10 @@ export class DefinitionReadHandlers {
   async handleModelGetBatch(client: Socket, message: any) {
     try {
       const uids = message?.payload?.uids || message?.uids;
-      if (!uids || !Array.isArray(uids)) {
-        throw new Error("UIDs array is required for MODEL_GET_BATCH");
+      if (!Array.isArray(uids) || !uids.every(isUid)) {
+        throw new Error(
+          "An array of UIDs (text: digits, or # and a number) is required for MODEL_GET_BATCH",
+        );
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
@@ -78,8 +83,10 @@ export class DefinitionReadHandlers {
   async handleKindGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
-      if (!uid) {
-        throw new Error("UID is required for KIND_GET");
+      if (!isUid(uid)) {
+        throw new Error(
+          "A UID (text: digits, or # and a number) is required for KIND_GET",
+        );
       }
 
       // ModelReader handles kind models through its routing logic
@@ -102,8 +109,10 @@ export class DefinitionReadHandlers {
   async handleIndividualGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
-      if (!uid) {
-        throw new Error("UID is required for INDIVIDUAL_GET");
+      if (!isUid(uid)) {
+        throw new Error(
+          "A UID (text: digits, or # and a number) is required for INDIVIDUAL_GET",
+        );
       }
 
       // ModelReader handles individual models through its routing logic
@@ -125,8 +134,10 @@ export class DefinitionReadHandlers {
   async handleNameGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
-      if (!uid) {
-        throw new Error("UID is required for NAME_GET");
+      if (!isUid(uid)) {
+        throw new Error(
+          "A UID (text: digits, or # and a number) is required for NAME_GET",
+        );
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
@@ -147,12 +158,17 @@ export class DefinitionReadHandlers {
   async handleNameGetBatch(client: Socket, message: any) {
     try {
       const uids = message?.payload?.uids || message?.uids;
-      if (!uids || !Array.isArray(uids)) {
-        throw new Error("UIDs array is required for NAME_GET_BATCH");
+      if (!Array.isArray(uids) || !uids.every(isUid)) {
+        throw new Error(
+          "An array of UIDs (text: digits, or # and a number) is required for NAME_GET_BATCH",
+        );
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
-      const result = await this.nameReader.getNameBatch(uids, visibleCollections);
+      const result = await this.nameReader.getNameBatch(
+        uids,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -169,12 +185,17 @@ export class DefinitionReadHandlers {
   async handleDefinitionGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
-      if (!uid) {
-        throw new Error("UID is required for DEFINITION_GET");
+      if (!isUid(uid)) {
+        throw new Error(
+          "A UID (text: digits, or # and a number) is required for DEFINITION_GET",
+        );
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
-      const result = await this.definitionReader.getDefinition(uid, visibleCollections);
+      const result = await this.definitionReader.getDefinition(
+        uid,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -191,12 +212,17 @@ export class DefinitionReadHandlers {
   async handleDefinitionGetBatch(client: Socket, message: any) {
     try {
       const uids = message?.payload?.uids || message?.uids;
-      if (!uids || !Array.isArray(uids)) {
-        throw new Error("UIDs array is required for DEFINITION_GET_BATCH");
+      if (!Array.isArray(uids) || !uids.every(isUid)) {
+        throw new Error(
+          "An array of UIDs (text: digits, or # and a number) is required for DEFINITION_GET_BATCH",
+        );
       }
 
       const visibleCollections = message?.payload?.visibleCollections || [];
-      const result = await this.definitionReader.getDefinitionBatch(uids, visibleCollections);
+      const result = await this.definitionReader.getDefinitionBatch(
+        uids,
+        visibleCollections,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -217,10 +243,9 @@ export class DefinitionReadHandlers {
         uid: classificationUid,
         collectionUid,
         visibleCollections = [],
-      } =
-        message?.payload || message || {};
+      } = message?.payload || message || {};
 
-      if (!classificationUid) {
+      if (!isUid(classificationUid)) {
         throw new Error(
           "Classification UID is required for GET_CLASSIFIED_MODELS",
         );
@@ -256,8 +281,10 @@ export class DefinitionReadHandlers {
   async handleLocationInTimeGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
-      if (!uid) {
-        throw new Error("UID is required for LOCATION_IN_TIME_GET");
+      if (!isUid(uid)) {
+        throw new Error(
+          "A UID (text: digits, or # and a number) is required for LOCATION_IN_TIME_GET",
+        );
       }
 
       // Temporal entities are now primitives - occurrence domain handles temporal data
@@ -282,8 +309,10 @@ export class DefinitionReadHandlers {
       const rootUid = message?.payload?.rootUid ?? message?.rootUid;
       const spec = message?.payload?.spec ?? message?.spec;
 
-      if (typeof rootUid !== "number" || Number.isNaN(rootUid)) {
-        throw new Error("Valid rootUid is required for PULL_FETCH");
+      if (!isUid(rootUid)) {
+        throw new Error(
+          "Valid rootUid is required for PULL_FETCH (a UID is text: digits, or # and a number)",
+        );
       }
 
       if (!spec || typeof spec !== "object") {
@@ -353,8 +382,13 @@ export class DefinitionReadHandlers {
         throw new Error("Drafts array cannot be empty");
       }
 
-      // Use the archivistService to persist the fact drafts
-      const result = await this.archivistService.persistFacts(drafts);
+      // Use the archivistService to persist the fact drafts, with Portal's
+      // description of the caller (#1102)
+      const callerScope = message?.payload?.callerScope ?? message?.callerScope;
+      const result = await this.archivistService.persistFacts(
+        drafts,
+        callerScope,
+      );
       return this.createSuccessResponse(message.id, result);
     } catch (error) {
       this.logger.error(
@@ -385,10 +419,9 @@ export class DefinitionReadHandlers {
       id: messageId,
       type: "response",
       success: false,
-      error: {
-        message: error.message,
-        stack: error.stack,
-      },
+      // A string, as the contract's toErrorResponse sends: BaseWebSocketClient
+      // does new Error(response.error), so an object arrives as "[object Object]"
+      error: error.message,
     };
   }
 }

@@ -1,590 +1,141 @@
-# 🗃️ Archivist Service
+# Archivist
 
-**Core fact storage and graph operations service for the Systema Relica ecosystem**
+Archivist is Systema Relica's fact store ("The Librarian"). It keeps the knowledge graph in PostgreSQL, keeps the taxonomy caches in Redis, and answers the other services over WebSocket on port 3000.
 
-Archivist is a specialized WebSocket-only service that focuses exclusively on fact storage, Neo4j graph operations, and semantic modeling using the Gellish language. It serves as the foundational data layer for knowledge representation and retrieval.
+Everything in the graph is a Gellish fact: one row of the `facts` table relating two things through a relation, each with its own UID. Kinds form a taxonomy through 1146 "is a specialization of" (and 1726 "is a qualification of" for values), rooted at 730000 "anything"; individuals are classified under kinds through 1225.
 
-## 🎯 Purpose
+This README is an overview. [AODF.md](./AODF.md) has the details: file references, invariants, and how each part behaves. The message contracts are in [`@relica/websocket-contracts`](../websocket-contracts/README.md).
 
-The Archivist service is responsible for:
+## What it does
 
-- **Fact Storage**: Core CRUD operations for Gellish facts in Neo4j
-- **Graph Traversal**: Semantic graph navigation and relationship queries  
-- **Search & Query**: Text-based and UID-based fact discovery
-- **Validation**: Semantic validation of facts and relationships
-- **Caching**: Redis-backed performance optimization
-- **Real-time Communication**: WebSocket-only API for all operations
+- **Stores and reads facts.** Every fact Archivist writes carries its names, the relation by its reading phrase (#1109). UIDs come from the Postgres sequences `fact_uid_seq` and `entity_uid_seq` (#926).
+- **Checks every write before it lands.**
+  - Submit's check (`FactService.checkBatch`): roles, role players, names, dates.
+  - No duplicate facts (#810).
+  - No thing left without a defining fact while other facts mention it (#810).
+  - The caller's create, update and delete rules, from the caller description Portal sends (#1045, #1072, #1102).
+- **Keeps the taxonomy caches.** Each entity's C3 lineage and its subtypes live in Redis, are reconciled after every committed write, and are correct by construction (#1047).
+- **Searches.**
+  - `search:general` finds names by substring.
+  - `search:hybrid` ranks names by trigram similarity (#959) and adds meaning matches from `entity_embeddings` through NOUS (#963–#965).
+- **Answers queries.** GEL, the Gellish query language, is converted to SQL ([src/query/GEL_SPEC.md](./src/query/GEL_SPEC.md)). Pull specs answer one thing in a given shape ([docs/pull-push/](./docs/pull-push/README.md)).
+- **Runs graph methods.** Method definitions live in the graph. The method runtime:
+  - dispatches a call by the target's kind;
+  - runs a DSL body or a native reader;
+  - dry-runs in a rolled-back transaction;
+  - invokes all or nothing, refusing what Submit's check would refuse (#1054, #1266);
+  - runs and commits scripts of calls (#1264, #1276).
 
-## 🏗️ Architecture
+  See [docs/METHOD_RUNTIME_API.md](../../docs/METHOD_RUNTIME_API.md).
+- **Announces changes.** Committed deletions and rewrites go to the connected services, so Aperture keeps users' environments in step (#1050, #1377).
+
+## Where it sits
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    Archivist Service                        │
-│                   (WebSocket Only)                          │
-├─────────────────────────────────────────────────────────────┤
-│  WebSocket Gateway (39 Handlers)                           │
-│  ├── Fact Operations    ├── Search & Discovery             │
-│  ├── Query Processing   ├── Validation & Completion        │
-│  ├── Transaction Mgmt   └── UID Management                 │
-├─────────────────────────────────────────────────────────────┤
-│  Basis Namespace (Graph Traversal)                         │
-│  ├── Core: Relations & Type Expansion                      │
-│  ├── Cone: Descendant Hierarchies                          │
-│  ├── Lineage: Ancestor Inheritance                         │
-│  └── Relation: Role-based Semantics                        │
-├─────────────────────────────────────────────────────────────┤
-│  Core Services                                              │
-│  ├── GraphService (Neo4j)  ├── CacheService (Redis)        │
-│  ├── FactService (CRUD)    ├── ValidationService           │
-│  └── QueryService (Gellish) └── LinearizationService       │
-├─────────────────────────────────────────────────────────────┤
-│  Data Layer                                                 │
-│  ├── Neo4j Graph Database  └── Redis Cache                 │
-└─────────────────────────────────────────────────────────────┘
+Portal ────┐                              ┌─ PostgreSQL: facts, entity_embeddings,
+Clarity2 ──┤                              │              UID sequences
+Aperture ──┼── WebSocket :3000 ── Archivist ┤
+Prism ─────┘                              └─ Redis: taxonomy caches (lineage, subtypes)
+                                    │
+                                    └── WebSocket ── NOUS :3006 (embeddings only, optional)
 ```
 
-## 🚀 Quick Start
+- **WebSocket only.** `ArchivistGateway` (`src/websocket/archivist.gateway.ts`) holds every socket route and hands each action to a handler in `src/websocket/handlers/`.
+  - A handler with no route on the gateway is never called.
+  - No REST controllers are registered, so the Swagger page at `/api` is empty.
+- **No authentication at the gateway.** Portal is the auth boundary:
+  - It describes the caller from the session: visible collections, writable collections, default collection, admin.
+  - Archivist's rules decide at the data.
+  - Only services inside the system reach port 3000; on the droplets, UFW keeps it closed.
+- **NOUS is the one service Archivist calls, and it's optional** (embeddings only, #962).
+  - Without it, search answers by name only (`retrieval.vectors: "unavailable"`, never an error).
+  - Embedding backfills wait until NOUS is back.
 
-### Prerequisites
+## Source layout
 
-- Node.js 18+
-- Neo4j 5.x
-- Redis 6+
-- yarn package manager
+| `src/` | What's there |
+|---|---|
+| `websocket/` | The gateway (the only socket routes), one handler class per domain, the change broadcasts |
+| `fact/` | `FactService`: create, update, delete. Also: naming (`fact-names.ts`), duplicates, grounding, values in use, access rules, relation trees |
+| `validation/` | `ValidationService`: the per-fact checks behind Submit's check |
+| `graph/` | `GraphServicePg`: the pool and transaction scopes (`transaction-scope.ts`). The SQL lives in `queries.pg.ts` |
+| `cache/` | `CacheService` (taxonomy caches, `reconcile`), the rebuild job, the invariant check |
+| `linearization/` | C3 lineage, parent order, the core sample |
+| `gellish-base/` | Ontology reads: categories, required roles, role players, hierarchies, entity metadata |
+| `search/` | General and hybrid search, the merge, the never-fuzzy rules |
+| `embedding/` | The NOUS client, the backfill job, the write-path refresh |
+| `query/` | The GEL parser and SQL converter |
+| `pull/` | Pull specs (`pull:fetch`) and push |
+| `method-runtime/` | Registry, DSL parser and interpreter (`dsl/`), native readers and validators (`native/`), result hydration (`resolution/`), scripts (`script/`), checked authoring (`authoring/`) |
+| `entity/`, `entity-retrieval/` | Entity deletes. Collections: create, update, drop, empty. Renames |
+| `events/` | `DeletionEventBus`, `ThingChangeBus` |
+| `uid/` | UID allocation from the sequences |
+| `submission/` | Dates and collection creation |
 
-### Installation
+## Running it
+
+Archivist needs PostgreSQL (with pgvector, for `entity_embeddings`) and Redis. Start both with `yarn docker:up` from the repo root; the local Postgres image builds pgvector in (`docker/databases/postgres.Dockerfile`).
 
 ```bash
-# Install dependencies
-yarn install
-
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your database configurations
+yarn workspace @relica/archivist start:dev   # nest watch, port 3000
+yarn workspace @relica/archivist start:prod  # node dist/main
 ```
 
-### Configuration
+**Settings.** Archivist reads the root `.env`, then the root `.env.local`; exported variables win over both.
 
-Create a `.env` file with the following configuration:
+| Variable | Default | Use |
+|---|---|---|
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `localhost`, `5432`, `postgres`, `password`, `postgres` | The fact store |
+| `REDIS_URL`, `REDIS_PASSWORD` | `redis://localhost:6379`, `redis` | The taxonomy caches |
+| `NOUS_HOST`, `NOUS_PORT` | `localhost`, `3006` | Embeddings |
+| `EMBEDDINGS_REFRESH` | on | `off` stops re-embedding things after writes |
 
-```env
-# Neo4j Configuration
-NEO4J_HOST=localhost
-NEO4J_PORT=7687
-NEO4J_USER=neo4j
-NEO4J_PASSWORD=your_password
+**Schema.**
+- `db/init.sql` bootstraps an empty database.
+- The migrations in `db/migrations/` are applied by hand on every environment ([README](../../db/migrations/README.md)).
+- Prism loads the seed (`seed_xls/`) and then starts Archivist's cache rebuild and embeddings backfill.
 
-# Redis Configuration  
-REDIS_URL=redis://localhost:6379
-REDIS_PASSWORD=your_redis_password
+## Operations
 
-# PostgreSQL Configuration (for auxiliary data)
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=your_postgres_password
-POSTGRES_DB=archivist
-
-# Service Configuration
-PORT=3000
-NODE_ENV=development
-```
-
-### Running the Service
+Run each of these from the repo root:
 
 ```bash
-# Development mode with hot reload
-yarn start:dev
-
-# Production mode
-yarn build
-yarn start:prod
-
-# Debug mode
-yarn start:debug
+yarn workspace @relica/archivist taxonomy:reconcile <uid…>   # after a psql patch to 1146/1726 facts
+yarn workspace @relica/archivist taxonomy:rebuild            # after a seed or snapshot restore only
+yarn workspace @relica/archivist taxonomy:status
+yarn workspace @relica/archivist embeddings:backfill [--collection <uid> | --uids a,b] [--force]
+yarn workspace @relica/archivist embeddings:status
+yarn workspace @relica/archivist embed:probe [--watch 5]     # is NOUS answering embeddings?
 ```
 
-## 📡 WebSocket API
+- The rebuild and the backfill are jobs: the command starts the job and polls it.
+- Never start a second one because a request timed out.
 
-The Archivist service exposes a WebSocket-only API with 39 different handlers organized by domain:
+## Tests
 
-### Connection & Health
-
-```javascript
-// Connect to WebSocket
-const socket = io('ws://localhost:3000');
-
-// Health check
-socket.emit('health');
-socket.on('health:status', (data) => {
-  console.log('Service status:', data.status);
-  console.log('Available handlers:', data.handlers);
-});
-
-// Ping/pong
-socket.emit('ping');
-socket.on('pong', (data) => {
-  console.log('Latency:', Date.now() - data.timestamp);
-});
-```
-
-### Fact Operations
-
-```javascript
-// Create a fact
-socket.emit('fact:create', {
-  lh_object_uid: 123456,
-  lh_object_name: 'Car',
-  rel_type_uid: 1146,
-  rel_type_name: 'is a specialization of',
-  rh_object_uid: 789012,
-  rh_object_name: 'Vehicle',
-  partial_definition: 'A car is a vehicle...',
-  full_definition: 'A car is a motor vehicle with four wheels...'
-});
-
-socket.on('fact:created', (result) => {
-  console.log('Fact created:', result);
-});
-
-// Query facts
-socket.emit('fact:get', { uid: 123456 });
-socket.on('fact:retrieved', (facts) => {
-  console.log('Retrieved facts:', facts);
-});
-
-// Delete fact
-socket.emit('fact:delete', { fact_uid: 789012 });
-socket.on('fact:deleted', (result) => {
-  console.log('Fact deleted:', result);
-});
-```
-
-### Search Operations
-
-```javascript
-// General text search
-socket.emit('search:general', {
-  query: 'automobile',
-  page: 1,
-  limit: 20
-});
-
-socket.on('search:general:results', (results) => {
-  console.log('Search results:', results);
-});
-
-// UID search
-socket.emit('search:uid', { uid: 123456 });
-socket.on('search:uid:results', (results) => {
-  console.log('UID search results:', results);
-});
-
-// Kind search
-socket.emit('search:kind', {
-  query: 'vehicle',
-  page: 1,
-  limit: 10
-});
-
-socket.on('search:kind:results', (results) => {
-  console.log('Kind search results:', results);
-});
-```
-
-### Query Processing
-
-```javascript
-// Execute Gellish query
-socket.emit('query:execute', {
-  query: [
-    {
-      lh_object_uid: 1,
-      lh_object_name: '?entity',
-      rel_type_uid: 1146,
-      rel_type_name: 'is a specialization of',
-      rh_object_uid: 123456,
-      rh_object_name: 'Vehicle'
-    }
-  ]
-});
-
-socket.on('query:results', (results) => {
-  console.log('Query results:', results.facts);
-  console.log('Variables:', results.vars);
-  console.log('Total count:', results.totalCount);
-});
-
-// Validate query
-socket.emit('query:validate', {
-  query: [/* query facts */]
-});
-
-socket.on('query:validated', (result) => {
-  console.log('Query valid:', result.valid);
-});
-```
-
-### Validation
-
-```javascript
-// Validate a fact
-socket.emit('validation:validate', {
-  fact: {
-    lh_object_uid: 123456,
-    rel_type_uid: 1146,
-    rh_object_uid: 789012
-  }
-});
-
-socket.on('validation:result', (result) => {
-  console.log('Validation result:', result);
-});
-
-// Batch validation
-socket.emit('validation:collection', {
-  facts: [/* array of facts to validate */]
-});
-
-socket.on('validation:collection:result', (results) => {
-  console.log('Batch validation results:', results);
-});
-```
-
-### UID Management
-
-```javascript
-// Generate new UID
-socket.emit('uid:generate', { type: 'entity' });
-socket.on('uid:generated', (result) => {
-  console.log('New UID:', result);
-});
-
-// Generate batch UIDs
-socket.emit('uid:batch', { count: 10, type: 'fact' });
-socket.on('uid:batch:generated', (results) => {
-  console.log('Batch UIDs:', results);
-});
-
-// Reserve UID range
-socket.emit('uid:reserve', { count: 100 });
-socket.on('uid:range:reserved', (range) => {
-  console.log('Reserved UIDs:', range);
-});
-```
-
-### Transaction Management
-
-```javascript
-// Start transaction
-socket.emit('transaction:start', {});
-socket.on('transaction:started', (transaction) => {
-  console.log('Transaction started:', transaction);
-});
-
-// Commit transaction
-socket.emit('transaction:commit', { 
-  transaction_id: 'txn_123' 
-});
-socket.on('transaction:committed', (result) => {
-  console.log('Transaction committed:', result);
-});
-
-// Rollback transaction
-socket.emit('transaction:rollback', { 
-  transaction_id: 'txn_123' 
-});
-socket.on('transaction:rolledback', (result) => {
-  console.log('Transaction rolled back:', result);
-});
-```
-
-## 🧠 Basis Namespace
-
-The Basis namespace provides advanced graph traversal and semantic operations:
-
-### Core Operations
-
-- **`getRelations(uid, options)`**: Get direct relations with direction control
-- **`getRelationsRecursive(uid, options)`**: Recursive traversal with cycle detection
-- **`expandTypes(types)`**: Include subtypes in type collections
-- **`factSetOperation(ops, collections)`**: Set operations on fact collections
-
-### Cone Operations (Descendants)
-
-- **`getSubtypes(uid)`**: Get direct subtype concepts
-- **`getSubtypesRecursive(uid, depth)`**: Get subtype hierarchy to specified depth
-- **`calculateCone(uid)`**: Compute all descendants from input node
-- **`getCone(uid)`**: Get cached descendant set
-
-### Lineage Operations (Ancestors)
-
-- **`getSupertypes(uid)`**: Get direct supertype concepts
-- **`getSupertypesRecursive(uid, depth)`**: Get supertype hierarchy
-- **`calculateLineage(uid)`**: Calculate complete paths to root
-- **`findCommonAncestor(uid1, uid2)`**: Find shared ancestor
-
-### Relation Operations
-
-- **Role-based semantics**: Advanced relationship constraints and validation
-- **Constraint checking**: Verify relationship validity
-- **Semantic validation**: Context-aware fact validation
-
-## 🔧 Core Services
-
-### GraphService
-
-Handles all Neo4j database operations with optimized read/write session management:
-
-```typescript
-// Read operations (optimized routing)
-const facts = await graphService.execQuery(query, params);
-
-// Write operations (transaction management)
-const result = await graphService.execWriteQuery(query, params);
-
-// Fact management
-await graphService.addFact(fact);
-await graphService.remFact(factUid);
-```
-
-### FactService
-
-Core fact operations with semantic awareness:
-
-```typescript
-// CRUD operations
-const facts = await factService.getSubtypes(uid);
-const classified = await factService.getClassified(uid, recursive);
-const related = await factService.getAllRelatedFacts(uid);
-
-// Validation and submission
-const isValid = await factService.confirmFact(fact);
-await factService.submitBinaryFact(fact);
-await factService.submitBinaryFacts(facts);
-```
-
-### CacheService
-
-Redis-backed caching for performance optimization:
-
-```typescript
-// Descendant caching
-const descendants = await cacheService.allDescendantsOf(uid);
-await cacheService.updateDescendantsInDB(nodeToDescendants);
-
-// Lineage caching
-const lineage = await cacheService.getEntityLineageCache(uid);
-await cacheService.addToEntityLineageCache(uid, lineage);
-
-// Fact caching
-await cacheService.addToEntityFactsCache(uid, factUid);
-```
-
-### ValidationService
-
-Semantic validation with Gellish rule enforcement:
-
-```typescript
-// Role validation
-const canPlay = await validationService.canPlayRoleP(entityUid, roleUid);
-
-// Classification validation
-const isClassified = await validationService.isClassifiedAsP(indvUid, kindUid);
-
-// Fact validation
-const isValid = await validationService.simpleValidateBinaryFact(fact);
-```
-
-## 📁 Project Structure
-
-```
-src/
-├── basis/                 # Graph traversal namespace
-│   ├── core.service.ts    # Core graph operations
-│   ├── cone.service.ts    # Descendant operations
-│   ├── lineage.service.ts # Ancestor operations
-│   ├── relation.service.ts# Relationship semantics
-│   └── types.ts          # Type definitions
-├── websocket/            # WebSocket communication
-│   ├── archivist.gateway.ts # Main WebSocket gateway
-│   ├── handlers/         # Domain-specific handlers
-│   └── types/           # WebSocket message types
-├── graph/               # Neo4j integration
-│   ├── graph.service.ts # Database operations
-│   └── queries.ts       # Cypher query library
-├── cache/               # Redis caching
-├── fact/                # Core fact operations
-├── validation/          # Semantic validation
-├── query/               # Gellish query processing
-├── search/              # Search services
-│   ├── general-search/  # Text search
-│   ├── kind-search/     # Type-specific search
-│   └── individual-search/ # Instance search
-└── transaction/         # State management
-```
-
-## 🧪 Testing
+Run these one at a time, never in parallel, at 512 MB:
 
 ```bash
-# Run all tests
-yarn test
-
-# Run tests in watch mode
-yarn test:watch
-
-# Generate coverage report
-yarn test:cov
-
-# Run e2e tests
-yarn test:e2e
+yarn workspace @relica/archivist test           # unit specs
+yarn workspace @relica/archivist test:e2e       # E2E and integration specs, each file on its own database clone
+yarn workspace @relica/archivist content:check  # checks of the real graph methods on a fresh clone of dev, on demand
 ```
 
-### Test Categories
+- **`test:e2e`** never touches the dev database or Redis:
+  - Each spec file gets a `relica_test_*` copy of the `relica_seeded` template, a `pg_dump` of dev.
+  - Redis index 15 is re-copied for each file from the template's copy in index 14.
+  - Rebuild the template with `yarn workspace @relica/archivist e2e:template --refresh`.
+- **`content:check`** (`content-checks/`) tests what the graph holds, not the platform. Never run it alongside `test:e2e`.
+- **The search eval** (`search:eval`, see [search-eval/README.md](./search-eval/README.md)) scores search against the running dev services.
 
-- **Unit Tests**: Individual service testing
-- **Integration Tests**: Database interaction testing
-- **WebSocket Tests**: Real-time communication testing
-- **Performance Tests**: Load and latency testing
+AODF.md ("Testing Approach") has the rules E2E specs follow.
 
-## 📊 Monitoring & Observability
+## More
 
-The service provides comprehensive logging and monitoring:
-
-### Health Checks
-
-```javascript
-// WebSocket health check
-socket.emit('health');
-socket.on('health:status', (status) => {
-  // Check service health, registered handlers, database connectivity
-});
-```
-
-### Logging Levels
-
-- **Error**: Critical failures and exceptions
-- **Warn**: Performance issues and degradation warnings
-- **Info**: Service lifecycle and major operations
-- **Debug**: Detailed operation tracing
-- **Verbose**: Fine-grained debugging information
-
-### Metrics
-
-- WebSocket connection count and handler usage
-- Neo4j query performance and connection pool status
-- Redis cache hit/miss ratios
-- Fact creation and validation rates
-
-## 🔒 Security
-
-### Authentication & Authorization
-
-The Archivist service relies on upstream authentication from the Shutter service. All requests should be pre-authenticated.
-
-### Data Validation
-
-- Input sanitization for all WebSocket messages
-- Semantic validation using Gellish constraints
-- Type checking and schema validation
-- SQL injection prevention in Cypher queries
-
-### Network Security
-
-- WebSocket-only communication (no REST endpoints)
-- CORS configuration for WebSocket connections
-- Rate limiting on WebSocket handlers
-- Connection management and cleanup
-
-## 🔄 Integration
-
-### Upstream Services
-
-- **Clarity**: Semantic model definitions and ontology management
-- **Shutter**: Authentication and authorization services
-- **Prism**: File processing and document management
-- **Aperture**: User interface and visualization
-
-### Downstream Services
-
- - None
-
-### External Dependencies
-
-- **Neo4j**: Primary graph database for fact storage
-- **Redis**: Caching layer for performance optimization
-- **PostgreSQL**: Auxiliary relational data storage
-
-## 📈 Performance
-
-### Optimization Strategies
-
-- **Read/Write Session Separation**: Optimal Neo4j cluster utilization
-- **Intelligent Caching**: Redis-backed descendant and lineage caches
-- **Connection Pooling**: Efficient database connection management
-- **Query Optimization**: Indexed Cypher queries and prepared statements
-
-### Scaling Considerations
-
-- Horizontal scaling through WebSocket gateway clustering
-- Neo4j cluster configuration for high availability
-- Redis sentinel for cache failover
-- Connection load balancing
-
-## 🛠️ Development
-
-### Code Style
-
-The project follows strict TypeScript and NestJS conventions:
-
-```bash
-# Lint code
-yarn lint
-
-# Format code
-yarn format
-
-# Type checking
-yarn build
-```
-
-### Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/new-feature`
-3. Make changes with proper tests and documentation
-4. Ensure all tests pass: `yarn test`
-5. Submit a pull request with detailed description
-
-### Debugging
-
-```bash
-# Debug mode with inspector
-yarn start:debug
-
-# Then connect debugger to localhost:9229
-```
-
-## 📝 API Reference
-
-For detailed API documentation, see:
-
-- [WebSocket API Reference](./docs/websocket-api.md)
-- [Basis Namespace Guide](./docs/basis-namespace.md)
-- [Service Integration Guide](./docs/integration.md)
-- [Performance Tuning Guide](./docs/performance.md)
-
-## 🔗 Related Documentation
-
-- [Systema Relica Architecture Overview](../../docs/architecture.md)
-- [Gellish Language Specification](../../docs/gellish.md)
-- [Neo4j Schema Design](../../docs/neo4j-schema.md)
-- [Development Guidelines](../../docs/development.md)
-
-## 📄 License
-
-This project is part of the Systema Relica ecosystem. See the root [LICENSE](../../LICENSE) file for details.
-
----
-
-**Built with ❤️ for semantic knowledge representation and graph-based reasoning**
+- [AODF.md](./AODF.md): how each part works, with file references
+- [docs/websocket-api.md](./docs/websocket-api.md): the WebSocket handlers
+- [docs/pull-push/](./docs/pull-push/README.md): pull and push
+- [docs/METHOD_RUNTIME_API.md](../../docs/METHOD_RUNTIME_API.md): the graph methods
+- [docs/dev/owned-collections.md](../../docs/dev/owned-collections.md): collections and who may write where
+- [docs/dev/modelling-expressions.md](../../docs/dev/modelling-expressions.md): how each construct is written as facts
+- [ADR-013](../../docs/dev/ADR/013-neo4j-to-postgresql-migration.md): why the store is PostgreSQL

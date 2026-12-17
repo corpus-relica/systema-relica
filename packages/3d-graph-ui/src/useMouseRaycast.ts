@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useThree, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -8,13 +8,15 @@ import * as THREE from "three";
 export type RaycastCallback = (intersection: THREE.Intersection | null) => void;
 
 /**
- * Performance options for the raycast hook
+ * Configuration options for the raycast hook
  */
 export interface RaycastOptions {
-  /** Enable throttling to improve performance (default: false) */
-  throttle?: boolean;
-  /** Throttle delay in milliseconds (default: 16ms ≈ 60fps) */
-  throttleDelay?: number;
+  /**
+   * Root object to raycast against (recursive). When provided, only this
+   * subtree is tested — scoping to the graph group excludes the starfield,
+   * fog and any overlay objects. Falls back to the whole scene when absent.
+   */
+  root?: React.RefObject<THREE.Object3D>;
   /** Only check specific layers (default: all layers) */
   layers?: number[];
   /** Maximum distance for raycasting (default: Infinity) */
@@ -22,44 +24,49 @@ export interface RaycastOptions {
 }
 
 /**
- * Custom hook for mouse raycasting in 3D scenes
- * 
+ * Custom hook for mouse raycasting in 3D scenes.
+ *
+ * #907 Task 3: the raycast only runs on frames where the mouse actually moved
+ * (dirty flag) — previously it intersected the ENTIRE scene recursively on
+ * every frame, mouse still or not. Note the deliberate consequence: hover
+ * state updates on mouse movement, not while nodes drift under a stationary
+ * cursor mid-simulation.
+ *
+ * #908 Task 2: intersections are returned raw — for InstancedMesh hits the
+ * caller resolves uid via intersection.instanceId + the mesh's
+ * userData.resolveUid(instanceId) mapping (see GraphRenderer's callback).
+ *
  * @param callback Function to call with intersection results
- * @param options Performance and configuration options
+ * @param options Scoping and configuration options
  */
 const useMouseRaycast = (
-  callback: RaycastCallback, 
-  options: RaycastOptions = {}
+  callback: RaycastCallback,
+  options: RaycastOptions = {},
 ) => {
-  const { camera, scene, gl } = useThree();
+  const { camera, scene, gl, invalidate } = useThree();
   const [raycaster] = useState(() => new THREE.Raycaster());
   const mouse = useRef(new THREE.Vector2());
-  
-  // Apply raycaster options
-  const { maxDistance = Infinity, layers = [] } = options;
-  
+  const mouseDirty = useRef(false);
+
+  const { maxDistance = Infinity, layers = [], root } = options;
+
   useEffect(() => {
     raycaster.far = maxDistance;
     if (layers.length > 0) {
       const layerMask = new THREE.Layers();
-      layers.forEach(layer => layerMask.enable(layer));
+      layers.forEach((layer) => layerMask.enable(layer));
       raycaster.layers = layerMask;
     }
   }, [raycaster, maxDistance, layers]);
-
-  // Throttled callback for performance
-  const throttledCallback = useCallback(() => {
-    if (options.throttle) {
-      return throttle(callback, options.throttleDelay || 16);
-    }
-    return callback;
-  }, [callback, options.throttle, options.throttleDelay]);
 
   useEffect(() => {
     const handleMouseMove = (event: MouseEvent) => {
       const rect = gl.domElement.getBoundingClientRect();
       mouse.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.current.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      mouseDirty.current = true;
+      // demand-mode rendering (#907 Task 4): a hover change needs a frame
+      invalidate();
     };
 
     window.addEventListener("mousemove", handleMouseMove);
@@ -67,41 +74,18 @@ const useMouseRaycast = (
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
     };
-  }, [gl.domElement]);
+  }, [gl.domElement, invalidate]);
 
   useFrame(() => {
-    raycaster.setFromCamera(mouse.current, camera);
-    const intersects = raycaster.intersectObjects(scene.children, true);
+    if (!mouseDirty.current) return;
+    mouseDirty.current = false;
 
-    const actualCallback = throttledCallback();
-    if (intersects.length > 0) {
-      actualCallback(intersects[0]); // Call the callback with the closest intersected object
-    } else {
-      actualCallback(null); // No intersections
-    }
+    const targets = root?.current ? root.current.children : scene.children;
+    raycaster.setFromCamera(mouse.current, camera);
+    const intersects = raycaster.intersectObjects(targets, true);
+
+    callback(intersects.length > 0 ? intersects[0] : null);
   });
 };
-
-/**
- * Throttle utility function to limit callback execution frequency
- * 
- * @param func Function to throttle
- * @param delay Delay in milliseconds
- * @returns Throttled function
- */
-function throttle<T extends (...args: never[]) => unknown>(
-  func: T, 
-  delay: number
-): T {
-  let lastExecution = 0;
-  
-  return ((...args: Parameters<T>) => {
-    const now = Date.now();
-    if (now - lastExecution >= delay) {
-      lastExecution = now;
-      return func(...args);
-    }
-  }) as T;
-}
 
 export default useMouseRaycast;

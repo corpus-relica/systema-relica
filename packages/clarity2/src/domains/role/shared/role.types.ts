@@ -12,6 +12,7 @@ import {
   FactGenerationOptions,
   ModelType,
 } from "../../../types/fact-generation.types";
+import { Uid } from "@relica/types";
 
 // Re-export for convenience
 export { Fact, ValidationResult, FactGenerationOptions, ModelType };
@@ -27,11 +28,11 @@ export interface RoleModel {
   name: string;
   definition: string;
   supertype?: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   collection?: {
-    uid: number;
+    uid: Uid;
     name: string;
   };
   definitiveRolePlayers?: RolePlayer[];
@@ -42,13 +43,13 @@ export interface RoleModel {
 }
 
 export interface RolePlayer {
-  lh_object_uid: number | string;
+  lh_object_uid: Uid;
   lh_object_name: string;
 }
 
 export interface RequiringRelation {
   fact: {
-    lh_object_uid: number | string;
+    lh_object_uid: Uid;
     lh_object_name: string;
   };
   roleIndex: 1 | 2; // Role-1 or Role-2

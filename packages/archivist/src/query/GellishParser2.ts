@@ -1,4 +1,5 @@
-import * as ohm from 'ohm-js';
+import * as ohm from "ohm-js";
+import { isUid, Uid } from "@relica/types";
 import {
   GELAtom,
   GELIRResult,
@@ -7,7 +8,7 @@ import {
   VariableRef,
   Literal,
   isVariableRef,
-} from './gel-ir';
+} from "./gel-ir";
 
 const myGrammar = ohm.grammar(String.raw`
 Gellish {
@@ -19,7 +20,7 @@ Gellish {
 
   MetadataLine = "@" key "=" value
 
-  Statement = Entity ">" Entity ">" Entity
+  Statement = "!"? Entity ">" Entity ">" Entity
 
   Entity = PlaceholderEntity | RegularEntity | StringEntity
 
@@ -29,18 +30,26 @@ Gellish {
   NumberedPlaceholder = "?" number Role?
   AnonymousPlaceholder = "?" Role?
 
-  RegularEntity = number ("." (identifier | stringLiteral))? Role?
+  RegularEntity = "="? uid ("." (identifier | stringLiteral))? Role?
 
   StringEntity = stringLiteral
 
   Role = ":" RoleSpec
 
   RoleSpec = ComplexRole | SimpleRole
-  ComplexRole = number "." identifier
+  ComplexRole = uid "." identifier
   SimpleRole = identifier
 
   key = identifier
   value = stringLiteral
+  // A UID is text (#30): digits ("730000"), or a number written as # and
+  // its value ("#34E-1" is 3.4, "#-5", "#0"). The grammar reads the shape;
+  // uidOf then refuses what isn't a UID (@relica/types isUid: a leading
+  // zero, "#007", too many digits). A placeholder's number (?1) is a plain
+  // number, never a UID.
+  uid = numberUid | digitUid
+  numberUid = "#" "-"? digit+ ("E-" digit+)?
+  digitUid = digit+
   number = digit+
   identifier = alnum (alnum | "_" | " ")*
   stringLiteral = "\"" (~"\"" any)* "\""
@@ -55,12 +64,22 @@ Gellish {
 // Global context for tracking anonymous placeholders during parsing
 const placeholderContext = {
   counter: 0,
-  nextAnonymousId: () => -(++placeholderContext.counter),
+  nextAnonymousId: () => -++placeholderContext.counter,
 };
+
+/** A parsed UID as written, refused unless it is one (length, bounds). */
+function uidOf(source: string): Uid {
+  if (!isUid(source)) {
+    throw new Error(
+      `Parsing failed: ${source} is not a UID (digits such as 730000, or # and a number such as #34E-1)`,
+    );
+  }
+  return source;
+}
 
 const s = myGrammar.createSemantics();
 
-s.addOperation('interpret', {
+s.addOperation("interpret", {
   Document(firstBlock, _pipe, restBlocks) {
     const blocks = [firstBlock.interpret(), ...restBlocks.interpret()];
 
@@ -68,7 +87,7 @@ s.addOperation('interpret', {
       return blocks[0];
     } else {
       return {
-        type: 'or_blocks',
+        type: "or_blocks",
         content: blocks,
       };
     }
@@ -81,7 +100,7 @@ s.addOperation('interpret', {
       return groups[0];
     } else {
       return {
-        type: 'or_statements',
+        type: "or_statements",
         content: groups,
       };
     }
@@ -93,7 +112,7 @@ s.addOperation('interpret', {
     const metadataState: Record<string, unknown> = {};
 
     for (const item of processedItems) {
-      if (item._meta === 'metadata') {
+      if (item._meta === "metadata") {
         metadataState[item.key.toLowerCase()] = item.value;
       } else {
         // Apply accumulated metadata to the atom
@@ -103,20 +122,20 @@ s.addOperation('interpret', {
     }
 
     return {
-      type: 'facts',
+      type: "facts",
       content: atoms,
     };
   },
 
   MetadataLine(_at, key, _eq, value) {
     return {
-      _meta: 'metadata',
+      _meta: "metadata",
       key: key.interpret(),
       value: value.interpret(),
     };
   },
 
-  Statement(left, _gt1, relation, _gt2, right) {
+  Statement(negBang, left, _gt1, relation, _gt2, right) {
     const lh: Position = left.interpret();
     const rel: Position = relation.interpret();
     const rh: Position = right.interpret();
@@ -128,8 +147,12 @@ s.addOperation('interpret', {
       lh,
       rel,
       rh,
-      intention: hasVariable ? 'question' : 'assertion',
+      intention: hasVariable ? "question" : "assertion",
     };
+
+    if (negBang.children.length > 0) {
+      atom.negate = true;
+    }
 
     return atom;
   },
@@ -144,7 +167,7 @@ s.addOperation('interpret', {
 
   NamedPlaceholder(_qmark, num, _dot, name, _optRole): VariableRef {
     return {
-      kind: 'variable',
+      kind: "variable",
       id: parseInt(num.sourceString, 10),
       anonymous: false,
       label: name.interpret().trim(),
@@ -153,7 +176,7 @@ s.addOperation('interpret', {
 
   NumberedPlaceholder(_qmark, num, _optRole): VariableRef {
     return {
-      kind: 'variable',
+      kind: "variable",
       id: parseInt(num.sourceString, 10),
       anonymous: false,
     };
@@ -161,7 +184,7 @@ s.addOperation('interpret', {
 
   AnonymousPlaceholder(_qmark, _optRole): VariableRef {
     return {
-      kind: 'variable',
+      kind: "variable",
       // Anonymous placeholders are existential-only and must stay outside the
       // numbered placeholder space accepted by `?N`.
       id: placeholderContext.nextAnonymousId(),
@@ -169,11 +192,16 @@ s.addOperation('interpret', {
     };
   },
 
-  RegularEntity(num, _dot, optName, optRole): EntityRef {
+  RegularEntity(optEq, uid, _dot, optName, optRole): EntityRef {
     const entity: EntityRef = {
-      kind: 'entity',
-      uid: parseInt(num.sourceString, 10),
+      kind: "entity",
+      uid: uidOf(uid.sourceString),
     };
+
+    // `=UID` — exact match, no descendant-cone expansion (#891)
+    if (optEq.children.length > 0) {
+      entity.matchMode = "exact";
+    }
 
     if (optName.children.length > 0) {
       entity.name = optName.interpret()[0].trim();
@@ -189,9 +217,9 @@ s.addOperation('interpret', {
 
   StringEntity(strLit): Literal {
     return {
-      kind: 'literal',
+      kind: "literal",
       value: strLit.interpret(),
-      type: 'string',
+      type: "string",
     };
   },
 
@@ -203,9 +231,9 @@ s.addOperation('interpret', {
     return role.interpret();
   },
 
-  ComplexRole(num, _dot, ident) {
+  ComplexRole(uid, _dot, ident) {
     return {
-      uid: parseInt(num.sourceString, 10),
+      uid: uidOf(uid.sourceString),
       name: ident.sourceString.trim(),
     };
   },
@@ -255,7 +283,7 @@ function parseGellish(input: string): GELIRResult {
   if (matchResult.succeeded()) {
     return s(matchResult).interpret();
   } else {
-    throw new Error('Parsing failed: ' + matchResult.message);
+    throw new Error("Parsing failed: " + matchResult.message);
   }
 }
 

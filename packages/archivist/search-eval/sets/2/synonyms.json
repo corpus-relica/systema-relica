@@ -1,0 +1,234 @@
+[
+  {
+    "id": "synonyms-locality",
+    "bucket": "synonyms",
+    "split": "holdout",
+    "query": "locality",
+    "expect": [
+      {
+        "uid": "790262",
+        "name": "location"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-something",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "something",
+    "expect": [
+      {
+        "uid": "730067",
+        "name": "individual thing"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "individual thing on 2020 (the root on 2012)"
+  },
+  {
+    "id": "synonyms-cas-number",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "CAS number",
+    "expect": [
+      {
+        "uid": "970030",
+        "name": "chemical abstracts service registry number"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-dimension",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "dimension",
+    "expect": [
+      {
+        "uid": "551034",
+        "name": "size"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-conductance",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "conductance",
+    "expect": [
+      {
+        "uid": "551341",
+        "name": "electric conductance"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-plane-angle",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "plane angle",
+    "expect": [
+      {
+        "uid": "550029",
+        "name": "angle"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-feature",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "feature",
+    "expect": [
+      {
+        "uid": "730008",
+        "name": "physical feature"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-compliance",
+    "bucket": "synonyms",
+    "split": "holdout",
+    "query": "compliance",
+    "expect": [
+      {
+        "uid": "193208",
+        "name": "complying"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "the noun form of complying on 2020"
+  },
+  {
+    "id": "synonyms-test-result",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "test result",
+    "expect": [
+      {
+        "uid": "491001",
+        "name": "test data set"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-human-being",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "human being",
+    "expect": [
+      {
+        "uid": "990010",
+        "name": "person"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-potential-difference",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "potential difference",
+    "expect": [
+      {
+        "uid": "550008",
+        "name": "voltage"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "synonyms-transportation",
+    "bucket": "synonyms",
+    "split": "holdout",
+    "query": "transportation",
+    "expect": [
+      {
+        "uid": "190176",
+        "name": "transporting"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a noun form of transporting on 2020"
+  },
+  {
+    "id": "synonyms-carburization",
+    "bucket": "synonyms",
+    "split": "holdout",
+    "query": "carburization",
+    "expect": [
+      {
+        "uid": "192537",
+        "name": "carburizing"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a synonym of carburizing on 2020"
+  },
+  {
+    "id": "synonyms-marc",
+    "bucket": "synonyms",
+    "split": "holdout",
+    "query": "Marc",
+    "expect": [
+      {
+        "name": "Marc-Philippe",
+        "kind": "man",
+        "pin": "1000000062"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "a short name shared by many longer ones"
+  },
+  {
+    "id": "synonyms-marc-s-apartment",
+    "bucket": "synonyms",
+    "split": "tune",
+    "query": "Marc's apartment",
+    "expect": [
+      {
+        "name": "Apt 302",
+        "kind": "apartment",
+        "pin": "1000000091"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

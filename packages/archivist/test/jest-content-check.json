@@ -1,0 +1,13 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "../content-checks",
+  "testRegex": "\\.content\\.spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "testEnvironment": "<rootDir>/../test/e2e/clone-environment.ts",
+  "setupFiles": ["<rootDir>/../test/e2e/setup-file.ts"],
+  "globalSetup": "<rootDir>/../test/content-check/global-setup.ts",
+  "globalTeardown": "<rootDir>/../test/e2e/global-teardown.ts",
+  "maxWorkers": 1
+}

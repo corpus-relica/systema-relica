@@ -4,7 +4,7 @@ import {
   isFactsIRResult,
   isOrBlocksIRResult,
   isOrStatementsIRResult,
-} from './gel-ir';
+} from "./gel-ir";
 
 // Re-export type guards from gel-ir for convenience
 export { isFactsIRResult, isOrBlocksIRResult, isOrStatementsIRResult };
@@ -85,7 +85,7 @@ export function transformParserResult(
 ): GELIRResult {
   if (isFactsIRResult(result)) {
     return {
-      type: 'facts',
+      type: "facts",
       content: visitor(result.content),
     };
   }

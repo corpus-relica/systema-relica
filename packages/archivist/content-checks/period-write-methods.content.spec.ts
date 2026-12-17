@@ -1,0 +1,270 @@
+import { Pool } from "pg";
+import Redis from "ioredis";
+import { e2ePool, e2eRedis, pickCollection } from "../test/e2e/harness";
+import {
+  buildMethodServices,
+  MethodServices,
+} from "../test/e2e/method-services";
+import { Uid } from "@relica/types";
+
+/**
+ * E2E tests for canonical period-in-time write methods (#726):
+ *   - openPeriod  (classify a new period + wire begin point)
+ *   - closePeriod (wire end point onto existing period, refuse double-close, #1349)
+ *   - periodUntil (classify a new period + wire end point, no begin, #1349)
+ *
+ * Exercises full dispatch through MethodRuntimeService.invoke including
+ * nested invoke: findOrCreatePoint(...) (openPeriod classifies its period
+ * itself since #1338, not through create).
+ *
+ * Content check (#1056, moved from src/ in #1081): checks the methods as
+ * stored on dev, on a throwaway clone of the dev snapshot (`yarn workspace
+ * @relica/archivist content:check`). It installs nothing, and fails if a
+ * method is missing. A failure is a finding about dev content.
+ */
+describe("Canonical period write methods — content check (#726)", () => {
+  let pgPool: Pool;
+  let redis: Redis;
+  let s: MethodServices;
+
+  const PERIOD_IN_TIME_UID = "2064";
+  const POINT_IN_TIME_UID = "550023";
+
+  let collectionUid: Uid;
+
+  const unwrap = (result: any) => result?.raw ?? result;
+
+  const queryFacts = async (where: string, params: any[]): Promise<any[]> => {
+    const res = await pgPool.query(
+      `SELECT * FROM facts WHERE ${where}`,
+      params,
+    );
+    return res.rows;
+  };
+
+  const REQUIRED_METHODS = [
+    { kindUid: "2064", name: "openPeriod" },
+    { kindUid: "2064", name: "periodUntil" },
+    { kindUid: "2064", name: "closePeriod" },
+  ];
+
+  beforeAll(async () => {
+    pgPool = e2ePool();
+    redis = e2eRedis();
+    s = await buildMethodServices(redis);
+
+    for (const { kindUid, name } of REQUIRED_METHODS) {
+      if (!(await s.registry.lookup(kindUid, name))) {
+        throw new Error(
+          `Content check: method '${name}' is not defined on ${kindUid} in the database checked`,
+        );
+      }
+    }
+
+    collectionUid = await pickCollection(pgPool);
+  }, 60000);
+
+  // No data cleanup: the clone is dropped after the file.
+  afterAll(async () => {
+    await s?.graphService.onModuleDestroy();
+    redis?.disconnect();
+    await pgPool?.end();
+  }, 15000);
+
+  describe("openPeriod", () => {
+    it("creates a period entity with a begin point wired via 1384", async () => {
+      const beginMs = Date.now() + Math.floor(Math.random() * 1000000);
+
+      const result: any = await s.runtime.invoke(
+        PERIOD_IN_TIME_UID,
+        "openPeriod",
+        { beginMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const raw = unwrap(result);
+
+      expect(raw.createdFacts).toBeDefined();
+      expect(raw.returnMap).toBeDefined();
+      expect(raw.returnMap.period).toBeDefined();
+
+      const periodUid = raw.returnMap.period;
+
+      // Period classification: periodUid → 1225 → 2064 (period-in-time)
+      const classFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
+        [periodUid, PERIOD_IN_TIME_UID],
+      );
+      expect(classFacts.length).toBeGreaterThanOrEqual(1);
+
+      // Begin-point fact: periodUid → 1384 → some point entity
+      const beginFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
+        [periodUid],
+      );
+      expect(beginFacts).toHaveLength(1);
+      const beginPointUid = beginFacts[0].rh_object_uid;
+
+      // Begin point classification: → 1225 → 550023 (point-in-time)
+      const pointClass = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
+        [beginPointUid, POINT_IN_TIME_UID],
+      );
+      expect(pointClass.length).toBeGreaterThanOrEqual(1);
+
+      // Begin point scale-value (5025) with the timestamp name
+      const scaleFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
+        [beginPointUid],
+      );
+      expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
+      expect(scaleFacts[0].rh_object_name).toBe(String(beginMs));
+
+      // No end-point fact yet (period is open)
+      const endFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
+        [periodUid],
+      );
+      expect(endFacts).toHaveLength(0);
+    }, 20000);
+  });
+
+  describe("periodUntil (#1349)", () => {
+    it("creates a period entity with an end point wired via 1281 and no begin", async () => {
+      const endMs = Date.now() + Math.floor(Math.random() * 1000000);
+
+      const result: any = await s.runtime.invoke(
+        PERIOD_IN_TIME_UID,
+        "periodUntil",
+        { endMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const raw = unwrap(result);
+
+      // period 1225 + findOrCreatePoint (3, a new point) + 1281
+      expect(raw.createdFacts).toHaveLength(5);
+      const periodUid = raw.returnMap.period;
+
+      // A period in time, named for its end
+      const classFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
+        [periodUid, PERIOD_IN_TIME_UID],
+      );
+      expect(classFacts).toHaveLength(1);
+      expect(classFacts[0].lh_object_name).toBe(`period·until ${endMs}`);
+
+      // End point: 1281 → a point in time whose value is endMs
+      const endFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
+        [periodUid],
+      );
+      expect(endFacts).toHaveLength(1);
+      const endPointUid = endFacts[0].rh_object_uid;
+      const pointClass = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
+        [endPointUid, POINT_IN_TIME_UID],
+      );
+      expect(pointClass.length).toBeGreaterThanOrEqual(1);
+      const scaleFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
+        [endPointUid],
+      );
+      expect(scaleFacts[0].rh_object_name).toBe(String(endMs));
+
+      // No begin: it isn't known
+      const beginFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1384'",
+        [periodUid],
+      );
+      expect(beginFacts).toHaveLength(0);
+    }, 20000);
+  });
+
+  describe("closePeriod", () => {
+    let openPeriodUid: Uid;
+    let beginMs: number;
+
+    beforeAll(async () => {
+      beginMs = Date.now() + Math.floor(Math.random() * 1000000);
+
+      const result: any = await s.runtime.invoke(
+        PERIOD_IN_TIME_UID,
+        "openPeriod",
+        { beginMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const raw = unwrap(result);
+      openPeriodUid = raw.returnMap.period;
+      // The method's writes went through FactService, which maintains the
+      // period's facts cache; dispatch reads the kind's lineage, not the
+      // individual's.
+    }, 20000);
+
+    it("wires an end point onto an open period via 1281", async () => {
+      const endMs = beginMs + 3600_000;
+
+      const result: any = await s.runtime.invoke(
+        openPeriodUid,
+        "closePeriod",
+        { endMs },
+        [collectionUid],
+        collectionUid,
+      );
+      const raw = unwrap(result);
+
+      expect(raw.createdFacts).toBeDefined();
+      expect(raw.returnMap).toBeDefined();
+      expect(raw.returnMap.periodRef).toBe(openPeriodUid);
+
+      // End-point fact: periodUid → 1281 → some point entity
+      const endFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
+        [openPeriodUid],
+      );
+      expect(endFacts).toHaveLength(1);
+      const endPointUid = endFacts[0].rh_object_uid;
+
+      // End point classification: → 1225 → 550023 (point-in-time)
+      const pointClass = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1225' AND rh_object_uid = $2",
+        [endPointUid, POINT_IN_TIME_UID],
+      );
+      expect(pointClass.length).toBeGreaterThanOrEqual(1);
+
+      // End point scale-value (5025) with the timestamp name
+      const scaleFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '5025'",
+        [endPointUid],
+      );
+      expect(scaleFacts.length).toBeGreaterThanOrEqual(1);
+      expect(scaleFacts[0].rh_object_name).toBe(String(endMs));
+    }, 20000);
+
+    it("double-close is refused, naming the end the period has (#1349)", async () => {
+      const endMs = beginMs + 3600_000;
+      const endMs2 = beginMs + 7200_000;
+
+      // The period is the period of nothing, so the refusal names the period
+      await expect(
+        s.runtime.invoke(
+          openPeriodUid,
+          "closePeriod",
+          { endMs: endMs2 },
+          [collectionUid],
+          collectionUid,
+        ),
+      ).rejects.toThrow(
+        `"period·${beginMs}" (${openPeriodUid}) already ends at ${new Date(endMs).toISOString()}. reanchorEnd moves an end.`,
+      );
+
+      // Still only one 1281 fact (from the first close)
+      const endFacts = await queryFacts(
+        "lh_object_uid = $1 AND rel_type_uid = '1281'",
+        [openPeriodUid],
+      );
+      expect(endFacts).toHaveLength(1);
+    }, 15000);
+  });
+});

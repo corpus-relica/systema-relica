@@ -1,178 +1,172 @@
 import type {
-  StepSpec,
-  StepViewModel,
-  FrameSummary,
-  ResolvedField,
-  OptionRef,
+  EntityRef,
   FieldSpec,
-  FieldSourceSpec,
-} from '@relica/types';
-import type {
-  ProcedureFrame,
-  DraftModelSession,
-  QueryScope,
-  StepContextResolver as IStepContextResolver,
-  SemanticQueryService,
-} from '../types/session-model.types';
-import { getFieldValue } from './frame-state';
+  OptionRef,
+  ReadContext,
+  ResolvedField,
+  StepSpec,
+} from "@relica/types";
+import type { ProcedureFrame } from "../types/session-model.types";
+import type { DraftModelSession } from "./draft-model-session";
+import type { SemanticQueryService } from "./semantic-query.service";
+import { emptyValue, getFieldValue, isEntityRef } from "./frame-state";
+import { type Uid, isUid } from "@relica/types";
 
 /**
- * Resolves the current procedure state into a render-ready StepViewModel.
- *
- * For each field in the current step:
- *   1. Reads the current value from the active frame's fieldValues
- *   2. Resolves candidates based on FieldSourceSpec kinds
- *   3. Collects validation issues from the active frame
- *   4. Produces a ResolvedField
- *
- * The StepContextResolver uses `queryService.queryCandidates()` for
- * knowledge-graph sources. Draft candidates are resolved separately
- * and the frontend handles search/pagination against the KG directly.
- *
- * Plain class — not @Injectable.
+ * The current step's fields, ready to render or reason about (#1169): each
+ * field's value, the suggestions its named queries offer, and the drafts of
+ * the session it may take. A search source adds nothing here: the driver
+ * searches with the field's constraint, so the view model never carries a
+ * whole category.
  */
-export class StepContextResolverImpl implements IStepContextResolver {
-  async resolve(
-    frameStack: ProcedureFrame[],
-    step: StepSpec,
-    session: DraftModelSession,
-    queryService: SemanticQueryService,
-  ): Promise<StepViewModel> {
-    const activeFrame = frameStack[frameStack.length - 1];
+export class StepContextResolver {
+  constructor(private readonly queries: SemanticQueryService) {}
 
-    // Resolve each field in the current step
-    const resolvedFields = await Promise.all(
-      step.fields.map((field) =>
-        this.resolveField(step, field, activeFrame, session, queryService),
-      ),
+  async resolveFields(input: {
+    frame: ProcedureFrame;
+    step: StepSpec;
+    steps: StepSpec[];
+    drafts: DraftModelSession;
+    readContext: ReadContext;
+    /** The whole stack: drafts further up it may be offered too. */
+    stack?: ProcedureFrame[];
+    /** Why the active frame is being defined (framePurpose). */
+    purpose?: string;
+  }): Promise<ResolvedField[]> {
+    const { frame, step } = input;
+    const supertypes = supertypesOf(frame, input.steps);
+    return Promise.all(
+      step.fields.map(async (field) => {
+        const candidates = await this.candidatesFor(field, {
+          ...input,
+          supertypes,
+        });
+        const columnCandidates = field.columns
+          ? Object.fromEntries(
+              await Promise.all(
+                field.columns.map(async (column) => [
+                  column.id,
+                  await this.candidatesFor(column, { ...input, supertypes }),
+                ]),
+              ),
+            )
+          : undefined;
+        return {
+          spec: field,
+          currentValue: getFieldValue(frame, field.id) ?? emptyValue(field),
+          candidates,
+          ...(columnCandidates ? { columnCandidates } : {}),
+          validationIssues: frame.validationIssues.filter(
+            (issue) => issue.fieldId === field.id,
+          ),
+          isLoading: false,
+        };
+      }),
     );
-
-    // Build frame summaries for the stack
-    const stack: FrameSummary[] = frameStack.map((f) => ({
-      frameId: f.frameId,
-      procedureId: f.procedureId,
-      currentStepId: f.currentStepId,
-      label: f.procedureId,
-    }));
-
-    const activeFrameSummary = stack[stack.length - 1];
-
-    return {
-      sessionId: session.sessionId,
-      stack,
-      activeFrame: activeFrameSummary,
-      currentStep: step,
-      resolvedFields,
-      isTerminalStep: step.terminal ?? false,
-      isFirstStepOfRoot: false, // overridden by runtime (has procedure registry)
-      draftFacts: session.draftFacts,
-      draftEntities: session.draftEntities,
-      validationIssues: activeFrame.validationIssues,
-      status: 'in-progress',
-    };
   }
 
-  // -------------------------------------------------------------------------
-  // Field resolution
-  // -------------------------------------------------------------------------
-
-  private async resolveField(
-    step: StepSpec,
+  private async candidatesFor(
     field: FieldSpec,
-    frame: ProcedureFrame,
-    session: DraftModelSession,
-    queryService: SemanticQueryService,
-  ): Promise<ResolvedField> {
-    const fieldValue = getFieldValue(frame, field.id, step.id);
-    const currentValue = fieldValue?.value ?? null;
-
-    // Collect candidates from all applicable sources
-    const candidates: OptionRef[] = [];
-
-    for (const source of field.sources) {
-      const sourceCandidates = await this.resolveCandidatesFromSource(
-        step,
-        source,
-        field,
-        frame,
-        session,
-        queryService,
-      );
-      candidates.push(...sourceCandidates);
-    }
-
-    // Pull field-level validation issues from the frame
-    const validationIssues = frame.validationIssues.filter(
-      (issue) => issue.fieldId === field.id,
-    );
-
-    return {
-      spec: field,
-      currentValue,
-      candidates,
-      validationIssues,
-      isLoading: false,
-    };
-  }
-
-  private async resolveCandidatesFromSource(
-    step: StepSpec,
-    source: FieldSourceSpec,
-    field: FieldSpec,
-    frame: ProcedureFrame,
-    session: DraftModelSession,
-    queryService: SemanticQueryService,
+    input: {
+      frame: ProcedureFrame;
+      drafts: DraftModelSession;
+      readContext: ReadContext;
+      supertypes: EntityRef[];
+      stack?: ProcedureFrame[];
+      purpose?: string;
+    },
   ): Promise<OptionRef[]> {
-    const scope: QueryScope = { frame, draft: session };
-
-    switch (source.kind) {
-      case 'context':
-        // Context values are set via initialContext or RETURN — no candidates
-        return [];
-
-      case 'knowledge-graph':
-        if (
-          step.id === 'dnkpo-qualitative-aspect' &&
-          frame.subject &&
-          field.id === 'qualitative-aspect'
-        ) {
-          return queryService.qualifyingAspectsForSupertypeAxes(
-            frame.subject,
-            scope,
-          );
-        }
-
-        if (
-          step.id === 'dnqualasp-define' &&
-          field.id === 'conceptual-aspect'
-        ) {
-          return queryService.candidateConceptualAspectsForNewQualification(
-            frame,
-            scope,
-          );
-        }
-
-        return queryService.queryCandidates(
-          source.gelQuery,
-          source.matchVar,
-          session,
+    const options: OptionRef[] = [];
+    for (const source of field.sources) {
+      if (source.kind === "suggestions") {
+        options.push(
+          ...(await this.queries.suggest(
+            source.query,
+            { supertypes: input.supertypes },
+            input.readContext,
+          )),
         );
+      } else if (source.kind === "draft") {
+        options.push(
+          ...input.drafts.records
+            .filter(
+              (draft) =>
+                draft.complete &&
+                draft.uid !== input.frame.subject.uid &&
+                source.categories.includes(draft.category),
+            )
+            .map((draft) => ({
+              uid: draft.uid,
+              name: draft.name,
+              isDraft: true,
+              source: "draft" as const,
+              rationale: "defined earlier in this session",
+            })),
+          ...this.ancestorsFor(source.categories, input),
+        );
+      }
+    }
+    const seen = new Set<Uid>();
+    return options.filter((option) =>
+      seen.has(option.uid) ? false : (seen.add(option.uid), true),
+    );
+  }
 
-      case 'draft':
-        // All draft entities as candidates
-        return session.draftEntities.map((entity) => ({
-          uid: entity.uid,
-          name: entity.name,
-          isDraft: true,
-          source: 'draft' as const,
-        }));
+  /**
+   * Drafts still being defined further up the stack (#1157): the frame you came
+   * from, and its own parents. They can be picked, but the one you came from
+   * already says something about this frame's entity, so the rationale says
+   * what, and to pick it only for something else.
+   */
+  private ancestorsFor(
+    categories: string[],
+    input: {
+      frame: ProcedureFrame;
+      drafts: DraftModelSession;
+      stack?: ProcedureFrame[];
+      purpose?: string;
+    },
+  ): OptionRef[] {
+    const stack = input.stack ?? [];
+    const parentFrameId = input.frame.returnTo?.parentFrameId;
+    const newName = input.frame.subject.name || "the new one";
+    return stack
+      .filter((f) => f.frameId !== input.frame.frameId && f.subject.name)
+      .flatMap((f) => {
+        const draft = input.drafts.get(f.subject.uid);
+        if (!draft || !categories.includes(draft.category)) return [];
+        const direct = f.frameId === parentFrameId && input.purpose;
+        return [
+          {
+            uid: draft.uid,
+            name: f.subject.name,
+            isDraft: true,
+            source: "draft" as const,
+            inProgress: true,
+            rationale: direct
+              ? `${f.subject.name} is still being defined, and already relates to ${newName}: "${input.purpose}". Pick it here only to state something that doesn't.`
+              : `${f.subject.name} is still being defined in this session.`,
+          },
+        ];
+      });
+  }
+}
 
-      case 'child-procedure':
-        // No candidates — this source enables "Define New" in the UI
-        return [];
-
-      default:
-        return [];
+/**
+ * The frame's picked supertypes: the values of its fields that land at
+ * `supertypes…` in the payload.
+ */
+function supertypesOf(frame: ProcedureFrame, steps: StepSpec[]): EntityRef[] {
+  const out: EntityRef[] = [];
+  for (const step of steps) {
+    for (const field of step.fields) {
+      if (!field.payloadPath?.startsWith("supertypes")) continue;
+      const value = getFieldValue(frame, field.id, step.id);
+      const refs = Array.isArray(value) ? value : [value];
+      for (const ref of refs) {
+        if (isEntityRef(ref) && !ref.isDraft && isUid(ref.uid)) out.push(ref);
+      }
     }
   }
+  return out;
 }

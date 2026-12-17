@@ -1,0 +1,19 @@
+# Formatting-only commits, skipped by git blame (GitHub reads this file; locally run once:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Only list commits that change formatting and nothing else.
+
+# #1134: one prettier 3.2.5 and one root config, every package reformatted
+948b72ff54a9ef107d29ca5e1c3850d8f611fea9 # 💄 style(types): prettier 3.2.5 + root config (#1134)
+72cab8f335f25104478976a21697c9daea9a0134 # 💄 style(constants): prettier 3.2.5 + root config (#1134)
+27abf72503b216d92dba40056abcdb1412bc5f30 # 💄 style(websocket-contracts): prettier 3.2.5 + root config (#1134)
+e18e120f3ad709ae8298cacc9a4af1c2667e216b # 💄 style(websocket-clients): prettier 3.2.5 + root config (#1134)
+006477598387773242b59424bff8b4769127ff0c # 🔭💄 style(aperture): prettier 3.2.5 + root config (#1134)
+b688d93159c5afa66f8cc95900076ad0017a3514 # 📚💄 style(archivist): prettier 3.2.5 + root config (#1134)
+071e8d007a2d0ed492f97e14fdd2b2829062241f # 🔍💄 style(clarity2): prettier 3.2.5 + root config (#1134)
+a7087625b02d77b6d9f6a002dc342522b3b2aa87 # 🌐💄 style(portal): prettier 3.2.5 + root config (#1134)
+9f23edf546826ac711d66f1bd17f8ef86cfe9da7 # 💎💄 style(prism): prettier 3.2.5 + root config (#1134)
+bcf4c6363a0b10b8bb1e2101afe51684afb5da83 # 🔐💄 style(shutter): prettier 3.2.5 + root config (#1134)
+26c22a860ef666bafb9e5048a533086d4c84dd90 # 💄 style(fact-search-ui): prettier 3.2.5 + root config (#1134)
+97ae77d7e43353a73da9a220231aadb04e2d5da1 # 💄 style(binary-fact-ui): prettier 3.2.5 + root config (#1134)
+e0fe1c333693269e6d0d54c371389e031ad27750 # 💄 style(3d-graph-ui): prettier 3.2.5 + root config (#1134)
+d536c2d4a369c548828399de7933ee5bb631a9f9 # 📺💄 style(viewfinder): prettier 3.2.5 + root config (#1134)

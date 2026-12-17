@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { uidSchema } from "@relica/types";
 
 // Aperture WebSocket Actions - based on Clojure implementation
 export const ApertureActions = {
@@ -52,6 +53,7 @@ export const ApertureActions = {
   // Relation Operations
   RELATION_REQUIRED_ROLES_LOAD: "aperture.relation/required-roles-load",
   RELATION_ROLE_PLAYERS_LOAD: "aperture.relation/role-players-load",
+  RELATION_INSTANCE_LOAD: "aperture.relation/instance-load",
 
   // Fact-related Events
   FACTS_LOADED: "aperture.facts/loaded",
@@ -64,6 +66,8 @@ export const ApertureActions = {
 export const ApertureEvents = {
   LOADED_FACTS: "aperture.facts/loaded",
   UNLOADED_FACTS: "aperture.facts/unloaded",
+  // Facts an environment holds were rewritten in the graph (#1377)
+  UPDATED_FACTS: "aperture.facts/updated",
   ENTITY_SELECTED: "aperture.entity/selected",
   FACT_SELECTED: "aperture.fact/selected",
   FACT_DESELECTED: "aperture.fact/deselected",
@@ -77,17 +81,47 @@ export const ApertureEvents = {
   // UPDATE_CATEGORY_DESCENDANTS_CACHE: 'system:updateCategoryDescendantsCache',
 } as const;
 
+/**
+ * Which actor caused an environment change — the user, or the agent acting on
+ * their behalf (#995, ADR-027).
+ *
+ * Optional everywhere for wire compatibility. Absence means the source is
+ * unknown or legacy; it is not evidence that a user initiated the change.
+ * Consumers that surface agent activity should react only to an explicit
+ * `"agent"` value.
+ *
+ * Portal stamps it, and never takes it from a client's payload: `"agent"` on
+ * the agent's REST routes (`EnvironmentManagementService`), `"user"` on the
+ * `PortalUserActions` socket handlers Viewfinder uses. What still arrives
+ * without one — a deletion eviction, a reconcile repair — has no actor.
+ */
+export const EnvironmentChangeOriginSchema = z.enum(["user", "agent"]);
+export type EnvironmentChangeOrigin = z.infer<
+  typeof EnvironmentChangeOriginSchema
+>;
+
 // Base schemas
 const BaseUserPayloadSchema = z.object({
   userId: z.number(),
 });
 
+// Environments are UUIDs: text, never a number (`Number(uuid)` is NaN, and
+// Aperture's lookup would quietly fall back to the default environment).
+const EnvironmentIdSchema = z.string();
+
+// `origin` lives on the base rather than on each mutating request because
+// there are two dozen of them (entity, subtype, classification, composition,
+// connection, ...) and an enumeration would silently miss one — a missed
+// schema is an environment change that can never be attributed. It does reach
+// a couple of reads, e.g. EnvironmentGetRequestSchema, which is harmless: the
+// field is optional and unread there.
 const BaseEnvironmentPayloadSchema = BaseUserPayloadSchema.extend({
-  environmentId: z.number().optional(),
+  environmentId: EnvironmentIdSchema.optional(),
+  origin: EnvironmentChangeOriginSchema.optional(),
 });
 
 const BaseEntityPayloadSchema = BaseEnvironmentPayloadSchema.extend({
-  entityUid: z.number(),
+  entityUid: uidSchema,
 });
 
 // Environment Operations
@@ -105,30 +139,30 @@ export const EnvironmentClearRequestSchema = BaseEnvironmentPayloadSchema;
 // Search Operations
 export const SearchLoadTextRequestSchema = BaseUserPayloadSchema.extend({
   term: z.string(),
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 export const SearchLoadUidRequestSchema = BaseUserPayloadSchema.extend({
-  uid: z.number(),
-  visibleCollections: z.array(z.number()),
+  uid: uidSchema,
+  visibleCollections: z.array(uidSchema),
 });
 
 // Specialization Operations
 export const SpecializationLoadFactRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 export const SpecializationLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 // Entity Operations
 export const EntityLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const EntityUnloadRequestSchema = BaseEntityPayloadSchema;
 export const EntitySelectRequestSchema = BaseEntityPayloadSchema;
@@ -136,92 +170,99 @@ export const EntityDeselectRequestSchema = BaseEnvironmentPayloadSchema;
 
 export const EntityLoadMultipleRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    entityUids: z.array(z.number()),
-    visibleCollections: z.array(z.number()),
+    entityUids: z.array(uidSchema),
+    visibleCollections: z.array(uidSchema),
   });
 
 export const EntityUnloadMultipleRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    entityUids: z.array(z.number()),
+    entityUids: z.array(uidSchema),
   });
 
 // Subtype Operations
 export const SubtypeLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const SubtypeLoadConeRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const SubtypeUnloadConeRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Classification Operations
 export const ClassificationLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const ClassificationLoadFactRequestSchema =
   BaseEntityPayloadSchema.extend({
-    visibleCollections: z.array(z.number()),
+    visibleCollections: z.array(uidSchema),
   });
 
 // Composition Operations
 export const CompositionLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const CompositionLoadInRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Connection Operations
 export const ConnectionLoadRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 export const ConnectionLoadInRequestSchema = BaseEntityPayloadSchema.extend({
-  visibleCollections: z.array(z.number()),
+  visibleCollections: z.array(uidSchema),
 });
 
 // Relation Operations
 export const RelationRequiredRolesLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 export const RelationRolePlayersLoadRequestSchema =
   BaseEnvironmentPayloadSchema.extend({
-    uid: z.number(),
-    visibleCollections: z.array(z.number()),
+    uid: uidSchema,
+    visibleCollections: z.array(uidSchema),
+  });
+
+// #948: load a single fact instance (server re-fetches by factUid, scoped)
+export const RelationInstanceLoadRequestSchema =
+  BaseEnvironmentPayloadSchema.extend({
+    factUid: uidSchema,
+    visibleCollections: z.array(uidSchema),
   });
 
 // Response schemas
 const FactSchema = z.object({
-  fact_uid: z.number(),
-  lh_object_uid: z.number(),
+  fact_uid: uidSchema,
+  lh_object_uid: uidSchema,
   lh_object_name: z.string(),
-  rel_type_uid: z.number(),
+  rel_type_uid: uidSchema,
   rel_type_name: z.string(),
-  rh_object_uid: z.number(),
+  rh_object_uid: uidSchema,
   rh_object_name: z.string(),
   full_definition: z.string().optional(),
-  uom_uid: z.number().optional(),
+  uom_uid: uidSchema.optional(),
   uom_name: z.string().optional(),
 });
 
 const EnvironmentSchema = z.object({
-  id: z.number(),
+  id: EnvironmentIdSchema,
   user_id: z.number(),
   name: z.string(),
   facts: z.array(FactSchema),
-  selected_entity_id: z.number().optional(),
+  selected_entity_id: uidSchema.optional(),
 });
 
 export const SuccessResponseSchema = z.object({
   success: z.literal(true),
   environment: EnvironmentSchema.optional(),
   facts: z.array(FactSchema).optional(),
-  factUidsRemoved: z.array(z.number()).optional(),
-  modelUidsRemoved: z.array(z.number()).optional(),
+  factUidsRemoved: z.array(uidSchema).optional(),
+  modelUidsRemoved: z.array(uidSchema).optional(),
 });
 
 export const ErrorResponseSchema = z.object({
@@ -239,28 +280,40 @@ export const FactsLoadedEventSchema = z.object({
   type: z.literal("aperture.facts/loaded"),
   facts: z.array(FactSchema),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 export const FactsUnloadedEventSchema = z.object({
   type: z.literal("aperture.facts/unloaded"),
-  factUids: z.array(z.number()),
-  modelUids: z.array(z.number()).optional(),
+  factUids: z.array(uidSchema),
+  modelUids: z.array(uidSchema).optional(),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
+});
+
+/**
+ * Facts an environment already held, as they now read after Archivist
+ * rewrote them (an edit, a rename, a collection update, #1377). A cascade
+ * like an eviction: no actor asked for it, so it carries no `origin` (#995).
+ */
+export const FactsUpdatedEventSchema = z.object({
+  type: z.literal("aperture.facts/updated"),
+  facts: z.array(FactSchema),
+  userId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 export const EntitySelectedEventSchema = z.object({
   type: z.literal("aperture.entity/selected"),
-  entityUid: z.number(),
+  entityUid: uidSchema,
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 export const EntityDeselectedEventSchema = z.object({
   type: z.literal("aperture.entity/deselected"),
   userId: z.number(),
-  environmentId: z.number(),
+  environmentId: EnvironmentIdSchema,
 });
 
 // Type exports
@@ -329,6 +382,9 @@ export type RelationRequiredRolesLoadRequest = z.infer<
 export type RelationRolePlayersLoadRequest = z.infer<
   typeof RelationRolePlayersLoadRequestSchema
 >;
+export type RelationInstanceLoadRequest = z.infer<
+  typeof RelationInstanceLoadRequestSchema
+>;
 
 export type ApertureResponse = z.infer<typeof ApertureResponseSchema>;
 export type SuccessResponse = z.infer<typeof SuccessResponseSchema>;
@@ -336,6 +392,7 @@ export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;
 
 export type FactsLoadedEvent = z.infer<typeof FactsLoadedEventSchema>;
 export type FactsUnloadedEvent = z.infer<typeof FactsUnloadedEventSchema>;
+export type FactsUpdatedEvent = z.infer<typeof FactsUpdatedEventSchema>;
 export type EntitySelectedEvent = z.infer<typeof EntitySelectedEventSchema>;
 export type EntityDeselectedEvent = z.infer<typeof EntityDeselectedEventSchema>;
 

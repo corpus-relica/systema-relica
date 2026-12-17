@@ -15,33 +15,25 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
-import { IsString, IsEmail, IsOptional, IsBoolean } from "class-validator";
+import type { Uid } from "@relica/types";
 import { UsersService } from "./users.service";
 import { UserSettingsService } from "../user-settings/user-settings.service";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import { ApertureSocketClient } from "@relica/websocket-clients";
 import { AdminGuard } from "../auth/admin.guard";
+import { AccountProvisioningService } from "./account-provisioning.service";
+import { CreateUserDto } from "./create-user.dto";
+import { accountTeardownScope } from "./account-scopes";
+import { DELETE_DENIED_MESSAGE } from "@relica/websocket-contracts";
 
-export class CreateUserDto {
-  @IsEmail()
-  email: string;
-
-  @IsString()
-  username: string;
-
-  @IsString()
-  password: string;
-
-  @IsString()
-  first_name: string;
-
-  @IsString()
-  last_name: string;
-
-  @IsOptional()
-  @IsBoolean()
-  is_admin?: boolean;
-}
+/**
+ * Archivist refuses a collection teardown that would leave facts elsewhere
+ * pointing at things that no longer exist, or cut a thing off from
+ * "anything" (#1073). Teardown sees only the collection it deletes, so what
+ * depends on it is hidden and the refusal arrives as the opaque denial; a
+ * named one is matched too.
+ */
+const isTeardownRefusal = (message: string) =>
+  message === DELETE_DENIED_MESSAGE || /off from "anything"/.test(message);
 
 @ApiTags("Users")
 @Controller("api/users")
@@ -52,7 +44,7 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly userSettingsService: UserSettingsService,
     private readonly archivistClient: ArchivistSocketClient,
-    private readonly apertureClient: ApertureSocketClient,
+    private readonly accountProvisioning: AccountProvisioningService,
   ) {}
 
   @UseGuards(AdminGuard)
@@ -68,109 +60,7 @@ export class UsersController {
   @ApiOperation({ summary: "Create a new user (admin only)" })
   @ApiBearerAuth()
   async create(@Body() createUserDto: CreateUserDto) {
-    const existingByUsername = await this.usersService.findByUsername(
-      createUserDto.username,
-    );
-    if (existingByUsername) {
-      throw new ConflictException("Username already exists");
-    }
-
-    const existingByEmail = await this.usersService.findByEmail(
-      createUserDto.email,
-    );
-    if (existingByEmail) {
-      throw new ConflictException("Email already exists");
-    }
-
-    // Step 1: Create user
-    const user = await this.usersService.create(createUserDto);
-
-    // Step 2: Create personal fact collection via Archivist (required)
-    let defaultCollectionId: number | null = null;
-    let activeEnvironmentId: string | null = null;
-    try {
-      if (!this.archivistClient.isConnected()) {
-        throw new ServiceUnavailableException(
-          "Archivist is unavailable; cannot provision personal collection",
-        );
-      }
-
-      const collResult = await this.archivistClient.createPersonalCollection({
-        name: `${createUserDto.username}'s Facts`,
-        description: `Personal fact collection for ${createUserDto.username}`,
-      });
-      defaultCollectionId = collResult?.uid ?? null;
-
-      if (defaultCollectionId == null) {
-        throw new Error("Archivist did not return a collection UID");
-      }
-
-      this.logger.log(
-        `Created personal collection for ${createUserDto.username} (UID: ${defaultCollectionId})`,
-      );
-
-      // Step 3: Provision default environment via Aperture (required)
-      if (!this.apertureClient.isConnected()) {
-        throw new ServiceUnavailableException(
-          "Aperture is unavailable; cannot provision default environment",
-        );
-      }
-
-      const environment = await this.apertureClient.getEnvironment(
-        user.id.toString(),
-      );
-      activeEnvironmentId = environment?.id ?? null;
-      if (!activeEnvironmentId) {
-        throw new Error("Aperture did not return a default environment ID");
-      }
-
-      this.logger.log(
-        `Provisioned default environment ${activeEnvironmentId} for ${createUserDto.username}`,
-      );
-
-      // Step 4: Create user settings with required scope defaults
-      await this.userSettingsService.updateUserSettings(user.id, {
-        default_collection_id: defaultCollectionId,
-        active_environment_id: activeEnvironmentId,
-      });
-
-      const { password_hash, ...result } = user;
-      return {
-        ...result,
-        default_collection_id: defaultCollectionId,
-        active_environment_id: activeEnvironmentId,
-      };
-    } catch (error) {
-      this.logger.error(
-        `Failed to fully provision user ${createUserDto.username}; rolling back user creation`,
-        error,
-      );
-
-      // Best-effort cleanup of created collection if user provisioning failed mid-way.
-      if (defaultCollectionId != null && this.archivistClient.isConnected()) {
-        try {
-          await this.archivistClient.deleteCollection({
-            uid: defaultCollectionId,
-            factHandling: "delete_facts",
-          });
-        } catch (cleanupError) {
-          this.logger.warn(
-            `Failed to cleanup collection ${defaultCollectionId} after provisioning failure`,
-            cleanupError,
-          );
-        }
-      }
-
-      await this.usersService.delete(user.id);
-
-      if (error instanceof ServiceUnavailableException) {
-        throw error;
-      }
-
-      throw new InternalServerErrorException(
-        "Failed to provision personal collection and user settings",
-      );
-    }
+    return this.accountProvisioning.createAccount(createUserDto);
   }
 
   @UseGuards(AdminGuard)
@@ -191,40 +81,63 @@ export class UsersController {
 
     const settings = await this.userSettingsService.getUserSettings(userId);
     const defaultCollectionId = settings?.default_collection_id ?? null;
+    // Every collection the account owns goes with it (#1288), the default
+    // last, so a failure part-way leaves the account and its default.
+    const owned = settings?.owned_collection_ids ?? [];
+    const toDelete: Uid[] = [
+      ...owned.filter((uid) => uid !== defaultCollectionId),
+      ...(defaultCollectionId != null ? [defaultCollectionId] : []),
+    ];
 
-    if (defaultCollectionId != null) {
-      if (!this.archivistClient.isConnected()) {
-        throw new ServiceUnavailableException(
-          "Archivist is unavailable; cannot safely delete user with personal collection",
-        );
-      }
+    if (toDelete.length > 0 && !this.archivistClient.isConnected()) {
+      throw new ServiceUnavailableException(
+        "Archivist is unavailable; cannot safely delete user with personal collection",
+      );
+    }
 
+    const deleted: Uid[] = [];
+    for (const collectionUid of toDelete) {
       try {
-        const deletionResult = await this.archivistClient.deleteCollection({
-          uid: defaultCollectionId,
-          factHandling: "delete_facts",
-        });
-
-        if (deletionResult?.success === false) {
-          const errorMessage =
-            deletionResult.error || "Unknown collection deletion error";
-
-          // Idempotent behavior: if collection already gone, allow user deletion.
-          if (!errorMessage.toLowerCase().includes("not found")) {
-            throw new Error(errorMessage);
-          }
-
+        await this.archivistClient.deleteCollection(
+          collectionUid,
+          accountTeardownScope(collectionUid),
+        );
+        deleted.push(collectionUid);
+      } catch (error) {
+        // Idempotent behavior: if the collection is already gone, allow user
+        // deletion. The client rejects on any failure response, so "not
+        // found" arrives here as an error.
+        const alreadyGone =
+          error instanceof Error &&
+          error.message.toLowerCase().includes("not found");
+        if (
+          !alreadyGone &&
+          error instanceof Error &&
+          isTeardownRefusal(error.message)
+        ) {
           this.logger.warn(
-            `Personal collection ${defaultCollectionId} not found during user deletion; continuing with user removal`,
+            `Collection ${collectionUid} of user ${userId} can't be deleted: ${error.message}`,
+          );
+          throw new ConflictException(
+            `The user's collection ${collectionUid} can't be deleted, so the ` +
+              `user was not deleted: facts or kinds in other collections ` +
+              `depend on it. Move or delete them first.` +
+              (deleted.length
+                ? ` Already deleted: collection ${deleted.join(", ")}.`
+                : ""),
           );
         }
-      } catch (error) {
-        this.logger.error(
-          `Failed deleting personal collection ${defaultCollectionId} for user ${userId}`,
-          error,
-        );
-        throw new InternalServerErrorException(
-          "Failed to delete personal collection; user was not deleted",
+        if (!alreadyGone) {
+          this.logger.error(
+            `Failed deleting collection ${collectionUid} for user ${userId}`,
+            error,
+          );
+          throw new InternalServerErrorException(
+            "Failed to delete the user's collections; user was not deleted",
+          );
+        }
+        this.logger.warn(
+          `Collection ${collectionUid} not found during user deletion; continuing`,
         );
       }
     }
@@ -233,6 +146,7 @@ export class UsersController {
     return {
       message: "User deleted",
       deleted_collection_id: defaultCollectionId,
+      deleted_collection_ids: toDelete,
     };
   }
 }

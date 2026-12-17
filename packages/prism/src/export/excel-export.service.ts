@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import type { Uid } from "@relica/types";
 import * as ExcelJS from "exceljs";
 import { ExportCriteria, FactExportData } from "./export.interfaces";
 
@@ -113,8 +114,8 @@ export class ExcelExportService {
 
     // Extract unique entities from facts
     const entitiesMap = new Map<
-      number,
-      { uid: number; name: string; occurrences: number }
+      Uid,
+      { uid: Uid; name: string; occurrences: number }
     >();
 
     facts.forEach((fact) => {
@@ -315,7 +316,7 @@ export class ExcelExportService {
     worksheet.getColumn("B").width = 30;
   }
 
-  private getEntityRowNumber(entityUid: number): number {
+  private getEntityRowNumber(entityUid: Uid): number {
     // This would need to be calculated based on the actual entity sheet data
     // For now, return a placeholder
     return 2;

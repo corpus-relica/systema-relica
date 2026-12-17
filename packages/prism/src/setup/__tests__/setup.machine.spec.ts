@@ -21,12 +21,9 @@ describe("Setup State Machine", () => {
 
     it("should have initial context values", () => {
       const context = service.getSnapshot().context;
-      expect(context.masterUser).toBeUndefined();
       expect(context.errorMessage).toBeUndefined();
       expect(context.dbCheckResult).toBeUndefined();
       expect(context.userCredentials).toBeUndefined();
-      expect(context.seedFiles).toEqual([]);
-      expect(context.processedCsvFiles).toEqual([]);
       expect(context.cacheResults).toEqual({});
     });
   });
@@ -91,6 +88,35 @@ describe("Setup State Machine", () => {
     });
   });
 
+  describe("Boot Check (#1367)", () => {
+    it("goes from idle to setup_complete when the boot check finds data", () => {
+      service.send({ type: "BOOT_FOUND_DATA" });
+
+      expect(service.getSnapshot().value).toBe("setup_complete");
+      expect(service.getSnapshot().context.dbCheckResult).toBe("not-empty");
+    });
+
+    it("reports a setup that never finished as an error (#1382)", () => {
+      service.send({
+        type: "BOOT_FOUND_UNFINISHED",
+        errorMessage: "Setup didn't finish.",
+      });
+
+      expect(service.getSnapshot().value).toBe("error");
+      expect(service.getSnapshot().context.errorMessage).toBe(
+        "Setup didn't finish.",
+      );
+    });
+
+    it("ignores a late boot check once setup has started", () => {
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
+      service.send({ type: "BOOT_FOUND_DATA" });
+
+      expect(service.getSnapshot().value).toBe("awaiting_user_credentials");
+    });
+  });
+
   describe("User Credentials Flow", () => {
     beforeEach(() => {
       // Navigate to awaiting_user_credentials state
@@ -98,50 +124,16 @@ describe("Setup State Machine", () => {
       service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
     });
 
-    it("should accept user credentials and transition to creating_admin_user", () => {
+    it("should hold the credentials and start loading the library (#1382)", () => {
       const credentials = { username: "admin", password: "secure123" };
       service.send({ type: "SUBMIT_CREDENTIALS", data: credentials });
 
-      expect(service.getSnapshot().value).toBe("creating_admin_user");
+      expect(service.getSnapshot().value).toBe("seeding_db");
       expect(service.getSnapshot().context.userCredentials).toEqual(
         credentials,
       );
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Creating admin user...",
-      );
-    });
-
-    it("should transition to seeding_db after successful user creation", () => {
-      const credentials = { username: "admin", password: "secure123" };
-      service.send({ type: "SUBMIT_CREDENTIALS", data: credentials });
-      service.send({ type: "USER_CREATION_SUCCESS" });
-
-      expect(service.getSnapshot().value).toBe("seeding_db");
-      expect(service.getSnapshot().context.masterUser).toBe("admin");
-      expect(service.getSnapshot().context.statusMessage).toBe(
         "Starting database seed...",
-      );
-    });
-
-    it("should handle user creation errors", () => {
-      const credentials = { username: "admin", password: "secure123" };
-      service.send({ type: "SUBMIT_CREDENTIALS", data: credentials });
-      service.send({ type: "ERROR", errorMessage: "User already exists" });
-
-      expect(service.getSnapshot().value).toBe("error");
-      expect(service.getSnapshot().context.errorMessage).toBe(
-        "User already exists",
-      );
-    });
-
-    it("should handle user creation errors with default message", () => {
-      const credentials = { username: "admin", password: "secure123" };
-      service.send({ type: "SUBMIT_CREDENTIALS", data: credentials });
-      service.send({ type: "ERROR" });
-
-      expect(service.getSnapshot().value).toBe("error");
-      expect(service.getSnapshot().context.errorMessage).toBe(
-        "User creation failed",
       );
     });
   });
@@ -155,7 +147,6 @@ describe("Setup State Machine", () => {
         type: "SUBMIT_CREDENTIALS",
         data: { username: "admin", password: "secure123" },
       });
-      service.send({ type: "USER_CREATION_SUCCESS" });
     });
 
     it("should be in seeding_db state with correct message", () => {
@@ -169,21 +160,10 @@ describe("Setup State Machine", () => {
       service.send({ type: "SEEDING_COMPLETE" });
 
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_facts_cache",
+        building_caches: "building_taxonomy_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-facts cache...",
-      );
-    });
-
-    it("should transition to building_caches when seeding is skipped", () => {
-      service.send({ type: "SEEDING_SKIPPED" });
-
-      expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_facts_cache",
-      });
-      expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-facts cache...",
+        "Building taxonomy caches...",
       );
     });
 
@@ -213,99 +193,85 @@ describe("Setup State Machine", () => {
         type: "SUBMIT_CREDENTIALS",
         data: { username: "admin", password: "secure123" },
       });
-      service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
     });
 
-    it("should start with building_facts_cache substate", () => {
+    it("should start with building_taxonomy_cache substate", () => {
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_facts_cache",
+        building_caches: "building_taxonomy_cache",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-facts cache...",
+        "Building taxonomy caches...",
       );
     });
 
-    it("should transition through cache building substates", () => {
-      // Facts cache complete
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
-      expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_lineage_cache",
-      });
-      expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-lineage cache...",
-      );
-      expect(service.getSnapshot().context.cacheResults.facts).toBe("success");
+    it("should build the entity embeddings once the taxonomy caches are built (#963)", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
 
-      // Lineage cache complete
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
       expect(service.getSnapshot().value).toEqual({
-        building_caches: "building_subtypes_cache",
+        building_caches: "building_embeddings",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Building entity-subtypes cache...",
+        "Building entity embeddings...",
       );
-      expect(service.getSnapshot().context.cacheResults.lineage).toBe(
+      expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
         "success",
       );
+    });
 
-      // Subtypes cache complete
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
+    it("should reach building_caches_complete once the embeddings are built", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
+
       expect(service.getSnapshot().value).toEqual({
         building_caches: "building_caches_complete",
       });
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "...finished building entity-subtypes cache.",
+        "...finished building entity embeddings.",
       );
-      expect(service.getSnapshot().context.cacheResults.subtypes).toBe(
+      expect(service.getSnapshot().context.cacheResults.embeddings).toBe(
         "success",
       );
     });
 
-    it("should transition to setup_complete after all caches are built", () => {
-      // Complete all cache building steps
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
+    it("should carry on, not fail, when the embeddings are skipped", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({
+        type: "EMBEDDINGS_SKIPPED",
+        reason: "not_configured: no OPENAI_API_KEY",
+      });
+
+      expect(service.getSnapshot().value).toEqual({
+        building_caches: "building_caches_complete",
+      });
+      expect(service.getSnapshot().context.statusMessage).toContain(
+        "not_configured: no OPENAI_API_KEY",
+      );
+      expect(service.getSnapshot().context.cacheResults.embeddings).toBe(
+        "skipped",
+      );
+      expect(service.getSnapshot().context.errorMessage).toBeUndefined();
+    });
+
+    it("should make the admin once all caches are built (#1382)", () => {
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
 
-      expect(service.getSnapshot().value).toBe("setup_complete");
+      expect(service.getSnapshot().value).toBe("creating_admin_user");
       expect(service.getSnapshot().context.statusMessage).toBe(
-        "Setup complete.",
+        "Creating admin user...",
       );
     });
 
-    it("should handle facts cache build errors", () => {
-      service.send({ type: "ERROR", errorMessage: "Facts cache build failed" });
+    it("should handle taxonomy cache build errors", () => {
+      service.send({ type: "ERROR", errorMessage: "Taxonomy cache error" });
 
       expect(service.getSnapshot().value).toBe("error");
       expect(service.getSnapshot().context.errorMessage).toBe(
-        "Facts cache build failed",
+        "Taxonomy cache error",
       );
-      expect(service.getSnapshot().context.cacheResults.facts).toBe("failed");
-    });
-
-    it("should handle lineage cache build errors", () => {
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
-      service.send({ type: "ERROR", errorMessage: "Lineage cache error" });
-
-      expect(service.getSnapshot().value).toBe("error");
-      expect(service.getSnapshot().context.errorMessage).toBe(
-        "Lineage cache error",
-      );
-      expect(service.getSnapshot().context.cacheResults.lineage).toBe("failed");
-    });
-
-    it("should handle subtypes cache build errors", () => {
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      service.send({ type: "ERROR", errorMessage: "Subtypes cache error" });
-
-      expect(service.getSnapshot().value).toBe("error");
-      expect(service.getSnapshot().context.errorMessage).toBe(
-        "Subtypes cache error",
-      );
-      expect(service.getSnapshot().context.cacheResults.subtypes).toBe(
+      expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
         "failed",
       );
     });
@@ -315,27 +281,95 @@ describe("Setup State Machine", () => {
 
       expect(service.getSnapshot().value).toBe("error");
       expect(service.getSnapshot().context.errorMessage).toBe(
-        "Facts cache build failed",
+        "Taxonomy cache build failed",
       );
-      expect(service.getSnapshot().context.cacheResults.facts).toBe("failed");
+      expect(service.getSnapshot().context.cacheResults.taxonomy).toBe(
+        "failed",
+      );
     });
   });
 
-  describe("Error Recovery", () => {
-    it("should allow restarting from error state", () => {
-      // Cause an error
+  describe("Admin User Flow (#1382)", () => {
+    beforeEach(() => {
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
+      service.send({
+        type: "SUBMIT_CREDENTIALS",
+        data: { username: "admin", password: "secure123" },
+      });
+      service.send({ type: "SEEDING_COMPLETE" });
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
+      service.send({ type: "CACHE_BUILD_COMPLETE" });
+    });
+
+    it("finishes setup once the admin exists, and drops the held password", () => {
+      service.send({ type: "USER_CREATION_SUCCESS" });
+
+      expect(service.getSnapshot().value).toBe("setup_complete");
+      expect(service.getSnapshot().context.userCredentials).toBeUndefined();
+    });
+
+    it("should handle user creation errors", () => {
+      service.send({ type: "ERROR", errorMessage: "User already exists" });
+
+      expect(service.getSnapshot().value).toBe("error");
+      expect(service.getSnapshot().context.errorMessage).toBe(
+        "User already exists",
+      );
+    });
+
+    it("should handle user creation errors with default message", () => {
+      service.send({ type: "ERROR" });
+
+      expect(service.getSnapshot().value).toBe("error");
+      expect(service.getSnapshot().context.errorMessage).toBe(
+        "User creation failed",
+      );
+    });
+  });
+
+  describe("Error Recovery (#1382)", () => {
+    it("checks the database straight away on Try again", () => {
       service.send({ type: "START_SETUP" });
       service.send({ type: "ERROR", errorMessage: "Test error" });
 
       expect(service.getSnapshot().value).toBe("error");
       expect(service.getSnapshot().context.errorMessage).toBe("Test error");
 
-      // Restart
       service.send({ type: "START_SETUP" });
 
-      expect(service.getSnapshot().value).toBe("idle");
+      expect(service.getSnapshot().value).toBe("checking_db");
       expect(service.getSnapshot().context.errorMessage).toBeUndefined();
-      expect(service.getSnapshot().context.statusMessage).toBe("Idle");
+    });
+
+    it("loads the library again with the credentials still held", () => {
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
+      service.send({
+        type: "SUBMIT_CREDENTIALS",
+        data: { username: "admin", password: "secure123" },
+      });
+      service.send({ type: "ERROR", errorMessage: "Seeding failed" });
+
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
+
+      expect(service.getSnapshot().value).toBe("seeding_db");
+      expect(service.getSnapshot().context.userCredentials).toEqual({
+        username: "admin",
+        password: "secure123",
+      });
+    });
+
+    it("asks for credentials again when none are held", () => {
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "ERROR", errorMessage: "Database check failed" });
+
+      service.send({ type: "START_SETUP" });
+      service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
+
+      expect(service.getSnapshot().value).toBe("awaiting_user_credentials");
     });
   });
 
@@ -360,20 +394,17 @@ describe("Setup State Machine", () => {
         type: "SUBMIT_CREDENTIALS",
         data: { username: "admin", password: "secure123" },
       });
-      service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_COMPLETE" });
       service.send({ type: "CACHE_BUILD_COMPLETE" });
+      service.send({ type: "USER_CREATION_SUCCESS" });
 
       expect(service.getSnapshot().value).toBe("setup_complete");
       expect(service.getSnapshot().status).toBe("done");
-      expect(service.getSnapshot().context.masterUser).toBe("admin");
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
-        lineage: "success",
-        subtypes: "success",
+        taxonomy: "success",
+        embeddings: "success",
       });
     });
   });
@@ -385,11 +416,10 @@ describe("Setup State Machine", () => {
       service.send({ type: "START_SETUP" });
       service.send({ type: "DB_CHECK_COMPLETE_EMPTY" });
       service.send({ type: "SUBMIT_CREDENTIALS", data: credentials });
-      service.send({ type: "USER_CREATION_SUCCESS" });
+      service.send({ type: "SEEDING_COMPLETE" });
 
       const context = service.getSnapshot().context;
       expect(context.userCredentials).toEqual(credentials);
-      expect(context.masterUser).toBe("testuser");
       expect(context.dbCheckResult).toBe("empty");
     });
 
@@ -401,26 +431,19 @@ describe("Setup State Machine", () => {
         type: "SUBMIT_CREDENTIALS",
         data: { username: "admin", password: "secure123" },
       });
-      service.send({ type: "USER_CREATION_SUCCESS" });
       service.send({ type: "SEEDING_COMPLETE" });
 
-      // Build caches one by one and check accumulation
-      service.send({ type: "FACTS_CACHE_COMPLETE" });
+      expect(service.getSnapshot().context.cacheResults).toEqual({});
+
+      service.send({ type: "TAXONOMY_CACHE_COMPLETE" });
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
+        taxonomy: "success",
       });
 
-      service.send({ type: "LINEAGE_CACHE_COMPLETE" });
+      service.send({ type: "EMBEDDINGS_SKIPPED", reason: "NOUS away" });
       expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
-        lineage: "success",
-      });
-
-      service.send({ type: "SUBTYPES_CACHE_COMPLETE" });
-      expect(service.getSnapshot().context.cacheResults).toEqual({
-        facts: "success",
-        lineage: "success",
-        subtypes: "success",
+        taxonomy: "success",
+        embeddings: "skipped",
       });
     });
   });

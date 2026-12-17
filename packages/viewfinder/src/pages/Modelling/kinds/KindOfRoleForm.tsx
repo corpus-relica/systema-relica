@@ -10,151 +10,255 @@ import {
   Alert,
   CircularProgress,
   Stack,
-  Tabs,
-  Tab,
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  Chip,
+  IconButton,
   ToggleButtonGroup,
   ToggleButton,
-  useTheme,
 } from "@mui/material";
 import {
   AutoAwesome as AutoAwesomeIcon,
   ExpandMore as ExpandMoreIcon,
-  Groups as GroupsIcon,
-  Link as LinkIcon,
   CheckCircle as CheckCircleIcon,
   Info as InfoIcon,
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Close as CloseIcon,
+  Search as SearchIcon,
 } from "@mui/icons-material";
 import { z } from "zod";
-import { KindOfRoleSchema } from "@relica/types";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import { useZodValidation } from "../../../hooks/useZodValidation";
-import { EntitySelector, AlternativeNamesSection, MultiEntitySelector } from "../shared/BaseFormComponents";
+import {
+  AlternativeNamesSection,
+  EntitySelector,
+} from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
+import SupertypeDefinitions from "../ui/SupertypeDefinitions";
+import type {
+  KindOfRoleFormValues,
+  RequiredSide,
+} from "../payloads/kindOfRole";
+import { kindOfRoleInitialValues } from "../payloads/kindOfRole";
+import { ANYTHING, RELATION, ROLE, type Uid } from "@relica/types";
 
-// Compact characteristic section component (similar to KindOfPhysicalObjectForm)
-const CharacteristicSection = ({
-  icon: Icon,
-  title,
-  description,
-  fieldName,
-  fieldNameForNames,
+/**
+ * Define Kind of Role (#1112): a new subtype of a role kind, with its
+ * definition under each supertype, and optionally what plays it, what it is
+ * an aspect of, the relations that require it and its alternative names.
+ * What it writes is in docs/dev/modelling-expressions.md.
+ */
+
+// Any kind can play a role or possess an aspect; Clarity2 refuses
+// individuals and values.
+
+type Values = KindOfRoleFormValues;
+type SetFieldValue = (field: string, value: any) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
+
+interface KindOfRoleFormProps {
+  handleOpen: HandleOpen;
+  handleClose: (res: any) => void;
+  collection: { uid: Uid; name: string };
+}
+
+const rowSx = {
+  p: 1,
+  borderRadius: 1,
+  border: "1px solid",
+  borderColor: "divider",
+};
+
+/** One optional entity: pick it, or clear it back to none (null). */
+const OptionalEntity = ({
+  field,
+  label,
+  uid,
+  name,
+  helperText,
+  setFieldValue,
+  handleOpen,
+}: {
+  field: "player" | "possessor";
+  label: string;
+  uid: Uid | null;
+  name: string;
+  helperText: string;
+  setFieldValue: SetFieldValue;
+  handleOpen: HandleOpen;
+}) => (
+  <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+    <Box sx={{ flex: 1 }}>
+      <EntitySelector
+        uid={uid}
+        name={name}
+        label={label}
+        helperText={helperText}
+        onSearch={() =>
+          handleOpen(
+            field,
+            (_key: string, result: any) => {
+              if (!result?.lh_object_uid || !result?.lh_object_name) return;
+              setFieldValue(field, result.lh_object_uid);
+              setFieldValue(`${field}Name`, result.lh_object_name);
+            },
+            ANYTHING,
+          )
+        }
+      />
+    </Box>
+    {uid !== null && (
+      <IconButton
+        size="small"
+        onClick={() => {
+          setFieldValue(field, null);
+          setFieldValue(`${field}Name`, "");
+        }}
+        aria-label={`Clear the ${field}`}
+        sx={{ mt: 3.5 }}
+      >
+        <CloseIcon fontSize="small" />
+      </IconButton>
+    )}
+  </Box>
+);
+
+/**
+ * The relations that require the new role, each on side 1 or side 2
+ * (relation > 5944/5945 > role).
+ */
+const RequiringRelations = ({
   values,
   setFieldValue,
   handleOpen,
-  handlePreviewUpdate,
-  filterUid,
-  compact = false,
-}: any) => {
-  const theme = useTheme();
-  const items = values[fieldName] || [];
-  const names = values[fieldNameForNames] || [];
-  
+}: {
+  values: Values;
+  setFieldValue: SetFieldValue;
+  handleOpen: HandleOpen;
+}) => {
+  const rows = values.requiring_relations;
+  const names = values.requiringRelationNames;
+
+  const pick = (index: number) =>
+    handleOpen(
+      "requiring_relation",
+      (_key: string, result: any) => {
+        if (!result?.lh_object_uid || !result?.lh_object_name) return;
+        setFieldValue(
+          `requiring_relations[${index}].relation`,
+          result.lh_object_uid,
+        );
+        setFieldValue(
+          `requiringRelationNames[${index}]`,
+          result.lh_object_name,
+        );
+      },
+      RELATION,
+    );
+
+  const remove = (index: number) => {
+    const others = (_: unknown, i: number) => i !== index;
+    setFieldValue("requiring_relations", rows.filter(others));
+    setFieldValue("requiringRelationNames", names.filter(others));
+  };
+
   return (
-    <Box sx={{ 
-      p: compact ? 1.5 : 2,
-      borderRadius: 1,
-      bgcolor: 'background.paper',
-      border: '1px solid',
-      borderColor: 'divider',
-    }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Icon fontSize="small" color="primary" />
-        <Typography variant="subtitle2" fontWeight="medium">
-          {title}
-        </Typography>
-        {items.length > 0 && (
-          <Chip 
-            label={items.length} 
-            size="small" 
-            color="primary" 
-            variant="outlined"
-            sx={{ ml: 'auto', height: 20, fontSize: '0.75rem' }}
-          />
-        )}
+    <Stack spacing={1}>
+      {rows.map((row, index) => (
+        <Box
+          key={index}
+          sx={{ ...rowSx, display: "flex", alignItems: "center", gap: 1 }}
+        >
+          <Typography
+            variant="body2"
+            noWrap
+            sx={{
+              flex: 1,
+              color: row.relation ? "text.primary" : "text.secondary",
+            }}
+          >
+            {row.relation
+              ? `${names[index] || row.relation} (${row.relation})`
+              : "Pick a relation"}
+          </Typography>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={row.position}
+            onChange={(_, side: RequiredSide | null) => {
+              if (side)
+                setFieldValue(`requiring_relations[${index}].position`, side);
+            }}
+            sx={{ height: 28 }}
+          >
+            <ToggleButton
+              value="role-1"
+              sx={{ px: 1, py: 0, fontSize: "0.7rem" }}
+            >
+              Side 1
+            </ToggleButton>
+            <ToggleButton
+              value="role-2"
+              sx={{ px: 1, py: 0, fontSize: "0.7rem" }}
+            >
+              Side 2
+            </ToggleButton>
+          </ToggleButtonGroup>
+          <IconButton
+            size="small"
+            onClick={() => pick(index)}
+            aria-label={`Pick relation ${index + 1}`}
+          >
+            <SearchIcon fontSize="small" />
+          </IconButton>
+          <IconButton
+            size="small"
+            onClick={() => remove(index)}
+            aria-label={`Remove relation ${index + 1}`}
+          >
+            <DeleteIcon fontSize="small" />
+          </IconButton>
+        </Box>
+      ))}
+      <Box>
+        <Button
+          size="small"
+          startIcon={<AddIcon />}
+          variant="outlined"
+          onClick={() => {
+            setFieldValue("requiring_relations", [
+              ...rows,
+              { relation: null, position: "role-1" },
+            ]);
+            setFieldValue("requiringRelationNames", [...names, ""]);
+          }}
+        >
+          Add a relation
+        </Button>
       </Box>
-      
-      {!compact && description && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-          {description}
-        </Typography>
-      )}
-      
-      <MultiEntitySelector
-        items={items.map((uid: number, index: number) => ({
-          uid,
-          name: names[index] || `item-${uid}`,
-        }))}
-        fieldName={fieldName}
-        label={title}
-        setFieldValue={setFieldValue}
-        onSearch={(index) =>
-          handleOpen(
-            `${fieldName}_${index}`,
-            (key: string, result: any) => {
-              if (result && result.lh_object_uid && result.lh_object_name) {
-                const newItems = [...items];
-                const newNames = [...names];
-                newItems[index] = result.lh_object_uid;
-                newNames[index] = result.lh_object_name;
-                setFieldValue(fieldName, newItems);
-                setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate({
-                  ...values,
-                  [fieldName]: newItems,
-                  [fieldNameForNames]: newNames,
-                });
-              }
-            },
-            filterUid
-          )
-        }
-        onAdd={() => {
-          setFieldValue(fieldName, [...items, 0]);
-          setFieldValue(fieldNameForNames, [...names, ""]);
-        }}
-        onRemove={(index) => {
-          const newItems = items.filter((_: any, i: number) => i !== index);
-          const newNames = names.filter((_: any, i: number) => i !== index);
-          setFieldValue(fieldName, newItems);
-          setFieldValue(fieldNameForNames, newNames);
-          handlePreviewUpdate({
-            ...values,
-            [fieldName]: newItems,
-            [fieldNameForNames]: newNames,
-          });
-        }}
-        compact={compact}
-      />
-    </Box>
+    </Stack>
   );
 };
 
-interface KindOfRoleFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
-  handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
-}
-
 const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
   handleOpen,
-  handleClose,
   collection,
 }) => {
-  const theme = useTheme();
-  const [activeTab, setActiveTab] = useState(0);
-  const [expandedAccordion, setExpandedAccordion] = useState<string | false>('core');
+  const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
+    "core",
+  );
 
-  // Validation schema
+  // Fast feedback only; Clarity2 decides whether the model is complete.
   const validationSchema = z.object({
     name: z.string().min(1, "Name is required"),
-    nature: z.literal("kind"),
-    category: z.literal("role"),
-    definitions: z.array(z.string()).min(1, "At least one definition is required"),
-    supertypes: z.array(z.number()).min(1, "At least one supertype is required"),
+    definitions: z.array(z.string().min(1, "Definition is required")),
   });
 
   const { validate: validateForm, getFormikErrors } = useZodValidation({
@@ -165,6 +269,10 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
+    validation,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -174,44 +282,18 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
     clearErrors,
   } = useClarity2Modelling("kind-of-role");
 
-  const initialValues = {
-    // Core entity fields
-    uid: 1,
-    name: "",
-    nature: "kind" as const,
-    category: "role" as const,
+  const initialValues = kindOfRoleInitialValues(collection);
 
-    // Definitions and supertypes
-    definitions: [""],
-    supertypes: [160170], // Default to "role"
-    supertypeNames: ["role"],
+  const [submissionStatus, setSubmissionStatus] = useState<
+    "none" | "success" | "error"
+  >("none");
 
-    // Alternative names
-    synonyms: [],
-    abbreviations: [],
-    codes: [],
-    inverses: [],
+  const handleAccordionChange =
+    (panel: string) => (_event: React.SyntheticEvent, isExpanded: boolean) => {
+      setExpandedAccordion(isExpanded ? panel : false);
+    };
 
-    // Relations that require this role
-    requiring_relations: [] as number[],
-    requiring_relations_names: [] as string[],
-    requiring_relations_positions: [] as ("role-1" | "role-2")[],
-
-    // DEFINING role players (must be able to play this role)
-    defined_role_players: [] as number[],
-    defined_role_players_names: [] as string[],
-
-    // POSSIBLE role players (can optionally play this role)
-    possible_role_players: [] as number[],
-    possible_role_players_names: [] as string[],
-
-    // Metadata
-    collection: collection,
-  };
-
-  const [submissionStatus, setSubmissionStatus] = useState<"none" | "success" | "error">("none");
-
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: Values) => {
     try {
       clearErrors();
       setSubmissionStatus("none");
@@ -224,29 +306,31 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
     }
   };
 
-  const handlePreviewUpdate = async (values: any) => {
-    try {
-      await generatePreview(values);
-    } catch (error) {
-      console.error("Preview generation failed:", error);
-    }
+  const accordionSx = {
+    border: "1px solid",
+    borderColor: "divider",
+    "&:before": { display: "none" },
   };
 
-  const handleAccordionChange = (panel: string) => (event: React.SyntheticEvent, isExpanded: boolean) => {
-    setExpandedAccordion(isExpanded ? panel : false);
-  };
-
-  // Calculate completion status
-  const getCompletionStatus = (values: any) => {
-    const hasRelations = values.requiring_relations.length > 0;
-    const hasDefinedPlayers = values.defined_role_players.length > 0;
-    const hasPossiblePlayers = values.possible_role_players.length > 0;
-    const hasAltNames = values.synonyms.length > 0 ||
-      values.abbreviations.length > 0 ||
-      values.codes.length > 0;
-
-    return { hasRelations, hasDefinedPlayers, hasPossiblePlayers, hasAltNames };
-  };
+  const summary = (title: string, done: boolean, optional = false) => (
+    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+      <Box
+        sx={{ display: "flex", alignItems: "center", gap: 2, width: "100%" }}
+      >
+        <Typography variant="h6">{title}</Typography>
+        {done && <CheckCircleIcon color="success" fontSize="small" />}
+        {optional && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ ml: "auto", mr: 2 }}
+          >
+            Optional
+          </Typography>
+        )}
+      </Box>
+    </AccordionSummary>
+  );
 
   return (
     <Box sx={{ maxWidth: "1600px", mx: "auto" }}>
@@ -255,11 +339,11 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
           Define Kind of Role
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Create a new type of role that entities can play in relations
+          A new kind of role, defined as a subtype of an existing one
         </Typography>
       </Box>
 
-      <Formik
+      <Formik<Values>
         initialValues={initialValues}
         onSubmit={handleSubmit}
         validate={async (values) => {
@@ -267,377 +351,217 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
           return getFormikErrors();
         }}
       >
-        {({ values, setFieldValue, errors, touched }) => {
-          const { hasRelations, hasDefinedPlayers, hasPossiblePlayers, hasAltNames } = getCompletionStatus(values);
+        {({ values, setFieldValue }) => {
+          const defined =
+            values.name.trim() !== "" &&
+            values.definitions.every((d) => d.trim() !== "");
+          const played = values.player !== null || values.possessor !== null;
+          const required = values.requiring_relations.length > 0;
+          const hasAltNames =
+            values.synonyms.length > 0 ||
+            values.abbreviations.length > 0 ||
+            values.codes.length > 0;
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
                 {/* Left Column - Main Form */}
                 <Grid item xs={12} lg={6}>
                   <Stack spacing={2}>
-                    {/* Core Definition - Always Expanded */}
-                    <Accordion 
-                      expanded={expandedAccordion === 'core'} 
-                      onChange={handleAccordionChange('core')}
+                    <Accordion
+                      expanded={expandedAccordion === "core"}
+                      onChange={handleAccordionChange("core")}
                       elevation={0}
-                      sx={{ 
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        '&:before': { display: 'none' }
-                      }}
+                      sx={accordionSx}
                     >
-                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                          <Typography variant="h6">Core Definition</Typography>
-                          {values.name && values.definitions[0] && (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          )}
-                        </Box>
-                      </AccordionSummary>
+                      {summary("Core Definition", defined)}
                       <AccordionDetails>
-                        <Grid container spacing={2}>
-                          <Grid item xs={12}>
-                            <Field name="name">
-                              {({ field, meta }: any) => (
-                                <TextField
-                                  {...field}
-                                  label="Name"
-                                  fullWidth
-                                  required
-                                  size="small"
-                                  error={meta.touched && !!meta.error}
-                                  helperText={(meta.touched && meta.error) || "e.g., 'owner', 'operator', 'supplier', 'participant'"}
-                                  onChange={(e) => {
-                                    field.onChange(e);
-                                    setTimeout(() => handlePreviewUpdate({ ...values, name: e.target.value }), 300);
-                                  }}
-                                />
-                              )}
-                            </Field>
-                          </Grid>
-                          <Grid item xs={12}>
-                            <EntitySelector
-                              uid={values.supertypes[0]}
-                              name={values.supertypeNames[0]}
-                              label="Supertype"
-                              onSearch={() =>
-                                handleOpen(
-                                  "supertype",
-                                  (key: string, result: any) => {
-                                    if (result && result.lh_object_uid && result.lh_object_name) {
-                                      setFieldValue("supertypes", [result.lh_object_uid]);
-                                      setFieldValue("supertypeNames", [result.lh_object_name]);
-                                      handlePreviewUpdate({
-                                        ...values,
-                                        supertypes: [result.lh_object_uid],
-                                        supertypeNames: [result.lh_object_name],
-                                      });
-                                    }
-                                  },
-                                  160170
-                                )
-                              }
-                              required
-                              helperText="The kind this specializes"
-                            />
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Field name="definitions[0]">
-                              {({ field, meta }: any) => (
-                                <TextField
-                                  {...field}
-                                  label="Definition"
-                                  fullWidth
-                                  required
-                                  multiline
-                                  rows={2}
-                                  size="small"
-                                  error={meta.touched && !!meta.error}
-                                  helperText={(meta.touched && meta.error) || "Precise definition of this role"}
-                                  onChange={(e) => {
-                                    field.onChange(e);
-                                    setTimeout(() => handlePreviewUpdate({ ...values, definitions: [e.target.value] }), 300);
-                                  }}
-                                />
-                              )}
-                            </Field>
-                          </Grid>
-                        </Grid>
+                        <Stack spacing={2}>
+                          <Field name="name">
+                            {({ field, meta }: any) => (
+                              <TextField
+                                {...field}
+                                label="Name"
+                                fullWidth
+                                required
+                                size="small"
+                                error={meta.touched && !!meta.error}
+                                helperText={
+                                  (meta.touched && meta.error) ||
+                                  "A kind of role, e.g. 'welding inspector'. A role of an aspect of something, e.g. 'pipe diameter', is made here too: supertype 'intrinsic aspect', played by 'diameter', possessor 'pipe'."
+                                }
+                              />
+                            )}
+                          </Field>
+                          <SupertypeDefinitions
+                            kindName={values.name}
+                            supertypes={values.supertypes}
+                            supertypeNames={values.supertypeNames}
+                            definitions={values.definitions}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                            filter={ROLE}
+                            kindOf="role"
+                            example="that checks welds against their specification"
+                          />
+                        </Stack>
                       </AccordionDetails>
                     </Accordion>
 
-                    {/* Alternative Names - Collapsible */}
-                    <Accordion 
-                      expanded={expandedAccordion === 'altnames'} 
-                      onChange={handleAccordionChange('altnames')}
+                    <Accordion
+                      expanded={expandedAccordion === "player"}
+                      onChange={handleAccordionChange("player")}
                       elevation={0}
-                      sx={{ 
-                        border: '1px solid',
-                        borderColor: 'divider',
-                        '&:before': { display: 'none' }
-                      }}
+                      sx={accordionSx}
                     >
-                      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%' }}>
-                          <Typography variant="h6">Alternative Names</Typography>
-                          {hasAltNames && <CheckCircleIcon color="success" fontSize="small" />}
-                          <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', mr: 2 }}>
-                            Optional
-                          </Typography>
-                        </Box>
-                      </AccordionSummary>
+                      {summary("Player and Possessor", played, true)}
+                      <AccordionDetails>
+                        <Stack spacing={2}>
+                          <OptionalEntity
+                            field="player"
+                            label="Played by"
+                            uid={values.player}
+                            name={values.playerName}
+                            helperText="The kind that by definition plays this role, e.g. person for 'welding inspector'."
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                          <OptionalEntity
+                            field="possessor"
+                            label="Aspect of"
+                            uid={values.possessor}
+                            name={values.possessorName}
+                            helperText="Only for a role of an aspect: what it is an aspect of, e.g. pipe for 'pipe diameter'. The player is then the aspect, e.g. diameter."
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                        </Stack>
+                      </AccordionDetails>
+                    </Accordion>
+
+                    <Accordion
+                      expanded={expandedAccordion === "relations"}
+                      onChange={handleAccordionChange("relations")}
+                      elevation={0}
+                      sx={accordionSx}
+                    >
+                      {summary("Requiring Relations", required, true)}
+                      <AccordionDetails>
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{ mb: 1.5 }}
+                        >
+                          Relations that need this role on side 1 or side 2 of
+                          their facts. Adding one changes that relation’s
+                          definition for everyone who uses it.
+                        </Typography>
+                        <RequiringRelations
+                          values={values}
+                          setFieldValue={setFieldValue}
+                          handleOpen={handleOpen}
+                        />
+                      </AccordionDetails>
+                    </Accordion>
+
+                    <Accordion
+                      expanded={expandedAccordion === "altnames"}
+                      onChange={handleAccordionChange("altnames")}
+                      elevation={0}
+                      sx={accordionSx}
+                    >
+                      {summary("Alternative Names", hasAltNames, true)}
                       <AccordionDetails>
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
+                          inverses={false}
                         />
                       </AccordionDetails>
                     </Accordion>
-
-                    {/* Role Characteristics Tabs */}
-                    <Paper sx={{ p: 2 }}>
-                      <Tabs value={activeTab} onChange={(e, v) => setActiveTab(v)} sx={{ mb: 2 }}>
-                        <Tab 
-                          label={
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <span>Relations</span>
-                              {hasRelations && <CheckCircleIcon color="success" fontSize="small" />}
-                            </Box>
-                          } 
-                        />
-                        <Tab 
-                          label={
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <span>Role Players</span>
-                              {(hasDefinedPlayers || hasPossiblePlayers) && <CheckCircleIcon color="success" fontSize="small" />}
-                            </Box>
-                          } 
-                        />
-                      </Tabs>
-
-                      {/* Relations Tab */}
-                      {activeTab === 0 && (
-                        <Box>
-                          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                            Relations that require or use this role
-                          </Typography>
-                          <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                              <LinkIcon fontSize="small" color="primary" />
-                              <Typography variant="subtitle2" fontWeight="medium">Requiring Relations</Typography>
-                              {values.requiring_relations.length > 0 && (
-                                <Chip label={values.requiring_relations.length} size="small" color="primary" variant="outlined" sx={{ ml: 'auto', height: 20, fontSize: '0.75rem' }} />
-                              )}
-                            </Box>
-                            <Stack spacing={1}>
-                              {values.requiring_relations.map((uid: number, index: number) => (
-                                <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                  <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                                    <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', color: 'text.secondary', minWidth: 50 }}>
-                                      {uid || '—'}
-                                    </Typography>
-                                    <Typography variant="body2" noWrap sx={{ flex: 1 }}>
-                                      {values.requiring_relations_names[index] || '(select)'}
-                                    </Typography>
-                                  </Box>
-                                  <ToggleButtonGroup
-                                    size="small"
-                                    exclusive
-                                    value={values.requiring_relations_positions[index] || "role-1"}
-                                    onChange={(_, val) => {
-                                      if (!val) return;
-                                      const newPositions = [...values.requiring_relations_positions];
-                                      newPositions[index] = val;
-                                      setFieldValue("requiring_relations_positions", newPositions);
-                                      handlePreviewUpdate({
-                                        ...values,
-                                        requiring_relations_positions: newPositions,
-                                      });
-                                    }}
-                                    sx={{ height: 28 }}
-                                  >
-                                    <ToggleButton value="role-1" sx={{ px: 1, py: 0, fontSize: '0.7rem' }}>R1</ToggleButton>
-                                    <ToggleButton value="role-2" sx={{ px: 1, py: 0, fontSize: '0.7rem' }}>R2</ToggleButton>
-                                  </ToggleButtonGroup>
-                                  <Button
-                                    size="small"
-                                    onClick={() => handleOpen(
-                                      `requiring_relations_${index}`,
-                                      (key: string, result: any) => {
-                                        if (result && result.lh_object_uid && result.lh_object_name) {
-                                          const newItems = [...values.requiring_relations];
-                                          const newNames = [...values.requiring_relations_names];
-                                          const newPositions = [...values.requiring_relations_positions];
-                                          newItems[index] = result.lh_object_uid;
-                                          newNames[index] = result.lh_object_name;
-                                          if (!newPositions[index]) newPositions[index] = "role-1";
-                                          setFieldValue("requiring_relations", newItems);
-                                          setFieldValue("requiring_relations_names", newNames);
-                                          setFieldValue("requiring_relations_positions", newPositions);
-                                          handlePreviewUpdate({
-                                            ...values,
-                                            requiring_relations: newItems,
-                                            requiring_relations_names: newNames,
-                                            requiring_relations_positions: newPositions,
-                                          });
-                                        }
-                                      },
-                                      2850
-                                    )}
-                                    sx={{ minWidth: 0, p: 0.5 }}
-                                  >
-                                    🔍
-                                  </Button>
-                                  <Button
-                                    size="small"
-                                    color="error"
-                                    onClick={() => {
-                                      const newItems = values.requiring_relations.filter((_: any, i: number) => i !== index);
-                                      const newNames = values.requiring_relations_names.filter((_: any, i: number) => i !== index);
-                                      const newPositions = values.requiring_relations_positions.filter((_: any, i: number) => i !== index);
-                                      setFieldValue("requiring_relations", newItems);
-                                      setFieldValue("requiring_relations_names", newNames);
-                                      setFieldValue("requiring_relations_positions", newPositions);
-                                      handlePreviewUpdate({
-                                        ...values,
-                                        requiring_relations: newItems,
-                                        requiring_relations_names: newNames,
-                                        requiring_relations_positions: newPositions,
-                                      });
-                                    }}
-                                    sx={{ minWidth: 0, p: 0.5 }}
-                                  >
-                                    🗑
-                                  </Button>
-                                </Box>
-                              ))}
-                              <Button
-                                size="small"
-                                startIcon={<span>+</span>}
-                                onClick={() => {
-                                  setFieldValue("requiring_relations", [...values.requiring_relations, 0]);
-                                  setFieldValue("requiring_relations_names", [...values.requiring_relations_names, ""]);
-                                  setFieldValue("requiring_relations_positions", [...values.requiring_relations_positions, "role-1"]);
-                                }}
-                              >
-                                Add
-                              </Button>
-                            </Stack>
-                          </Box>
-                        </Box>
-                      )}
-
-                      {/* Role Players Tab */}
-                      {activeTab === 1 && (
-                        <Box>
-                          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                            Entities that can play this role
-                          </Typography>
-                          <Grid container spacing={2}>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={GroupsIcon}
-                                title="Defined Role Players"
-                                description="Must be able to play this role"
-                                fieldName="defined_role_players"
-                                fieldNameForNames="defined_role_players_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730000} // Any entity
-                                compact
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={GroupsIcon}
-                                title="Possible Role Players"
-                                description="Can optionally play this role"
-                                fieldName="possible_role_players"
-                                fieldNameForNames="possible_role_players_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730000} // Any entity
-                                compact
-                              />
-                            </Grid>
-                          </Grid>
-                        </Box>
-                      )}
-                    </Paper>
                   </Stack>
                 </Grid>
 
                 {/* Right Column - Preview & Submit */}
                 <Grid item xs={12} lg={6}>
-                  <Stack spacing={2} sx={{ position: 'sticky', top: 20 }}>
-                    {/* Status Overview */}
+                  <Stack spacing={2} sx={{ position: "sticky", top: 20 }}>
                     <Paper sx={{ p: 2 }}>
                       <Typography variant="subtitle2" gutterBottom>
                         Form Status
                       </Typography>
                       <Stack spacing={1}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {values.name && values.definitions[0] ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">Core Definition</Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {hasRelations ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">Requiring Relations</Typography>
-                        </Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          {(hasDefinedPlayers || hasPossiblePlayers) ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">Role Players</Typography>
-                        </Box>
+                        {(
+                          [
+                            [defined, "Core Definition"],
+                            [played, "Player and Possessor"],
+                            [required, "Requiring Relations"],
+                            [hasAltNames, "Alternative Names"],
+                          ] as const
+                        ).map(([done, label]) => (
+                          <Box
+                            key={label}
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 1,
+                            }}
+                          >
+                            {done ? (
+                              <CheckCircleIcon
+                                color="success"
+                                fontSize="small"
+                              />
+                            ) : (
+                              <InfoIcon color="disabled" fontSize="small" />
+                            )}
+                            <Typography variant="body2">{label}</Typography>
+                          </Box>
+                        ))}
                       </Stack>
                     </Paper>
 
-                    {/* Fact Preview */}
                     <Paper sx={{ p: 2 }}>
                       <Typography variant="subtitle2" gutterBottom>
                         Fact Preview
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ mb: 1 }}
+                      >
                         {isPreviewLoading
                           ? "Generating preview..."
                           : `${previewFacts.length} facts will be generated`}
                       </Typography>
-
                       {isPreviewLoading ? (
-                        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+                        <Box
+                          sx={{
+                            display: "flex",
+                            justifyContent: "center",
+                            p: 2,
+                          }}
+                        >
                           <CircularProgress size={24} />
                         </Box>
                       ) : (
                         <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                          <Table rows={previewFacts} height={280} />
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
                         </Box>
                       )}
                     </Paper>
 
-                    {/* Submit Button */}
                     <Button
                       type="submit"
                       variant="contained"
                       size="large"
                       fullWidth
-                      disabled={isSubmitting || !values.name || !values.definitions[0]}
+                      disabled={!canSubmit(values).ok}
                       startIcon={
                         isSubmitting ? (
                           <CircularProgress size={20} color="inherit" />
@@ -649,7 +573,6 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                       {isSubmitting ? "Creating..." : "Create Kind of Role"}
                     </Button>
 
-                    {/* Status Messages */}
                     {submissionStatus === "success" && (
                       <Alert severity="success">Created successfully!</Alert>
                     )}
@@ -658,8 +581,14 @@ const KindOfRoleForm: React.FC<KindOfRoleFormProps> = ({
                         {submitError || "Failed to create. Please try again."}
                       </Alert>
                     )}
+                    <PreviewCheckNote
+                      factCheck={factCheck}
+                      validation={validation}
+                    />
                     {previewError && (
-                      <Alert severity="warning">Preview failed: {previewError}</Alert>
+                      <Alert severity="warning">
+                        Preview failed: {previewError}
+                      </Alert>
                     )}
                   </Stack>
                 </Grid>

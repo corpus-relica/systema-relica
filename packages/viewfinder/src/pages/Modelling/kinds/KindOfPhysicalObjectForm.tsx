@@ -10,169 +10,290 @@ import {
   Alert,
   CircularProgress,
   Stack,
-  Tabs,
-  Tab,
   Accordion,
   AccordionSummary,
   AccordionDetails,
-  Chip,
-  useTheme,
-  alpha,
+  IconButton,
 } from "@mui/material";
 import {
   AutoAwesome as AutoAwesomeIcon,
   ExpandMore as ExpandMoreIcon,
-  Category as CategoryIcon,
   AccountTree as AccountTreeIcon,
-  Link as LinkIcon,
   Psychology,
   Groups as GroupsIcon,
+  PlayArrow as PlayArrowIcon,
   Info as InfoIcon,
   CheckCircle as CheckCircleIcon,
+  Delete as DeleteIcon,
+  Add as AddIcon,
 } from "@mui/icons-material";
 import { z } from "zod";
-import { KindOfPhysicalObjectSchema } from "@relica/types";
 import { useClarity2Modelling } from "../../../hooks/useClarity2Modelling";
 import { useZodValidation } from "../../../hooks/useZodValidation";
 import {
-  EntitySelector,
   AlternativeNamesSection,
   MultiEntitySelector,
 } from "../shared/BaseFormComponents";
 import Table from "../ui/Table";
+import PreviewCheckNote from "../ui/PreviewCheckNote";
+import AutoPreview from "../ui/AutoPreview";
+import DefiningAspects from "../ui/DefiningAspects";
+import SupertypeDefinitions from "../ui/SupertypeDefinitions";
+import { PickField, Section, picked, rowSx } from "../ui/FormParts";
+import {
+  KindOfPhysicalObjectFormValues,
+  DefiningPartRow,
+  cardinalityOf,
+  kindOfPhysicalObjectInitialValues,
+} from "../payloads/kindOfPhysicalObject";
+import { OCCURRENCE, PHYSICAL_OBJECT, ROLE, type Uid } from "@relica/types";
 
-// Compact characteristic section component
-const CharacteristicSection = ({
-  icon: Icon,
-  title,
-  description,
-  fieldName,
-  fieldNameForNames,
-  values,
-  setFieldValue,
-  handleOpen,
-  handlePreviewUpdate,
-  filterUid,
-  compact = false,
-}: any) => {
-  const theme = useTheme();
-  const items = values[fieldName] || [];
-  const names = values[fieldNameForNames] || [];
+// The pickers open on the kind their field means (#1110).
 
+type Values = KindOfPhysicalObjectFormValues;
+type SetFieldValue = (field: string, value: any) => void;
+type HandleOpen = (
+  key: string,
+  setFieldValue: any,
+  filter?: Uid | null,
+) => void;
+
+/** A count as typed: a minimum and a maximum ("n" or empty for none). */
+const Count = ({
+  label,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  min: string;
+  max: string;
+  onChange: (min: string, max: string) => void;
+}) => {
+  let error = "";
+  try {
+    cardinalityOf(min, max);
+  } catch (e) {
+    error = (e as Error).message;
+  }
   return (
     <Box
-      sx={{
-        p: compact ? 1.5 : 2,
-        borderRadius: 1,
-        bgcolor: "background.paper",
-        border: "1px solid",
-        borderColor: "divider",
-      }}
+      sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
-        <Icon fontSize="small" color="primary" />
-        <Typography variant="subtitle2" fontWeight="medium">
-          {title}
-        </Typography>
-        {items.length > 0 && (
-          <Chip
-            label={items.length}
-            size="small"
-            color="primary"
-            variant="outlined"
-            sx={{ ml: "auto", height: 20, fontSize: "0.75rem" }}
-          />
-        )}
-      </Box>
-
-      {!compact && description && (
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ display: "block", mb: 1 }}
-        >
-          {description}
-        </Typography>
-      )}
-
-      <MultiEntitySelector
-        items={items.map((uid: number, index: number) => ({
-          uid,
-          name: names[index] || `item-${uid}`,
-        }))}
-        fieldName={fieldName}
-        label={title}
-        setFieldValue={setFieldValue}
-        onSearch={(index) =>
-          handleOpen(
-            `${fieldName}_${index}`,
-            (key: string, result: any) => {
-              if (result && result.lh_object_uid && result.lh_object_name) {
-                const newItems = [...items];
-                const newNames = [...names];
-                newItems[index] = result.lh_object_uid;
-                newNames[index] = result.lh_object_name;
-                setFieldValue(fieldName, newItems);
-                setFieldValue(fieldNameForNames, newNames);
-                handlePreviewUpdate({
-                  ...values,
-                  [fieldName]: newItems,
-                  [fieldNameForNames]: newNames,
-                });
-              }
-            },
-            filterUid
-          )
-        }
-        onAdd={() => {
-          setFieldValue(fieldName, [...items, 0]);
-          setFieldValue(fieldNameForNames, [...names, ""]);
-        }}
-        onRemove={(index) => {
-          const newItems = items.filter((_: any, i: number) => i !== index);
-          const newNames = names.filter((_: any, i: number) => i !== index);
-          setFieldValue(fieldName, newItems);
-          setFieldValue(fieldNameForNames, newNames);
-          handlePreviewUpdate({
-            ...values,
-            [fieldName]: newItems,
-            [fieldNameForNames]: newNames,
-          });
-        }}
-        compact={compact}
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ minWidth: 110 }}
+      >
+        {label}
+      </Typography>
+      <TextField
+        size="small"
+        label="min"
+        value={min}
+        onChange={(e) => onChange(e.target.value, max)}
+        error={!!error}
+        sx={{ width: 72 }}
+      />
+      <TextField
+        size="small"
+        label="max"
+        value={max}
+        placeholder="n"
+        onChange={(e) => onChange(min, e.target.value)}
+        error={!!error}
+        helperText={error || undefined}
+        sx={{ width: 72 }}
       />
     </Box>
   );
 };
 
+/**
+ * Defining parts (#1110): parts without which a thing is not of this kind,
+ * with how many at the same time on both sides.
+ */
+const DefiningParts = ({
+  values,
+  setFieldValue,
+  handleOpen,
+}: {
+  values: Values;
+  setFieldValue: SetFieldValue;
+  handleOpen: HandleOpen;
+}) => {
+  const rows = values.defining_components;
+  const kind = values.name.trim() || "kind";
+  const update = (index: number, patch: Partial<DefiningPartRow>) =>
+    setFieldValue(
+      "defining_components",
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    );
+
+  return (
+    <Stack spacing={1}>
+      {rows.map((row, index) => (
+        <Box key={index} sx={rowSx}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <PickField
+              uid={row.part}
+              name={row.partName}
+              placeholder="Pick a part"
+              onSearch={() =>
+                handleOpen(
+                  `defining_components_${index}`,
+                  (_key: string, result: any) => {
+                    const part = picked(result);
+                    if (part)
+                      update(index, { part: part.uid, partName: part.name });
+                  },
+                  PHYSICAL_OBJECT,
+                )
+              }
+            />
+            <IconButton
+              size="small"
+              onClick={() =>
+                setFieldValue(
+                  "defining_components",
+                  rows.filter((_, i) => i !== index),
+                )
+              }
+              sx={{ p: 0.5 }}
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Box>
+          <Stack spacing={1} sx={{ mt: 1 }}>
+            <Count
+              label={`per ${kind}`}
+              min={row.perWholeMin}
+              max={row.perWholeMax}
+              onChange={(min, max) =>
+                update(index, { perWholeMin: min, perWholeMax: max })
+              }
+            />
+            <Count
+              label={`${kind}s per ${row.partName || "part"}`}
+              min={row.perPartMin}
+              max={row.perPartMax}
+              onChange={(min, max) =>
+                update(index, { perPartMin: min, perPartMax: max })
+              }
+            />
+          </Stack>
+        </Box>
+      ))}
+      <Button
+        size="small"
+        startIcon={<AddIcon />}
+        onClick={() =>
+          setFieldValue("defining_components", [
+            ...rows,
+            {
+              part: null,
+              partName: "",
+              perWholeMin: "",
+              perWholeMax: "",
+              perPartMin: "",
+              perPartMax: "",
+            },
+          ])
+        }
+        sx={{ justifyContent: "flex-start" }}
+      >
+        Add
+      </Button>
+    </Stack>
+  );
+};
+
+/** A list of picked kinds, with their names alongside for display. */
+const PickedKinds = ({
+  field,
+  namesField,
+  label,
+  filter,
+  values,
+  setFieldValue,
+  handleOpen,
+}: {
+  field: "intended_functions" | "defining_roles";
+  namesField: "intended_functions_names" | "defining_roles_names";
+  label: string;
+  filter: Uid | null;
+  values: Values;
+  setFieldValue: SetFieldValue;
+  handleOpen: HandleOpen;
+}) => {
+  const items = values[field];
+  const names = values[namesField];
+  return (
+    <MultiEntitySelector
+      items={items.map((uid, index) => ({ uid, name: names[index] || "" }))}
+      fieldName={field}
+      label={label}
+      setFieldValue={setFieldValue}
+      onSearch={(index) =>
+        handleOpen(
+          `${field}_${index}`,
+          (_key: string, result: any) => {
+            const kind = picked(result);
+            if (!kind) return;
+            setFieldValue(
+              field,
+              items.map((uid, i) => (i === index ? kind.uid : uid)),
+            );
+            setFieldValue(
+              namesField,
+              items.map((_, i) => (i === index ? kind.name : names[i] || "")),
+            );
+          },
+          filter,
+        )
+      }
+      onAdd={() => {
+        setFieldValue(field, [...items, null]);
+        setFieldValue(namesField, [...names, ""]);
+      }}
+      onRemove={(index) => {
+        setFieldValue(
+          field,
+          items.filter((_, i) => i !== index),
+        );
+        setFieldValue(
+          namesField,
+          names.filter((_, i) => i !== index),
+        );
+      }}
+      compact
+    />
+  );
+};
+
 interface KindOfPhysicalObjectFormProps {
-  handleOpen: (key: string, setFieldValue: any, filter?: number) => void;
+  handleOpen: HandleOpen;
   handleClose: (res: any) => void;
-  collection: { uid: number; name: string };
+  collection: { uid: Uid; name: string };
 }
 
+/**
+ * Define Kind of Physical Object (#1110): the definition model of a new kind
+ * — what is true by definition for every one of them, as the Gellish
+ * Modelling Method has it. What such things can have or do is knowledge, not
+ * definition, and goes through Create Binary Fact.
+ */
 const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
   handleOpen,
-  handleClose,
   collection,
 }) => {
-  const theme = useTheme();
-  const [activeTab, setActiveTab] = useState(0);
   const [expandedAccordion, setExpandedAccordion] = useState<string | false>(
-    "core"
+    "core",
   );
-
-  // Validation schema
+  // Fast feedback only; Clarity2 decides whether the model is complete.
   const validationSchema = z.object({
     name: z.string().min(1, "Name is required"),
-    nature: z.literal("kind"),
-    category: z.literal("physical-object"),
-    definitions: z
-      .array(z.string())
-      .min(1, "At least one definition is required"),
-    supertypes: z
-      .array(z.number())
-      .min(1, "At least one supertype is required"),
+    definitions: z.array(z.string().min(1, "Definition is required")),
   });
 
   const { validate: validateForm, getFormikErrors } = useZodValidation({
@@ -183,6 +304,10 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
 
   const {
     previewFacts,
+    canSubmit,
+    rejections,
+    factCheck,
+    validation,
     generatePreview,
     submitModel,
     isPreviewLoading,
@@ -192,55 +317,13 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
     clearErrors,
   } = useClarity2Modelling("kind-of-physical-object");
 
-  const initialValues = {
-    // Core entity fields
-    uid: 1,
-    name: "",
-    nature: "kind" as const,
-    category: "physical-object" as const,
-
-    // Definitions and supertypes
-    definitions: [""],
-    supertypes: [730044], // Default to "physical object"
-    supertypeNames: ["physical object"],
-
-    // Alternative names
-    synonyms: [],
-    abbreviations: [],
-    codes: [],
-    inverses: [],
-
-    // DEFINING characteristics
-    defining_qualitative_aspects: [] as number[],
-    defining_qualitative_aspects_names: [] as string[],
-    defining_components: [] as number[],
-    defining_components_names: [] as string[],
-    defining_involvements: [] as number[],
-    defining_involvements_names: [] as string[],
-    defining_roles: [] as number[],
-    defining_roles_names: [] as string[],
-
-    // POSSIBLE characteristics
-    possible_aspects: [] as number[],
-    possible_aspects_names: [] as string[],
-    possible_components: [] as number[],
-    possible_components_names: [] as string[],
-    possible_connections: [] as number[],
-    possible_connections_names: [] as string[],
-    possible_involvements: [] as number[],
-    possible_involvements_names: [] as string[],
-    possible_roles: [] as number[],
-    possible_roles_names: [] as string[],
-
-    // Metadata
-    collection: collection,
-  };
+  const initialValues = kindOfPhysicalObjectInitialValues(collection);
 
   const [submissionStatus, setSubmissionStatus] = useState<
     "none" | "success" | "error"
   >("none");
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: Values) => {
     try {
       clearErrors();
       setSubmissionStatus("none");
@@ -253,41 +336,16 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
     }
   };
 
-  const handlePreviewUpdate = async (values: any) => {
-    try {
-      await generatePreview(values);
-    } catch (error) {
-      console.error("Preview generation failed:", error);
-    }
-  };
-
   const handleAccordionChange =
-    (panel: string) => (event: React.SyntheticEvent, isExpanded: boolean) => {
+    (panel: string) => (_event: React.SyntheticEvent, isExpanded: boolean) => {
       setExpandedAccordion(isExpanded ? panel : false);
     };
 
-  // Calculate completion status
-  const getCompletionStatus = (values: any) => {
-    const hasDefining =
-      values.defining_qualitative_aspects.length > 0 ||
-      values.defining_components.length > 0 ||
-      values.defining_involvements.length > 0 ||
-      values.defining_roles.length > 0;
-
-    const hasPossible =
-      values.possible_aspects.length > 0 ||
-      values.possible_components.length > 0 ||
-      values.possible_connections.length > 0 ||
-      values.possible_involvements.length > 0 ||
-      values.possible_roles.length > 0;
-
-    const hasAltNames =
-      values.synonyms.length > 0 ||
-      values.abbreviations.length > 0 ||
-      values.codes.length > 0;
-
-    return { hasDefining, hasPossible, hasAltNames };
-  };
+  const definingCount = (values: Values) =>
+    values.defining_aspects.length +
+    values.defining_components.length +
+    values.intended_functions.length +
+    values.defining_roles.length;
 
   return (
     <Box sx={{ maxWidth: "1600px", mx: "auto" }}>
@@ -296,12 +354,12 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
           Define Kind of Physical Object
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Create a new type or class of physical object with semantic
-          relationships
+          The definition of a new kind: what is true by definition for every one
+          of them
         </Typography>
       </Box>
 
-      <Formik
+      <Formik<Values>
         initialValues={initialValues}
         onSubmit={handleSubmit}
         validate={async (values) => {
@@ -309,17 +367,19 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
           return getFormikErrors();
         }}
       >
-        {({ values, setFieldValue, errors, touched }) => {
-          const { hasDefining, hasPossible, hasAltNames } =
-            getCompletionStatus(values);
+        {({ values, setFieldValue }) => {
+          const defined =
+            values.name.trim() !== "" &&
+            values.definitions.every((d) => d.trim() !== "");
 
           return (
             <Form>
+              <AutoPreview generatePreview={generatePreview} />
               <Grid container spacing={3}>
                 {/* Left Column - Main Form */}
                 <Grid item xs={12} lg={6}>
                   <Stack spacing={2}>
-                    {/* Core Definition - Always Expanded */}
+                    {/* Core Definition */}
                     <Accordion
                       expanded={expandedAccordion === "core"}
                       onChange={handleAccordionChange("core")}
@@ -340,7 +400,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                           }}
                         >
                           <Typography variant="h6">Core Definition</Typography>
-                          {values.name && values.definitions[0] && (
+                          {defined && (
                             <CheckCircleIcon color="success" fontSize="small" />
                           )}
                         </Box>
@@ -359,93 +419,30 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                                   error={meta.touched && !!meta.error}
                                   helperText={
                                     (meta.touched && meta.error) ||
-                                    "e.g., 'car', 'building', 'computer'"
+                                    "Singular, in its normal word order, e.g. 'fire truck'"
                                   }
-                                  onChange={(e) => {
-                                    field.onChange(e);
-                                    setTimeout(
-                                      () =>
-                                        handlePreviewUpdate({
-                                          ...values,
-                                          name: e.target.value,
-                                        }),
-                                      300
-                                    );
-                                  }}
                                 />
                               )}
                             </Field>
                           </Grid>
                           <Grid item xs={12}>
-                            <EntitySelector
-                              uid={values.supertypes[0]}
-                              name={values.supertypeNames[0]}
-                              label="Supertype"
-                              onSearch={() =>
-                                handleOpen(
-                                  "supertype",
-                                  (key: string, result: any) => {
-                                    if (
-                                      result &&
-                                      result.lh_object_uid &&
-                                      result.lh_object_name
-                                    ) {
-                                      setFieldValue("supertypes", [
-                                        result.lh_object_uid,
-                                      ]);
-                                      setFieldValue("supertypeNames", [
-                                        result.lh_object_name,
-                                      ]);
-                                      handlePreviewUpdate({
-                                        ...values,
-                                        supertypes: [result.lh_object_uid],
-                                        supertypeNames: [result.lh_object_name],
-                                      });
-                                    }
-                                  },
-                                  730044
-                                )
-                              }
-                              required
-                              helperText="The kind this specializes"
+                            <SupertypeDefinitions
+                              kindName={values.name}
+                              supertypes={values.supertypes}
+                              supertypeNames={values.supertypeNames}
+                              definitions={values.definitions}
+                              setFieldValue={setFieldValue}
+                              handleOpen={handleOpen}
+                              filter={PHYSICAL_OBJECT}
+                              kindOf="physical object"
+                              example="that is intended for …"
                             />
-                          </Grid>
-                          <Grid item xs={12}>
-                            <Field name="definitions[0]">
-                              {({ field, meta }: any) => (
-                                <TextField
-                                  {...field}
-                                  label="Definition"
-                                  fullWidth
-                                  required
-                                  multiline
-                                  rows={2}
-                                  size="small"
-                                  error={meta.touched && !!meta.error}
-                                  helperText={
-                                    (meta.touched && meta.error) ||
-                                    "Precise definition of this kind"
-                                  }
-                                  onChange={(e) => {
-                                    field.onChange(e);
-                                    setTimeout(
-                                      () =>
-                                        handlePreviewUpdate({
-                                          ...values,
-                                          definitions: [e.target.value],
-                                        }),
-                                      300
-                                    );
-                                  }}
-                                />
-                              )}
-                            </Field>
                           </Grid>
                         </Grid>
                       </AccordionDetails>
                     </Accordion>
 
-                    {/* Alternative Names - Collapsible */}
+                    {/* Alternative Names */}
                     <Accordion
                       expanded={expandedAccordion === "altnames"}
                       onChange={handleAccordionChange("altnames")}
@@ -468,9 +465,6 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                           <Typography variant="h6">
                             Alternative Names
                           </Typography>
-                          {hasAltNames && (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          )}
                           <Typography
                             variant="caption"
                             color="text.secondary"
@@ -484,222 +478,86 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <AlternativeNamesSection
                           values={values}
                           setFieldValue={setFieldValue}
-                          onUpdate={(updatedValues) => handlePreviewUpdate(updatedValues)}
+                          inverses={false}
                         />
                       </AccordionDetails>
                     </Accordion>
 
-                    {/* Characteristics Tabs */}
+                    {/* What defines it */}
                     <Paper sx={{ p: 2 }}>
-                      <Tabs
-                        value={activeTab}
-                        onChange={(e, v) => setActiveTab(v)}
+                      <Typography variant="h6" gutterBottom>
+                        What defines it
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
                         sx={{ mb: 2 }}
                       >
-                        <Tab
-                          label={
-                            <Box
-                              sx={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 1,
-                              }}
-                            >
-                              <span>Defining</span>
-                              {hasDefining && (
-                                <CheckCircleIcon
-                                  color="success"
-                                  fontSize="small"
-                                />
-                              )}
-                            </Box>
-                          }
-                        />
-                        <Tab
-                          label={
-                            <Box
-                              sx={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 1,
-                              }}
-                            >
-                              <span>Possible</span>
-                              {hasPossible && (
-                                <CheckCircleIcon
-                                  color="success"
-                                  fontSize="small"
-                                />
-                              )}
-                            </Box>
-                          }
-                        />
-                      </Tabs>
-
-                      {/* Defining Characteristics Tab */}
-                      {activeTab === 0 && (
-                        <Box>
-                          <Typography
-                            variant="body2"
-                            color="text.secondary"
-                            sx={{ mb: 2 }}
-                          >
-                            Essential properties that define this kind
-                          </Typography>
-                          <Grid container spacing={2}>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={Psychology}
-                                title="Qualitative Aspects"
-                                description="Distinguishing properties"
-                                fieldName="defining_qualitative_aspects"
-                                fieldNameForNames="defining_qualitative_aspects_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730000}
-                                compact
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={AccountTreeIcon}
-                                title="Components"
-                                description="Essential parts"
-                                fieldName="defining_components"
-                                fieldNameForNames="defining_components_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730044}
-                                compact
-                              />
-                            </Grid>
-                            {/*<Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={LinkIcon}
-                                title="Involvements"
-                                description="Essential relations"
-                                fieldName="defining_involvements"
-                                fieldNameForNames="defining_involvements_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={4767}
-                                compact
-                              />
-                            </Grid>*/}
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={GroupsIcon}
-                                title="Roles"
-                                description="Essential roles"
-                                fieldName="defining_roles"
-                                fieldNameForNames="defining_roles_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={160170}
-                                compact
-                              />
-                            </Grid>
-                          </Grid>
-                        </Box>
-                      )}
-
-                      {/* Possible Characteristics Tab */}
-                      {activeTab === 1 && (
-                        <Box>
-                          <Typography
-                            variant="body2"
-                            color="text.secondary"
-                            sx={{ mb: 2 }}
-                          >
-                            Optional properties that instances may have
-                          </Typography>
-                          <Grid container spacing={2}>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={CategoryIcon}
-                                title="Aspects"
-                                description="Any associated aspects"
-                                fieldName="possible_aspects"
-                                fieldNameForNames="possible_aspects_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={790229}
-                                compact
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={AccountTreeIcon}
-                                title="Components"
-                                description="Optional parts"
-                                fieldName="possible_components"
-                                fieldNameForNames="possible_components_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730044}
-                                compact
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={LinkIcon}
-                                title="Connections"
-                                description="Connection relations"
-                                fieldName="possible_connections"
-                                fieldNameForNames="possible_connections_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730044}
-                                compact
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={LinkIcon}
-                                title="Involvements"
-                                description="Participation relations"
-                                fieldName="possible_involvements"
-                                fieldNameForNames="possible_involvements_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={730044}
-                                compact
-                              />
-                            </Grid>
-                            <Grid item xs={12} md={6}>
-                              <CharacteristicSection
-                                icon={GroupsIcon}
-                                title="Roles"
-                                description="Possible roles"
-                                fieldName="possible_roles"
-                                fieldNameForNames="possible_roles_names"
-                                values={values}
-                                setFieldValue={setFieldValue}
-                                handleOpen={handleOpen}
-                                handlePreviewUpdate={handlePreviewUpdate}
-                                filterUid={160170}
-                                compact
-                              />
-                            </Grid>
-                          </Grid>
-                        </Box>
-                      )}
+                        What every one of them has or is, by definition. What
+                        they only can have or do is knowledge: add it as a
+                        binary fact.
+                      </Typography>
+                      <Stack spacing={2}>
+                        <Section
+                          icon={Psychology}
+                          title="Defining aspects"
+                          description="An aspect whose value every one of them has, e.g. colour: red"
+                          count={values.defining_aspects.length}
+                        >
+                          <DefiningAspects
+                            rows={values.defining_aspects}
+                            kindName={values.name}
+                            onChange={(rows) =>
+                              setFieldValue("defining_aspects", rows)
+                            }
+                            handleOpen={handleOpen}
+                          />
+                        </Section>
+                        <Section
+                          icon={AccountTreeIcon}
+                          title="Defining parts"
+                          description="Parts without which a thing is not of this kind, with how many at the same time"
+                          count={values.defining_components.length}
+                        >
+                          <DefiningParts
+                            values={values}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                        </Section>
+                        <Section
+                          icon={PlayArrowIcon}
+                          title="Intended functions"
+                          description="Occurrences such things are made to be suitable for"
+                          count={values.intended_functions.length}
+                        >
+                          <PickedKinds
+                            field="intended_functions"
+                            namesField="intended_functions_names"
+                            label="Intended function"
+                            filter={OCCURRENCE}
+                            values={values}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                        </Section>
+                        <Section
+                          icon={GroupsIcon}
+                          title="Defining roles"
+                          description="Roles such things can by definition have"
+                          count={values.defining_roles.length}
+                        >
+                          <PickedKinds
+                            field="defining_roles"
+                            namesField="defining_roles_names"
+                            label="Defining role"
+                            filter={ROLE}
+                            values={values}
+                            setFieldValue={setFieldValue}
+                            handleOpen={handleOpen}
+                          />
+                        </Section>
+                      </Stack>
                     </Paper>
                   </Stack>
                 </Grid>
@@ -716,7 +574,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <Box
                           sx={{ display: "flex", alignItems: "center", gap: 1 }}
                         >
-                          {values.name && values.definitions[0] ? (
+                          {defined ? (
                             <CheckCircleIcon color="success" fontSize="small" />
                           ) : (
                             <InfoIcon color="disabled" fontSize="small" />
@@ -728,25 +586,13 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         <Box
                           sx={{ display: "flex", alignItems: "center", gap: 1 }}
                         >
-                          {hasDefining ? (
+                          {definingCount(values) > 0 ? (
                             <CheckCircleIcon color="success" fontSize="small" />
                           ) : (
                             <InfoIcon color="disabled" fontSize="small" />
                           )}
                           <Typography variant="body2">
-                            Defining Characteristics
-                          </Typography>
-                        </Box>
-                        <Box
-                          sx={{ display: "flex", alignItems: "center", gap: 1 }}
-                        >
-                          {hasPossible ? (
-                            <CheckCircleIcon color="success" fontSize="small" />
-                          ) : (
-                            <InfoIcon color="disabled" fontSize="small" />
-                          )}
-                          <Typography variant="body2">
-                            Possible Characteristics
+                            What defines it
                           </Typography>
                         </Box>
                       </Stack>
@@ -780,7 +626,11 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         </Box>
                       ) : (
                         <Box sx={{ maxHeight: "300px", overflow: "auto" }}>
-                          <Table rows={previewFacts} height={280} />
+                          <Table
+                            rows={previewFacts}
+                            height={280}
+                            rejections={rejections}
+                          />
                         </Box>
                       )}
                     </Paper>
@@ -791,9 +641,7 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                       variant="contained"
                       size="large"
                       fullWidth
-                      disabled={
-                        isSubmitting || !values.name || !values.definitions[0]
-                      }
+                      disabled={!canSubmit(values).ok}
                       startIcon={
                         isSubmitting ? (
                           <CircularProgress size={20} color="inherit" />
@@ -814,6 +662,10 @@ const KindOfPhysicalObjectForm: React.FC<KindOfPhysicalObjectFormProps> = ({
                         {submitError || "Failed to create. Please try again."}
                       </Alert>
                     )}
+                    <PreviewCheckNote
+                      factCheck={factCheck}
+                      validation={validation}
+                    />
                     {previewError && (
                       <Alert severity="warning">
                         Preview failed: {previewError}

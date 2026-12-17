@@ -23,8 +23,10 @@ const Header: React.FC<HeaderProps> = observer(
     const { mode } = rootStore;
     const [isQueryMode, setIsQueryMode] = useState(false);
 
-    // In constrained mode, never show mode toggle
-    const shouldShowModeToggle = showModeToggle && mode !== "constrained";
+    // A picker restricted to a kind never shows the mode toggle
+    const isKindPicker =
+      mode === "constrained" || mode === "individuals" || mode === "values";
+    const shouldShowModeToggle = showModeToggle && !isKindPicker;
 
     useEffect(() => {
       if (mode === "query") {
@@ -65,7 +67,7 @@ const Header: React.FC<HeaderProps> = observer(
               />
             </Grid>
           )}
-          {mode === "constrained" ? (
+          {isKindPicker ? (
             <ConstrainedMode />
           ) : isQueryMode ? (
             <Grid container item xs={12} spacing={2}>
@@ -84,7 +86,7 @@ const Header: React.FC<HeaderProps> = observer(
         </Grid>
       </Box>
     );
-  }
+  },
 );
 
 export default Header;

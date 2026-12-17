@@ -20,7 +20,7 @@ Systema Relica exists in two distinct implementations, each serving different pu
 
 - **Backend**: TypeScript, NestJS, Node.js
 - **Frontend**: React, Vite, TypeScript
-- **Databases**: PostgreSQL, Neo4j, Redis
+- **Databases**: PostgreSQL (with pgvector), Redis
 - **AI/ML**: Python (NOUS service)
 - **Communication**: WebSocket-based real-time messaging
 - **Deployment**: Docker, docker-compose

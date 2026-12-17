@@ -1,3 +1,4 @@
+import type { Uid } from "@relica/types";
 import React, { useState } from "react";
 import {
   Box,
@@ -21,12 +22,12 @@ import ConceptUITemp from "./ConceptUITemp";
 
 export interface ConceptUIProps {
   config: ConceptConfig;
-  onChange?: ({ uid, name }: { uid: number; name: string }) => void;
+  onChange?: ({ uid, name }: { uid: Uid; name: string }) => void;
 }
 
 export interface ConceptConfig {
   type: "temp" | "fixed" | "open";
-  uid?: number;
+  uid?: Uid;
   filter?: ConceptFilter;
   name?: string;
 }

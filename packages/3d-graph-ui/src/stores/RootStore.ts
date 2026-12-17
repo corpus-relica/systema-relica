@@ -1,55 +1,157 @@
-import { makeAutoObservable, toJS, observable } from "mobx";
-import { NodeData, EdgeData, Fact } from "../types";
-import SimulationStore from "./SimulationStore";
-import { Position } from "../types";
-import { ThreeEvent } from "@react-three/fiber";
-
-// Type definition
-type Category = {
-  [name: string]: {
-    uid: number;
-    descendants: Array<number>;
-  };
-};
+import type { Uid } from "@relica/types";
+import { makeAutoObservable, observable, reaction } from "mobx";
+import type { Fact } from "@relica/types";
+import {
+  NodeData,
+  EdgeData,
+  NodeAffordance,
+  HoveredAffordance,
+} from "../types";
+import EntityMetadataStore from "./EntityMetadataStore";
+import { relationLabel } from "../factLabels";
+import LayoutController from "../layouts/LayoutController";
+import LayoutRegistry from "../layouts/LayoutRegistry";
+import { quintessentialDefinition } from "../layouts/QuintessentialLayoutStrategy";
+import { sphericalDefinition } from "../layouts/SphericalLayoutStrategy";
+import CameraDepthLens from "../camera/CameraDepthLens";
 
 class RootStore {
-  simulationStore: SimulationStore;
-
-  nodeData: Map<number, NodeData>;
-  edgeData: Map<number, EdgeData> = new Map();
-
-  hoveredLink: number | null = null;
-  hoveredNode: number | null = null;
-  selectedNode: number | null = null;
-  selectedEdge: number | null = null;
-
-  private sleepTimer: number = 0;
-  private sleepDelay: number = 30000;
-  isRunning: boolean = false;
-
-  paletteMap: Map<number, string> = new Map();
-
-  // Variable initialization with default value
-  categories: Category = {};
-
-  constructor() {
-    makeAutoObservable(this);
-    this.nodeData = observable.map<number, NodeData>();
-    this.simulationStore = new SimulationStore(this);
+  layoutController: LayoutController;
+  readonly viewProjection: CameraDepthLens;
+  cameraLens = false;
+  distanceFadeColor = "#000000";
+  setDistanceFadeColor = (color: string) => {
+    this.distanceFadeColor = color;
+    this.layoutController.requestCamera();
+  };
+  private stopMetadataReaction: (() => void) | null = null;
+  get positions() {
+    return this.layoutController.positions;
+  }
+  get displayPositions() {
+    return this.cameraLens ? this.viewProjection.positions : this.positions;
+  }
+  setCameraLens = (
+    lens: boolean | import("../camera/CameraDepthLens").CameraLensMode,
+  ) => {
+    this.cameraLens = !!lens;
+    if (lens) this.viewProjection.setMode(lens === true ? "depth" : lens);
+    this.viewProjection.setEnabled(!!lens);
+    this.layoutController.requestCamera();
+  };
+  get output() {
+    return this.layoutController.output;
+  }
+  get isRunning() {
+    return this.layoutController.state === "running";
   }
 
-  addNode = (node: NodeData) => {
-    if (!this.nodeData.has(node.id)) {
-      this.nodeData.set(node.id, node);
-      this.simulationStore.addEntity(node);
-      this.wake();
+  nodeData: Map<Uid, NodeData>;
+  edgeData: Map<Uid, EdgeData> = new Map();
+
+  hoveredLink: Uid | null = null;
+  hoveredNode: Uid | null = null;
+  selectedNode: Uid | null = null;
+  selectedEdge: Uid | null = null;
+
+  // #1013: which label icon the pointer is over (set by the strip's DOM
+  // pointer events). Read by App's mouse-up to route the click.
+  hoveredAffordance: HoveredAffordance | null = null;
+
+  // #1013: the mounted affordance strip's DOM element (at most one — it only
+  // exists for the hovered label). The strip is DOM over the canvas, so the
+  // raycast underneath sees empty space (or another label) and would
+  // clear/replace hoveredNode — which unmounts the strip under the cursor.
+  // The raycast asks this element `matches(":hover")` instead of trusting a
+  // boolean we'd have to clear: pointerleave never fires when the strip is
+  // torn down under the pointer (e.g. its entity just got unloaded), and a
+  // remembered flag would wedge every rollover after that. Non-observable —
+  // a DOM ref, not state.
+  affordanceStripEl: HTMLElement | null = null;
+
+  // #1013: icon config reaches NodeLabel through the store (it takes no props
+  // from GraphRenderer), same route as paletteMap.
+  nodeAffordances: NodeAffordance[] = [];
+
+  paletteMap: Map<Uid, string> = new Map();
+
+  metadataStore = new EntityMetadataStore();
+
+  // #908 Task 4: mounted NodeLabel billboard groups, keyed by uid — React
+  // owns which labels exist, the imperative frame loop owns where they are.
+  // Per-mount (NOT module-level) so two graph instances can't collide.
+  labelGroups: Map<
+    Uid,
+    {
+      position: { set(x: number, y: number, z: number): void };
+      scale?: { setScalar(value: number): void };
+    }
+  > = new Map();
+
+  // #908 Task 7: same contract for unary/self-loop cluster groups (one per
+  // node with self-loops), keyed by the node uid.
+  unaryGroups: Map<
+    Uid,
+    {
+      position: { set(x: number, y: number, z: number): void };
+      scale?: { setScalar(value: number): void };
+    }
+  > = new Map();
+
+  constructor() {
+    makeAutoObservable(this, {
+      // derived caches / plain counters / callbacks, not state (see above)
+      labelGroups: false,
+      unaryGroups: false,
+      affordanceStripEl: false,
+      layoutController: false,
+      viewProjection: false,
+      // @ts-ignore private lifecycle handle is not observable
+      stopMetadataReaction: false,
+    });
+    this.nodeData = observable.map<Uid, NodeData>();
+    const registry = new LayoutRegistry();
+    registry.register(sphericalDefinition);
+    registry.register(quintessentialDefinition);
+    this.layoutController = new LayoutController(registry, {
+      nodes: this.nodeData,
+      edges: this.edgeData,
+      metadata: this.metadataStore,
+      palette: () => this.paletteMap,
+    });
+    this.viewProjection = new CameraDepthLens(
+      this.positions,
+      () => this.output.bounds,
+    );
+  }
+
+  // MobX action as well as strategy batch: metadata observers see the final
+  // membership once, rather than scanning all displayed UIDs after each add.
+  batchGraphUpdate = (update: () => void) => {
+    this.layoutController.beginUpdate();
+    try {
+      update();
+    } finally {
+      this.layoutController.endUpdate();
     }
   };
 
-  removeNode = (id: number) => {
-    this.nodeData.delete(id);
-    this.simulationStore.removeEntity(id);
-    this.wake();
+  addNode = (node: NodeData, nearUid?: Uid) => {
+    if (!this.nodeData.has(node.id)) {
+      this.nodeData.set(node.id, node);
+      this.positions.add(node.id);
+      this.layoutController.change({
+        graph: true,
+        anchors:
+          nearUid === undefined ? undefined : new Map([[node.id, nearUid]]),
+      });
+    }
+  };
+
+  removeNode = (id: Uid) => {
+    if (!this.nodeData.delete(id)) return;
+    this.positions.remove(id);
+    this.layoutController.change({ graph: true });
   };
 
   addEdge = (fact: Fact) => {
@@ -59,78 +161,114 @@ class RootStore {
       const edge: EdgeData = {
         id: fact.fact_uid,
         type: fact.rel_type_uid,
-        label: fact.rel_type_name,
+        label: relationLabel(fact.rel_type_uid, fact.rel_type_name),
         source,
         target,
         // data: fact,
       };
       this.edgeData.set(fact.fact_uid, edge);
-      // no need to simulate unary relation (self-loop)
-      if (source !== target) this.simulationStore.addLink(edge, fact);
-      this.wake();
+      this.layoutController.change({
+        graph: true,
+        edgeChanges: [{ uid: edge.id, after: edge }],
+      });
     }
   };
 
-  removeEdge = (id: number) => {
+  removeEdge = (id: Uid) => {
+    const before = this.edgeData.get(id);
+    if (!before) return;
     this.edgeData.delete(id);
-    this.simulationStore.removeLink(id);
-    this.wake();
-  };
-
-  setNodePosition = (id: number, pos: Position) => {
-    const node = this.nodeData.get(id);
-    if (node) {
-      this.nodeData.set(id, Object.assign({}, node, { pos }));
-    }
-  };
-
-  setEdgePositions = (
-    id: number,
-    pos: { source: Position; target: Position }
-  ) => {
-    const edge = this.edgeData.get(id);
-    if (edge) {
-      this.edgeData.set(
-        id,
-        Object.assign({}, edge, {
-          sourcePos: pos.source,
-          targetPos: pos.target,
-        })
-      );
-    }
-  };
-
-  wake = () => {
-    this.isRunning = true;
-    if (this.sleepTimer) {
-      clearInterval(this.sleepTimer);
-      this.sleepTimer = 0;
-    } else {
-      this.tickAnim();
-    }
-    //@ts-ignore
-    this.sleepTimer = setTimeout(() => {
-      this.isRunning = false;
-    }, this.sleepDelay);
-  };
-
-  tickAnim = () => {
-    requestAnimationFrame(() => {
-      if (this.isRunning) {
-        this.simulationStore.stepLayout();
-        this.tickAnim();
-      } else {
-        clearInterval(this.sleepTimer);
-        this.sleepTimer = 0;
-      }
+    this.layoutController.change({
+      graph: true,
+      edgeChanges: [{ uid: id, before }],
     });
   };
 
-  setSelectedNode = (id: number | null) => {
+  // Update an existing node's display name (e.g. after an entity rename) so the
+  // label re-renders without removing/re-adding the node and losing its layout.
+  updateNodeName = (id: Uid, name: string) => {
+    const node = this.nodeData.get(id);
+    if (node && node.name !== name) {
+      this.nodeData.set(id, Object.assign({}, node, { name }));
+      this.layoutController.change({ labels: true });
+    }
+  };
+
+  // Update an existing edge's label (e.g. after a relation kind is renamed).
+  updateEdgeLabel = (id: Uid, label: string) => {
+    const edge = this.edgeData.get(id);
+    if (edge && edge.label !== label) {
+      this.edgeData.set(id, Object.assign({}, edge, { label }));
+      this.layoutController.change({ labels: true });
+    }
+  };
+
+  // Report the complete before/after edge in the batch. Each strategy updates
+  // its physics and appearance from the same current graph data.
+  reExpressEdge = (
+    id: Uid,
+    label: string,
+    source: Uid,
+    target: Uid,
+    type?: Uid,
+  ) => {
+    const edge = this.edgeData.get(id);
+    if (!edge) return;
+
+    const labelChanged = edge.label !== label;
+    const topologyChanged = edge.source !== source || edge.target !== target;
+    const typeChanged = type !== undefined && edge.type !== type;
+    if (!labelChanged && !topologyChanged && !typeChanged) return;
+
+    const updatedEdge: EdgeData = Object.assign(
+      {},
+      edge,
+      { label, source, target },
+      type !== undefined ? { type } : {},
+    );
+    this.edgeData.set(id, updatedEdge);
+
+    this.layoutController.change({
+      graph: topologyChanged || typeChanged,
+      labels: labelChanged,
+      edgeChanges: [{ uid: id, before: edge, after: updatedEdge }],
+    });
+  };
+
+  start = (activate = true) => {
+    if (activate) this.layoutController.start();
+    if (!this.stopMetadataReaction)
+      this.stopMetadataReaction = reaction(
+        () =>
+          Array.from(
+            this.nodeData.keys(),
+            (uid) => [uid, this.metadataStore.get(uid)] as const,
+          ),
+        (next, previous) => {
+          const old = new Map(previous);
+          const changed = next
+            .filter(([uid, data]) => data !== old.get(uid))
+            .map(([uid]) => uid);
+          if (changed.length)
+            this.layoutController.change({ metadata: changed });
+        },
+      );
+  };
+  stop = () => {
+    this.stopMetadataReaction?.();
+    this.stopMetadataReaction = null;
+    this.layoutController.dispose();
+    this.viewProjection.reset();
+  };
+  setInvalidate = (fn: (() => void) | null) =>
+    this.layoutController.setInvalidate(fn);
+  wake = () => this.layoutController.wake();
+
+  setSelectedNode = (id: Uid | null) => {
     this.selectedNode = id;
   };
 
-  setHoveredNode = (id: number | null) => {
+  setHoveredNode = (id: Uid | null) => {
     this.hoveredNode = id;
   };
 
@@ -138,11 +276,11 @@ class RootStore {
     this.hoveredNode = null;
   };
 
-  setSelectedEdge = (id: number | null) => {
+  setSelectedEdge = (id: Uid | null) => {
     this.selectedEdge = id;
   };
 
-  setHoveredLink = (id: number | null) => {
+  setHoveredLink = (id: Uid | null) => {
     this.hoveredLink = id;
   };
 
@@ -150,147 +288,44 @@ class RootStore {
     this.hoveredLink = null;
   };
 
-  setIsRunning = (isRunning: boolean) => {
-    this.isRunning = isRunning;
+  setHoveredAffordance = (uid: Uid, id: string) => {
+    const cur = this.hoveredAffordance;
+    if (cur && cur.uid === uid && cur.id === id) return;
+    this.hoveredAffordance = { uid, id };
   };
 
-  setPaletteMap = (paletteMap: Map<number, string> | null) => {
-    if (!paletteMap) {
-      paletteMap = new Map();
-    } else {
-      this.paletteMap = paletteMap;
-    }
+  unsetHoveredAffordance = () => {
+    if (this.hoveredAffordance !== null) this.hoveredAffordance = null;
   };
 
-  setCategories = (
-    newCats: Array<{
-      uid: number;
-      name: string;
-      descendants: Array<number>;
-    }> | null
-  ) => {
-    if (!newCats) {
-      this.categories = {};
-    } else {
-      if (Object.keys(this.categories).length > 0) {
-        console.log("WARN: categories already set");
-        // we have to be very deliberate about updates here
-        // for each category we have to check if the conents of cat.descendants
-        // is different from the contents of this.categories[cat.name].descendants
-        // if it is, we have to update the descendants
-        // if it isn't, we can ignore it
-
-        newCats.forEach((cat) => {
-          if (this.categories[cat.name]) {
-            const currDesc = this.categories[cat.name].descendants;
-            const newDesc = cat.descendants;
-            //set equality check
-            // TODO: for now we are just going to check lengths, this should be sufficient for the additive case...if there is a deletion/insertion than we will need to be more meticulous
-            if (currDesc.length !== newDesc.length) {
-              console.log("did find a difference in descendants:", cat.name);
-              this.categories[cat.name].descendants = cat.descendants;
-            }
-          } else {
-            this.categories[cat.name] = {
-              uid: cat.uid,
-              descendants: cat.descendants,
-            };
-          }
-        });
-      } else {
-        // TODO: somewher in the stack of this application must reduce unnecessary calls to this function
-        newCats.forEach((cat) => {
-          this.categories[cat.name] = {
-            uid: cat.uid,
-            descendants: cat.descendants,
-          };
-        });
-      }
-    }
+  setAffordanceStripElement = (el: HTMLElement | null) => {
+    this.affordanceStripEl = el;
+    // strip gone ⇒ nothing can be hovered on it
+    if (el === null) this.unsetHoveredAffordance();
   };
 
-  // ["#8d70c9",
-  // "#7fa44a",
-  // "#ca5686",
-  // "#49adad",
-  // "#c7703f"]
-  catColors: {
-    [key: number]: string;
-  } = {
-    730044: "#8d70c9",
-    193671: "#7fa44a",
-    160170: "#ca5686",
-    790229: "#49adad",
-    //970002: "Information",
-    2850: "#c7703f",
+  /** True while the pointer is physically over the mounted affordance strip. */
+  isPointerOnAffordanceStrip = (): boolean =>
+    this.affordanceStripEl !== null && this.affordanceStripEl.matches(":hover");
+
+  setNodeAffordances = (affordances: NodeAffordance[] | null | undefined) => {
+    this.nodeAffordances = affordances ?? [];
   };
 
-  getNodeCategory = (id: number) => {
-    let category = "Unknown";
-    let idx = 0;
+  setIsRunning = (running: boolean) => {
+    if (running) this.layoutController.wake();
+    else this.layoutController.pause();
+  };
 
-    if (id === 730000) return "Root";
-
+  setPaletteMap = (palette: Map<Uid, string> | null) => {
+    const next = palette ?? new Map<Uid, string>();
     if (
-      this.categories["Physical Object"].uid === id ||
-      this.categories["Physical Object"].descendants.includes(id)
-    ) {
-      category = "Physical Object";
-    } else if (
-      this.categories["Occurrence"].uid === id ||
-      this.categories["Occurrence"].descendants.includes(id)
-    ) {
-      category = "Occurrence";
-    } else if (
-      this.categories["Role"].uid === id ||
-      this.categories["Role"].descendants.includes(id)
-    ) {
-      category = "Role";
-    } else if (
-      this.categories["Aspect"].uid === id ||
-      this.categories["Aspect"].descendants.includes(id)
-    ) {
-      category = "Aspect";
-    } else if (
-      this.categories["Relation"].uid === id ||
-      this.categories["Relation"].descendants.includes(id)
-    ) {
-      category = "Relation";
-    }
-
-    return category;
-  };
-
-  getNodeColor = (id: number) => {
-    let color;
-    let idx = 0;
-
-    const cat = this.getNodeCategory(id);
-
-    if (cat === "Root") return "#fff";
-
-    if (cat === "Physical Object") {
-      color = this.catColors[730044];
-    } else if (cat === "Occurrence") {
-      color = this.catColors[193671];
-    } else if (cat === "Role") {
-      color = this.catColors[160170];
-    } else if (cat === "Aspect") {
-      color = this.catColors[790229];
-    } else if (cat === "Relation") {
-      color = this.catColors[2850];
-    }
-
-    // console.log("getNodeColor", id, toJS(this.categories));
-    // do {
-    //   const cat = this.categories[idx];
-    //   if (cat.descendants.includes(id) || cat.uid === id) {
-    //     color = this.catColors[cat.uid];
-    //   }
-    //   idx++;
-    // } while (color === undefined && idx < this.categories.length);
-
-    return color || "#999";
+      next.size === this.paletteMap.size &&
+      [...next].every(([uid, color]) => this.paletteMap.get(uid) === color)
+    )
+      return;
+    this.paletteMap = new Map(next);
+    this.layoutController.change({ theme: true });
   };
 }
 

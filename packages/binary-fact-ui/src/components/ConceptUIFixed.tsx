@@ -3,13 +3,13 @@ import { getSpecFact, getSynFacts } from "../axiosInstance";
 import { useQuery } from "@tanstack/react-query";
 import { Select } from "grommet";
 //@ts-ignore
-import { Fact } from "@relica/types";
+import { Fact, Uid } from "@relica/types";
 
 interface ConceptUIFixedProps {
   config: {
-    uid: number;
+    uid: Uid;
   };
-  onChange?: ({ uid, name }: { uid: number; name: string }) => void;
+  onChange?: ({ uid, name }: { uid: Uid; name: string }) => void;
 }
 
 const ConceptUIFixed = ({ config, onChange }: ConceptUIFixedProps) => {
@@ -22,9 +22,7 @@ const ConceptUIFixed = ({ config, onChange }: ConceptUIFixedProps) => {
     queryFn: () => getSpecFact(uid),
   });
 
-  const {
-    data: synData,
-  } = useQuery<Fact[]>({
+  const { data: synData } = useQuery<Fact[]>({
     queryKey: ["synonyms", uid],
     queryFn: () => getSynFacts(uid),
   });

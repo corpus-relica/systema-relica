@@ -5,13 +5,48 @@ import {
   NOUSActions,
   NOUSEvents,
   ProcessChatInputRequest,
+  NOUSSessionSuggestRequest,
   GenerateResponseRequest,
   PingRequest,
-  ChatResponse,
   AIResponse,
   PongResponse,
   ChatReceiptAcknowledgment,
+  NOUSEmbedRequest,
+  NOUSEmbedResponse,
+  NOUSJudgeRequest,
+  NOUSJudgeResponse,
+  NOUSPlaceRequest,
+  NOUSPlaceResponse,
 } from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
+
+/**
+ * How long a judge request may take (#1309). NOUS gives itself 20 s; this is
+ * a little more, and short enough that Archivist's resolve still answers
+ * within the 30 s a WS request gets.
+ */
+export const JUDGE_TIMEOUT_MS = 22_000;
+
+/**
+ * How long a place request may take (#1427). NOUS gives a call 22 s (a
+ * concept about 2 s); this is a little more, and short enough that
+ * Archivist's suggest-supertype (its search and embed first) still answers
+ * within a WS request's 30 s.
+ */
+export const PLACE_TIMEOUT_MS = 24_000;
+
+/**
+ * NOUS isn't connected, so the request was not sent (#962). Thrown instead of
+ * queueing: the base client holds requests made while disconnected with no
+ * timeout and sends them all at once on reconnect, which is the retry storm a
+ * degrading caller must not cause.
+ */
+export class NOUSUnavailableError extends Error {
+  constructor(message = "NOUS is not connected") {
+    super(message);
+    this.name = "NOUSUnavailableError";
+  }
+}
 
 @Injectable()
 export class NOUSSocketClient extends BaseWebSocketClient {
@@ -31,8 +66,22 @@ export class NOUSSocketClient extends BaseWebSocketClient {
       this.emitToHandlers(NOUSEvents.CHAT_ERROR, payload);
     });
 
+    // Progress steps during a turn (#989). This relay is REQUIRED, not
+    // optional plumbing: `on()` registers against this client's own handler
+    // map, so a consumer that subscribes to an event with no relay here gets a
+    // handler that is never called — no error, no warning, nothing on the
+    // socket. Portal's CHAT_PROGRESS listener was silently dead for exactly
+    // this reason. Any new NOUS event needs a line here too.
+    this.socket.on(NOUSEvents.CHAT_PROGRESS, (payload) => {
+      this.emitToHandlers(NOUSEvents.CHAT_PROGRESS, payload);
+    });
+
+    // Proposals for a modelling session's step (#1170), routed by requestId.
+    this.socket.on(NOUSEvents.SESSION_SUGGESTIONS, (payload) => {
+      this.emitToHandlers(NOUSEvents.SESSION_SUGGESTIONS, payload);
+    });
+
     this.socket.on(NOUSEvents.AI_RESPONSE, (payload) => {
-      console.log("DADASDSADADSADSADS");
       this.emitToHandlers(NOUSEvents.AI_RESPONSE, payload);
     });
 
@@ -50,29 +99,33 @@ export class NOUSSocketClient extends BaseWebSocketClient {
   // =====================================================
 
   /**
-   * Process chat input and return receipt acknowledgment
-   * The actual AI response will come via the nous.chat/response event
-   * @param message User message
-   * @param userId User identifier
-   * @param context Optional context including environmentId
-   * @returns Promise<ChatReceiptAcknowledgment>
+   * Process chat input and return receipt acknowledgment.
+   * The actual AI response arrives later via the nous.chat/response event —
+   * correlate it back to this call using `requestId`.
+   *
+   * @param options.message   User message
+   * @param options.userId    User identifier
+   * @param options.context   Optional context including environmentId
+   * @param options.auth      The caller's credential, so NOUS acts on-behalf-of
+   *                          them rather than as a shared identity (ADR-026)
+   * @param options.requestId Correlation id, echoed on the response so the
+   *                          reply can be routed to the client that asked
    */
   async processChatInput(
-    message: string,
-    userId: string,
-    context?: {
-      environmentId?: string;
-      timestamp?: number;
-      metadata?: Record<string, unknown>;
-    }
+    options: ProcessChatInputRequest,
   ): Promise<ChatReceiptAcknowledgment> {
-    const payload: ProcessChatInputRequest = {
-      message,
-      userId,
-      context,
-    };
+    return this.sendRequestMessage(NOUSActions.CHAT_PROCESS_INPUT, options);
+  }
 
-    return this.sendRequestMessage(NOUSActions.CHAT_PROCESS_INPUT, payload);
+  /**
+   * Ask for proposals for a modelling session's current step (#1170). Only
+   * the receipt comes back here; the proposals arrive later as
+   * nous.session/suggestions with the same `requestId`.
+   */
+  async suggestForSession(
+    request: NOUSSessionSuggestRequest,
+  ): Promise<ChatReceiptAcknowledgment> {
+    return this.sendRequestMessage(NOUSActions.SESSION_SUGGEST, request);
   }
 
   /**
@@ -87,7 +140,7 @@ export class NOUSSocketClient extends BaseWebSocketClient {
       environmentId?: string;
       userId?: string;
       metadata?: Record<string, unknown>;
-    }
+    },
   ): Promise<AIResponse> {
     const payload: GenerateResponseRequest = {
       prompt,
@@ -95,6 +148,70 @@ export class NOUSSocketClient extends BaseWebSocketClient {
     };
 
     return this.sendRequestMessage(NOUSActions.AI_GENERATE_RESPONSE, payload);
+  }
+
+  // =====================================================
+  // EMBEDDINGS
+  // =====================================================
+
+  /**
+   * Texts → unit-length vectors (#962). A failure NOUS reports comes back as
+   * data (`ok: false` with a code); when NOUS isn't connected this throws
+   * `NOUSUnavailableError` at once and sends nothing, so the caller can fall
+   * back (trigram search) instead of waiting for a reconnect.
+   */
+  async embed(request: NOUSEmbedRequest): Promise<NOUSEmbedResponse> {
+    if (!this.isConnected()) {
+      // Never connected (e.g. a script context): start the socket's own
+      // reconnect loop, but don't wait on it.
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new NOUSUnavailableError();
+    }
+    return this.sendRequestMessage(NOUSActions.EMBED, request);
+  }
+
+  // =====================================================
+  // JUDGE (#1309)
+  // =====================================================
+
+  /**
+   * Resolve's candidates → verdicts (#1309). Like `embed`: a failure NOUS
+   * reports is data, and when NOUS isn't connected this throws
+   * `NOUSUnavailableError` at once and sends nothing (resolve then answers
+   * `ambiguous` instead of waiting for a reconnect).
+   */
+  async judge(request: NOUSJudgeRequest): Promise<NOUSJudgeResponse> {
+    if (!this.isConnected()) {
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new NOUSUnavailableError();
+    }
+    return this.sendRequestMessage(
+      NOUSActions.JUDGE,
+      request,
+      JUDGE_TIMEOUT_MS,
+    );
+  }
+
+  // =====================================================
+  // PLACE (#1427)
+  // =====================================================
+
+  /**
+   * New concepts + the caller's 1146 spine → candidate parents (#1427). Like
+   * `judge`: a failure NOUS reports is data, and when NOUS isn't connected
+   * this throws `NOUSUnavailableError` at once and sends nothing (Archivist
+   * then answers the search candidates, every status `review`).
+   */
+  async place(request: NOUSPlaceRequest): Promise<NOUSPlaceResponse> {
+    if (!this.isConnected()) {
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new NOUSUnavailableError();
+    }
+    return this.sendRequestMessage(
+      NOUSActions.PLACE,
+      request,
+      PLACE_TIMEOUT_MS,
+    );
   }
 
   // =====================================================
@@ -131,8 +248,18 @@ export class NOUSSocketClient extends BaseWebSocketClient {
    * @param newKindName Name of the new concept to define
    * @returns Promise<any>
    */
-  async conjureDefinition(supertypeUID: number, newKindName: string): Promise<any> {
-    const payload = { supertypeUID, newKindName };
+  async conjureDefinition(
+    supertypeUID: Uid,
+    newKindName: string,
+    jwt?: string,
+    newSupertype?: { name: string; definition: string },
+  ): Promise<any> {
+    const payload = {
+      supertypeUID,
+      newKindName,
+      ...(newSupertype ? { newSupertype } : {}),
+      ...(jwt ? { auth: { jwt } } : {}),
+    };
 
     return this.sendRequestMessage(NOUSActions.CONJURE_DEFINITION, payload);
   }

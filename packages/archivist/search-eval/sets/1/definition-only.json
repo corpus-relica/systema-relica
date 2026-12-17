@@ -1,0 +1,230 @@
+[
+  {
+    "id": "definition-only-passenger",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "passenger",
+    "expect": [
+      {
+        "uid": 670122,
+        "name": "vehicle"
+      },
+      {
+        "uid": 670189,
+        "name": "automobile"
+      },
+      {
+        "name": "car",
+        "kind": "motor vehicle",
+        "pin": 1000006647
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-wait-for-deposit",
+    "bucket": "definition-only",
+    "split": "holdout",
+    "query": "wait for deposit",
+    "expect": [
+      {
+        "uid": 193641,
+        "name": "settlement"
+      },
+      {
+        "uid": 192517,
+        "name": "to settle"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-hollow-container",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "hollow container",
+    "expect": [
+      {
+        "name": "box",
+        "kind": "artefact",
+        "pin": 1000000143
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-heat-generation",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "heat generation",
+    "expect": [
+      {
+        "uid": 430024,
+        "name": "fuel"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-importance-of-execution",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "importance of execution",
+    "expect": [
+      {
+        "uid": 790542,
+        "name": "priority"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-cell-phones",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "cell phones",
+    "expect": [
+      {
+        "uid": 970379,
+        "name": "Color code barcode"
+      },
+      {
+        "uid": 970393,
+        "name": "QR Code barcode"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-height-of-a-wave",
+    "bucket": "definition-only",
+    "split": "holdout",
+    "query": "height of a wave",
+    "expect": [
+      {
+        "uid": 550468,
+        "name": "amplitude"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-shaft-torque",
+    "bucket": "definition-only",
+    "split": "holdout",
+    "query": "shaft torque",
+    "expect": [
+      {
+        "uid": 551750,
+        "name": "rated load torque"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-elapsed-time-before",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "elapsed time before",
+    "expect": [
+      {
+        "uid": 553756,
+        "name": "duration before test"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-ring-of-obsidian",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "ring of obsidian",
+    "expect": [
+      {
+        "name": "guarding",
+        "kind": "state",
+        "pin": 1900975927
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "definition-only-multiplication-equation",
+    "bucket": "definition-only",
+    "split": "tune",
+    "query": "multiplication equation",
+    "expect": [
+      {
+        "uid": 924637,
+        "name": "product"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "the words are only in a definition (embeddings embed the definition, #954)",
+      "until": "embeddings"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

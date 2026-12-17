@@ -8,16 +8,106 @@ import { PeriodInTimeReader } from "../../../foundation/primitives/instancing/pe
 import {
   POINT_IN_TIME_UID,
   PERIOD_IN_TIME_UID,
-  IS_CLASSIFIED_AS,
+  BEGINS_AT,
+  TERMINATES_AT,
 } from "../../../constants/temporal-entities.constants";
+import { otherRelations } from "../../../foundation/core/entity/other-relations";
+import {
+  factsPlaying,
+  otherEnd,
+  relatedAs,
+  relationsIn,
+} from "../../../foundation/core/entity/by-role";
+import {
+  type ReadingsBook,
+  asStoredBook,
+  loadReadings,
+} from "../../../foundation/core/entity/readings-book";
+import type {
+  AspectValueRef,
+  CalendarDate,
+  NamedRef,
+  RelatedRef,
+} from "@relica/types";
+import { Uid, isDateUid, isUid } from "@relica/types";
 
-/**
- * Aspect Individual Reader Service
- *
- * Handles retrieval operations for individual aspects.
- * Individual aspects are specific instances (e.g., "the red color of John's car")
- * as opposed to kinds of aspects (e.g., "red" as a color type).
- */
+const HAS_ASPECT = "1727";
+const IS_QUALIFIED_AS = "5020";
+
+export const TIME_OF_RELATIONS = ["4872", "4871", "4800", "4866"] as const;
+
+export const ASPECT_VALUE_RELATIONS = ["5020", "5025"] as const;
+
+const CALENDAR_KINDS = new Set(["550571", "553136", "553135", "553134"]);
+
+export function timeOf(
+  uid: Uid,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): RelatedRef[] {
+  const seen = new Set<Uid>();
+  return factsPlaying(uid, facts, TIME_OF_RELATIONS, 2, book)
+    .filter((f) => {
+      const factUid = f.fact_uid;
+      if (seen.has(factUid)) return false;
+      seen.add(factUid);
+      return true;
+    })
+    .map((f) => ({
+      relation: { uid: f.rel_type_uid, name: f.rel_type_name ?? "" },
+      thing: otherEnd(uid, f),
+      factUid: f.fact_uid,
+    }));
+}
+
+export function periodsAt(
+  uid: Uid,
+  facts: any[],
+  rel: Uid,
+  book: ReadingsBook = asStoredBook(),
+): NamedRef[] {
+  return relatedAs(uid, facts, rel, 2, book);
+}
+
+export function calendarDateOf(uid: Uid): CalendarDate | null {
+  if (!isDateUid(uid)) return null;
+  const year = Number(uid.slice(0, 4));
+  const month = Number(uid.slice(4, 6));
+  const day = Number(uid.slice(6, 8));
+  if (month > 12 || day > 31 || (month === 0 && day !== 0)) return null;
+  return {
+    year,
+    month: month === 0 ? null : month,
+    day: day === 0 ? null : day,
+  };
+}
+
+export function aspectPossessors(
+  uid: Uid,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): NamedRef[] {
+  return relatedAs(uid, facts, HAS_ASPECT, 2, book);
+}
+
+export function aspectValue(
+  uid: Uid,
+  facts: any[],
+  book: ReadingsBook = asStoredBook(),
+): AspectValueRef | null {
+  const fact = factsPlaying(uid, facts, ASPECT_VALUE_RELATIONS, 1, book)[0];
+  if (!fact) return null;
+  const value = otherEnd(uid, fact);
+  return {
+    uid: value.uid,
+    name: value.name,
+    kind: fact.rel_type_uid === IS_QUALIFIED_AS ? "quality" : "number",
+    unit: isUid(fact.uom_uid)
+      ? { uid: fact.uom_uid, name: fact.uom_name ?? "" }
+      : null,
+  };
+}
+
 @Injectable()
 export class AspectIndividualReader {
   private readonly logger = new Logger(AspectIndividualReader.name);
@@ -30,49 +120,47 @@ export class AspectIndividualReader {
     private readonly periodInTimeReader: PeriodInTimeReader,
   ) {}
 
-  /**
-   * Retrieve individual aspect model
-   * Migrated from AspectReader
-   *
-   * @param uid - The UID of the individual aspect
-   * @returns Individual aspect model with all properties
-   */
-  async retrieveIndividualAspectModel(uid: number, visibleCollections: number[] = []): Promise<IndividualAspect> {
+  async retrieveIndividualAspectModel(
+    uid: Uid,
+    visibleCollections: Uid[] = [],
+  ): Promise<IndividualAspect> {
     try {
       this.logger.debug(`Retrieving individual aspect model for UID: ${uid}`);
 
-      // Get base individual entity model
       const baseModel =
-        await this.entityModelService.retrieveIndividualEntityModel(uid, visibleCollections);
+        await this.entityModelService.retrieveIndividualEntityModel(
+          uid,
+          visibleCollections,
+        );
 
-      // Check if this is a temporal aspect
-      const classifierUid = await this.getAspectClassifier(uid, visibleCollections);
+      const classifiers = (baseModel.classifiers ?? []).map((kind) => kind.uid);
 
-      // Handle point-in-time aspects
-      if (classifierUid === POINT_IN_TIME_UID) {
+      if (classifiers.includes(POINT_IN_TIME_UID)) {
         this.logger.debug(`Detected point-in-time aspect: ${uid}`);
-        // Get basic aspect properties first
-        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel, visibleCollections);
-        // Enrich with temporal data
+        const basicAspectModel = await this.getBasicAspectModel(
+          uid,
+          baseModel,
+          visibleCollections,
+        );
         return await this.pointInTimeReader.enrichPointInTimeAspect(
           basicAspectModel,
           visibleCollections,
         );
       }
 
-      // Handle period-in-time aspects
-      if (classifierUid === PERIOD_IN_TIME_UID) {
+      if (classifiers.includes(PERIOD_IN_TIME_UID)) {
         this.logger.debug(`Detected period-in-time aspect: ${uid}`);
-        // Get basic aspect properties first
-        const basicAspectModel = await this.getBasicAspectModel(uid, baseModel, visibleCollections);
-        // Enrich with temporal data
+        const basicAspectModel = await this.getBasicAspectModel(
+          uid,
+          baseModel,
+          visibleCollections,
+        );
         return await this.periodInTimeReader.enrichPeriodInTimeAspect(
           basicAspectModel,
           visibleCollections,
         );
       }
 
-      // Default handling for non-temporal aspects
       return await this.getBasicAspectModel(uid, baseModel, visibleCollections);
     } catch (error) {
       this.logger.error(
@@ -83,83 +171,55 @@ export class AspectIndividualReader {
     }
   }
 
-  /**
-   * Get the basic aspect model with standard properties
-   *
-   * @param uid - The UID of the aspect
-   * @param baseModel - The base entity model
-   * @returns Basic aspect model
-   */
   private async getBasicAspectModel(
-    uid: number,
+    uid: Uid,
     baseModel: any,
-    visibleCollections: number[],
+    visibleCollections: Uid[],
   ): Promise<IndividualAspect> {
-    // Get entities that possess this aspect
-    const possessedByResult = await this.archivistService.getRelatedFacts(
+    const facts = await this.archivistService.getAllRelatedFacts(
       uid,
-      1727, // is possessed by
       visibleCollections,
     );
-    const possessedBy = possessedByResult.map(
-      (fact: any) => fact.lh_object_uid,
+    const calendarKind = (baseModel.classifiers ?? []).some(
+      (kind: { uid: Uid }) => CALENDAR_KINDS.has(kind.uid),
     );
-
-    // Get qualification value if this is a quantified aspect
-    const qualificationResult = await this.archivistService.getRelatedFacts(
-      uid,
-      5025, // has as qualification
+    const book = await loadReadings(
+      this.archivistService,
+      relationsIn(
+        facts,
+        HAS_ASPECT,
+        ASPECT_VALUE_RELATIONS,
+        TIME_OF_RELATIONS,
+        [BEGINS_AT, TERMINATES_AT],
+      ),
       visibleCollections,
     );
-    const qualificationValue =
-      qualificationResult.length > 0
-        ? qualificationResult[0].rh_object_uid
-        : null;
-
     return {
       ...baseModel,
       category: "aspect",
-      // Individual aspect-specific properties
-      possessed_by: possessedBy, // Entities that have this aspect instance
-      qualification_value: qualificationValue, // If this is a quantified aspect
+      possessed_by: aspectPossessors(uid, facts, book),
+      qualification_value: aspectValue(uid, facts, book),
+      time_of: timeOf(uid, facts, book),
+      start_of: periodsAt(uid, facts, BEGINS_AT, book),
+      end_of: periodsAt(uid, facts, TERMINATES_AT, book),
+      calendar_date: calendarKind ? calendarDateOf(uid) : null,
+      other_relations: otherRelations(
+        uid,
+        facts,
+        [
+          { rels: [HAS_ASPECT, ...TIME_OF_RELATIONS], plays: 2 },
+          { rels: ASPECT_VALUE_RELATIONS, plays: 1 },
+          { rels: [BEGINS_AT, TERMINATES_AT], plays: "either" },
+        ],
+        new Set(),
+        book,
+      ),
     };
   }
 
-  /**
-   * Get the classifier UID for an aspect
-   *
-   * @param uid - The UID of the aspect
-   * @returns The classifier UID or null
-   */
-  private async getAspectClassifier(uid: number, visibleCollections: number[]): Promise<number | null> {
-    try {
-      // Get the kind/classifier of this individual
-      const classificationResult = await this.archivistService.getRelatedFacts(
-        uid,
-        IS_CLASSIFIED_AS,
-        visibleCollections,
-      );
-
-      if (classificationResult.length > 0) {
-        return classificationResult[0].rh_object_uid;
-      }
-
-      return null;
-    } catch (error) {
-      this.logger.error(`Failed to get classifier for aspect ${uid}`, error);
-      return null;
-    }
-  }
-
-  /**
-   * List all individual aspects of a specific kind
-   *
-   * @param kindUid - The UID of the kind of aspect
-   * @returns Array of individual aspect models
-   */
   async listIndividualAspectsOfKind(
-    kindUid: number,
-    visibleCollections: number[] = [],
+    kindUid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<IndividualAspect[]> {
     try {
       this.logger.debug(`Listing individual aspects of kind: ${kindUid}`);
@@ -170,7 +230,6 @@ export class AspectIndividualReader {
           visibleCollections,
         );
 
-      // Retrieve full models for each individual
       const aspectModels = await Promise.all(
         individuals.map((ind) =>
           this.retrieveIndividualAspectModel(ind.uid, visibleCollections),
@@ -187,18 +246,11 @@ export class AspectIndividualReader {
     }
   }
 
-  /**
-   * Check if an entity is an individual aspect
-   *
-   * @param uid - The UID to check
-   * @returns True if the entity is an individual aspect
-   */
   async isIndividualAspect(
-    uid: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    visibleCollections: Uid[] = [],
   ): Promise<boolean> {
     try {
-      // First check if it's an individual
       const isIndividual = await this.individualBaseService.isIndividual(
         uid,
         visibleCollections,
@@ -207,7 +259,6 @@ export class AspectIndividualReader {
         return false;
       }
 
-      // Then check if its kind is an aspect type
       const kind = await this.individualBaseService.retrieveIndividualKind(
         uid,
         visibleCollections,
@@ -216,14 +267,13 @@ export class AspectIndividualReader {
         return false;
       }
 
-      // Check if the kind has aspect (790229) as a supertype
       const supertypes = await this.archivistService.getSupertypes(
         kind.kindUid,
         visibleCollections,
       );
 
-      // Check if any supertype is the aspect entity (790229)
-      return supertypes.some((st: any) => st.rh_object_uid === 790229);
+      // orientation-policy: 1146/1225 (spine), the specific thing first.
+      return supertypes.some((st: any) => st.rh_object_uid === "790229");
     } catch (error) {
       this.logger.error(
         `Failed to check if ${uid} is an individual aspect`,

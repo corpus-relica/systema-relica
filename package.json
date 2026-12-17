@@ -1,32 +1,31 @@
 {
   "name": "systema-relica",
-  "version": "0.12.0",
+  "version": "0.19.0",
   "description": "Semantic Modelling for Next-Generation applications",
   "main": "index.js",
-  "license": "GNU",
+  "license": "AGPL-3.0-only",
   "private": true,
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "build": "yarn workspaces run build",
-    "build:watch": "yarn workspaces run build --watch",
     "lint": "yarn workspaces run lint",
     "lint:fix": "yarn workspaces run lint --fix",
-    "test": "yarn workspaces run test",
-    "test:watch": "yarn workspaces run test:watch",
-    "test:cov": "yarn workspaces run test:cov",
-    "type-check": "yarn workspaces run type-check",
-    "format": "yarn workspaces run format",
-    "clean": "yarn workspaces run clean",
+    "lint:check": "node scripts/run-workspaces.js lint --keep-going --node-memory 2048 -- --no-fix",
+    "test": "node scripts/run-workspaces.js test --node-memory 512 --keep-going -- --runInBand",
+    "test:cov": "node scripts/run-workspaces.js test:cov --node-memory 512 --keep-going -- --runInBand",
+    "type-check": "node scripts/run-workspaces.js type-check --node-memory 2048 --keep-going",
+    "format": "prettier --write \"packages/**/*.{ts,tsx,js,jsx,cjs,mjs}\"",
+    "format:check": "prettier --check \"packages/**/*.{ts,tsx,js,jsx,cjs,mjs}\"",
+    "check:pins": "node scripts/check-dependency-pins.js",
+    "clean": "node scripts/run-workspaces.js clean --keep-going",
     "start:dev": "./scripts/start-all-services.sh",
     "start:databases": "./scripts/start-databases.sh",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
     "docker:build": "docker-compose up --build -d",
     "docker:logs": "docker-compose logs -f",
-    "docker:status": "./scripts/docker-status.sh",
-    "docker:logs:smart": "./scripts/docker-logs.sh",
     "deploy:stage": "./scripts/deploy-stage.sh",
     "deploy:stop": "pm2 stop all",
     "deploy:restart": "pm2 restart all",
@@ -39,14 +38,17 @@
     "test:setup:watch": "yarn workspace @relica/prism test:watch",
     "test:setup:cov": "yarn workspace @relica/prism test:cov",
     "test:setup:unit": "yarn workspace @relica/prism test -- --testPathPattern='.*\\.spec\\.ts$'",
-    "test:setup:integration": "yarn workspace @relica/prism test -- --testPathPattern='integration'",
-    "test:all-packages": "yarn workspaces run test",
-    "test:all-coverage": "yarn workspaces run test:cov",
+    "test:all-packages": "yarn test",
+    "test:all-coverage": "yarn test:cov",
     "version:bump": "node scripts/version-bump.js patch",
     "version:bump:minor": "node scripts/version-bump.js minor",
     "version:bump:major": "node scripts/version-bump.js major"
   },
   "dependencies": {
     "msgpackr": "^1.11.4"
+  },
+  "devDependencies": {
+    "jest-junit": "17.0.0",
+    "prettier": "3.2.5"
   }
 }

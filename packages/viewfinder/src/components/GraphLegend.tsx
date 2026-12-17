@@ -6,6 +6,7 @@ import Paper from "@mui/material/Paper";
 
 import { useStores } from "../context/RootStoreContext";
 import { observer } from "mobx-react";
+import { SURFACE_DEFAULT } from "../tokens";
 
 const GraphLegend: React.FC = observer(() => {
   const { colorPaletteStore, factDataStore } = useStores();
@@ -14,16 +15,8 @@ const GraphLegend: React.FC = observer(() => {
 
   const entries = Array.from(paletteMap.entries()).map(([key, value]) => {
     const name = getRelTypeName(key);
-    const backgroundColor = "white";
-    // graphViewStore.hoveredLinkType === key ? "light-4" : "white";
     return (
-      <Stack
-        direction="row"
-        gap="xsmall"
-        pad="xxsmall"
-        key={key}
-        background={backgroundColor}
-      >
+      <Stack direction="row" key={key}>
         <Box
           sx={{
             width: "20px",
@@ -45,20 +38,15 @@ const GraphLegend: React.FC = observer(() => {
   return (
     <Paper
       elevation={0}
-      borderRadius={1}
       sx={{
         position: "absolute",
         bottom: 20,
         left: 20,
         padding: 1,
-        backgroundColor: "#121212",
+        backgroundColor: SURFACE_DEFAULT,
       }}
     >
-      <Box
-        pad={"xsmall"}
-        margin={"xsmall"}
-        style={{ backgroundColor: "rgba(0, 12, 26)" }}
-      >
+      <Box sx={{ backgroundColor: SURFACE_DEFAULT }}>
         <Typography>GraphLegend</Typography>
         {entries}
       </Box>

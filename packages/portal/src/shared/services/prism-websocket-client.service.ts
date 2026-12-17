@@ -1,9 +1,13 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import type { Uid } from "@relica/types";
 import { PrismSocketClient } from "@relica/websocket-clients";
 import {
   PrismEvents,
   SetupStatusBroadcastEvent,
 } from "@relica/websocket-contracts";
+
+/** The refusal of a setup action once setup is complete (#1381). */
+export const SETUP_COMPLETE_MESSAGE = "Setup is already complete";
 
 @Injectable()
 export class PrismWebSocketClientService implements OnModuleInit {
@@ -72,12 +76,24 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   // Delegate all methods to the shared PrismSocketClient
+
+  /**
+   * Prism's setup status, its `error` state included (#1382): that status
+   * carries an `error` field, which this used to read as a failed request,
+   * so the wizard saw "Prism isn't answering" and no way out. A request
+   * Prism fails, or doesn't answer, is rejected by the client itself.
+   */
   async getSetupStatus(): Promise<any> {
     const result = await this.prismClient.getSetupStatus();
-    if (!result.success && result.error) {
-      throw new Error(result.error.message || "Failed to get setup status");
-    }
-    return result.data || result;
+    return result?.data || result;
+  }
+
+  /**
+   * Whether Prism's setup is complete (#1381). It throws only when Prism
+   * can't answer, so a check built on it refuses rather than lets through.
+   */
+  async isSetupComplete(): Promise<boolean> {
+    return (await this.getSetupStatus())?.status === "setup_complete";
   }
 
   async startSetup(): Promise<any> {
@@ -97,17 +113,6 @@ export class PrismWebSocketClientService implements OnModuleInit {
     const result = await this.prismClient.createUser(userData);
     if (!result.success && result.error) {
       throw new Error(result.error.message || "Failed to create user");
-    }
-    return result.data || result;
-  }
-
-  async importData(importData: {
-    dataSource: string;
-    options?: any;
-  }): Promise<any> {
-    const result = await this.prismClient.importData(importData);
-    if (!result.success && result.error) {
-      throw new Error(result.error.message || "Failed to import data");
     }
     return result.data || result;
   }
@@ -141,16 +146,16 @@ export class PrismWebSocketClientService implements OnModuleInit {
   // =====================================================
 
   async startBulkExport(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: {
-      collections?: number[];
+      collections?: Uid[];
       dateRange?: {
         start?: string;
         end?: string;
       };
       creators?: string[];
-      factTypes?: number[];
+      factTypes?: Uid[];
     };
     options: {
       format: "csv" | "excel";
@@ -171,19 +176,21 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   async getExportCreators(exportRequest: {
-    userId: number;
-    exportId: string;
+    userId: number | string;
+    environmentId?: string;
+    visibleCollections: Uid[];
   }): Promise<any> {
     const result = await this.prismClient.getExportCreators(exportRequest);
     if (!result.success && result.error) {
-      throw new Error(result.error.message || "Failed to download export");
+      throw new Error(result.error.message || "Failed to get export creators");
     }
     return result.data || result;
   }
 
   async getExportFactTypes(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
+    visibleCollections: Uid[];
   }): Promise<any> {
     const result = await this.prismClient.getExportFactTypes(exportRequest);
     if (!result.success && result.error) {
@@ -195,7 +202,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   async getExportPreview(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: any;
   }): Promise<any> {
@@ -207,7 +214,7 @@ export class PrismWebSocketClientService implements OnModuleInit {
   }
 
   async validateGelQuery(validationRequest: {
-    userId: number;
+    userId: number | string;
     query: string;
     estimatePerformance?: boolean;
   }): Promise<any> {

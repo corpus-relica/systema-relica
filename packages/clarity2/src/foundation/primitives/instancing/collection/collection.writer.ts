@@ -66,7 +66,7 @@ export class CollectionWriter implements FactGenerator {
       missingFields: errors.length > 0 ? ["name"] : [],
       suggestions: valid
         ? [
-            'Collection will be created with classification under "collection of facts" (UID: 970178)',
+            'Collection will be created with classification under "collection of facts" (UID: "970178")',
           ]
         : [],
     };
@@ -86,15 +86,15 @@ export class CollectionWriter implements FactGenerator {
 
     // Generate a new UID for the collection (in preview mode, use 1 for consistency)
     // In actual creation, the Archivist would assign a proper UID
-    const collectionUid = options?.preview ? 1 : 1;
+    const collectionUid = options?.preview ? "1" : "1";
 
     // Primary classification fact: Collection -> is classified as -> collection of facts
     const classificationFact: Fact = {
       lh_object_uid: collectionUid,
       lh_object_name: collectionName,
-      rel_type_uid: 1225, // "is classified as"
+      rel_type_uid: "1225", // "is classified as"
       rel_type_name: "is classified as",
-      rh_object_uid: 970178, // "collection of facts"
+      rh_object_uid: "970178", // "collection of facts"
       rh_object_name: "collection of facts",
       collection_uid: model.collection?.uid || 500001, // Parent collection or default
       collection_name: model.collection?.name || "Default Collection",
@@ -102,7 +102,6 @@ export class CollectionWriter implements FactGenerator {
         collectionDescription || `${collectionName} is a collection`,
       full_definition:
         `${collectionName} is a collection of facts ${collectionDescription ? `(${collectionDescription})` : ""}`.trim(),
-      language_uid: "910036", // English
       approval_status: "proposed",
     };
 

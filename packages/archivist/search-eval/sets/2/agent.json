@@ -1,0 +1,183 @@
+[
+  {
+    "id": "agent-operating-principle",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "operating principle",
+    "expect": [
+      {
+        "uid": "790321",
+        "name": "operating principle"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-transport",
+    "bucket": "agent",
+    "split": "holdout",
+    "query": "transport",
+    "expect": [
+      {
+        "uid": "190176",
+        "name": "transporting"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-structure",
+    "bucket": "agent",
+    "split": "holdout",
+    "query": "structure",
+    "expect": [
+      {
+        "uid": "911271",
+        "name": "structure"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-person",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "person",
+    "expect": [
+      {
+        "uid": "990010",
+        "name": "person"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-artefact",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "artefact",
+    "expect": [
+      {
+        "uid": "730063",
+        "name": "artefact"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-vehicle",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "vehicle",
+    "expect": [
+      {
+        "uid": "670122",
+        "name": "vehicle"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-has-by-definition-as-possible-performer-a",
+    "bucket": "agent",
+    "split": "holdout",
+    "query": "has by definition as possible performer a",
+    "expect": [
+      {
+        "uid": "5531",
+        "name": "by definition being involved as performer"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-has-by-definition-as-possible-mechanism-a",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "has by definition as possible mechanism a",
+    "expect": [
+      {
+        "uid": "5758",
+        "name": "by definition being involved as mechanism"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-is-by-definition-intended-to-be-suitable-for-a",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "is by definition intended to be suitable for a",
+    "expect": [
+      {
+        "uid": "5536",
+        "name": "by definition being an intended function for a physical object"
+      }
+    ],
+    "source": {
+      "kind": "agent-intent",
+      "where": "the bicycle agent-modelling run (#1157): what it looked for; it picked by UID, so the words are reconstructed"
+    }
+  },
+  {
+    "id": "agent-physical-object",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "physical object",
+    "expect": [
+      {
+        "uid": "730044",
+        "name": "physical object"
+      }
+    ],
+    "source": {
+      "kind": "agent",
+      "where": "a string NOUS searches for (packages_py/nous: tests and grounding)"
+    }
+  },
+  {
+    "id": "agent-car",
+    "bucket": "agent",
+    "split": "tune",
+    "query": "car",
+    "expect": [
+      {
+        "uid": "670024",
+        "name": "car"
+      },
+      {
+        "name": "car",
+        "kind": "motor vehicle",
+        "pin": "1000000915"
+      }
+    ],
+    "source": {
+      "kind": "agent",
+      "where": "a string NOUS searches for (packages_py/nous: tests and grounding)"
+    }
+  }
+]

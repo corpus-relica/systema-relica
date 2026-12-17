@@ -1,12 +1,12 @@
 /**
  * @fileoverview WebSocket Testing Utilities
- * 
+ *
  * This module provides utilities for testing WebSocket functionality across the Relica system.
  * It includes mock factories, test helpers, and assertion utilities for WebSocket communication.
  */
 
-import { Server, Socket } from 'socket.io';
-import { BaseMessage, BaseRequest, BaseResponse } from '../base';
+import { Server, Socket } from "socket.io";
+import { BaseMessage, BaseRequest, BaseResponse } from "../base";
 
 /**
  * Mock Socket.IO server for testing
@@ -45,7 +45,7 @@ export interface MockSocket {
 export function createMockServer(): MockServer {
   const toMock = jest.fn().mockReturnThis();
   const inMock = jest.fn().mockReturnThis();
-  
+
   return {
     emit: jest.fn(),
     to: toMock,
@@ -61,7 +61,7 @@ export function createMockServer(): MockServer {
 /**
  * Creates a mock Socket.IO client for testing
  */
-export function createMockSocket(id: string = 'test-socket-123'): MockSocket {
+export function createMockSocket(id: string = "test-socket-123"): MockSocket {
   const mockSocket: MockSocket = {
     id,
     emit: jest.fn(),
@@ -81,7 +81,7 @@ export function createMockSocket(id: string = 'test-socket-123'): MockSocket {
       headers: {},
     },
   };
-  
+
   return mockSocket;
 }
 
@@ -91,7 +91,7 @@ export function createMockSocket(id: string = 'test-socket-123'): MockSocket {
 export function createMockMessage<T extends BaseMessage>(
   action: string,
   data?: any,
-  correlationId?: string
+  correlationId?: string,
 ): T {
   return {
     action,
@@ -107,7 +107,7 @@ export function createMockMessage<T extends BaseMessage>(
 export function createMockRequest<T extends BaseRequest>(
   action: string,
   data?: any,
-  correlationId?: string
+  correlationId?: string,
 ): T {
   return {
     action,
@@ -124,7 +124,7 @@ export function createMockResponse<T extends BaseResponse>(
   action: string,
   data?: any,
   correlationId?: string,
-  success: boolean = true
+  success: boolean = true,
 ): T {
   return {
     action,
@@ -132,7 +132,7 @@ export function createMockResponse<T extends BaseResponse>(
     correlationId: correlationId || `test-correlation-${Date.now()}`,
     timestamp: Date.now(),
     success,
-    error: success ? undefined : 'Mock error',
+    error: success ? undefined : "Mock error",
   } as unknown as T;
 }
 
@@ -146,11 +146,11 @@ export class WebSocketTestAssertions {
   static expectSocketEmitted(
     socket: MockSocket,
     event: string,
-    data?: any
+    data?: any,
   ): void {
     expect(socket.emit).toHaveBeenCalledWith(
       event,
-      data ? expect.objectContaining(data) : expect.any(Object)
+      data ? expect.objectContaining(data) : expect.any(Object),
     );
   }
 
@@ -160,11 +160,11 @@ export class WebSocketTestAssertions {
   static expectServerEmitted(
     server: MockServer,
     event: string,
-    data?: any
+    data?: any,
   ): void {
     expect(server.emit).toHaveBeenCalledWith(
       event,
-      data ? expect.objectContaining(data) : expect.any(Object)
+      data ? expect.objectContaining(data) : expect.any(Object),
     );
   }
 
@@ -294,7 +294,7 @@ export class WebSocketTestHelper {
   simulateMessage<T extends BaseMessage>(
     action: string,
     data?: any,
-    correlationId?: string
+    correlationId?: string,
   ): T {
     return createMockMessage<T>(action, data, correlationId);
   }
@@ -321,15 +321,15 @@ export class WebSocketTestHelper {
   async waitForEmissions(
     mock: jest.Mock,
     count: number,
-    timeout: number = 1000
+    timeout: number = 1000,
   ): Promise<void> {
     const startTime = Date.now();
-    
+
     while (mock.mock.calls.length < count) {
       if (Date.now() - startTime > timeout) {
         throw new Error(`Timeout waiting for ${count} emissions`);
       }
-      await new Promise(resolve => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
 }
@@ -342,9 +342,9 @@ export const TestDataFactory = {
    * Creates test user data
    */
   createUser: (overrides?: any) => ({
-    id: 'test-user-123',
-    username: 'testuser',
-    email: 'test@example.com',
+    id: "test-user-123",
+    username: "testuser",
+    email: "test@example.com",
     ...overrides,
   }),
 
@@ -352,10 +352,10 @@ export const TestDataFactory = {
    * Creates test fact data
    */
   createFact: (overrides?: any) => ({
-    id: 'test-fact-123',
-    leftHandUID: 'lh-uid-123',
-    relationTypeUID: 'rt-uid-123',
-    rightHandUID: 'rh-uid-123',
+    id: "test-fact-123",
+    leftHandUID: "lh-uid-123",
+    relationTypeUID: "rt-uid-123",
+    rightHandUID: "rh-uid-123",
     ...overrides,
   }),
 
@@ -363,9 +363,9 @@ export const TestDataFactory = {
    * Creates test environment data
    */
   createEnvironment: (overrides?: any) => ({
-    id: 'test-env-123',
-    name: 'Test Environment',
-    description: 'Test environment for testing',
+    id: "test-env-123",
+    name: "Test Environment",
+    description: "Test environment for testing",
     ...overrides,
   }),
 

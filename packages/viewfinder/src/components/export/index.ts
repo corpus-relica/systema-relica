@@ -1,1 +1,1 @@
-export { GelQueryEditor } from './GelQueryEditor';
+export { GelQueryEditor } from "./GelQueryEditor";

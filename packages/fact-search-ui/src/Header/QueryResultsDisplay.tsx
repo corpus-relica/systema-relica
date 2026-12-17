@@ -8,12 +8,25 @@ import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
 import Divider from "@mui/material/Divider";
-import { Fact } from "@relica/types";
+import {
+  CLASSIFICATION,
+  QUALIFICATION,
+  SPECIALIZATION,
+  type Fact,
+  type Uid,
+} from "@relica/types";
+
+/** The relations that define a thing: its own name is on their left. */
+const DEFINING_RELATIONS: Uid[] = [
+  SPECIALIZATION,
+  QUALIFICATION,
+  CLASSIFICATION,
+];
 
 interface Var {
-  uid: number;
+  uid: Uid;
   name: string;
-  possibleValues: number[];
+  possibleValues: Uid[];
   isResolved: boolean;
 }
 
@@ -31,14 +44,11 @@ const QueryResultsDisplay: React.FC = observer(() => {
     vars: [],
   };
 
-  const getResolvedName = (uid: number): string => {
+  const getResolvedName = (uid: Uid): string => {
     const allFacts = [...queryResults.groundingFacts, ...queryResults.facts];
     const fact = toJS(allFacts).find(
       (f) =>
-        (f.rel_type_uid === 1146 ||
-          f.rel_type_uid === 1726 ||
-          f.rel_type_uid === 1225) &&
-        f.lh_object_uid === uid
+        DEFINING_RELATIONS.includes(f.rel_type_uid) && f.lh_object_uid === uid,
     );
     return fact
       ? fact.lh_object_uid === uid
@@ -47,14 +57,11 @@ const QueryResultsDisplay: React.FC = observer(() => {
       : `Unknown (${uid})`;
   };
 
-  const findGroundingFact = (uid: number): Fact | undefined => {
+  const findGroundingFact = (uid: Uid): Fact | undefined => {
     const allFacts = [...queryResults.groundingFacts, ...queryResults.facts];
     const fact = toJS(allFacts).find(
       (f) =>
-        (f.rel_type_uid === 1146 ||
-          f.rel_type_uid === 1726 ||
-          f.rel_type_uid === 1225) &&
-        f.lh_object_uid === uid
+        DEFINING_RELATIONS.includes(f.rel_type_uid) && f.lh_object_uid === uid,
     );
     return fact;
   };
@@ -97,10 +104,16 @@ const QueryResultsDisplay: React.FC = observer(() => {
                               color="textSecondary"
                               component={"div"}
                             >
-                              <Typography variant="caption" color="textSecondary">
+                              <Typography
+                                variant="caption"
+                                color="textSecondary"
+                              >
                                 {groundingFact.rel_type_name}
                               </Typography>{" "}
-                              <Typography variant="caption" color="textSecondary">
+                              <Typography
+                                variant="caption"
+                                color="textSecondary"
+                              >
                                 {groundingFact.rh_object_name}
                               </Typography>
                             </Typography>

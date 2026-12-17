@@ -1,52 +1,72 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Fact } from "@relica/types";
+import type { Fact, Uid } from "@relica/types";
 import Header from "./Header";
 import Body from "./Body";
 import RootStoreContext from "./context/RootStoreContext";
 import rootStore from "./stores/RootStore";
 import Box from "@mui/material/Box";
-
+import { ExecuteHybridSearch } from "./hybrid";
 
 const queryClient = new QueryClient();
 
-interface FactTableProps {
+export interface FactTableProps {
   callback: (fact: Fact) => void;
   filter?: {
     type: string;
-    uid: number;
+    uid: Uid;
   };
   initialQuery?: string;
   showModeToggle?: boolean;
-  mode?: "search" | "query" | "constrained";
-  constraintUID?: number;
+  // "constrained" lists a kind and its subtypes; "individuals" lists the
+  // individuals classified under the kind or any of its subtypes (#1104);
+  // "values" lists the kind's values (1726), sent to search:hybrid as
+  // `valuesOf` (#1209).
+  mode?: "search" | "query" | "constrained" | "individuals" | "values";
+  constraintUID?: Uid;
+  // Kinds left out of the constraint, with their subtypes (#1122).
+  constraintExclude?: Uid[];
+  // Leave the kind's values (1726) out of a constrained list (#1123).
+  constraintWithoutValues?: boolean;
   constraintLabel?: string;
   height?: string | number;
   autoload?: boolean;
   readonly?: boolean;
-  token?: string;
-  executeQuery?: (query: string, options?: {
-    page?: number;
-    pageSize?: number;
-    filterOptions?: {
-      search?: {
-        field: 'lh_object_name' | 'rh_object_name' | 'rel_type_name';
-        term: string;
-        mode: 'contains' | 'prefix' | 'fuzzy';
+  token?: string | null;
+  executeQuery?: (
+    query: string,
+    options?: {
+      page?: number;
+      pageSize?: number;
+      filterOptions?: {
+        search?: {
+          field: "lh_object_name" | "rh_object_name" | "rel_type_name";
+          term: string;
+          mode: "contains" | "prefix" | "fuzzy";
+        };
       };
-    };
-  }) => Promise<any>;
+    },
+  ) => Promise<any>;
   validateQuery?: (query: string) => Promise<any>;
-  executeSearch?: (searchTerm: string, options?: {
-    page?: number;
-    pageSize?: number;
-    filter?: any;
-  }) => Promise<any>;
-  executeUidSearch?: (uid: number, options?: {
-    page?: number;
-    pageSize?: number;
-  }) => Promise<any>;
+  executeSearch?: (
+    searchTerm: string,
+    options?: {
+      page?: number;
+      pageSize?: number;
+      filter?: any;
+    },
+  ) => Promise<any>;
+  executeUidSearch?: (
+    uid: Uid,
+    options?: {
+      page?: number;
+      pageSize?: number;
+    },
+  ) => Promise<any>;
   getCollections?: () => Promise<any>;
+  // search:hybrid (#1209): with it, a typed term is ranked by hybrid and the
+  // hits are listed one per thing; without it, the picker works as before.
+  executeHybridSearch?: ExecuteHybridSearch;
 }
 
 const FactTable: React.FC<FactTableProps> = ({
@@ -56,6 +76,8 @@ const FactTable: React.FC<FactTableProps> = ({
   showModeToggle = false,
   mode = "search",
   constraintUID,
+  constraintExclude = [],
+  constraintWithoutValues = false,
   constraintLabel,
   height = "100%",
   autoload = false,
@@ -66,11 +88,17 @@ const FactTable: React.FC<FactTableProps> = ({
   executeSearch,
   executeUidSearch,
   getCollections,
+  executeHybridSearch,
 }) => {
   // Validate constrained mode setup
   React.useEffect(() => {
-    if (mode === "constrained" && !constraintUID) {
-      console.warn("FactTable: constraintUID is required when mode is 'constrained'");
+    if (
+      (mode === "constrained" || mode === "individuals" || mode === "values") &&
+      !constraintUID
+    ) {
+      console.warn(
+        `FactTable: constraintUID is required when mode is '${mode}'`,
+      );
     }
   }, [mode, constraintUID]);
 
@@ -78,6 +106,8 @@ const FactTable: React.FC<FactTableProps> = ({
   rootStore.initialQuery = initialQuery;
   rootStore.mode = mode;
   rootStore.constraintUID = constraintUID;
+  rootStore.constraintExclude = constraintExclude;
+  rootStore.constraintWithoutValues = constraintWithoutValues;
   rootStore.constraintLabel = constraintLabel;
   rootStore.token = token;
   rootStore.executeQuery = executeQuery;
@@ -85,6 +115,7 @@ const FactTable: React.FC<FactTableProps> = ({
   rootStore.executeSearch = executeSearch;
   rootStore.executeUidSearch = executeUidSearch;
   rootStore.getCollections = getCollections;
+  rootStore.executeHybridSearch = executeHybridSearch;
 
   return (
     <RootStoreContext.Provider value={rootStore}>
@@ -96,6 +127,7 @@ const FactTable: React.FC<FactTableProps> = ({
             height: height,
             width: "100%",
             overflow: "hidden",
+            color: "inherit",
           }}
         >
           <Header

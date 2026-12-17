@@ -13,14 +13,15 @@ import DialogTitle from "@mui/material/DialogTitle";
 
 import { observer } from "mobx-react";
 import RootStoreContext from "../../context/RootStoreContext";
-import { Fact } from "../../types";
+import { entityLabel } from "../../utils/factLabels";
+import type { Fact, Uid } from "@relica/types";
 
 interface ClassifiedDialogueProps {
-  uid: number;
+  uid: Uid | null;
   classified: Array<Fact>;
-  existingSubtypes: Array<number>;
+  existingSubtypes: Array<Uid>;
   handleClose: () => void;
-  handleOk: (selected: number[], notSelected: number[]) => void;
+  handleOk: (selected: Uid[], notSelected: Uid[]) => void;
 }
 
 const ClassifiedDialogue: React.FC<ClassifiedDialogueProps> = ({
@@ -34,22 +35,22 @@ const ClassifiedDialogue: React.FC<ClassifiedDialogueProps> = ({
 
   const objs = classified.map((fact) => {
     const { lh_object_uid, lh_object_name } = fact;
-    return { lh_object_uid, lh_object_name };
+    return { lh_object_uid, name: entityLabel(lh_object_uid, lh_object_name) };
   });
 
   const alphaSortedObjs = objs.sort((a, b) => {
-    if (a.lh_object_name < b.lh_object_name) {
+    if (a.name < b.name) {
       return -1;
     }
-    if (a.lh_object_name > b.lh_object_name) {
+    if (a.name > b.name) {
       return 1;
     }
     return 0;
   });
 
   const checkBoxes = alphaSortedObjs.map((fact) => {
-    const { lh_object_uid, lh_object_name } = fact;
-    const labelTxt = `${lh_object_name} (${lh_object_uid})`;
+    const { lh_object_uid, name } = fact;
+    const labelTxt = `${name} (${lh_object_uid})`;
     return (
       <FormControlLabel
         control={
@@ -83,11 +84,11 @@ const ClassifiedDialogue: React.FC<ClassifiedDialogueProps> = ({
         <Button
           onClick={() => {
             let notChecked = alphaSortedObjs.filter(
-              (obj) => !value.includes(obj.lh_object_uid)
+              (obj) => !value.includes(obj.lh_object_uid),
             );
             handleOk(
               value,
-              notChecked.map((obj) => obj.lh_object_uid)
+              notChecked.map((obj) => obj.lh_object_uid),
             );
           }}
         >

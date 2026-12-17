@@ -34,7 +34,6 @@ Consumer App
     │
     ├──→ Archivist (port 3000) - Knowledge graph & fact storage
     │       • PostgreSQL facts table
-    │       • Neo4j (legacy, being phased out)
     │       • Redis cache for hierarchies
     │
     ├──→ Clarity (port 3001) - Semantic object mapping
@@ -238,6 +237,7 @@ These are the **real, implemented** relation type UIDs in Systema Relica:
 |-----|------|---------|
 | **1225** | is | Entity definition/naming (definitive fact) |
 | **1981** | is a synonym of | Alternative name relationship |
+| **6066** | is a base phrase for | A relation's forward reading phrase (Gellish 2020; 1981 on 2012) |
 | **1986** | inverse phrase | Bidirectional relation semantics |
 
 ### Aspect Relations
@@ -253,9 +253,9 @@ These are the **real, implemented** relation type UIDs in Systema Relica:
 
 | UID | Name | Purpose |
 |-----|------|---------|
-| **4731** | requires a role-1 as a | First role in relation |
-| **4733** | requires a role-2 as a | Second role in relation |
-| **4714** | can have a role as a | Entity capable of playing role |
+| **5944** | has by definition as first role a | First role in relation (Gellish 2020; 2012: 4731) |
+| **5945** | has by definition as second role a | Second role in relation (Gellish 2020; 2012: 4733) |
+| **5343** | can by definition possibly play a role as a | Kind capable of playing the role, player first; the library stores it role first ("is by definition a role of a"). Subtypes 5817, 5847, 5849 count too (2012: 4714) |
 
 ### Occurrence Relations
 
@@ -407,12 +407,22 @@ Request: { spec: PullSpec, payload: object }
 Response: { object, facts: FactDraft[] }
 
 POST /model/persist
-Request: { facts: FactDraft[] }
+Request: { drafts: FactDraft[] }
 Response: { created: Fact[], updated: Fact[], failed: [] }
+403 when a draft may not be written: a new fact outside your collections
+(#1102), or an existing fact stored outside them, or moved there (#1051);
+only admins change or make global facts. Nothing is written then.
 
 POST /model/preview
-Request: { spec: PullSpec, payload: object }
-Response: { facts: FactDraft[], summary }
+Request: { model: { ...payload, modelType } }
+Response: { modelType, facts, validation, factCheck?, key }
+
+POST /model/submit   (#1261)
+Request: { model: { ...payload, modelType }, previewKey?: string }
+Response (201, read `outcome`):
+  { outcome: "written", preview, facts, factIds }
+  | { outcome: "refused", reasons: string[], message }
+  | { outcome: "uncertain", message }   // may have been written: look before retrying
 ```
 
 #### Hierarchy Operations
@@ -422,7 +432,7 @@ GET /fact/classified?uid=<id>&recursive=<bool>
 GET /fact/subtypes?uid=<id>
 GET /fact/subtypes-cone?uid=<id>
 GET /fact/related-subtypes-cone?lh_object_uid=<id>&rel_type_uid=<id>
-GET /concept/specialization-hierarchy/:uid
+GET /entities/specialization-hierarchy/:uid
 ```
 
 #### Search
@@ -598,7 +608,7 @@ const result = await fetch('/model/scaffold', {
 ```typescript
 const persisted = await fetch('/model/persist', {
   method: 'POST',
-  body: JSON.stringify({ facts: result.facts })
+  body: JSON.stringify({ drafts: result.facts })
 });
 
 // Returns:
@@ -628,7 +638,7 @@ const persisted = await fetch('/model/persist', {
 | Batch create | `POST /fact/submit-batch` |
 | Fetch shaped data | `POST /model/pull` |
 | Transform objects to facts | `POST /model/scaffold` → `POST /model/persist` |
-| Get hierarchy | `GET /concept/specialization-hierarchy/:uid` |
+| Get hierarchy | `GET /entities/specialization-hierarchy/:uid` |
 | Get subtypes | `GET /fact/subtypes-cone?uid=<id>` |
 | Search | `GET /generalSearch/text?searchTerm=...` |
 

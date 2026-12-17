@@ -8,7 +8,7 @@ This document outlines the design of a Pull API for Archivist that enables effic
 
 ### The Challenge
 
-Lightcone and other domain applications need to work with hierarchical domain objects (e.g., Meetings with participants, temporal data, and information aspects), but the underlying data model consists of atomic facts in a triple/quad structure:
+Domain applications need to work with hierarchical domain objects (e.g., Meetings with participants, temporal data, and information aspects), but the underlying data model consists of atomic facts in a triple/quad structure:
 
 ```sql
 fact_uid | lh_object_uid | rel_type_uid | rh_object_uid | lh_object_name | rel_type_name | rh_object_name | ...metadata
@@ -62,10 +62,10 @@ Key insights:
 
 ### Real-World Example: Meeting Structure
 
-Using Lightcone's actual Meeting implementation as our guide:
+Using a client application's actual Meeting implementation as our guide:
 
 ```typescript
-// What Lightcone needs to construct
+// What the client application needs to construct
 interface Meeting {
   id: number;
   title: string;
@@ -386,6 +386,66 @@ The result preserves semantic clarity while maintaining fact traceability throug
 8. **`_uid` Preservation**: Entity UIDs included for identity at each level
 9. **Flexible Syntax**: Multiple equivalent forms accepted when intent is clear
 
+### Directives as built
+
+The design above is the starting point; this is what Archivist's `parsePullSpec` (`packages/archivist/src/pull/pull.parse.ts`) accepts today. A key starting with `_` is a directive, and an unknown one is ignored.
+
+| Directive | On | Meaning |
+|---|---|---|
+| `_via: uid` | a node | Follow facts of this relation from the current thing (its LH; with `_reverse`, its RH). |
+| `_reverse: true` | a node | Follow `_via` backwards: facts where the current thing is the RH. |
+| `_array: true` | a node | Every fact found, as a list (`[]` when none); without it, the first. |
+| `_field: column` | a leaf | A column of the fact that reached the node, as `{_factUid, value}`. At the top of the spec, a column of the root's defining fact (its 1225, else 1146, else 1726). |
+| `_cone: true` | a node | Also follow the subtypes of `_via` (#823); `rel_type_name` shows each fact's own relation. |
+| `_category: true` | a node, or the top of the spec | Add `_category: {uid, name}`, the thing's quintessential category from its own classification (#825). |
+| `_type: [rel, kind]` | a node | Keep only the things classified (by `rel`) as `kind` or a subtype of it. Mostly for push. |
+| `_recurse: true \| n` | a node | Repeat the enclosing node's shape along this node's `_via` (#1344, below). Pull only. |
+
+#### `_recurse`: chains of unknown length
+
+A chain such as an "occurs before" sequence (1388), a part tree (1190) or a taxonomy (1146) has no length a spec can know. A node with `_recurse` is a **step**: each thing it reaches gets the shape of the node that holds it (the *enclosing* node), including the step itself, so the chain is followed as far as it goes.
+
+```js
+// A scene, from its first beat: one beat's shape, repeated along 1388.
+{
+  kind: { _via: 1225, name: { _field: "rh_object_name" } },
+  by:   { _via: 4761, _array: true, name: { _field: "rh_object_name" } },
+  next: { _via: 1388, _recurse: true },
+}
+
+// A part tree, from the whole down.
+{
+  parts: {
+    _via: 1190, _reverse: true, _array: true,
+    name: { _field: "lh_object_name" },
+    sub:  { _via: 1190, _reverse: true, _array: true, _recurse: true },
+  },
+}
+```
+
+- **The step:**
+  - A step node carries only `_via`, `_reverse`, `_array`, `_cone` and `_recurse`; its shape comes from its enclosing node.
+  - A node holds at most one step, and a node with `_type` can't be repeated.
+  - `_recurse` can't sit at the top of the spec: put it on a child of the node to repeat.
+  - Push refuses a spec with `_recurse`.
+- **The answer equals the spec written out once per link**, with these exceptions:
+  - Fields of a repeated *nested* node come from the fact that reached each thing, as in a written-out spec.
+  - A step from the *root* repeats the root's top-level fields too, and each thing reads them from its own defining fact, as the root does.
+- **`_recurse: n`** follows at most n steps along one chain. At the n-th thing the step's key is left out, as in a spec written out n times. This is not a cut, so nothing is marked.
+- **Loops:** a step that comes back to a thing already on its own chain shows it once more, with its fields but no children, and `_loop: true`. A loop is not a cut.
+- **Shared things:** a thing reached by two routes (a part of two wholes, a kind with two supertypes) is shown in full under each.
+- **Server caps:**
+  - At most 500 steps along one chain (`true`, or n above 500).
+  - At most 2000 things reached by steps, counted both in what is fetched and in what the answer shows.
+  - Where a cap cuts, the thing whose step stopped gets `_truncated: true` and `_truncatedReason: "depth" | "budget"`.
+  - The cut is never an error: the answer is partial and says so.
+- **Summary:** a pull with `_recurse` puts `_pull: {truncated, reason?, nodes}` on its root. `nodes` counts the things steps reached (loop marks included), and `reason` is `"budget"` if the budget cut anything, else `"depth"`.
+- **Cost:**
+  - The main query takes each step once.
+  - Each further level is one query that pulls the shape from every thing the level reached (`= ANY($1)`), so a chain costs one small query per link and a branching tree one per depth.
+  - A thing is fetched once per shape.
+  - The code is `packages/archivist/src/pull/pull.recursion.ts`.
+
 ### Implementation Notes for MVP
 
 #### Field Validation
@@ -405,7 +465,7 @@ Allowed columns for `_field` (whitelist for security):
 - **Consistent absence**: No key > null values; maintains `_factUid` always references real facts
 - **Multiple facts same relation**: Without `_array`, take first (warn in dev)
 - **Invalid `_via`**: Return error, don't silently skip
-- **Depth exceeded**: Truncate at max depth (computed from spec)
+- **Depth exceeded**: Truncate at max depth (computed from spec); a `_recurse` step marks where a server cap cut it (`_truncated`, see "Directives as built")
 
 ## SQL Generation Strategy
 
@@ -826,19 +886,19 @@ The inline `_factUid` approach naturally handles scalar siblings (e.g., `.period
 4. **Schema Lock-in**: Assumes denormalized names in facts table
 
 ### MVP Guardrails
-1. **Spec-Limited Traversal**: Generate recursion depth directly from the pull spec to avoid silent truncation.
+1. **Spec-Limited Traversal**: Generate recursion depth directly from the pull spec to avoid silent truncation. A `_recurse` step (#1344) goes past the spec's depth, up to server caps that mark where they cut.
 2. **Inline Fact Traceability**: Every traversal produces an object with `_factUid` - no complex path-based references.
 3. **Consistent Structure**: All leaf values wrapped in `{_factUid, value}` objects for uniformity.
 4. **Implementation Velocity**: Defer pagination/conditional traversal until after the demo; document these as known gaps for stakeholders.
 
 ### Integration Surface
-- New WebSocket action `clarity/pull-fetch` exposes the API to Lightcone via Portal. Clarity orchestrates the call to Archivist's `pull:fetch`, keeping spec storage and caching centralized in the semantic layer.
+- New WebSocket action `clarity/pull-fetch` exposes the API to client applications via Portal. Clarity orchestrates the call to Archivist's `pull:fetch`, keeping spec storage and caching centralized in the semantic layer.
 
 ## Success Metrics
 
 1. **Performance**: <50ms for typical Meeting object
 2. **Correctness**: All fact UIDs traceable
-3. **Usability**: Lightcone can consume without transformation
+3. **Usability**: client applications can consume without transformation
 4. **Scalability**: Handles 3+ levels of nesting
 5. **Maintainability**: New relation types easily added
 

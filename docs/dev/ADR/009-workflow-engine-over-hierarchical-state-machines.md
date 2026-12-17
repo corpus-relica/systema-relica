@@ -1,7 +1,7 @@
 # ADR-009: Workflow Engine Over Hierarchical State Machines for Process Orchestration
 
 **Date**: 2025-01-31
-**Status**: Accepted
+**Status**: Superseded by [ADR-028](028-modelling-sessions.md) for the write path
 **Context**: Physical object definition system requires extensible process orchestration
 **Decision**: Adopt workflow-based approach with HSM validation patterns for process orchestration
 **Addendum (2026-02-19)**: HSM package (`@relica/hsm-manager`) removed in #483. The workflow engine concept has evolved into the [Reflex](https://github.com/corpus-relica/reflex) project, a dedicated workflow orchestration system. The `createPhysObjDefinitionSpec` state machine has been archived to `docs/dev/ADR/supporting-docs/` as a reference for the physical object definition flow.

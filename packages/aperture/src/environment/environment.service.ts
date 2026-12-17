@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Environment } from "./entities/environment.entity";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class EnvironmentService {
@@ -128,37 +129,6 @@ export class EnvironmentService {
     return this.update(id, userId, { facts: remainingFacts });
   }
 
-  async removeEntity(
-    id: string,
-    userId: string,
-    entityUid: number,
-  ): Promise<{ environment: Environment; removedFactUids: number[] }> {
-    const environment = await this.findOne(id, userId);
-
-    // Find all facts that involve this entity (either as left-hand or right-hand object)
-    const factsToRemove = environment.facts.filter(
-      (fact) =>
-        fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid,
-    );
-
-    const factUidsToRemove = factsToRemove.map((fact) => fact.fact_uid);
-
-    // Keep only facts that don't involve the deleted entity
-    const remainingFacts = environment.facts.filter(
-      (fact) =>
-        fact.lh_object_uid !== entityUid && fact.rh_object_uid !== entityUid,
-    );
-
-    const updatedEnvironment = await this.update(id, userId, {
-      facts: remainingFacts,
-    });
-
-    return {
-      environment: updatedEnvironment,
-      removedFactUids: factUidsToRemove,
-    };
-  }
-
   async clearFacts(id: string, userId: string): Promise<Environment> {
     return this.update(id, userId, { facts: [] });
   }
@@ -169,9 +139,9 @@ export class EnvironmentService {
 
   async loadSpecializationHierarchy(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections: number[] = [],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections: Uid[] = [],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -182,10 +152,7 @@ export class EnvironmentService {
       // Get or create the environment
       let environment: Environment;
       if (environmentId) {
-        environment = await this.findOne(
-          environmentId.toString(),
-          userId.toString(),
-        );
+        environment = await this.findOne(environmentId, userId.toString());
       } else {
         environment = await this.findDefaultForUser(userId.toString());
       }
@@ -193,7 +160,10 @@ export class EnvironmentService {
       // Call Archivist to get specialization hierarchy facts
       // This would typically call a method like getSubtypesCone or similar
       // For now, we'll use a placeholder that matches the expected pattern
-      const facts = await this.archivistClient.getSubtypesCone(uid, visibleCollections);
+      const facts = await this.archivistClient.getSubtypesCone(
+        uid,
+        visibleCollections,
+      );
 
       // Add the facts to the environment
       const updatedEnvironment = await this.addFacts(
@@ -218,8 +188,8 @@ export class EnvironmentService {
   async loadAllRelatedFacts(
     userId: number,
     environmentId: string,
-    uid: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    visibleCollections?: Uid[],
   ): Promise<{
     success: boolean;
     facts?: any[];
@@ -251,26 +221,127 @@ export class EnvironmentService {
     }
   }
 
-  async findEnvironmentsWithFact(factUid: number): Promise<Environment[]> {
-    // Find environments that contain the specified fact
-    const allEnvironments = await this.environmentRepository.find();
+  /**
+   * Evict deleted facts from every environment holding them (#1050): the given
+   * facts, and every fact touching one of the given entities. Returns one
+   * entry per environment that changed, with the facts removed and the
+   * entities no remaining fact of that environment refers to.
+   *
+   * Works from each environment's own stored facts: those are what it has
+   * loaded, whatever the deletion event carried.
+   */
+  async evictDeleted(
+    factUids: Uid[],
+    entityUids: Uid[] = [],
+  ): Promise<
+    {
+      environment: Environment;
+      removedFactUids: Uid[];
+      orphanedEntityUids: Uid[];
+    }[]
+  > {
+    // UIDs are text and compared as text (#32): Number("#34E-1") is NaN, and
+    // a Set holds one NaN, so every # number would count as deleted at once.
+    const facts = new Set<Uid>(factUids);
+    const entities = new Set<Uid>(entityUids);
+    const deleted = (fact: any) =>
+      facts.has(fact.fact_uid) ||
+      entities.has(fact.lh_object_uid) ||
+      entities.has(fact.rh_object_uid);
 
-    return allEnvironments.filter((environment) =>
-      environment.facts.some((fact) => fact.fact_uid === factUid),
-    );
+    const evicted = [];
+    for (const environment of await this.environmentRepository.find()) {
+      const removed = environment.facts.filter(deleted);
+      if (removed.length === 0) continue;
+      const remaining = environment.facts.filter((fact) => !deleted(fact));
+
+      const stillReferenced = new Set<Uid>();
+      for (const fact of remaining) {
+        stillReferenced.add(fact.lh_object_uid);
+        stillReferenced.add(fact.rh_object_uid);
+      }
+      const orphaned = new Set<Uid>();
+      for (const fact of removed) {
+        for (const uid of [fact.lh_object_uid, fact.rh_object_uid] as Uid[]) {
+          if (!stillReferenced.has(uid)) orphaned.add(uid);
+        }
+      }
+
+      environment.facts = remaining;
+      await this.saveFacts(environment);
+      evicted.push({
+        environment,
+        removedFactUids: removed.map((fact) => fact.fact_uid as Uid),
+        orphanedEntityUids: [...orphaned],
+      });
+    }
+    return evicted;
   }
 
-  async findEnvironmentsWithEntity(entityUid: number): Promise<Environment[]> {
-    // Find environments that contain the specified entity
-    const allEnvironments = await this.environmentRepository.find();
+  /**
+   * Apply rewrites of existing facts to every environment holding them
+   * (#1377), as Archivist announced them: each `patch` sets columns of one
+   * fact (a whole row for an edit, the name columns for a rename), and a
+   * renamed `collection` sets `collection_name` on every fact in it. Only
+   * facts an environment already holds change: an edit never brings back a
+   * fact the environment evicted, or adds one it never loaded.
+   *
+   * Returns one entry per environment that changed, with its changed facts
+   * as they now read.
+   */
+  async applyChanges(
+    patches: FactPatch[],
+    collection?: { uid: Uid; name: string },
+  ): Promise<{ environment: Environment; facts: any[] }[]> {
+    const byFact = new Map<Uid, Record<string, unknown>>();
+    for (const { fact_uid, set } of patches) {
+      byFact.set(fact_uid, { ...byFact.get(fact_uid), ...set });
+    }
+    const collectionUid = collection ? collection.uid : null;
+    if (byFact.size === 0 && collectionUid === null) return [];
 
-    return allEnvironments.filter((environment) =>
-      environment.facts.some(
-        (fact) =>
-          fact.lh_object_uid === entityUid || fact.rh_object_uid === entityUid,
-      ),
+    const changedEnvironments = [];
+    for (const environment of await this.environmentRepository.find()) {
+      const changed = [];
+      const facts = environment.facts.map((fact) => {
+        let next = { ...fact, ...byFact.get(fact.fact_uid) };
+        if (collectionUid !== null && next.collection_uid === collectionUid) {
+          next = { ...next, collection_name: collection.name };
+        }
+        const differs = Object.keys(next).some(
+          (key) => next[key] !== fact[key],
+        );
+        if (!differs) return fact;
+        changed.push(next);
+        return next;
+      });
+      if (changed.length === 0) continue;
+
+      environment.facts = facts;
+      await this.saveFacts(environment);
+      changedEnvironments.push({ environment, facts: changed });
+    }
+    return changedEnvironments;
+  }
+
+  /**
+   * Store an environment's facts without touching `updated_at`. The newest
+   * environment is the one a user opens by default (`findDefaultForUser`), so
+   * a write nobody in the environment asked for (an eviction, a rename by
+   * someone else) must not make it the newest (#1377).
+   */
+  private async saveFacts(environment: Environment): Promise<void> {
+    await this.environmentRepository.query(
+      "UPDATE environments SET facts = $1::jsonb WHERE id = $2",
+      [JSON.stringify(environment.facts), environment.id],
     );
   }
+}
+
+/** Columns to set on one fact, by its UID. */
+export interface FactPatch {
+  fact_uid: Uid;
+  set: Record<string, unknown>;
 }
 
 const deduplicateFacts = (facts: any[]): any[] => {

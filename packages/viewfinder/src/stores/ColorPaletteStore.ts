@@ -6,11 +6,16 @@ import {
   IReactionDisposer,
   makeAutoObservable,
 } from "mobx";
-import { Fact } from "../types";
+import {
+  CLASSIFICATION,
+  SPECIALIZATION,
+  type Fact,
+  type Uid,
+} from "@relica/types";
 import FactDataStore from "./FactDataStore";
 
 class ColorPaletteStore {
-  paletteMap: Map<number, string> = new Map();
+  paletteMap: Map<Uid, string> = new Map();
   private factDataStore: FactDataStore;
   private disposer: IReactionDisposer;
 
@@ -22,23 +27,23 @@ class ColorPaletteStore {
       () => this.factDataStore.facts,
       (facts) => {
         this.updatePalette(facts);
-      }
+      },
     );
   }
 
   initPalette = () => {
     //
-    this.paletteMap.set(1146, "#8b8680");
-    this.paletteMap.set(1225, "#F0000F");
+    this.paletteMap.set(SPECIALIZATION, "#8b8680");
+    this.paletteMap.set(CLASSIFICATION, "#F0000F");
     // etc.
   };
 
   updatePalette = (facts: Array<Fact>) => {
     console.log(
       "%^&%*^&%^&*#^(&*     UPDATEPALETTE     !**(@!)(#$$#&(()))",
-      facts
+      facts,
     );
-    const rel_type_uids = new Set<number>();
+    const rel_type_uids = new Set<Uid>();
     facts.forEach((fact) => {
       rel_type_uids.add(fact.rel_type_uid);
     });
@@ -62,7 +67,7 @@ class ColorPaletteStore {
       "UPDATEPALETTE",
       Array.from(this.paletteMap.values()).length,
       facts.length,
-      Array.from(this.paletteMap.values())
+      Array.from(this.paletteMap.values()),
     );
   };
 
@@ -75,7 +80,7 @@ class ColorPaletteStore {
     return color;
   };
 }
-const generateColors = (numColors) => {
+const generateColors = (numColors: number) => {
   const colors = [];
   const goldenRatioConjugate = 0.618033988749895;
   let hue = Math.random();
@@ -93,8 +98,8 @@ const generateColors = (numColors) => {
   return colors;
 };
 
-const hslToHex = (h, s, l) => {
-  const hue2rgb = (p, q, t) => {
+const hslToHex = (h: number, s: number, l: number) => {
+  const hue2rgb = (p: number, q: number, t: number) => {
     if (t < 0) t += 1;
     if (t > 1) t -= 1;
     if (t < 1 / 6) return p + (q - p) * 6 * t;

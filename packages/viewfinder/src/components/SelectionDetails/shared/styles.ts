@@ -1,16 +1,22 @@
-// Consistent styling system for selection detail panels
-// Uses Material-UI sx prop approach for convenience
-
 import { SxProps, Theme } from "@mui/material/styles";
+import {
+  ENTITY_COLORS,
+  SURFACE_PANEL,
+  SURFACE_RAISED,
+  BORDER_DEFAULT,
+  BORDER_STRONG,
+  HOVER_HIGHLIGHT,
+  HOVER_HIGHLIGHT_STRONG,
+  FONT_MONO,
+} from "../../../tokens";
 
-// Panel layout styles
 export const panelStyles = {
   container: {
     display: "flex",
     flexDirection: "column",
     width: "100%",
     height: "100%",
-    backgroundColor: "#515151",
+    backgroundColor: SURFACE_PANEL,
     color: "white",
   } as SxProps<Theme>,
 
@@ -19,7 +25,7 @@ export const panelStyles = {
     alignItems: "center",
     justifyContent: "space-between",
     padding: 2,
-    borderBottom: "1px solid rgba(255, 255, 255, 0.12)",
+    borderBottom: `1px solid ${BORDER_DEFAULT}`,
   } as SxProps<Theme>,
 
   content: {
@@ -31,21 +37,12 @@ export const panelStyles = {
   section: {
     margin: 1,
     padding: 1,
-    border: "1px solid rgba(255, 255, 255, 0.23)",
+    border: `1px solid ${BORDER_STRONG}`,
     borderRadius: 1,
   } as SxProps<Theme>,
 };
 
-// Entity badge color mapping
-export const entityColors = {
-  "physical-object": "#8d70c9",
-  aspect: "#49adad",
-  role: "#ca5686",
-  relation: "#c7703f",
-  occurrence: "#7fa44a",
-  state: "#607D8B", // Blue Grey
-  anything: "#795548", // Brown
-} as const;
+export const entityColors = ENTITY_COLORS;
 
 // Entity nature styles
 export const natureStyles = {
@@ -81,13 +78,13 @@ export const componentStyles = {
     alignItems: "center",
     gap: 0.5,
     padding: "1px 6px",
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    backgroundColor: HOVER_HIGHLIGHT,
     borderRadius: "4px",
     fontSize: "0.6rem",
-    fontFamily: "monospace",
+    fontFamily: FONT_MONO,
     cursor: "pointer",
     "&:hover": {
-      backgroundColor: "rgba(255, 255, 255, 0.2)",
+      backgroundColor: HOVER_HIGHLIGHT_STRONG,
     },
   },
 
@@ -96,7 +93,7 @@ export const componentStyles = {
     alignItems: "center",
     gap: 1,
     padding: 1,
-    border: "1px solid rgba(255, 255, 255, 0.12)",
+    border: `1px solid ${BORDER_DEFAULT}`,
     borderRadius: 1,
     margin: 0.5,
   },
@@ -107,7 +104,7 @@ export const componentStyles = {
     alignItems: "center",
     padding: "4px 8px",
     "&:nth-of-type(even)": {
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: SURFACE_RAISED,
     },
   },
 
@@ -119,10 +116,23 @@ export const componentStyles = {
   },
 } as const;
 
-// Status colors
+export const panelTabSx = {
+  borderBottom: 1,
+  borderColor: "divider",
+  minHeight: 36,
+  px: 1,
+  ".MuiTab-root": {
+    color: "text.secondary",
+    minHeight: 36,
+    py: 0.5,
+    fontSize: "0.75rem",
+  },
+  ".Mui-selected": { color: "text.primary" },
+} as const;
+
 export const statusColors = {
-  loading: "#FFC107", // Amber
-  success: "#4CAF50", // Green
-  error: "#F44336", // Red
-  warning: "#FF9800", // Orange
+  loading: "#FFC107",
+  success: "#4CAF50",
+  error: "#F44336",
+  warning: "#FF9800",
 } as const;

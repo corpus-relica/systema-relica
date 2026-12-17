@@ -1,26 +1,30 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { BaseWebSocketClient } from './BaseWebSocketClient';
+import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { BaseWebSocketClient } from "./BaseWebSocketClient";
 import {
   PrismActions,
   PrismEvents,
   SetupStatusBroadcastEvent,
   PortalUserActions,
-} from '@relica/websocket-contracts';
+} from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class PrismSocketClient extends BaseWebSocketClient {
   constructor(configService: ConfigService) {
-    super(configService, 'prism', 3005);
+    super(configService, "prism", 3005);
   }
 
   protected setupServiceSpecificEventHandlers(): void {
     if (!this.socket) return;
-    
+
     // Forward Prism setup status broadcast events to registered handlers
-    this.socket.on(PrismEvents.SETUP_STATUS_UPDATE, (broadcastEvent: SetupStatusBroadcastEvent) => {
-      this.emitToHandlers(PrismEvents.SETUP_STATUS_UPDATE, broadcastEvent);
-    });
+    this.socket.on(
+      PrismEvents.SETUP_STATUS_UPDATE,
+      (broadcastEvent: SetupStatusBroadcastEvent) => {
+        this.emitToHandlers(PrismEvents.SETUP_STATUS_UPDATE, broadcastEvent);
+      },
+    );
 
     // Forward Prism cache status broadcast events to registered handlers
     this.socket.on(PrismEvents.CACHE_STATUS_UPDATE, (broadcastEvent: any) => {
@@ -32,7 +36,18 @@ export class PrismSocketClient extends BaseWebSocketClient {
   // SETUP OPERATIONS
   // =====================================================
 
+  /**
+   * Refuses at once when Prism isn't connected (#1367): the base client
+   * queues a request made while disconnected, with no timeout, so Portal's
+   * status request (and Viewfinder's startup spinner) hung until Prism came
+   * back. Portal answers the refusal as `{success: false, error}`.
+   */
   async getSetupStatus(): Promise<any> {
+    if (!this.isConnected()) {
+      // Never connected: start the socket's own reconnect loop, don't wait.
+      if (!this.socket) this.connect().catch(() => undefined);
+      throw new Error("Prism is not connected");
+    }
     const payload = {};
     return this.sendRequestMessage(PrismActions.GET_SETUP_STATUS, payload);
   }
@@ -42,12 +57,13 @@ export class PrismSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(PrismActions.START_SETUP, payload);
   }
 
-  async createUser(userData: { username: string; email?: string; password: string; confirmPassword?: string }): Promise<any> {
+  async createUser(userData: {
+    username: string;
+    email?: string;
+    password: string;
+    confirmPassword?: string;
+  }): Promise<any> {
     return this.sendRequestMessage(PrismActions.CREATE_USER, userData);
-  }
-
-  async importData(importData: { dataSource: string; options?: any }): Promise<any> {
-    return this.sendRequestMessage(PrismActions.IMPORT_DATA, importData);
   }
 
   async resetSystem(): Promise<any> {
@@ -74,19 +90,20 @@ export class PrismSocketClient extends BaseWebSocketClient {
   // =====================================================
 
   async startBulkExport(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: {
-      collections?: number[];
+      /** The collections read; Portal sets them from the session (#1381). */
+      collections?: Uid[];
       dateRange?: {
         start?: string;
         end?: string;
       };
       creators?: string[];
-      factTypes?: number[];
+      factTypes?: Uid[];
     };
     options: {
-      format: 'csv' | 'excel';
+      format: "csv" | "excel";
       includeMetadata: boolean;
       maxRecords: number;
       excelOptions?: {
@@ -96,38 +113,56 @@ export class PrismSocketClient extends BaseWebSocketClient {
       };
     };
   }): Promise<any> {
-    return this.sendRequestMessage(PortalUserActions.START_BULK_EXPORT, exportRequest);
+    return this.sendRequestMessage(
+      PortalUserActions.START_BULK_EXPORT,
+      exportRequest,
+    );
   }
 
-
   async getExportCreators(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
+    /** The caller's collections, from Portal's session (#1381). */
+    visibleCollections: Uid[];
   }): Promise<any> {
-    return this.sendRequestMessage(PortalUserActions.GET_EXPORT_CREATORS, exportRequest);
+    return this.sendRequestMessage(
+      PortalUserActions.GET_EXPORT_CREATORS,
+      exportRequest,
+    );
   }
 
   async getExportFactTypes(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
+    /** The caller's collections, from Portal's session (#1381). */
+    visibleCollections: Uid[];
   }): Promise<any> {
-    return this.sendRequestMessage(PortalUserActions.GET_EXPORT_FACT_TYPES, exportRequest);
+    return this.sendRequestMessage(
+      PortalUserActions.GET_EXPORT_FACT_TYPES,
+      exportRequest,
+    );
   }
 
   async getExportPreview(exportRequest: {
-    userId: number;
+    userId: number | string;
     environmentId?: string;
     criteria: any;
   }): Promise<any> {
-    return this.sendRequestMessage(PortalUserActions.GET_EXPORT_PREVIEW, exportRequest);
+    return this.sendRequestMessage(
+      PortalUserActions.GET_EXPORT_PREVIEW,
+      exportRequest,
+    );
   }
 
   async validateGelQuery(validationRequest: {
-    userId: number;
+    userId: number | string;
     query: string;
     estimatePerformance?: boolean;
   }): Promise<any> {
-    return this.sendRequestMessage(PortalUserActions.VALIDATE_GEL_QUERY, validationRequest);
+    return this.sendRequestMessage(
+      PortalUserActions.VALIDATE_GEL_QUERY,
+      validationRequest,
+    );
   }
 
   // Connection utilities inherited from BaseWebSocketClient

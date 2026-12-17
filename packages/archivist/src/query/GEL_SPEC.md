@@ -30,7 +30,8 @@ UID            # Known entity with only unique identifier
 ```
 
 Where:
-- **UID**: A numeric unique identifier for a known entity
+- **UID**: The unique identifier of a known entity. A UID is text, in one of
+  two forms (see 2.2a)
 - **TERM**: A descriptive term for a known entity (optional)
 - **?**: Signals a placeholder/variable position
 - **N**: A placeholder number from 1-99 for cross-referencing across statements
@@ -38,6 +39,28 @@ Where:
 
 The `?` prefix unambiguously signals a placeholder. There is no overlap with
 known entity UIDs — `?` followed by digits is always a placeholder.
+
+### 2.2a UIDs
+
+A UID is read as text, exactly as written, and is never turned into a number:
+
+```
+730044           # Digits: no leading zero, at most 9007199254740991
+#34E-1           # A number, identified by its value as written: 3.4
+#340E-2          # 3.40: a different number from 3.4
+#12000           # A whole number: no E part
+#-5              # A negative number
+#0               # Zero
+```
+
+The `#` form is how a number is identified (Gellish 2020): `#`, the digits as
+written, and `E-` with the count of decimals when there are any. Only the
+canonical form is a UID: `007`, `0`, `#007`, `#-0` and `#1E+6` are refused,
+not tidied. A `#` UID works in every position a digit UID does (lh, rel, rh, a
+role's UID), takes a name (`#34E-1.three point four`) and the exact-match
+modifier (`=#34E-1`).
+
+A placeholder's number (`?1`) is not a UID: it stays a plain number.
 
 ### 2.3 Roles (Optional)
 
@@ -184,6 +207,30 @@ v1.40043.pump   # Return only direct subtypes (level 1)
 v1-3.40043.pump # Return subtypes from levels 1-3
 v?.40043.pump   # Return all levels with their distances
 ```
+
+### 5.2b Exact-Match Modifier (`=`)
+
+By default, every concrete UID in a query is expanded to its full subtype
+cone — a query for relation `4800` also matches facts using its subtypes
+(e.g. `4872`). To match a UID **exactly**, with no descendant expansion,
+prefix it with `=`:
+
+```
+=UID             # Match this UID only — no subtype cone
+101 > =4800 > ?  # Facts using relation 4800 itself, NOT its subtypes
+=101 > 1225 > ?  # Exact lh entity (no cone on 101)
+? > 5025 > =#34E-1  # Exact rh entity, a number's UID
+```
+
+The modifier is valid in any concrete position (lh, rel, rh) and composes
+with names (`=4800.location in time`) and multi-statement queries.
+
+**When to use it:** any query whose results feed a *destructive* step
+(`deprecate:`, delete, rewrite). A reader over-match returns extra rows; a
+writer over-match deletes facts the author never named (see #890/#891). The
+working rule: descendant expansion and `deprecate:` never belong in the same
+query without either an `=` on the relation or a classification constraint
+on the object.
 
 ### 5.3 Combined Taxonomic Queries
 
@@ -823,13 +870,15 @@ left              ::= entity [role]
 relation          ::= entity [role]
 right             ::= entity [role] | nested_entities
 entity            ::= placeholder | known_entity | taxonomic_query | string_value
-known_entity      ::= uid ['.' name]
+known_entity      ::= ['='] uid ['.' name]
 placeholder       ::= '?' [number ['.' name]]
 taxonomic_query   ::= ('^' | 'v') [level] entity
 level             ::= NUMBER | NUMBER '-' NUMBER | '?'
 role              ::= ':' known_entity
 nested_entities   ::= '(' entity (',' entity)* ')'
-uid               ::= NUMBER
+uid               ::= digit_uid | number_uid
+digit_uid         ::= NONZERO_DIGIT DIGIT*                  (at most 9007199254740991)
+number_uid        ::= '#' ('0' | ['-'] NONZERO_DIGIT DIGIT*) ['E-' NONZERO_DIGIT [DIGIT]]
 name              ::= UNQUOTED_STRING | QUOTED_STRING
 string_value      ::= QUOTED_STRING
 KEY               ::= IDENTIFIER
@@ -849,6 +898,7 @@ Key change: `placeholder ::= '?' [number ['.' name]]` unifies all three forms:
 ├──────────────────────────────┼───────────────────────────────────────────────┤
 │ 730044.Physical Object       │ Known entity (UID + name)                    │
 │ 730044                       │ Known entity (UID only)                      │
+│ #34E-1                       │ Known entity: a number, by its value (3.4)   │
 │ ?                            │ Anonymous placeholder (wildcard)             │
 │ ?1                           │ Numbered placeholder (variable 1, no label)  │
 │ ?1.Supertype Concept         │ Named placeholder (variable 1 + label)       │
@@ -890,8 +940,8 @@ Key change: `placeholder ::= '?' [number ['.' name]]` unifies all three forms:
     remarks?: string;
     approval_status?: string;
     successor_uid?: number;
-    effective_from?: string;
-    latest_update?: string;
+    effective_from?: string | null;
+    latest_update?: string | null;
     author?: string;
     reference?: string;
     collection_uid?: number;

@@ -55,7 +55,7 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 - [ ] **IMPORTANT**: When adding new Portal routes, add them to `config/nginx/systema-relica.conf` (Portal has no global `/api` prefix)
 
 ## Phase 5: First Deploy
-- [ ] Push to trigger CD pipeline (develop-ts → stage, main → prod)
+- [ ] Push to trigger CD pipeline (develop → stage, main → prod)
 - [ ] Monitor GitHub Actions workflow
 - [ ] SSH to droplet and verify:
   - `pm2 status` - all services online
@@ -84,9 +84,9 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 ## Gotchas / Lessons Learned
 - **SSH keys in GitHub Actions**: Use `printf '%s\n' "$SSH_KEY"` not echo (preserves newlines)
 - **Build order matters**: shared libs → UI libs → backend services → frontend
-- **Vite env vars are build-time**: `VITE_PORTAL_API_URL` must be set before `yarn build` (deploy-cd.sh handles this by reading from nginx config)
+- **Vite env vars are build-time**: `VITE_PORTAL_API_URL` must be set before `yarn build`. `scripts/ci/build-release.sh` reads `RELEASE_DOMAIN` (from `PROD_DOMAIN` / `STAGE_DOMAIN` GH environment variables) and exports `VITE_PORTAL_API_URL=https://$RELEASE_DOMAIN` before building viewfinder — see ADR-024.
 - **PM2 doesn't remove deleted processes**: If you remove a service from `ecosystem.config.js`, explicitly `pm2 delete <name>`
 - **Prism seed paths**: Relative to PM2 cwd (`./packages/prism`), currently `../../seed_xls`
-- **Prism needs 2G memory** for seed processing (53K rows)
+- **Prism needs 2G memory** for seed processing
 - **Postgres password hash mismatch**: After `docker compose down -v` + fresh init, may need `ALTER USER postgres WITH PASSWORD 'newpass'`
 - **CD timeout**: First-run Docker image builds can exceed 10m; timeout is set to 20m

@@ -52,10 +52,11 @@ For comprehensive service architecture including dependency diagrams, data flow 
 | `websocket-clients` | Service WebSocket client wrappers |
 | `types` | Shared TypeScript types |
 | `constants` | Shared constants |
-| `dataplex` | Database initialization and seed scripts |
 | `binary-fact-ui` | UI components for binary fact display |
 | `fact-search-ui` | UI components for fact search |
 | `3d-graph-ui` | 3D graph visualization components |
+
+The shared Postgres schema is not a package: `db/init.sql` bootstraps an empty database (local `docker-compose.yml` only), and `db/migrations/` holds the migrations, applied by hand on every environment (see its README). Every UID column is `text COLLATE "C"` (#29); `docs/dev/text-uid-schema.check.sql` prints 0 rows when the schema is right, and migrations, numbered from 040, are written for text UIDs.
 
 ### Technology Zones
 
@@ -96,6 +97,24 @@ Portal (API) -> Clarity2 (OSM) -> Archivist (Storage)
 For detailed patterns, service-specific implementation details, and integration examples, see individual service documentation:
 - @packages/[service]/AODF.md - Service-specific patterns and development guidance
 
+### No comments in code
+
+Code carries no comments. Agents write most of this code, and agent comments narrate what the code already says ("Build WHERE clauses", "Convert null to undefined") or state rules nothing enforces, which then drift from the code with no error. Put what a comment would have said where it is kept true:
+
+- **What the code does** → names and types. If a block needs a sentence to be understood, rename it, extract it, or give it a type that says it.
+- **A rule** ("must match X", "keep in sync with Y", "do not remove", "deliberately unscoped") → a test, type or lint rule that fails when the rule is broken, like the guard specs `orientation-policy.spec.ts` and `e2e-isolation-policy.spec.ts`. Write the guard first, then delete the comment. If no guard is possible, put the rule in the package's `AODF.md`.
+- **Why it is this way** (a decision, a rejected alternative, an operator ruling) → the commit message, the issue, or an ADR. Not an issue number in the code: `git log` carries `#NNN`.
+
+**Kept:**
+- Comments a test or tool reads: `orientation-policy: <reason>`, `e2e-policy-exception: <reason>`, `// prettier-ignore`.
+- `@ts-expect-error` in type tests (`__type-tests__`): there it is the test.
+- A lint or type suppression only where the rule is wrong for that line, with the reason on the same line. A suppression of a rule that guards correctness (the UID rules, `eslint/uid-rules.cjs`) is a bug to fix, never to suppress.
+- Doc comments on exported contracts: `@relica/types`, `@relica/websocket-contracts` schemas and actions, Python public docstrings.
+- A quirk of something we don't control (pgvector, socket.io, a library, the Gellish release), stated in one line.
+- License headers, and the header of a SQL migration or check script (they are run by hand and read by people).
+
+**Existing comments:** remove them in files a change already touches, not in a sweep. A comment that claims a coupling or a rule gets its guard before it goes; if you can't write one in scope, move the rule to the package's `AODF.md` and say so in the PR.
+
 ## File Organization Conventions
 
 ### Package Structure Standards
@@ -114,8 +133,8 @@ Each service follows consistent patterns for entry points (`src/main.ts`), domai
 ### Workflow Conventions
 
 - **Issues**: Linear (issue numbers referenced as `#NUM`)
-- **Branches**: `{NUM}-{description}` from `develop-ts` (e.g., `517-enforce-collection-scoping-default-deny`)
-- **PRs**: Target `develop-ts` (main integration branch)
+- **Branches**: `{NUM}-{description}` from `develop` (e.g., `517-enforce-collection-scoping-default-deny`)
+- **PRs**: Target `develop` (main integration branch)
 - **Commits**: Conventional commits with module emoji + change type emoji (see Commit Message Format below)
 
 ### Common Tasks
@@ -172,9 +191,9 @@ database round trips.
 ### Essential Daily Commands
 ```bash
 yarn build                 # Build all packages (run first after git pull)
-yarn type-check           # Type check all TypeScript (run before committing)
+yarn type-check           # Type check every package, one at a time; lists every failure (run before committing)
 yarn lint                 # Lint and fix all packages
-yarn test                 # Run all tests
+yarn test                 # Every package's tests, one at a time (512 MB, --runInBand); lists every failure
 yarn start:dev            # Start all services for development
 yarn start:databases      # Start only databases
 ```
@@ -212,6 +231,8 @@ cd packages/clarity2 && NODE_OPTIONS='--max-old-space-size=512' npx jest src/pat
 **Start Session**: `git pull` -> `yarn build` -> `yarn type-check` -> `yarn start:dev`
 **Before Commit**: `yarn build` -> `yarn type-check` -> `yarn lint` -> `yarn test`
 
+Root `yarn test`, `yarn test:cov`, `yarn type-check` and `yarn clean` go through `scripts/run-workspaces.js`, which skips packages without the script and lists them (yarn 1's `workspaces run` stops at the first one); `node scripts/run-workspaces.js test --list` shows the plan without running anything. Watch mode is per package only (`yarn workspace @relica/<pkg> test:watch`): one package's watcher never ends, so a root one never reached the next package.
+
 ## Configuration & Environment
 
 ### Key Patterns
@@ -248,7 +269,7 @@ cd packages/clarity2 && NODE_OPTIONS='--max-old-space-size=512' npx jest src/pat
 - Don't mix module concerns in a single PR
 - Don't break semantic model consistency
 - Don't commit without testing core functionality
-- Don't push directly to `develop-ts` (always PR)
+- Don't push directly to `develop` (always PR)
 
 ## Troubleshooting Quick Reference
 
@@ -276,6 +297,16 @@ For detailed troubleshooting, see service-specific AODF documentation.
 
 **When in doubt**: Follow existing patterns, use shared contracts, consult service-specific AODF documentation. This codebase rewards consistency over creativity in architecture.
 
-## Escapement Settings
+## Agent skills
 
-- **context-path**: ../systema-relica-ctx
+### Issue tracker
+
+Issues live in GitHub Issues on `corpus-relica/systema-relica`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout — root `CONTEXT.md` + existing ADRs in `docs/dev/ADR/`. See `docs/agents/domain.md`.

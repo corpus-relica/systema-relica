@@ -1,14 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Injectable, Logger } from "@nestjs/common";
+import { Socket } from "socket.io";
 
-import { PullService } from '../../pull/pull.service';
-import { PushService } from '../../pull/push.service';
-import { PullSpec } from '../../pull/pull.types';
+import { PullService } from "../../pull/pull.service";
+import { PushService } from "../../pull/push.service";
+import { PullSpec } from "../../pull/pull.types";
+import { requireCallerScope } from "../../fact/delete-access";
+import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
+import { isTempUid, isUid, Uid } from "@relica/types";
 
 interface PullFetchPayload {
-  rootUid: number;
+  rootUid: Uid;
   spec: Record<string, unknown>;
-  visibleCollections: number[];
+  visibleCollections: Uid[];
 }
 
 interface PushScaffoldPayload {
@@ -29,21 +32,21 @@ export class PullHandlers {
   async handlePullFetch(payload: PullFetchPayload, _client: Socket) {
     const { rootUid, spec, visibleCollections } = payload ?? {};
 
-    if (typeof rootUid !== 'number' || Number.isNaN(rootUid)) {
-      throw new Error('Valid numeric rootUid is required');
+    if (!isUid(rootUid)) {
+      throw new Error(
+        'A rootUid is required: a UID as text ("730000", "#34E-1")',
+      );
     }
 
-    if (!spec || typeof spec !== 'object') {
-      throw new Error('Spec object is required');
+    if (!spec || typeof spec !== "object") {
+      throw new Error("Spec object is required");
     }
 
     if (!Array.isArray(visibleCollections)) {
-      throw new Error('visibleCollections array is required');
+      throw new Error("visibleCollections array is required");
     }
 
-    const scopedCollections = visibleCollections
-      .map((uid) => Number(uid))
-      .filter((uid) => Number.isFinite(uid));
+    const scopedCollections = visibleCollections.filter(isUid);
 
     this.logger.debug(`Executing pull fetch for UID ${rootUid}`);
     const result = await this.pullService.pull(
@@ -57,12 +60,12 @@ export class PullHandlers {
   async handlePushScaffold(payload: PushScaffoldPayload, _client: Socket) {
     const { spec, payload: data, options } = payload ?? {};
 
-    if (!spec || typeof spec !== 'object') {
-      throw new Error('Spec object is required');
+    if (!spec || typeof spec !== "object") {
+      throw new Error("Spec object is required");
     }
 
-    if (!data || typeof data !== 'object') {
-      throw new Error('Payload object is required');
+    if (!data || typeof data !== "object") {
+      throw new Error("Payload object is required");
     }
 
     this.logger.debug(`Executing push scaffold`);
@@ -74,15 +77,27 @@ export class PullHandlers {
     return result;
   }
 
-  async handlePushPersist(payload: { drafts: any[] }, _client: Socket) {
-    const { drafts } = payload ?? {};
+  async handlePushPersist(
+    payload: { drafts: any[]; callerScope?: unknown },
+    _client: Socket,
+  ) {
+    const scope = requireCallerScope(payload);
+    const { drafts: sent } = payload ?? {};
 
-    if (!drafts || !Array.isArray(drafts)) {
-      throw new Error('Drafts array is required');
+    if (!sent || !Array.isArray(sent)) {
+      throw new Error("Drafts array is required");
     }
+    // A draft with a temp fact UID is a create, any other an edit (the
+    // test prepareDraftsForPersist uses for isNew); each is cleaned of the
+    // history columns the same way as the fact actions (#1452).
+    const drafts = sent.map(({ fact_uid, ...rest }: any) =>
+      isTempUid(fact_uid)
+        ? forWireCreate({ fact_uid, ...rest })
+        : { fact_uid, ...forWireEdit(rest) },
+    );
 
     if (drafts.length === 0) {
-      throw new Error('Drafts array cannot be empty');
+      throw new Error("Drafts array cannot be empty");
     }
 
     this.logger.debug(`Executing push persist for ${drafts.length} drafts`);
@@ -92,7 +107,7 @@ export class PullHandlers {
       await this.pushService.prepareDraftsForPersist(drafts);
 
     // Persist the prepared drafts with upsert logic
-    const result = await this.pushService.persist(preparedDrafts);
+    const result = await this.pushService.persist(preparedDrafts, scope);
 
     return result;
   }

@@ -15,23 +15,24 @@ import {
   Link as LinkIcon,
   AddCircle as AddCircleIcon,
 } from "@mui/icons-material";
+import type { Uid } from "@relica/types";
 
 /**
  * TupleSelector Component
- * 
+ *
  * Handles nested array structure for involvements as defined in schemas.ts:
  * - Array<Array<[entity, relation]>> for grouped involvements
- * 
+ *
  * Example structure:
  * [
  *   [[entity1, relation1], [entity2, relation2]], // Group 1
- *   [[entity3, relation3]]                        // Group 2  
+ *   [[entity3, relation3]]                        // Group 2
  * ]
  */
 
 interface TuplePair {
-  entity: { uid: number; name: string };
-  relation: { uid: number; name: string };
+  entity: { uid: Uid | null; name: string };
+  relation: { uid: Uid | null; name: string };
 }
 
 interface TupleGroup {
@@ -64,7 +65,17 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
   description,
 }) => {
   const addGroup = () => {
-    const newGroups = [...groups, { pairs: [{ entity: { uid: 0, name: "" }, relation: { uid: 0, name: "" } }] }];
+    const newGroups = [
+      ...groups,
+      {
+        pairs: [
+          {
+            entity: { uid: null, name: "" },
+            relation: { uid: null, name: "" },
+          },
+        ],
+      },
+    ];
     onUpdate(newGroups);
   };
 
@@ -75,13 +86,18 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
 
   const addPair = (groupIndex: number) => {
     const newGroups = [...groups];
-    newGroups[groupIndex].pairs.push({ entity: { uid: 0, name: "" }, relation: { uid: 0, name: "" } });
+    newGroups[groupIndex].pairs.push({
+      entity: { uid: null, name: "" },
+      relation: { uid: null, name: "" },
+    });
     onUpdate(newGroups);
   };
 
   const removePair = (groupIndex: number, pairIndex: number) => {
     const newGroups = [...groups];
-    newGroups[groupIndex].pairs = newGroups[groupIndex].pairs.filter((_, i) => i !== pairIndex);
+    newGroups[groupIndex].pairs = newGroups[groupIndex].pairs.filter(
+      (_, i) => i !== pairIndex,
+    );
     if (newGroups[groupIndex].pairs.length === 0) {
       // Remove empty group
       newGroups.splice(groupIndex, 1);
@@ -99,11 +115,15 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
           </Typography>
         )}
         {description && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "block", mb: 1 }}
+          >
             {description}
           </Typography>
         )}
-        
+
         <Stack spacing={1}>
           {groups.map((group, groupIndex) => (
             <Box
@@ -111,19 +131,21 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
               sx={{
                 p: 1,
                 borderRadius: 1,
-                bgcolor: 'background.paper',
-                border: '1px solid',
-                borderColor: 'divider',
+                bgcolor: "background.paper",
+                border: "1px solid",
+                borderColor: "divider",
               }}
             >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+              <Box
+                sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}
+              >
                 <Typography variant="caption" color="text.secondary">
                   {groupLabel} {groupIndex + 1}
                 </Typography>
                 <IconButton
                   size="small"
                   onClick={() => removeGroup(groupIndex)}
-                  sx={{ ml: 'auto', p: 0.25 }}
+                  sx={{ ml: "auto", p: 0.25 }}
                 >
                   <DeleteIcon fontSize="small" />
                 </IconButton>
@@ -134,33 +156,40 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
                   <Box
                     key={pairIndex}
                     sx={{
-                      display: 'flex',
-                      alignItems: 'center',
+                      display: "flex",
+                      alignItems: "center",
                       gap: 0.5,
                       p: 0.5,
                       borderRadius: 0.5,
-                      bgcolor: 'action.hover',
+                      bgcolor: "action.hover",
                     }}
                   >
                     {/* Entity */}
-                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <Box
+                      sx={{
+                        flex: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 0.5,
+                      }}
+                    >
                       <Typography
                         variant="caption"
                         sx={{
                           minWidth: 40,
-                          fontFamily: 'monospace',
-                          color: 'text.secondary',
+                          fontFamily: "monospace",
+                          color: "text.secondary",
                         }}
                       >
-                        {pair.entity.uid || '---'}
+                        {pair.entity.uid || "---"}
                       </Typography>
                       <Typography
                         variant="caption"
-                        sx={{ 
+                        sx={{
                           flex: 1,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {pair.entity.name || entityLabel}
@@ -174,27 +203,34 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
                       </IconButton>
                     </Box>
 
-                    <LinkIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                    <LinkIcon sx={{ fontSize: 14, color: "text.secondary" }} />
 
                     {/* Relation */}
-                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <Box
+                      sx={{
+                        flex: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 0.5,
+                      }}
+                    >
                       <Typography
                         variant="caption"
                         sx={{
                           minWidth: 40,
-                          fontFamily: 'monospace',
-                          color: 'text.secondary',
+                          fontFamily: "monospace",
+                          color: "text.secondary",
                         }}
                       >
-                        {pair.relation.uid || '---'}
+                        {pair.relation.uid || "---"}
                       </Typography>
                       <Typography
                         variant="caption"
-                        sx={{ 
+                        sx={{
                           flex: 1,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
                         }}
                       >
                         {pair.relation.name || relationLabel}
@@ -223,7 +259,7 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
                   startIcon={<AddIcon />}
                   onClick={() => addPair(groupIndex)}
                   variant="text"
-                  sx={{ justifyContent: 'flex-start', fontSize: '0.75rem' }}
+                  sx={{ justifyContent: "flex-start", fontSize: "0.75rem" }}
                 >
                   Add Pair
                 </Button>
@@ -236,7 +272,7 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
             startIcon={<AddCircleIcon />}
             onClick={addGroup}
             variant="outlined"
-            sx={{ justifyContent: 'flex-start' }}
+            sx={{ justifyContent: "flex-start" }}
           >
             Add {groupLabel}
           </Button>
@@ -266,19 +302,19 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
             sx={{
               p: 2,
               borderRadius: 1,
-              border: '1px solid',
-              borderColor: 'divider',
-              bgcolor: 'background.paper',
+              border: "1px solid",
+              borderColor: "divider",
+              bgcolor: "background.paper",
             }}
           >
-            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+            <Box sx={{ display: "flex", alignItems: "center", mb: 2 }}>
               <Typography variant="subtitle1">
                 {groupLabel} {groupIndex + 1}
               </Typography>
               <IconButton
                 size="small"
                 onClick={() => removeGroup(groupIndex)}
-                sx={{ ml: 'auto' }}
+                sx={{ ml: "auto" }}
               >
                 <DeleteIcon />
               </IconButton>
@@ -289,8 +325,8 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
                 <Box
                   key={pairIndex}
                   sx={{
-                    display: 'flex',
-                    alignItems: 'center',
+                    display: "flex",
+                    alignItems: "center",
                     gap: 2,
                     p: 1,
                   }}
@@ -300,9 +336,9 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
                     <Typography variant="caption" color="text.secondary">
                       {entityLabel}
                     </Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                       <Chip
-                        label={pair.entity.uid || 'No UID'}
+                        label={pair.entity.uid || "No UID"}
                         size="small"
                         variant="outlined"
                       />
@@ -325,9 +361,9 @@ export const TupleSelector: React.FC<TupleSelectorProps> = ({
                     <Typography variant="caption" color="text.secondary">
                       {relationLabel}
                     </Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                       <Chip
-                        label={pair.relation.uid || 'No UID'}
+                        label={pair.relation.uid || "No UID"}
                         size="small"
                         variant="outlined"
                       />

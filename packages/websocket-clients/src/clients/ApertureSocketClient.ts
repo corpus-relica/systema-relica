@@ -1,7 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { BaseWebSocketClient } from "./BaseWebSocketClient";
-import { ApertureActions, ApertureEvents } from "@relica/websocket-contracts";
+import {
+  ApertureActions,
+  ApertureEvents,
+  type EnvironmentChangeOrigin,
+} from "@relica/websocket-contracts";
+import type { Uid } from "@relica/types";
 
 @Injectable()
 export class ApertureSocketClient extends BaseWebSocketClient {
@@ -19,6 +24,10 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
     this.socket.on(ApertureEvents.UNLOADED_FACTS, (payload) => {
       this.emitToHandlers(ApertureEvents.UNLOADED_FACTS, payload);
+    });
+
+    this.socket.on(ApertureEvents.UPDATED_FACTS, (payload) => {
+      this.emitToHandlers(ApertureEvents.UPDATED_FACTS, payload);
     });
 
     this.socket.on(ApertureEvents.ENTITY_SELECTED, (payload) => {
@@ -62,8 +71,15 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ApertureActions.ENVIRONMENT_DELETE, payload);
   }
 
-  async clearEnvironment(userId: string, environmentId: string): Promise<any> {
-    const payload = { userId, environmentId };
+  // The environment-mutating calls below take an optional trailing `origin`
+  // (#995). Trailing and optional so every existing call site is untouched —
+  // absence preserves compatibility but does not prove which actor caused it.
+  async clearEnvironment(
+    userId: string,
+    environmentId: string,
+    origin?: EnvironmentChangeOrigin,
+  ): Promise<any> {
+    const payload = { userId, environmentId, origin };
     return this.sendRequestMessage(ApertureActions.ENVIRONMENT_CLEAR, payload);
   }
 
@@ -78,85 +94,99 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async selectEntity(
     userId: string,
     environmentId: string,
-    uid: string
+    uid: Uid,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
-    const payload = { userId, environmentId, uid };
+    const payload = { userId, environmentId, uid, origin };
     return this.sendRequestMessage(ApertureActions.SELECT_ENTITY, payload);
   }
 
   async selectFact(
     userId: string,
     environmentId: string,
-    uid: string
+    uid: Uid,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
-    const payload = { userId, environmentId, uid };
+    const payload = { userId, environmentId, uid, origin };
     return this.sendRequestMessage(ApertureActions.SELECT_FACT, payload);
   }
 
-  async deselectEntity(userId: string, environmentId: string): Promise<any> {
-    const payload = { userId, environmentId };
+  async deselectEntity(
+    userId: string,
+    environmentId: string,
+    origin?: EnvironmentChangeOrigin,
+  ): Promise<any> {
+    const payload = { userId, environmentId, origin };
     return this.sendRequestMessage(ApertureActions.ENTITY_DESELECT, payload);
   }
 
   async loadEntity(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       entityUid: uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(ApertureActions.ENTITY_LOAD, payload);
   }
 
   async unloadEntity(
     userId: number,
-    uid: number,
-    environmentId?: string
+    uid: Uid,
+    environmentId?: string,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
+      origin,
     };
     return this.sendRequestMessage(ApertureActions.ENTITY_UNLOAD, payload);
   }
 
   async loadMultipleEntities(
     userId: number,
-    uids: number[],
+    uids: Uid[],
     environmentId?: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       entityUids: uids,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.ENTITY_LOAD_MULTIPLE,
-      payload
+      payload,
     );
   }
 
   async unloadMultipleEntities(
     userId: number,
-    uids: number[],
-    environmentId?: number
+    uids: Uid[],
+    environmentId?: string,
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       entityUids: uids,
       environmentId,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.ENTITY_UNLOAD_MULTIPLE,
-      payload
+      payload,
     );
   }
 
@@ -167,7 +197,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async searchLoadText(
     userId: number,
     term: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = { userId, term, visibleCollections };
     return this.sendRequestMessage(ApertureActions.SEARCH_LOAD_TEXT, payload);
@@ -175,8 +205,8 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async searchLoadUid(
     userId: number,
-    uid: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = { userId, uid, visibleCollections };
     return this.sendRequestMessage(ApertureActions.SEARCH_LOAD_UID, payload);
@@ -188,27 +218,29 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadSpecializationHierarchy(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[]
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.SPECIALIZATION_LOAD,
-      payload
+      payload,
     );
   }
 
   async loadSpecializationFact(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -218,7 +250,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.SPECIALIZATION_LOAD_FACT,
-      payload
+      payload,
     );
   }
 
@@ -228,9 +260,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadSubtypes(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -243,34 +275,38 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadSubtypesCone(
     userId: number,
-    uid: number,
+    uid: Uid,
     environmentId?: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(ApertureActions.SUBTYPE_LOAD_CONE, payload);
   }
 
   async unloadSubtypesCone(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.SUBTYPE_UNLOAD_CONE,
-      payload
+      payload,
     );
   }
 
@@ -280,9 +316,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadClassified(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -292,15 +328,15 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.CLASSIFICATION_LOAD,
-      payload
+      payload,
     );
   }
 
   async loadClassificationFact(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -310,7 +346,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.CLASSIFICATION_LOAD_FACT,
-      payload
+      payload,
     );
   }
 
@@ -320,9 +356,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadComposition(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -335,9 +371,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadCompositionIn(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -347,7 +383,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.COMPOSITION_LOAD_IN,
-      payload
+      payload,
     );
   }
 
@@ -357,9 +393,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadConnections(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -372,9 +408,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadConnectionsIn(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -391,9 +427,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadRequiredRoles(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -403,15 +439,15 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.RELATION_REQUIRED_ROLES_LOAD,
-      payload
+      payload,
     );
   }
 
   async loadRolePlayers(
     userId: number,
-    uid: number,
-    environmentId?: number,
-    visibleCollections?: number[],
+    uid: Uid,
+    environmentId?: string,
+    visibleCollections?: Uid[],
   ): Promise<any> {
     const payload = {
       userId,
@@ -421,7 +457,7 @@ export class ApertureSocketClient extends BaseWebSocketClient {
     };
     return this.sendRequestMessage(
       ApertureActions.RELATION_ROLE_PLAYERS_LOAD,
-      payload
+      payload,
     );
   }
 
@@ -432,18 +468,41 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async loadAllRelatedFacts(
     userId: number,
     environmentId: string,
-    uid: number,
-    visibleCollections?: number[]
+    uid: Uid,
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
   ): Promise<any> {
     const payload = {
       userId,
       uid,
       environmentId,
       visibleCollections,
+      origin,
     };
     return this.sendRequestMessage(
       ApertureActions.LOAD_ALL_RELATED_FACTS,
-      payload
+      payload,
+    );
+  }
+
+  // #948: load a single fact instance into the environment by fact UID
+  async loadFactInstance(
+    userId: number,
+    environmentId: string,
+    factUid: Uid,
+    visibleCollections?: Uid[],
+    origin?: EnvironmentChangeOrigin,
+  ): Promise<any> {
+    const payload = {
+      userId,
+      factUid,
+      environmentId,
+      visibleCollections,
+      origin,
+    };
+    return this.sendRequestMessage(
+      ApertureActions.RELATION_INSTANCE_LOAD,
+      payload,
     );
   }
 
@@ -453,9 +512,9 @@ export class ApertureSocketClient extends BaseWebSocketClient {
 
   async loadEntities(
     userId: number,
-    uids: number[],
+    uids: Uid[],
     environmentId: string,
-    visibleCollections?: number[],
+    visibleCollections?: Uid[],
   ): Promise<any> {
     // Use the existing loadMultipleEntities method which handles the same functionality
     return this.loadMultipleEntities(
@@ -473,13 +532,13 @@ export class ApertureSocketClient extends BaseWebSocketClient {
   async updateEnvironment(
     userId: number,
     environmentId: string,
-    updateData: any
+    updateData: any,
   ): Promise<any> {
     // For now, there's no specific UPDATE action in the contracts
     // This could be implemented as a combination of other operations
     // or a new action could be added to the contracts
     throw new Error(
-      "updateEnvironment not yet available in Aperture contracts"
+      "updateEnvironment not yet available in Aperture contracts",
     );
   }
 

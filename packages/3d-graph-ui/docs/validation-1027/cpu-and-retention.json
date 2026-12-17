@@ -1,0 +1,554 @@
+{
+  "retainedViews": [
+    {
+      "nodes": 113,
+      "cycles": 12,
+      "switches_per_cycle": 8,
+      "max_checkpoints": 3,
+      "max_saved_position_entries": 339,
+      "pending_frames_after_pause_and_dispose": 0,
+      "post_gc_heap_bytes_by_cycle": [
+        7945272,
+        7935328,
+        8285448,
+        8635528,
+        8034560,
+        8573256,
+        8137560,
+        8567736,
+        8272624,
+        9531496,
+        8363504,
+        8070352
+      ],
+      "retained_heap_delta_last_minus_third_bytes": -215096,
+      "heap_after_clear_bytes": 8011720
+    },
+    {
+      "nodes": 1000,
+      "cycles": 12,
+      "switches_per_cycle": 8,
+      "max_checkpoints": 3,
+      "max_saved_position_entries": 3000,
+      "pending_frames_after_pause_and_dispose": 0,
+      "post_gc_heap_bytes_by_cycle": [
+        9158744,
+        9183312,
+        9223528,
+        9160272,
+        9237632,
+        9199808,
+        9245312,
+        9203784,
+        9249392,
+        9241368,
+        9264904,
+        9238320
+      ],
+      "retained_heap_delta_last_minus_third_bytes": 14792,
+      "heap_after_clear_bytes": 8691032
+    }
+  ],
+  "baseline": "6ad8403b406fb638694c61cb716fc28f79332721",
+  "after": "0dd7ece8f719cdcab338beb28ffd6f853d931390",
+  "node": "v22.11.0",
+  "cpu": "Intel(R) Core(TM) i9-14900K",
+  "methodology": "CPU only; real solver + position publication (after uses actual LayoutOutput); 2 warmups, 5 measured runs; 60-step minimum + 30 stable verdicts, cap1800. Identical deterministic input seeds; no rendering/controller/camera timing. GC heap deltas are process observations, not allocation counts or leak proof. Baseline lifecycle explicitly clears solver/cache to isolate per-mount allocation. Current sphere and baseline have same physics settings; planes are new.",
+  "results": [
+    {
+      "mode": "before-sphere",
+      "nodes": 24,
+      "edges": 39,
+      "setup_median_ms": 0.6752289999999874,
+      "step_median_ms": 0.015934000000001447,
+      "step_p95_ms": 0.03774199999999439,
+      "runs": [
+        {
+          "setup_ms": 0.6949869999999976,
+          "step_median_ms": 0.01628099999999222,
+          "step_p95_ms": 0.04828900000001113,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.6378880000000038,
+          "step_median_ms": 0.028069999999999595,
+          "step_p95_ms": 0.03774199999999439,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.7249939999999953,
+          "step_median_ms": 0.01305000000000689,
+          "step_p95_ms": 0.040042999999997164,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.5941179999999946,
+          "step_median_ms": 0.014666000000005397,
+          "step_p95_ms": 0.016774999999995543,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.6752289999999874,
+          "step_median_ms": 0.015934000000001447,
+          "step_p95_ms": 0.018337999999999965,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": 111240,
+        "sampled_peak_heap_delta_bytes": 6109456
+      }
+    },
+    {
+      "mode": "after-sphere",
+      "nodes": 24,
+      "edges": 39,
+      "setup_median_ms": 0.35286800000000085,
+      "step_median_ms": 0.007660999999984597,
+      "step_p95_ms": 0.012331000000017411,
+      "runs": [
+        {
+          "setup_ms": 0.41568000000000893,
+          "step_median_ms": 0.009685000000018817,
+          "step_p95_ms": 0.014573000000012826,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.3747060000000033,
+          "step_median_ms": 0.007557999999988851,
+          "step_p95_ms": 0.012331000000017411,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.35286800000000085,
+          "step_median_ms": 0.007711999999997943,
+          "step_p95_ms": 0.011654999999990423,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.32113200000000575,
+          "step_median_ms": 0.007660999999984597,
+          "step_p95_ms": 0.012585999999998876,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 0.32393899999999576,
+          "step_median_ms": 0.007644999999996571,
+          "step_p95_ms": 0.01118700000000672,
+          "steps": 89,
+          "settled_at": 89,
+          "state": "stable"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": 143216,
+        "sampled_peak_heap_delta_bytes": 8319176
+      }
+    },
+    {
+      "mode": "after-planes",
+      "nodes": 24,
+      "edges": 39,
+      "setup_median_ms": 2.2889419999999916,
+      "step_median_ms": 0.00759299999998575,
+      "step_p95_ms": 0.008966999999984182,
+      "runs": [
+        {
+          "setup_ms": 2.990274999999997,
+          "step_median_ms": 0.00855300000000625,
+          "step_p95_ms": 0.014660999999989599,
+          "steps": 996,
+          "settled_at": 996,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 2.2889419999999916,
+          "step_median_ms": 0.007541000000003351,
+          "step_p95_ms": 0.009600000000006048,
+          "steps": 996,
+          "settled_at": 996,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 2.085961000000026,
+          "step_median_ms": 0.00759299999998575,
+          "step_p95_ms": 0.008293999999978041,
+          "steps": 996,
+          "settled_at": 996,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 2.6751449999999863,
+          "step_median_ms": 0.007405000000005657,
+          "step_p95_ms": 0.0079780000000369,
+          "steps": 996,
+          "settled_at": 996,
+          "state": "stable"
+        },
+        {
+          "setup_ms": 1.8418770000000109,
+          "step_median_ms": 0.00794100000001663,
+          "step_p95_ms": 0.008966999999984182,
+          "steps": 996,
+          "settled_at": 996,
+          "state": "stable"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": 59136,
+        "sampled_peak_heap_delta_bytes": 17786272
+      }
+    },
+    {
+      "mode": "before-sphere",
+      "nodes": 113,
+      "edges": 217,
+      "setup_median_ms": 1.4341060000000425,
+      "step_median_ms": 0.08845499999995354,
+      "step_p95_ms": 0.09922999999980675,
+      "runs": [
+        {
+          "setup_ms": 1.4341060000000425,
+          "step_median_ms": 0.09005300000001171,
+          "step_p95_ms": 0.09965599999998176,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 1.6430219999999736,
+          "step_median_ms": 0.08845499999995354,
+          "step_p95_ms": 0.09842900000001009,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 1.5578440000000455,
+          "step_median_ms": 0.08811999999988984,
+          "step_p95_ms": 0.09922999999980675,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 1.0343169999998736,
+          "step_median_ms": 0.08747799999991912,
+          "step_p95_ms": 0.10019899999997506,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 1.016778999999815,
+          "step_median_ms": 0.08955300000002353,
+          "step_p95_ms": 0.09731199999987439,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": -2496,
+        "sampled_peak_heap_delta_bytes": 17381232
+      }
+    },
+    {
+      "mode": "after-sphere",
+      "nodes": 113,
+      "edges": 217,
+      "setup_median_ms": 0.9398419999999987,
+      "step_median_ms": 0.06257999999979802,
+      "step_p95_ms": 0.07142100000010032,
+      "runs": [
+        {
+          "setup_ms": 1.194390999999996,
+          "step_median_ms": 0.06257999999979802,
+          "step_p95_ms": 0.07128599999987273,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 0.9398419999999987,
+          "step_median_ms": 0.06234800000015639,
+          "step_p95_ms": 0.07104900000013004,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 0.952197999999953,
+          "step_median_ms": 0.06308200000012221,
+          "step_p95_ms": 0.07142100000010032,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 0.8551720000000387,
+          "step_median_ms": 0.061983000000054744,
+          "step_p95_ms": 0.07236599999987448,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 0.7328870000001189,
+          "step_median_ms": 0.06266099999993457,
+          "step_p95_ms": 0.07401299999992261,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": -223672,
+        "sampled_peak_heap_delta_bytes": 16849608
+      }
+    },
+    {
+      "mode": "after-planes",
+      "nodes": 113,
+      "edges": 217,
+      "setup_median_ms": 2.44834499999979,
+      "step_median_ms": 0.043047999999998865,
+      "step_p95_ms": 0.04929999999967549,
+      "runs": [
+        {
+          "setup_ms": 2.8553320000000895,
+          "step_median_ms": 0.043047999999998865,
+          "step_p95_ms": 0.04929999999967549,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 2.44834499999979,
+          "step_median_ms": 0.043025999999827036,
+          "step_p95_ms": 0.05400800000006711,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 2.5461390000000392,
+          "step_median_ms": 0.04359199999998964,
+          "step_p95_ms": 0.07999500000005355,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 2.3833519999998316,
+          "step_median_ms": 0.04274600000007922,
+          "step_p95_ms": 0.04878000000007887,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 2.426788000000215,
+          "step_median_ms": 0.04342500000029759,
+          "step_p95_ms": 0.048730999999861524,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": -47920,
+        "sampled_peak_heap_delta_bytes": 16643960
+      }
+    },
+    {
+      "mode": "before-sphere",
+      "nodes": 1000,
+      "edges": 1991,
+      "setup_median_ms": 5.222471000000951,
+      "step_median_ms": 1.3282390000003943,
+      "step_p95_ms": 1.6987840000001597,
+      "runs": [
+        {
+          "setup_ms": 5.827721999999994,
+          "step_median_ms": 1.3230469999998604,
+          "step_p95_ms": 1.6984730000003765,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 5.340774999998757,
+          "step_median_ms": 1.3231290000003355,
+          "step_p95_ms": 1.6754229999987729,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 5.222471000000951,
+          "step_median_ms": 1.3282390000003943,
+          "step_p95_ms": 1.7502580000000307,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 4.887371000000712,
+          "step_median_ms": 1.3596190000025672,
+          "step_p95_ms": 2.0377209999987826,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 4.820498000000953,
+          "step_median_ms": 1.3438989999995101,
+          "step_p95_ms": 1.6987840000001597,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": -968,
+        "sampled_peak_heap_delta_bytes": 24601184
+      }
+    },
+    {
+      "mode": "after-sphere",
+      "nodes": 1000,
+      "edges": 1991,
+      "setup_median_ms": 3.7528129999991506,
+      "step_median_ms": 1.1419159999968542,
+      "step_p95_ms": 1.5077630000014324,
+      "runs": [
+        {
+          "setup_ms": 6.423326999996789,
+          "step_median_ms": 1.1419159999968542,
+          "step_p95_ms": 1.5532300000013493,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 4.4112590000004275,
+          "step_median_ms": 1.1363879999989877,
+          "step_p95_ms": 1.5122919999994338,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 3.37845500000185,
+          "step_median_ms": 1.14400200000091,
+          "step_p95_ms": 1.4322549999997136,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 3.258667999998579,
+          "step_median_ms": 1.1414310000036494,
+          "step_p95_ms": 1.4617170000019541,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 3.7528129999991506,
+          "step_median_ms": 1.1528529999995953,
+          "step_p95_ms": 1.5077630000014324,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": -213104,
+        "sampled_peak_heap_delta_bytes": 33866432
+      }
+    },
+    {
+      "mode": "after-planes",
+      "nodes": 1000,
+      "edges": 1991,
+      "setup_median_ms": 5.4933599999931175,
+      "step_median_ms": 0.8817459999991115,
+      "step_p95_ms": 1.0184059999955934,
+      "runs": [
+        {
+          "setup_ms": 6.186781000003975,
+          "step_median_ms": 0.8817459999991115,
+          "step_p95_ms": 1.0184059999955934,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 5.4933599999931175,
+          "step_median_ms": 0.8867299999983516,
+          "step_p95_ms": 1.0415140000040992,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 5.089393000002019,
+          "step_median_ms": 0.8816600000063772,
+          "step_p95_ms": 0.9945630000001984,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 5.494296999997459,
+          "step_median_ms": 0.8839859999934561,
+          "step_p95_ms": 1.0002059999969788,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        },
+        {
+          "setup_ms": 5.396505000004254,
+          "step_median_ms": 0.8774750000011409,
+          "step_p95_ms": 1.0608130000036908,
+          "steps": 1800,
+          "settled_at": null,
+          "state": "budget"
+        }
+      ],
+      "memory": {
+        "cycles": 20,
+        "retained_heap_delta_bytes": 25368,
+        "sampled_peak_heap_delta_bytes": 66849344
+      }
+    }
+  ]
+}

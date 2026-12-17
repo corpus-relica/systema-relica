@@ -1,0 +1,117 @@
+[
+  {
+    "id": "noise-oakland",
+    "bucket": "noise",
+    "split": "tune",
+    "query": "Oakland",
+    "expect": [
+      {
+        "name": "Oakland",
+        "kind": "city",
+        "pin": 1000000109
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "many states named 'Oakland - state-…'"
+  },
+  {
+    "id": "noise-berkeley",
+    "bucket": "noise",
+    "split": "holdout",
+    "query": "Berkeley",
+    "expect": [
+      {
+        "name": "Berkeley",
+        "kind": "city",
+        "pin": 1000004383
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "noise-census",
+    "bucket": "noise",
+    "split": "tune",
+    "query": "census",
+    "expect": [
+      {
+        "name": "census",
+        "kind": "process",
+        "pin": 1000004654
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "noise-apparent-temperature",
+    "bucket": "noise",
+    "split": "tune",
+    "query": "apparent temperature",
+    "expect": [
+      {
+        "name": "apparent temperature",
+        "kind": "temperature",
+        "pin": 1000004411
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "noise-weather-state",
+    "bucket": "noise",
+    "split": "holdout",
+    "query": "weather state",
+    "expect": [
+      {
+        "name": "weather state",
+        "kind": "state",
+        "pin": 1000004334
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "noise-period",
+    "bucket": "noise",
+    "split": "tune",
+    "query": "period",
+    "expect": [
+      {
+        "uid": 2064,
+        "name": "period in time"
+      }
+    ],
+    "expectedToFail": {
+      "reason": "machine-named periods (period·<ms>) crowd the kind out; needs the graph re-rank (#955) or new names",
+      "until": "rerank"
+    },
+    "source": {
+      "kind": "synthetic"
+    }
+  },
+  {
+    "id": "noise-point-in-time",
+    "bucket": "noise",
+    "split": "tune",
+    "query": "point in time",
+    "expect": [
+      {
+        "uid": 550023,
+        "name": "point in time"
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    }
+  }
+]

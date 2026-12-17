@@ -1,0 +1,56 @@
+[
+  {
+    "id": "scope-controls-marc-s-vase",
+    "bucket": "scope-controls",
+    "split": "tune",
+    "query": "marc's vase",
+    "expect": [],
+    "forbid": [
+      {
+        "name": "marc's vase",
+        "kind": "Ming Vase",
+        "pin": 1000003760
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "another user's private entity"
+  },
+  {
+    "id": "scope-controls-set-of-keys",
+    "bucket": "scope-controls",
+    "split": "holdout",
+    "query": "Set Of Keys",
+    "expect": [],
+    "forbid": [
+      {
+        "name": "Set Of Keys",
+        "kind": "physical object",
+        "pin": 1000003757
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "another user's private entity"
+  },
+  {
+    "id": "scope-controls-new-york",
+    "bucket": "scope-controls",
+    "split": "tune",
+    "query": "New York",
+    "expect": [],
+    "forbid": [
+      {
+        "name": "New York",
+        "kind": "state",
+        "pin": 1000003766
+      }
+    ],
+    "source": {
+      "kind": "synthetic"
+    },
+    "note": "another user's private entity"
+  }
+]

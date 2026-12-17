@@ -427,15 +427,6 @@ This document presents a comprehensive, communication-method-agnostic API refere
   - `limit` (number, optional): Maximum suggestions
 - **Returns**: Array of completion suggestions
 
-### Concept Operations
-
-#### Get Concept
-- **Method**: `GET /concept`
-- **Description**: Retrieve concept details
-- **Parameters**:
-  - `uid` (number): Concept UID
-- **Returns**: Concept object with metadata
-
 ### Definition Operations
 
 #### Get Definitions
@@ -480,8 +471,8 @@ interface Fact {
   remarks?: string;
   approval_status?: string;
   successor_uid?: number;
-  effective_from?: string;
-  latest_update?: string;
+  effective_from?: string | null; // start of validity: only when stated, or now for a new 1146/1726 (#1451)
+  latest_update?: string | null;
   author?: string;
   reference?: string;
   collection_uid?: number;

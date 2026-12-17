@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { Title } from 'react-admin';
-import KindsList from './KindsList';
+import React, { useEffect, useState, useRef } from "react";
+import { Title } from "react-admin";
+import KindsList from "./KindsList";
 
 export const KindsListPage: React.FC = () => {
   const [containerHeight, setContainerHeight] = useState(600);
@@ -17,35 +17,43 @@ export const KindsListPage: React.FC = () => {
     };
 
     updateHeight();
-    window.addEventListener('resize', updateHeight);
-    
+    window.addEventListener("resize", updateHeight);
+
     // Use ResizeObserver for more precise container size tracking
     const resizeObserver = new ResizeObserver(() => {
       updateHeight();
     });
-    
+
     if (containerRef.current) {
       resizeObserver.observe(containerRef.current);
     }
 
     return () => {
-      window.removeEventListener('resize', updateHeight);
+      window.removeEventListener("resize", updateHeight);
       resizeObserver.disconnect();
     };
   }, []);
 
   return (
-    <div ref={containerRef} style={{ width: '100%', height: '100%' ,padding: '20px', boxSizing: 'border-box' }}>
+    <div
+      ref={containerRef}
+      style={{
+        width: "100%",
+        height: "100%",
+        padding: "20px",
+        boxSizing: "border-box",
+      }}
+    >
       <Title title="Kinds" />
-      <div style={{ 
-        width: '100%',
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: 'white',
-        borderRadius: '4px',
-        boxShadow: '0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24)'
-      }}>
+      <div
+        style={{
+          width: "100%",
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          borderRadius: "4px",
+        }}
+      >
         <KindsList height={containerHeight} />
       </div>
     </div>

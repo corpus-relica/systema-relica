@@ -18,14 +18,17 @@ Each test file follows consistent patterns:
 - Error handling tests
 
 ### Running Tests
+Viewfinder runs every `*.test.ts(x)` under `src`, so a new file here needs no setup
+beyond `import "@testing-library/jest-dom"` when it uses its matchers.
+
 ```bash
 # Run all shared component tests
-yarn test SelectionDetails/shared
+yarn workspace @relica/viewfinder test SelectionDetails/shared
 
 # Run specific component tests
-yarn test EntityBadge.test.tsx
-yarn test UIDChip.test.tsx
-yarn test ValidationIndicator.test.tsx
+yarn workspace @relica/viewfinder test EntityBadge
+yarn workspace @relica/viewfinder test UIDChip
+yarn workspace @relica/viewfinder test ValidationIndicator
 ```
 
 ### Test Dependencies

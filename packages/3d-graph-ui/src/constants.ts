@@ -1,6 +1,6 @@
 /**
  * 3D Graph UI Constants
- * 
+ *
  * Centralized configuration for geometric calculations, visual parameters,
  * and physics constants used throughout the 3D graph components.
  */

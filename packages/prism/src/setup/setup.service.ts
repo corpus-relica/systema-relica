@@ -1,19 +1,79 @@
-import { Injectable, OnModuleInit, Inject, forwardRef } from "@nestjs/common";
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnModuleInit,
+  Inject,
+  forwardRef,
+} from "@nestjs/common";
+import { isEmail } from "class-validator";
 import { createSetupActor, SetupEvent, SetupContext } from "./setup.machine";
 import { PostgresService } from "../database/postgres.service";
 import { BatchService } from "../batch/batch.service";
 import { CacheService } from "../cache/cache.service";
 import { UsersService } from "../database/users/users.service";
+import { AdminCredentials, ShutterClient } from "./shutter.client";
 import {
   ApertureSocketClient,
   ArchivistSocketClient,
 } from "@relica/websocket-clients";
+import type { DeleteScope } from "@relica/websocket-contracts";
+import { CLASSIFICATION, isUid, SPECIALIZATION, type Uid } from "@relica/types";
 import { Actor } from "xstate";
 
+/**
+ * System setup writes the global system entities (the personal-collection
+ * kind, "public fact collections" and the public-membership facts). It
+ * describes itself to Archivist as an admin that sees no collection, so the
+ * create rule (#1102) lets it write global facts and nothing else.
+ */
+const SYSTEM_SETUP_SCOPE: DeleteScope = {
+  visibleCollections: [],
+  writableCollections: [],
+  isAdmin: true,
+};
+
+/**
+ * The library things setup's foundation hangs on (#34): UIDs are text, and
+ * every query binds them as parameters, never as number literals (a text
+ * column refuses `= 1146`).
+ */
+const COLLECTION_OF_FACTS: Uid = "970178";
+const COLLECTION_OF_INDIVIDUAL_THINGS: Uid = "1330";
+const ELEMENT_OF: Uid = "1227";
+
+/** A UID Archivist or Postgres answered, as text; anything else is none. */
+const uidOrNull = (value: unknown): Uid | null => (isUid(value) ? value : null);
+
+/** How long a status request waits for the boot check before answering. */
+const BOOT_CHECK_WAIT_MS = 5000;
+
+/** Reported at boot for a setup that started and never finished (#1382). */
+export const UNFINISHED_SETUP_MESSAGE =
+  "Setup didn't finish. Press Try again to load the library again and finish it.";
+
+/** Credentials sent when setup isn't asking for them (#1382). */
+export const NOT_AWAITING_CREDENTIALS_MESSAGE =
+  "Setup isn't waiting for the admin's details";
+
+/**
+ * The machine's context for the logs (#1382): setup now holds the admin's
+ * password from the credentials step until the admin is made, so every
+ * logged state would carry it.
+ */
+function loggable(context: SetupContext) {
+  return context.userCredentials
+    ? {
+        ...context,
+        userCredentials: { ...context.userCredentials, password: "[redacted]" },
+      }
+    : context;
+}
+
 @Injectable()
-export class SetupService implements OnModuleInit {
+export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   private actor: Actor<any>;
   private webSocketGateway: any; // Will be injected via setter to avoid circular dependency
+  private bootCheck: Promise<void> = Promise.resolve();
 
   constructor(
     private postgresService: PostgresService,
@@ -22,9 +82,15 @@ export class SetupService implements OnModuleInit {
     private usersService: UsersService,
     private apertureClient: ApertureSocketClient,
     private archivistClient: ArchivistSocketClient,
+    private shutterClient: ShutterClient,
   ) {}
 
   onModuleInit() {
+    this.startActor();
+  }
+
+  /** A fresh idle machine, broadcasting and acting on every change. */
+  private startActor() {
     this.actor = createSetupActor();
 
     // Subscribe to state changes and broadcast updates
@@ -32,7 +98,7 @@ export class SetupService implements OnModuleInit {
       console.log(
         "Setup state changed:",
         JSON.stringify(state.value),
-        state.context,
+        loggable(state.context),
       );
       this.broadcastStateUpdate(state.context, state.value);
 
@@ -41,6 +107,45 @@ export class SetupService implements OnModuleInit {
     });
 
     this.actor.start();
+  }
+
+  /**
+   * Runs after every module's onModuleInit, so PostgresService has
+   * connected: from onModuleInit the check ran first, read "not connected"
+   * as an empty database and left the machine idle.
+   */
+  onApplicationBootstrap() {
+    this.bootCheck = this.checkForExistingSetup(this.actor);
+  }
+
+  /**
+   * The setup machine lives in memory and starts idle, so after a restart
+   * it would report setup as not done until someone started it again
+   * (#1367). The setup record (#1382) says how far setup got: a finished
+   * setup (or data from before the record) is done, and one that started
+   * and never finished is reported as an error, finished only when someone
+   * presses Try again. An empty database, or a check that fails
+   * (inspectSetup throws, #1374), leaves the machine idle, as before; the
+   * wizard's own check reports it.
+   *
+   * The event goes to the actor the check started with: a reset during the
+   * check replaces the actor, and the new one must stay idle.
+   */
+  private async checkForExistingSetup(actor: Actor<any>): Promise<void> {
+    try {
+      const progress = await this.postgresService.inspectSetup();
+      if (progress === "complete") {
+        actor.send({ type: "BOOT_FOUND_DATA" });
+      } else if (progress === "unfinished") {
+        const unfinished: SetupEvent = {
+          type: "BOOT_FOUND_UNFINISHED",
+          errorMessage: UNFINISHED_SETUP_MESSAGE,
+        };
+        actor.send(unfinished);
+      }
+    } catch (error) {
+      console.warn("Boot setup check failed, staying idle:", error);
+    }
   }
 
   private broadcastStateUpdate(context: SetupContext, state: any) {
@@ -67,7 +172,7 @@ export class SetupService implements OnModuleInit {
       stateId = state[0] || "unknown";
       substate = state[1] || null;
     } else if (typeof state === "object" && state !== null) {
-      // Handle compound state objects like { building_caches: 'building_facts_cache' }
+      // Handle compound state objects like { building_caches: 'building_taxonomy_cache' }
       const keys = Object.keys(state);
       if (keys.length > 0) {
         stateId = keys[0];
@@ -98,12 +203,10 @@ export class SetupService implements OnModuleInit {
   ): string {
     if (substate) {
       switch (substate) {
-        case "building_facts_cache":
-          return "Building entity facts cache...";
-        case "building_lineage_cache":
-          return "Building entity lineage cache...";
-        case "building_subtypes_cache":
-          return "Building entity subtypes cache...";
+        case "building_taxonomy_cache":
+          return "Building taxonomy caches...";
+        case "building_embeddings":
+          return "Building entity embeddings...";
         case "building_caches_complete":
           return "Cache building complete";
         default:
@@ -162,29 +265,28 @@ export class SetupService implements OnModuleInit {
         return 5;
       case "awaiting_user_credentials":
         return 10;
-      case "creating_admin_user":
-        return 20;
       case "seeding_db":
-        return 30;
+        return 20;
       case "building_caches": {
         if (substate) {
           switch (substate) {
-            case "building_facts_cache":
+            case "building_taxonomy_cache":
               return 40;
-            case "building_lineage_cache":
-              return 60;
-            case "building_subtypes_cache":
-              return 80;
+            case "building_embeddings":
+              return 65;
             case "building_caches_complete":
-              return 90;
+              return 85;
           }
         }
         return 40;
       }
+      case "creating_admin_user":
+        return 95;
       case "setup_complete":
         return 100;
       case "error":
-        return -1;
+        // The contract allows 0-100 (#1383); the error screen shows none.
+        return 0;
       default:
         return 0;
     }
@@ -231,17 +333,7 @@ export class SetupService implements OnModuleInit {
           // This state is handled by the client submitting credentials
           break;
         case "creating_admin_user":
-          // This state is handled by the client submitting user creation data
-          console.log("Awaiting user credentials submission...");
-          console.log(context);
-          console.log(
-            "_________________________________________________________",
-          );
-
-          // Create admin user if credentials are available
-          if (context.userCredentials) {
-            this.createAdminUserActivity(context.userCredentials);
-          }
+          await this.createAdminUserActivity(context.userCredentials);
           break;
 
         default:
@@ -252,15 +344,28 @@ export class SetupService implements OnModuleInit {
     }
   }
 
+  /**
+   * A setup that started and never finished (#1382) began on an empty
+   * database, so what it wrote is emptied, as Reset does, and the database
+   * answers empty: setup then loads everything again.
+   */
   private async checkDatabaseActivity() {
     console.log("[Activity] Checking PostgreSQL database...");
     try {
-      // Check PostgreSQL as primary database
-      const isEmpty = await this.postgresService.isDatabaseEmpty();
-      if (isEmpty) {
-        this.sendEvent({ type: "DB_CHECK_COMPLETE_EMPTY" });
-      } else {
+      const progress = await this.postgresService.inspectSetup();
+      if (progress === "unfinished") {
+        console.log("[Setup] Emptying what the unfinished setup wrote...");
+        const errors = await this.emptySystem();
+        if (errors.length > 0) {
+          throw new Error(
+            `couldn't empty the unfinished setup: ${errors.join("; ")}`,
+          );
+        }
+      }
+      if (progress === "complete") {
         this.sendEvent({ type: "DB_CHECK_COMPLETE_NOT_EMPTY" });
+      } else {
+        this.sendEvent({ type: "DB_CHECK_COMPLETE_EMPTY" });
       }
     } catch (error) {
       console.error("Error checking database state:", error);
@@ -271,103 +376,46 @@ export class SetupService implements OnModuleInit {
     }
   }
 
-  private async createAdminUserActivity(userCredentials: {
-    username: string;
-    email: string;
-    password: string;
-  }) {
+  /**
+   * Setup's last step (#1382): Shutter makes the admin like any other
+   * account (person, owned default), which needs the library loaded. Then
+   * the setup record is marked complete.
+   */
+  private async createAdminUserActivity(
+    userCredentials: AdminCredentials | undefined,
+  ) {
+    if (!userCredentials) {
+      this.sendEvent({
+        type: "ERROR",
+        errorMessage:
+          "No admin details are held (Prism restarted?). Press Try again.",
+      });
+      return;
+    }
     console.log("[Activity] Creating admin user:", userCredentials.username);
     try {
-      // Validate credentials
-      const validation = this.validateCredentials(userCredentials);
-      if (!validation.valid) {
-        this.sendEvent({
-          type: "USER_CREATION_ERROR",
-          errorMessage: validation.message,
-        });
-        return;
-      }
-
-      // Check for existing users
-      const existingUserByEmail = await this.usersService.findByEmail(
-        userCredentials.email,
-      );
-      if (existingUserByEmail) {
-        this.sendEvent({
-          type: "USER_CREATION_ERROR",
-          errorMessage:
-            "A user with this email address already exists. Please use a different email.",
-        });
-        return;
-      }
-
-      const existingUserByUsername = await this.usersService.findOne(
-        userCredentials.username,
-      );
-      if (existingUserByUsername) {
-        this.sendEvent({
-          type: "USER_CREATION_ERROR",
-          errorMessage:
-            "This username is already taken. Please choose a different username.",
-        });
-        return;
-      }
-
-      // Create the admin user
-      const user = await this.usersService.create({
-        email: userCredentials.email,
-        username: userCredentials.username,
-        password: userCredentials.password,
-        first_name: "Admin",
-        last_name: "User",
-        is_admin: true,
-      });
-
-      // Create user settings entry for the admin user with required active environment
-      const activeEnvironmentId = await this.ensureActiveEnvironmentForUser(
-        user.id,
-      );
-      await this.usersService.createUserSettings(user.id, activeEnvironmentId);
-
-      console.log("Created admin user in PostgreSQL:", {
+      const user = await this.shutterClient.createFirstAdmin(userCredentials);
+      await this.postgresService.markSetupComplete();
+      console.log("Created admin user through Shutter:", {
         id: user.id,
         username: user.username,
-        email: user.email,
       });
-      console.log(
-        `Created user settings entry for admin user with active environment ${activeEnvironmentId}`,
-      );
       this.sendEvent({ type: "USER_CREATION_SUCCESS" });
     } catch (error) {
       console.error("Error creating admin user:", error);
-
-      // Handle database constraint errors
-      if (
-        error.message?.includes("duplicate key") ||
-        error.message?.includes("unique constraint")
-      ) {
-        let errorMessage = "User creation failed due to duplicate information.";
-        if (error.message.includes("email")) {
-          errorMessage = "A user with this email address already exists.";
-        } else if (error.message.includes("username")) {
-          errorMessage = "This username is already taken.";
-        }
-        this.sendEvent({ type: "USER_CREATION_ERROR", errorMessage });
-      } else {
-        // For other errors, use the generic ERROR event that goes to error state
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: `Failed to create admin user: ${error.message}`,
-        });
-      }
+      this.sendEvent({
+        type: "ERROR",
+        errorMessage: `Failed to create admin user: ${error.message}`,
+      });
     }
   }
 
-  private validateCredentials(credentials: {
-    username: string;
-    email: string;
-    password: string;
-  }) {
+  /**
+   * Checked when the credentials are sent (#1382), not when the admin is
+   * made at the end of setup, so the form shows what's wrong. The email is
+   * checked as Shutter's DTO does.
+   */
+  private validateCredentials(credentials: AdminCredentials) {
     const { username, password, email } = credentials;
 
     if (!username || username.trim().length === 0) {
@@ -383,6 +431,10 @@ export class SetupService implements OnModuleInit {
 
     if (!email || email.trim().length === 0) {
       return { valid: false, message: "Email cannot be blank" };
+    }
+
+    if (!isEmail(email)) {
+      return { valid: false, message: "Email isn't a valid address" };
     }
 
     if (!password || password.trim().length === 0) {
@@ -402,57 +454,29 @@ export class SetupService implements OnModuleInit {
   private async seedDatabaseActivity() {
     console.log("[Activity] Starting DB seed...");
     try {
+      // From here setup writes; it is unfinished until the admin exists.
+      await this.postgresService.markSetupStarted();
       const result = await this.batchService.seedDatabase();
 
-      if (result.success) {
-        // Log seeding statistics if available
-        if (result.statistics) {
-          const stats = result.statistics;
-          console.log("[Setup] Database seeding statistics:");
-          console.log(
-            `  Files processed: ${stats.processedFiles}/${stats.totalFiles}`,
-          );
-          console.log(
-            `  Entities: ${stats.entities.loaded} loaded, ${stats.entities.skipped} skipped`,
-          );
-          console.log(
-            `  Facts: ${stats.facts.loaded} loaded, ${stats.facts.skipped} skipped`,
-          );
-
-          // Check if we had significant data skipping
-          const totalSkipped = stats.entities.skipped + stats.facts.skipped;
-          const totalLoaded = stats.entities.loaded + stats.facts.loaded;
-
-          if (totalSkipped > 0 && totalLoaded > 0) {
-            console.log(
-              `[Setup] ⚠️  Warning: Database seeding completed with ${totalSkipped} items skipped due to data quality issues`,
-            );
-          }
-        }
-
-        // Create multi-tenancy foundation entities after seeding
-        await this.createFoundationEntities();
-
-        this.sendEvent({ type: "SEEDING_COMPLETE" });
-      } else {
-        console.error("[Setup] Database seeding failed:", result.error);
-
-        // Check if this was a partial failure (some data loaded)
-        if (
-          result.statistics?.entities?.loaded > 0 ||
-          result.statistics?.facts?.loaded > 0
-        ) {
-          console.log(
-            "[Setup] Some data was loaded despite errors. Running foundation provisioning before continuing...",
-          );
-          await this.createFoundationEntities();
-          this.sendEvent({ type: "SEEDING_COMPLETE" });
-        } else {
-          throw new Error(
-            "No data was loaded during seed; cannot continue setup safely",
-          );
-        }
+      // A seed run succeeds only when every row of every file loaded; a
+      // refused file or row fails setup with the loader's own message,
+      // naming the file and the row or column, and Try again empties what
+      // loaded before it (#15)
+      if (!result.success) {
+        throw new Error(result.error ?? "the seed run failed");
       }
+
+      if (result.statistics) {
+        const { totals } = result.statistics;
+        console.log(
+          `[Setup] Seeded ${totals.facts.loaded} facts from ${totals.files} files (${totals.rowsRead} rows read, ${totals.refused} refused, ${totals.blankRows} blank rows skipped)`,
+        );
+      }
+
+      // Create multi-tenancy foundation entities after seeding
+      await this.createFoundationEntities();
+
+      this.sendEvent({ type: "SEEDING_COMPLETE" });
     } catch (error) {
       console.error("Error during database seeding:", error);
       this.sendEvent({
@@ -464,10 +488,9 @@ export class SetupService implements OnModuleInit {
 
   /**
    * Creates the multi-tenancy foundation entities after initial seeding:
-   * 1. "personal collection of facts" — specialization of "collection of facts" (970178)
+   * 1. "personal collection of facts" — specialization of 970178 "collection of ideas" (Gellish 2020's name; 2012's "collection of facts")
    * 2. "public fact collections" — collection-of-collections classified as "collection of individual things" (1330)
    * 3. Element-of (1227) facts linking each seeded collection to "public fact collections"
-   * 4. Migrates collection_uid = 0 to NULL
    *
    * All operations are idempotent — safe to re-run.
    */
@@ -489,8 +512,9 @@ export class SetupService implements OnModuleInit {
       `[Setup] UID counters calibrated — fact: ${uidResult?.factUidHighest}, entity: ${uidResult?.entityUidHighest}`,
     );
 
-    // Step 1: Migrate collection_uid = 0 to NULL
-    await this.migrateCollectionUidZeroToNull();
+    // A fact with no collection is global; the loader stores an empty
+    // collection cell as NULL and refuses 0 (#34), so there is nothing to
+    // migrate here any more.
 
     // Step 2: Create "personal collection of facts" specialization (if not exists)
     const personalTypeUid = await this.ensurePersonalCollectionType();
@@ -507,37 +531,18 @@ export class SetupService implements OnModuleInit {
     // Step 4: Populate element-of relationships for seeded collections
     await this.populatePublicCollectionElements(publicCollUid);
 
-    // Step 5: Provision personal collections for any existing users (e.g., admin created before seeding)
-    await this.provisionExistingUsersCollections();
-
     console.log("[Setup] ✅ Foundation entities created successfully");
   }
 
-  private async migrateCollectionUidZeroToNull() {
-    console.log("[Setup] Migrating collection_uid = 0 to NULL...");
-    const result = await this.postgresService.query(
-      `UPDATE facts SET collection_uid = NULL, collection_name = NULL WHERE collection_uid = 0`,
-    );
-    const count = result.rowCount || 0;
-    if (count > 0) {
-      console.log(
-        `[Setup] Migrated ${count} facts from collection_uid=0 to NULL`,
-      );
-    } else {
-      console.log(
-        "[Setup] No facts with collection_uid=0 found (already clean)",
-      );
-    }
-  }
-
-  private async ensurePersonalCollectionType(): Promise<number | null> {
+  private async ensurePersonalCollectionType(): Promise<Uid | null> {
     // Check if it already exists
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'personal collection of facts'
-         AND rel_type_uid = 1146
-         AND rh_object_uid = 970178
+         AND rel_type_uid = $1
+         AND rh_object_uid = $2
        LIMIT 1`,
+      [SPECIALIZATION, COLLECTION_OF_FACTS],
     );
 
     if (existing.rows.length > 0) {
@@ -545,7 +550,7 @@ export class SetupService implements OnModuleInit {
       console.log(
         `[Setup] "personal collection of facts" already exists (UID: ${uid})`,
       );
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     // Create via Archivist
@@ -553,10 +558,12 @@ export class SetupService implements OnModuleInit {
       '[Setup] Creating "personal collection of facts" specialization...',
     );
     const result = await this.archivistClient.createKind(
-      970178,
-      "collection of facts",
+      COLLECTION_OF_FACTS,
+      // 970178's name on Gellish 2020 (2012 named it "collection of facts", #21)
+      "collection of ideas",
       "personal collection of facts",
       "A specialization of collection of facts for personal user collections",
+      SYSTEM_SETUP_SCOPE,
     );
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
@@ -564,21 +571,22 @@ export class SetupService implements OnModuleInit {
       console.log(
         `[Setup] ✅ Created "personal collection of facts" (UID: ${uid})`,
       );
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     console.error("[Setup] Failed to create personal collection type:", result);
     return null;
   }
 
-  private async ensurePublicFactCollections(): Promise<number | null> {
+  private async ensurePublicFactCollections(): Promise<Uid | null> {
     // Check if it already exists
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'public fact collections'
-         AND rel_type_uid = 1225
-         AND rh_object_uid = 1330
+         AND rel_type_uid = $1
+         AND rh_object_uid = $2
        LIMIT 1`,
+      [CLASSIFICATION, COLLECTION_OF_INDIVIDUAL_THINGS],
     );
 
     if (existing.rows.length > 0) {
@@ -586,22 +594,24 @@ export class SetupService implements OnModuleInit {
       console.log(
         `[Setup] "public fact collections" already exists (UID: ${uid})`,
       );
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     // Create via Archivist
     console.log('[Setup] Creating "public fact collections" entity...');
     const result = await this.archivistClient.createIndividual(
-      1330,
+      COLLECTION_OF_INDIVIDUAL_THINGS,
       "collection of individual things",
       "public fact collections",
       "The collection-of-collections containing all publicly visible ontology fact collections",
+      null,
+      SYSTEM_SETUP_SCOPE,
     );
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
     if (uid) {
       console.log(`[Setup] ✅ Created "public fact collections" (UID: ${uid})`);
-      return typeof uid === "string" ? parseInt(uid, 10) : uid;
+      return uidOrNull(uid);
     }
 
     console.error(
@@ -611,7 +621,7 @@ export class SetupService implements OnModuleInit {
     return null;
   }
 
-  private async populatePublicCollectionElements(publicCollUid: number) {
+  private async populatePublicCollectionElements(publicCollUid: Uid) {
     console.log(
       "[Setup] Populating public collection element-of relationships...",
     );
@@ -624,9 +634,10 @@ export class SetupService implements OnModuleInit {
        FROM facts f
        JOIN facts c
          ON c.lh_object_uid = f.collection_uid
-        AND c.rel_type_uid = 1225
-        AND c.rh_object_uid = 970178
+        AND c.rel_type_uid = $1
+        AND c.rh_object_uid = $2
        WHERE f.collection_uid IS NOT NULL`,
+      [CLASSIFICATION, COLLECTION_OF_FACTS],
     );
 
     if (collections.rows.length === 0) {
@@ -637,15 +648,12 @@ export class SetupService implements OnModuleInit {
     // Get existing element-of facts to avoid duplicates
     const existingElements = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
-       WHERE rel_type_uid = 1227
-         AND rh_object_uid = $1`,
-      [publicCollUid],
+       WHERE rel_type_uid = $1
+         AND rh_object_uid = $2`,
+      [ELEMENT_OF, publicCollUid],
     );
-    const existingUids = new Set(
-      existingElements.rows.map((r: any) => {
-        const uid = r.lh_object_uid;
-        return typeof uid === "string" ? parseInt(uid, 10) : uid;
-      }),
+    const existingUids = new Set<Uid>(
+      existingElements.rows.map((r: { lh_object_uid: Uid }) => r.lh_object_uid),
     );
 
     let created = 0;
@@ -653,10 +661,7 @@ export class SetupService implements OnModuleInit {
     let failed = 0;
 
     for (const row of collections.rows) {
-      const collUid =
-        typeof row.collection_uid === "string"
-          ? parseInt(row.collection_uid, 10)
-          : row.collection_uid;
+      const collUid: Uid = row.collection_uid;
 
       if (existingUids.has(collUid)) {
         skipped++;
@@ -667,9 +672,9 @@ export class SetupService implements OnModuleInit {
         // Resolve collection name from its classification fact
         const nameResult = await this.postgresService.query(
           `SELECT lh_object_name FROM facts
-           WHERE lh_object_uid = $1 AND rel_type_uid = 1225
+           WHERE lh_object_uid = $1 AND rel_type_uid = $2
            LIMIT 1`,
-          [collUid],
+          [collUid, CLASSIFICATION],
         );
         const collName =
           nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
@@ -679,7 +684,7 @@ export class SetupService implements OnModuleInit {
         await this.archivistClient.createFact({
           lh_object_uid: collUid,
           lh_object_name: collName,
-          rel_type_uid: 1227,
+          rel_type_uid: ELEMENT_OF,
           rel_type_name: "is an element of",
           rh_object_uid: publicCollUid,
           rh_object_name: "public fact collections",
@@ -687,6 +692,7 @@ export class SetupService implements OnModuleInit {
           collection_name: null,
           partial_definition: `${collName} is a publicly visible fact collection`,
           full_definition: `${collName} is a publicly visible fact collection`,
+          callerScope: SYSTEM_SETUP_SCOPE,
         });
         created++;
       } catch (error) {
@@ -709,144 +715,13 @@ export class SetupService implements OnModuleInit {
     }
   }
 
-  private async provisionExistingUsersCollections() {
-    console.log(
-      "[Setup] Provisioning personal collections and active environments for existing users...",
-    );
-
-    // Find users missing default_collection_id and/or active_environment_id.
-    const usersResult = await this.postgresService.query(
-      `SELECT u.id, u.username, us.default_collection_id, us.active_environment_id
-       FROM users u
-       LEFT JOIN user_settings us ON u.id = us.user_id
-       WHERE us.default_collection_id IS NULL
-          OR us.active_environment_id IS NULL
-          OR us.user_id IS NULL`,
-    );
-
-    if (usersResult.rows.length === 0) {
-      console.log(
-        "[Setup] All users already have personal collections and active environments",
-      );
-      return;
-    }
-
-    const personalTypeResult = await this.postgresService.query(
-      `SELECT lh_object_uid FROM facts
-       WHERE lh_object_name = 'personal collection of facts'
-         AND rel_type_uid = 1146
-         AND rh_object_uid = 970178
-       LIMIT 1`,
-    );
-    const personalTypeUid =
-      personalTypeResult.rows.length > 0
-        ? Number(personalTypeResult.rows[0].lh_object_uid)
-        : null;
-    if (!personalTypeUid) {
-      throw new Error(
-        "Cannot provision user collections: personal collection type missing",
-      );
-    }
-
-    const failedUsers: string[] = [];
-
-    for (const row of usersResult.rows) {
-      try {
-        const existingCollection = await this.postgresService.query(
-          `SELECT lh_object_uid FROM facts
-           WHERE lh_object_name = $1
-             AND rel_type_uid = 1225
-             AND rh_object_uid = $2
-           LIMIT 1`,
-          [`${row.username}'s Facts`, personalTypeUid],
-        );
-
-        let collectionUid: number | null =
-          existingCollection.rows.length > 0
-            ? Number(existingCollection.rows[0].lh_object_uid)
-            : null;
-
-        if (!collectionUid) {
-          const collResult =
-            await this.archivistClient.createPersonalCollection({
-              name: `${row.username}'s Facts`,
-              description: `Personal fact collection for ${row.username}`,
-            });
-          collectionUid = collResult?.uid ? Number(collResult.uid) : null;
-        }
-
-        if (!collectionUid) {
-          throw new Error("No collection UID returned");
-        }
-
-        const activeEnvironmentId =
-          row.active_environment_id ||
-          (await this.ensureActiveEnvironmentForUser(Number(row.id)));
-
-        // Upsert user settings with required collection + active environment scope.
-        await this.postgresService.query(
-          `INSERT INTO user_settings (user_id, default_collection_id, active_environment_id)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (user_id)
-           DO UPDATE SET
-             default_collection_id = EXCLUDED.default_collection_id,
-             active_environment_id = EXCLUDED.active_environment_id,
-             updated_at = NOW()`,
-          [row.id, collectionUid, activeEnvironmentId],
-        );
-
-        console.log(
-          `[Setup] ✅ Provisioned scope for ${row.username} (collection UID: ${collectionUid}, environment ID: ${activeEnvironmentId})`,
-        );
-      } catch (error) {
-        console.error(
-          `[Setup] Failed to provision scope for user ${row.username}:`,
-          error,
-        );
-        failedUsers.push(row.username);
-      }
-    }
-
-    if (failedUsers.length > 0) {
-      throw new Error(
-        `Failed to provision user scope defaults for users: ${failedUsers.join(", ")}`,
-      );
-    }
-  }
-
-  private async ensureActiveEnvironmentForUser(
-    userId: number,
-  ): Promise<string> {
-    if (!this.apertureClient.isConnected()) {
-      console.log(
-        "[Setup] Aperture client not connected; attempting connection...",
-      );
-      await this.apertureClient.connect();
-    }
-
-    const environment = await this.apertureClient.getEnvironment(
-      userId.toString(),
-    );
-    const activeEnvironmentId = environment?.id;
-    if (!activeEnvironmentId) {
-      throw new Error(
-        `Aperture did not return a default environment for user ${userId}`,
-      );
-    }
-
-    return activeEnvironmentId;
-  }
-
   private async handleCacheBuildingActivity(cacheState: string) {
     switch (cacheState) {
-      case "building_facts_cache":
-        await this.buildFactsCacheActivity();
+      case "building_taxonomy_cache":
+        await this.buildTaxonomyCacheActivity();
         break;
-      case "building_lineage_cache":
-        await this.buildLineageCacheActivity();
-        break;
-      case "building_subtypes_cache":
-        await this.buildSubtypesCacheActivity();
+      case "building_embeddings":
+        await this.buildEmbeddingsActivity();
         break;
       case "building_caches_complete":
         this.sendEvent({ type: "CACHE_BUILD_COMPLETE" });
@@ -854,75 +729,56 @@ export class SetupService implements OnModuleInit {
     }
   }
 
-  private async buildFactsCacheActivity() {
-    console.log("[Activity] Building entity facts cache...");
+  private async buildTaxonomyCacheActivity() {
+    console.log("[Activity] Building taxonomy caches...");
     try {
-      const success = await this.cacheService.buildEntityFactsCache();
-      if (success) {
-        this.sendEvent({ type: "FACTS_CACHE_COMPLETE" });
-      } else {
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: "Facts cache build failed",
-        });
-      }
+      await this.cacheService.buildTaxonomyCache();
+      this.sendEvent({ type: "TAXONOMY_CACHE_COMPLETE" });
     } catch (error) {
-      console.error("Error building facts cache:", error);
+      console.error("Error building taxonomy caches:", error);
       this.sendEvent({
         type: "ERROR",
-        errorMessage: `Facts cache build failed: ${error.message}`,
+        errorMessage: `Taxonomy cache build failed: ${error.message}`,
       });
     }
   }
 
-  private async buildLineageCacheActivity() {
-    console.log("[Activity] Building entity lineage cache...");
+  /**
+   * Entity embeddings (#963): runs Archivist's backfill and waits for it,
+   * but never fails setup. Without NOUS or its key, search stays
+   * trigram-only until `embeddings:backfill` is run.
+   */
+  private async buildEmbeddingsActivity() {
+    console.log("[Activity] Building entity embeddings...");
     try {
-      const success = await this.cacheService.buildEntityLineageCache();
-      if (success) {
-        this.sendEvent({ type: "LINEAGE_CACHE_COMPLETE" });
-      } else {
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: "Lineage cache build failed",
-        });
-      }
+      await this.cacheService.buildEmbeddings();
+      this.sendEvent({ type: "EMBEDDINGS_COMPLETE" });
     } catch (error) {
-      console.error("Error building lineage cache:", error);
-      this.sendEvent({
-        type: "ERROR",
-        errorMessage: `Lineage cache build failed: ${error.message}`,
-      });
-    }
-  }
-
-  private async buildSubtypesCacheActivity() {
-    console.log("[Activity] Building entity subtypes cache...");
-    try {
-      const success = await this.cacheService.buildSubtypesCache();
-      if (success) {
-        this.sendEvent({ type: "SUBTYPES_CACHE_COMPLETE" });
-      } else {
-        this.sendEvent({
-          type: "ERROR",
-          errorMessage: "Subtypes cache build failed",
-        });
-      }
-    } catch (error) {
-      console.error("Error building subtypes cache:", error);
-      this.sendEvent({
-        type: "ERROR",
-        errorMessage: `Subtypes cache build failed: ${error.message}`,
-      });
+      console.warn(`Entity embeddings skipped: ${error.message}`);
+      this.sendEvent({ type: "EMBEDDINGS_SKIPPED", reason: error.message });
     }
   }
 
   public sendEvent(event: SetupEvent) {
-    console.log("Sending event to state machine:", event);
+    console.log(
+      "Sending event to state machine:",
+      event.type === "SUBMIT_CREDENTIALS"
+        ? { ...event, data: { ...event.data, password: "[redacted]" } }
+        : event,
+    );
     this.actor.send(event);
   }
 
-  public getSetupState() {
+  public async getSetupState() {
+    // Right after a restart, answer from the boot check, not the idle start.
+    let timer: NodeJS.Timeout;
+    await Promise.race([
+      this.bootCheck,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, BOOT_CHECK_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
     const snapshot = this.actor.getSnapshot();
     return this.formatStateForClient(snapshot.context, snapshot.value);
   }
@@ -931,69 +787,86 @@ export class SetupService implements OnModuleInit {
     this.sendEvent({ type: "START_SETUP" });
   }
 
+  /**
+   * Refuses credentials the machine isn't asking for, and ones Shutter
+   * would refuse at the end of setup (#1382), with the reason.
+   */
   public submitCredentials(username: string, email: string, password: string) {
+    if (!this.actor.getSnapshot().matches("awaiting_user_credentials")) {
+      throw new Error(NOT_AWAITING_CREDENTIALS_MESSAGE);
+    }
+    const validation = this.validateCredentials({ username, email, password });
+    if (!validation.valid) {
+      throw new Error(validation.message);
+    }
     this.sendEvent({
       type: "SUBMIT_CREDENTIALS",
       data: { username, email, password },
     });
   }
 
+  /**
+   * Empties everything a setup writes (#1382): facts and entities (with
+   * their embeddings and the setup record), Redis, environments and
+   * accounts. Reset uses it, and Try again on a setup that never finished.
+   * Every step runs even when an earlier one fails; the failures are
+   * returned.
+   */
+  private async emptySystem(): Promise<string[]> {
+    const errors: string[] = [];
+
+    console.log("Clearing PostgreSQL database...");
+    try {
+      await this.postgresService.clearDatabase();
+      console.log("✅ PostgreSQL database cleared successfully");
+    } catch (dbError) {
+      console.error("Error clearing PostgreSQL database:", dbError);
+      errors.push(`PostgreSQL: ${dbError.message}`);
+    }
+
+    console.log("Clearing Redis cache...");
+    const redisResult = await this.cacheService.clearCache();
+    if (!redisResult.success) {
+      errors.push(`Redis: ${redisResult.error}`);
+    }
+
+    // Environments before users, to avoid foreign key constraints
+    console.log("Clearing environments...");
+    try {
+      await this.apertureClient.clearAllEnvironments();
+      console.log("✅ Environments cleared successfully");
+    } catch (envError) {
+      errors.push(`Environments: ${envError.message}`);
+    }
+
+    console.log("Clearing PostgreSQL users...");
+    try {
+      await this.usersService.clearAllUsers();
+      console.log("✅ PostgreSQL users cleared successfully");
+    } catch (pgError) {
+      errors.push(`PostgreSQL users: ${pgError.message}`);
+    }
+
+    return errors;
+  }
+
   public async resetSystem(): Promise<{
     success: boolean;
-    message?: string;
+    message: string;
     errors?: string[];
   }> {
     console.log("🚨 Starting system reset...");
-    const errors: string[] = [];
 
     try {
       // Step 1: Reset the state machine to idle
       console.log("Resetting setup state machine...");
       if (this.actor) {
         this.actor.stop();
-        this.actor = createSetupActor();
-        this.actor.subscribe((state) => {
-          console.log("Setup state changed:", state.value, state.context);
-          this.broadcastStateUpdate(state.context, state.value);
-          this.processState(state.value, state.context);
-        });
-        this.actor.start();
+        this.startActor();
       }
 
-      // Step 2: Clear PostgreSQL database
-      console.log("Clearing PostgreSQL database...");
-      try {
-        await this.postgresService.clearDatabase();
-        console.log("✅ PostgreSQL database cleared successfully");
-      } catch (dbError) {
-        console.error("Error clearing PostgreSQL database:", dbError);
-        errors.push(`PostgreSQL: ${dbError.message}`);
-      }
-
-      // Step 3: Clear Redis cache
-      console.log("Clearing Redis cache...");
-      const redisResult = await this.cacheService.clearCache();
-      if (!redisResult.success) {
-        errors.push(`Redis: ${redisResult.error}`);
-      }
-
-      // Step 4: Clear environments (to avoid foreign key constraints)
-      console.log("Clearing environments...");
-      try {
-        await this.apertureClient.clearAllEnvironments();
-        console.log("✅ Environments cleared successfully");
-      } catch (envError) {
-        errors.push(`Environments: ${envError.message}`);
-      }
-
-      // Step 5: Clear PostgreSQL users managed by Prism
-      console.log("Clearing PostgreSQL users...");
-      try {
-        await this.usersService.clearAllUsers();
-        console.log("✅ PostgreSQL users cleared successfully");
-      } catch (pgError) {
-        errors.push(`PostgreSQL users: ${pgError.message}`);
-      }
+      // Step 2: Empty everything setup wrote
+      const errors = await this.emptySystem();
 
       const success = errors.length === 0;
       const message = success

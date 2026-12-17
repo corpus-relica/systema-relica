@@ -1,32 +1,104 @@
+import { tempTaker } from "../../temp-uids";
 import { Injectable, Logger } from "@nestjs/common";
 import { FactGenerator } from "../../../types/interfaces/fact-generator.interface";
 import {
   Fact,
   ValidationResult,
   FactGenerationOptions,
-  KindOfOccurrence,
-  IndividualOccurrence,
-  OccurrenceModel,
 } from "../shared/occurrence.types";
+import { PayloadOf, definingInvolvement, Uid } from "@relica/types";
 import {
-  OCCURRENCE_RELATION_UIDS,
+  INDIVIDUAL_OCCURRENCE_RELATIONS,
+  KIND_OF_OCCURRENCE_ALT_NAME_RELATIONS,
   OCCURRENCE_MODEL_TYPES,
   OCCURRENCE_DEFAULTS,
 } from "../shared/occurrence.constants";
 import { OccurrenceValidator } from "../shared/occurrence.validator";
 import { NameReader } from "../../../orchestration/definition/readers/name.reader";
+import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
+import { Named, Relation, definitionOf } from "../../kind-definition";
+import type { FactOf } from "../../qualification";
+import { altNameFacts, classificationFact } from "../../individual";
+import { forwardPhrase } from "../../forward-phrase";
+import {
+  POINT_IN_TIME,
+  ResolvedPoint,
+  TIME_IN_MS,
+  findTimeInMsKind,
+  periodFacts,
+  periodName,
+  resolvePoint,
+} from "../../temporal";
+import {
+  DEFINING_ASPECT_RELATIONS,
+  INTRINSIC_ASPECT_UID,
+  aspectEntities,
+  aspectsWithNewValues,
+  assertTempUidsLeft,
+  discriminatingAspectFacts,
+  possessedAspectFacts,
+  writtenAspects,
+} from "../../defining-aspect";
+
+type KindOfOccurrencePayload = PayloadOf<"kind-of-occurrence">;
+type IndividualOccurrencePayload = PayloadOf<"individual-occurrence">;
+
+/**
+ * The Kind of Occurrence form's payload (#1114). Clarity2 refuses a model
+ * with this tag whose shape doesn't match it before any writer runs, so the
+ * tag is enough here.
+ */
+const isKindOfOccurrencePayload = (
+  model: unknown,
+): model is KindOfOccurrencePayload =>
+  (model as { modelType?: unknown })?.modelType === "kind-of-occurrence";
+
+/** The Individual Occurrence form's payload (#1119), likewise. */
+const isIndividualOccurrencePayload = (
+  model: unknown,
+): model is IndividualOccurrencePayload =>
+  (model as { modelType?: unknown })?.modelType ===
+  OCCURRENCE_MODEL_TYPES.INDIVIDUAL_OCCURRENCE;
+
+const UNTAGGED_INDIVIDUAL =
+  "An individual occurrence is written from the Individual Occurrence form's payload (modelType individual-occurrence, #1119)";
+
+const UNTAGGED_KIND =
+  "A kind of occurrence is written from the Kind of Occurrence form's payload (modelType kind-of-occurrence)";
+
+/** A model without a payload tag; refused. */
+type UntaggedModel = { modelType?: never; [key: string]: unknown };
+
+/** The UIDs in `uids` once each, without empty picks (0). */
+const picked = (uids: Uid[]) => [...new Set(uids.filter(Boolean))];
+
+/** The existing entities a payload names; the new kind is not one of them. */
+export const pickedEntities = (payload: KindOfOccurrencePayload): Uid[] => [
+  ...new Set(
+    [
+      ...payload.supertypes,
+      ...aspectEntities(payload.defining_aspects),
+      ...payload.defining_involvements.map((i) => i.kind),
+    ].filter(Boolean),
+  ),
+];
 
 /**
  * Occurrence Writer
- * Handles fact generation for occurrence models
  *
- * BREAKING CHANGE: Now accepts KindOfOccurrence from quintessential schemas
- * The involvements concept has been removed from the base schema
+ * A kind of occurrence is written from the Kind of Occurrence form's payload
+ * (#1114, docs/dev/modelling-expressions.md), with the new kind on the LH of
+ * its definition facts:
+ * - its specializations (1146), with the library's definition split;
+ * - its defining aspects, as Kind of Physical Object writes them (#1110);
+ * - its defining involvements, occurrence first (DEFINING_INVOLVEMENTS);
+ * - its synonyms, abbreviations, codes, noun forms and active forms.
  *
- * Handles occurrence definition fact generation including:
- * - Core occurrence definition facts (1146: specialization)
- * - Temporal context facts (1741: occurs during, etc.)
- * - Location context facts (1260: takes place in, etc.)
+ * An individual occurrence is written from the Individual Occurrence form's
+ * payload (#1119): its classifications, alternative names, period (picked,
+ * or new with its points, as `openPeriod` writes one), place, involvements,
+ * parts and wholes (1254, part first) and previous and next (1388, earlier
+ * first).
  */
 @Injectable()
 export class OccurrenceWriter implements FactGenerator {
@@ -35,6 +107,7 @@ export class OccurrenceWriter implements FactGenerator {
   constructor(
     private readonly validator: OccurrenceValidator,
     private readonly nameReader: NameReader,
+    private readonly archivistService: ArchivistService,
   ) {}
 
   canHandle(modelType: string): boolean {
@@ -51,500 +124,403 @@ export class OccurrenceWriter implements FactGenerator {
     ];
   }
 
+  /** Any model that isn't one of the two payloads is refused (#1247). */
   validateModel(model: unknown): ValidationResult {
-    return this.validator.validateModel(model);
+    if (
+      isIndividualOccurrencePayload(model) ||
+      isKindOfOccurrencePayload(model)
+    ) {
+      return { valid: true, errors: [], warnings: [] };
+    }
+    const untagged =
+      (model as { nature?: unknown })?.nature === "individual"
+        ? UNTAGGED_INDIVIDUAL
+        : UNTAGGED_KIND;
+    return { valid: false, errors: [untagged], warnings: [] };
+  }
+
+  /**
+   * The Kind of Occurrence checks (#1114) and the Individual Occurrence
+   * checks (#1119), with each picked entity's nature, category and name
+   * from the caller's collections. Any other model is refused by
+   * validateModel.
+   */
+  async checkModel(
+    model: unknown,
+    options: { visibleCollections?: Uid[] },
+  ): Promise<ValidationResult> {
+    if (isIndividualOccurrencePayload(model)) {
+      return this.validator.checkIndividualOccurrence(
+        model,
+        await this.lookUpIndividualPicks(model, options.visibleCollections),
+      );
+    }
+    if (!isKindOfOccurrencePayload(model)) return this.validateModel(model);
+
+    const uids = pickedEntities(model);
+    const names = await this.nameReader.resolveNames(
+      uids,
+      options.visibleCollections,
+    );
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(
+          uids,
+          options.visibleCollections ?? [],
+        )
+      : new Map<Uid, { nature: string; category: string }>();
+    // A new value must not repeat one of its aspect's values.
+    const valuesOf = new Map<Uid, string[]>();
+    for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
+      valuesOf.set(
+        aspect,
+        await this.archivistService.getQualificationNames(
+          aspect,
+          options.visibleCollections ?? [],
+        ),
+      );
+    }
+    return this.validator.checkKindOfOccurrence(model, {
+      metadata,
+      names,
+      valuesOf,
+    });
   }
 
   async generateFacts(
-    model: OccurrenceModel,
+    model:
+      | KindOfOccurrencePayload
+      | IndividualOccurrencePayload
+      | UntaggedModel,
     options?: FactGenerationOptions,
   ): Promise<Fact[]> {
-    // Validate but don't block — form models carry extra fields (modelType, supertypeNames, meta, alt_names)
-    // that the strict Zod schema doesn't know about. Log warnings instead of throwing.
-    const validation = this.validateModel(model);
-    if (!validation.valid) {
-      this.logger.warn(
-        `Occurrence model validation warnings: ${validation.errors.join(", ")}`,
+    if (isKindOfOccurrencePayload(model)) {
+      const facts = await this.kindOfOccurrenceFacts(model, options);
+      this.logger.debug(
+        `Generated ${facts.length} facts for kind of occurrence: ${model.name}`,
       );
+      return facts;
     }
+    if (isIndividualOccurrencePayload(model)) {
+      const facts = await this.individualOccurrenceFacts(model, options);
+      this.logger.debug(
+        `Generated ${facts.length} facts for individual occurrence: ${model.name}`,
+      );
+      return facts;
+    }
+    if (model.nature === "individual") throw new Error(UNTAGGED_INDIVIDUAL);
+    throw new Error(UNTAGGED_KIND);
+  }
 
-    this.logger.debug(`Generating facts for occurrence model: ${model.name}`);
+  /**
+   * A new kind of occurrence, in this order: its specializations, the
+   * supertypes' discriminating aspects, its alternative names, its defining
+   * aspects and its defining involvements. Rows left empty are skipped; the
+   * form's checks report them.
+   */
+  private async kindOfOccurrenceFacts(
+    payload: KindOfOccurrencePayload,
+    options: FactGenerationOptions | undefined,
+  ): Promise<Fact[]> {
+    const { collection } = payload.meta;
+    const R = DEFINING_ASPECT_RELATIONS;
 
-    // Collect all UIDs that need name resolution
-    const uidsToResolve = this.collectUidsForResolution(model);
+    const supertypes = payload.supertypes
+      .map((uid, i) => ({ uid, clause: payload.definitions[i] ?? "" }))
+      .filter((s) => s.uid);
+    const aspects = writtenAspects(payload.defining_aspects);
+    const involvements = payload.defining_involvements.flatMap((row) => {
+      const involvement = definingInvolvement(row.relation);
+      return involvement && row.kind
+        ? [{ ...involvement, kind: row.kind }]
+        : [];
+    });
 
-    // Batch resolve all names upfront (if enabled in options)
+    assertTempUidsLeft(payload.uid, aspects);
+
+    const uidsToResolve = [
+      ...supertypes.map((s) => s.uid),
+      ...aspectEntities(aspects),
+      ...involvements.map((i) => i.kind),
+      ...(aspects.length ? [INTRINSIC_ASPECT_UID] : []),
+    ];
     const nameMap =
       options?.resolveNames !== false
-        ? await this.resolveNames(uidsToResolve)
-        : new Map<number, string>();
+        ? await this.nameReader.resolveNames(
+            [...new Set(uidsToResolve)],
+            options?.visibleCollections,
+          )
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
+    const fact = (
+      lh: Named,
+      rel: Relation,
+      rh: Named,
+      extra: Partial<Fact> = {},
+    ): Fact => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
 
+    const kind: Named = { uid: payload.uid, name: payload.name.trim() };
     const facts: Fact[] = [];
 
-    try {
-      // Generate core occurrence definition facts based on nature
-      if (model.nature === "kind") {
-        const kindFacts = await this.generateKindOfOccurrenceFacts(
-          model as KindOfOccurrence,
-          options,
-          nameMap,
-        );
-        facts.push(...kindFacts);
-      } else if (model.nature === "individual") {
-        const individualFacts = await this.generateIndividualOccurrenceFacts(
-          model as IndividualOccurrence,
-          options,
-          nameMap,
-        );
-        facts.push(...individualFacts);
-      }
-
-      this.logger.debug(
-        `Generated ${facts.length} facts for occurrence: ${model.name}`,
+    for (const { uid, clause } of supertypes) {
+      const supertype = named(uid);
+      facts.push(
+        fact(
+          kind,
+          R.SPECIALIZATION,
+          supertype,
+          definitionOf(supertype.name, clause),
+        ),
       );
-      return facts;
-    } catch (error) {
-      this.logger.error(
-        `Error generating occurrence facts: ${error.message}`,
-        error.stack,
+    }
+
+    facts.push(
+      ...(await discriminatingAspectFacts(
+        supertypes.map((s) => s.uid),
+        aspects,
+        async (uid) =>
+          (
+            await this.archivistService.getFactsWithExactRelation(
+              uid,
+              R.DISCRIMINATING_ASPECT.uid,
+              options?.visibleCollections ?? [],
+            )
+          ).map((f) => f.rh_object_uid),
+        named,
+        fact,
+      )),
+    );
+
+    for (const [key, rel] of Object.entries(
+      KIND_OF_OCCURRENCE_ALT_NAME_RELATIONS,
+    )) {
+      for (const altName of payload.alt_names[
+        key as keyof typeof KIND_OF_OCCURRENCE_ALT_NAME_RELATIONS
+      ]) {
+        const alias = altName.trim();
+        if (!alias) continue;
+        facts.push(
+          fact({ uid: kind.uid, name: alias }, rel, kind, {
+            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
+          }),
+        );
+      }
+    }
+
+    facts.push(...possessedAspectFacts(kind, aspects, named, fact));
+
+    // Occurrence first, as the roles say (4648: role-1 is the occurrence),
+    // with the phrase that reads that way (#1114 D1).
+    for (const { relation, phrase, kind: involved } of involvements) {
+      facts.push(fact(kind, { uid: relation, phrase }, named(involved)));
+    }
+
+    return facts;
+  }
+
+  /**
+   * Looks up the individual's picks in the caller's collections: names,
+   * natures and categories, each involvement relation's ancestors, a
+   * picked period's kinds, and for a new period whether the time kind is
+   * visible.
+   */
+  private async lookUpIndividualPicks(
+    payload: IndividualOccurrencePayload,
+    visibleCollections: Uid[] | undefined,
+  ) {
+    const scope = visibleCollections ?? [];
+    const { period } = payload;
+    const existingPeriod = period.mode === "existing" ? period.period : null;
+    const relations = picked(payload.involvements.map((i) => i.relation));
+    const uids = picked([
+      ...payload.kinds,
+      existingPeriod,
+      payload.place,
+      ...payload.involvements.map((i) => i.entity),
+      ...relations,
+      ...payload.parts,
+      ...payload.wholes,
+      ...payload.previous,
+      ...payload.next,
+    ]);
+    const names = await this.nameReader.resolveNames(uids, visibleCollections);
+    const metadata = uids.length
+      ? await this.archivistService.getEntitiesMetadata(uids, scope)
+      : new Map<Uid, { nature: string; category: string }>();
+    const relationAncestors = new Map(
+      await Promise.all(
+        relations.map(
+          async (r) =>
+            [r, await this.archivistService.getAncestors(r, scope)] as const,
+        ),
+      ),
+    );
+
+    let periodKinds: Uid[] = [];
+    if (
+      existingPeriod &&
+      metadata.get(existingPeriod)?.nature === "individual"
+    ) {
+      const kinds = await this.archivistService.getClassifiers(
+        existingPeriod,
+        scope,
       );
-      throw new Error(`Occurrence fact generation failed: ${error.message}`);
+      const above = await Promise.all(
+        kinds.map((k) => this.archivistService.getAncestors(k, scope)),
+      );
+      periodKinds = [...new Set([...kinds, ...above.flat()])];
     }
+
+    const timeKindFound =
+      period.mode !== "new" ||
+      (await this.archivistService.findSubtypeByName(
+        TIME_IN_MS.supertype,
+        TIME_IN_MS.name,
+        scope,
+      )) !== null;
+
+    return { metadata, names, relationAncestors, periodKinds, timeKindFound };
   }
 
   /**
-   * Generate facts for KindOfOccurrence (specialization relationships)
+   * An individual occurrence (#1119), in this order: its classifications
+   * (the description in both columns), its alternative names, its period
+   * (a new one's facts first), its place, its involvements, occurrence
+   * first, the parts it has and the wholes it is a part of (part first),
+   * and what comes before and after it (earlier first). Rows with an empty
+   * pick are skipped; the form's checks report them. The occurrence has
+   * `uid`; a new period, then its start point and value, then its end
+   * point and value, take the next temporary UIDs.
    */
-  private async generateKindOfOccurrenceFacts(
-    model: KindOfOccurrence,
+  private async individualOccurrenceFacts(
+    payload: IndividualOccurrencePayload,
     options: FactGenerationOptions | undefined,
-    nameMap: Map<number, string>,
   ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const occurrenceUid = model.uid || OCCURRENCE_DEFAULTS.START_UID;
+    const { collection } = payload.meta;
+    const scope = options?.visibleCollections ?? [];
+    const R = INDIVIDUAL_OCCURRENCE_RELATIONS;
+    const { period } = payload;
 
-    // Extract collection from model.meta (form sends { uid, name } object)
-    const metaCollection = (model as any).meta?.collection;
-    const collectionUid: number =
-      typeof metaCollection === 'object' ? metaCollection?.uid :
-      typeof metaCollection === 'number' ? metaCollection :
-      options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID;
-    const collectionName: string =
-      typeof metaCollection === 'object' ? metaCollection?.name :
-      options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME;
+    const kinds = picked(payload.kinds);
+    const involvements = payload.involvements.filter(
+      (i) => i.entity && i.relation,
+    );
+    const parts = picked(payload.parts);
+    const wholes = picked(payload.wholes);
+    const previous = picked(payload.previous);
+    const next = picked(payload.next);
+    const existingPeriod = period.mode === "existing" ? period.period : null;
 
-    // Use passed-in names from form
-    const supertypeNames = (model as any).supertypeNames || [];
+    const uidsToResolve = picked([
+      ...kinds,
+      existingPeriod,
+      payload.place,
+      ...involvements.flatMap((i) => [i.entity, i.relation]),
+      ...parts,
+      ...wholes,
+      ...previous,
+      ...next,
+    ]);
+    const nameMap =
+      options?.resolveNames !== false
+        ? await this.nameReader.resolveNames(
+            uidsToResolve,
+            options?.visibleCollections,
+          )
+        : new Map<Uid, string>();
+    const named = (uid: Uid): Named => ({
+      uid,
+      name: nameMap.get(uid) || `Entity ${uid}`,
+    });
 
-    // Generate specialization facts for each supertype
-    if (model.supertypes && model.supertypes.length > 0) {
-      for (let i = 0; i < model.supertypes.length; i++) {
-        const supertypeUid = model.supertypes[i];
-        const supertypeName =
-          supertypeNames[i] || nameMap.get(supertypeUid) || `Entity ${supertypeUid}`;
+    const fact: FactOf = (lh, rel, rh, extra = {}) => ({
+      lh_object_uid: lh.uid,
+      lh_object_name: lh.name,
+      rel_type_uid: rel.uid,
+      rel_type_name: rel.phrase,
+      rh_object_uid: rh.uid,
+      rh_object_name: rh.name,
+      partial_definition: "",
+      collection_uid: collection.uid,
+      collection_name: collection.name,
+      ...extra,
+    });
 
-        facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
-          rel_type_uid: OCCURRENCE_RELATION_UIDS.SPECIALIZATION_UID,
-          rel_type_name: "is a specialization of",
-          rh_object_uid: supertypeUid,
-          rh_object_name: supertypeName,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          partial_definition: model.definitions?.[0] || "",
-          full_definition: model.definitions?.[0] || "",
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
+    const occurrence: Named = { uid: payload.uid, name: payload.name.trim() };
+    const facts: Fact[] = kinds.map((kind) =>
+      classificationFact(fact, occurrence, named(kind), payload.description),
+    );
+    facts.push(...altNameFacts(fact, occurrence, payload.alt_names));
+
+    const take = tempTaker(payload.uid, "The new period and its points");
+
+    if (existingPeriod) {
+      facts.push(fact(occurrence, R.PERIOD, named(existingPeriod)));
+    } else if (period.mode === "new" && period.start !== null) {
+      const timeKind = await findTimeInMsKind(this.archivistService, scope);
+      const lookups = {
+        findPoint: (name: string) =>
+          this.archivistService.findIndividualByName(
+            POINT_IN_TIME.uid,
+            name,
+            scope,
+          ),
+        findValue: (name: string) =>
+          this.archivistService.findValueByName(timeKind.uid, name, scope),
+        take,
+      };
+      const newPeriod: Named = { uid: take(), name: periodName(period.start) };
+      const start = await resolvePoint(period.start, timeKind, lookups);
+      const end: ResolvedPoint | null =
+        period.end !== null && period.end > period.start
+          ? await resolvePoint(period.end, timeKind, lookups)
+          : null;
+      facts.push(
+        ...periodFacts(fact, { period: newPeriod, start, end, timeKind }),
+      );
+      facts.push(fact(occurrence, R.PERIOD, newPeriod));
     }
 
-    // Generate defining qualitative aspect facts
-    const defAspects = (model as any).defining_qualitative_aspects || [];
-    const defAspectNames = (model as any).defining_qualitative_aspects_names || [];
-    for (let i = 0; i < defAspects.length; i++) {
-      const aspectUid = defAspects[i];
-      if (!aspectUid) continue;
-      const aspectName = defAspectNames[i] || nameMap.get(aspectUid) || `Entity ${aspectUid}`;
-
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: 5283, // is by definition qualified as
-        rel_type_name: "is by definition qualified as",
-        rh_object_uid: aspectUid,
-        rh_object_name: aspectName,
-        partial_definition: `${model.name} is by definition qualified as ${aspectName}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
+    if (payload.place) {
+      facts.push(fact(occurrence, R.PLACE, named(payload.place)));
     }
 
-    // Generate defining component facts (sub-occurrences)
-    const defComps = (model as any).defining_components || [];
-    const defCompNames = (model as any).defining_components_names || [];
-    for (let i = 0; i < defComps.length; i++) {
-      const compUid = defComps[i];
-      if (!compUid) continue;
-      const compName = defCompNames[i] || nameMap.get(compUid) || `Entity ${compUid}`;
-
-      facts.push({
-        lh_object_uid: compUid,
-        lh_object_name: compName,
-        rel_type_uid: 5519, // is by definition a possible part of a
-        rel_type_name: "is by definition a possible part of a",
-        rh_object_uid: occurrenceUid,
-        rh_object_name: model.name,
-        partial_definition: `${compName} is by definition a possible part of a ${model.name}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
+    for (const { entity, relation } of involvements) {
+      const phrase = await forwardPhrase(
+        this.archivistService,
+        relation,
+        named(relation).name,
+        scope,
+      );
+      facts.push(fact(occurrence, { uid: relation, phrase }, named(entity)));
     }
 
-    // Generate defining involvement facts
-    // Storage format: [[[entityUid, relationUid, entityName, relationName], ...], ...] (groups of pairs)
-    // Entity is lh_object (the involved thing), occurrence is rh_object (what it's involved in)
-    const defInvolvements = (model as any).defining_involvements || [];
-    for (const group of defInvolvements) {
-      if (!Array.isArray(group)) continue;
-      for (const tuple of group) {
-        if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
-        const entityUid = tuple[0];
-        const relationUid = tuple[1];
-        const entityName = tuple[2] || nameMap.get(entityUid) || `Entity ${entityUid}`;
-        const relationName = tuple[3] || nameMap.get(relationUid) || `relation ${relationUid}`;
-        facts.push({
-          lh_object_uid: entityUid,
-          lh_object_name: entityName,
-          rel_type_uid: relationUid,
-          rel_type_name: relationName,
-          rh_object_uid: occurrenceUid,
-          rh_object_name: model.name,
-          partial_definition: `${entityName} ${relationName} ${model.name}`,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
+    for (const part of parts) {
+      facts.push(fact(named(part), R.COMPOSITION, occurrence));
     }
-
-    // Generate possible involvement facts
-    const posInvolvements = (model as any).possible_involvements || [];
-    for (const group of posInvolvements) {
-      if (!Array.isArray(group)) continue;
-      for (const tuple of group) {
-        if (!Array.isArray(tuple) || !tuple[0] || !tuple[1]) continue;
-        const entityUid = tuple[0];
-        const relationUid = tuple[1];
-        const entityName = tuple[2] || nameMap.get(entityUid) || `Entity ${entityUid}`;
-        const relationName = tuple[3] || nameMap.get(relationUid) || `relation ${relationUid}`;
-        facts.push({
-          lh_object_uid: entityUid,
-          lh_object_name: entityName,
-          rel_type_uid: relationUid,
-          rel_type_name: relationName,
-          rh_object_uid: occurrenceUid,
-          rh_object_name: model.name,
-          partial_definition: `${entityName} ${relationName} ${model.name}`,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
+    for (const whole of wholes) {
+      facts.push(fact(occurrence, R.COMPOSITION, named(whole)));
     }
-
-    // Note: period/place of occurrence are instance-level relations (4872/5082),
-    // not applicable to kind-of-occurrence. See individual-occurrence path.
-
-    // Generate alternative name facts
-    facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
-
-    return facts;
-  }
-
-  /**
-   * Generate facts for IndividualOccurrence (classification and temporal relationships)
-   */
-  private async generateIndividualOccurrenceFacts(
-    model: IndividualOccurrence,
-    options: FactGenerationOptions | undefined,
-    nameMap: Map<number, string>,
-  ): Promise<Fact[]> {
-    const facts: Fact[] = [];
-    const occurrenceUid = model.uid || OCCURRENCE_DEFAULTS.START_UID;
-
-    // Extract collection from model.meta (form sends { uid, name } or number)
-    const metaCollection = (model as any).meta?.collection;
-    const collectionUid: number =
-      typeof metaCollection === 'object' ? metaCollection?.uid :
-      typeof metaCollection === 'number' ? metaCollection :
-      options?.collection?.uid || OCCURRENCE_DEFAULTS.COLLECTION_UID;
-    const collectionName: string =
-      typeof metaCollection === 'object' ? metaCollection?.name :
-      options?.collection?.name || OCCURRENCE_DEFAULTS.COLLECTION_NAME;
-
-    const classifierNames = (model as any).classifierNames || [];
-
-    // Generate classification facts for each classifier
-    if (model.classifiers && model.classifiers.length > 0) {
-      for (let i = 0; i < model.classifiers.length; i++) {
-        const classifierUid = model.classifiers[i];
-        const classifierName =
-          classifierNames[i] || nameMap.get(classifierUid) || `Entity ${classifierUid}`;
-
-        facts.push({
-          lh_object_uid: occurrenceUid,
-          lh_object_name: model.name,
-          rel_type_uid: 1225, // is classified as a
-          rel_type_name: "is classified as a",
-          rh_object_uid: classifierUid,
-          rh_object_name: classifierName,
-          collection_uid: collectionUid,
-          collection_name: collectionName,
-          partial_definition: `${model.name} is classified as a ${classifierName}`,
-          language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-          approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-        });
-      }
+    for (const earlier of previous) {
+      facts.push(fact(named(earlier), R.SEQUENCE, occurrence));
     }
-
-    // Handle temporal context
-    const periodUid = (model as any).period_of_occurrence;
-    const periodName = (model as any).period_of_occurrence_name;
-    if (periodUid) {
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.OCCURS_DURING_UID,
-        rel_type_name: "occurs during",
-        rh_object_uid: periodUid,
-        rh_object_name: periodName || nameMap.get(periodUid) || `Entity ${periodUid}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        partial_definition: `${model.name} occurs during ${periodName || ''}`,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
-
-    // Handle spatial context
-    const placeUid = (model as any).place_of_occurrence;
-    const placeName = (model as any).place_of_occurrence_name;
-    if (placeUid) {
-      facts.push({
-        lh_object_uid: occurrenceUid,
-        lh_object_name: model.name,
-        rel_type_uid: OCCURRENCE_RELATION_UIDS.TAKES_PLACE_IN_UID,
-        rel_type_name: "takes place in",
-        rh_object_uid: placeUid,
-        rh_object_name: placeName || nameMap.get(placeUid) || `Entity ${placeUid}`,
-        collection_uid: collectionUid,
-        collection_name: collectionName,
-        partial_definition: `${model.name} takes place in ${placeName || ''}`,
-        language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-        approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-      });
-    }
-
-    // Generate alternative name facts
-    facts.push(...this.generateAlternativeNameFacts(model, collectionUid, collectionName));
-
-    return facts;
-  }
-
-  /**
-   * Generate facts for alternative names (synonyms, abbreviations, codes, inverses)
-   */
-  private generateAlternativeNameFacts(
-    model: KindOfOccurrence | IndividualOccurrence,
-    collectionUid: number,
-    collectionName: string,
-  ): Fact[] {
-    const facts: Fact[] = [];
-    const alt_names = (model as any).alt_names;
-
-    if (!model.uid || !model.name || !alt_names) {
-      return facts;
-    }
-
-    if (alt_names.synonyms?.length) {
-      for (const synonym of alt_names.synonyms) {
-        if (synonym.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: synonym,
-            rel_type_uid: 1981,
-            rel_type_name: "is a synonym of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${synonym}' is a synonym of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.abbrevs?.length) {
-      for (const abbreviation of alt_names.abbrevs) {
-        if (abbreviation.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: abbreviation,
-            rel_type_uid: 1982,
-            rel_type_name: "is an abbreviation of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${abbreviation}' is an abbreviation of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.codes?.length) {
-      for (const code of alt_names.codes) {
-        if (code.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: code,
-            rel_type_uid: 1983,
-            rel_type_name: "is a code for",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${code}' is a code for '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
-    }
-
-    if (alt_names.inverses?.length) {
-      for (const inverse of alt_names.inverses) {
-        if (inverse.trim()) {
-          facts.push({
-            lh_object_uid: model.uid,
-            lh_object_name: inverse,
-            rel_type_uid: 1986,
-            rel_type_name: "is an inverse of",
-            rh_object_uid: model.uid,
-            rh_object_name: model.name,
-            partial_definition: `'${inverse}' is an inverse of '${model.name}'`,
-            collection_uid: collectionUid,
-            collection_name: collectionName,
-            language_uid: OCCURRENCE_DEFAULTS.LANGUAGE_UID,
-            approval_status: OCCURRENCE_DEFAULTS.APPROVAL_STATUS,
-          });
-        }
-      }
+    for (const later of next) {
+      facts.push(fact(occurrence, R.SEQUENCE, named(later)));
     }
 
     return facts;
-  }
-
-  /**
-   * Collect all UIDs that need name resolution from the model
-   */
-  private collectUidsForResolution(model: OccurrenceModel): number[] {
-    const uids: number[] = [];
-
-    if (model.nature === "kind") {
-      const kindModel = model as KindOfOccurrence;
-      // Collect from supertypes
-      if (kindModel.supertypes) {
-        uids.push(...kindModel.supertypes);
-      }
-      // Collect from defining involvements
-      const defInv = (kindModel as any).defining_involvements || [];
-      for (const group of defInv) {
-        if (!Array.isArray(group)) continue;
-        for (const tuple of group) {
-          if (Array.isArray(tuple)) {
-            if (typeof tuple[0] === "number") uids.push(tuple[0]);
-            if (typeof tuple[1] === "number") uids.push(tuple[1]);
-          }
-        }
-      }
-      // Collect from possible involvements
-      const posInv = (kindModel as any).possible_involvements || [];
-      for (const group of posInv) {
-        if (!Array.isArray(group)) continue;
-        for (const tuple of group) {
-          if (Array.isArray(tuple)) {
-            if (typeof tuple[0] === "number") uids.push(tuple[0]);
-            if (typeof tuple[1] === "number") uids.push(tuple[1]);
-          }
-        }
-      }
-    } else if (model.nature === "individual") {
-      const individualModel = model as IndividualOccurrence;
-      // Collect from classifiers
-      if (individualModel.classifiers) {
-        uids.push(...individualModel.classifiers);
-      }
-      // Collect UIDs from involvements tuples
-      if (individualModel.involvements) {
-        for (const involvement of individualModel.involvements) {
-          const [entity, relation] = involvement;
-          // Extract entity UID
-          if (typeof entity === "number") {
-            uids.push(entity);
-          } else if (entity && typeof entity === "object") {
-            uids.push((entity as any).uid);
-          }
-          // Extract relation UID
-          if (typeof relation === "number") {
-            uids.push(relation);
-          } else if (
-            relation &&
-            typeof relation === "object" &&
-            (relation as any).uid
-          ) {
-            uids.push((relation as any).uid);
-          }
-        }
-      }
-    }
-
-    // Return unique UIDs
-    return [...new Set(uids)];
-  }
-
-  /**
-   * Batch resolve entity names from UIDs
-   */
-  private async resolveNames(uids: number[]): Promise<Map<number, string>> {
-    if (!uids || uids.length === 0) {
-      return new Map();
-    }
-
-    try {
-      const response = await this.nameReader.getNameBatch(uids, []);
-      const nameMap = new Map<number, string>();
-
-      response.names.forEach((item) => {
-        nameMap.set(item.uid, item.name);
-      });
-
-      return nameMap;
-    } catch (error) {
-      this.logger.warn("Failed to resolve names, using placeholders", error);
-      return new Map();
-    }
   }
 }
