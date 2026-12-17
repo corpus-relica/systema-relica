@@ -1,10 +1,9 @@
 # The appliance: a local Relica built like a deployment
 
-A second, long-lived Relica on your machine, kept apart from the dev stack,
-for running applications against a Relica that doesn't change under them.
-It runs the release artifact a server deployment runs, laid out the same
-way (nginx in front, the services under pm2), so using it also tests the
-deploy path.
+A long-lived Relica on your own machine, for running applications against
+a Relica that doesn't change under them. It runs the release artifact a
+server deployment runs, laid out the same way (nginx in front, the services
+under pm2), so using it also tests the deploy path.
 
 | | Dev stack | Appliance |
 |---|---|---|
