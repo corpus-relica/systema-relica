@@ -7,8 +7,8 @@ Redis, published on one port of your machine.
 
 To work on Relica's code instead, use dev mode: see
 [Developing Relica](../README.md#developing-relica).
-[`docs/deployment.md`](deployment.md) describes the maintainer's own server
-deployment, as an example.
+[`docs/deployment.md`](deployment.md) shows a server setup (PM2, nginx with
+TLS, DigitalOcean droplets, GitHub Actions) as a worked example.
 
 - **Address:** `http://localhost:8204`, nginx in front of everything,
   published on 127.0.0.1 only.

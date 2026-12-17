@@ -2,7 +2,7 @@
 
 # Deployment
 
-> This is the maintainer's own deployment (relica.dev and stage.relica.dev), kept as an example. To run your own instance, use the appliance: see [Running your own Relica](self-hosting.md).
+> Running Relica on servers: PM2, nginx with TLS, DigitalOcean droplets and GitHub Actions, with the scripts set up for two servers, stage and prod. To run your own instance, use the appliance (see [Running your own Relica](self-hosting.md)); read this page as a worked example of a server setup.
 
 ## PM2 Deployment
 

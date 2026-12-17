@@ -153,7 +153,7 @@ CONTEXT.md        The project's vocabulary — start here if a term is unclear
 - [`docs/dev/ADR/`](docs/dev/ADR/) — architecture decision records
 - [`docs/METHOD_RUNTIME_API.md`](docs/METHOD_RUNTIME_API.md) — the method runtime
 - [`docs/self-hosting.md`](docs/self-hosting.md) — running your own instance with the appliance
-- [`docs/deployment.md`](docs/deployment.md) — the maintainer's production deployment, as an example: PM2, CI/CD, nginx, backups
+- [`docs/deployment.md`](docs/deployment.md) — running Relica on servers, as a worked example: PM2, CI/CD, nginx, backups
 - [thinking.relica.io](https://thinking.relica.io) — essays on the ideas behind it
 
 ## Contributing
