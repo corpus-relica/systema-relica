@@ -41,13 +41,10 @@ A database installed from a ref's `db/init.sql` and seeds already has what
 every migration of that ref does, because each migration changed the seeds
 and `db/init.sql` with it. Applying them again would do harm: a data
 migration's `INSERT` would write its rows a second time. So a fresh install
-records them as applied without running them. The appliance does it with:
-
-```bash
-docker/appliance/appliance.sh migrate --mark-applied all
-```
-
-On a ref with no migration file this marks nothing.
+records them as applied without running them. The appliance does it by
+itself on its first `up` (`migrate.sh --baseline-if-fresh`: only when the
+database has no migration record and no data). On a ref with no migration
+file this records nothing.
 
 ## Two tables of facts
 
@@ -127,7 +124,7 @@ docker/appliance/appliance.sh migrate --mark-applied all|<file>...
 ```
 
 `appliance.sh upgrade` runs the dry run and then the migrations itself. See
-`docs/dev/appliance.md`.
+`docs/self-hosting.md`.
 
 ### A droplet
 

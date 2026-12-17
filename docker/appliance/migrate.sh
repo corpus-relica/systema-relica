@@ -3,7 +3,7 @@
 # =============================================================================
 # MIGRATE - apply db/migrations to the appliance's database, and remember them
 # =============================================================================
-# Runs inside the appliance image (#1409), which carries the db/ of the ref it
+# Runs inside the appliance image, which carries the db/ of the ref it
 # was built from, so an upgrade applies exactly the migrations that ship with
 # the new code. Nothing else records which migrations a database has (they are
 # applied by hand on the droplets), so this keeps its own table,

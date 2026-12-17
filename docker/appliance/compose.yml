@@ -1,15 +1,15 @@
 # =============================================================================
-# Relica appliance (#1409): a long-lived instance beside the dev stack
+# Relica appliance: your own Relica on one machine (docs/self-hosting.md)
 # =============================================================================
 # Use it through docker/appliance/appliance.sh, which passes the env file
 # (`--env-file`, default ~/.config/relica-appliance/appliance.env) for the
 # ${…} values below.
 #
-# Nothing here may collide with dev's docker-compose.yml: dev runs containers
-# named `postgres` and `redis` on 127.0.0.1:5432/6379 and network rlc-net.
 # The appliance has its own project, container names, network and volumes,
-# and publishes ONE port, nginx, on 127.0.0.1 only: Archivist and Aperture
-# take no authentication, and setup stays open until the first admin exists.
+# so it runs beside the repository's own docker-compose.yml without
+# colliding, and publishes ONE port, nginx, on 127.0.0.1 only: Archivist and
+# Aperture take no authentication, and setup stays open until the first
+# admin exists.
 
 name: relica-appliance
 
@@ -34,7 +34,7 @@ services:
 
   redis:
     container_name: relica-appliance-redis
-    # Same version as dev: an RDB is not readable by an older Redis.
+    # A backup's RDB is not readable by an older Redis: never lower this.
     image: redis:8.8
     restart: unless-stopped
     command:

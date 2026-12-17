@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # =============================================================================
-# APPLIANCE - run a long-lived Relica beside the dev stack (#1409)
+# APPLIANCE - run your own Relica on one machine
 # =============================================================================
 # One image (the release artifact under pm2 + nginx), its own Postgres and
-# Redis, one port on 127.0.0.1. Runbook: docs/dev/appliance.md.
+# Redis, one port on 127.0.0.1. Guide: docs/self-hosting.md.
 #
 #   appliance.sh init               create the env file with fresh secrets
 #   appliance.sh build [ref]        build an image from a git ref (default
@@ -37,10 +37,6 @@
 #
 # Settings: APPLIANCE_ENV_FILE (default ~/.config/relica-appliance/
 # appliance.env), APPLIANCE_BACKUP_DIR (default ~/relica-appliance/backups).
-#
-# Every docker command names the appliance's own project and containers,
-# never dev's `postgres`/`redis`, and nothing here reads the checkout's
-# .env files (they hold dev's settings).
 
 set -euo pipefail
 
@@ -79,7 +75,6 @@ need_env() {
 }
 
 setting() {
-  # One value from the env file, without sourcing it.
   grep -E "^$1=" "$APPLIANCE_ENV_FILE" | tail -1 | cut -d= -f2- || true
 }
 
@@ -115,7 +110,7 @@ cmd_init() {
       "$HERE/appliance.env.example" > "$APPLIANCE_ENV_FILE"
   )
   echo "Wrote $APPLIANCE_ENV_FILE (mode 600) with fresh database and JWT secrets."
-  echo "The AI keys in it (ANTHROPIC_API_KEY, OPENAI_API_KEY, TYPESAFE_API_KEY) are optional; README.md says what each adds."
+  echo "The AI keys in it (ANTHROPIC_API_KEY, OPENAI_API_KEY, TYPESAFE_API_KEY) are optional; docs/self-hosting.md says what each adds."
 }
 
 head_sha() { git -C "$REPO" rev-parse --short HEAD; }
@@ -334,7 +329,6 @@ cmd_upgrade() {
   read -r -p "Apply them and restart on $sha? [y/N] " ok || ok=""
   [ "$ok" = "y" ] || die "cancelled; still running $running ($IMAGE:$sha is built, nothing changed)"
 
-  # Only now does $sha become current: migrate runs it, then up starts it.
   make_current "$sha"
   cmd_migrate
   compose up -d
