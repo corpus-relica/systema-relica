@@ -7,7 +7,7 @@
 
 ## Context
 
-While implementing bidirectional transformations in Clarity2 (the semantic layer) in service of prototypical Sightcone implmentation, we encountered significant performance and architectural issues with our Neo4j-based fact storage. The MVP implementation required multiple database round trips per object subcomponent (M+N problem), resulting in multi-second query times for just a handful of objects.
+While implementing bidirectional transformations in Clarity2 (the semantic layer) in service of a prototype application built on Relica, we encountered significant performance and architectural issues with our Neo4j-based fact storage. The MVP implementation required multiple database round trips per object subcomponent (M+N problem), resulting in multi-second query times for just a handful of objects.
 
 This performance issue triggered a deeper architectural review of how we wanted to interact with the fact store. We realized we needed a Datalog-style pull API that could:
 - Fetch nested/hierarchical data in a single query

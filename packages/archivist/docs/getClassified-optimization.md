@@ -57,8 +57,8 @@ Created comprehensive test suite in `packages/archivist/src/fact/__tests__/getCl
 - Proper handling of empty results
 - Non-recursive mode still works correctly
 
-## Integration with Sightcone
-This optimization is particularly beneficial for Sightcone when:
+## Integration with client applications
+This optimization is particularly beneficial to client applications when:
 - Displaying all instances of a type and its subtypes
 - Building type hierarchies with instance counts
 - Filtering entities by classification in recursive mode

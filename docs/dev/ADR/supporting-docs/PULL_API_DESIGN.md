@@ -8,7 +8,7 @@ This document outlines the design of a Pull API for Archivist that enables effic
 
 ### The Challenge
 
-Lightcone and other domain applications need to work with hierarchical domain objects (e.g., Meetings with participants, temporal data, and information aspects), but the underlying data model consists of atomic facts in a triple/quad structure:
+Domain applications need to work with hierarchical domain objects (e.g., Meetings with participants, temporal data, and information aspects), but the underlying data model consists of atomic facts in a triple/quad structure:
 
 ```sql
 fact_uid | lh_object_uid | rel_type_uid | rh_object_uid | lh_object_name | rel_type_name | rh_object_name | ...metadata
@@ -62,10 +62,10 @@ Key insights:
 
 ### Real-World Example: Meeting Structure
 
-Using Lightcone's actual Meeting implementation as our guide:
+Using a client application's actual Meeting implementation as our guide:
 
 ```typescript
-// What Lightcone needs to construct
+// What the client application needs to construct
 interface Meeting {
   id: number;
   title: string;
@@ -892,13 +892,13 @@ The inline `_factUid` approach naturally handles scalar siblings (e.g., `.period
 4. **Implementation Velocity**: Defer pagination/conditional traversal until after the demo; document these as known gaps for stakeholders.
 
 ### Integration Surface
-- New WebSocket action `clarity/pull-fetch` exposes the API to Lightcone via Portal. Clarity orchestrates the call to Archivist's `pull:fetch`, keeping spec storage and caching centralized in the semantic layer.
+- New WebSocket action `clarity/pull-fetch` exposes the API to client applications via Portal. Clarity orchestrates the call to Archivist's `pull:fetch`, keeping spec storage and caching centralized in the semantic layer.
 
 ## Success Metrics
 
 1. **Performance**: <50ms for typical Meeting object
 2. **Correctness**: All fact UIDs traceable
-3. **Usability**: Lightcone can consume without transformation
+3. **Usability**: client applications can consume without transformation
 4. **Scalability**: Handles 3+ levels of nesting
 5. **Maintainability**: New relation types easily added
 
