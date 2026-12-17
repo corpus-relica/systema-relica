@@ -5,13 +5,13 @@ a Relica that doesn't change under them. It runs the release artifact a
 server deployment runs, laid out the same way (nginx in front, the services
 under pm2), so using it also tests the deploy path.
 
-| | Dev stack | Appliance |
-|---|---|---|
-| Address | Viewfinder dev server, Portal on `localhost:2204` | `http://localhost:8204` (nginx in front of everything) |
-| Code | your working tree, nest watch | a built image of one git ref (default `origin/main`) |
-| Postgres / Redis | containers `postgres`, `redis` on 5432/6379 | containers `relica-appliance-postgres`, `relica-appliance-redis`, not published |
-| Data | whatever dev holds | its own volumes, from a fresh setup |
-| Settings | `.env.local` | `~/.config/relica-appliance/appliance.env` (mode 600) |
+- **Address:** `http://localhost:8204`, nginx in front of everything,
+  published on 127.0.0.1 only.
+- **Code:** a built image of one git ref (default `origin/main`).
+- **Postgres and Redis:** containers `relica-appliance-postgres` and
+  `relica-appliance-redis`, not published, with their own volumes; the
+  data starts from a fresh setup.
+- **Settings:** `~/.config/relica-appliance/appliance.env` (mode 600).
 
 Everything is driven by `docker/appliance/appliance.sh`. Files:
 `Dockerfile` (the image), `compose.yml` (the three containers),
@@ -164,8 +164,6 @@ settings), then `appliance.sh embeddings backfill`.
 - Not reachable from other machines: nginx is published on 127.0.0.1.
   Exposing it would need TLS and a look at what is open before the first
   admin exists.
-- Not a copy of your dev data: it starts from a fresh setup, and `restore`
-  takes only the appliance's own backups.
 - Not built from your working tree: only committed refs, through
   `git archive`. The viewfinder build bakes its whole environment into the
   bundle (`vite.config.ts` `define`), so building from a checkout with
