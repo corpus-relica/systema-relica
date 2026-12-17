@@ -134,11 +134,13 @@ describe("EmbeddingClient", () => {
   });
 
   it("keeps answering not_configured during the cooldown, without asking NOUS", async () => {
-    const embed = jest.fn(async (_request: any): Promise<any> => ({
-      ok: false as const,
-      code: "not_configured" as const,
-      message: "OPENAI_API_KEY is not set for NOUS",
-    }));
+    const embed = jest.fn(
+      async (_request: any): Promise<any> => ({
+        ok: false as const,
+        code: "not_configured" as const,
+        message: "OPENAI_API_KEY is not set for NOUS",
+      }),
+    );
     const { client, advance } = setup(embed);
     const noKey = {
       ok: false,
