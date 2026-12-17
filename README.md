@@ -25,7 +25,55 @@ Systema Relica co-locates data with its meaning. Meaning is encoded at the point
 
 ## Quick start
 
-**Prerequisites:** Node.js 22+, Yarn, Python 3.10+ (for NOUS), Docker 24+ with Compose. 8GB RAM minimum, 16GB recommended.
+Run your own Relica with the appliance: one Docker image holding every service, with its own Postgres and Redis. It is the one way to run your own instance, production included while Relica is a prototype.
+
+**Prerequisites:** Docker 24+ with Compose v2 (on Docker Desktop, give its VM 12 GB or more while building), git, openssl. Linux is tested; macOS and Windows (WSL2) are covered in [`docs/self-hosting.md`](docs/self-hosting.md).
+
+```bash
+git clone https://github.com/corpus-relica/systema-relica.git
+cd systema-relica
+
+docker/appliance/appliance.sh init     # settings with fresh secrets, in ~/.config/relica-appliance/
+docker/appliance/appliance.sh build    # builds the checked-out commit: on a fresh clone, the latest release
+docker/appliance/appliance.sh up
+```
+
+Then open http://localhost:8204. The setup wizard creates your admin account and seeds the knowledge graph from `seed_xls/`; the first seed takes a few minutes. [`docs/self-hosting.md`](docs/self-hosting.md) covers the requirements, the AI keys, backups and upgrades.
+
+### API tokens
+
+Programs that call Relica's API on your behalf sign in with an API token instead of your password:
+
+1. Sign in to the Viewfinder with your username and password.
+2. Open **Settings** (the gear in the top bar), find **API Access Tokens** and choose **Create Token**. Give it a name.
+3. Copy the token (it starts with `srt_`). It is shown only once; revoke it on the same page when you no longer need it.
+4. Send it as a bearer token to the address your Relica is served at: `http://localhost:8204` for the appliance, `http://localhost:2204` (Portal) in dev mode:
+
+```bash
+curl -H "Authorization: Bearer srt_…" http://localhost:8204/method/all
+```
+
+A token acts as the user who made it, with that user's collections, but never as an admin, even an admin's token: the admin-only actions (defining methods, library edits, user management) need a username and password sign-in. A token can't make or revoke tokens either.
+
+### AI keys (all optional)
+
+Relica runs without any of them; each one switches on a part of NOUS. Put them in the appliance's env file (`~/.config/relica-appliance/appliance.env`), or in `.env` in dev mode, and leave the ones you don't have empty: a placeholder value counts as a key, and the feature then fails with the provider's error instead of switching off.
+
+| Key | Adds | Without it |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | NOUS chat, document importer | chat and import fail. `NOUS_AGENT_MODEL` switches chat to another provider and `NOUS_IMPORT_MODEL` the importer (in the root `.env` for local runs; under pm2, export them before `pm2 start`) |
+| `OPENAI_API_KEY` | meaning search (embeddings), definition helper | search by name only; Suggest does nothing |
+| `TYPESAFE_API_KEY` | resolve judge, supertype placer | verdicts `ambiguous`, statuses `review` |
+
+- **TypeSafe.** The judge and the placer use TypeSafe's Jev model; a key comes with an account at [typesafe.ai](https://typesafe.ai/). The resolve judge can already use OpenAI's [Decisions API](https://developers.openai.com/api/docs/guides/decisions) instead (`JUDGE_PROVIDER=openai`, with `OPENAI_API_KEY`); the placer can't yet, and support for it is planned.
+- **What leaves your machine.** Chat sends graph text to the chat model's provider, and the judge's evidence cards and the placer's taxonomy go to theirs; both can hold text from your private collections.
+- **`calibrated`.** Resolve and suggest-supertype answer `calibrated: false` by default: their settings were measured on the Gellish 2012 library, with evaluation sets kept in a private repository, and haven't been measured on the 2020 library yet (#49).
+
+## Developing Relica
+
+Dev mode runs every service from source, with live reload, for working on Relica itself. To run Relica, use the appliance (Quick start above).
+
+**Prerequisites:** Node.js 22+, Yarn, Python 3.10+ (for NOUS), Docker 24+ with Compose, [tmux](https://github.com/tmux/tmux). 8GB RAM minimum, 16GB recommended.
 
 ```bash
 git clone https://github.com/corpus-relica/systema-relica.git
@@ -55,35 +103,6 @@ yarn start:dev
 Then open the Viewfinder at http://localhost:5173. On first run, Prism walks you through creating an admin account and seeds the knowledge graph from `seed_xls/` — this takes a few minutes.
 
 **Troubleshooting:** check the databases are up (`docker compose ps`), the gateway answers (`curl http://localhost:2204/health`), and nothing else is on ports 2204, 3000–3006, or 5173.
-
-### API tokens
-
-Programs that call Relica's API on your behalf sign in with an API token instead of your password:
-
-1. Sign in to the Viewfinder with your username and password.
-2. Open **Settings** (the gear in the top bar), find **API Access Tokens** and choose **Create Token**. Give it a name.
-3. Copy the token (it starts with `srt_`). It is shown only once; revoke it on the same page when you no longer need it.
-4. Send it to Portal as a bearer token, at `http://localhost:2204` for this dev setup or the address your Relica is served at (`http://localhost:8204` for the [appliance](docs/dev/appliance.md)):
-
-```bash
-curl -H "Authorization: Bearer srt_…" http://localhost:2204/method/all
-```
-
-A token acts as the user who made it, with that user's collections, but never as an admin, even an admin's token: the admin-only actions (defining methods, library edits, user management) need a username and password sign-in. A token can't make or revoke tokens either.
-
-### AI keys (all optional)
-
-Relica runs without any of them; each one switches on a part of NOUS. Put them in `.env` and leave the ones you don't have empty: a placeholder value counts as a key, and the feature then fails with the provider's error instead of switching off.
-
-| Key | Adds | Without it |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | NOUS chat, document importer | chat and import fail. `NOUS_AGENT_MODEL` switches chat to another provider and `NOUS_IMPORT_MODEL` the importer (in the root `.env` for local runs; under pm2, export them before `pm2 start`) |
-| `OPENAI_API_KEY` | meaning search (embeddings), definition helper | search by name only; Suggest does nothing |
-| `TYPESAFE_API_KEY` | resolve judge, supertype placer | verdicts `ambiguous`, statuses `review` |
-
-- **TypeSafe.** The judge and the placer use TypeSafe's Jev model; a key comes with an account at [typesafe.ai](https://typesafe.ai/). The resolve judge can already use OpenAI's [Decisions API](https://developers.openai.com/api/docs/guides/decisions) instead (`JUDGE_PROVIDER=openai`, with `OPENAI_API_KEY`); the placer can't yet, and support for it is planned.
-- **What leaves your machine.** Chat sends graph text to the chat model's provider, and the judge's evidence cards and the placer's taxonomy go to theirs; both can hold text from your private collections.
-- **`calibrated`.** Resolve and suggest-supertype answer `calibrated: false` by default: their settings were measured on the Gellish 2012 library, with evaluation sets kept in a private repository, and haven't been measured on the 2020 library yet (#49).
 
 ## Architecture
 
@@ -123,7 +142,8 @@ packages/         TypeScript services, UIs, and shared libraries
 packages_py/nous  AI service (Python)
 db/               Schema and migrations
 seed_xls/         Base ontology: Gellish dictionary (own terms) + Relica extensions
-docs/             Method runtime docs, ADRs (docs/dev/ADR), deployment
+docker/appliance/ The appliance: your own Relica in one Docker image
+docs/             Self-hosting, method runtime docs, ADRs (docs/dev/ADR), deployment
 CONTEXT.md        The project's vocabulary — start here if a term is unclear
 ```
 
@@ -132,6 +152,7 @@ CONTEXT.md        The project's vocabulary — start here if a term is unclear
 - [`CONTEXT.md`](CONTEXT.md) — project vocabulary
 - [`docs/dev/ADR/`](docs/dev/ADR/) — architecture decision records
 - [`docs/METHOD_RUNTIME_API.md`](docs/METHOD_RUNTIME_API.md) — the method runtime
+- [`docs/self-hosting.md`](docs/self-hosting.md) — running your own instance with the appliance
 - [`docs/deployment.md`](docs/deployment.md) — the maintainer's production deployment, as an example: PM2, CI/CD, nginx, backups
 - [thinking.relica.io](https://thinking.relica.io) — essays on the ideas behind it
 
