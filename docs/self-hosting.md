@@ -77,9 +77,10 @@ library, builds the taxonomy caches, embeds the corpus (with
 Setup is open to anyone who can reach the port until the admin exists,
 which is why the port is published on 127.0.0.1 only.
 
-The first seed took about 16 minutes with `OPENAI_API_KEY` set and about 50
-minutes without it, measured on release 0.19.0 on a 32-CPU Linux machine
-(Docker Desktop, its VM given 13.6 GB), each from an empty database:
+The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and up to an
+hour without it for now. Measured on release 0.19.0 on a 32-CPU Linux machine
+(Docker Desktop, its VM given 13.6 GB), each from an empty database, it took
+16 minutes with the key and 50 without:
 
 - with the key: the seed 7 minutes, the caches half a minute, the
   embeddings 8 minutes;

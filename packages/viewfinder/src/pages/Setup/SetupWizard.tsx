@@ -425,7 +425,7 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
 
         <Box sx={{ mt: 4 }}>
           <Typography variant="body2" color="textSecondary">
-            Setup takes about 16 minutes with an OpenAI key, and up to an hour
+            Setup takes 15–20 minutes with an OpenAI key, and up to an hour
             without one for now
           </Typography>
         </Box>

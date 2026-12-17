@@ -30,8 +30,8 @@ REWORDED_APPLIANCE_FILES = (
 MAINTAINER_FRAMING = re.compile(r"beside the dev stack|dogfood|#1409|/home/", re.IGNORECASE)
 OLD_PAGE_LINK = re.compile(r"dev/appliance\.md|\]\(\.\./appliance\.md\)")
 OWN_INSTANCE = "run your own instance"
-SEED_WITH_KEY = re.compile(r"(\d+) minutes with `OPENAI_API_KEY`")
-SEED_WITHOUT_KEY = re.compile(r"(\d+) minutes without it")
+SEED_WITH_KEY = re.compile(r"(\d+–\d+) minutes with")
+SEED_WITHOUT_KEY = "up to an hour without"
 
 
 def _prose(path: Path) -> str:
@@ -129,25 +129,16 @@ def test_the_self_hosting_page_says_which_hosts_are_tested():
         assert needed in text, f"docs/self-hosting.md doesn't say {needed!r} about the hosts"
 
 
-def test_the_readme_and_the_self_hosting_page_give_the_same_measured_seed_time():
-    pages = {
+def test_the_readme_the_self_hosting_page_and_the_wizard_give_the_same_seed_time():
+    places = {
         "README.md's Quick start": " ".join(_section(README.read_text(), "Quick start").split()),
         "docs/self-hosting.md's First run": " ".join(_section(SELF_HOSTING.read_text(), "First run").split()),
+        "the setup wizard": " ".join(SETUP_WIZARD.read_text().split()),
     }
-    figures = {}
-    for name, text in pages.items():
+    ranges = {}
+    for name, text in places.items():
         with_key = SEED_WITH_KEY.search(text)
-        without_key = SEED_WITHOUT_KEY.search(text)
-        assert with_key, f"{name} doesn't give the first seed's minutes with OPENAI_API_KEY"
-        assert without_key, f"{name} doesn't give the first seed's minutes without it"
-        figures[name] = (with_key.group(1), without_key.group(1))
-    assert len(set(figures.values())) == 1, f"the pages give different seed times: {figures}"
-
-
-def test_the_setup_wizard_gives_the_pages_seed_time():
-    with_key = SEED_WITH_KEY.search(" ".join(_section(SELF_HOSTING.read_text(), "First run").split()))
-    assert with_key, "docs/self-hosting.md's First run doesn't give the first seed's minutes with OPENAI_API_KEY"
-    wizard = " ".join(SETUP_WIZARD.read_text().split())
-    assert f"about {with_key.group(1)} minutes" in wizard, (
-        f"the setup wizard's estimate doesn't say about {with_key.group(1)} minutes, as docs/self-hosting.md does"
-    )
+        assert with_key, f"{name} doesn't give the first seed's time with an OpenAI key as a range of minutes"
+        assert SEED_WITHOUT_KEY in text, f"{name} doesn't say the first seed takes {SEED_WITHOUT_KEY!r} a key"
+        ranges[name] = with_key.group(1)
+    assert len(set(ranges.values())) == 1, f"the seed times differ: {ranges}"
