@@ -31,7 +31,7 @@ MAINTAINER_FRAMING = re.compile(r"beside the dev stack|dogfood|#1409|/home/", re
 OLD_PAGE_LINK = re.compile(r"dev/appliance\.md|\]\(\.\./appliance\.md\)")
 OWN_INSTANCE = "run your own instance"
 SEED_WITH_KEY = re.compile(r"(\d+–\d+) minutes with")
-SEED_WITHOUT_KEY = "up to an hour without"
+SEED_WITHOUT_KEY = re.compile(r"(\d+–\d+) minutes without")
 
 
 def _prose(path: Path) -> str:
@@ -139,6 +139,7 @@ def test_the_readme_the_self_hosting_page_and_the_wizard_give_the_same_seed_time
     for name, text in places.items():
         with_key = SEED_WITH_KEY.search(text)
         assert with_key, f"{name} doesn't give the first seed's time with an OpenAI key as a range of minutes"
-        assert SEED_WITHOUT_KEY in text, f"{name} doesn't say the first seed takes {SEED_WITHOUT_KEY!r} a key"
-        ranges[name] = with_key.group(1)
+        without_key = SEED_WITHOUT_KEY.search(text)
+        assert without_key, f"{name} doesn't give the first seed's time without an OpenAI key as a range of minutes"
+        ranges[name] = (with_key.group(1), without_key.group(1))
     assert len(set(ranges.values())) == 1, f"the seed times differ: {ranges}"

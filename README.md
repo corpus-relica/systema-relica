@@ -38,7 +38,7 @@ docker/appliance/appliance.sh build    # builds the checked-out commit: on a fre
 docker/appliance/appliance.sh up
 ```
 
-Then open http://localhost:8204. The setup wizard creates your admin account and seeds the knowledge graph from `seed_xls/`. The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and up to an hour without it for now: most of that hour is a wait that [#74](https://github.com/corpus-relica/systema-relica/issues/74) removes. [`docs/self-hosting.md`](docs/self-hosting.md) covers the requirements, the AI keys, backups and upgrades.
+Then open http://localhost:8204. The setup wizard creates your admin account and seeds the knowledge graph from `seed_xls/`. The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and 10–15 minutes without it. [`docs/self-hosting.md`](docs/self-hosting.md) covers the requirements, the AI keys, backups and upgrades.
 
 ### API tokens
 
