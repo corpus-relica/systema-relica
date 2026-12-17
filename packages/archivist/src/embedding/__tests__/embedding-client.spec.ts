@@ -5,12 +5,6 @@ import {
   EmbeddingClient,
 } from "../embedding-client.service";
 
-/**
- * The failure contract of Archivist → NOUS (#962): search must fall back to
- * trigram, never hang or flood NOUS. So the client never throws, answers
- * `unavailable` at once when NOUS is away, and after a failure that might pass
- * stops asking for EMBED_COOLDOWN_MS, then lets one probe through.
- */
 const success = (texts: string[]) => ({
   ok: true as const,
   vectors: texts.map(() => [0.6, 0.8]),
@@ -75,7 +69,6 @@ describe("EmbeddingClient", () => {
     await expect(client.embed(["car"])).resolves.toMatchObject({ ok: true });
     expect(embed).toHaveBeenCalledTimes(2);
 
-    // Recovered: no cooldown any more.
     await client.embed(["bike"]);
     expect(embed).toHaveBeenCalledTimes(3);
   });
@@ -132,10 +125,47 @@ describe("EmbeddingClient", () => {
       reason: "not_configured",
       message: "OPENAI_API_KEY is not set for NOUS",
     });
+    await expect(client.embed(["car"])).resolves.toEqual({
+      ok: false,
+      reason: "not_configured",
+      message: "OPENAI_API_KEY is not set for NOUS",
+    });
+    expect(embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps answering not_configured during the cooldown, without asking NOUS", async () => {
+    const embed = jest.fn(async (_request: any): Promise<any> => ({
+      ok: false as const,
+      code: "not_configured" as const,
+      message: "OPENAI_API_KEY is not set for NOUS",
+    }));
+    const { client, advance } = setup(embed);
+    const noKey = {
+      ok: false,
+      reason: "not_configured",
+      message: "OPENAI_API_KEY is not set for NOUS",
+    };
+
+    await expect(client.embed(["car"])).resolves.toEqual(noKey);
+    for (let i = 0; i < 76; i++) {
+      await expect(client.embed(["preflight"])).resolves.toEqual(noKey);
+    }
+    advance(EMBED_COOLDOWN_MS - 1);
+    await expect(client.embed(["car"])).resolves.toEqual(noKey);
+    expect(embed).toHaveBeenCalledTimes(1);
+
+    advance(1);
+    embed.mockImplementation(async () => {
+      throw new NOUSUnavailableError();
+    });
     await expect(client.embed(["car"])).resolves.toMatchObject({
       reason: "unavailable",
     });
-    expect(embed).toHaveBeenCalledTimes(1);
+    expect(embed).toHaveBeenCalledTimes(2);
+    await expect(client.embed(["car"])).resolves.toMatchObject({
+      reason: "unavailable",
+    });
+    expect(embed).toHaveBeenCalledTimes(2);
   });
 
   it("an invalid request starts no cooldown", async () => {
