@@ -8,7 +8,8 @@
 #
 #   appliance.sh init               create the env file with fresh secrets
 #   appliance.sh build [ref]        build an image from a git ref (default
-#                                   origin/main), tagged by its short sha
+#                                   HEAD, the checked-out commit), tagged by
+#                                   its short sha
 #   appliance.sh up [sha]           start (the current image, or make <sha>
 #                                   current first)
 #   appliance.sh down               stop; data stays in the volumes
@@ -27,6 +28,7 @@
 #   appliance.sh backup [dir]       Postgres dump + Redis RDB in one tarball
 #   appliance.sh restore <file>     put a backup back (backs up first)
 #   appliance.sh upgrade [ref]      backup, build, dry run, migrate, restart
+#                                   (default HEAD)
 #   appliance.sh rollback           go back to the image before the upgrade
 #
 # Settings: APPLIANCE_ENV_FILE (default ~/.config/relica-appliance/
@@ -105,23 +107,48 @@ cmd_init() {
   echo "The AI keys in it (ANTHROPIC_API_KEY, OPENAI_API_KEY, TYPESAFE_API_KEY) are optional; README.md says what each adds."
 }
 
-cmd_build() {
-  need_env
-  local ref="${1:-origin/main}" sha origin
+head_sha() { git -C "$REPO" rev-parse --short HEAD; }
+
+resolve_ref() {
+  local ref="$1"
   if [[ "$ref" == origin/* ]]; then
     git -C "$REPO" fetch --quiet origin
   fi
-  sha="$(git -C "$REPO" rev-parse --verify --short "$ref^{commit}")" \
-    || die "unknown ref: $ref"
+  git -C "$REPO" rev-parse --verify --quiet --short "$ref^{commit}" || die "unknown ref: $ref"
+}
+
+describe_ref() {
+  local ref="$1" branch
+  if [ "$ref" = "HEAD" ]; then
+    branch="$(git -C "$REPO" symbolic-ref --quiet --short HEAD || echo "detached")"
+    echo "the checked-out commit (branch $branch)"
+  else
+    echo "$ref"
+  fi
+}
+
+warn_if_uncommitted() {
+  local sha="$1"
+  [ "$sha" = "$(head_sha)" ] || return 0
+  if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]; then
+    echo "Note: the checkout has uncommitted changes. The image is built from commit $sha only, without them."
+  fi
+}
+
+cmd_build() {
+  need_env
+  local ref="${1:-HEAD}" sha origin
+  sha="$(resolve_ref "$ref")"
   git -C "$REPO" cat-file -e "$sha:docker/appliance/Dockerfile" 2>/dev/null \
-    || die "$ref ($sha) has no docker/appliance/Dockerfile; build a ref that includes #1409"
+    || die "$ref ($sha) has no docker/appliance/Dockerfile; build a ref that contains docker/appliance"
+  warn_if_uncommitted "$sha"
   origin="http://localhost:$(port)"
 
   if image_exists "$IMAGE:$sha"; then
     echo "Image $IMAGE:$sha already exists."
     return
   fi
-  echo "Building $IMAGE:$sha from $ref for $origin"
+  echo "Building $IMAGE:$sha from $(describe_ref "$ref") for $origin"
   echo "(the whole workspace build; nothing else heavy should run meanwhile)"
   git -C "$REPO" archive --format=tar "$sha" \
     | docker build -f docker/appliance/Dockerfile \
@@ -260,9 +287,8 @@ cmd_restore() {
 
 cmd_upgrade() {
   need_env
-  local ref="${1:-origin/main}" sha running ok
-  if [[ "$ref" == origin/* ]]; then git -C "$REPO" fetch --quiet origin; fi
-  sha="$(git -C "$REPO" rev-parse --verify --short "$ref^{commit}")" || die "unknown ref: $ref"
+  local ref="${1:-HEAD}" sha running ok
+  sha="$(resolve_ref "$ref")"
   running="$(running_sha)"
   [ "$sha" != "$running" ] || { echo "Already running $sha."; return; }
 
