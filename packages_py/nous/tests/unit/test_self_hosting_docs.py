@@ -8,6 +8,7 @@ README = REPO / "README.md"
 SELF_HOSTING = REPO / "docs" / "self-hosting.md"
 OLD_PAGE = REPO / "docs" / "dev" / "appliance.md"
 DEPLOYMENT = REPO / "docs" / "deployment.md"
+SETUP_WIZARD = REPO / "packages" / "viewfinder" / "src" / "pages" / "Setup" / "SetupWizard.tsx"
 AI_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TYPESAFE_API_KEY")
 START_SCRIPTS = (
     "archivist",
@@ -141,3 +142,12 @@ def test_the_readme_and_the_self_hosting_page_give_the_same_measured_seed_time()
         assert without_key, f"{name} doesn't give the first seed's minutes without it"
         figures[name] = (with_key.group(1), without_key.group(1))
     assert len(set(figures.values())) == 1, f"the pages give different seed times: {figures}"
+
+
+def test_the_setup_wizard_gives_the_pages_seed_time():
+    with_key = SEED_WITH_KEY.search(" ".join(_section(SELF_HOSTING.read_text(), "First run").split()))
+    assert with_key, "docs/self-hosting.md's First run doesn't give the first seed's minutes with OPENAI_API_KEY"
+    wizard = " ".join(SETUP_WIZARD.read_text().split())
+    assert f"about {with_key.group(1)} minutes" in wizard, (
+        f"the setup wizard's estimate doesn't say about {with_key.group(1)} minutes, as docs/self-hosting.md does"
+    )
