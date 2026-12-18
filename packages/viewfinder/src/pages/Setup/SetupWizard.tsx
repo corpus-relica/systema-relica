@@ -13,10 +13,9 @@ import {
   getSetupStatus,
   startSetup,
   createAdminUser,
-  getGuestToken,
   AdminUserData,
 } from "../../PortalClient";
-import { portalSocket, initializeWebSocket } from "../../socket";
+import { portalSocket } from "../../socket";
 import {
   SetupStatus,
   SetupStatusBroadcastEvent,
@@ -28,6 +27,7 @@ import { setupStatusFailureOf } from "../../api/setupStatus";
 import ProgressStage from "./ProgressStage";
 import SetupErrorStage from "./SetupErrorStage";
 import UserSetupForm from "./UserSetupForm";
+import { withFreshGuestToken } from "./setupSession";
 import DebugPanel from "../../components/DebugPanel";
 
 const WizardContainer = styled(Container)(({ theme }) => ({
@@ -63,29 +63,23 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
   const [error, setError] = useState<string>("");
   const [creatingAdmin, setCreatingAdmin] = useState(false);
   const [startingSetup, setStartingSetup] = useState(false);
-  const [guestTokenObtained, setGuestTokenObtained] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  // Check setup status on component mount
   useEffect(() => {
     checkSetupStatus();
   }, []);
 
-  // Setup simple Socket.IO listener for status updates
   useEffect(() => {
     const handleSetupStatusUpdate = (statusData: any) => {
-      // The WebSocket client already extracts the data, so statusData is the SetupStatus object
       setSetupStatus(statusData);
 
-      // React to error state
       if (statusData.error) {
         setError(statusData.error);
       } else if (error) {
-        setError(""); // Clear previous errors
+        setError("");
       }
     };
 
-    // Listen for canonical setup status updates
     portalSocket.on(PrismEvents.SETUP_STATUS_UPDATE, handleSetupStatusUpdate);
 
     return () => {
@@ -96,11 +90,9 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     };
   }, [error]);
 
-  // Fallback polling for setup progress (backup to WebSocket)
   useEffect(() => {
     let intervalId: NodeJS.Timeout;
 
-    // Only poll if WebSocket is not connected and setup is in progress
     console.log("🔧 Setup status updated:", setupStatus);
     if (
       !portalSocket.isConnected() &&
@@ -110,8 +102,8 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     ) {
       console.log("📡 WebSocket not connected, falling back to polling");
       intervalId = setInterval(() => {
-        checkSetupStatus(false); // Don't show errors during polling
-      }, 5000); // Poll every 5 seconds as fallback (less aggressive)
+        checkSetupStatus(false);
+      }, 5000);
     }
 
     return () => {
@@ -129,19 +121,18 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
       });
       setSetupStatus(statusData);
       setLoading(false);
-      setRetryCount(0); // Reset retry count on success
+      setRetryCount(0);
 
       if (statusData.error) {
         setError(statusData.error);
       } else if (error) {
-        setError(""); // Clear any previous errors
+        setError("");
       }
     } catch (err) {
       console.error("Failed to check setup status:", err);
       setRetryCount((prev) => prev + 1);
 
       if (showErrors) {
-        // Says which side failed (#1367); the retries have already run.
         const failure = setupStatusFailureOf(err);
         setError(`${failure.title}. ${failure.message}`);
       }
@@ -150,48 +141,21 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     }
   };
 
-  const obtainGuestToken = async () => {
-    if (guestTokenObtained) return;
-
-    try {
-      const { access_token } = await withRetry(() => getGuestToken(), {
-        maxRetries: 2,
-        baseDelay: 1000,
-      });
-
-      localStorage.setItem("access_token", access_token);
-
-      // Initialize WebSocket connection with guest token
-      await initializeWebSocket(access_token);
-
-      setGuestTokenObtained(true);
-    } catch (err) {
-      console.error("Failed to obtain guest token:", err);
-      const setupError =
-        err instanceof SetupError ? err : SetupError.fromError(err);
-      setError(
-        `Authentication failed: ${setupError.message}. Please refresh and try again.`,
-      );
-    }
-  };
-
   const handleStartSetup = async () => {
     setError("");
     setStartingSetup(true);
 
     try {
-      await obtainGuestToken();
-
-      const result = await withRetry(() => startSetup(), {
-        maxRetries: 2,
-        baseDelay: 2000,
-      });
+      const result = await withFreshGuestToken(() =>
+        withRetry(() => startSetup(), {
+          maxRetries: 2,
+          baseDelay: 2000,
+        }),
+      );
 
       if (result.success) {
-        // Status will be updated by the WebSocket or polling
-        await checkSetupStatus(false); // Don't show errors immediately
+        await checkSetupStatus(false);
       } else {
-        // Portal answers {success: false, error} (#1382)
         setError(result.error || result.message || "Setup initiation failed");
       }
     } catch (err) {
@@ -209,29 +173,28 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     setCreatingAdmin(true);
 
     try {
-      const result = await withRetry(() => createAdminUser(userData), {
-        maxRetries: 2,
-        baseDelay: 2000,
-        retryCondition: (error) => {
-          // Don't retry on validation errors (4xx except timeout/rate limit)
-          const status = error.response?.status;
-          if (
-            status >= 400 &&
-            status < 500 &&
-            status !== 408 &&
-            status !== 429
-          ) {
-            return false;
-          }
-          return true;
-        },
-      });
+      const result = await withFreshGuestToken(() =>
+        withRetry(() => createAdminUser(userData), {
+          maxRetries: 2,
+          baseDelay: 2000,
+          retryCondition: (error) => {
+            const status = error.response?.status;
+            if (
+              status >= 400 &&
+              status < 500 &&
+              status !== 408 &&
+              status !== 429
+            ) {
+              return false;
+            }
+            return true;
+          },
+        }),
+      );
 
       if (result.success) {
-        // Setup will continue automatically
         await checkSetupStatus(false);
       } else {
-        // Prism's reason, e.g. "Email isn't a valid address" (#1382)
         setError(
           result.error || result.message || "Failed to create admin user",
         );
@@ -252,12 +215,10 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
         await onSetupComplete();
       } catch (error) {
         console.error("Setup completion callback failed:", error);
-        // Fallback to page reload if callback fails
         localStorage.removeItem("access_token");
         window.location.href = "/#/login";
       }
     } else {
-      // Fallback behavior if no callback provided
       localStorage.removeItem("access_token");
       window.location.href = "/#/login";
     }
@@ -275,7 +236,6 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     );
   }
 
-  // Setup complete - show success and redirect
   if (setupStatus.status === SETUP_STATES.SETUP_COMPLETE) {
     return (
       <WizardContainer maxWidth="md">
@@ -310,7 +270,6 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     );
   }
 
-  // User credentials needed
   if (setupStatus.status === SETUP_STATES.AWAITING_USER_CREDENTIALS) {
     return (
       <WizardContainer maxWidth="md">
@@ -323,7 +282,6 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     );
   }
 
-  // Setup stopped: say why and offer Try again (#1382)
   if (setupStatus.status === SETUP_STATES.ERROR) {
     return (
       <WizardContainer maxWidth="md">
@@ -340,7 +298,6 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     );
   }
 
-  // Setup in progress
   console.log("🔧 User credentials form rendered");
   console.log("🔧 Current setup state:", setupStatus, SETUP_STATES.IDLE);
   if (setupStatus.status !== SETUP_STATES.IDLE) {
@@ -364,7 +321,6 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     );
   }
 
-  // Initial welcome screen
   return (
     <WizardContainer maxWidth="md">
       <WelcomePaper elevation={10}>
@@ -425,12 +381,12 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
 
         <Box sx={{ mt: 4 }}>
           <Typography variant="body2" color="textSecondary">
-            Setup typically takes 2-3 minutes to complete
+            Setup takes 15–20 minutes with an OpenAI key, and 10–15 minutes
+            without one
           </Typography>
         </Box>
       </WelcomePaper>
 
-      {/* Debug panel for setup wizard */}
       {import.meta.env.DEV && <DebugPanel />}
     </WizardContainer>
   );

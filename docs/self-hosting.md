@@ -38,12 +38,14 @@ Everything is driven by `docker/appliance/appliance.sh`
 
 Hosts:
 
-- **Linux:** tested.
+- **Linux:** tested end to end on release 0.19.0 (2026-12-17): a fresh
+  clone, the build, the first `up` on an empty database, the setup wizard,
+  then `upgrade`, `backup` and `status`, with Docker Desktop for Linux.
 - **macOS:** expected to work. `appliance.sh` is checked under bash 3.2, the
   version macOS ships, but a full run on a Mac is not yet confirmed.
 - **Windows:** only through WSL2, with the repository cloned inside the WSL
   filesystem (not under `/mnt/c`) and Docker Desktop's WSL integration
-  turned on. Untested.
+  turned on. Untested: no full run under WSL2 yet.
 
 ## First run
 
@@ -65,15 +67,28 @@ checkout has uncommitted changes, `build` says so and builds without them.
 
 The first `up` creates the database and records its migration baseline: a
 fresh install's seeds already contain every migration of its version, so
-none is run. Keep the clone where it is afterwards: the database container
-reads `db/init.sql` from it.
+none is run (a release with no migration files records 0). Keep the clone
+where it is afterwards: the database container reads `db/init.sql` from it.
 
 Then open `http://localhost:8204` and run the setup wizard. It seeds the
-library, builds the taxonomy caches, makes your admin account, and embeds
-the corpus (with `OPENAI_API_KEY`; without it, search answers by name only
-until `appliance.sh embeddings backfill`). The first seed takes a few
-minutes. Setup is open to anyone who can reach the port until the admin
-exists, which is why the port is published on 127.0.0.1 only.
+library, builds the taxonomy caches, embeds the corpus (with
+`OPENAI_API_KEY`; without it, search answers by name only until
+`appliance.sh embeddings backfill`), and makes your admin account last.
+Setup is open to anyone who can reach the port until the admin exists,
+which is why the port is published on 127.0.0.1 only.
+
+The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and 10–15
+minutes without it, since there are then no embeddings to build. Measured on
+a 32-CPU Linux machine (Docker Desktop, its VM given 13.6 GB), each from an
+empty database:
+
+- with the key, 16 minutes (release 0.19.0): the seed 7 minutes, the caches
+  half a minute, the embeddings 8 minutes;
+- without it, 12 minutes: the seed 11½ minutes, the caches half a minute,
+  and "Building entity embeddings..." skipped in about 2 seconds.
+
+The seed itself took 7 minutes in one run and 11–13 in others: the first
+start of a new image on a new volume is slower.
 
 Then, if you like, run the checks; each prints only mismatches, so no rows
 means in sync:
@@ -126,6 +141,9 @@ Settings → API Access Tokens → Create Token, and copy the `srt_…` value
 the rest. A token is never admin, even an admin's, so a program that needs
 admin actions (defining methods, library edits) signs in with a username and
 password instead.
+
+[Getting started](getting-started.md) goes from here to Relica's MCP server
+and its SDK.
 
 ## Backups
 

@@ -14,7 +14,7 @@ During the UID service refactoring to separate fact UIDs (1000000000-1999999999)
 
 ### 1. `push.service.ts:968` - `createAllocator()`
 
-**Location**: `/home/marc/Relica/dev/systema-relica/packages/archivist/src/pull/push.service.ts:968`
+**Location**: `packages/archivist/src/pull/push.service.ts:968`
 
 **Code Context**:
 ```typescript
@@ -56,7 +56,7 @@ private createAllocator(options: PushOptions): IdAllocator {
 
 ### 2. `push.service.ts:169-213` - `prepareDraftsForPersist()` Temp UID Resolution
 
-**Location**: `/home/marc/Relica/dev/systema-relica/packages/archivist/src/pull/push.service.ts:169-213`
+**Location**: `packages/archivist/src/pull/push.service.ts:169-213`
 
 **Code Context**:
 ```typescript
@@ -122,8 +122,8 @@ Temp UID "5" = Some new entity (e.g., "Car X")
 ### 3. Public API Endpoints - WebSocket & REST
 
 **Locations**:
-- `/home/marc/Relica/dev/systema-relica/packages/archivist/src/websocket/handlers/uid.handlers.ts:15, 30, 48`
-- `/home/marc/Relica/dev/systema-relica/packages/archivist/src/uid/uid.controller.ts:14`
+- `packages/archivist/src/websocket/handlers/uid.handlers.ts:15, 30, 48`
+- `packages/archivist/src/uid/uid.controller.ts:14`
 
 **Code Context**:
 ```typescript

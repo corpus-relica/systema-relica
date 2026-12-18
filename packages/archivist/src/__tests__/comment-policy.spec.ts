@@ -11,6 +11,7 @@ const CLEANED = [
   "packages/archivist/src/__tests__/comment-policy.spec.ts",
   "packages/archivist/src/__tests__/fact-write-paths-policy.spec.ts",
   "packages/archivist/src/cache/taxonomy-invariant.ts",
+  "packages/archivist/src/method-runtime/resolution/canonical-specs.ts",
   "packages/archivist/src/placement/placement.service.ts",
   "packages/archivist/src/placement/retrieval.ts",
   "packages/archivist/src/placement/spine.ts",

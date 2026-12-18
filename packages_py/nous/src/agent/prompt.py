@@ -13,17 +13,10 @@ Hybrid, weighted heavily operational. Two convictions shape the balance:
     a different entity, and nothing anywhere in the stack flags it. So the
     operational half is written like a checklist, and the UID rule is stated
     more forcefully than anything else in the prompt.
-
-Style for the operational half follows `dev/relica-mcp/src/index.ts` server
-instructions: say *when to reach for a tool*, not merely what it wraps.
 """
 
 from typing import Optional
 
-# --------------------------------------------------------------------------
-# Semantic grounding — salvaged and cut down from the legacy agent
-# (`fa8a3e76:src/agent/nous_agent.py`).
-# --------------------------------------------------------------------------
 
 SEMANTIC_GROUNDING = """\
 # The graph
@@ -90,9 +83,6 @@ structure, not an attribute — which is why you read properties with `get_model
 or `get_all_related_facts` rather than expecting them inline.
 """
 
-# --------------------------------------------------------------------------
-# Operational doctrine — the part that actually changes behaviour.
-# --------------------------------------------------------------------------
 
 OPERATIONAL_DOCTRINE = """\
 # How to work
@@ -195,11 +185,6 @@ Changing what is **loaded** is a different thing entirely, and you can do that
 freely — see below.
 """
 
-# --------------------------------------------------------------------------
-# Environment management (#995). The distinction this section draws — between
-# changing the graph and changing what is loaded — is the whole issue, and the
-# model only has it if the prompt says so.
-# --------------------------------------------------------------------------
 
 ENVIRONMENT_DOCTRINE = """\
 # Your working memory
@@ -271,10 +256,6 @@ assembled themselves before you arrived. Reach for `unload_entities` when only
 some of it should go. Clear only when they want a clean slate.
 """
 
-# --------------------------------------------------------------------------
-# What changed since the agent last ran (#458). The model has no way to know
-# any of this from the graph alone.
-# --------------------------------------------------------------------------
 
 PLATFORM_DELTA = """\
 # Platform notes

@@ -27,7 +27,7 @@ import type { Uid } from "@relica/types";
 export interface AdminUserData {
   username: string;
   password: string;
-  email?: string;
+  email: string;
 }
 
 /**
