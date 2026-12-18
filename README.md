@@ -40,6 +40,8 @@ docker/appliance/appliance.sh up
 
 Then open http://localhost:8204. The setup wizard creates your admin account and seeds the knowledge graph from `seed_xls/`. The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and 10–15 minutes without it. [`docs/self-hosting.md`](docs/self-hosting.md) covers the requirements, the AI keys, backups and upgrades.
 
+[`docs/getting-started.md`](docs/getting-started.md) walks through the whole path, from the clone to the setup wizard, an API token and the tools below.
+
 ### API tokens
 
 Programs that call Relica's API on your behalf sign in with an API token instead of your password:
@@ -54,6 +56,11 @@ curl -H "Authorization: Bearer srt_…" http://localhost:8204/method/all
 ```
 
 A token acts as the user who made it, with that user's collections, but never as an admin, even an admin's token: the admin-only actions (defining methods, library edits, user management) need a username and password sign-in. A token can't make or revoke tokens either.
+
+### Tools that use Relica
+
+- [relica-mcp](https://github.com/corpus-relica/relica-mcp): Relica's MCP server, so Claude and other MCP clients can search, read and write your graph.
+- [systema-relica-sdk](https://github.com/corpus-relica/systema-relica-sdk): the TypeScript SDK, for Node programs and browser apps that work with Relica.
 
 ### AI keys (all optional)
 
@@ -149,6 +156,7 @@ CONTEXT.md        The project's vocabulary — start here if a term is unclear
 
 ## Documentation
 
+- [`docs/getting-started.md`](docs/getting-started.md) — from the clone to an API token, step by step
 - [`CONTEXT.md`](CONTEXT.md) — project vocabulary
 - [`docs/dev/ADR/`](docs/dev/ADR/) — architecture decision records
 - [`docs/METHOD_RUNTIME_API.md`](docs/METHOD_RUNTIME_API.md) — the method runtime

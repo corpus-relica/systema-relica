@@ -142,6 +142,9 @@ the rest. A token is never admin, even an admin's, so a program that needs
 admin actions (defining methods, library edits) signs in with a username and
 password instead.
 
+[Getting started](getting-started.md) goes from here to Relica's MCP server
+and its SDK.
+
 ## Backups
 
 ```bash
