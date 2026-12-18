@@ -64,7 +64,9 @@ const UserSetupForm: React.FC<UserSetupFormProps> = ({
       errors.confirmPassword = "Passwords do not match";
     }
 
-    if (formData.email && !/\S+@\S+\.\S+/.test(formData.email)) {
+    if (!formData.email) {
+      errors.email = "Email is required";
+    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
       errors.email = "Please enter a valid email address";
     }
 
@@ -93,7 +95,6 @@ const UserSetupForm: React.FC<UserSetupFormProps> = ({
         ...prev,
         [field]: e.target.value,
       }));
-      // Clear error when user starts typing
       if (formErrors[field]) {
         setFormErrors((prev) => ({
           ...prev,
@@ -118,7 +119,7 @@ const UserSetupForm: React.FC<UserSetupFormProps> = ({
         </Alert>
       )}
 
-      <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2 }}>
+      <Box component="form" noValidate onSubmit={handleSubmit} sx={{ mt: 2 }}>
         <TextField
           fullWidth
           label="Username"
@@ -135,13 +136,13 @@ const UserSetupForm: React.FC<UserSetupFormProps> = ({
 
         <TextField
           fullWidth
-          label="Email (Optional)"
+          label="Email"
           variant="outlined"
           type="email"
-          value={formData.email || ""}
+          value={formData.email}
           onChange={handleInputChange("email")}
           error={!!formErrors.email}
-          helperText={formErrors.email || "Email address for account recovery"}
+          helperText={formErrors.email || "Your admin account's email address"}
           disabled={loading}
           sx={{ mb: 2 }}
         />
