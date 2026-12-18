@@ -1,4 +1,4 @@
-"""Public files name nothing that exists only on the maintainer's machine (#24), and no separate application built on Relica (#70)."""
+"""Public files name nothing that exists only on the maintainer's machine (#24), no path into a local checkout (#11), and no separate application built on Relica (#70)."""
 import re
 import subprocess
 import zipfile
@@ -71,6 +71,36 @@ def test_no_tracked_file_names_the_private_context():
             line = text.count("\n", 0, match.start()) + 1
             found.append(f"{name}:{line}: {match.group(0)}")
     assert found == [], "pointers into the maintainer's private notes:\n" + "\n".join(found)
+
+
+LOCAL_CHECKOUT = re.compile(
+    r"~/Relica/|/home/[A-Za-z0-9_.-]+/|\bdev/(?:relica-mcp|systema-relica-sdk)\b"
+)
+LOCAL_CHECKOUT_SAMPLES = (
+    "~/Relica/dev/notes.md",
+    "/home/someone/projects/relica",
+    "see dev/relica-mcp/src/index.ts",
+    "from dev/systema-relica-sdk/packages/backend",
+)
+NOT_A_LOCAL_CHECKOUT = (
+    "~/relica-appliance/backups",
+    'r"dogfood|/home/", re.IGNORECASE',
+    "https://github.com/corpus-relica/systema-relica-sdk",
+    "https://github.com/corpus-relica/relica-mcp#quick-start",
+)
+
+
+def test_no_tracked_file_names_a_local_checkout():
+    missed = [sample for sample in LOCAL_CHECKOUT_SAMPLES if not LOCAL_CHECKOUT.search(sample)]
+    assert missed == [], f"the local-checkout pattern misses {missed}"
+    wrongly = [text for text in NOT_A_LOCAL_CHECKOUT if LOCAL_CHECKOUT.search(text)]
+    assert wrongly == [], f"the local-checkout pattern matches {wrongly}"
+    found = []
+    for name, text in _tracked_text_files(skip=()):
+        for match in LOCAL_CHECKOUT.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            found.append(f"{name}:{line}: {match.group(0)}")
+    assert found == [], "paths into a local checkout in a public file:\n" + "\n".join(found)
 
 
 SEPARATE_APPLICATION = re.compile(
