@@ -10,6 +10,7 @@ from pathlib import Path
 NOUS = Path(__file__).resolve().parents[2]
 CLEANED = [
     "src/agent/grounding.py",
+    "src/agent/prompt.py",
     "src/config.py",
     "src/services/embedder.py",
     "src/services/importer/tools.py",
@@ -21,6 +22,7 @@ CLEANED = [
     "tests/smoke/test_tools_smoke.py",
     "tests/unit/test_comment_policy.py",
     "tests/unit/test_config_timeouts.py",
+    "tests/unit/test_getting_started_doc.py",
     "tests/unit/test_grounding_roots.py",
     "tests/unit/test_public_files_name_nothing_private.py",
     "tests/unit/test_socketio_caller_credential.py",
