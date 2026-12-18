@@ -71,6 +71,23 @@ describe("EmbeddingClient", () => {
 
     await client.embed(["bike"]);
     expect(embed).toHaveBeenCalledTimes(3);
+
+    embed.mockImplementation(async () => ({
+      ok: false as const,
+      code: "provider_error" as const,
+      message: "RateLimitError",
+    }));
+    await expect(client.embed(["car"])).resolves.toEqual({
+      ok: false,
+      reason: "provider_error",
+      message: "RateLimitError",
+    });
+    await expect(client.embed(["car"])).resolves.toEqual({
+      ok: false,
+      reason: "unavailable",
+      message: "Embeddings are paused after a recent failure",
+    });
+    expect(embed).toHaveBeenCalledTimes(4);
   });
 
   it("lets only one probe through at a time after the cooldown", async () => {
