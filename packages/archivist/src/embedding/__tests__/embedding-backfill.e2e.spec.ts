@@ -13,6 +13,7 @@ import { buildMethodServices } from "../../../test/e2e/method-services";
 import {
   EmbeddingBackfillService,
   EMBEDDING_DIMENSIONS,
+  WAIT_BUDGET_MS,
 } from "../embedding-backfill.service";
 import type { EmbedResult } from "../embedding-client.service";
 import { hashEmbedText } from "../embed-text";
@@ -26,9 +27,20 @@ const MODEL = "test/fake-embedder@1536";
  */
 class FakeEmbedder {
   texts: string[] = [];
+  script: EmbedResult[] = [];
+  down = false;
 
   async embed(texts: string[]): Promise<EmbedResult> {
     this.texts.push(...texts);
+    if (this.down) {
+      return {
+        ok: false,
+        reason: "unavailable",
+        message: "NOUS is not connected",
+      };
+    }
+    const next = this.script.shift();
+    if (next) return next;
     return {
       ok: true,
       vectors: texts.map((text) => {
@@ -266,6 +278,85 @@ describe("embeddings backfill — E2E (#963)", () => {
       pruned: 0,
       scope: { kind: "collection", collectionUid: PRIVATE },
     });
+  });
+
+  it("drops the backfill queued behind one that fails for want of a key", async () => {
+    embedder.texts = [];
+    embedder.script = [
+      { ok: false, reason: "not_configured", message: "no OPENAI_API_KEY" },
+    ];
+    backfill.start({ uids: [uid.stone] });
+    backfill.queue({ uids: [uid.stone, uid.dabbo], force: true });
+
+    const status = await backfill.finished();
+
+    expect(status).toMatchObject({
+      status: "error",
+      scope: { kind: "uids", uidCount: 1 },
+    });
+    expect(status.error).toContain("not_configured");
+    expect(embedder.texts).toEqual(["preflight"]);
+  });
+
+  it("still runs the backfill queued behind one that fails for another reason", async () => {
+    embedder.texts = [];
+    embedder.script = [
+      {
+        ok: true,
+        vectors: [[1, 0, 0]],
+        model: MODEL,
+        dimensions: 3,
+        truncated: [],
+      },
+    ];
+    backfill.start({ uids: [uid.stone] });
+    backfill.queue({ uids: [uid.stone, uid.dabbo], force: true });
+
+    const status = await backfill.finished();
+
+    expect(status).toMatchObject({
+      status: "complete",
+      embedded: 2,
+      scope: { kind: "uids", uidCount: 2, force: true },
+    });
+    expect(embedder.texts.filter((t) => t === "preflight")).toHaveLength(2);
+  });
+
+  it("gives up waiting for NOUS without deleting a stored row, and drops the queued backfill", async () => {
+    const stored = await rowOf(uid.stone);
+    const countRows = async () =>
+      (await pgPool.query("SELECT count(*)::int AS n FROM entity_embeddings"))
+        .rows[0].n;
+    const rowsBefore = await countRows();
+    const { now, sleep } = backfill;
+    let clock = 0;
+    backfill.now = () => clock;
+    backfill.sleep = async (ms) => {
+      clock += ms;
+    };
+    embedder.texts = [];
+    embedder.down = true;
+    try {
+      backfill.start({});
+      backfill.queue({ uids: [uid.stone, uid.dabbo], force: true });
+
+      const status = await backfill.finished();
+
+      expect(status).toMatchObject({
+        status: "error",
+        pruned: 0,
+        scope: { kind: "all", force: false },
+      });
+      expect(status.error).toContain("Gave up");
+      expect(clock).toBeLessThanOrEqual(WAIT_BUDGET_MS + 5_000);
+      expect(new Set(embedder.texts)).toEqual(new Set(["preflight"]));
+      expect(await rowOf(uid.stone)).toEqual(stored);
+      expect(await countRows()).toBe(rowsBefore);
+    } finally {
+      embedder.down = false;
+      backfill.now = now;
+      backfill.sleep = sleep;
+    }
   });
 
   it("serves nearest-neighbour search through the HNSW index", async () => {

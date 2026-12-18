@@ -40,6 +40,8 @@ export const WAIT_BUDGET_MS = 5 * 60_000;
 
 export const RETRY_EVERY_MS = 5_000;
 
+const WAIT_BUDGET_MINUTES = Math.round(WAIT_BUDGET_MS / 60_000);
+
 const pruneQuery = `
   DELETE FROM entity_embeddings
   WHERE NOT (uid = ANY($1::text[])) AND updated_at < $2::timestamptz
@@ -193,7 +195,8 @@ export class EmbeddingBackfillService {
         finishedAt: new Date(this.now()).toISOString(),
       };
       this.logger.error(`Embeddings backfill failed: ${this.state.error}`);
-      if (isNoKey(error)) this.dropQueue();
+      const why = whyDropQueue(error);
+      if (why) this.dropQueue(why);
     }
     const next = this.waiting.shift();
     if (next) this.start(next);
@@ -309,19 +312,19 @@ export class EmbeddingBackfillService {
       }
       this.state.error = answer.message;
       if (now - this.waitingSinceMs >= WAIT_BUDGET_MS) {
-        return {
+        throw new GaveUpWaiting({
           ...answer,
-          message: `Gave up after waiting ${Math.round(WAIT_BUDGET_MS / 60_000)} min for NOUS: ${answer.message}`,
-        };
+          message: `Gave up after waiting ${WAIT_BUDGET_MINUTES} min for NOUS: ${answer.message}`,
+        });
       }
       await this.sleep(RETRY_EVERY_MS);
     }
   }
 
-  private dropQueue(): void {
+  private dropQueue(why: string): void {
     if (this.waiting.length === 0) return;
     this.logger.warn(
-      `Dropped ${this.waiting.length} queued embeddings backfill(s): NOUS has no key for embeddings`,
+      `Dropped ${this.waiting.length} queued embeddings backfill(s): ${why}`,
     );
     this.waiting.length = 0;
   }
@@ -363,6 +366,14 @@ class EmbedFailed extends Error {
   }
 }
 
-function isNoKey(error: unknown): boolean {
-  return error instanceof EmbedFailed && error.reason === "not_configured";
+class GaveUpWaiting extends EmbedFailed {}
+
+function whyDropQueue(error: unknown): string | null {
+  if (error instanceof GaveUpWaiting) {
+    return `NOUS did not answer within ${WAIT_BUDGET_MINUTES} minutes`;
+  }
+  if (error instanceof EmbedFailed && error.reason === "not_configured") {
+    return "NOUS has no key for embeddings";
+  }
+  return null;
 }
