@@ -1,6 +1,8 @@
+import { Logger } from "@nestjs/common";
 import {
   EmbeddingBackfillService,
   EMBEDDING_DIMENSIONS,
+  RETRY_EVERY_MS,
   WAIT_BUDGET_MS,
 } from "../embedding-backfill.service";
 import { EmbeddingClient, type EmbedResult } from "../embedding-client.service";
@@ -182,6 +184,13 @@ function setupWithoutKey(things: Map<Uid, Parts>) {
     clock += ms;
   };
   return { nous, service, sleeps };
+}
+
+function neverAnswering(client: FakeClient) {
+  client.embed = async (texts: string[]) => {
+    client.calls.push(texts);
+    return unavailable;
+  };
 }
 
 const corpus = (n: number) =>
@@ -414,6 +423,131 @@ describe("EmbeddingBackfillService (#963)", () => {
     expect(graph.rows.size).toBe(256);
     expect(graph.pruneArgs).toHaveLength(0);
     expect(client.calls.length).toBeGreaterThan(WAIT_BUDGET_MS / 30_000);
+  });
+
+  it("drops the queued backfills when it gives up waiting for NOUS", async () => {
+    const { client, service } = setup(corpus(3));
+    neverAnswering(client);
+    service.start();
+    service.queue({ collectionUid: "5" });
+    service.queue({ collectionUid: "6" });
+    service.queue({ uids: ["1001"] });
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("Gave up");
+    expect(status.scope).toEqual({ kind: "all", force: false });
+    expect(service.now()).toBeLessThanOrEqual(WAIT_BUDGET_MS + RETRY_EVERY_MS);
+  });
+
+  it("drops the queued backfills when it gives up waiting for NOUS in the middle of a walk", async () => {
+    const { graph, client, service } = setup(corpus(300));
+    const answers = client.embed.bind(client);
+    let n = 0;
+    client.embed = async (texts: string[]) =>
+      ++n <= 2 ? answers(texts) : (client.calls.push(texts), unavailable);
+    service.start();
+    service.queue({ collectionUid: "5" });
+    service.queue({ uids: ["1001"] });
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("Gave up");
+    expect(status.scope).toEqual({ kind: "all", force: false });
+    expect(graph.rows.size).toBe(256);
+    expect(graph.pruneArgs).toHaveLength(0);
+    expect(client.calls.filter((c) => c[0] === "preflight")).toHaveLength(1);
+    expect(service.now()).toBeLessThanOrEqual(WAIT_BUDGET_MS + RETRY_EVERY_MS);
+  });
+
+  it("waits one budget, not one per queued backfill, when NOUS stays down", async () => {
+    const { client, service } = setup(corpus(3));
+    neverAnswering(client);
+    service.start();
+    for (let i = 0; i < 76; i++) {
+      service.queue({ collectionUid: String(2000 + i) });
+    }
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("Gave up");
+    expect(service.now()).toBeLessThanOrEqual(WAIT_BUDGET_MS + RETRY_EVERY_MS);
+  });
+
+  it("keeps the queued backfills when NOUS answers again within the wait budget", async () => {
+    const { client, service } = setup(corpus(3));
+    client.script = [unavailable, unavailable, unavailable];
+    service.start();
+    service.queue({ collectionUid: "5" });
+    service.queue({ uids: ["1001"] });
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("complete");
+    expect(status.scope).toEqual({ kind: "uids", uidCount: 1, force: false });
+    expect(client.calls.filter((c) => c[0] === "preflight")).toHaveLength(6);
+  });
+
+  it("a backfill queued after the give-up waits its own budget", async () => {
+    const { client, service } = setup(corpus(3));
+    neverAnswering(client);
+    service.start();
+    expect((await service.finished()).status).toBe("error");
+    const gaveUpAt = service.now();
+
+    service.queue({ collectionUid: "5" });
+    expect(service.status().status).toBe("running");
+    const status = await service.finished();
+
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("Gave up");
+    expect(status.scope).toEqual({
+      kind: "collection",
+      collectionUid: "5",
+      force: false,
+    });
+    expect(service.now() - gaveUpAt).toBeGreaterThanOrEqual(WAIT_BUDGET_MS);
+  });
+
+  it("says why it dropped the queue", async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, "warn")
+      .mockImplementation(() => {});
+    const drops = () =>
+      warn.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.startsWith("Dropped"));
+    try {
+      const keyless = setup(corpus(3));
+      keyless.client.script = [
+        { ok: false, reason: "not_configured", message: "no OPENAI_API_KEY" },
+      ];
+      keyless.service.start();
+      keyless.service.queue({ collectionUid: "5" });
+      await keyless.service.finished();
+
+      expect(drops()).toHaveLength(1);
+      expect(drops()[0]).toContain("no key");
+      expect(drops()[0]).not.toContain("did not answer");
+
+      warn.mockClear();
+      const down = setup(corpus(3));
+      neverAnswering(down.client);
+      down.service.start();
+      down.service.queue({ collectionUid: "5" });
+      down.service.queue({ collectionUid: "6" });
+      await down.service.finished();
+
+      expect(drops()).toHaveLength(1);
+      expect(drops()[0]).toContain("Dropped 2 queued");
+      expect(drops()[0]).toContain("did not answer within 5 minutes");
+      expect(drops()[0]).not.toContain("no key");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("counts a batch NOUS refuses as failed and carries on", async () => {
