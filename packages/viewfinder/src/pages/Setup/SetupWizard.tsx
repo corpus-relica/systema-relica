@@ -13,10 +13,9 @@ import {
   getSetupStatus,
   startSetup,
   createAdminUser,
-  getGuestToken,
   AdminUserData,
 } from "../../PortalClient";
-import { portalSocket, initializeWebSocket } from "../../socket";
+import { portalSocket } from "../../socket";
 import {
   SetupStatus,
   SetupStatusBroadcastEvent,
@@ -28,6 +27,7 @@ import { setupStatusFailureOf } from "../../api/setupStatus";
 import ProgressStage from "./ProgressStage";
 import SetupErrorStage from "./SetupErrorStage";
 import UserSetupForm from "./UserSetupForm";
+import { withFreshGuestToken } from "./setupSession";
 import DebugPanel from "../../components/DebugPanel";
 
 const WizardContainer = styled(Container)(({ theme }) => ({
@@ -63,7 +63,6 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
   const [error, setError] = useState<string>("");
   const [creatingAdmin, setCreatingAdmin] = useState(false);
   const [startingSetup, setStartingSetup] = useState(false);
-  const [guestTokenObtained, setGuestTokenObtained] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -142,41 +141,17 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     }
   };
 
-  const obtainGuestToken = async () => {
-    if (guestTokenObtained) return;
-
-    try {
-      const { access_token } = await withRetry(() => getGuestToken(), {
-        maxRetries: 2,
-        baseDelay: 1000,
-      });
-
-      localStorage.setItem("access_token", access_token);
-
-      await initializeWebSocket(access_token);
-
-      setGuestTokenObtained(true);
-    } catch (err) {
-      console.error("Failed to obtain guest token:", err);
-      const setupError =
-        err instanceof SetupError ? err : SetupError.fromError(err);
-      setError(
-        `Authentication failed: ${setupError.message}. Please refresh and try again.`,
-      );
-    }
-  };
-
   const handleStartSetup = async () => {
     setError("");
     setStartingSetup(true);
 
     try {
-      await obtainGuestToken();
-
-      const result = await withRetry(() => startSetup(), {
-        maxRetries: 2,
-        baseDelay: 2000,
-      });
+      const result = await withFreshGuestToken(() =>
+        withRetry(() => startSetup(), {
+          maxRetries: 2,
+          baseDelay: 2000,
+        }),
+      );
 
       if (result.success) {
         await checkSetupStatus(false);
@@ -198,22 +173,24 @@ const SetupWizard: React.FC<SetupWizardProps> = ({ onSetupComplete }) => {
     setCreatingAdmin(true);
 
     try {
-      const result = await withRetry(() => createAdminUser(userData), {
-        maxRetries: 2,
-        baseDelay: 2000,
-        retryCondition: (error) => {
-          const status = error.response?.status;
-          if (
-            status >= 400 &&
-            status < 500 &&
-            status !== 408 &&
-            status !== 429
-          ) {
-            return false;
-          }
-          return true;
-        },
-      });
+      const result = await withFreshGuestToken(() =>
+        withRetry(() => createAdminUser(userData), {
+          maxRetries: 2,
+          baseDelay: 2000,
+          retryCondition: (error) => {
+            const status = error.response?.status;
+            if (
+              status >= 400 &&
+              status < 500 &&
+              status !== 408 &&
+              status !== 429
+            ) {
+              return false;
+            }
+            return true;
+          },
+        }),
+      );
 
       if (result.success) {
         await checkSetupStatus(false);
