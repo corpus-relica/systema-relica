@@ -77,19 +77,17 @@ library, builds the taxonomy caches, embeds the corpus (with
 Setup is open to anyone who can reach the port until the admin exists,
 which is why the port is published on 127.0.0.1 only.
 
-The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and up to an
-hour without it for now. Measured on release 0.19.0 on a 32-CPU Linux machine
-(Docker Desktop, its VM given 13.6 GB), each from an empty database, it took
-16 minutes with the key and 50 without:
+The first seed takes 15–20 minutes with `OPENAI_API_KEY` set, and 10–15
+minutes without it, since there are then no embeddings to build. Measured on
+a 32-CPU Linux machine (Docker Desktop, its VM given 13.6 GB), each from an
+empty database:
 
-- with the key: the seed 7 minutes, the caches half a minute, the
-  embeddings 8 minutes;
-- without it: the seed 13 minutes, the caches half a minute, and 37
-  minutes on "Building entity embeddings...", which should be skipped
-  without a key and isn't yet
-  ([#74](https://github.com/corpus-relica/systema-relica/issues/74)).
+- with the key, 16 minutes (release 0.19.0): the seed 7 minutes, the caches
+  half a minute, the embeddings 8 minutes;
+- without it, 12 minutes: the seed 11½ minutes, the caches half a minute,
+  and "Building entity embeddings..." skipped in about 2 seconds.
 
-The seed itself took 7 minutes in one run and 13 in the other: the first
+The seed itself took 7 minutes in one run and 11–13 in others: the first
 start of a new image on a new volume is slower.
 
 Then, if you like, run the checks; each prints only mismatches, so no rows

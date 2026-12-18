@@ -3,7 +3,7 @@ import {
   EMBEDDING_DIMENSIONS,
   WAIT_BUDGET_MS,
 } from "../embedding-backfill.service";
-import type { EmbedResult } from "../embedding-client.service";
+import { EmbeddingClient, type EmbedResult } from "../embedding-client.service";
 import { composeEmbedText, hashEmbedText } from "../embed-text";
 import {
   countEmbeddableThingsQuery,
@@ -36,16 +36,11 @@ const unit = (dims = EMBEDDING_DIMENSIONS) => [
 
 type Row = { hash: string; model: string; vector: string; updated: number };
 
-/**
- * A database holding the things and the embedding rows, as the queries see
- * them. Its clock ticks once per write; `now()` reads it.
- */
 class FakeGraph {
   rows = new Map<Uid, Row>();
   upserts = 0;
   pruneArgs: Uid[][] = [];
   clock = 0;
-  /** Runs just before each guarded store: another writer's chance to interleave. */
   beforeStore?: () => void;
 
   constructor(public things: Map<Uid, Parts>) {}
@@ -115,7 +110,6 @@ class FakeGraph {
   }
 }
 
-/** NOUS through EmbeddingClient: answers from a script, then succeeds. */
 class FakeClient {
   calls: string[][] = [];
   script: EmbedResult[] = [];
@@ -159,6 +153,35 @@ function setup(things: Map<Uid, Parts>) {
     clock += ms;
   };
   return { graph, client, service };
+}
+
+function setupWithoutKey(things: Map<Uid, Parts>) {
+  const graph = new FakeGraph(things);
+  const nous = {
+    embed: jest.fn(async () => ({
+      ok: false as const,
+      code: "not_configured" as const,
+      message: "OPENAI_API_KEY is not set for NOUS",
+    })),
+  };
+  const client = new EmbeddingClient(nous as any);
+  const cache = { allDescendantsOf: async () => [] };
+  const entities = { getPublicCollectionUids: async () => ["1"] };
+  const service = new EmbeddingBackfillService(
+    graph as any,
+    cache as any,
+    entities as any,
+    client,
+  );
+  let clock = 1_000_000;
+  const sleeps: number[] = [];
+  client.now = () => clock;
+  service.now = () => clock;
+  service.sleep = async (ms) => {
+    sleeps.push(ms);
+    clock += ms;
+  };
+  return { nous, service, sleeps };
 }
 
 const corpus = (n: number) =>
@@ -273,6 +296,80 @@ describe("EmbeddingBackfillService (#963)", () => {
     expect(client.calls).toHaveLength(1);
   });
 
+  it("drops the queued backfills when NOUS has no key", async () => {
+    const { client, service } = setup(corpus(3));
+    client.script = [
+      { ok: false, reason: "not_configured", message: "no OPENAI_API_KEY" },
+    ];
+    service.start();
+    service.queue({ collectionUid: "5" });
+    service.queue({ collectionUid: "6" });
+    service.queue({ uids: ["1001"] });
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("not_configured");
+    expect(client.calls).toEqual([["preflight"]]);
+  });
+
+  it("fails 76 queued backfills at once when NOUS has no key", async () => {
+    const { nous, service, sleeps } = setupWithoutKey(corpus(3));
+    service.start();
+    for (let i = 0; i < 76; i++) {
+      service.queue({ collectionUid: String(2000 + i) });
+    }
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("not_configured");
+    expect(sleeps).toEqual([]);
+    expect(nous.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("a backfill queued after one failed for want of a key fails at once too, through the real client", async () => {
+    const { nous, service, sleeps } = setupWithoutKey(corpus(3));
+    service.start();
+    expect((await service.finished()).status).toBe("error");
+
+    service.queue({ collectionUid: "5" });
+    const seen: string[] = [service.status().status];
+    const status = await service.finished();
+
+    expect(seen).toEqual(["running"]);
+    expect(status.status).toBe("error");
+    expect(status.error).toContain("not_configured");
+    expect(status.scope).toEqual({
+      kind: "collection",
+      collectionUid: "5",
+      force: false,
+    });
+    expect(sleeps).toEqual([]);
+    expect(nous.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it("still runs the queued backfills after one that fails for another reason", async () => {
+    const { client, service } = setup(corpus(3));
+    client.script = [
+      {
+        ok: true,
+        vectors: [unit(3072)],
+        model: MODEL,
+        dimensions: 3072,
+        truncated: [],
+      },
+    ];
+    service.start();
+    service.queue({ uids: ["1001"] });
+
+    const status = await service.finished();
+
+    expect(status.status).toBe("complete");
+    expect(status.scope).toEqual({ kind: "uids", uidCount: 1, force: false });
+    expect(client.calls.filter((c) => c[0] === "preflight")).toHaveLength(2);
+  });
+
   it("fails when NOUS embeds with another size than the table holds", async () => {
     const { client, service } = setup(corpus(1));
     client.dimensions = 3072;
@@ -304,7 +401,6 @@ describe("EmbeddingBackfillService (#963)", () => {
 
   it("gives up after the wait budget, keeping what it wrote", async () => {
     const { graph, client, service } = setup(corpus(300));
-    // preflight and the first batch go through; then NOUS stays away
     const answers = client.embed.bind(client);
     let n = 0;
     client.embed = async (texts: string[]) =>
@@ -376,7 +472,6 @@ describe("EmbeddingBackfillService (#963)", () => {
     const things = corpus(2);
     const { graph, service } = setup(things);
     graph.beforeStore = () => {
-      // a thing made while the job runs, after the walk passed its UID
       graph.write("500", { hash: "fresh", model: MODEL, vector: "[]" });
       graph.beforeStore = undefined;
     };

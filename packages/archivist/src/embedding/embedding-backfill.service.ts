@@ -14,6 +14,7 @@ import {
 } from "../graph/queries.pg";
 import {
   EmbedFailure,
+  EmbedFailureReason,
   EmbedResult,
   EmbedSuccess,
   EmbeddingClient,
@@ -33,27 +34,18 @@ import { Uid, compareUids } from "@relica/types";
 
 export { EMBEDDING_DIMENSIONS } from "./embed-sync";
 
-/** Things read per step of the walk. */
 const PAGE_SIZE = 500;
 
-/** How long the job keeps retrying while NOUS is unavailable before giving up. */
 export const WAIT_BUDGET_MS = 5 * 60_000;
 
-/** Pause between retries while waiting (Archivist's own cooldown is 30 s). */
 export const RETRY_EVERY_MS = 5_000;
 
-/**
- * Rows of things the walk didn't keep, written before the job started ($2):
- * a row the write-path refresh stored after the walk passed its thing is
- * newer than the walk's list, so it stays.
- */
 const pruneQuery = `
   DELETE FROM entity_embeddings
   WHERE NOT (uid = ANY($1::text[])) AND updated_at < $2::timestamptz
   RETURNING uid
 `;
 
-/** The database's clock: rows' `updated_at` come from it, not from ours. */
 const databaseNowQuery = `SELECT now()::text AS now`;
 
 interface WalkFilter {
@@ -61,28 +53,6 @@ interface WalkFilter {
   collectionUid: Uid | null;
 }
 
-/**
- * Fills `entity_embeddings` (#963): one embedding per thing, from the text
- * `composeEmbedText` makes of its names and definition, embedded by NOUS
- * through `EmbeddingClient`. Prism starts it after a seed; the CLI
- * (`embeddings:backfill`) starts it on demand. Write paths keep rows fresh
- * in between (#964).
- *
- * - Scope: the whole corpus, the things with a fact in one collection, or a
- *   list of things. Numbers and time are never embedded (search/never-fuzzy).
- * - A row whose text hash and model are unchanged is skipped, so a rerun is
- *   cheap; `force` re-embeds anyway, and a new model re-embeds everything.
- * - A full run that walks to the end also removes rows of things that are
- *   gone (deleted, reseeded away, or no longer embeddable).
- * - NOUS unavailable (including the first call after Archivist boots, and
- *   the 30 s cooldown after a failure): status `waiting`, the same batch is
- *   retried, and after WAIT_BUDGET_MS the job stops with `error`. What it
- *   wrote stays, and a rerun skips it. A batch NOUS refuses as `invalid` is
- *   counted as failed and the job carries on.
- *
- * One job at a time. A row the write-path refresh (#964) rewrote while the
- * job ran is never overwritten with the job's older text, nor pruned.
- */
 @Injectable()
 export class EmbeddingBackfillService {
   private readonly logger = new Logger(EmbeddingBackfillService.name);
@@ -91,7 +61,6 @@ export class EmbeddingBackfillService {
   private readonly waiting: EmbeddingBackfillPayload[] = [];
   private waitingSinceMs: number | null = null;
 
-  /** Overridable in tests. */
   now: () => number = () => Date.now();
   sleep: (ms: number) => Promise<void> = (ms) =>
     new Promise((resolve) => setTimeout(resolve, ms));
@@ -125,7 +94,6 @@ export class EmbeddingBackfillService {
     };
   }
 
-  /** Start a backfill, or report the one already running. */
   start(payload: EmbeddingBackfillPayload = {}): EmbeddingBackfillStatus {
     if (!this.busy()) {
       const scope = scopeOf(payload);
@@ -142,12 +110,6 @@ export class EmbeddingBackfillService {
     return this.status();
   }
 
-  /**
-   * Runs this backfill once the current job (and those queued before it) has
-   * finished, or now if none runs. A scope already waiting isn't queued
-   * twice. For the write-path refresh (#964), which must not lose a job to a
-   * running one, as `start` would.
-   */
   queue(payload: EmbeddingBackfillPayload): void {
     if (!this.busy()) {
       this.start(payload);
@@ -158,7 +120,6 @@ export class EmbeddingBackfillService {
     this.waiting.push(payload);
   }
 
-  /** The status once the current job, and every queued one, has finished. */
   async finished(): Promise<EmbeddingBackfillStatus> {
     for (;;) {
       const job = this.job;
@@ -232,15 +193,15 @@ export class EmbeddingBackfillService {
         finishedAt: new Date(this.now()).toISOString(),
       };
       this.logger.error(`Embeddings backfill failed: ${this.state.error}`);
+      if (isNoKey(error)) this.dropQueue();
     }
     const next = this.waiting.shift();
     if (next) this.start(next);
   }
 
-  /** One small embed: NOUS is there, configured, and on the expected model. */
   private async preflight(): Promise<string> {
     const answer = await this.embedWaiting(["preflight"]);
-    if (isEmbedFailure(answer)) throw new Error(failureMessage(answer));
+    if (isEmbedFailure(answer)) throw new EmbedFailed(answer);
     if (answer.dimensions !== EMBEDDING_DIMENSIONS) {
       throw new Error(
         `NOUS embeds with ${answer.dimensions} dimensions (${answer.model}); ` +
@@ -250,10 +211,6 @@ export class EmbeddingBackfillService {
     return answer.model;
   }
 
-  /**
-   * Walks the things in UID order and embeds those whose text or model
-   * changed. Returns the UIDs that have (or keep) a row.
-   */
   private async walk(
     filter: WalkFilter,
     sources: EmbedSources,
@@ -261,7 +218,6 @@ export class EmbeddingBackfillService {
     force: boolean,
   ): Promise<Uid[]> {
     const kept: Uid[] = [];
-    // '' sorts before every UID: the first page starts from no key
     let after: Uid | "" = "";
     for (;;) {
       const page = await this.graphService.execQuery<{
@@ -314,7 +270,7 @@ export class EmbeddingBackfillService {
         );
         return;
       }
-      throw new Error(failureMessage(answer));
+      throw new EmbedFailed(answer);
     }
     if (answer.model !== model) {
       throw new Error(
@@ -328,17 +284,11 @@ export class EmbeddingBackfillService {
       model,
       { ifUnchanged: true },
     );
-    // A row rewritten meanwhile (by the write-path refresh) holds newer text.
     this.state.embedded += written.length;
     this.state.skipped += batch.length - written.length;
     this.state.truncated += answer.truncated.length;
   }
 
-  /**
-   * Embeds, waiting while NOUS is unavailable or failing: status `waiting`
-   * and a retry every RETRY_EVERY_MS, until WAIT_BUDGET_MS has passed since
-   * the wait began. `invalid` and `not_configured` come back at once.
-   */
   private async embedWaiting(texts: string[]): Promise<EmbedResult> {
     for (;;) {
       const answer = await this.client.embed(texts, "document");
@@ -368,6 +318,14 @@ export class EmbeddingBackfillService {
     }
   }
 
+  private dropQueue(): void {
+    if (this.waiting.length === 0) return;
+    this.logger.warn(
+      `Dropped ${this.waiting.length} queued embeddings backfill(s): NOUS has no key for embeddings`,
+    );
+    this.waiting.length = 0;
+  }
+
   private endWait(): void {
     if (this.waitingSinceMs === null) return;
     this.waitingSinceMs = null;
@@ -388,7 +346,6 @@ function scopeOf(payload: EmbeddingBackfillPayload): EmbeddingBackfillScope {
   return { kind: "all", force };
 }
 
-/** Two payloads with the same key run the same job. */
 function jobKey(payload: EmbeddingBackfillPayload): string {
   return JSON.stringify({
     uids: payload.uids && [...new Set(payload.uids)].sort(compareUids),
@@ -397,6 +354,15 @@ function jobKey(payload: EmbeddingBackfillPayload): string {
   });
 }
 
-function failureMessage(answer: EmbedFailure): string {
-  return `${answer.reason}: ${answer.message}`;
+class EmbedFailed extends Error {
+  readonly reason: EmbedFailureReason;
+
+  constructor(answer: EmbedFailure) {
+    super(`${answer.reason}: ${answer.message}`);
+    this.reason = answer.reason;
+  }
+}
+
+function isNoKey(error: unknown): boolean {
+  return error instanceof EmbedFailed && error.reason === "not_configured";
 }

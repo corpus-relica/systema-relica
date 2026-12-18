@@ -8,23 +8,19 @@ import {
   NOUSEmbedResponse,
 } from "@relica/websocket-contracts";
 
-/** How long, after a failure, calls are answered `unavailable` without asking NOUS. */
 export const EMBED_COOLDOWN_MS = 30_000;
 
 export type EmbedFailureReason =
-  | "unavailable" // NOUS isn't connected, or we're cooling down after a failure
-  | "not_configured" // NOUS has no key or provider for embeddings
-  | "invalid" // the request itself was wrong; retrying won't help
-  | "provider_error"; // NOUS or its provider failed or timed out
+  | "unavailable"
+  | "not_configured"
+  | "invalid"
+  | "provider_error";
 
 export type EmbedSuccess = {
   ok: true;
-  /** One unit-length vector per text, in the texts' order. */
   vectors: number[][];
-  /** e.g. `openai/text-embedding-3-large@1536`; store it with each vector. */
   model: string;
   dimensions: number;
-  /** Indices of texts NOUS cut before embedding. */
   truncated: number[];
 };
 
@@ -36,35 +32,18 @@ export type EmbedFailure = {
 
 export type EmbedResult = EmbedSuccess | EmbedFailure;
 
-/**
- * Archivist builds without strictNullChecks, where `if (result.ok)` doesn't
- * narrow a boolean-tagged union; this guard does, under any settings.
- */
 export const isEmbedFailure = (
   result: EmbedResult | NOUSEmbedResponse,
 ): result is EmbedFailure | Extract<NOUSEmbedResponse, { ok: false }> =>
   result.ok === false;
 
-/**
- * Archivist's way to turn texts into vectors (#962): a stateless call to NOUS,
- * which owns provider, model and dimension. Reads no graph data and carries no
- * scope, so it goes to NOUS directly rather than through Portal (ADR-026
- * "Scope Clarification").
- *
- * It NEVER throws: callers (search, #965; backfill, #963) degrade to
- * trigram-only on `ok: false`. It never queues or retries either: when NOUS is
- * away it answers `unavailable` at once, and after any failure that might pass
- * (NOUS down, provider error, timeout, no key) it answers `unavailable` without
- * asking for EMBED_COOLDOWN_MS, then lets ONE call through as a probe. A
- * request NOUS refused as `invalid` doesn't start a cooldown.
- */
 @Injectable()
 export class EmbeddingClient {
   private readonly logger = new Logger(EmbeddingClient.name);
   private coolingUntil = 0;
+  private pausedBy: EmbedFailure | null = null;
   private probing = false;
 
-  /** Overridable in tests. */
   now: () => number = () => Date.now();
 
   constructor(private readonly nous: NOUSSocketClient) {}
@@ -80,11 +59,7 @@ export class EmbeddingClient {
     const now = this.now();
     const afterFailure = this.coolingUntil > 0;
     if (now < this.coolingUntil || (afterFailure && this.probing)) {
-      return {
-        ok: false,
-        reason: "unavailable",
-        message: "Embeddings are paused after a recent failure",
-      };
+      return this.whilePaused();
     }
     if (afterFailure) this.probing = true;
 
@@ -97,6 +72,7 @@ export class EmbeddingClient {
       } else {
         if (afterFailure) this.logger.log("Embeddings are back");
         this.coolingUntil = 0;
+        this.pausedBy = null;
       }
       return result;
     } finally {
@@ -104,7 +80,6 @@ export class EmbeddingClient {
     }
   }
 
-  /** NOUS takes at most EMBED_MAX_TEXTS_PER_REQUEST per call; send in turn. */
   private async embedAll(
     texts: string[],
     inputType: "query" | "document",
@@ -151,10 +126,18 @@ export class EmbeddingClient {
       if (error instanceof NOUSUnavailableError) {
         return { ok: false, reason: "unavailable", message: error.message };
       }
-      // The socket's own 30 s timeout, or a dropped connection mid-request.
       const message = error instanceof Error ? error.message : String(error);
       return { ok: false, reason: "provider_error", message };
     }
+  }
+
+  private whilePaused(): EmbedFailure {
+    if (this.pausedBy?.reason === "not_configured") return { ...this.pausedBy };
+    return {
+      ok: false,
+      reason: "unavailable",
+      message: "Embeddings are paused after a recent failure",
+    };
   }
 
   private coolDown(reason: EmbedFailureReason, message: string): void {
@@ -164,5 +147,6 @@ export class EmbeddingClient {
       );
     }
     this.coolingUntil = this.now() + EMBED_COOLDOWN_MS;
+    this.pausedBy = { ok: false, reason, message };
   }
 }
