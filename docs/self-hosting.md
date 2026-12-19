@@ -199,7 +199,9 @@ docker/appliance/appliance.sh embeddings status
 ```
 
 Each starts the job and follows it to the end. A backfill re-embeds only
-what changed, so a full one after any migration is cheap.
+what changed, so a full one after any migration is cheap. If one times out,
+ask for its status rather than starting it again: the job may still be
+running.
 
 **If embeddings failed** (e.g. setup ran before `OPENAI_API_KEY` was set:
 Archivist logs `not_configured`, and search answers by name only): add the

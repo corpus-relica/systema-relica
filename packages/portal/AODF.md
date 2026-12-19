@@ -94,6 +94,7 @@ Portal holds every UID as the one `Uid` type of `@relica/types` (#26): digits (`
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 2204 (configurable via PORTAL_PORT)
+- **Listens on**: `127.0.0.1`, unless `PORTAL_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf`, #95). nginx reaches it on `127.0.0.1:2204`. A browser on another machine calling a dev Portal directly needs `PORTAL_BIND_HOST=0.0.0.0` (and `VITE_PORTAL_API_URL` pointing at the dev machine); set it for Portal alone, never `BIND_HOST`, which would open the internal services too.
 - **Environment Variables**: 
   - `PORTAL_PORT`: Service port (default: 2204)
   - Service-specific connection configurations for downstream services

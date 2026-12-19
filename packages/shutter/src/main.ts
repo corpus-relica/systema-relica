@@ -2,11 +2,11 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { ValidationPipe } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { bindHostOf } from "@relica/websocket-contracts";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Enable CORS for cross-origin requests
   app.enableCors({
     origin: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -14,10 +14,8 @@ async function bootstrap() {
     maxAge: 300,
   });
 
-  // Enable global validation pipes
   app.useGlobalPipes(new ValidationPipe());
 
-  // Setup Swagger documentation
   const config = new DocumentBuilder()
     .setTitle("Shutter API")
     .setDescription(
@@ -30,7 +28,7 @@ async function bootstrap() {
   SwaggerModule.setup("api/docs", app, document);
 
   const port = process.env.SHUTTER_PORT || 3004;
-  await app.listen(port);
+  await app.listen(port, bindHostOf("SHUTTER", process.env));
   console.log(`🔐 Shutter service listening on port ${port}`);
 }
 bootstrap();

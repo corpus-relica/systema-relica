@@ -12,7 +12,10 @@ filed as public issues.
 Portal is the only authentication boundary: the other services take no
 credentials of their own and trust whatever reaches them. So only Portal,
 through nginx, may be reachable from outside the machine; the appliance is
-set up that way, publishing nginx alone on 127.0.0.1.
+set up that way, publishing nginx alone on 127.0.0.1. Every service, Portal
+included, listens on 127.0.0.1 unless `BIND_HOST` or `<SERVICE>_BIND_HOST`
+names another address, so a server's internal ports stay closed even without
+a firewall; `scripts/verify-droplet.sh` checks a server for it.
 
 ## Known weaknesses
 
@@ -21,7 +24,6 @@ one described in [docs/self-hosting.md](docs/self-hosting.md); dev mode and
 server installs are the other ways to run Relica.
 
 - [#94](https://github.com/corpus-relica/systema-relica/issues/94): any process on the same host as Shutter can have it sign an admin token for any user. On the appliance that means a process inside its container; nothing outside reaches it.
-- [#95](https://github.com/corpus-relica/systema-relica/issues/95): the internal services listen on every network interface. The appliance publishes only nginx; in dev mode and on a server, only your firewall keeps the internal ports closed.
 - [#136](https://github.com/corpus-relica/systema-relica/issues/136): with `JWT_SECRET` unset, Shutter signs tokens with a development secret that is in this repository, so anyone who reaches Portal can sign an admin token. `appliance.sh init` writes a random one; set your own on any other install.
 - [#137](https://github.com/corpus-relica/systema-relica/issues/137): an access token keeps working until it expires (15 minutes by default) after sign-out or after its account is deleted, and an open WebSocket session keeps working for as long as it stays connected.
 - [#138](https://github.com/corpus-relica/systema-relica/issues/138): sign-in has no limit on password guessing, and the response time tells which usernames exist.

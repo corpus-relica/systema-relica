@@ -85,6 +85,7 @@ Aperture holds every UID as the one `Uid` type of `@relica/types` (#26): digits 
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 3007 (configurable via APERTURE_PORT)
+- **Listens on**: `127.0.0.1`, unless `APERTURE_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf`, #95). Aperture authenticates no caller.
 - **Environment Variables**: 
   - `APERTURE_PORT`: Service port (default: 3007)
   - `DB_HOST`: PostgreSQL host

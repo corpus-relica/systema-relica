@@ -36,7 +36,7 @@
   - its own `pg` Pool (`database/postgres.service.ts`, min 5, max `POSTGRES_POOL_SIZE`) for seeding, the setup record and reset.
 
 ## CODE STRUCTURE (AI Navigation)
-- **Entry Point**: `src/main.ts`. Port `PRISM_PORT` (3005), all interfaces, socket.io through `IoAdapter`, REST CORS `{origin: true, credentials: true}`.
+- **Entry Point**: `src/main.ts`. Port `PRISM_PORT` (3005), on `127.0.0.1` unless `PRISM_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf`, #95), socket.io through `IoAdapter`, REST CORS `{origin: true, credentials: true}`.
 - **Gateway**: `PrismWebSocketGateway` (`src/websocket/websocket.gateway.ts`), built with `BaseGateway.createGatewayConfig()` (CORS `*`, websocket transport, connection-state recovery). It has no authentication.
 - **Key Services**:
   - `SetupService`: `src/setup/setup.service.ts`, which runs the machine's activities (`processState`, 282-332)
