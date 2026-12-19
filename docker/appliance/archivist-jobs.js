@@ -1,24 +1,7 @@
-/**
- * Archivist's maintenance jobs, on the appliance (#1409).
- *
- * The same requests as packages/archivist/scripts/taxonomy-cache.ts and
- * embeddings.ts, which the appliance can't run: they are TypeScript, run by
- * ts-node, and the release artifact ships neither. appliance.sh pipes this
- * file into `node -` inside the app container, where socket.io-client is
- * installed and Archivist answers on localhost:3000.
- *
- *   taxonomy reconcile <uid…> | taxonomy rebuild | taxonomy status
- *   embeddings backfill [--collection <uid> | --uids <uid,uid…>] [--force]
- *   embeddings status
- *
- * Long jobs are started, then polled until they end; exits 1 unless they
- * complete. If a request times out, ask for the status rather than starting
- * again: the job may still be running.
- */
 const { io } = require("socket.io-client");
 const { randomUUID } = require("crypto");
 
-const url = process.env.ARCHIVIST_URL || "http://localhost:3000";
+const url = process.env.ARCHIVIST_URL || "http://127.0.0.1:3000";
 const usage =
   "usage: taxonomy reconcile <uid…> | taxonomy rebuild | taxonomy status\n" +
   "       embeddings backfill [--collection <uid> | --uids <uid,uid…>] [--force] | embeddings status";

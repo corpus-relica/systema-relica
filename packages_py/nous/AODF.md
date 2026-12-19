@@ -347,6 +347,7 @@ Practical consequences when working here:
 - **Port**: 3006 (configurable via NOUS_PORT)
 - **Environment Variables**:
   - `NOUS_PORT`: Service port (default: 3006)
+  - `NOUS_PYTHON`: the interpreter pm2 starts NOUS with (`ecosystem.config.js`, default `python3`); a server deploy points it at a venv holding NOUS's packages, which the system `python3` lacks.
   - `NOUS_BIND_HOST`, else `BIND_HOST`: the address NOUS listens on (default `127.0.0.1`, #95; `config.bind_host`). NOUS authenticates no socket caller, so only processes on the same host may reach it. `NOUS_HOST` is not this setting: Portal and Archivist read it as where NOUS is.
   - `PORTAL_URL`: the only service NOUS addresses (default: http://localhost:2204)
   - `OPENAI_API_KEY`: used by the definition generator and embeddings
