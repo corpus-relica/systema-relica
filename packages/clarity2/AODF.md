@@ -499,6 +499,8 @@ NODE_ENV=development
 LOG_LEVEL=debug
 ```
 
+Clarity2 listens on `127.0.0.1`, unless `CLARITY2_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf` in `@relica/websocket-contracts`, #95). It authenticates no caller.
+
 ### Service Dependencies
 
 - **Runtime**: Archivist service must be running
