@@ -214,6 +214,7 @@
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 3000
+- **Listens on**: `127.0.0.1`, unless `ARCHIVIST_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf` in `@relica/websocket-contracts`, #95). Archivist authenticates no caller and answers for whatever collections a message names, so only processes on the same host may reach it; never set it to an address other machines can reach.
 - **Environment Variables**:
   - `POSTGRES_HOST`: PostgreSQL host (default: localhost)
   - `POSTGRES_PORT`: PostgreSQL port (default: 5432)
