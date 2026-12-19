@@ -72,8 +72,8 @@ public, since others may rely on it.
 
 Dropping a collection undoes an experiment only if the experiment ADDED
 facts. A rename, a reclassification, a method's `deprecate:` (a hard delete
-today, #860) or a direction swap changes facts outside the collection, and
-dropping it doesn't bring them back: only a snapshot restore (#1036) does.
+today, #147) or a direction swap changes facts outside the collection, and
+dropping it doesn't bring them back: only a snapshot restore (#91) does.
 Keep experiments to additions, or snapshot first.
 
 ## Where things live

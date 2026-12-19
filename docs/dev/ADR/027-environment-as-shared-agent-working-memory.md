@@ -38,7 +38,7 @@ was right for #988. It was never meant to be permanent.
 
 |                | Changes                      | Who observes it          | Approval |
 | -------------- | ---------------------------- | ------------------------ | -------- |
-| **Graph write** | The shared knowledge graph   | Everyone, permanently    | Yes — #992 is designing it |
+| **Graph write** | The shared knowledge graph   | Everyone, permanently    | Yes — #60 is designing it |
 | **Environment management** | One user's working set | Only that user, right now | No |
 
 Loading a fact does not change what is true. It changes what is on screen — reversible,
@@ -175,7 +175,7 @@ can discard assembled work on the agent's own initiative. Context can be exhaust
 one cone load. A restarted agent loses track of what it loaded.
 
 **Explicitly not this.** Graph writes of any kind, including method invocation and dry
-run. Those remain #992's, and nothing here should be read as precedent for them: the
+run. Those remain #60's, and nothing here should be read as precedent for them: the
 whole argument rests on environment management *not* being a write to shared knowledge.
 
 ## As implemented
@@ -237,7 +237,7 @@ restarts. Rejected as too invasive for the value: it changes the shape of object
 the environment's `jsonb` fact blob, which every writer and reader must then agree on.
 
 **Approval gates on subtractive operations.** Rejected: designing a confirmation
-affordance is a miniature #992, and waiting on it is exactly what this ADR exists to
+affordance is a miniature #60, and waiting on it is exactly what this ADR exists to
 avoid.
 
 **Hard caps on environment size.** Rejected in favour of doctrine — see §4.

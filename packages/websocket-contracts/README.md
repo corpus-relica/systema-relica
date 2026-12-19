@@ -512,7 +512,7 @@ Portal adds the session's `visibleCollections`. A hidden `under` or related UID 
 
 `search:suggest-supertype` / `user:suggestSupertype` (`services/archivist/suggest-supertype.ts`; Portal `POST /generalSearch/suggest-supertype`, 200, #1427) answers which existing kinds a new concept is a kind of, for a program bringing new concepts in (stage E). It is not `resolve`: resolve asks which existing thing a mention IS, this asks what a thing that isn't there yet is a kind OF.
 
-**The request.** Clients send `SuggestSupertypeInputSchema` `{concepts}`: up to 10 (`SUGGEST_SUPERTYPE_MAX_CONCEPTS`), usually one document's. Each is `{term, definition, definitionSource?, category?, sentences?, source?}`: the judge reads the word and the definition (found or drafted); the others are kept for a reviewer (#1429) and don't change the answer, because the measured setting read neither. Portal adds the session's `visibleCollections`.
+**The request.** Clients send `SuggestSupertypeInputSchema` `{concepts}`: up to 10 (`SUGGEST_SUPERTYPE_MAX_CONCEPTS`), usually one document's. Each is `{term, definition, definitionSource?, category?, sentences?, source?}`: the judge reads the word and the definition (found or drafted); the others are kept for a reviewer (#128) and don't change the answer, because the measured setting read neither. Portal adds the session's `visibleCollections`.
 
 **The answer** (`SuggestSupertypeResultSchema`) holds `judge` and one `answers` entry per concept, in order:
 - `status`: `confident` (the first candidate may be pre-selected), `review` or `unplaced` (nothing found contains it);

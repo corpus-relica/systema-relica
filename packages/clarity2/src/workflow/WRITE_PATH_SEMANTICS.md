@@ -126,7 +126,7 @@ with Archivist's reasons.
 
 A session is plain data in a `SessionStore`: a JSON file per session in
 `RELICA_CLARITY2_SESSION_DIR` (default `<tmpdir>/relica-clarity2-sessions`), so a
-Clarity2 restart keeps it, until the store moves to Aperture (#1178); 24 h without a
+Clarity2 restart keeps it, until the store moves to Aperture (#106); 24 h without a
 change and it is gone. A file stored before text UIDs (#31) has no current
 `schemaVersion` and is dropped and deleted when read. Session ids name the files, so only UUID-shaped ids are read. The statechart is restored from its SCION snapshot for each request, and
 requests to one session run one at a time. Each change records its actor and, for an

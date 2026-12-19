@@ -8,7 +8,7 @@
 --     2012, so a 6066 one first) the fact's collection can read
 --     (global, public, or the fact's own), which is what the forms and
 --     Archivist's writers store. The 13 relations whose library tags are
---     swapped are left out: they keep the formal name until #1146. For 1985
+--     swapped are left out: they keep the formal name until #102. For 1985
 --     "active form" (swapped too, but a name row) the phrase is its 1986 one.
 --
 -- Known as released (Gellish 2020, left so): fact 1050054, a synonym of 40954
