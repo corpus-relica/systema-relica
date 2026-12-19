@@ -56,7 +56,7 @@ const swappedTags = (relation: Uid): OrientationException => ({
   kind: "tags-swapped",
   subtypes: false,
   reason: SWAPPED_TAG_REASON,
-  retiredBy: "#1146",
+  retiredBy: "#102",
 });
 
 export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
@@ -81,13 +81,10 @@ export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
     subtypes: true,
     reason:
       "'being located in a physical object' inherits its roles from 4668 (role 1 reference location, role 2 located), but its facts are stored located first ('Marc's computer is located in Marc's desk'), as the library's 26 facts are, under its 1986 phrase 'is located in'; kept by the 2026-07-18 convention, since flipping the facts breaks client applications' location reads and swapping 4668's roles breaks 'having as landmark'. Gellish 2020 tags its phrases by the roles (6066 'is a location that includes'). Its subtypes, e.g. 'residing in a place', follow it.",
-    retiredBy: "#969",
+    retiredBy: "#154",
   },
   ...[
-    // containment: role 1 container, role 2 content; 6066 'is contained by'
     "4692",
-    // moving through, inward into, outward out of (roles from 4668): 6066
-    // 'is moving through', 'is flowing into', 'is exported from'
     "5880",
     "5895",
     "5896",
@@ -98,17 +95,15 @@ export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
       subtypes: false,
       reason:
         "A subtype of 5138, stored located first like it, whose Gellish 2020 base phrase (6066) reads the located thing first, against its roles: the library kept 2012's tags here and fixed them on 5138 (#17).",
-      retiredBy: "#969",
+      retiredBy: "#154",
     }),
   ),
   {
-    // inclusion of information: role 1 included (the part), role 2 includer
-    // (the whole); 6066 'includes as information'
     relation: "5630",
     kind: "stored-role-2-first-tags-swapped",
     subtypes: false,
     reason:
       "Gellish 2020 gives 5630 role 1 'included' (the part) and role 2 'includer' (the whole), 2012's order reversed, but keeps its base phrase (6066) 'includes as information', which reads the whole first. Relica stores these facts whole first with that phrase, as MDR-002 and the information methods write them (#1186), so they are stored role 2 first (#21).",
-    retiredBy: "#1146",
+    retiredBy: "#102",
   },
 ];
