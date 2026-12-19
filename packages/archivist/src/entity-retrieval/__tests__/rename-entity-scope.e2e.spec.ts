@@ -203,7 +203,7 @@ describe("entity rename authorization — E2E (#1074)", () => {
     expect(await namesOf(own)).toEqual(before);
   }, 20000);
 
-  it("refuses a method definition, even to its owner (#1077)", async () => {
+  it("refuses a method definition, even to its owner", async () => {
     const own = await personalCollection();
     // The method-definition kind, found the way MethodRegistry finds it
     const methodDefKind = (

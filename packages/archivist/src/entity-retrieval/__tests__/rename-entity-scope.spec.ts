@@ -154,7 +154,7 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
     expect(updates()).toEqual([]);
   });
 
-  it("refuses a method definition (#1077)", async () => {
+  it("refuses a method definition", async () => {
     definingRows = [defining("1225", METHOD_DEF_KIND, OWN_DEFAULT)];
     methodKindRows = [{ "?column?": 1 }];
 
@@ -183,7 +183,7 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
       "1330",
       "public fact collections",
     ],
-  ])("refuses %s (#1077)", async (_label, rel, rh, name) => {
+  ])("refuses %s", async (_label, rel, rh, name) => {
     definingRows = [defining(rel, rh, null, name)];
 
     const result = await rename(adminScope);

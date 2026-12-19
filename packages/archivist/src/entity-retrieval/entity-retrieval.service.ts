@@ -27,9 +27,9 @@ import { byFactUid } from "../graph/uid-order";
 export const RENAME_COLLECTION_REFUSAL =
   "Collections are renamed through collection update, which also renames them on their facts";
 export const RENAME_METHOD_REFUSAL =
-  "Method definitions cannot be renamed yet: callers invoke them by name (#1077)";
+  "Method definitions cannot be renamed yet: callers invoke them by name (#99)";
 export const RENAME_SYSTEM_KIND_REFUSAL =
-  "System kinds cannot be renamed yet: the platform finds them by name (#1077)";
+  "System kinds cannot be renamed yet: the platform finds them by name (#99)";
 
 /** Facts about concepts, collection of facts: never renamed, dropped or emptied. */
 const SYSTEM_COLLECTIONS: readonly Uid[] = ["1049", "970178"];
