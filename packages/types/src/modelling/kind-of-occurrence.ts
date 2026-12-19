@@ -50,7 +50,7 @@ export type KindOfOccurrencePayload = z.infer<
  * (4648). Each is written occurrence first (role-1, inherited from 4648),
  * with the phrase that reads that way: "car washing is by definition
  * concerning a car". For these relations the library files that phrase as
- * the inverse (1986); its labels are swapped against the roles (#1146).
+ * the inverse (1986); its labels are swapped against the roles (#102).
  */
 export const DEFINING_INVOLVEMENTS = [
   {

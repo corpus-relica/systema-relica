@@ -1,6 +1,6 @@
 # Search eval set (#960)
 
-A frozen list of test searches, each paired with the entity it should find, plus a runner that scores a search endpoint against it. It is stage A of the search arc (#952). It measures today's `search:general`, then the trigram `search:hybrid` (#959), then embeddings (#954) and the graph re-rank (#955).
+A frozen list of test searches, each paired with the entity it should find, plus a runner that scores a search endpoint against it. It is stage A of the search arc (#86). It measures today's `search:general`, then the trigram `search:hybrid` (#959), then embeddings (#954) and the graph re-rank (#955).
 
 **On demand only.** It never runs in CI or in `yarn test`. It talks to the running dev services (Shutter, Portal) and reads the dev DB, but writes nothing, except `search:eval:fixtures`, which adds benson's private test entities once. Never run it at the same time as `test:e2e` or `content:check`. To run it against another install, see "Another install" below.
 

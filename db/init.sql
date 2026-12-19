@@ -280,7 +280,7 @@ CREATE INDEX IF NOT EXISTS idx_facts_name_text_trgm ON public.facts
 CREATE INDEX IF NOT EXISTS idx_facts_fact_uid_order ON public.facts
   ((length(fact_uid)), fact_uid COLLATE "C");
 
--- Facts that stopped being true (#860): the same columns as
+-- Facts that stopped being true (#147): the same columns as
 -- facts. A later column change is made on both tables in the same migration,
 -- and fact_rows is dropped and created again.
 CREATE TABLE IF NOT EXISTS public.fact_history (LIKE public.facts INCLUDING DEFAULTS);

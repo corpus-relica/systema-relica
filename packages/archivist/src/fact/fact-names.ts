@@ -17,54 +17,19 @@ import type { CacheService } from "../cache/cache.service";
 import type { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { byFactUid } from "../graph/uid-order";
 
-/**
- * Every fact Archivist writes carries its names (#1109): no empty
- * `lh_object_name`, `rel_type_name` or `rh_object_name`, and the relation
- * named the way the forms name it, by its reading phrase ("is classified as
- * a"), not its formal name ("classification of an individual thing"). The
- * phrase rule is the forms' (`@relica/types` `relationReadings`, #1124):
- * the first phrase that reads the stored role first (lowest fact UID),
- * else the relation's name.
- *
- * A name the writer sent is kept, except a relation's formal name or one
- * of its other names (1981 on a relation, e.g. "part-whole relation", #17),
- * which becomes its phrase (they read no particular way round, and Relica
- * writes facts in the stored order, so the meaning is unchanged). The 13 relations whose library tags are swapped keep their
- * formal name: Archivist's validation reads their role-1-first phrase,
- * tagged 1986, as inverse (until #1146).
- */
-
-/** 5523 "is symbolised by": its RH name is the symbol, not the thing's name. */
 export const SYMBOL_RELATION = "5523";
 
-/**
- * 1985 "active form": the library tagged its phrases the wrong way round,
- * like the 13 swapped-tag relations, so its role-1-first phrase is the 1986
- * one ("is an active form of", 451 of the library's 452 facts). Unlike them
- * it takes that phrase: a name row skips validation's role checks.
- */
 export const NAME_TAGS_SWAPPED = new Set<Uid>(["1985"]);
 const SPECIALIZATION = "1146";
 
-/** A batch's temporary UIDs (1–99, `@relica/types` `isTempUid`, #1263). */
 const isTemp = (uid: Uid) => isTempUid(uid);
 
-/** A relation's names and phrases, from the graph and the batch. */
 interface RelationWording {
-  /**
-   * Its names that are no reading: the left-hand names of its 1146 facts
-   * and its 1981 names (#17).
-   */
   formal: Set<string>;
-  /** What a fact of it is stored with. */
   preferred: string;
-  /** Which of its phrases read which role first, as the readers read it. */
   readings: RelationReadings;
 }
 
-// The relations' 1146 names (any collection: the name is the name), their
-// 6066/1986 phrases and their 1981 names (self-referential rows), in fact
-// UID order.
 export const relationWordingQuery = `
   SELECT lh_object_uid AS uid, rel_type_uid, lh_object_name AS name, collection_uid
   FROM facts
@@ -75,8 +40,6 @@ export const relationWordingQuery = `
   ORDER BY ${byFactUid()}
 `;
 
-// The public collections: the members (1227) of "public fact collections",
-// found by name as EntityRetrievalService.getPublicCollectionUids does.
 export const publicCollectionsQuery = `
   SELECT f.lh_object_uid AS uid FROM facts f
    WHERE f.rel_type_uid = '1227'
@@ -85,8 +48,6 @@ export const publicCollectionsQuery = `
                                 AND lh_object_name = 'public fact collections')
 `;
 
-// Any name a thing carries on a stored fact, for things with no defining
-// fact (e.g. the root 730000 "anything"); name rows left out.
 export const anyStoredNameQuery = `
   SELECT uid, name FROM (
     SELECT lh_object_uid AS uid, lh_object_name AS name, fact_uid
@@ -120,14 +81,6 @@ export class FactNames {
     private readonly cache: Pick<CacheService, "allDescendantsOf">,
   ) {}
 
-  /**
-   * Fills and normalises the names of `facts` in place. A phrase counts
-   * when it is global or in a public collection (the library's phrases), or
-   * in one of `visible`, the writer's collections (`null` for internal
-   * writers and the scope-less dry run: none of their own), so a check and
-   * the write it precedes agree, as migration 014 does.
-   * Temporary UIDs (1–99) are skipped: the writer names those.
-   */
   async complete(facts: any[], visible: Uid[] | null): Promise<void> {
     if (!facts.length) return;
     const wordings = await this.relationWordings(facts, visible);
@@ -140,7 +93,6 @@ export class FactNames {
           fact.rel_type_name = wording.preferred;
         }
       } else if (!sent && relation && !isTemp(relation)) {
-        // A relation with no 1146 or phrase in reach: any name it has.
         const name = text((await this.names.getNames(relation))?.[0]);
         if (name) fact.rel_type_name = name;
       }
@@ -148,7 +100,6 @@ export class FactNames {
     await this.fillThingNames(facts);
   }
 
-  /** How each relation of `facts` is named, by relation UID. */
   async relationWordings(
     facts: any[],
     visible: Uid[] | null,
@@ -164,7 +115,6 @@ export class FactNames {
     const stored: Row[] = await this.graph.execQuery(relationWordingQuery, [
       relations,
     ]);
-    // A relation made in the same batch is named by the batch's own facts.
     const batch: Row[] = facts
       .filter(
         (f) =>
@@ -232,7 +182,6 @@ export class FactNames {
     return wordings;
   }
 
-  /** Each relation's exception kind, its listed supertype's for a subtype. */
   private async exceptionKinds(
     relations: Uid[],
   ): Promise<Map<Uid, OrientationExceptionKind>> {
@@ -252,14 +201,6 @@ export class FactNames {
     return kinds;
   }
 
-  /**
-   * Empty left- and right-hand names get the thing's name: from another
-   * fact of the batch, else its defining names (`getNames`), else any name
-   * it carries on a stored fact, else, for a `#` number that no fact names
-   * yet, its written text ("3.4" for `#34E-1`, #28). A name row (both ends
-   * the same thing) keeps its left-hand name, which is the name itself, and
-   * a symbol row (5523) its right-hand name, the symbol.
-   */
   private async fillThingNames(facts: any[]): Promise<void> {
     const missing = new Set<Uid>();
     const wants = (fact: any, side: "lh" | "rh") => {
@@ -309,7 +250,6 @@ export class FactNames {
         if (!found.has(uid) && text(row.name)) found.set(uid, text(row.name));
       }
     }
-    // A number is named by what it is: its UID is its written value.
     for (const uid of missing) {
       if (found.has(uid) || !isNumberUid(uid)) continue;
       const written = writtenTextOf(uid);

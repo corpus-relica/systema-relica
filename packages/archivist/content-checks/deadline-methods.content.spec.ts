@@ -25,52 +25,12 @@ import {
 import { withRealValidation } from "../test/e2e/method-services";
 import { Uid, isUid } from "@relica/types";
 
-/**
- * Intended-deadline methods — content check (#1015)
- *
- * Two instance methods (2069-wired at 790123 state) writing/reading rel 4871
- * "occurrence within period" — the INTENDED bound of an occurrence, distinct
- * from its ACTUAL extent (4872, setOccurrenceBegin/End/Period). 4871 is a
- * SIBLING of 4872 under 4800, so exact-4872 readers are unaffected; both new
- * methods use the =4871 exact-match modifier so the deprecate-feeding query
- * and the reader can never cone-match a 4872 anchor (#889/#896 family).
- *
- *   setDeadline(fromMs, dueMs) → { period, duePoint }
- *     Interns period·{fromMs} with a 1281 end at dueMs (the DUE DATE is the
- *     period's end point), deprecates any existing active `self > =4871 > *`
- *     fact, writes `self > 4871 > period`. Rescheduling = replace in place
- *     (reanchorPoint pattern). guard: $dueMs gte $fromMs (#1015 gte guard) —
- *     an inverted range guard-skips BEFORE the deprecate, leaving any
- *     existing deadline untouched (validate-then-swap, #859 invariant).
- *
- *   getDeadline() → { periods, duePoints, dueValues }
- *     Array legs mirroring getPeriod's periods/endPoints/endValues so client
- *     unwrapping is uniform (operator decision, 2026-08-24). setDeadline's
- *     deprecate-then-write keeps the active 4871 count at ≤1, so each leg is
- *     a 0/1 array in practice.
- *
- * Single wiring at 790123 covers occurrence-classified entities too:
- * dispatch walks the entity kind's FULL lineage (resolveDispatchChain →
- * exact-UID MethodRegistry.lookup per ancestor) and occurrence (193671) ⊂
- * state (790123) per the settled quintessential nesting. The dual-kind test
- * below is the executable evidence for that claim.
- *
- * Also checks the #1015 getPoint fix: getPoint (193671) exact-matches `=4800`,
- * so the 4800 cone (4872 actual extent, 4871 deadline, 1785) never leaks
- * period anchors into its points (reanchorPoint's =4800 precedent).
- *
- * Content check (#1056): checks these methods as stored on dev, on a
- * throwaway clone of the dev snapshot
- * (`yarn workspace @relica/archivist content:check`). It installs nothing,
- * and fails if a method is missing. A failure is a finding about dev content.
- */
+const STATE_KIND_UID = "790123";
+const OCCURRENCE_KIND_UID = "193671";
+const ACTIVITY_KIND_UID = "193437";
 
-const STATE_KIND_UID = "790123"; // mount kind (state) — occurrence ⊂ state
-const OCCURRENCE_KIND_UID = "193671"; // getPoint's wiring mount
-const ACTIVITY_KIND_UID = "193437"; // library activity (the PKM task model kind)
-
-const DEADLINE_REL = "4871"; // occurrence within period (intended bound)
-const PERIOD_REL = "4872"; // occurrence during period (actual extent)
+const DEADLINE_REL = "4871";
+const PERIOD_REL = "4872";
 const PERIOD_BEGIN_REL = "1384";
 const PERIOD_END_REL = "1281";
 const VALUE_REL = "5025";
@@ -81,7 +41,6 @@ const REQUIRED_METHODS = [
   { kindUid: STATE_KIND_UID, name: "setDeadline" },
   { kindUid: STATE_KIND_UID, name: "getDeadline" },
   { kindUid: OCCURRENCE_KIND_UID, name: "getPoint" },
-  // The period/point primitives setDeadline composes
   { kindUid: "2064", name: "openPeriod" },
   { kindUid: "550023", name: "findOrCreatePoint" },
   { kindUid: STATE_KIND_UID, name: "setOccurrencePeriod" },
@@ -100,20 +59,16 @@ describe("Intended-deadline methods — content check (#1015)", () => {
   let collectionUid: Uid;
   let activityName: string;
 
-  // Fixture individuals
-  let taskUid: Uid; // classified under 193437 activity (occurrence lineage)
-  let stateEntityUid: Uid; // classified under 790123 state directly
+  let taskUid: Uid;
+  let stateEntityUid: Uid;
 
   const suffix = `dl1015_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const uniqueName = (prefix: string) => `${prefix}_${suffix}`;
 
-  // Per-run ms offset keeps interned points DISJOINT from any live data
-  // (city-spec pattern). All values keep dueMs > fromMs unless a test inverts
-  // on purpose.
   const MS_OFFSET = (Date.now() % 100000) * 1000;
   const FROM1 = Date.UTC(2026, 8, 1, 9, 0, 0) + MS_OFFSET;
   const DUE1 = Date.UTC(2026, 8, 5, 17, 0, 0) + MS_OFFSET;
-  const DUE2 = Date.UTC(2026, 8, 12, 17, 0, 0) + MS_OFFSET; // reschedule, same FROM1
+  const DUE2 = Date.UTC(2026, 8, 12, 17, 0, 0) + MS_OFFSET;
   const FROM_B = Date.UTC(2026, 9, 1, 9, 0, 0) + MS_OFFSET;
   const DUE_B = Date.UTC(2026, 9, 3, 17, 0, 0) + MS_OFFSET;
   const OCC_BEGIN = Date.UTC(2026, 8, 2, 10, 0, 0) + MS_OFFSET;
@@ -158,7 +113,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     return unwrap(result);
   };
 
-  /** The active 4871 rows of an entity (exact rel match at the SQL level). */
   const deadlineFactsOf = async (uid: Uid): Promise<any[]> =>
     queryFacts("lh_object_uid = $1 AND rel_type_uid = $2", [uid, DEADLINE_REL]);
 
@@ -202,7 +156,7 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       cacheService,
       { deleteEntity: jest.fn() } as any,
       uidService,
-      null as any, // validationService: the real one, below
+      null as any,
       { executeQuery: jest.fn() } as any,
     );
     withRealValidation(factService);
@@ -251,7 +205,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       typeDetector,
     );
 
-    // Library activity kind (the PKM task model) — resolve its display name
     const actRows = await pgPool.query(
       `SELECT lh_object_name FROM facts WHERE lh_object_uid = $1 AND rel_type_uid = '1146' LIMIT 1`,
       [ACTIVITY_KIND_UID],
@@ -263,8 +216,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     }
     activityName = String(actRows.rows[0].lh_object_name);
 
-    // Fixtures: an activity-classified task (occurrence lineage) and a
-    // state-classified individual (direct 790123 lineage)
     taskUid = await createIndividual(
       ACTIVITY_KIND_UID,
       activityName,
@@ -277,7 +228,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     );
   }, 120000);
 
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     if (pgPool) await pgPool.end();
     if (redis) redis.disconnect();
@@ -288,10 +238,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     fn: () => Promise<void>,
     timeout?: number,
   ) => it(name, fn, timeout ?? 30000);
-
-  // ==================================================================
-  // Registry
-  // ==================================================================
 
   itWithTimeout(
     "both methods are defined on 790123, exactly once each",
@@ -308,20 +254,12 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     },
   );
 
-  // ==================================================================
-  // getDeadline — empty before any set
-  // ==================================================================
-
   itWithTimeout("getDeadline is empty before any deadline is set", async () => {
     const r = await invokeOn(taskUid, "getDeadline");
     expect(r.returnMap?.periods ?? []).toEqual([]);
     expect(r.returnMap?.duePoints ?? []).toEqual([]);
     expect(r.returnMap?.dueValues ?? []).toEqual([]);
   });
-
-  // ==================================================================
-  // setDeadline — mint + round-trip
-  // ==================================================================
 
   let period1: number;
   let duePoint1: number;
@@ -340,20 +278,17 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(isUid(period1)).toBe(true);
       expect(isUid(duePoint1)).toBe(true);
 
-      // exactly one 4871 fact, pointing at the returned period
       const anchors = await deadlineFactsOf(taskUid);
       expect(anchors.length).toBe(1);
       expect(anchors[0].rh_object_uid).toBe(period1);
       expect(String(anchors[0].rh_object_name)).toBe(`period·${FROM1}`);
 
-      // NO 4872 actual-extent fact was written (4871 is the intended bound)
       const actual = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [taskUid, PERIOD_REL],
       );
       expect(actual.length).toBe(0);
 
-      // period shape: 1384 begin at fromMs, 1281 end at dueMs (the due date)
       const begin = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [period1, PERIOD_BEGIN_REL],
@@ -367,7 +302,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(end.length).toBe(1);
       expect(end[0].rh_object_uid).toBe(duePoint1);
 
-      // the due point carries a 5025 value whose entity name is the epoch ms
       const dueVal = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [duePoint1, VALUE_REL],
@@ -375,7 +309,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(dueVal.length).toBe(1);
       expect(Number(dueVal[0].rh_object_name)).toBe(DUE1);
 
-      // reader round-trip (array legs)
       const g = await invokeOn(taskUid, "getDeadline");
       expect(g.returnMap?.periods ?? []).toEqual([period1]);
       expect(g.returnMap?.duePoints ?? []).toEqual([duePoint1]);
@@ -385,10 +318,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     },
     60000,
   );
-
-  // ==================================================================
-  // Reschedule — replace in place
-  // ==================================================================
 
   itWithTimeout(
     "setDeadline again deprecates the prior 4871 fact (reschedule replaces in place, points interned)",
@@ -407,8 +336,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(period2).not.toBe(period1);
       expect(duePoint2).not.toBe(duePoint1);
 
-      // exactly one ACTIVE 4871 fact; the old one is gone (hard delete today —
-      // the #860 bitemporality knob lives in `deprecate:` itself)
       const anchors = await deadlineFactsOf(taskUid);
       expect(anchors.length).toBe(1);
       expect(anchors[0].rh_object_uid).toBe(period2);
@@ -416,7 +343,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       const oldRow = await queryFacts("fact_uid = $1", [oldFactUid]);
       expect(oldRow.length).toBe(0);
 
-      // same fromMs → the new period begins on the SAME interned point
       const begin2 = await queryFacts(
         "lh_object_uid = $1 AND rel_type_uid = $2",
         [period2, PERIOD_BEGIN_REL],
@@ -424,17 +350,12 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(begin2.length).toBe(1);
       expect(begin2[0].rh_object_uid).toBe(beginPoint1);
 
-      // reader sees only the new deadline
       const g = await invokeOn(taskUid, "getDeadline");
       expect(g.returnMap?.periods ?? []).toEqual([period2]);
       expect(g.returnMap?.duePoints ?? []).toEqual([duePoint2]);
     },
     60000,
   );
-
-  // ==================================================================
-  // Guard — inverted range skips BEFORE the deprecate
-  // ==================================================================
 
   itWithTimeout(
     "setDeadline guard-skips on dueMs < fromMs, leaving the existing deadline untouched",
@@ -450,22 +371,15 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(r.guardSkipped).toBe(true);
       expect(r.createdFacts ?? []).toEqual([]);
 
-      // the existing deadline survived (guard stands BEFORE the deprecate loop —
-      // validate-then-swap, #859 invariant)
       const after = await deadlineFactsOf(taskUid);
       expect(after.length).toBe(1);
       expect(after[0].fact_uid).toBe(keptFactUid);
     },
   );
 
-  // ==================================================================
-  // Non-interference — 4871 intended bound vs 4872 actual extent
-  // ==================================================================
-
   itWithTimeout(
     "deadline and actual extent coexist without cross-talk (4871 ⊥ 4872 siblings)",
     async () => {
-      // give the task an ACTUAL extent alongside its deadline
       const r = await invokeOn(taskUid, "setOccurrencePeriod", {
         beginMs: OCC_BEGIN,
         endMs: OCC_END,
@@ -478,12 +392,10 @@ describe("Intended-deadline methods — content check (#1015)", () => {
       expect(deadlineAnchors.length).toBe(1);
       const deadlinePeriod = deadlineAnchors[0].rh_object_uid;
 
-      // getDeadline sees ONLY the 4871 period — never the 4872 extent
       const g = await invokeOn(taskUid, "getDeadline");
       expect(g.returnMap?.periods ?? []).toEqual([deadlinePeriod]);
       expect(g.returnMap?.periods ?? []).not.toContain(occPeriod);
 
-      // getPeriod (bare 4872 leaf) sees ONLY the actual extent — never the deadline
       const p = await invokeOn(taskUid, "getPeriod");
       const periods = p.returnMap?.periods ?? [];
       expect(periods).toContain(occPeriod);
@@ -492,15 +404,9 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     60000,
   );
 
-  // ==================================================================
-  // getPoint =4800 regression (#1015 required verification)
-  // ==================================================================
-
   itWithTimeout(
     "getPoint (=4800 exact) returns only direct points — never 4871/4872 period anchors",
     async () => {
-      // the task already carries a 4871 deadline AND a 4872 extent (tests above);
-      // give it a direct 4800 point too
       const POINT_MS = Date.UTC(2026, 8, 2, 12, 0, 0) + MS_OFFSET;
       const s = await invokeOn(taskUid, "setOccurrencePoint", {
         atMs: POINT_MS,
@@ -525,10 +431,6 @@ describe("Intended-deadline methods — content check (#1015)", () => {
     },
     60000,
   );
-
-  // ==================================================================
-  // Dual-kind dispatch — single 790123 wiring serves both lineages
-  // ==================================================================
 
   itWithTimeout(
     "single 790123 wiring dispatches on a state-classified individual too",

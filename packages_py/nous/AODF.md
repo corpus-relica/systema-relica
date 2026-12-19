@@ -66,6 +66,18 @@ Practical consequences when working here:
     - Composing the environment tools into `build_registry()` would let
       *generating a definition* move the user's screen as a side effect. Add a
       new tool to the right one (#995).
+    - **No graph write in the agent's tools.** Writes to the shared graph are
+      #60's, not the environment tools'. `test_environment_tools.py`
+      `TestNoGraphWrites` fails on any agent tool whose name has a write verb
+      as a whole word (submit, delete, relate, persist, invoke, create …);
+      matched per word, since `load_all_related_facts` writes nothing.
+    - **The credential rides each call**, never kept on the tool layer: two
+      users' turns overlap, and a longer-held credential would let one user's
+      scope move another's environment.
+    - **No size cap on cone loads, by decision (ADR-027 §4):** the
+      `load_subtypes_cone` description (use it SPARINGLY, prefer
+      `load_all_related_facts`) is the only thing that keeps a cone from
+      filling the context window, and `TestDoctrine` checks it still says so.
   - EnvironmentTracker + EnvironmentDiff + projection: src/environment/
     - **Portal events carry an extra argument.** Portal's gateway runs socket.io
       connection state recovery (`DEFAULT_CONFIG`, websocket-contracts base

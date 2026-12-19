@@ -12,21 +12,12 @@ import {
 } from "../entity-retrieval.service";
 import { Uid } from "@relica/types";
 
-/**
- * #1074: entity rename applies its rules here, at the data. The scope only
- * describes the caller:
- * - every fact defining the entity (1146/1225/1726) must be in a collection
- *   the caller may write: their own default, or visible for an admin; a
- *   global fact is admin-only; an entity with no defining fact is refused;
- * - only then, collection entities, method definitions and the system kinds
- *   found by name are refused for everyone (the last two until #1077).
- */
 const OWN_DEFAULT = "500";
 const PUBLIC = "600";
 const HIDDEN = "700";
 
 const WIDGET = "42";
-const PERSONAL_COLLECTION_KIND = "971000"; // a subtype of 970178, per the cone
+const PERSONAL_COLLECTION_KIND = "971000";
 const METHOD_DEF_KIND = "1000000176";
 
 const userScope: DeleteScope = {
@@ -154,7 +145,7 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
     expect(updates()).toEqual([]);
   });
 
-  it("refuses a method definition (#1077)", async () => {
+  it("refuses a method definition", async () => {
     definingRows = [defining("1225", METHOD_DEF_KIND, OWN_DEFAULT)];
     methodKindRows = [{ "?column?": 1 }];
 
@@ -183,7 +174,7 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
       "1330",
       "public fact collections",
     ],
-  ])("refuses %s (#1077)", async (_label, rel, rh, name) => {
+  ])("refuses %s", async (_label, rel, rh, name) => {
     definingRows = [defining(rel, rh, null, name)];
 
     const result = await rename(adminScope);
@@ -288,5 +279,12 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
 
       expect(result.success).toBe(true);
     });
+  });
+});
+
+describe("the rename refusals", () => {
+  it("name public issue #99", () => {
+    expect(RENAME_METHOD_REFUSAL).toContain("(#99)");
+    expect(RENAME_SYSTEM_KIND_REFUSAL).toContain("(#99)");
   });
 });

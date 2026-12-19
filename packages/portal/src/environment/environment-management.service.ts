@@ -4,30 +4,8 @@ import type { EnvironmentChangeOrigin } from "@relica/websocket-contracts";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
 import type { Uid } from "@relica/types";
 
-/**
- * Environment management for the agent (#995, ADR-027).
- *
- * These operations exist already as Portal WebSocket actions. They are
- * reachable over REST too, deliberately, so that NOUS's tool transport cannot
- * reach a graph delete: `PortalSession._call` takes any action string, so
- * pointing the agent at the WebSocket would put the whole `PortalUserActions`
- * namespace — `user:deleteEntity` and `user:deleteFact` included — one string
- * away. Over REST no such route exists. That is a structural guarantee rather
- * than a coding convention, and this codebase has a documented history of the
- * latter failing silently.
- *
- * Two things differ from the WebSocket handlers, both on purpose:
- *
- *   * **`origin` is `"agent"`, hardcoded.** These routes are the agent's
- *     surface and nothing else's, so a caller cannot mislabel itself.
- *   * **Selection is visibility-checked.** `SELECT_*` over WebSocket calls
- *     `requireAuth` but not `requireVisibleCollections`, so it will happily
- *     select something the caller cannot read — after which every read about
- *     it comes back confidently empty. Refusing is the whole point.
- */
 @Injectable()
 export class EnvironmentManagementService {
-  /** Everything reached through this service is the agent acting. */
   private static readonly ORIGIN: EnvironmentChangeOrigin = "agent";
 
   constructor(
@@ -35,16 +13,6 @@ export class EnvironmentManagementService {
     private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
-  /**
-   * The environment the agent acts on: the user's default, resolved the same
-   * way Portal's WebSocket auth resolves it (`portal.gateway.ts`).
-   *
-   * Deliberately NOT the JWT's `environmentId` claim, which is minted
-   * (`scoped-token.service.ts`) but ignored by that auth path. Using the claim
-   * would be more correct in isolation and would have the agent acting on one
-   * environment while its own event tracker watched another — a silent
-   * divergence, tracked separately as #998.
-   */
   async resolveEnvironmentId(userId: string): Promise<string> {
     const body = await this.apertureClient.getEnvironment(Number(userId));
     const env = body?.environment ?? body;
@@ -56,16 +24,6 @@ export class EnvironmentManagementService {
     return String(id);
   }
 
-  /**
-   * Refuse to act on an entity the caller cannot see.
-   *
-   * Probed with the entity's definitive facts (1146/1225/1726) read in the
-   * caller's scope: no visible defining fact means the entity is not theirs to
-   * select. Known false refusal — ungrounded root entities such as 730000
-   * ("anything") have no definitive facts and so cannot be selected this way.
-   * Accepted: a clear refusal on a rare entity beats a silent selection
-   * followed by empty reads on every common one.
-   */
   private async assertVisible(
     uid: Uid,
     visibleCollections: Uid[],
@@ -75,8 +33,6 @@ export class EnvironmentManagementService {
       visibleCollections,
     );
 
-    // Presence is keyed on the rows, never on truthiness: the socket client
-    // resolves `{success, data: null}` for a miss, which is itself truthy.
     const facts = Array.isArray(result)
       ? result
       : result?.facts ?? result?.data;
@@ -88,7 +44,6 @@ export class EnvironmentManagementService {
     }
   }
 
-  /** Refuse to select a nonexistent or out-of-scope fact. */
   private async assertFactVisible(
     uid: Uid,
     visibleCollections: Uid[],
@@ -102,8 +57,6 @@ export class EnvironmentManagementService {
       );
     }
   }
-
-  // -- loads ---------------------------------------------------------------
 
   async loadEntity(
     userId: string,
@@ -165,8 +118,6 @@ export class EnvironmentManagementService {
     );
   }
 
-  // -- unloads -------------------------------------------------------------
-
   async unloadEntity(userId: string, uid: Uid): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);
     return this.apertureClient.unloadEntity(
@@ -186,8 +137,6 @@ export class EnvironmentManagementService {
       EnvironmentManagementService.ORIGIN,
     );
   }
-
-  // -- selection -----------------------------------------------------------
 
   async selectEntity(
     userId: string,
@@ -218,8 +167,6 @@ export class EnvironmentManagementService {
       EnvironmentManagementService.ORIGIN,
     );
   }
-
-  // -- clear ---------------------------------------------------------------
 
   async clearEnvironment(userId: string): Promise<any> {
     const environmentId = await this.resolveEnvironmentId(userId);

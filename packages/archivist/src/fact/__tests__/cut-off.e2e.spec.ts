@@ -20,22 +20,10 @@ import {
 import { buildMethodServices } from "../../../test/e2e/method-services";
 import { Uid } from "@relica/types";
 
-/**
- * #1073: a delete or an edit may not cut a thing off from 730000 "anything".
- * A thing is grounded when its 1146/1726 chain reaches the root, or a kind it
- * is classified as does. #810 already refuses leaving a thing with no
- * defining fact, so these fixtures keep one: a kind that is also classified
- * stays defined (and grounded) when its supertype link goes, while
- * everything below it loses its route.
- *
- * Real services against the file's clone. The caller owns collection `own`;
- * collection `hidden` is not visible to it.
- */
 describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   const PHYSICAL_OBJECT = "730044";
   const SPECIALIZATION = "1146";
   const CLASSIFICATION = "1225";
-  /** Library kind defined only by a 5277, so already cut off (#1207). */
   const ALREADY_CUT_OFF = "491346";
   const token = `cutoff${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -56,11 +44,6 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
     (await pgPool.query("SELECT * FROM facts WHERE fact_uid = $1", [factUid]))
       .rows[0];
 
-  /**
-   * Root ← Collected ← Leaf, all kinds of physical object in `own`; Fido is
-   * a Leaf (in `fidoIn`). With `classified`, Collected is also classified
-   * as a Root.
-   */
   async function tree(opts: { classified?: boolean; fidoIn?: Uid } = {}) {
     const tag = `${++n}`;
     const root = await mintKind(factService, {
@@ -230,7 +213,6 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   describe("entity deletes", () => {
     it("refuses deleting a kind when what is below it would be cut off", async () => {
       const { collected, leaf, root, tag } = await tree();
-      // Leaf stays defined (#810) through a classification of its own.
       await insertFacts(factService, [
         {
           lh_object_uid: leaf.uid,
@@ -250,10 +232,6 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
   describe("collection drops and empties", () => {
     const COLLECTION_OF_FACTS = "970178";
 
-    /**
-     * A collection holding Collected's supertype link; Root and Leaf live
-     * in `own`. An admin who sees both drops it.
-     */
     async function collectionTree() {
       const collection = await mintIndividual(factService, {
         name: name(`collection ${++n}`),
@@ -269,7 +247,6 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
         parentUid: root.uid,
         collectionUid: collection.uid,
       });
-      // Collected stays defined in `own` (#810), so only the route is lost.
       await insertFacts(factService, [
         {
           lh_object_uid: collected.uid,
@@ -402,8 +379,6 @@ describe("deletes and edits that would cut things off — E2E (#1073)", () => {
     it("judges a batch of edits as a whole, not in its order", async () => {
       const { collected, leaf, root } = await tree();
 
-      // Alone, the first edit would cut Leaf off; the second puts Leaf
-      // straight under Root.
       const result = await factService.upsertFactsBatch(
         [
           { fact_uid: collected.factUid, rel_type_uid: CLASSIFICATION },

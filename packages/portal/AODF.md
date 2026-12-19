@@ -101,6 +101,15 @@ Portal holds every UID as the one `Uid` type of `@relica/types` (#26): digits (`
 - **Service Dependencies**: ALL services must be accessible (Archivist, Aperture, Clarity, Prism, Shutter, NOUS)
 - **Docker Configuration**: Lightweight container with service discovery configuration
 
+## THE AGENT'S ENVIRONMENT ROUTES (#995, ADR-027)
+
+`EnvironmentManagementService` (`src/environment/`) is the agent's way to change a user's environment: the nine `POST /environment/*` routes NOUS calls (load, unload, select, clear). The same operations exist as WebSocket actions.
+
+- **REST on purpose.** NOUS's `PortalSession._call` takes any action string, so pointing the agent at the WebSocket would put every `PortalUserActions` action, `user:deleteEntity` and `user:deleteFact` included, one string away. No REST route deletes from the graph, so the agent can't reach one. Moving these routes onto the WebSocket session would undo that.
+- **`origin` is `"agent"`, set here**, never taken from the caller: these routes are only the agent's, so a caller can't mislabel itself. A human client that needs them is a reason to split a route, not to accept an `origin`.
+- **Selection is checked against the caller's collections**: an entity or fact the caller can't see is refused (WebSocket `SELECT_*` checks only `requireAuth`, and a selection the caller can't read makes every later read come back empty). An entity counts as visible when one of its defining facts (1146/1225/1726) is in the caller's scope, so 730000 "anything", which has none, can't be selected this way (accepted). Presence is read from the returned rows, never from truthiness: the socket client answers `{success, data: null}` for a miss, which is truthy.
+- **The environment is the user's default**, resolved as the WebSocket sign-in resolves it (`portal.gateway.ts`), not the JWT's `environmentId` claim, which that sign-in ignores: using the claim here alone would have the agent act on one environment while its event stream watches another (#159).
+
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new API endpoints, authentication patterns, or service integration
 - **Related Files**: 

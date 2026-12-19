@@ -3,10 +3,6 @@ import { MethodActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { MethodHandlers } from "../handlers/method.handlers";
 
-/**
- * #1276: method:commit-script is a real route on the gateway (handler-class
- * decorators are inert, #835), and passes the key with the script.
- */
 describe("method:commit-script route", () => {
   it("is subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;

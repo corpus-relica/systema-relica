@@ -156,7 +156,7 @@ This decision governs **NOUS acting as an agent that reads the graph**: there it
 holds a user's identity and collection scope, so it goes through Portal. It does
 not make NOUS a Viewfinder chat component. NOUS is the package for **all** AI work
 in the platform, including utilities such as deriving embeddings (search arc
-#952, stage B, #954/#962).
+#86, stage B, #954/#962).
 
 Another service may call such a utility on NOUS **directly**, e.g. Archivist
 calling a stateless `embed(texts) → vectors`, because that call reads nothing

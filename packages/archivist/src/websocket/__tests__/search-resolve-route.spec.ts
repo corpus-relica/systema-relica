@@ -3,11 +3,6 @@ import { SearchActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { SearchHandlers } from "../handlers/search.handlers";
 
-/**
- * #1309: search:resolve is a real route on the gateway (handler-class
- * decorators are inert, #835), and the handler hands the input and the
- * caller's collections to ResolveService apart.
- */
 describe("search:resolve route", () => {
   it("is subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;
