@@ -83,12 +83,7 @@ export const ORIENTATION_EXCEPTIONS: OrientationException[] = [
       "'being located in a physical object' inherits its roles from 4668 (role 1 reference location, role 2 located), but its facts are stored located first ('Marc's computer is located in Marc's desk'), as the library's 26 facts are, under its 1986 phrase 'is located in'; kept by the 2026-07-18 convention, since flipping the facts breaks client applications' location reads and swapping 4668's roles breaks 'having as landmark'. Gellish 2020 tags its phrases by the roles (6066 'is a location that includes'). Its subtypes, e.g. 'residing in a place', follow it.",
     retiredBy: "#154",
   },
-  ...[
-    "4692",
-    "5880",
-    "5895",
-    "5896",
-  ].map(
+  ...["4692", "5880", "5895", "5896"].map(
     (relation): OrientationException => ({
       relation,
       kind: "stored-role-2-first-tags-swapped",

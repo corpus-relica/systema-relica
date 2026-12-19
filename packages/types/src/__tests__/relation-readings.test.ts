@@ -115,7 +115,9 @@ describe("the orientation exceptions", () => {
   it("name the public issues that retire them", () => {
     const retiredBy = (relation: string) =>
       ORIENTATION_EXCEPTIONS.find((e) => e.relation === relation)?.retiredBy;
-    for (const e of ORIENTATION_EXCEPTIONS.filter((x) => x.kind === "tags-swapped")) {
+    for (const e of ORIENTATION_EXCEPTIONS.filter(
+      (x) => x.kind === "tags-swapped",
+    )) {
       expect(e.retiredBy).toBe("#102");
     }
     expect(retiredBy("5630")).toBe("#102");
