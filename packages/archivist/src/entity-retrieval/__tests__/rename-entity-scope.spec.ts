@@ -290,3 +290,10 @@ describe("EntityRetrievalService.renameEntity — caller scope (#1074)", () => {
     });
   });
 });
+
+describe("the rename refusals", () => {
+  it("name public issue #99", () => {
+    expect(RENAME_METHOD_REFUSAL).toContain("(#99)");
+    expect(RENAME_SYSTEM_KIND_REFUSAL).toContain("(#99)");
+  });
+});

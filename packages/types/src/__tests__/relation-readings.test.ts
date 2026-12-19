@@ -8,7 +8,6 @@ import {
   relationReadings,
 } from "../orientation";
 
-// Phrases as Gellish 2020 records them (#17), from a 2020 install.
 describe("a relation's readings on Gellish 2020 (#17)", () => {
   it("reads base phrases (6066) forward, inverse phrases (1986) backward; 1981 is a name", () => {
     expect(FORWARD_PHRASE).toBe("6066");
@@ -108,6 +107,20 @@ describe("a relation's readings on Gellish 2020 (#17)", () => {
         kind: "stored-role-2-first-tags-swapped",
         subtypes: false,
       });
+    }
+  });
+});
+
+describe("the orientation exceptions", () => {
+  it("name the public issues that retire them", () => {
+    const retiredBy = (relation: string) =>
+      ORIENTATION_EXCEPTIONS.find((e) => e.relation === relation)?.retiredBy;
+    for (const e of ORIENTATION_EXCEPTIONS.filter((x) => x.kind === "tags-swapped")) {
+      expect(e.retiredBy).toBe("#102");
+    }
+    expect(retiredBy("5630")).toBe("#102");
+    for (const relation of ["5138", "4692", "5880", "5895", "5896"]) {
+      expect(retiredBy(relation)).toBe("#154");
     }
   });
 });
