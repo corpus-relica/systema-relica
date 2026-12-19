@@ -33,7 +33,7 @@ export const ALTERNATIVE_NAME: Uid = "1981";
  * Relations whose library tags are swapped (#1124): role 1 is the
  * occurrence, but the phrase that reads occurrence first is tagged inverse
  * (1986), and the base phrase (6066) reads it last. From the one exception
- * list; #1146 fixes the tags.
+ * list; #102 fixes the tags.
  */
 export const SWAPPED_TAGS = new Set(
   ORIENTATION_EXCEPTIONS.filter((e) => e.kind === "tags-swapped").map(
