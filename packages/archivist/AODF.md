@@ -206,6 +206,7 @@
 - **Port**: 3000
 - **Actions**: See [websocket-contracts documentation](../websocket-contracts/README.md#archivist-actions)
 - **Message Patterns**: Request/response with correlation IDs, event broadcasting for updates
+- **Routes live on `ArchivistGateway` only.** The handler classes under `src/websocket/handlers/` are providers, and their `@SubscribeMessage` decorators do nothing (#146): an action is routed only by a `@SubscribeMessage` on the gateway that hands it to the handler. A handler method with no gateway route gets no message, and its caller times out after 30 s with no error, which a handler's own unit test can't see. The `*-route.spec.ts` specs in `src/websocket/__tests__/` check that each action is a gateway route; a new action gets one.
 
 ### REST API
 - None. Portal exposes REST to clients and calls Archivist over WebSocket.

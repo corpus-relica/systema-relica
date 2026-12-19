@@ -3,10 +3,6 @@ import { EmbeddingActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { EmbeddingHandlers } from "../handlers/embedding.handlers";
 
-/**
- * #963: the backfill actions are real routes on the gateway (handler
- * decorators are inert, #835; a missing route is a silent 30 s timeout).
- */
 describe("embeddings backfill routes", () => {
   it("are subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;

@@ -3,11 +3,6 @@ import { MethodActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { MethodHandlers } from "../handlers/method.handlers";
 
-/**
- * #1264: method:dry-run-script is a real route on the gateway. Decorators on
- * the handler classes are inert (#835), so a route missing here would time
- * out with no error.
- */
 describe("method:dry-run-script route", () => {
   it("is subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;
