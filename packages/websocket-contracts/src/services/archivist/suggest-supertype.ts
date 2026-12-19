@@ -5,13 +5,9 @@ import { ResolveJudgeInfoSchema } from "./resolve";
 import { HybridSearchRetrievalSchema } from "./search";
 import { uidSchema } from "@relica/types";
 
-// =====================================================
-// SUGGEST-SUPERTYPE CONTRACT (#1427)
-// =====================================================
-
 /**
  * `search:suggest-supertype` answers "which existing kinds is this new concept
- * a kind of?" for a program bringing new concepts in (stage E, #957). It is
+ * a kind of?" for a program bringing new concepts in (stage E, #152). It is
  * not `resolve`: resolve asks which existing thing a mention IS, this asks
  * what a thing that isn't there yet is a kind OF.
  *
@@ -35,7 +31,7 @@ export const SUGGEST_SUPERTYPE_MAX_CANDIDATES = 5;
 /**
  * One new concept: the word and what it means. `definition` is the text the
  * judge reads (found in the document, or drafted). `category`, `sentences`
- * and `source` are kept for a reviewer (#1429): the measured setting reads
+ * and `source` are kept for a reviewer (#128): the measured setting reads
  * only the word and the definition, so they don't change the answer.
  */
 export const SuggestSupertypeConceptSchema = z.object({
