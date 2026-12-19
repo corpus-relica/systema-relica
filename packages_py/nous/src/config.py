@@ -10,8 +10,16 @@ _repo_root = Path(__file__).resolve().parent.parent.parent.parent
 for _env_file in ('.env', '.env.local'):
     load_dotenv(_repo_root / _env_file)
 
+DEFAULT_BIND_HOST = '127.0.0.1'
+
+
+def bind_host(env) -> str:
+    """The address NOUS listens on: NOUS_BIND_HOST, else BIND_HOST, else loopback. Empty counts as unset."""
+    return env.get('NOUS_BIND_HOST') or env.get('BIND_HOST') or DEFAULT_BIND_HOST
+
+
 NOUS_PORT = int(os.getenv('NOUS_PORT', '3006'))
-NOUS_HOST = '0.0.0.0'
+NOUS_HOST = bind_host(os.environ)
 
 PORTAL_URL = os.getenv('PORTAL_URL', 'http://localhost:2204')
 
