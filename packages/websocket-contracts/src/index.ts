@@ -24,10 +24,8 @@
  * ```
  */
 
-// Base message types
 export * from "./base";
 
-// Service-specific contracts
 export * from "./services/prism";
 export * from "./services/archivist";
 export * from "./services/aperture";
@@ -35,14 +33,11 @@ export * from "./services/clarity";
 export * from "./services/portal";
 export * from "./services/nous";
 
-// Simplified validation utilities
 export * from "./validation";
 
-// Utilities
 export * from "./utils";
 
-// Gateway base classes and error handling
-// NOTE: Gateway exports are now in server.ts to avoid browser compatibility issues
+export * from "./bind-host";
 
 export {
   PrismActions,
@@ -53,7 +48,6 @@ export {
 } from "./services/prism";
 
 export {
-  // Fact operations
   FactActions,
   FactEvents,
   type FactActionType,
@@ -77,7 +71,6 @@ export {
   type FactGetDefinitiveBatchResponse,
   type FactGetDefinitiveBatchMessage,
 
-  // Search operations
   SearchActions,
   SearchEvents,
   type SearchActionType,
@@ -86,28 +79,24 @@ export {
   type SearchGeneralRequest,
   type SearchGeneralResponse,
 
-  // Query operations
   QueryActions,
   QueryEvents,
   type QueryActionType,
   type QueryEventType,
   type QueryMessage,
 
-  // Kind operations
   KindActions,
   KindEvents,
   type KindActionType,
   type KindEventType,
   type KindMessage,
 
-  // UID operations
   UIDActions,
   UIDEvents,
   type UIDActionType,
   type UIDEventType,
   type UIDMessage,
 
-  // Definition operations
   DefinitionActions,
   DefinitionEvents,
   type DefinitionActionType,
@@ -116,7 +105,6 @@ export {
   type DefinitionUpdateRequest,
   type DefinitionUpdateResponse,
 
-  // Submission operations
   SubmissionActions,
   SubmissionEvents,
   type SubmissionActionType,
@@ -125,14 +113,12 @@ export {
   type SubmissionSubmitRequest,
   type SubmissionSubmitResponse,
 
-  // Validation operations
   ValidationActions,
   ValidationEvents,
   type ValidationActionType,
   type ValidationEventType,
   type ValidationMessage,
 
-  // Lineage operations
   LineageActions,
   LineageEvents,
   type LineageActionType,
@@ -141,7 +127,6 @@ export {
   type LineageGetRequest,
   type LineageGetResponse,
 
-  // Entity operations
   EntityActions,
   EntityEvents,
   type EntityActionType,
@@ -167,7 +152,6 @@ export {
   type PullFetchRequest,
   type PullFetchResponse,
 
-  // Method runtime operations
   MethodActions,
   MethodEvents,
   type MethodActionType,
@@ -201,7 +185,6 @@ export {
 } from "./services/archivist";
 
 export {
-  // Aperture operations
   ApertureActions,
   type EnvironmentGetRequest,
   type EnvironmentListRequest,
@@ -240,7 +223,6 @@ export {
 } from "./services/aperture";
 
 export {
-  // Portal user actions (viewfinder → portal)
   PortalUserActions,
   PortalSystemEvents,
   PortalActions,
@@ -263,7 +245,6 @@ export {
   type UnloadEntitiesRequest,
   type GetSpecializationHierarchyRequest,
   type StandardResponse,
-  // Portal system events (portal → viewfinder)
   type LoadedFactsEvent,
   type UnloadedFactsEvent,
   type SelectedEntityEvent,
@@ -278,7 +259,6 @@ export {
 } from "./services/portal";
 
 export {
-  // Clarity operations
   ClarityActions,
   type ClarityActionType,
   type ModelGetRequest,
@@ -298,7 +278,6 @@ export {
   type ClarityModelEvent,
   type ClarityIndividualEvent,
 
-  // Session-based write-path contracts
   SessionActions,
   type SessionActionType,
   type ClientSessionEvent,
@@ -320,7 +299,6 @@ export {
 } from "./services/clarity";
 
 export {
-  // NOUS operations
   NOUSActions,
   NOUSEvents,
   type ProcessChatInputRequest,
