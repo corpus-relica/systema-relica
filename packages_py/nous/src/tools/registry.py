@@ -10,7 +10,7 @@ No tool here writes to the GRAPH: no fact submission, no method invocation, not
 even dry-run. #995 added environment management — loading, unloading, selecting
 — which mutates the user's working set but not the shared knowledge, and is a
 different category for exactly that reason (ADR-027). Graph writes remain
-#992's, and nothing here is precedent for them.
+#60's, and nothing here is precedent for them.
 """
 
 import logging
@@ -44,7 +44,7 @@ class ToolContext:
 class Tool:
     name: str
     description: str
-    parameters: Dict[str, Any]  # JSON Schema for the arguments object
+    parameters: Dict[str, Any]
     handler: Callable[..., Awaitable[Any]]
 
     def schema(self) -> Dict[str, Any]:
@@ -170,6 +170,4 @@ def is_uid_schema(schema: Any) -> bool:
     )
 
 
-# Reusable parameter fragments — UIDs are the graph's universal currency, so
-# describing them once keeps the descriptions consistent across tools.
 UID_PARAM = uid_param("The UID of the entity (a Relica entity identifier).")

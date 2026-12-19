@@ -54,24 +54,16 @@ class TestRegistrySeparation:
         assert {t.name for t in ENVIRONMENT_TOOLS} == EXPECTED_ENVIRONMENT
 
     def test_read_registry_does_not_acquire_them(self):
-        # The definition generator builds this one. Widening it would let the
-        # ✨ button load things into the user's environment as a side effect.
         assert not EXPECTED_ENVIRONMENT & set(build_registry().names())
 
     def test_agent_registry_has_both_categories(self):
         names = set(build_agent_registry().names())
         assert EXPECTED_ENVIRONMENT <= names
-        assert "get_model" in names  # reads are still there
+        assert "get_model" in names
 
 
 class TestNoGraphWrites:
     def test_agent_registry_has_no_graph_write(self):
-        # #989's guard tested the read-only boundary. That boundary moved, so
-        # this replaces it rather than being dropped: what must stay impossible
-        # is a write to the SHARED GRAPH, which is #992's and not this issue's.
-        #
-        # Matched per name token, not as substrings — "load_all_related_facts"
-        # contains "relate" and changes nothing about what is true.
         graph_write_verbs = {
             "submit", "delete", "relate", "unrelate", "persist", "invoke",
             "create", "destroy", "scaffold", "patch", "write",
@@ -84,9 +76,6 @@ class TestNoGraphWrites:
 class TestTransport:
     @pytest.mark.asyncio
     async def test_all_nine_go_over_rest_post(self, ctx, rest):
-        # Not the WebSocket session NOUS already holds: `_call` takes any
-        # action string, so the socket would put `user:deleteEntity` one string
-        # away. Over REST no such route exists.
         registry = build_agent_registry()
         args = {
             "load_entity": {"uid": "1"},
@@ -112,8 +101,6 @@ class TestTransport:
 
     @pytest.mark.asyncio
     async def test_credential_rides_the_call(self, ctx, rest):
-        # Two users' turns overlap. A credential held anywhere longer-lived
-        # would let one user's scope move another user's environment.
         await build_agent_registry().invoke("load_entity", ctx, {"uid": "42"})
         assert rest.post.await_args.args[1] == "jwt-abc"
 
@@ -146,13 +133,11 @@ class TestResultsCarryTheChangeNotTheEnvironment:
 
             assert "environment" not in result, name
             assert result["environmentFactCount"] == 77, name
-            # What the change itself did is kept.
             assert result["facts"] == self.APERTURE_ANSWER["facts"], name
             assert result["success"] is True
 
     @pytest.mark.asyncio
     async def test_a_big_load_repeats_a_few_facts_and_the_true_count(self, ctx, rest):
-        # #999: a 970002 cone load handed the model every fact it loaded.
         from src.tools.shaping import LOAD_ECHO_LIMIT, MAX_RESULT_CHARS, size_of
 
         loaded = [
@@ -204,9 +189,6 @@ class TestResultsCarryTheChangeNotTheEnvironment:
 
 
 class TestDoctrine:
-    # The prose IS the guard against a cone eating the context window — there
-    # is no size cap, by decision (ADR-027 §4). If it stops saying so, nothing
-    # else stops it.
     def test_cone_is_discouraged(self):
         cone = build_agent_registry().get("load_subtypes_cone")
         assert "SPARINGLY" in cone.description
