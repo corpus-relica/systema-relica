@@ -12,21 +12,12 @@ import {
 } from "../entity-retrieval.service";
 import { Uid } from "@relica/types";
 
-/**
- * #1074: entity rename applies its rules here, at the data. The scope only
- * describes the caller:
- * - every fact defining the entity (1146/1225/1726) must be in a collection
- *   the caller may write: their own default, or visible for an admin; a
- *   global fact is admin-only; an entity with no defining fact is refused;
- * - only then, collection entities, method definitions and the system kinds
- *   found by name are refused for everyone (the last two until #1077).
- */
 const OWN_DEFAULT = "500";
 const PUBLIC = "600";
 const HIDDEN = "700";
 
 const WIDGET = "42";
-const PERSONAL_COLLECTION_KIND = "971000"; // a subtype of 970178, per the cone
+const PERSONAL_COLLECTION_KIND = "971000";
 const METHOD_DEF_KIND = "1000000176";
 
 const userScope: DeleteScope = {

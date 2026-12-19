@@ -6,11 +6,6 @@ import {
 } from "../fact-names";
 import { compareUids, Uid } from "@relica/types";
 
-/**
- * #1109: every written fact carries its names, and its relation is named by
- * the forms' reading phrase, not the formal name.
- */
-
 const OWN = "500";
 const PUBLIC = "600";
 const HIDDEN = "700";
@@ -43,7 +38,6 @@ const phrase = (
 ) => fact(rel, text, "6066", rel, "", fu, coll);
 const inverse = (rel: Uid, text: string, fu: Uid) =>
   fact(rel, text, "1986", rel, "", fu);
-/** Another name of the relation (1981 on a relation, #17): no reading. */
 const otherName = (rel: Uid, text: string, fu: Uid) =>
   fact(rel, text, "1981", rel, "", fu);
 
@@ -51,15 +45,14 @@ const GRAPH: Row[] = [
   kind("1225", "classification of an individual thing", "10"),
   phrase("1225", "is classified as a", "11"),
   otherName("1225", "classification", "12"),
-  kind("1254", "composition of an occurrence", "20"), // no phrase
+  kind("1254", "composition of an occurrence", "20"),
   kind("5530", "by definition being involved as concerned", "30"),
   phrase("5530", "is by definition intended as indergoer of a", "31"),
   inverse("5530", "is by definition concerning a", "32"),
   kind("5138", "being located in a physical object", "40"),
   phrase("5138", "is a location that includes", "41"),
   inverse("5138", "is located in", "42"),
-  kind("5139", "residing in", "45"), // a subtype of 5138
-  // A subtype of 5138 with 2012's tags, an entry of its own (#17).
+  kind("5139", "residing in", "45"),
   kind("4692", "containment of an individual physical object", "36"),
   phrase("4692", "is contained by", "37"),
   inverse("4692", "is container of", "38"),
@@ -71,7 +64,7 @@ const GRAPH: Row[] = [
   phrase("5644", "has as participant", "2000000052", PUBLIC),
   inverse("5644", "is participant in", "53"),
   fact("1000000001", "teapot", "1225", "730044", "physical object", "60"),
-  fact("730000", "anything", "1146", "730000", "", "70"), // no defining name
+  fact("730000", "anything", "1146", "730000", "", "70"),
   fact("42", "", "1", "730000", "anything", "71"),
 ];
 
@@ -175,13 +168,12 @@ describe("FactNames.complete: the relation's name (#1109)", () => {
     await harness().names.complete(hidden, [OWN, HIDDEN]);
     expect(hidden[0].rel_type_name).toBe("is involved as participant in");
 
-    // Internal writers and the scope-less dry run: global and public only.
     const internal = [write("5644")];
     await harness().names.complete(internal, null);
     expect(internal[0].rel_type_name).toBe("has as participant");
   });
 
-  it("keeps the formal name for a swapped-tag relation (until #1146)", async () => {
+  it("keeps the formal name for a swapped-tag relation", async () => {
     const facts = [
       write("5530"),
       write("5530", "by definition being involved as concerned"),
@@ -308,12 +300,10 @@ describe("FactNames.complete: the things' names (#1109)", () => {
 
   it("names a # number no fact names yet by its written text, and keeps a stored name (#28, #30)", async () => {
     const facts = [
-      // 3.40 has no fact yet: named by what its UID says.
       write("5025", "has on scale a value equal to", {
         rh_object_uid: "#340E-2",
         rh_object_name: "",
       }),
-      // A sent name is kept as sent.
       write("5025", "has on scale a value equal to", {
         rh_object_uid: "#1000000",
         rh_object_name: "1,000,000",

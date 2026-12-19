@@ -27,11 +27,6 @@ import {
 } from "../../../test/e2e/harness";
 import { Uid } from "@relica/types";
 
-/**
- * #1074: who may rename an entity, against the file's clone. Every fact
- * defining the entity must be in a collection the caller may write; then
- * collection entities and method definitions are refused for everyone.
- */
 describe("entity rename authorization — E2E (#1074)", () => {
   let pgPool: Pool;
   let redis: Redis;
@@ -46,7 +41,6 @@ describe("entity rename authorization — E2E (#1074)", () => {
   const uniqueName = (prefix: string) =>
     `${prefix}_rename_e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  /** Every name the facts carry for `uid`, on either side. */
   const namesOf = async (uid: Uid) =>
     (
       await pgPool.query(
@@ -57,7 +51,6 @@ describe("entity rename authorization — E2E (#1074)", () => {
       )
     ).rows.map((row) => row.name);
 
-  /** A personal collection, as signup creates it. */
   const personalCollection = async () => {
     const created: any = await submission.createPersonalCollection(
       uniqueName("Personal"),
@@ -66,7 +59,6 @@ describe("entity rename authorization — E2E (#1074)", () => {
     return created.collection.uid;
   };
 
-  /** A kind defined in `collectionUid`, with one individual referencing it. */
   const kindIn = async (collectionUid: Uid) => {
     const name = uniqueName("Kind");
     const { uid } = await mintKind(factService, {
@@ -164,7 +156,6 @@ describe("entity rename authorization — E2E (#1074)", () => {
       user(own, home),
     );
 
-    // The collection is visible, so the denial names it (#1340).
     expect(result.success).toBe(false);
     expect(result.error).toMatch(
       new RegExp(
@@ -205,7 +196,6 @@ describe("entity rename authorization — E2E (#1074)", () => {
 
   it("refuses a method definition, even to its owner", async () => {
     const own = await personalCollection();
-    // The method-definition kind, found the way MethodRegistry finds it
     const methodDefKind = (
       await pgPool.query(
         `SELECT lh_object_uid FROM facts

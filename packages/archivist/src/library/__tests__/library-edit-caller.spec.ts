@@ -3,13 +3,6 @@ import { LibraryEditService } from "../library-edit.service";
 import { LibraryHandlers } from "../../websocket/handlers/library.handlers";
 import { METHOD_CALLER_REQUIRED_MESSAGE } from "../../method-runtime/method-caller";
 
-/**
- * #1454: an admin's library edit is a fact like any other in #860's history,
- * so it is written as the admin who asked (decision P3). The handlers take
- * the author Portal sends and refuse a request without one; the service
- * runs the script as that admin, and with no caller (in-process) as
- * "system".
- */
 describe("LibraryEditService caller (#1454)", () => {
   const LIBRARY = "1049";
   const MINE = "1000006985";
@@ -114,7 +107,6 @@ describe("LibraryEditService caller (#1454)", () => {
     const { key } = await service.preview(rename, admin, ADA);
     const result = await service.commit(rename, key!, admin, ADA);
     expect(result.outcome).toBe("written");
-    // the preview's dry run and the commit's own plan, then the commit
     expect(dryRunScript).toHaveBeenCalledTimes(2);
     for (const call of dryRunScript.mock.calls) {
       expect(call.at(-1)).toEqual({ libraryEdit: true, author: ADA });
@@ -135,7 +127,6 @@ describe("LibraryEditService caller (#1454)", () => {
     ]) {
       const options = call.at(-1);
       expect(options.libraryEdit).toBe(true);
-      // no author: the runtime writes "system"
       expect(options.author).toBeUndefined();
     }
   });

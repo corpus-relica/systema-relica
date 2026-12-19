@@ -9,7 +9,6 @@ import {
 import { byFactUid, byUid } from "../graph/uid-order";
 import { Fact, Uid } from "@relica/types";
 
-/** A row of `listAll`'s query: a method definition and one kind it is wired to. */
 interface WiredMethodRow {
   entity_uid: Uid;
   method_name: string;
@@ -19,7 +18,6 @@ interface WiredMethodRow {
   wiring_rel: Uid;
 }
 
-/** The wiring relations that count for a side; both when none is given. */
 export function wiringRelsFor(side?: MethodSide): Uid[] {
   if (side === "kind") return [STATIC_METHOD_WIRING_REL_UID];
   if (side === "individual") return [INSTANCE_METHOD_WIRING_REL_UID];
@@ -36,8 +34,6 @@ export class MethodRegistry {
   async resolveMethodDefKindUid(): Promise<Uid> {
     if (this.methodDefKindUid !== null) return this.methodDefKindUid;
 
-    // Found by NAME: entity rename refuses this kind until #1077
-    // (EntityRetrievalService.renameRefusal mirrors this predicate).
     const rows = await this.graphService.execQuery<{ lh_object_uid: Uid }>(
       `SELECT lh_object_uid FROM facts
        WHERE rel_type_uid = '1146'
@@ -60,14 +56,6 @@ export class MethodRegistry {
     return this.methodDefKindUid;
   }
 
-  /**
-   * The method `methodName` mounted on `kindUid`. If two are (authoring
-   * refuses that since #1327, but older data may have it), the lowest entity
-   * UID wins, so every caller gets the same one. With a `side` (#1304), only
-   * the wiring for that side counts: "kind" = 1727 (the kind itself),
-   * "individual" = 2069 (its individuals). Without one, either does: that is
-   * for checking a method is mounted, never for dispatch.
-   */
   async lookup(
     kindUid: Uid,
     methodName: string,
@@ -100,7 +88,6 @@ export class MethodRegistry {
     return this.rowToDefinition(rows[0], kindUid);
   }
 
-  /** The methods mounted on `kindUid`, for one side or (no `side`) both. */
   async listForKind(
     kindUid: Uid,
     side?: MethodSide,
@@ -159,10 +146,6 @@ export class MethodRegistry {
     };
   }
 
-  /**
-   * Where a method is mounted (#1327): each 2069/1727 wiring of the method
-   * entity, lowest fact UID first.
-   */
   async mountsOf(methodEntityUid: Uid): Promise<
     Array<{
       kindUid: Uid;
