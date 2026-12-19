@@ -39,18 +39,11 @@ import {
 type KindOfStatePayload = PayloadOf<"kind-of-state">;
 type IndividualStatePayload = PayloadOf<"individual-state">;
 
-/** A model without a payload tag (detected as a kind of state). */
 type UntaggedModel = { modelType?: never; [key: string]: unknown };
 
-/**
- * The Kind of State form's payload (#1115). Clarity2 refuses a model with
- * this tag whose shape doesn't match it before any writer runs, so the tag
- * is enough here.
- */
 const isKindOfStatePayload = (model: unknown): model is KindOfStatePayload =>
   (model as { modelType?: unknown })?.modelType === "kind-of-state";
 
-/** The Individual State form's payload (#1120), likewise. */
 const isIndividualStatePayload = (
   model: unknown,
 ): model is IndividualStatePayload =>
@@ -60,7 +53,6 @@ const isIndividualStatePayload = (
 const UNTAGGED_INDIVIDUAL =
   "An individual state is written from the Individual State form's payload (modelType individual-state)";
 
-/** The existing entities a payload names; the new kind is not one of them. */
 export const pickedEntities = (payload: KindOfStatePayload): Uid[] => [
   ...new Set(
     [...payload.supertypes, ...aspectEntities(payload.defining_aspects)].filter(
@@ -69,21 +61,6 @@ export const pickedEntities = (payload: KindOfStatePayload): Uid[] => [
   ),
 ];
 
-/**
- * State Writer
- *
- * A kind of state is written from the Kind of State form's payload (#1115,
- * docs/dev/modelling-expressions.md), with the new kind on the LH of its
- * definition facts:
- * - its specializations (1146), with the library's definition split;
- * - its defining aspects, as Kind of Physical Object writes them (#1110);
- * - its synonyms, abbreviations and codes.
- * An individual state is written from the Individual State form's payload
- * (#1120) as `enterState` writes one: `state > 1225 > kind` and `object >
- * 5448 "is in state" > state`, and the aspects the state has, as Individual
- * Physical Object writes its aspects. It has no time and no order; how
- * states are timed and ordered is #1191.
- */
 @Injectable()
 export class StateWriter implements FactGenerator {
   private readonly logger = new Logger(StateWriter.name);
@@ -118,12 +95,6 @@ export class StateWriter implements FactGenerator {
     return this.validator.validateModel(model);
   }
 
-  /**
-   * The Kind of State checks (#1115) and the Individual State checks
-   * (#1120), with each picked entity's nature, category and name, and each
-   * aspect row's picks, from the caller's collections. Untagged models are
-   * refused by validateModel.
-   */
   async checkModel(
     model: unknown,
     options: { visibleCollections?: Uid[] },
@@ -167,7 +138,6 @@ export class StateWriter implements FactGenerator {
           options.visibleCollections ?? [],
         )
       : new Map<Uid, { nature: string; category: string }>();
-    // A new value must not repeat one of its aspect's values.
     const valuesOf = new Map<Uid, string[]>();
     for (const aspect of aspectsWithNewValues(model.defining_aspects)) {
       valuesOf.set(
@@ -211,14 +181,6 @@ export class StateWriter implements FactGenerator {
     return facts;
   }
 
-  /**
-   * An individual state (#1120), as `enterState` writes it: its
-   * classification (the description, if any, in both definition columns),
-   * then `object > 5448 "is in state" > state`, then each aspect it has
-   * (its classification, possession and value). A fact whose pick is still
-   * missing is left out; the form's checks report it. The state has `uid`;
-   * each aspect, and a new quality or number, takes the next temporary UID.
-   */
   private async individualStateFacts(
     payload: IndividualStatePayload,
     options: FactGenerationOptions | undefined,
@@ -282,12 +244,6 @@ export class StateWriter implements FactGenerator {
     return facts;
   }
 
-  /**
-   * A new kind of state, in this order: its specializations, the
-   * supertypes' discriminating aspects, its alternative names and its
-   * defining aspects. Rows left empty are skipped; the form's checks report
-   * them.
-   */
   private async kindOfStateFacts(
     payload: KindOfStatePayload,
     options: FactGenerationOptions | undefined,
