@@ -27,23 +27,6 @@ import {
 import { renamedAspectRows } from "../payloads/aspectRows";
 import { OCCURRENCE, PHYSICAL_OBJECT, STATE, type Uid } from "@relica/types";
 
-/**
- * Individual State (#1120): one physical object is in a state of one kind,
- * e.g. demoKettle is in a Hot State, as `enterState` writes it: the state
- * classified under its kind, and `object > 5448 "is in state" > state`
- * (docs/dev/modelling-expressions.md, "States").
- *
- * - The object is an individual physical object: only physical objects can
- *   be in a state.
- * - The kind picker lists kinds of state minus occurrences, without values;
- *   Clarity2 refuses those as well.
- * - The name is suggested as "<object> - <kind>" until it is edited.
- * - Each aspect is a new aspect individual the state has, as on Individual
- *   Physical Object (#1117): what holds while the object is in the state,
- *   e.g. its temperature, 100 degC.
- * - No time and no order: how states are timed and ordered is #1191.
- */
-
 type Values = IndividualStateFormValues;
 
 interface IndividualStateFormProps {
@@ -111,10 +94,6 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
         onSubmit={handleSubmit}
       >
         {({ values, setFieldValue, setValues }) => {
-          /**
-           * A new object or kind updates the suggested name, unless the name
-           * was edited; aspect names that follow the state's name follow it.
-           */
           const pick = (
             patch: Partial<Pick<Values, "object" | "objectName">> &
               Partial<Pick<Values, "kind" | "kindName">>,
@@ -187,8 +166,6 @@ const IndividualStateForm: React.FC<IndividualStateFormProps> = ({
                             },
                             STATE,
                             "",
-                            // An occurrence is a kind of state in Gellish,
-                            // but not a state something is in (#1120).
                             { exclude: [OCCURRENCE], withoutValues: true },
                           )
                         }
