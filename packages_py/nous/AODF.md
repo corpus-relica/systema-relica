@@ -340,6 +340,13 @@ Practical consequences when working here:
 - **The embedder, the judge and the placer factory are built on first use**, and again after a failed build (e.g. the key was missing), so a fixed configuration needs no restart. The placer factory holds the key and model only: every call builds its spine and judges anew.
 - **Suggestion runs are answered after their receipt** (#1170) and held in `_suggestion_tasks`, so the event loop doesn't drop a running task it only weakly references. The suggester words its own failures for the person.
 
+### Process rules (`main.py`)
+- **`src.config` is imported before anything else**: importing it loads the root `.env` and `.env.local` into the environment, and the agent model, the judges, the embedder and the definition generator read `os.environ` themselves.
+- **The agent and the session suggester are built on first use**, so importing `main` needs no API key and the health endpoint and the socket server come up without one. The model and the conversation checkpointer are shared by every user; the tools are bound per turn, because they carry the asking user's credential.
+- **Every turn reconciles the user's environment tracker before the environment header is built**: the event stream only speeds things up, and a change missed during a reconnect is picked up here instead of reaching the agent as a stale picture.
+- **Where each user's conversation last looked (`turn_contexts`) is kept apart from the tracker**: the tracker holds the environment's whole history, and "since your last message" is a property of the conversation, not of the environment.
+- **The health route is registered before socket.io attaches to the app**, or socket.io's catch-all route answers `/health` first.
+
 ### REST API
 - **Endpoints**: None (WebSocket-only Socket.IO service)
 
