@@ -9,6 +9,7 @@ from aiohttp import web
 from src.config import *
 
 from src.server import nous_socketio_server
+from src.server.socketio_server import SESSION_SUGGEST, exception_trace, request_label
 from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
 from src.services.search_log import SearchLog
@@ -83,9 +84,8 @@ async def handle_session_suggest(user_id, session_id, view_model, jwt):
     except SuggestionError:
         raise
     except Exception as e:
-        logger.error(
-            f"Suggesting for session '{session_id}' failed: {e}", exc_info=True
-        )
+        label = request_label(SESSION_SUGGEST, user_id, session_id=session_id)
+        logger.error(f"{label} failed: {exception_trace(e)}")
         raise SuggestionError(
             f"NOUS could not suggest anything for this step: {e}"
         ) from e
@@ -134,11 +134,6 @@ async def main():
         It is never given to the agent — it rides in the ToolContext, so the
         tools read as the user without the model ever seeing a credential.
         """
-        logger.info(
-            f"Handling input for user '{user_id}', env '{env_id}', "
-            f"client '{client_id}': '{message}'"
-        )
-
         if not jwt:
             await nous_socketio_server.send_error_message(
                 client_id,
@@ -192,11 +187,8 @@ async def main():
                 client_id, turn.answer, request_id
             )
         except Exception as e:
-            logger.error(
-                f"Failed handling input for user '{user_id}', "
-                f"client '{client_id}': {e}",
-                exc_info=True,
-            )
+            label = request_label("process-chat-input", user_id, request_id)
+            logger.error(f"{label} failed: {exception_trace(e)}")
             await nous_socketio_server.send_error_message(
                 client_id, f"An error occurred: {e}", request_id
             )
