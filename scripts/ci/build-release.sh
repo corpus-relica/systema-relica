@@ -88,6 +88,7 @@ echo ">> Building viewfinder (origin: $RELEASE_ORIGIN)"
 export VITE_PORTAL_API_URL="$RELEASE_ORIGIN"
 export VITE_RELICA_API_URL="$RELEASE_ORIGIN"
 yarn workspace @relica/viewfinder build
+./scripts/ci/check-viewfinder-bundle.sh
 echo ""
 
 # =============================================================================
