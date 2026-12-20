@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   ForbiddenException,
   Injectable,
@@ -1265,42 +1264,29 @@ export class PortalGateway extends BaseGateway {
       async (payload) => {
         const clientData = this.requireAuth(client);
 
-        // NOUS answers as this user, in this user's collection scope, so it
-        // needs this user's credential. Without one there is no safe way to
-        // proceed: calling anyway would either answer in some other identity's
-        // scope or (for a claim-less principal) silently read nothing at all.
         if (!clientData.jwt) {
           throw WebSocketErrors.forbidden(
             "Chat requires an authenticated user session",
           );
         }
 
-        // Correlates the eventual reply back to THIS socket. Minted
-        // server-side: the clientId viewfinder puts in its payloads is
-        // undefined (it reads response.data.clientID, Portal returns clientId),
-        // and a client-supplied id would be spoofable regardless.
-        const requestId = randomUUID();
-        this.nousClient.registerPendingRequest(requestId, client.id);
-
-        // Process chat input through NOUS - this returns only receipt acknowledgment
-        const result = await this.nousClient.processChatInput({
-          message: payload.message,
-          userId: clientData.userId,
-          context: {
-            environmentId: clientData.environmentId,
-            timestamp: Date.now(),
+        const { receipt, requestId } = await this.nousClient.askChat(
+          client.id,
+          {
+            message: payload.message,
+            userId: clientData.userId,
+            context: {
+              environmentId: clientData.environmentId,
+              timestamp: Date.now(),
+            },
+            auth: { jwt: clientData.jwt },
           },
-          auth: { jwt: clientData.jwt },
-          requestId,
-        });
-
-        // Note: The actual AI response will come via event forwarding
-        // from NousWebSocketClientService when the nous.chat/response event is received
+        );
 
         return {
-          message: result.message,
-          success: result.success,
-          timestamp: result.timestamp,
+          message: receipt.message,
+          success: receipt.success,
+          timestamp: receipt.timestamp,
           requestId,
         };
       },
@@ -3229,15 +3215,15 @@ export class PortalGateway extends BaseGateway {
           payload?.sessionId,
           caller,
         );
-        const requestId = randomUUID();
-        this.nousClient.registerPendingRequest(requestId, client.id);
-        await this.nousClient.suggestForSession({
-          requestId,
-          userId: caller.actor.userId,
-          sessionId: payload?.sessionId,
-          viewModel: viewModel as any,
-          auth: { jwt: clientData.jwt },
-        });
+        const { requestId } = await this.nousClient.askForSuggestions(
+          client.id,
+          {
+            userId: caller.actor.userId,
+            sessionId: payload?.sessionId,
+            viewModel: viewModel as any,
+            auth: { jwt: clientData.jwt },
+          },
+        );
         return { requestId };
       },
       message,
