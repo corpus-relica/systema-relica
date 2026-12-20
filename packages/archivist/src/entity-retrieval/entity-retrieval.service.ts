@@ -23,15 +23,13 @@ import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 import { coneOf, NAME_FAMILY_UID } from "../search/never-fuzzy";
 import { byFactUid } from "../graph/uid-order";
 
-/** Entity rename refusals (#1074); see `renameRefusal`. */
 export const RENAME_COLLECTION_REFUSAL =
   "Collections are renamed through collection update, which also renames them on their facts";
 export const RENAME_METHOD_REFUSAL =
-  "Method definitions cannot be renamed yet: callers invoke them by name (#1077)";
+  "Method definitions cannot be renamed yet: callers invoke them by name (#99)";
 export const RENAME_SYSTEM_KIND_REFUSAL =
-  "System kinds cannot be renamed yet: the platform finds them by name (#1077)";
+  "System kinds cannot be renamed yet: the platform finds them by name (#99)";
 
-/** Facts about concepts, collection of facts: never renamed, dropped or emptied. */
 const SYSTEM_COLLECTIONS: readonly Uid[] = ["1049", "970178"];
 
 @Injectable()
@@ -42,25 +40,16 @@ export class EntityRetrievalService {
     private readonly cacheService: CacheService,
     private readonly graphService: GraphServicePg,
     private readonly factService: FactService,
-    // Optional so specs that build the service without them keep working;
-    // CoreModule always provides both.
     @Optional() private readonly deletionEvents?: DeletionEventBus,
     @Optional() private readonly thingChanges?: ThingChangeBus,
   ) {}
 
-  /**
-   * With a caller scope, each collection carries `writable`: whether that
-   * caller may write facts to it, by the create rule (#1102). The Modelling
-   * collection dropdown lists only those, so the rule stays here.
-   * Every collection also carries `isPublic` (#1312): the same for every
-   * caller, so it is marked here rather than from Portal's session.
-   */
   async getCollections(
     includeCounts: boolean = false,
     visibleCollections?: Uid[],
     callerScope?: DeleteScope,
   ) {
-    const foo = await this.cacheService.allDescendantsOf("970178"); // 970187 : collection of facts
+    const foo = await this.cacheService.allDescendantsOf("970178");
     foo.push("970178");
     this.logger.verbose("Getting collections");
     this.logger.verbose(foo);
@@ -69,14 +58,11 @@ export class EntityRetrievalService {
 
     const result = [];
     for (const uid of foo) {
-      // Internal call: query classified instances unscoped to discover all collection entities.
-      // Application-level filtering by visibleCollections happens below.
       const query = `SELECT * FROM facts WHERE rh_object_uid = $1 AND rel_type_uid = '1225'`;
       const rawResult = await this.graphService.execQuery<Fact>(query, [uid]);
       const individuals = rawResult;
       if (individuals.length > 0) {
         for (const f of individuals) {
-          // If visibleCollections provided, filter to only visible ones
           if (
             visibleCollections?.length &&
             !visibleCollections.includes(f.lh_object_uid)
@@ -95,7 +81,6 @@ export class EntityRetrievalService {
               classifyDeleteAccess(f.lh_object_uid, callerScope) === "allowed";
           }
 
-          // Include fact count if requested
           if (includeCounts) {
             collection.factCount = await this.getCollectionFactCount(
               f.lh_object_uid,
@@ -134,20 +119,6 @@ export class EntityRetrievalService {
     }
   }
 
-  /**
-   * Rename / redescribe a collection (#1072). `scope` describes the caller
-   * (Portal builds it from the session); `null` is an internal caller.
-   *
-   * The rules, all checked before any write:
-   * - system collections are refused for everyone;
-   * - a caller may rename their own default collection and the collections
-   *   they own (#1288), an admin any collection they can see: exactly
-   *   `classifyDeleteAccess` on the collection itself. Unlike deleting,
-   *   renaming loses nothing, so a caller's own default is allowed;
-   * - the collection's 1225 can be stored elsewhere or be global, so it is
-   *   checked on its own stored collection too.
-   * Every denial is the one opaque UPDATE_DENIED_MESSAGE.
-   */
   async updateCollection(
     collectionUid: Uid,
     newName: string,
@@ -179,13 +150,11 @@ export class EntityRetrievalService {
       return { success: false, error: UPDATE_DENIED_MESSAGE };
     }
 
-    // Start transaction for atomic updates
     const client = await this.graphService.getClient();
 
     try {
       await client.query("BEGIN");
 
-      // The collection's own classification, wherever it is stored
       const classificationRows = (
         await client.query(
           `SELECT fact_uid, collection_uid
@@ -204,7 +173,6 @@ export class EntityRetrievalService {
         throw new Error(UPDATE_DENIED_MESSAGE);
       }
 
-      // Step 1: Update all referencing facts with new collection name
       const updateFactsQuery = `
         UPDATE facts
         SET collection_name = $2
@@ -216,9 +184,6 @@ export class EntityRetrievalService {
         newName,
       ]);
 
-      // Step 2: Update collection entity (classification fact). Second, so
-      // the rows it returns already carry the new collection_name when the
-      // collection classifies itself (#1288), as announced below (#1377).
       const updateCollectionQuery = `
         UPDATE facts
         SET lh_object_name = $2,
@@ -240,7 +205,6 @@ export class EntityRetrievalService {
 
       const updatedFactCount = factsResult.rowCount || 0;
 
-      // Commit the transaction
       await client.query("COMMIT");
       this.thingChanges?.collectionUpdated(
         collectionUid,
@@ -262,7 +226,6 @@ export class EntityRetrievalService {
         },
       };
     } catch (error) {
-      // Rollback transaction on error
       await client.query("ROLLBACK");
       this.logger.error(`Error updating collection ${collectionUid}:`, error);
 
@@ -272,32 +235,10 @@ export class EntityRetrievalService {
           error.message || "Unknown error occurred during collection update",
       };
     } finally {
-      // Always release the client
       client.release();
     }
   }
 
-  /**
-   * Rename an entity by UID. The entity's name is denormalized as a string
-   * across many fact columns, so this replaces it in every UID-paired name
-   * column — but ONLY on rows whose paired UID equals `entityUid`. The update
-   * is string-discovered yet strictly UID-filtered, so homonymous entities
-   * (same name, different UID) are never touched. Runs in a single transaction.
-   *
-   * `scope` describes the caller (#1074; Portal builds it from the session);
-   * `null` is an internal caller and skips the caller rules. Checked before
-   * any write:
-   * - every fact defining the entity (1146/1225/1726, entity on the left)
-   *   must be in a collection the caller may write (`classifyDeleteAccess`:
-   *   own default, or visible for an admin; global = admin only); an entity
-   *   with no defining fact is refused. A defining fact the caller can't see
-   *   gives the opaque UPDATE_DENIED_MESSAGE; when they can see every one,
-   *   the denial names the collection in the way (#1340), and in a method
-   *   call the library is read-only for everyone (`libraryDenial`);
-   * - only then (so an unseen entity never reveals what it is),
-   *   `renameRefusal`: collection entities, method definitions and the system
-   *   kinds the platform finds by name are refused for everyone.
-   */
   async renameEntity(
     entityUid: Uid,
     newName: string,
@@ -311,25 +252,15 @@ export class EntityRetrievalService {
   }> {
     this.logger.log(`Renaming entity ${entityUid} -> "${newName}"`);
 
-    // Hardcoded whitelist of (name column, paired UID column) pairs — NOT user
-    // input, so the identifier interpolation below is injection-safe.
     const renameTargets: Array<{
       nameCol: string;
       uidCol: string;
       extraWhere?: string;
-      /** The pass is given the naming family as $3. */
       withFamily?: boolean;
     }> = [
       {
         nameCol: "lh_object_name",
         uidCol: "lh_object_uid",
-        // A self-referential row of the 1980 naming family (synonym 1981,
-        // abbreviation, code, noun and active forms, inverse phrase 1986, …,
-        // #872/#1450) holds an ALIAS in lh_object_name, not the thing's name,
-        // so it must survive a rename; its rh_object_name IS the name and is
-        // updated by the rh pass. The exception is 5523 read "is symbolised
-        // by" (the library's symbols): the name is on the left and the symbol
-        // on the right. Mirrors nameTextOf (graph/queries.pg.ts).
         extraWhere:
           "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = ANY($3::text[]) AND NOT (rel_type_uid = '5523' AND rel_type_name = 'is symbolised by'))",
         withFamily: true,
@@ -337,9 +268,6 @@ export class EntityRetrievalService {
       {
         nameCol: "rh_object_name",
         uidCol: "rh_object_uid",
-        // A self 5523 row read "is symbolised by" holds the SYMBOL on the
-        // right (#1450, nameTextOf's rule); the other reading, "is a symbol
-        // for" (the Add Name form), holds the thing's name there.
         extraWhere:
           "AND NOT (lh_object_uid = rh_object_uid AND rel_type_uid = '5523' AND rel_type_name = 'is symbolised by')",
       },
@@ -351,7 +279,6 @@ export class EntityRetrievalService {
       { nameCol: "validity_context_name", uidCol: "validity_context_uid" },
     ];
 
-    // Start transaction for atomic updates
     const client = await this.graphService.getClient();
 
     try {
@@ -390,12 +317,9 @@ export class EntityRetrievalService {
       const refusal = await this.renameRefusal(client, definingRows);
       if (refusal) throw new Error(refusal);
 
-      // The naming family, from the same cache cone search and embeddings
-      // read (a rename reads the cache, it writes none).
       const nameFamily = await coneOf(this.cacheService, NAME_FAMILY_UID);
 
       let updatedRowCount = 0;
-      // Which name columns of which fact now hold the new name (#1377).
       const changed = new Map<Uid, Record<string, string>>();
       for (const { nameCol, uidCol, extraWhere, withFamily } of renameTargets) {
         const res = await client.query(
@@ -430,7 +354,6 @@ export class EntityRetrievalService {
         updatedRowCount,
       };
     } catch (error) {
-      // Rollback transaction on error
       await client.query("ROLLBACK");
       this.logger.error(`Error renaming entity ${entityUid}:`, error);
 
@@ -439,24 +362,10 @@ export class EntityRetrievalService {
         error: error.message || "Unknown error occurred during entity rename",
       };
     } finally {
-      // Always release the client
       client.release();
     }
   }
 
-  /**
-   * Entities entity rename refuses for everyone, whatever the caller may
-   * write (#1074). `definingRows` are the entity's 1146/1225/1726 facts.
-   *
-   * - Collection entities are renamed through collection update (#1072),
-   *   which also rewrites `collection_name` on their facts.
-   * - Method definitions and the system kinds below are refused only because
-   *   the platform finds them by NAME. TEMPORARY: #1077 (identity by UID)
-   *   removes this guard. The system-kind predicates mirror the lookups
-   *   exactly — MethodRegistry.resolveMethodDefKindUid,
-   *   getPublicCollectionUids, SubmissionService.createPersonalCollection —
-   *   so change them together.
-   */
   private async renameRefusal(
     client: { query: (sql: string, params?: any[]) => Promise<any> },
     definingRows: any[],
@@ -501,36 +410,6 @@ export class EntityRetrievalService {
     return methodKinds.length > 0 ? RENAME_METHOD_REFUSAL : null;
   }
 
-  /**
-   * Delete a collection and every fact in it (#1061, owners since #1288).
-   *
-   * The rules live here, at the data (#1045); `scope` only describes the
-   * caller. Portal builds it from the session, Shutter describes itself as an
-   * admin that sees only the collection it tears down, and `null` means an
-   * in-process internal caller (never accepted over the wire).
-   *
-   * - a system collection: refused (policy, not identity);
-   * - who may: see `mayDropOrEmpty` (an owner their own non-default,
-   *   non-public collection; an admin any collection they can see except
-   *   their own default);
-   * - when facts in other collections the caller can see use things defined
-   *   only in this one, refused (COLLECTION_REFERENCED_MESSAGE): they would
-   *   point at things that no longer exist (#1073 reverses #1288 D3, which
-   *   let a confirm leave them);
-   * - when it would cut any thing off from 730000 "anything", refused too
-   *   (#1073), internal callers included; this also catches references the
-   *   caller can't see, since the things they use would be left undefined;
-   * - every row the delete touches outside the collection's own facts (its
-   *   1225 classification and 1227/4730 memberships, which can sit in other
-   *   collections or be global) must be deletable by the caller too.
-   *
-   * A denial is the opaque DELETE_DENIED_MESSAGE. An admin may learn that a
-   * collection does not exist ("Collection not found"), which Shutter's
-   * account teardown relies on to treat an already-gone collection as done.
-   *
-   * Facts are always deleted: clearing them to NULL made them global, readable
-   * by every user, and moving them into 1049 made them public.
-   */
   async deleteCollection(
     collectionUid: Uid,
     scope: DeleteScope | null,
@@ -563,13 +442,11 @@ export class EntityRetrievalService {
     const refusal = await this.dropRefusal(collectionUid, scope, "drop");
     if (refusal) return { success: false, error: refusal.message };
 
-    // Start transaction for atomic deletion
     const client = await this.graphService.getClient();
 
     try {
       await client.query("BEGIN");
 
-      // The collection's own classification, wherever it is stored
       const classificationRows = (
         await client.query(
           `SELECT fact_uid, lh_object_name AS name, collection_uid
@@ -585,8 +462,6 @@ export class EntityRetrievalService {
 
       const collectionName = classificationRows[0].name;
 
-      // Membership/registration facts about the collection entity: not
-      // filtered by collection, so they are checked on their own collection.
       const membershipRows = (
         await client.query(
           `SELECT fact_uid, collection_uid
@@ -597,8 +472,6 @@ export class EntityRetrievalService {
         )
       ).rows;
 
-      // All or nothing, before any write. The collection's own facts need no
-      // check: their collection is the one verified above.
       if (
         [...classificationRows, ...membershipRows].some(
           (row) =>
@@ -608,7 +481,6 @@ export class EntityRetrievalService {
         throw new DeleteDeniedError();
       }
 
-      // Every fact this teardown deletes, announced after COMMIT (#1050).
       const deletedFacts: any[] = [];
 
       const deleted = await client.query(
@@ -627,7 +499,6 @@ export class EntityRetrievalService {
       );
       deletedFacts.push(...membership.rows);
 
-      // The collection entity itself (its classification fact)
       const classification = await client.query(
         `DELETE FROM facts
          WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
@@ -636,7 +507,6 @@ export class EntityRetrievalService {
       );
       deletedFacts.push(...classification.rows);
 
-      // Commit the transaction
       await client.query("COMMIT");
       await this.cacheService.reconcile(taxonomyChanged);
       this.deletionEvents?.factsDeleted(deletedFacts);
@@ -657,7 +527,6 @@ export class EntityRetrievalService {
         },
       };
     } catch (error) {
-      // Rollback transaction on error
       await client.query("ROLLBACK");
       this.logger.error(`Error deleting collection ${collectionUid}:`, error);
 
@@ -667,17 +536,10 @@ export class EntityRetrievalService {
           error.message || "Unknown error occurred during collection deletion",
       };
     } finally {
-      // Always release the client
       client.release();
     }
   }
 
-  /**
-   * Who may drop or empty a collection (#1288): it must be visible to the
-   * caller and not their own default; then an admin may, and a user may if
-   * they own it (it is in their writable collections) and it isn't public,
-   * since others may rely on a public collection. `null` = internal caller.
-   */
   private async mayDropOrEmpty(
     collectionUid: Uid,
     scope: DeleteScope | null,
@@ -691,17 +553,6 @@ export class EntityRetrievalService {
     return !publicUids.includes(collectionUid);
   }
 
-  /**
-   * What deleting a collection would leave dangling (#1288): facts in OTHER
-   * collections that use a thing defined only in this one (every 1146/1225/
-   * 1726 fact with it on the left sits here), on any side, as relation, role
-   * or unit. Only facts the caller can see count (their collections and
-   * global facts); the collection's own classification and memberships,
-   * which the delete removes, don't. Same access rule as the delete, except
-   * that it may be asked of one's own default. `refusal` is set when the
-   * delete would be refused (#1073): for these references, else for cutting
-   * things off from the root.
-   */
   async getCollectionReferences(
     collectionUid: Uid,
     scope: DeleteScope,
@@ -720,12 +571,6 @@ export class EntityRetrievalService {
     return refusal ? { ...references, refusal: refusal.message } : references;
   }
 
-  /**
-   * Why a drop or an empty is refused, beyond who may (#1073): facts the
-   * caller can see that would point at things no longer existing
-   * (COLLECTION_REFERENCED_MESSAGE; an internal caller skips this, the
-   * cut-off check covers it), then anything it would cut off from the root.
-   */
   private async dropRefusal(
     collectionUid: Uid,
     scope: DeleteScope | null,
@@ -741,13 +586,6 @@ export class EntityRetrievalService {
     return this.cutOffRefusal(collectionUid, scope, what);
   }
 
-  /**
-   * Why dropping or emptying the collection is refused for cutting things
-   * off from 730000 "anything" (#1073): a CutOffError naming what the caller
-   * can see, the opaque
-   * DeleteDeniedError when one of them is hidden, or null. The facts judged
-   * are the ones the drop or empty deletes (see their statements).
-   */
   private async cutOffRefusal(
     collectionUid: Uid,
     scope: DeleteScope | null,
@@ -834,15 +672,6 @@ export class EntityRetrievalService {
     };
   }
 
-  /**
-   * Delete every fact in a collection but keep the collection: its
-   * classification and memberships stay (#1288). Who may: as for a delete
-   * (`mayDropOrEmpty`), so never one's own default, which also holds the
-   * account's person (#1019). Like a delete, it is refused when facts in
-   * other collections use things defined only in this one (#1314), or when
-   * it would cut a thing off from 730000 "anything" (#1073). Caches,
-   * deletion events and embeddings follow as for any delete.
-   */
   async emptyCollection(
     collectionUid: Uid,
     scope: DeleteScope | null,
@@ -897,15 +726,7 @@ export class EntityRetrievalService {
     }
   }
 
-  /**
-   * Returns the UIDs of all collections that are elements of the
-   * "public fact collections" collection-of-collections.
-   * Finds "public fact collections" by its classification (1225 → 1330)
-   * then retrieves all element-of (1227) relationships pointing to it.
-   */
   async getPublicCollectionUids(): Promise<Uid[]> {
-    // Found by NAME: entity rename refuses this entity until #1077
-    // (renameRefusal mirrors this predicate).
     const query = `
       WITH public_coll AS (
         SELECT lh_object_uid
@@ -941,8 +762,6 @@ export class EntityRetrievalService {
   async getEntityType(uid: Uid) {
     if (uid === undefined) return undefined;
     if (uid === "730000") return "anything";
-    // A `#` UID is a number, and a number is a value, whether or not a fact
-    // about it is stored yet (#28, MDR-003): nothing to look up.
     if (isNumberUid(uid)) return "qualification";
 
     const q = `
@@ -970,7 +789,7 @@ export class EntityRetrievalService {
     }
 
     if (rel_type_uid === "1146") return "kind";
-    if (rel_type_uid === "1726") return "qualification"; // which is a subtype of kind
+    if (rel_type_uid === "1726") return "qualification";
     if (rel_type_uid === "1225") return "individual";
 
     return undefined;

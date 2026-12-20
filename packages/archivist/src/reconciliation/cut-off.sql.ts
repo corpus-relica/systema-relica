@@ -1,29 +1,4 @@
 import { byFactUid, byUid } from "../graph/uid-order";
-/**
- * Things cut off from 730000 "anything" (#1397), listed by their BREAK.
- *
- * A thing is grounded by #1073's rule (`fact/grounding.ts`): its own 1146/1726
- * chain reaches 730000, or a kind it is classified as (1225) has one; the
- * subtypes of 1146 and 1726 (e.g. 5277) don't count, as the taxonomy caches
- * don't read them (#1207). Here the rule runs over the whole graph at once,
- * DOWN from the root, instead of up from a few things.
- *
- * Every cut-off thing hangs below a break:
- * - a dead end: something a cut-off thing points at (1146, 1726 or 1225)
- *   that has no 1146/1726 of its own, usually a kind nobody ever defined;
- * - a loop: cut-off kinds whose supertypes lead only round in a circle,
- *   reported once, by its lowest member.
- * What hangs below a break is the cut-off things that reach it going down
- * (their subtypes, values and what is classified as them); a thing with
- * another, grounded parent isn't below anything.
- *
- * Deciding what is cut off is unscoped (being grounded is a property of the
- * thing, #1073); what the answer NAMES is not: $1 = the caller's visible
- * collections, and a thing (or break) counts as visible when a defining fact
- * naming it is in one of them or global. A break is named from, and placed
- * in the collection of, the lowest visible fact pointing at it. ~1 s on dev.
- * Internal only: the service filters and counts what the caller can't see.
- */
 export const cutOffBreaksQuery = `
 WITH RECURSIVE
 tax AS MATERIALIZED (
@@ -130,13 +105,6 @@ GROUP BY br.b, br.shape, p.b, p.name, p.collection_uid, p.collection_name
 ORDER BY ${byUid("br.b")}
 `;
 
-/**
- * One thing ($1) for an attach: its name and collection from the lowest
- * visible ($2) fact pointing at it (as the list names a break), its name
- * from its own lowest visible defining fact, whether it has a 1146 on its
- * left (a kind), and whether it has any supertype (1146/1726). Being a kind
- * is a property of the thing, so those two are unscoped.
- */
 export const attachEndQuery = `
   SELECT
     (SELECT json_build_object(
@@ -158,11 +126,6 @@ export const attachEndQuery = `
       AS has_supertype
 `;
 
-/**
- * For the things $1: kind (a 1146 on the left), value (a 1726 and no 1146)
- * or individual, and whether a defining fact on their left is visible ($2)
- * or global.
- */
 export const thingClassesQuery = `
   SELECT t.uid,
     CASE WHEN EXISTS (SELECT 1 FROM facts f

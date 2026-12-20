@@ -10,12 +10,6 @@ import { ModelValidationService } from "../../../validation/model-validation.ser
 import { StateWriter } from "../definition/state.writer";
 import { StateValidator, PickedEntities } from "../shared/state.validator";
 
-// #1120: the Individual State form's payload puts one physical object into
-// a state of one kind, as enterState writes it: the state classified under
-// its kind, and `object > 5448 "is in state" > state`, plus the aspects the
-// state has, written as Individual Physical Object writes its aspects. No
-// time and no order (#1191).
-
 type Payload = PayloadOf<"individual-state">;
 
 const COLLECTION = { uid: "1000000000", name: "Marc's Facts" };
@@ -85,10 +79,8 @@ const nameReader = () =>
     ),
   } as any);
 
-const writer = (
-  // the caller sees no number classified unless a test says so (#31)
-  archivist: any = { getValueKinds: jest.fn(async () => []) },
-) => new StateWriter(new StateValidator(), nameReader(), archivist);
+const writer = (archivist: any = { getValueKinds: jest.fn(async () => []) }) =>
+  new StateWriter(new StateValidator(), nameReader(), archivist);
 
 const options = {
   preview: true,
@@ -105,7 +97,6 @@ const row = (f: any) => [
   f.rh_object_name,
 ];
 
-/** An aspect row's picks as lookUpAspectPicks finds them. */
 const pickedAspect = {
   ...picked,
   kindAncestors: [],

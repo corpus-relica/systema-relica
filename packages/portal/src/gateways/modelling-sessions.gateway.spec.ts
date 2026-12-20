@@ -50,8 +50,10 @@ describe("PortalGateway: modelling sessions", () => {
     };
     nousClient = {
       setPortalGateway: jest.fn(),
-      registerPendingRequest: jest.fn(),
-      suggestForSession: jest.fn().mockResolvedValue({ success: true }),
+      askForSuggestions: jest.fn().mockResolvedValue({
+        receipt: { success: true },
+        requestId: "req-minted",
+      }),
     };
     gateway = new PortalGateway(
       { setPortalGateway: jest.fn() } as any,
@@ -190,13 +192,8 @@ describe("PortalGateway: modelling sessions", () => {
       message({ sessionId: "s1" }),
     );
     expect(response.success).toBe(true);
-    const requestId = (response.data as any).requestId;
-    expect(nousClient.registerPendingRequest).toHaveBeenCalledWith(
-      requestId,
-      "a",
-    );
-    expect(nousClient.suggestForSession).toHaveBeenCalledWith({
-      requestId,
+    expect((response.data as any).requestId).toBe("req-minted");
+    expect(nousClient.askForSuggestions).toHaveBeenCalledWith("a", {
       userId: "7",
       sessionId: "s1",
       viewModel,
@@ -212,6 +209,6 @@ describe("PortalGateway: modelling sessions", () => {
       message({ sessionId: "s1" }),
     );
     expect(response.success).toBe(false);
-    expect(nousClient.suggestForSession).not.toHaveBeenCalled();
+    expect(nousClient.askForSuggestions).not.toHaveBeenCalled();
   });
 });

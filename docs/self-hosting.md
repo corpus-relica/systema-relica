@@ -1,9 +1,10 @@
 # Running your own Relica
 
-The appliance is the one way to run your own instance of Relica, production
-included while Relica is a prototype. It is one Docker image holding every
-service (nginx in front, the services under pm2), with its own Postgres and
-Redis, published on one port of your machine.
+The appliance is the one way to run your own instance of Relica, for
+evaluation and development while Relica is pre-release: it is not for
+production use yet (see [`SECURITY.md`](../SECURITY.md)). It is one Docker
+image holding every service (nginx in front, the services under pm2), with its
+own Postgres and Redis, published on one port of your machine.
 
 To work on Relica's code instead, use dev mode: see
 [Developing Relica](../README.md#developing-relica).
@@ -198,7 +199,9 @@ docker/appliance/appliance.sh embeddings status
 ```
 
 Each starts the job and follows it to the end. A backfill re-embeds only
-what changed, so a full one after any migration is cheap.
+what changed, so a full one after any migration is cheap. If one times out,
+ask for its status rather than starting it again: the job may still be
+running.
 
 **If embeddings failed** (e.g. setup ran before `OPENAI_API_KEY` was set:
 Archivist logs `not_configured`, and search answers by name only): add the

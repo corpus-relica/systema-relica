@@ -116,7 +116,10 @@ def test_the_three_pages_agree_on_which_path_is_for_what():
     for name, text in (("README.md", readme), ("docs/self-hosting.md", self_hosting), ("docs/deployment.md", deployment_note)):
         assert OWN_INSTANCE in text, f"{name} doesn't say the appliance is how you {OWN_INSTANCE}"
     for name, text in (("README.md", readme), ("docs/self-hosting.md", self_hosting)):
-        assert "production" in text, f"{name} doesn't say the appliance is for production too"
+        assert "evaluation and development" in text, f"{name} doesn't say the appliance is for evaluation and development"
+        sentences = re.split(r"(?<=[.!?])\s+", text)
+        claims = [s for s in sentences if "production" in s.lower() and "not for production" not in s.lower()]
+        assert claims == [], f"{name} calls the appliance fit for production: {claims}"
     assert "self-hosting.md" in deployment_note, "docs/deployment.md's note doesn't point to the self-hosting page"
     assert "example" in deployment_note, "docs/deployment.md's note doesn't call it an example"
     assert "Recommended" not in DEPLOYMENT.read_text(), "docs/deployment.md still recommends PM2"

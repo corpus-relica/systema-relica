@@ -10,6 +10,7 @@ from typing import Dict, Any, Optional, Set
 import time
 
 from .. import config
+from ..request_log import exception_trace, request_label
 from ..services.embedder import EmbedError, build_embedder
 from ..services.resolver.judge import JudgeError, build_judge
 from ..services.resolver.verdict import judge_items
@@ -37,6 +38,7 @@ PLACE_MAX_SPINE_ROWS = 60000
 PLACE_MAX_FOUND = 40
 
 MAX_HTTP_BUFFER_SIZE = 16 * 1024 * 1024
+
 
 
 class NOUSSocketIOServer:
@@ -111,24 +113,24 @@ class NOUSSocketIOServer:
 
     async def handle_connect_error(self, sid: str, data):
         """Handle connection errors"""
-        logger.error(f"Connection error for client {sid}: {data}")
+        logger.error(f"Connection error for client {sid}")
 
     async def handle_message(self, sid: str, data: Dict[str, Any]):
         """Handle incoming messages"""
         if sid not in self.connected_clients:
             logger.warning(f"Received message from unknown client {sid}, ignoring")
             return
-        
-        print("HANDLE THE MESSAGE", sid, data)
+
         try:
             message_id = data.get("id", "unknown")
             message_type = data.get("type", "unknown")
             action = data.get("action", message_type)
             payload = data.get("payload", {})
-
-            logger.debug(
-                f"!!!!!!!!!!!!!!!!!11 Received message from {sid}: type={action}, id={message_id}"
+            label = request_label(
+                action, payload.get("userId"), payload.get("requestId")
             )
+
+            logger.debug(label)
 
             if action in self.message_handlers:
                 handler = self.message_handlers[action]
@@ -145,7 +147,7 @@ class NOUSSocketIOServer:
                     await self.sio.emit("message", response, room=sid)
 
                 except Exception as e:
-                    logger.error(f"Handler error for {action}: {e}")
+                    logger.error(f"{label} failed: {exception_trace(e)}")
                     response = {
                         "id": message_id,
                         "type": "response",
@@ -166,7 +168,7 @@ class NOUSSocketIOServer:
                 await self.sio.emit("message", response, room=sid)
 
         except Exception as e:
-            logger.error(f"Error handling message from {sid}: {e}")
+            logger.error(f"Message from {sid} failed: {exception_trace(e)}")
 
     async def handle_ping(self, payload: Dict[str, Any], sid: str) -> Dict[str, Any]:
         """Handle ping messages"""
@@ -181,10 +183,9 @@ class NOUSSocketIOServer:
         context = payload.get("context", {})
         request_id = payload.get("requestId")
         jwt = (payload.get("auth") or {}).get("jwt")
+        label = request_label("process-chat-input", user_id, request_id)
 
-        print(f"Extracted from payload - message: '{message}', userId: '{user_id}', context: {context}")
-
-        logger.info(f"Processing chat input from {user_id}: {message}")
+        logger.info(f"{label} chars={len(message or '')}")
 
         try:
             if hasattr(self, "_nous_user_input_handler"):
@@ -219,7 +220,7 @@ class NOUSSocketIOServer:
                     },
                 }
         except Exception as e:
-            logger.error(f"Error processing chat input: {e}")
+            logger.error(f"{label} failed: {exception_trace(e)}")
             await self.send_error_message(
                 sid, f"Error processing your request: {str(e)}", request_id
             )
@@ -240,7 +241,7 @@ class NOUSSocketIOServer:
         prompt = payload.get("prompt", "")
         context = payload.get("context", {})
 
-        logger.info(f"Generating AI response for prompt: {prompt}")
+        logger.info(f"{request_label('generate-response')} chars={len(prompt or '')}")
 
         return {
             "response": f"AI response to: {prompt}",
@@ -269,14 +270,9 @@ class NOUSSocketIOServer:
         if sid not in self.connected_clients:
             logger.warning(f"Direct process-chat-input from unknown client {sid}, ignoring")
             return {"success": False, "message": "Client not connected"}
-            
-        print(f"Direct process-chat-input from {sid}: {data}")
-        logger.debug(f"Direct process-chat-input from {sid}: {data}")
+
         try:
             payload = data.get("payload", {})
-            
-            print(f"Decoded payload: {payload}")
-
             await self.handle_process_chat_input(payload, sid)
 
             return {
@@ -285,7 +281,7 @@ class NOUSSocketIOServer:
                 "timestamp": asyncio.get_event_loop().time(),
             }
         except Exception as e:
-            logger.error(f"Error handling direct process-chat-input: {e}")
+            logger.error(f"{request_label('process-chat-input')} failed: {exception_trace(e)}")
             return {
                 "success": False,
                 "message": f"Error processing chat input: {str(e)}",
@@ -297,14 +293,13 @@ class NOUSSocketIOServer:
         if sid not in self.connected_clients:
             logger.warning(f"Direct generate-response from unknown client {sid}, ignoring")
             return {"error": "Client not connected"}
-            
-        logger.debug(f"Direct generate-response from {sid}: {data}")
+
         try:
             payload = data.get("payload", data) if isinstance(data, dict) else data
             result = await self.handle_generate_response(payload, sid)
             return result
         except Exception as e:
-            logger.error(f"Error handling direct generate-response: {e}")
+            logger.error(f"{request_label('generate-response')} failed: {exception_trace(e)}")
             return {"error": str(e)}
 
     async def handle_conjure_definition_direct(self, sid: str, data):
@@ -312,14 +307,13 @@ class NOUSSocketIOServer:
         if sid not in self.connected_clients:
             logger.warning(f"Direct conjure-definition from unknown client {sid}, ignoring")
             return {"error": "Client not connected"}
-            
-        logger.debug(f"Direct conjure-definition from {sid}: {data}")
+
         try:
             payload = data.get("payload", data) if isinstance(data, dict) else data
             result = await self.handle_conjure_definition(payload, sid)
             return result
         except Exception as e:
-            logger.error(f"Error handling direct conjure-definition: {e}")
+            logger.error(f"{request_label('conjure-definition')} failed: {exception_trace(e)}")
             return {"error": str(e)}
 
     async def handle_conjure_definition(
@@ -334,36 +328,35 @@ class NOUSSocketIOServer:
         if not supertype_uid or not new_kind_name:
             raise ValueError("Both supertypeUID and newKindName are required")
 
-        logger.info(f"Generating definition for {new_kind_name} with supertype {supertype_uid}")
+        logger.info(
+            request_label(
+                "conjure-definition", payload.get("userId"), payload.get("requestId")
+            )
+        )
 
-        try:
-            if hasattr(self, "_definition_generator"):
-                definition = await self._definition_generator(
-                    supertype_uid, new_kind_name, jwt, new_supertype
-                )
-                
-                return {
-                    "definition": definition,
-                    "metadata": {
-                        "supertypeUID": supertype_uid,
-                        "newKindName": new_kind_name,
-                        "generated_at": asyncio.get_event_loop().time(),
-                        "model_used": "gpt-4o-mini"
-                    }
+        if hasattr(self, "_definition_generator"):
+            definition = await self._definition_generator(
+                supertype_uid, new_kind_name, jwt, new_supertype
+            )
+
+            return {
+                "definition": definition,
+                "metadata": {
+                    "supertypeUID": supertype_uid,
+                    "newKindName": new_kind_name,
+                    "generated_at": asyncio.get_event_loop().time(),
+                    "model_used": "gpt-4o-mini"
                 }
-            else:
-                return {
-                    "definition": f"A {new_kind_name} is a specialized type that...",
-                    "metadata": {
-                        "supertypeUID": supertype_uid,
-                        "newKindName": new_kind_name,
-                        "generated_at": asyncio.get_event_loop().time(),
-                        "model_used": "fallback"
-                    }
-                }
-        except Exception as e:
-            logger.error(f"Error generating definition: {e}")
-            raise
+            }
+        return {
+            "definition": f"A {new_kind_name} is a specialized type that...",
+            "metadata": {
+                "supertypeUID": supertype_uid,
+                "newKindName": new_kind_name,
+                "generated_at": asyncio.get_event_loop().time(),
+                "model_used": "fallback"
+            }
+        }
 
     async def handle_embed_direct(self, sid: str, data):
         """Texts → unit-length vectors (#962), answered in the ack.
@@ -553,7 +546,7 @@ class NOUSSocketIOServer:
         if not hasattr(self, "_session_suggester"):
             return self._receipt(False, "NOUS has no session suggester")
 
-        logger.info(f"Suggesting for session {session_id} (request {request_id})")
+        logger.info(request_label(SESSION_SUGGEST, user_id, request_id, session_id))
         task = asyncio.create_task(
             self._answer_session_suggest(sid, request_id, session_id, user_id, view_model, jwt)
         )
@@ -572,6 +565,8 @@ class NOUSSocketIOServer:
                 sid, request_id, session_id, suggestions=suggestions
             )
         except Exception as e:
+            label = request_label(SESSION_SUGGEST, user_id, request_id, session_id)
+            logger.warning(f"{label} failed: {exception_trace(e)}")
             await self.send_session_suggestions(sid, request_id, session_id, error=str(e))
 
     async def send_session_suggestions(
@@ -590,8 +585,6 @@ class NOUSSocketIOServer:
         else:
             payload["suggestions"] = suggestions
         await self.send_to_client(client_id, SESSION_SUGGESTIONS, payload)
-        if error is not None:
-            logger.warning(f"Sent a suggestion error for session {session_id}: {error}")
 
     @staticmethod
     def _receipt(success: bool, message: str) -> Dict[str, Any]:
@@ -697,7 +690,7 @@ class NOUSSocketIOServer:
             payload["requestId"] = request_id
 
         await self.send_to_client(client_id, "nous.chat/error", payload)
-        logger.error(f"Sent error to client {client_id}: {error}")
+        logger.error(f"Sent an error to client {client_id} (request {request_id or '-'})")
 
 
 nous_socketio_server = NOUSSocketIOServer()

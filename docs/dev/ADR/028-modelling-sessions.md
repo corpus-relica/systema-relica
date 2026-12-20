@@ -43,7 +43,7 @@ Meanwhile #1100 made the Modelling forms reliable: one #1106 payload per form, o
 
 ## Where a persistent store will live
 
-Aperture: it is the working-memory service, keeps per-user state in Postgres already, and pushes per-user events. Clarity2 has no database of its own. The `SessionStore` interface is the seam; nothing else in the runtime changes when it lands (#1178). Until then `FileSessionStore` keeps sessions across restarts of a single Clarity2 process: in memory, every restart (in dev, every Clarity2 edit) lost them.
+Aperture: it is the working-memory service, keeps per-user state in Postgres already, and pushes per-user events. Clarity2 has no database of its own. The `SessionStore` interface is the seam; nothing else in the runtime changes when it lands (#106). Until then `FileSessionStore` keeps sessions across restarts of a single Clarity2 process: in memory, every restart (in dev, every Clarity2 edit) lost them.
 
 ## Alternatives Considered
 

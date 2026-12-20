@@ -3,11 +3,6 @@ import { SearchActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { SearchHandlers } from "../handlers/search.handlers";
 
-/**
- * #959: search:hybrid is a real route on the gateway. Decorators on the
- * handler classes are inert (#835), so a route missing here would time out
- * with no error.
- */
 describe("search:hybrid route", () => {
   it("is subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;

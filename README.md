@@ -25,7 +25,7 @@ Systema Relica co-locates data with its meaning. Meaning is encoded at the point
 
 ## Quick start
 
-Run your own Relica with the appliance: one Docker image holding every service, with its own Postgres and Redis. It is the one way to run your own instance, production included while Relica is a prototype.
+Run your own Relica with the appliance: one Docker image holding every service, with its own Postgres and Redis. It is the one way to run your own instance, for evaluation and development while Relica is pre-release: it is not for production use yet (see [`SECURITY.md`](SECURITY.md)).
 
 **Prerequisites:** Docker 24+ with Compose v2 (on Docker Desktop, give its VM 12 GB or more while building), git, openssl. Linux is tested; macOS and Windows (WSL2) are covered in [`docs/self-hosting.md`](docs/self-hosting.md).
 

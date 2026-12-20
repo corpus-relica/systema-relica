@@ -29,7 +29,7 @@ occurrence/
 | `NEW > R > kind`                                                                                                                                                     | a defining involvement, occurrence first: R is one of `DEFINING_INVOLVEMENTS` (5530 concerned, 5531 performer, 5750 facilitator, 5758 mechanism, 5795 output), with the phrase that reads occurrence first ("is by definition concerning a") |
 | `'name' > 1981/1982/1983/1984/1985 > NEW`                                                                                                                            | synonyms, abbreviations, codes, noun forms and active forms, with no definition                                                                                                                                                              |
 
-The involvements' phrases are the ones the library labels as inverses (1986): for the "shall" and "by definition" relations under 4648 its labels are swapped against the roles (#1146). The form has no defining parts: the library has no "by definition" part relation for occurrences.
+The involvements' phrases are the ones the library labels as inverses (1986): for the "shall" and "by definition" relations under 4648 its labels are swapped against the roles (#102). The form has no defining parts: the library has no "by definition" part relation for occurrences.
 
 `OccurrenceValidator.checkKindOfOccurrence` answers the preview's validation through `OccurrenceWriter.checkModel`. An untagged kind model is refused.
 

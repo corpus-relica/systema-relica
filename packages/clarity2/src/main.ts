@@ -1,5 +1,6 @@
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
+import { bindHostOf } from "@relica/websocket-contracts";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -9,7 +10,7 @@ async function bootstrap() {
   console.log(`🔍 Starting Clarity2 service on port ${port}`);
   console.log(`🌍 Environment: ${process.env.NODE_ENV || "development"}`);
 
-  await app.listen(port);
+  await app.listen(port, bindHostOf("CLARITY2", process.env));
 
   console.log(`✅ Clarity2 service started successfully on port ${port}`);
 }

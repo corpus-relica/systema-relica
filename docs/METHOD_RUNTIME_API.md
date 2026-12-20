@@ -330,7 +330,7 @@ The event methods (`occursBefore` … `getEffects`) were on state until #1302. O
 | `getCauses` | Causal predecessors | State UIDs |
 | `getAspects` | Aspects of this state | Aspect facts |
 
-What is done TO a state stays here (`causedByBegin`, `causedByEnd`, `relateCause`, `getCauses`: the caused side of 1922 is a state). Ordering events and causing are on Occurrence (#1302); how plain states are ordered is #1191.
+What is done TO a state stays here (`causedByBegin`, `causedByEnd`, `relateCause`, `getCauses`: the caused side of 1922 is a state). Ordering events and causing are on Occurrence (#1302); how plain states are ordered is #110.
 
 #### Ending at a time (#1349)
 

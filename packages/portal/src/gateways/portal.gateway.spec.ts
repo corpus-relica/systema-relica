@@ -85,11 +85,9 @@ describe("PortalGateway", () => {
 
     nousClient = {
       setPortalGateway: jest.fn(),
-      registerPendingRequest: jest.fn(),
-      processChatInput: jest.fn().mockResolvedValue({
-        success: true,
-        message: "received",
-        timestamp: 1,
+      askChat: jest.fn().mockResolvedValue({
+        receipt: { success: true, message: "received", timestamp: 1 },
+        requestId: "req-minted",
       }),
       conjureDefinition: jest.fn().mockResolvedValue({
         definition: "is a car that prioritises performance",
@@ -488,11 +486,7 @@ describe("PortalGateway", () => {
     expect((gateway as any).connectedClients.has(client.id)).toBe(false);
   });
 
-  // -------------------------------------------------------------------------
-  // Chat input forwards the credential and a correlation id (#987)
-  // -------------------------------------------------------------------------
-
-  it("forwards the caller credential and a correlation id to NOUS", async () => {
+  it("asks NOUS for the asking socket, with the caller's credential", async () => {
     const client = createClient("socket-chat-ok");
     setConnectedClient(client, { jwt: REAL_JWT, environmentId: "12" });
 
@@ -506,35 +500,12 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(true);
-
-    const sent = (nousClient.processChatInput as jest.Mock).mock.calls[0][0];
+    const [socketId, sent] = (nousClient.askChat as jest.Mock).mock.calls[0];
+    expect(socketId).toBe(client.id);
     expect(sent.auth).toEqual({ jwt: REAL_JWT });
     expect(sent.userId).toBe("7");
-    expect(sent.requestId).toEqual(expect.any(String));
-    expect(sent.requestId.length).toBeGreaterThan(0);
-  });
-
-  it("registers the pending request before sending, so a fast reply can route", async () => {
-    const client = createClient("socket-chat-register");
-    setConnectedClient(client, { jwt: REAL_JWT });
-
-    let registeredWhenSent: unknown;
-    (nousClient.processChatInput as jest.Mock).mockImplementationOnce(
-      async (options: any) => {
-        registeredWhenSent = (
-          nousClient.registerPendingRequest as jest.Mock
-        ).mock.calls.find((call) => call[0] === options.requestId);
-        return { success: true, message: "ok", timestamp: 1 };
-      },
-    );
-
-    await gateway.handleChatUserInput(
-      client as any,
-      createMessage({ message: "hi" }, "chat-register", "chat/user-input"),
-    );
-
-    expect(registeredWhenSent).toBeDefined();
-    expect(registeredWhenSent).toEqual([expect.any(String), client.id]);
+    expect(sent.message).toBe("what is a physical object?");
+    expect(sent.context.environmentId).toBe("12");
   });
 
   it("returns the correlation id in the ack", async () => {
@@ -546,13 +517,9 @@ describe("PortalGateway", () => {
       createMessage({ message: "hi" }, "chat-ack", "chat/user-input"),
     );
 
-    const sent = (nousClient.processChatInput as jest.Mock).mock.calls[0][0];
-    expect((response.data as any).requestId).toBe(sent.requestId);
+    expect((response.data as any).requestId).toBe("req-minted");
   });
 
-  // A session with no forwardable credential (guest, or a machine token) must
-  // fail loudly. Calling anyway would answer in the wrong scope, or — for a
-  // claim-less principal — silently read nothing at all.
   it("refuses chat when the session has no forwardable credential", async () => {
     const client = createClient("socket-chat-nojwt");
     setConnectedClient(client, { jwt: undefined });
@@ -563,7 +530,7 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(false);
-    expect(nousClient.processChatInput).not.toHaveBeenCalled();
+    expect(nousClient.askChat).not.toHaveBeenCalled();
   });
 
   it("refuses chat for guest sessions", async () => {
@@ -576,7 +543,7 @@ describe("PortalGateway", () => {
     );
 
     expect(response.success).toBe(false);
-    expect(nousClient.processChatInput).not.toHaveBeenCalled();
+    expect(nousClient.askChat).not.toHaveBeenCalled();
   });
 
   // conjure-definition is the ✨ button in six Modelling forms. Since #988 it

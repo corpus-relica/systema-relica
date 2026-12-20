@@ -74,6 +74,7 @@
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 3004 (configurable via SHUTTER_PORT)
+- **Listens on**: `127.0.0.1`, unless `SHUTTER_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf`, #95). Its internal routes accept only a loopback caller, so Shutter must run on the same host as Portal and Prism whatever the setting.
 - **Environment Variables**: 
   - `SHUTTER_PORT`: Service port (default: 3004)
   - `DATABASE_URL`: PostgreSQL connection string

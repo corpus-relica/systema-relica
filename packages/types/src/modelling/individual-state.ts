@@ -7,7 +7,7 @@ import { AspectRowSchema, ModellingMetaSchema, PickSchema } from "./common";
  * object is in a state of one kind, e.g. demoKettle is in a Hot State. It
  * writes what `enterState` writes, `state > 1225 > kind` and `object > 5448
  * > state`; see docs/dev/modelling-expressions.md ("States"). There is no
- * time and no order: how states are timed and ordered is #1191.
+ * time and no order: how states are timed and ordered is #110.
  *
  * - `aspects`: new aspect individuals the state has, written as Individual
  *   Physical Object's are (#1117), e.g. "demoKettle - Hot State-temperature",

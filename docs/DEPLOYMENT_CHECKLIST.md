@@ -42,6 +42,7 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 - [ ] Verify database credentials are NOT defaults on production
 - [ ] After DB is running, verify ports are not externally reachable:
   - `nmap <droplet-ip> -p 5432,6379` (from external machine - should show filtered/closed)
+- [ ] After the services are deployed, `./scripts/verify-droplet.sh <droplet-ip>` passes its listening-port checks: Portal (2204), the internal services (3000-3006), Postgres and Redis listen on loopback only and don't answer from outside
 
 ## Phase 4: Nginx + SSL
 - [ ] Run setup script: `./scripts/setup-nginx.sh <domain>` (on droplet)

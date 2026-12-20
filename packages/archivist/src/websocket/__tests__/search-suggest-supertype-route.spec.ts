@@ -3,11 +3,6 @@ import { SearchActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { SearchHandlers } from "../handlers/search.handlers";
 
-/**
- * #1427: search:suggest-supertype is a real route on the gateway (handler-class
- * decorators are inert, #835), and the handler hands the input and the
- * caller's collections to PlacementService apart.
- */
 describe("search:suggest-supertype route", () => {
   it("is subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;

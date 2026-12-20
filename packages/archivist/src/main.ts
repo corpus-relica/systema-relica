@@ -1,6 +1,7 @@
 import { NestFactory } from "@nestjs/core";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
+import { bindHostOf } from "@relica/websocket-contracts";
 
 console.log("main.ts");
 
@@ -25,7 +26,7 @@ async function bootstrap() {
     exposedHeaders: ["Content-Range"],
   });
 
-  await await app.listen(3000, "0.0.0.0");
+  await app.listen(3000, bindHostOf("ARCHIVIST", process.env));
 }
 
 bootstrap();

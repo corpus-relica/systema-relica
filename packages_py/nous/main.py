@@ -1,14 +1,13 @@
-#!/usr/bin/env python3
-
 from rich import print
 import asyncio
 import logging
 from aiohttp import web
 
-# Import config first to load environment variables
 from src.config import *
 
 from src.server import nous_socketio_server
+from src.request_log import exception_trace, request_label
+from src.server.socketio_server import SESSION_SUGGEST
 from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
 from src.services.search_log import SearchLog
@@ -24,29 +23,17 @@ from src.agent import (
     grounding_resolver,
 )
 
-# Set up logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Portal is the only service NOUS talks to (ADR-026). One authenticated
-# session per user, one REST client for tool calls.
 portal_sessions = PortalSessionManager()
 portal_rest = PortalRestClient()
 tools = build_agent_registry()
 
-# Environment awareness, per user.
 environments = {}
 
-# Where each user's conversation last looked, so "since your last message"
-# means something. Separate from the tracker: the tracker records the
-# environment's whole history, and a conversation's position in it is not its
-# business.
 turn_contexts = {}
 
-# One agent for the process. The model and the conversation checkpointer are
-# shared; the TOOLS are bound per turn, because they carry the asking user's
-# credential. Constructed lazily so importing this module does not require an
-# API key — the health endpoint and the socket server must come up regardless.
 _agent = None
 
 
@@ -57,10 +44,6 @@ def agent() -> NOUSAgent:
     return _agent
 
 
-# Modelling session proposals (#1170). Its own registry, reads only: a
-# suggestion must not write to the graph or move the person's screen, so it
-# does not get the agent's environment tools. Lazy for the same reason as the
-# agent.
 _session_suggester = None
 
 
@@ -83,9 +66,8 @@ async def handle_session_suggest(user_id, session_id, view_model, jwt):
     except SuggestionError:
         raise
     except Exception as e:
-        logger.error(
-            f"Suggesting for session '{session_id}' failed: {e}", exc_info=True
-        )
+        label = request_label(SESSION_SUGGEST, user_id, session_id=session_id)
+        logger.error(f"{label} failed: {exception_trace(e)}")
         raise SuggestionError(
             f"NOUS could not suggest anything for this step: {e}"
         ) from e
@@ -134,11 +116,6 @@ async def main():
         It is never given to the agent — it rides in the ToolContext, so the
         tools read as the user without the model ever seeing a credential.
         """
-        logger.info(
-            f"Handling input for user '{user_id}', env '{env_id}', "
-            f"client '{client_id}': '{message}'"
-        )
-
         if not jwt:
             await nous_socketio_server.send_error_message(
                 client_id,
@@ -151,10 +128,6 @@ async def main():
             session = await portal_sessions.session_for(user_id, jwt)
             tracker = await environment_for(user_id, session)
 
-            # Reconcile every turn: the event stream is an accelerator, not the
-            # source of truth, so anything missed during a reconnect heals here.
-            # Done BEFORE the header is built, or the agent would reason about
-            # a stale picture of what the user is looking at.
             await tracker.reconcile(portal_rest, jwt)
 
             ctx = ToolContext(
@@ -166,9 +139,6 @@ async def main():
                 ),
             )
 
-            # First credentialed turn pays for the graph lookups; every turn
-            # after reads the cache (ADR-026 leaves nothing to read with at
-            # boot, so this cannot happen at startup).
             grounding = await grounding_resolver.get(tools, ctx)
 
             turn_context = turn_context_for(user_id, tracker)
@@ -176,11 +146,7 @@ async def main():
             turn = await agent().run(
                 ctx=ctx,
                 message=message,
-                # Threaded per user, matching how sessions and trackers are
-                # keyed — this is what carries conversation history.
                 thread_id=str(user_id),
-                # The same text every turn, so it stays cached; what changes
-                # per turn travels with the message as `context` instead.
                 system_prompt=build_system_prompt(grounding=grounding.render()),
                 context=turn_context.header(session.scope),
                 on_step=ProgressEmitter(
@@ -192,29 +158,20 @@ async def main():
                 client_id, turn.answer, request_id
             )
         except Exception as e:
-            logger.error(
-                f"Failed handling input for user '{user_id}', "
-                f"client '{client_id}': {e}",
-                exc_info=True,
-            )
+            label = request_label("process-chat-input", user_id, request_id)
+            logger.error(f"{label} failed: {exception_trace(e)}")
             await nous_socketio_server.send_error_message(
                 client_id, f"An error occurred: {e}", request_id
             )
 
-    # Register async handler with Socket.IO server
     nous_socketio_server.set_nous_handler(handle_user_input)
 
-    # Modelling session proposals (#1170)
     nous_socketio_server.set_session_suggester(handle_session_suggest)
 
-    # Register definition generator with Socket.IO server
     nous_socketio_server.set_definition_generator(
         definition_generator.generate_definition
     )
 
-    # No service connections at boot. Portal starts AFTER NOUS in the
-    # documented startup order, and sessions are per-user anyway — they are
-    # established lazily on the first request that carries a credential.
     from src.agent import agent_model_name, tracing_enabled
 
     print(
@@ -225,20 +182,14 @@ async def main():
 
 
 if __name__ == "__main__":
-    # Create aiohttp app for Socket.IO
     app = web.Application()
 
-    # HTTP health, registered BEFORE socket.io attaches so the route is not
-    # shadowed by the socket.io catch-all.
     register_health_routes(app, PORTAL_URL, portal_sessions)
 
-    # Attach Socket.IO to aiohttp app
     nous_socketio_server.sio.attach(app)
 
     async def init_app():
-        # Start main async function
         asyncio.create_task(main())
         return app
 
-    # Run aiohttp server
     web.run_app(init_app(), host=NOUS_HOST, port=NOUS_PORT)

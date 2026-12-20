@@ -94,12 +94,30 @@ Portal holds every UID as the one `Uid` type of `@relica/types` (#26): digits (`
 
 ## ENVIRONMENT & DEPLOYMENT
 - **Port**: 2204 (configurable via PORTAL_PORT)
+- **Listens on**: `127.0.0.1`, unless `PORTAL_BIND_HOST` or `BIND_HOST` names another address (`bindHostOf`, #95). nginx reaches it on `127.0.0.1:2204`. A browser on another machine calling a dev Portal directly needs `PORTAL_BIND_HOST=0.0.0.0` (and `VITE_PORTAL_API_URL` pointing at the dev machine); set it for Portal alone, never `BIND_HOST`, which would open the internal services too.
 - **Environment Variables**: 
   - `PORTAL_PORT`: Service port (default: 2204)
   - Service-specific connection configurations for downstream services
 - **Database Requirements**: None (gateway pattern - no direct data storage)
 - **Service Dependencies**: ALL services must be accessible (Archivist, Aperture, Clarity, Prism, Shutter, NOUS)
 - **Docker Configuration**: Lightweight container with service discovery configuration
+
+## THE AGENT'S ENVIRONMENT ROUTES (#995, ADR-027)
+
+`EnvironmentManagementService` (`src/environment/`) is the agent's way to change a user's environment: the nine `POST /environment/*` routes NOUS calls (load, unload, select, clear). The same operations exist as WebSocket actions.
+
+- **REST on purpose.** NOUS's `PortalSession._call` takes any action string, so pointing the agent at the WebSocket would put every `PortalUserActions` action, `user:deleteEntity` and `user:deleteFact` included, one string away. No REST route deletes from the graph, so the agent can't reach one. Moving these routes onto the WebSocket session would undo that.
+- **`origin` is `"agent"`, set here**, never taken from the caller: these routes are only the agent's, so a caller can't mislabel itself. A human client that needs them is a reason to split a route, not to accept an `origin`.
+- **Selection is checked against the caller's collections**: an entity or fact the caller can't see is refused (WebSocket `SELECT_*` checks only `requireAuth`, and a selection the caller can't read makes every later read come back empty). An entity counts as visible when one of its defining facts (1146/1225/1726) is in the caller's scope, so 730000 "anything", which has none, can't be selected this way (accepted). Presence is read from the returned rows, never from truthiness: the socket client answers `{success, data: null}` for a miss, which is truthy.
+- **The environment is the user's default**, resolved as the WebSocket sign-in resolves it (`portal.gateway.ts`), not the JWT's `environmentId` claim, which that sign-in ignores: using the claim here alone would have the agent act on one environment while its event stream watches another (#159).
+
+## ROUTING NOUS ANSWERS TO THE ASKER (#987, #989, #88)
+
+Portal and NOUS share one socket for every user, so `NousWebSocketClientService` routes each NOUS event back by the `requestId` Portal minted for the request (`askChat`, `askForSuggestions`: mint, register `requestId → socket id`, send, in that order, so a fast answer still routes).
+
+- **An event with no route is dropped, never broadcast.** No `requestId`, or one Portal no longer knows: the answer, error or session suggestion is logged (warn) and goes to nobody; a late progress step is dropped at debug level. A chat answer carries what NOUS read from the asker's collections, so a broadcast would hand it to every user with Viewfinder open. Only `NOUS_CONNECTION_STATUS` is sent to everyone.
+- **The terminal event consumes the route; progress doesn't** (`{ consume: false }`), or the first step would leave the answer with no route.
+- **A failed or timed-out receipt keeps the route.** NOUS acknowledges a chat message only after the whole turn, and a receipt times out after 30 s, but the answer still comes; the route lives until it is answered or for 5 minutes (`PENDING_REQUEST_TTL_MS`, swept on each new ask). An answer later than that is dropped.
 
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new API endpoints, authentication patterns, or service integration

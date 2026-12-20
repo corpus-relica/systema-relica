@@ -3,10 +3,6 @@ import { FactActions } from "@relica/websocket-contracts";
 import { ArchivistGateway } from "../archivist.gateway";
 import { FactHandlers } from "../handlers/fact.handlers";
 
-/**
- * #1246: fact:getPossibleRolePlayers is a real route on the gateway (handler
- * decorators are inert, #835) and always reads with the caller's scope.
- */
 describe("fact:getPossibleRolePlayers route", () => {
   it("is subscribed on ArchivistGateway", () => {
     const proto = ArchivistGateway.prototype;

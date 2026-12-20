@@ -1,8 +1,8 @@
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
+import { bindHostOf } from "@relica/websocket-contracts";
 
 async function bootstrap() {
-  // Debug logging for environment variables
   console.log("Aperture Environment Variables:");
   console.log("DB_HOST:", process.env.DB_HOST);
   console.log("DB_PORT:", process.env.DB_PORT);
@@ -18,7 +18,7 @@ async function bootstrap() {
   });
 
   const port = process.env.APERTURE_PORT || 3007;
-  await app.listen(port);
+  await app.listen(port, bindHostOf("APERTURE", process.env));
   console.log(`Aperture service running on port ${port} (WebSocket-only)`);
 }
 

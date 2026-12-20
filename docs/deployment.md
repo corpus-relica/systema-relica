@@ -53,6 +53,13 @@ pm2 restart portal     # Restart specific service
 | Prism | 3005 | System Initializer (internal only) |
 | NOUS | 3006 | AI/ML Service (internal only) |
 
+Every service, Portal included, listens on `127.0.0.1` only, so nothing but
+nginx (and anything else on the same host) can reach it. To change that, set
+`BIND_HOST` for all of them or `<SERVICE>_BIND_HOST` for one (`PORTAL_BIND_HOST`,
+`ARCHIVIST_BIND_HOST`, `NOUS_BIND_HOST`, …). The internal services check no
+credentials, so never give them an address other machines can reach; Shutter's
+internal routes also need Portal and Prism on the same host.
+
 ## Digital Ocean Droplet Provisioning
 
 Automated scripts for creating and configuring DO droplets as deployment targets.
@@ -94,6 +101,12 @@ Configures: UFW firewall (SSH/HTTP/HTTPS only), PM2 auto-start on reboot.
 # Run health checks against a provisioned droplet
 yarn droplet:verify <droplet-ip>
 ```
+
+Run it from your own machine; it reaches the server over ssh. Besides the
+software and the firewall, it fails when Portal, an internal service, Postgres
+or Redis listens on the server anywhere but loopback, or answers when it tries
+the port from your machine. Any other port listening on a public address,
+except 22, 80 and 443, is reported as a warning.
 
 ### Full Workflow
 ```bash
