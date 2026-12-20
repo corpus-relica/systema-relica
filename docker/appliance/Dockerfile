@@ -9,8 +9,8 @@
 #
 # Build it with docker/appliance/appliance.sh, which feeds `git archive <ref>`
 # as the context: only tracked files, so no .env, node_modules or dist can
-# reach the build. That matters: the viewfinder build bakes the whole build
-# environment into its bundle (vite.config.ts `define: {"process.env": …}`).
+# reach the build. build-release.sh checks the Viewfinder bundle for leaked
+# environment (scripts/ci/check-viewfinder-bundle.sh).
 #
 #   docker build -f docker/appliance/Dockerfile \
 #     --build-arg RELEASE_SHA=abc1234 \
