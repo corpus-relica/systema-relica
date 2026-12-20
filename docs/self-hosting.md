@@ -214,6 +214,5 @@ settings), then `appliance.sh embeddings backfill`.
   Exposing it would need TLS and a look at what is open before the first
   admin exists.
 - Not built from your working tree: only committed files, through
-  `git archive`. The UI build bakes its whole environment into the bundle,
-  so building from a checkout with `.env` files would ship your keys to the
-  browser.
+  `git archive`, so no `.env` file, `node_modules` or old build output reaches
+  the image.
