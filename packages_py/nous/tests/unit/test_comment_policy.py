@@ -13,6 +13,8 @@ CLEANED = [
     "src/agent/grounding.py",
     "src/agent/prompt.py",
     "src/config.py",
+    "src/request_log.py",
+    "src/services/definition_generator.py",
     "src/services/embedder.py",
     "src/services/importer/tools.py",
     "src/services/placer/place.py",

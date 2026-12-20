@@ -9,11 +9,13 @@ logging at DEBUG and read stdout, stderr and every log record.
 
 import logging
 import re
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from src.server.socketio_server import SESSION_SUGGEST, NOUSSocketIOServer
+from src.services.definition_generator import DefinitionGenerator
 
 TOKEN = "eyJhbGciOiJIUzI1NiJ9.SECRETPAYLOAD130.c2lnbmF0dXJl"
 MESSAGE = "my landlord's name is Quentin Marlowe and he owes me money"
@@ -23,7 +25,7 @@ NEW_SUPERTYPE = "marlowe apparatus"
 VIEW_MODEL_TEXT = "a draft only its owner should see"
 PROMPT = "write me a poem about Quentin Marlowe"
 
-ALLOWED = re.compile(r"[\w./-]+ user=\S+ request=\S+( session=\S+)?( chars=\d+)?")
+ALLOWED = re.compile(r"[\w./-]+ user=\S+ request=\S+( session=\S+)?( \w+=\d+)*")
 
 
 @pytest.fixture
@@ -48,7 +50,7 @@ def definition_payload():
     return {
         "supertypeUID": SUPERTYPE_UID,
         "newKindName": KIND_NAME,
-        "newSupertype": NEW_SUPERTYPE,
+        "newSupertype": {"name": NEW_SUPERTYPE, "definition": "that rattles"},
         "auth": {"jwt": TOKEN},
     }
 
@@ -61,6 +63,32 @@ def suggest_payload():
         "viewModel": {"sessionId": "session-1", "draft": VIEW_MODEL_TEXT},
         "auth": {"jwt": TOKEN},
     }
+
+
+def real_generator(fails=False):
+    generator = DefinitionGenerator(rest=MagicMock())
+    generator.tools = MagicMock()
+    generator.openai_client = MagicMock()
+    if fails:
+        generator.tools.invoke = AsyncMock(
+            side_effect=RuntimeError(f"GET /specialization?uid={SUPERTYPE_UID} {TOKEN}")
+        )
+        generator.openai_client.chat.completions.create = AsyncMock(
+            side_effect=RuntimeError(f"cannot define {KIND_NAME} under {NEW_SUPERTYPE}")
+        )
+        return generator
+    generator.tools.invoke = AsyncMock(
+        return_value={
+            "facts": [
+                {"lh_object_name": "apparatus", "rh_object_name": "artefact", "partial_definition": "that works"}
+            ]
+        }
+    )
+    answer = SimpleNamespace(message=SimpleNamespace(content="that is a gadget that hums"))
+    generator.openai_client.chat.completions.create = AsyncMock(
+        return_value=SimpleNamespace(choices=[answer])
+    )
+    return generator
 
 
 def written(caplog, capsys):
@@ -95,18 +123,25 @@ async def test_chat_input_writes_no_token_at_any_level(server, caplog, capsys):
 
 @pytest.mark.asyncio
 async def test_definition_request_writes_no_token_at_any_level(server, caplog, capsys):
-    start(caplog, capsys)
-    server.set_definition_generator(AsyncMock(return_value="is a gadget that hums"))
+    cases = {
+        "answers": (False, "that is a gadget that hums"),
+        "fails": (True, ""),
+    }
+    for name, (fails, expected) in cases.items():
+        generator = real_generator(fails)
+        server.set_definition_generator(generator.generate_definition)
+        start(caplog, capsys)
 
-    answer = await server.handle_conjure_definition_direct(
-        "sid-1", {"payload": definition_payload()}
-    )
+        answer = await server.handle_conjure_definition_direct(
+            "sid-1", {"payload": definition_payload()}
+        )
 
-    assert answer["definition"] == "is a gadget that hums"
-    out = written(caplog, capsys)
-    assert TOKEN not in out
-    for payload_text in (KIND_NAME, SUPERTYPE_UID, NEW_SUPERTYPE):
-        assert payload_text not in out
+        assert answer["definition"] == expected, name
+        assert generator.openai_client.chat.completions.create.await_count == 1, name
+        out = written(caplog, capsys)
+        assert TOKEN not in out, name
+        for payload_text in (KIND_NAME, SUPERTYPE_UID, NEW_SUPERTYPE):
+            assert payload_text not in out, name
 
 
 @pytest.mark.asyncio
@@ -240,7 +275,7 @@ async def test_main_input_handler_logs_no_chat_text(monkeypatch, caplog, capsys)
 @pytest.mark.asyncio
 async def test_a_request_is_logged_by_type_user_and_request_id(server, caplog, capsys):
     server.set_nous_handler(AsyncMock())
-    server.set_definition_generator(AsyncMock(return_value="is a gadget"))
+    server.set_definition_generator(real_generator().generate_definition)
     server.set_session_suggester(AsyncMock(return_value={"proposals": []}))
     server.register_handler("process-chat-input", server.handle_process_chat_input)
 

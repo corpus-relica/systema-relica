@@ -8,9 +8,9 @@ import logging
 import socketio
 from typing import Dict, Any, Optional, Set
 import time
-import traceback
 
 from .. import config
+from ..request_log import exception_trace, request_label
 from ..services.embedder import EmbedError, build_embedder
 from ..services.resolver.judge import JudgeError, build_judge
 from ..services.resolver.verdict import judge_items
@@ -39,22 +39,6 @@ PLACE_MAX_FOUND = 40
 
 MAX_HTTP_BUFFER_SIZE = 16 * 1024 * 1024
 
-
-def request_label(kind: str, user_id=None, request_id=None, session_id=None) -> str:
-    """How a log line names a request: its type, the asking user, Portal's
-    correlation id and, for a session request, the session. Never a
-    credential, what the person typed or any other payload field (#130)."""
-    label = f"{kind} user={user_id or '-'} request={request_id or '-'}"
-    if session_id:
-        label += f" session={session_id}"
-    return label
-
-
-def exception_trace(error: BaseException) -> str:
-    """An exception's class and stack frames without its message, which can
-    echo the request that caused it (#130)."""
-    frames = "".join(traceback.format_tb(error.__traceback__)).rstrip()
-    return f"{type(error).__name__}\n{frames}" if frames else type(error).__name__
 
 
 class NOUSSocketIOServer:

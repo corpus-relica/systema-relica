@@ -6,7 +6,8 @@ from aiohttp import web
 from src.config import *
 
 from src.server import nous_socketio_server
-from src.server.socketio_server import SESSION_SUGGEST, exception_trace, request_label
+from src.request_log import exception_trace, request_label
+from src.server.socketio_server import SESSION_SUGGEST
 from src.server.health import register_health_routes
 from src.services.definition_generator import definition_generator
 from src.services.search_log import SearchLog

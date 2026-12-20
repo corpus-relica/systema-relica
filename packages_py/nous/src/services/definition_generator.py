@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 """
 Definition Generation Service for NOUS
 Generates semantic definitions for new concepts based on supertype hierarchy
@@ -11,12 +9,14 @@ import logging
 from typing import Dict, Any, List, Optional
 import openai
 
+from ..request_log import exception_trace, request_label
 from ..tools import ToolContext, build_registry
 from ..transport import PortalRestClient
 
 logger = logging.getLogger(__name__)
 
-# How a stored discriminator clause may begin (library partial definitions).
+REQUEST = request_label("conjure-definition")
+
 _CLAUSE_STARTS = ("that ", "of which ", "intended ")
 
 
@@ -80,7 +80,6 @@ class DefinitionGenerator:
     """Service for generating semantic definitions"""
 
     def __init__(self, rest: PortalRestClient = None):
-        # Initialize OpenAI client
         api_key = os.getenv('OPENAI_API_KEY')
         if not api_key:
             logger.warning("OPENAI_API_KEY not found in environment variables")
@@ -88,8 +87,6 @@ class DefinitionGenerator:
         else:
             self.openai_client = openai.AsyncOpenAI(api_key=api_key)
 
-        # Reads go through Portal on the caller's credential (#988, ADR-026)
-        # rather than straight at an unauthenticated Archivist.
         self.rest = rest or PortalRestClient()
         self.tools = build_registry()
 
@@ -121,10 +118,8 @@ class DefinitionGenerator:
             return ""
 
         try:
-            # Get specialization hierarchy through Portal, as the caller
             hierarchy = await self._get_specialization_hierarchy(supertype_uid, jwt)
 
-            # Build context string from hierarchy
             hierarchy_context = self._build_hierarchy_context(hierarchy)
             
             supertype_name = supertype_name_of(hierarchy, supertype_uid)
@@ -137,11 +132,12 @@ class DefinitionGenerator:
                 hierarchy_context, new_kind_name, supertype_name
             )
 
-            logger.info(f"Successfully generated definition for {new_kind_name}")
-            return to_clause(definition)
+            clause = to_clause(definition)
+            logger.info(f"{REQUEST} chars={len(clause)}")
+            return clause
 
         except Exception as e:
-            logger.error(f"Error generating definition: {e}")
+            logger.error(f"{REQUEST} failed: {exception_trace(e)}")
             return ""
 
     async def _get_specialization_hierarchy(
@@ -149,28 +145,20 @@ class DefinitionGenerator:
     ) -> Dict[str, Any]:
         """Get the supertype's specialization hierarchy, through Portal."""
         try:
-            logger.info(f"Fetching specialization hierarchy for UID: {supertype_uid}")
-
             ctx = ToolContext(rest=self.rest, jwt=jwt)
             hierarchy_response = await self.tools.invoke(
                 "get_specialization_hierarchy", ctx, {"uid": supertype_uid}
             )
 
             if not hierarchy_response or not hierarchy_response.get("facts"):
-                logger.warning("No hierarchy facts returned for UID %s", supertype_uid)
+                logger.warning(f"{REQUEST} hierarchy_facts=0")
                 return {"facts": []}
 
-            logger.info(f"Retrieved {len(hierarchy_response['facts'])} hierarchy facts")
+            logger.info(f"{REQUEST} hierarchy_facts={len(hierarchy_response['facts'])}")
             return hierarchy_response
 
         except Exception as e:
-            # Deliberately NOT falling back to invented hierarchy facts. The
-            # previous fallback fed the model a fictional taxonomy, so a failed
-            # read produced a confident definition grounded in nothing — the
-            # same "broken reads look like success" failure this work exists to
-            # remove. An empty hierarchy degrades to the honest fallback
-            # definition instead.
-            logger.error(f"Error fetching hierarchy through Portal: {e}")
+            logger.error(f"{REQUEST} hierarchy failed: {exception_trace(e)}")
             return {"facts": []}
 
     def _build_hierarchy_context(self, hierarchy: Dict[str, Any]) -> str:
@@ -183,7 +171,6 @@ class DefinitionGenerator:
             lh_name = fact.get("lh_object_name", "unknown")
             rh_name = fact.get("rh_object_name", "unknown")
             
-            # Handle partial_definition which may be None/null
             definition = fact.get("partial_definition")
             if not definition:
                 definition = "no definition available"
@@ -216,26 +203,16 @@ Reply with ONLY the clause that completes "is a {supertype_name} ...": a sentenc
 
         user_prompt = f"{new_kind_name} : is a specialization of : {supertype_name} :: is a {supertype_name} that"
 
-        logger.debug(
-            "Generating definition for %s with supertype %s", new_kind_name, supertype_name
+        response = await self.openai_client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.7,
+            max_tokens=200
         )
 
-        try:
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.7,
-                max_tokens=200
-            )
-            
-            return response.choices[0].message.content.strip()
-            
-        except Exception as e:
-            logger.error(f"OpenAI API error: {e}")
-            raise
+        return response.choices[0].message.content.strip()
 
-# Global instance
 definition_generator = DefinitionGenerator()
