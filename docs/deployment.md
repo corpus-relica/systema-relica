@@ -1,4 +1,4 @@
-<!-- Moved from the README. Current as of v0.19.0. -->
+<!-- Moved from the README. Current as of v0.20.0. -->
 
 # Deployment
 
@@ -125,11 +125,11 @@ yarn droplet:verify <ip>
 
 ## Continuous Deployment (GitHub Actions)
 
-Automated deployment via GitHub Actions. Per [ADR-024](docs/dev/ADR/024-defensive-deployment-hardening.md) the runner builds a release artifact, scps a tarball to the droplet, and flips a `current` symlink — no TypeScript sources, internal docs, or dev toolchain ship to the droplet.
+Automated deployment via GitHub Actions. Per [ADR-024](dev/ADR/024-defensive-deployment-hardening.md) the runner builds a release artifact, scps a tarball to the droplet, and flips a `current` symlink — no TypeScript sources, internal docs, or dev toolchain ship to the droplet.
 
 ### How It Works
 - **Stage**: Auto-deploys on every push to `develop`
-- **Production**: Auto-deploys on push to `main` (requires manual approval via GitHub Environments)
+- **Production**: Auto-deploys on push to `main`; each deploy waits for approval only if the `production` environment has required reviewers
 
 ### GitHub Secrets Required
 
@@ -140,6 +140,8 @@ Configure these in Settings > Secrets and variables > Actions:
 | `DO_STAGE_HOST` | Stage droplet IP address |
 | `DO_PROD_HOST`  | Production droplet IP address |
 | `DO_SSH_KEY`    | SSH private key for root access to droplets |
+
+`DO_SSH_KEY` is the whole private key file, `BEGIN` and `END` lines included, with no passphrase (nothing in the workflow can type one); its public half goes in `/root/.ssh/authorized_keys` on each droplet. Secrets belong to one repository: a fork, or a moved repository, needs its own.
 
 ### GitHub Environment Variables Required
 
@@ -169,6 +171,10 @@ The AI keys in it are optional: leave the ones you don't have empty (a placehold
 
 The deploy script symlinks `/opt/systema-relica/shared/.env.stage` into each release directory, so secrets survive release pruning.
 
+Every `*_HOST` in it is `127.0.0.1`, as in the example: the services listen only there, and `localhost` can resolve to `::1`.
+
+The databases also need setting up once, before the first deploy: the deploy checks that the `postgres` and `redis` containers are running but never starts them. See [Database Initialization](#database-initialization).
+
 ### Deploy Flow
 ```
 Push to develop/main
@@ -184,7 +190,18 @@ Push to develop/main
 ```
 
 Rollback is a single symlink flip via `/opt/systema-relica/bin/deploy-rollback.sh`
-(populated on each deploy).
+(populated on each deploy). It changes the code only: a database the new release
+changed stays as it is.
+
+### Releases
+
+The production workflow tags each release itself:
+
+1. **Version gate:** it reads the version from the root `package.json` and fails if the tag `v<version>` already exists.
+2. **Deploy** to the production droplet.
+3. **Release:** after a successful deploy, it creates the tag at `main`'s commit and a GitHub Release.
+
+So a release is: bump `version` in the root `package.json` on `develop`, then merge `develop` into `main` with a merge commit (not a squash, so the two branches keep one history). Never push a version tag by hand: the next deploy of that version then stops at the gate. If one was pushed, delete it (`git push origin :refs/tags/v<version>`) and re-run the workflow.
 
 ## Nginx Reverse Proxy + SSL
 
@@ -231,17 +248,30 @@ This installs nginx + certbot, obtains SSL certificates, and configures the reve
 
 ## Database Initialization
 
-PostgreSQL and Redis run as Docker containers. On first deploy, the database is automatically initialized.
+PostgreSQL and Redis run as Docker containers next to the PM2 services. The release tarball carries no `docker-compose.yml`, `docker/` or `db/`, so each droplet keeps its own copies in the shared directory, which deploys leave alone:
+
+```
+/opt/systema-relica/shared/
+├── docker-compose.yml   # the repository's, for the version you install
+├── db/init.sql          # the repository's db/init.sql, for the same version
+└── .env.stage           # POSTGRES_PASSWORD and REDIS_PASSWORD are read from here
+```
+
+`docker-compose.yml` builds the Postgres image from `docker/databases/postgres.Dockerfile`, which isn't copied: build that image once (or use an existing Postgres 16 image with pgvector 0.8 or later) and put its name in the `postgres` service's `image:` instead of `build:`.
 
 ### How It Works
-1. `docker compose up -d` starts postgres and redis containers
-2. On first start (empty data volume), Docker runs `init.sql` which creates all tables
+1. Start the containers from the shared directory:
+   ```bash
+   cd /opt/systema-relica/shared
+   docker compose -p systema-relica --env-file .env.stage up -d postgres redis
+   ```
+2. On first start (empty data volume), Postgres runs `db/init.sql`, which creates every table. It is the only schema: Prism and the other services create none of the graph's tables, so a volume started without it stays empty and setup fails
 3. Prism's setup flow detects an empty database and asks for the admin's username, email and password
 4. Prism seeds the knowledge graph from `seed_xls/` files
 5. Prism has Archivist build the Redis caches (lineage, subtypes) and the embeddings
 6. Shutter makes the admin account, which needs the library loaded (#1382); a setup that stops before this shows Try again
 
-On subsequent starts, the data volume persists and initialization is skipped.
+On subsequent starts, the data volume persists and `init.sql` is not read again. A later change to `db/init.sql` reaches an existing database only through a migration in `db/migrations/`, applied by hand; copy the new `init.sql` into `shared/db/` too, so a database made later matches.
 
 ### Schema Ownership
 | Tables | Service | Init Method |
@@ -255,18 +285,21 @@ On subsequent starts, the data volume persists and initialization is skipped.
 | `modelling_session` | Clarity | init.sql |
 
 ### Seed Data
-- **Source:** `seed_xls/` (11 Gellish ontology XLS files)
-- **Generated:** `seed_csv/` (created by Prism from XLS on first run)
-- Prism processes XLS → CSV → PostgreSQL `facts` and `entities` tables
+- **Source:** `seed_xls/` (the Gellish 2020 library's `.xlsx` files plus Relica's own; `seed_xls/README.md` lists them)
+- **Generated:** `/opt/systema-relica/shared/seed_csv/` (written by Prism from the `.xlsx` files during setup)
+- Prism processes XLSX → CSV → PostgreSQL `facts` and `entities` tables
 
-### Resetting the Database (Stage Only)
+### Resetting the Database
+This deletes every fact and account on that droplet; back it up first. Stop only Relica's services: `pm2 stop all` would also stop any other app on the server.
 ```bash
-# On the droplet - removes all data, next deploy will re-initialize
-pm2 stop all
-docker compose down -v    # -v removes data volumes
-docker compose up -d
-pm2 start ecosystem.config.js
-# Prism will detect empty DB and start setup flow
+# On the droplet
+pm2 stop archivist clarity2 aperture shutter prism portal nous
+docker rm -f postgres redis
+docker volume rm systema-relica_postgres_data systema-relica_redis_data
+cd /opt/systema-relica/shared
+docker compose -p systema-relica --env-file .env.stage up -d postgres redis
+pm2 start archivist clarity2 aperture shutter prism portal nous
+# Prism detects the empty database: run the setup flow in the browser
 ```
 
 ## Database Backups
@@ -286,14 +319,17 @@ pm2 start ecosystem.config.js
 ./scripts/setup-backup-cron.sh --keep 3   # Stage: fewer backups
 ```
 
+The cron job writes its log to `/opt/systema-relica/logs/backup.log`, a folder the setup script creates. If that folder is removed, the shell can't open the log, the backup never starts, and nothing reports it: check that new files appear in `/opt/systema-relica/backups/`, and run `setup-backup-cron.sh` again if they don't. A backup includes the embeddings, so allow some hundreds of MB per file.
+
 ### Restoring from Backup
 ```bash
 # On the droplet
-pm2 stop all
+pm2 stop archivist clarity2 aperture shutter prism portal nous
 ./scripts/restore-postgres.sh /opt/systema-relica/backups/systema-relica_20260206_020000.sql.gz
-pm2 start ecosystem.config.js
-# Redis caches rebuild automatically on Prism startup
+pm2 start archivist clarity2 aperture shutter prism portal nous
 ```
+
+Redis still holds the caches of the database you replaced, and nothing rebuilds them on startup: sign in as an admin and start a cache rebuild from Viewfinder's Dashboard (or Settings). A backup made before a schema change needs the release it was made with: roll the code back first.
 
 ### Backup Locations
 - Backup files: `/opt/systema-relica/backups/`
