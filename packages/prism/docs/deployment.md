@@ -67,5 +67,5 @@ curl -s localhost:2204/api/prism/setup/status  # the setup status, through Porta
 ## Reset
 
 A reset empties the graph, Redis, the environments and the users. On a droplet that's the whole system: never run it there.
-- Portal's route `POST /api/prism/debug/reset-system` works only when `VITE_DEBUG_SECRET` is set.
+- Portal's route `POST /api/prism/debug/reset-system` works only when `DEBUG_SECRET` is set.
 - The request must also send it as `x-debug-secret`.

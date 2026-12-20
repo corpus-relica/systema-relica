@@ -158,7 +158,7 @@ Try again on an unfinished setup runs the same `emptySystem`, but stops on any f
 
 **Callers**:
 - Prism's `setup/reset-system`;
-- Portal `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and sent as `x-debug-secret`;
+- Portal `POST /api/prism/debug/reset-system`, which works only when `DEBUG_SECRET` is set and sent as `x-debug-secret`;
 - Viewfinder's `DebugPanel` on the setup wizard's welcome and error screens, in DEV.
 
 ## CACHE
