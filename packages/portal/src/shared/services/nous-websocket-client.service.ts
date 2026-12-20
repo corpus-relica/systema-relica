@@ -13,6 +13,13 @@ import {
   type ProcessChatInputRequest,
 } from "@relica/websocket-contracts";
 
+export interface NousEventSink {
+  server: {
+    emit(event: string, body: unknown): unknown;
+    to(socketId: string): { emit(event: string, body: unknown): unknown };
+  };
+}
+
 export interface NousAsked {
   receipt: ChatReceiptAcknowledgment;
   requestId: string;
@@ -21,7 +28,7 @@ export interface NousAsked {
 @Injectable()
 export class NousWebSocketClientService implements OnModuleInit {
   private readonly logger = new Logger(NousWebSocketClientService.name);
-  private portalGateway: any;
+  private portalGateway?: NousEventSink;
 
   constructor(private readonly nousClient: NOUSSocketClient) {}
 
@@ -96,7 +103,7 @@ export class NousWebSocketClientService implements OnModuleInit {
     this.portalGateway.server.to(socketId).emit(event, { payload: data });
   }
 
-  setPortalGateway(gateway: any) {
+  setPortalGateway(gateway: NousEventSink) {
     this.portalGateway = gateway;
   }
 
