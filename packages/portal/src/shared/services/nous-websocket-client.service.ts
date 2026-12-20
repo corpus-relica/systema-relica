@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import type { Uid } from "@relica/types";
 import { NOUSSocketClient } from "@relica/websocket-clients";
@@ -11,6 +12,11 @@ import {
   type ChatReceiptAcknowledgment,
   type ProcessChatInputRequest,
 } from "@relica/websocket-contracts";
+
+export interface NousAsked {
+  receipt: ChatReceiptAcknowledgment;
+  requestId: string;
+}
 
 @Injectable()
 export class NousWebSocketClientService implements OnModuleInit {
@@ -101,7 +107,7 @@ export class NousWebSocketClientService implements OnModuleInit {
     { socketId: string; expiresAt: number }
   >();
 
-  registerPendingRequest(requestId: string, socketId: string): void {
+  private registerPendingRequest(requestId: string, socketId: string): void {
     this.sweepExpiredRequests();
     this.pendingRequests.set(requestId, {
       socketId,
@@ -118,32 +124,40 @@ export class NousWebSocketClientService implements OnModuleInit {
     }
   }
 
-  async processChatInput(
-    options: ProcessChatInputRequest,
-  ): Promise<ChatReceiptAcknowledgment> {
+  private async askFor(
+    socketId: string,
+    failure: string,
+    send: (requestId: string) => Promise<ChatReceiptAcknowledgment>,
+  ): Promise<NousAsked> {
+    const requestId = randomUUID();
+    this.registerPendingRequest(requestId, socketId);
     try {
-      return await this.nousClient.processChatInput(options);
+      return { receipt: await send(requestId), requestId };
     } catch (error) {
-      this.logger.error("Failed to process chat input:", error);
-      throw new Error(
-        error instanceof Error ? error.message : "Failed to process chat input",
-      );
+      this.logger.error(`${failure}:`, error);
+      throw new Error(error instanceof Error ? error.message : failure);
     }
   }
 
-  async suggestForSession(
-    request: NOUSSessionSuggestRequest,
-  ): Promise<ChatReceiptAcknowledgment> {
-    try {
-      return await this.nousClient.suggestForSession(request);
-    } catch (error) {
-      this.logger.error("Failed to ask NOUS for suggestions:", error);
-      throw new Error(
-        error instanceof Error
-          ? error.message
-          : "Failed to ask NOUS for suggestions",
-      );
-    }
+  askChat(
+    socketId: string,
+    request: Omit<ProcessChatInputRequest, "requestId">,
+  ): Promise<NousAsked> {
+    return this.askFor(socketId, "Failed to process chat input", (requestId) =>
+      this.nousClient.processChatInput({ ...request, requestId }),
+    );
+  }
+
+  askForSuggestions(
+    socketId: string,
+    request: Omit<NOUSSessionSuggestRequest, "requestId">,
+  ): Promise<NousAsked> {
+    return this.askFor(
+      socketId,
+      "Failed to ask NOUS for suggestions",
+      (requestId) =>
+        this.nousClient.suggestForSession({ ...request, requestId }),
+    );
   }
 
   async generateResponse(

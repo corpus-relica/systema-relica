@@ -32,7 +32,7 @@ describe("NousWebSocketClientService", () => {
   };
 
   const route = (requestId: string, socketId: string) =>
-    service.registerPendingRequest(requestId, socketId);
+    (service as any).registerPendingRequest(requestId, socketId);
 
   const expectNobodyReached = () => {
     expect(broadcastEmit).not.toHaveBeenCalled();
@@ -211,51 +211,85 @@ describe("NousWebSocketClientService", () => {
   });
 
   it("delivers the answer to the asker only after the receipt timed out", async () => {
-    route("req-A", "socket-A");
     route("req-B", "socket-B");
     nousClient.processChatInput.mockRejectedValueOnce(
       new Error("Request nous.chat/user-input timed out after 30000ms"),
     );
 
     await expect(
-      service.processChatInput({
-        message: "a long question",
-        userId: "7",
-        requestId: "req-A",
-      }),
+      service.askChat("socket-A", { message: "a long question", userId: "7" }),
     ).rejects.toThrow("timed out");
+    const requestId = nousClient.processChatInput.mock.calls[0][0].requestId;
 
     emitFromNous(NOUSEvents.CHAT_RESPONSE, {
       response: "the late answer",
-      requestId: "req-A",
+      requestId,
     });
 
     expect(emitFor("socket-A")).toHaveBeenCalledWith(
       PortalSystemEvents.NOUS_CHAT_RESPONSE,
-      { payload: { response: "the late answer", requestId: "req-A" } },
+      { payload: { response: "the late answer", requestId } },
     );
     expect(emitFor("socket-B")).not.toHaveBeenCalled();
     expect(broadcastEmit).not.toHaveBeenCalled();
   });
 
   it("delivers a late session suggestion to its owner after the receipt timed out", async () => {
-    route("req-S", "socket-A");
     nousClient.suggestForSession.mockRejectedValueOnce(new Error("timed out"));
 
     await expect(
-      service.suggestForSession({ requestId: "req-S" } as any),
+      service.askForSuggestions("socket-A", { sessionId: "s1" } as any),
     ).rejects.toThrow("timed out");
+    const requestId = nousClient.suggestForSession.mock.calls[0][0].requestId;
 
     emitFromNous(NOUSEvents.SESSION_SUGGESTIONS, {
-      requestId: "req-S",
+      requestId,
       suggestions: [],
     });
 
     expect(emitFor("socket-A")).toHaveBeenCalledWith(
       SessionActions.SUGGESTIONS,
-      { payload: { requestId: "req-S", suggestions: [] } },
+      { payload: { requestId, suggestions: [] } },
     );
     expect(broadcastEmit).not.toHaveBeenCalled();
+  });
+
+  it("registers the route before sending, so a fast answer can route", async () => {
+    nousClient.processChatInput.mockImplementationOnce(async (options: any) => {
+      emitFromNous(NOUSEvents.CHAT_RESPONSE, {
+        response: "instant",
+        requestId: options.requestId,
+      });
+      return { success: true, message: "received", timestamp: 1 };
+    });
+
+    const { requestId, receipt } = await service.askChat("socket-A", {
+      message: "hi",
+      userId: "7",
+    });
+
+    expect(receipt.success).toBe(true);
+    expect(emitFor("socket-A")).toHaveBeenCalledWith(
+      PortalSystemEvents.NOUS_CHAT_RESPONSE,
+      { payload: { response: "instant", requestId } },
+    );
+  });
+
+  it("mints a different requestId for each ask", async () => {
+    const first = await service.askChat("socket-A", {
+      message: "one",
+      userId: "7",
+    });
+    const second = await service.askChat("socket-A", {
+      message: "two",
+      userId: "7",
+    });
+
+    expect(first.requestId).toEqual(expect.any(String));
+    expect(first.requestId).not.toBe(second.requestId);
+    expect(nousClient.processChatInput.mock.calls[0][0].requestId).toBe(
+      first.requestId,
+    );
   });
 
   it("drops an unroutable session suggestion, and logs it", () => {
