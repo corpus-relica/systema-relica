@@ -11,6 +11,7 @@ import {
   CircularProgress,
   Typography,
   Paper,
+  TextField,
   styled,
 } from "@mui/material";
 import { resetSystemState } from "../PortalClient";
@@ -30,23 +31,26 @@ const DebugPanel: React.FC = () => {
   const [isResetDialogOpen, setIsResetDialogOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [resetResult, setResetResult] = useState<string>("");
+  const [secret, setSecret] = useState("");
+
+  const closeResetDialog = () => {
+    setSecret("");
+    setIsResetDialogOpen(false);
+  };
 
   const handleResetSystem = async () => {
     setIsResetting(true);
     setResetResult("");
 
     try {
-      // Clear frontend state first
       localStorage.clear();
       sessionStorage.clear();
 
-      // Call backend reset
-      const result = await resetSystemState();
+      const result = await resetSystemState(secret);
 
       if (result.success) {
         setResetResult("✅ System reset successful! Reloading page...");
 
-        // Reload the page after a short delay
         setTimeout(() => {
           window.location.reload();
         }, 2000);
@@ -62,11 +66,11 @@ const DebugPanel: React.FC = () => {
       setResetResult(`❌ Reset failed: ${errorMessageOf(error)}`);
     } finally {
       setIsResetting(false);
+      setSecret("");
     }
   };
 
   const handleQuickReset = () => {
-    // Just clear frontend state and reload (for frontend-only testing)
     localStorage.clear();
     sessionStorage.clear();
     window.location.reload();
@@ -111,7 +115,7 @@ const DebugPanel: React.FC = () => {
 
       <Dialog
         open={isResetDialogOpen}
-        onClose={() => !isResetting && setIsResetDialogOpen(false)}
+        onClose={() => !isResetting && closeResetDialog()}
       >
         <DialogTitle>🚨 Full System Reset</DialogTitle>
         <DialogContent>
@@ -130,6 +134,18 @@ const DebugPanel: React.FC = () => {
             <strong>This action cannot be undone!</strong>
           </DialogContentText>
 
+          <TextField
+            label="Debug secret"
+            type="password"
+            autoComplete="off"
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+            helperText="The DEBUG_SECRET set for Portal"
+            disabled={isResetting}
+            fullWidth
+            margin="normal"
+          />
+
           {isResetting && (
             <Box sx={{ display: "flex", alignItems: "center", mt: 2 }}>
               <CircularProgress size={20} sx={{ mr: 1 }} />
@@ -139,17 +155,14 @@ const DebugPanel: React.FC = () => {
         </DialogContent>
 
         <DialogActions>
-          <Button
-            onClick={() => setIsResetDialogOpen(false)}
-            disabled={isResetting}
-          >
+          <Button onClick={closeResetDialog} disabled={isResetting}>
             Cancel
           </Button>
           <Button
             onClick={handleResetSystem}
             color="error"
             variant="contained"
-            disabled={isResetting}
+            disabled={isResetting || secret === ""}
           >
             💣 RESET EVERYTHING
           </Button>
