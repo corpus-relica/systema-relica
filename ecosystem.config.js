@@ -16,11 +16,11 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: 3000,
         REDIS_URL: process.env.REDIS_URL || 'redis://localhost:6379',
-        REDIS_PASSWORD: process.env.REDIS_PASSWORD || 'redis',
+        REDIS_PASSWORD: process.env.REDIS_PASSWORD || '',
         POSTGRES_HOST: process.env.POSTGRES_HOST || 'localhost',
         POSTGRES_PORT: process.env.POSTGRES_PORT || 5432,
         POSTGRES_USER: process.env.POSTGRES_USER || 'postgres',
-        POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || 'password',
+        POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || '',
         POSTGRES_DB: process.env.POSTGRES_DB || 'postgres',
         NOUS_HOST: '127.0.0.1',
         NOUS_PORT: 3006
@@ -61,7 +61,7 @@ module.exports = {
         DB_HOST: process.env.POSTGRES_HOST || 'localhost',
         DB_PORT: process.env.POSTGRES_PORT || 5432,
         DB_USERNAME: process.env.POSTGRES_USER || 'postgres',
-        DB_PASSWORD: process.env.POSTGRES_PASSWORD || 'password',
+        DB_PASSWORD: process.env.POSTGRES_PASSWORD || '',
         DB_DATABASE: process.env.POSTGRES_DB || 'postgres',
         ARCHIVIST_HOST: '127.0.0.1',
         ARCHIVIST_PORT: 3000
@@ -83,9 +83,9 @@ module.exports = {
         POSTGRES_HOST: process.env.POSTGRES_HOST || 'localhost',
         POSTGRES_PORT: process.env.POSTGRES_PORT || 5432,
         POSTGRES_USER: process.env.POSTGRES_USER || 'postgres',
-        POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || 'password',
+        POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || '',
         POSTGRES_DB: process.env.POSTGRES_DB || 'postgres',
-        JWT_SECRET: process.env.JWT_SECRET || 'development-secret-change-in-production'
+        JWT_SECRET: process.env.JWT_SECRET || ''
       }
     },
 
@@ -103,11 +103,11 @@ module.exports = {
         PRISM_PORT: 3005,
         PORT: 3005,
         REDIS_URL: process.env.REDIS_URL || 'redis://localhost:6379',
-        REDIS_PASSWORD: process.env.REDIS_PASSWORD || 'redis',
+        REDIS_PASSWORD: process.env.REDIS_PASSWORD || '',
         POSTGRES_HOST: process.env.POSTGRES_HOST || 'localhost',
         POSTGRES_PORT: process.env.POSTGRES_PORT || 5432,
         POSTGRES_USER: process.env.POSTGRES_USER || 'postgres',
-        POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || 'password',
+        POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD || '',
         POSTGRES_DB: process.env.POSTGRES_DB || 'postgres',
         PRISM_SEED_XLS_DIR: '../../seed_xls',
         PRISM_CSV_OUTPUT_DIR: '../../seed_csv',
