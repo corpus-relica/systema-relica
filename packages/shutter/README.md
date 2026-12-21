@@ -39,11 +39,13 @@ Shutter follows the Clojure reference implementation and provides authentication
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5432
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=password
+POSTGRES_PASSWORD=
 POSTGRES_DB=postgres
-JWT_SECRET=your-secret-key
+JWT_SECRET=
 PORT=3004
 ```
+
+In development (`NODE_ENV=development`, which `yarn start:dev` sets) `JWT_SECRET` may stay empty: Shutter then signs with a development secret and warns. In any other mode Shutter refuses to start unless `JWT_SECRET` is at least 32 characters and not a value from Relica's code or examples; generate one with `openssl rand -hex 32`.
 
 ## Development
 
@@ -74,7 +76,7 @@ docker run -p 3004:3004 shutter
 
 ## Security Notes
 
-- Always use strong JWT_SECRET in production
+- Outside development Shutter refuses an empty, short or published JWT_SECRET
 - Tokens expire after 24 hours by default
 - Guest tokens expire after 30 minutes
 - Passwords are hashed using bcrypt with 12 salt rounds
