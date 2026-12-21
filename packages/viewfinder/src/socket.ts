@@ -23,23 +23,6 @@ class EventEmitter {
   }
 }
 
-// Legacy CC Socket implementation (commented out - not currently used)
-// class CCSocket extends EventEmitter {
-//   private ws: WebSocket | null = null;
-//   private url: string;
-//
-//   constructor() {
-//     super();
-//     this.url =
-//       import.meta.env.VITE_RELICA_CC_SOCKET_URL || "http://localhost:3001";
-//   }
-//
-//   private connect() {
-//     // ... legacy implementation
-//   }
-// }
-
-// Legacy NOUS socket function (keeping for compatibility)
 export const sockSendNous = (role: string, content: string) => {
   console.warn("sockSendNous is deprecated - use portalWs.send instead");
 };
@@ -70,7 +53,6 @@ class PortalWebSocketClient extends EventEmitter {
 
       let payload = message.payload || message.data;
 
-      // Handle standardized response format
       if ("success" in message) {
         if (message.success) {
           payload = message.data;
@@ -86,15 +68,12 @@ class PortalWebSocketClient extends EventEmitter {
       }
 
       console.log("MESSGE PAYLOAD:", message, message.payload);
-      // Emit to our internal event system
       this.emit(message.type || message.event, payload);
 
-      // Handle authentication response
       if (message.type === "auth" || message.event === "auth") {
         this.handleAuthResponse(message);
       }
 
-      // Handle client registration
       if (message.type === "system:clientRegistered") {
         console.log("Client registered with ID:", payload.clientID);
         this.clientId = payload.clientID;
@@ -115,7 +94,6 @@ class PortalWebSocketClient extends EventEmitter {
       this.isAuthenticated = false;
       this.emit("authenticationFailed", message.error);
 
-      // If auth failed due to invalid token, redirect to login
       if (
         message.error?.includes("Invalid JWT") ||
         message.error?.includes("Unauthorized")
@@ -123,7 +101,6 @@ class PortalWebSocketClient extends EventEmitter {
         localStorage.removeItem("access_token");
         localStorage.removeItem("user");
 
-        // Only redirect if not already on login page
         if (!window.location.hash.includes("/login")) {
           window.location.href = "/#/login";
         }
@@ -182,15 +159,12 @@ class PortalWebSocketClient extends EventEmitter {
 
       console.log("Sending Socket.IO request:", message);
 
-      // Socket.IO acknowledgment callback
       this.socket.emit(action, message, (response: any) => {
         console.log("Received Socket.IO response:", response);
 
         if (response.success) {
           resolve(response.data);
         } else {
-          // Portal's error responses carry the message as a plain string
-          // (toErrorResponse); older shapes nest it as `error.message`.
           const error =
             typeof response.error === "string"
               ? response.error
@@ -205,7 +179,6 @@ class PortalWebSocketClient extends EventEmitter {
     if (this.isConnecting) return;
     this.isConnecting = true;
 
-    // Use provided token or get from auth provider
     this.jwtToken = jwtToken || getAuthToken();
 
     if (!this.jwtToken) {
@@ -229,7 +202,7 @@ class PortalWebSocketClient extends EventEmitter {
       this.socket.on("connect", async () => {
         console.log("✅ Socket.IO connected to Portal");
         this.isConnecting = false;
-        this.reconnectTimeout = 1000; // Reset backoff
+        this.reconnectTimeout = 1000;
         this.setupPing();
         const foo = await this.authenticateSocket();
         console.log("Authenticating Socket.IO connection with JWT:", foo);
@@ -250,13 +223,11 @@ class PortalWebSocketClient extends EventEmitter {
         this.scheduleReconnect();
       });
 
-      // Handle all message types
       this.socket.onAny((event, ...args) => {
         const message = args[0];
         this.handleMessage({ event, ...message });
       });
 
-      // Connect the socket
       this.socket.connect();
     } catch (error) {
       console.error("Portal Socket.IO connection error:", error);
@@ -295,7 +266,6 @@ class PortalWebSocketClient extends EventEmitter {
   private setupPing() {
     this.cleanupPing();
 
-    // Send ping every 25 seconds
     this.pingInterval = window.setInterval(() => {
       if (this.socket?.connected && this.isAuthenticated) {
         console.log("Sending ping");
@@ -303,7 +273,6 @@ class PortalWebSocketClient extends EventEmitter {
       }
     }, 25000);
 
-    // Handle server pings
     this.on("ping", () => {
       if (this.socket?.connected) {
         this.send("pong", {});
@@ -373,7 +342,6 @@ class PortalWebSocketClient extends EventEmitter {
   }
 
   private scheduleReconnect() {
-    // Re-read token from localStorage to pick up any refreshed token
     const currentToken = getAuthToken();
     if (currentToken) {
       setTimeout(() => {
@@ -457,5 +425,4 @@ export const sendSocketMessage = (type: string, payload: any) => {
   portalWs.send(type, payload);
 };
 
-// Export for compatibility
 export { portalWs as portalSocket };

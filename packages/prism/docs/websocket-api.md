@@ -53,7 +53,7 @@ No payload. It empties the graph (`facts`, `entities`, with `entity_embeddings` 
 
 It answers `{success, message, errors?}`. Each step runs even if an earlier one failed, and `errors` names each step that failed, e.g. `["Redis: Redis is down"]`.
 
-Callers: Portal `POST /api/prism/debug/reset-system`, which works only when `VITE_DEBUG_SECRET` is set and sent as `x-debug-secret`. It answers `{success: true, result}`, or `{success: false, error, errors}` with Prism's message and the failed steps. Viewfinder's DebugPanel uses it, on the setup wizard in development only, and shows both on a failure.
+Callers: Portal `POST /api/prism/debug/reset-system`, which works only when `DEBUG_SECRET` is set and sent as `x-debug-secret`. It answers `{success: true, result}`, or `{success: false, error, errors}` with Prism's message and the failed steps. Viewfinder's DebugPanel uses it, on the setup wizard in development only, and shows both on a failure.
 
 ### `cache/rebuild`
 

@@ -15,6 +15,10 @@ describe("DebugSecretGuard", () => {
     } as unknown as ExecutionContext;
   }
 
+  function settings(values: Record<string, string | undefined>) {
+    configService.get.mockImplementation((key: string) => values[key]);
+  }
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -31,14 +35,14 @@ describe("DebugSecretGuard", () => {
   });
 
   it("should allow request with valid debug secret", () => {
-    configService.get.mockReturnValue("my-secret");
+    settings({ DEBUG_SECRET: "my-secret" });
     const context = mockContext({ "x-debug-secret": "my-secret" });
 
     expect(guard.canActivate(context)).toBe(true);
   });
 
   it("should reject request with wrong debug secret", () => {
-    configService.get.mockReturnValue("my-secret");
+    settings({ DEBUG_SECRET: "my-secret" });
     const context = mockContext({ "x-debug-secret": "wrong-secret" });
 
     expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
@@ -46,15 +50,15 @@ describe("DebugSecretGuard", () => {
   });
 
   it("should reject request with missing header", () => {
-    configService.get.mockReturnValue("my-secret");
+    settings({ DEBUG_SECRET: "my-secret" });
     const context = mockContext({});
 
     expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
     expect(() => guard.canActivate(context)).toThrow("Invalid debug secret");
   });
 
-  it("should reject when VITE_DEBUG_SECRET env var is not set", () => {
-    configService.get.mockReturnValue(undefined);
+  it("should reject when DEBUG_SECRET env var is not set", () => {
+    settings({});
     const context = mockContext({ "x-debug-secret": "anything" });
 
     expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
@@ -63,13 +67,23 @@ describe("DebugSecretGuard", () => {
     );
   });
 
-  it("should reject when VITE_DEBUG_SECRET is empty string", () => {
-    configService.get.mockReturnValue("");
+  it("should reject when DEBUG_SECRET is empty string", () => {
+    settings({ DEBUG_SECRET: "" });
     const context = mockContext({ "x-debug-secret": "" });
 
     expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
     expect(() => guard.canActivate(context)).toThrow(
       "Debug endpoints are disabled",
+    );
+  });
+
+  it("should ignore VITE_DEBUG_SECRET", () => {
+    settings({ VITE_DEBUG_SECRET: "old-secret" });
+    const context = mockContext({ "x-debug-secret": "old-secret" });
+
+    expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(context)).toThrow(
+      "Debug endpoints are disabled (DEBUG_SECRET not configured)",
     );
   });
 });

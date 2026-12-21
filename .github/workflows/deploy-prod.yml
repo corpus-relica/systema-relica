@@ -42,8 +42,6 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      DEPLOY_HOST: ${{ secrets.DO_PROD_HOST }}
-      DEPLOY_USER: root
       RELEASE_DOMAIN: ${{ vars.PROD_DOMAIN }}
 
     steps:
@@ -74,13 +72,10 @@ jobs:
           RELEASE_SHA: ${{ steps.sha.outputs.sha }}
         run: ./scripts/ci/build-release.sh
 
-      # The tarball is NOT uploaded as a workflow artifact (#1335): the deploy
-      # below ships it from this runner with scp and nothing downloads it, and
-      # each ~143 MB copy counted against the org's 2 GB storage quota.
-
       - name: Set up SSH key
         env:
           SSH_KEY: ${{ secrets.DO_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DO_PROD_HOST }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
@@ -90,6 +85,8 @@ jobs:
       - name: Ship tarball and deploy script to droplet
         env:
           SHA: ${{ steps.sha.outputs.sha }}
+          DEPLOY_HOST: ${{ secrets.DO_PROD_HOST }}
+          DEPLOY_USER: root
         run: |
           scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
             "release-${SHA}.tar.gz" \
@@ -111,14 +108,10 @@ jobs:
           key: ${{ secrets.DO_SSH_KEY }}
           command_timeout: 20m
           envs: SHA
-          # appleboy/ssh-action@v1 does NOT support a `script_stop` input
-          # (it silently ignores it and returns success even if intermediate
-          # commands fail). Use `set -e` inside the script block to ensure
-          # the action correctly reports failure on any error.
+          # appleboy/ssh-action@v1 ignores `script_stop` and reports success after a failed command, hence `set -e`.
           script: |
             set -e
             chmod +x /tmp/deploy-cd-artifact.sh /tmp/deploy-rollback.sh
-            # Keep a fresh copy of the rollback script on the droplet for manual use
             mkdir -p /opt/systema-relica/bin
             cp /tmp/deploy-rollback.sh /opt/systema-relica/bin/deploy-rollback.sh
             /tmp/deploy-cd-artifact.sh /tmp/release-${SHA}.tar.gz ${SHA}

@@ -11,6 +11,12 @@ describe("SystemController (wiring)", () => {
   let configService: { get: jest.Mock };
   let systemService: { resetSystem: jest.Mock };
 
+  function secretIs(value: string | undefined) {
+    configService.get.mockImplementation((key: string) =>
+      key === "DEBUG_SECRET" ? value : undefined,
+    );
+  }
+
   beforeEach(async () => {
     configService = { get: jest.fn() };
     systemService = {
@@ -36,7 +42,7 @@ describe("SystemController (wiring)", () => {
 
   describe("POST /api/prism/debug/reset-system", () => {
     it("should return 403 when DEBUG_SECRET is not configured", async () => {
-      configService.get.mockReturnValue(undefined);
+      secretIs(undefined);
 
       await request(app.getHttpServer())
         .post("/api/prism/debug/reset-system")
@@ -45,7 +51,7 @@ describe("SystemController (wiring)", () => {
     });
 
     it("should return 403 when x-debug-secret header is missing", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
 
       await request(app.getHttpServer())
         .post("/api/prism/debug/reset-system")
@@ -53,7 +59,7 @@ describe("SystemController (wiring)", () => {
     });
 
     it("should return 403 when x-debug-secret header is wrong", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
 
       await request(app.getHttpServer())
         .post("/api/prism/debug/reset-system")
@@ -62,7 +68,7 @@ describe("SystemController (wiring)", () => {
     });
 
     it("should return 200 when x-debug-secret matches DEBUG_SECRET", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
 
       await request(app.getHttpServer())
         .post("/api/prism/debug/reset-system")
@@ -73,7 +79,7 @@ describe("SystemController (wiring)", () => {
     });
 
     it("passes on Prism's message and the steps that failed (#1383)", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
       systemService.resetSystem.mockResolvedValueOnce({
         success: false,
         message: "⚠️ System reset completed with 1 error(s)",
@@ -92,7 +98,7 @@ describe("SystemController (wiring)", () => {
     });
 
     it("answers Prism's result when the reset works", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
       const answer = {
         success: true,
         message: "✅ System reset completed successfully",
@@ -107,7 +113,7 @@ describe("SystemController (wiring)", () => {
     });
 
     it("answers the reason when Prism can't be reached", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
       systemService.resetSystem.mockRejectedValueOnce(
         new Error("Prism is not connected"),
       );
@@ -123,9 +129,8 @@ describe("SystemController (wiring)", () => {
     });
 
     it("should not require JWT authentication", async () => {
-      configService.get.mockReturnValue("correct-secret");
+      secretIs("correct-secret");
 
-      // No Authorization header — should still succeed with valid debug secret
       const response = await request(app.getHttpServer())
         .post("/api/prism/debug/reset-system")
         .set("x-debug-secret", "correct-secret");
