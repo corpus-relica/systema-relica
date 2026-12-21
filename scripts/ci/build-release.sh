@@ -119,6 +119,8 @@ cp -r config "$RELEASE_DIR/"
 mkdir -p "$RELEASE_DIR/scripts"
 cp scripts/deploy-cd-artifact.sh "$RELEASE_DIR/scripts/deploy-cd-artifact.sh"
 cp scripts/deploy-rollback.sh "$RELEASE_DIR/scripts/deploy-rollback.sh"
+mkdir -p "$RELEASE_DIR/scripts/lib"
+cp scripts/lib/deploy-secrets.sh "$RELEASE_DIR/scripts/lib/deploy-secrets.sh"
 
 # Ops/maintenance scripts (backup, restore, snapshot export/import)
 cp scripts/backup-postgres.sh "$RELEASE_DIR/scripts/backup-postgres.sh"

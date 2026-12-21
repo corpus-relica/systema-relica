@@ -16,9 +16,10 @@ PM2 provides process management with auto-restart, log aggregation, and monitori
 
 ### Quick Start
 ```bash
-# Configure environment (optional - defaults work for local dev)
+# Configure environment: POSTGRES_PASSWORD, REDIS_PASSWORD and JWT_SECRET
+# have no default (generate each with: openssl rand -hex 32)
 cp .env.stage.example .env.stage
-# Edit .env.stage if needed
+# Edit .env.stage
 
 # Deploy everything (builds, starts databases, starts services)
 yarn deploy:stage
@@ -167,6 +168,8 @@ ssh root@<droplet-ip> "mkdir -p /opt/systema-relica/shared && vi /opt/systema-re
 # Edit with real values (DB passwords, JWT secret, API keys)
 ```
 
+`POSTGRES_PASSWORD`, `REDIS_PASSWORD` and `JWT_SECRET` have no default. Both deploy paths (`yarn deploy:stage` and the CI deploy, `scripts/deploy-cd-artifact.sh`) check them first and stop, before anything running changes, when the file is missing, a value is empty or one Relica has published (`password`, `redis`, the old development JWT secret, the examples' placeholders), or `JWT_SECRET` is under 32 characters (`scripts/lib/deploy-secrets.sh`). Shutter itself refuses to start without a `JWT_SECRET` of 32 characters or more unless `NODE_ENV` is `development`. Generate each with `openssl rand -hex 32`.
+
 The AI keys in it are optional: leave the ones you don't have empty (a placeholder counts as a key). The README's [AI keys](../README.md#ai-keys-all-optional) section says what each adds.
 
 The deploy script symlinks `/opt/systema-relica/shared/.env.stage` into each release directory, so secrets survive release pruning.
@@ -258,6 +261,8 @@ PostgreSQL and Redis run as Docker containers next to the PM2 services. The rele
 ```
 
 `docker-compose.yml` builds the Postgres image from `docker/databases/postgres.Dockerfile`, which isn't copied: build that image once (or use an existing Postgres 16 image with pgvector 0.8 or later) and put its name in the `postgres` service's `image:` instead of `build:`.
+
+Fill in `POSTGRES_PASSWORD` and `REDIS_PASSWORD` in `.env.stage` before the containers are first started: Postgres keeps the password its data volume was created with, and the repository's `docker-compose.yml` falls back to `password` and `redis` (its local-development values) when they are empty. To change the Postgres password later, run `ALTER USER postgres PASSWORD '…'` in the database as well as editing `.env.stage`.
 
 ### How It Works
 1. Start the containers from the shared directory:

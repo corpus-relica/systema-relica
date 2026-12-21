@@ -6,7 +6,8 @@
 # Copies appliance.sh into a throwaway git repository and puts a fake `docker`
 # first on PATH: it records every call and keeps its images in a file, so no
 # image is built, no container starts and no real appliance is touched. Needs
-# git and bash only.
+# git, bash and node, with the repository's dependencies installed (the init
+# check runs Shutter's own JWT_SECRET check on the secret init writes).
 #
 # Usage: docker/appliance/appliance-probe.sh
 # Prints one line per check, then "appliance probe: ok"; exits 1 otherwise.
@@ -175,5 +176,31 @@ echo 125 > "$STATE/knows-baseline"
 if out="$(bash "$APPLIANCE" up 2>&1)"; then fail "up went on when docker could not read the image: $out"; fi
 started && fail "up ran compose up -d when docker could not read the image"
 echo "docker error stops up: ok"
+
+REAL_REPO="$(cd "$HERE/../.." && pwd)"
+SHUTTER="$REAL_REPO/packages/shutter"
+TS_NODE="$SHUTTER/node_modules/.bin/ts-node"
+[ -x "$TS_NODE" ] || TS_NODE="$REAL_REPO/node_modules/.bin/ts-node"
+[ -x "$TS_NODE" ] || fail "no ts-node: install the repository's dependencies (yarn install)"
+INIT_ENV="$WORK/init/appliance.env"
+out="$(APPLIANCE_ENV_FILE="$INIT_ENV" bash "$APPLIANCE" init 2>&1)" || fail "init: $out"
+[ "$(stat -c %a "$INIT_ENV")" = 600 ] || fail "init wrote $INIT_ENV with mode $(stat -c %a "$INIT_ENV"), not 600"
+out="$(bash -c '. "$1"; check_deploy_secrets "$2"' _ "$REAL_REPO/scripts/lib/deploy-secrets.sh" "$INIT_ENV")" ||
+  fail "init wrote secrets the deploy check refuses: $out"
+verdict="$(
+  set -a
+  # shellcheck source=/dev/null
+  . "$INIT_ENV"
+  set +a
+  cd "$SHUTTER"
+  NODE_OPTIONS=--max-old-space-size=512 "$TS_NODE" -T -e '
+    const shutter = require("../../ecosystem.config.js").apps.find((app) => app.name === "shutter").env;
+    const { jwtSecretFrom } = require("./src/auth/jwt-secret");
+    const accepted = jwtSecretFrom(shutter, () => { throw new Error("warned"); });
+    process.stdout.write(shutter.NODE_ENV === "production" && accepted === process.env.JWT_SECRET ? "accepted" : "changed");
+  ' 2>&1
+)" || fail "Shutter refuses the JWT_SECRET init writes: $verdict"
+[ "$verdict" = "accepted" ] || fail "Shutter under the appliance's ecosystem did not take init's JWT_SECRET: $verdict"
+echo "init writes secrets Shutter and the deploy check accept: ok"
 
 echo "appliance probe: ok"

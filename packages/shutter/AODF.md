@@ -69,6 +69,7 @@
   - Collection owners: /api/internal/collection-owners (GET :userId, POST {user_id, collection_uid}, DELETE :userId/:collectionUid) — loopback-only, called by Portal when it creates or drops a collection (#1288); `user_settings.owned_collection_ids` is the record, one owner per collection, and account teardown deletes every owned collection (docs/dev/owned-collections.md)
 - **UIDs are text** (#29): `user_settings.default_collection_id`, `person_uid` and `owned_collection_ids` are `text COLLATE "C"` (the list `text[]`), and every route answers and takes them as text. A collection UID a caller sends (`collection_uid`, `:collectionUid`, the PUT's `default_collection_id`) must be digits as text; a JSON number or a `#` number is refused with a 400, never converted (`user-settings/collection-uid.ts`). The scoped token carries `defaultCollectionId`, `visibleCollections` and `personUid` as Portal gave them.
 - **Shutter refuses to start on a database whose three UID columns aren't text** (`database/text-uid-columns.ts`, checked before TypeORM connects; the error names the columns). TypeORM's `synchronize`, Shutter's only schema mechanism, changes a column's TYPE by dropping the column and adding it again, empty: on a copy of dev it emptied every user's default collection, person and owned collections with no error. Adding a column is still a plain entity edit; changing a stored column's type never is.
+- **Shutter refuses to start without a real `JWT_SECRET`** (`auth/jwt-secret.ts`, #136), read when `auth/constants.ts` is first imported, so before TypeORM connects or anything listens: outside `NODE_ENV=development` or `test` (unset included) it exits with a message naming `JWT_SECRET` when the value is empty, under 32 characters, or one Relica has published (the old development literal and the examples' placeholders, `REFUSED_JWT_SECRETS`). In development or test an empty value falls back to the development secret, with a warning; a value that is set is used as it is. `yarn start:dev` and `start:debug` set `NODE_ENV=development`; `start` and `start:prod` don't. `ConfigModule` reads `../../.env` only after that import, so a `JWT_SECRET` that is only in that file is never seen: put it in the real environment (PM2's ecosystem, the appliance's env file).
 - **Authentication**: JWT Bearer tokens; /api/login and /api/guest-auth are public; /auth/mint-scoped-token is loopback-only
 - **Documentation**: Swagger UI available at http://localhost:3004/api/docs
 
@@ -78,7 +79,7 @@
 - **Environment Variables**: 
   - `SHUTTER_PORT`: Service port (default: 3004)
   - `DATABASE_URL`: PostgreSQL connection string
-  - `JWT_SECRET`: Secret key for JWT token signing/verification (Shutter is the sole JWT signing authority — no other service holds this secret)
+  - `JWT_SECRET`: Secret key for JWT token signing/verification (Shutter is the sole JWT signing authority — no other service holds this secret). Required outside development: at least 32 characters, e.g. `openssl rand -hex 32`
   - `ACCESS_TOKEN_TTL`: Access token lifetime (default: 15m)
   - `REFRESH_TOKEN_TTL`: Refresh token lifetime (default: 1h)
 - **Database Requirements**: PostgreSQL for user accounts and API token storage
@@ -101,7 +102,7 @@
   - Guest authentication for setup/demo scenarios
 
 ## TROUBLESHOOTING
-- **Service Won't Start**: Check PostgreSQL connection and JWT_SECRET configuration
+- **Service Won't Start**: Check PostgreSQL connection and JWT_SECRET configuration. "Shutter won't start: JWT_SECRET …" means the secret is missing, too short or a published one while NODE_ENV isn't development: set a generated one
 - **Database Connection Issues**: Verify PostgreSQL is running and DATABASE_URL is correct
 - **WebSocket Problems**: N/A (REST-only service)
 - **Performance Issues**: Monitor JWT verification overhead and database query performance

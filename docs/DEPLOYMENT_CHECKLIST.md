@@ -24,10 +24,10 @@ Consolidated from deployment sessions 2026-02-05 through 2026-02-06 (issues #448
 
 ## Phase 2: Environment Configuration
 - [ ] Copy `.env.stage.example` → `.env.stage` (or `.env.prod`)
-- [ ] **CHANGE ALL DEFAULT CREDENTIALS:**
-  - `POSTGRES_PASSWORD` - generate strong password
-  - `REDIS_PASSWORD` - generate strong password
-  - `JWT_SECRET` - `openssl rand -base64 32`
+- [ ] **FILL IN EVERY CREDENTIAL** (the example leaves them empty; the deploy refuses an empty or published value, and Shutter a `JWT_SECRET` under 32 characters):
+  - `POSTGRES_PASSWORD` - `openssl rand -hex 24`
+  - `REDIS_PASSWORD` - `openssl rand -hex 24`
+  - `JWT_SECRET` - `openssl rand -hex 32`
   - AI API keys if needed (OPENAI, ANTHROPIC, GROQ)
 - [ ] SCP env file to droplet: `scp .env.stage root@<ip>:/opt/systema-relica/`
 
