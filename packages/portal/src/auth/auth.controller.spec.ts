@@ -1,7 +1,12 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
-import { BadRequestException, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  HttpException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { SignInLimitedError } from "../shared/services/shutter-rest-client.service";
 
 describe("AuthController", () => {
   let controller: AuthController;
@@ -53,26 +58,79 @@ describe("AuthController", () => {
   });
 
   describe("login", () => {
+    const throughNginx = {
+      socket: { remoteAddress: "127.0.0.1" },
+      headers: { "x-real-ip": "203.0.113.9" },
+    };
+    const response = () => ({ setHeader: jest.fn() });
+
     it("should return enriched JWT with scope claims on successful login", async () => {
-      const result = await controller.login({
-        username: "user@example.com",
-        password: "password",
-      });
+      const result = await controller.login(
+        { username: "user@example.com", password: "password" },
+        throughNginx,
+        response(),
+      );
 
       expect(result.success).toBe(true);
       expect(result.access_token).toBe("enriched-jwt-token");
-      expect(authService.authenticate).toHaveBeenCalledWith(
-        "user@example.com",
-        "password",
+    });
+
+    it("passes the client address from the request to the auth service", async () => {
+      await controller.login(
+        { username: "alice", password: "password" },
+        throughNginx,
+        response(),
       );
+      await controller.login(
+        { username: "alice", password: "password" },
+        {
+          socket: { remoteAddress: "198.51.100.4" },
+          headers: { "x-real-ip": "203.0.113.9" },
+        },
+        response(),
+      );
+
+      expect(authService.authenticate.mock.calls).toEqual([
+        ["alice", "password", "203.0.113.9"],
+        ["alice", "password", "198.51.100.4"],
+      ]);
     });
 
     it("should throw UnauthorizedException on failed login", async () => {
       authService.authenticate.mockRejectedValue(new Error("Auth failed"));
+      const res = response();
 
       await expect(
-        controller.login({ username: "bad@example.com", password: "wrong" }),
+        controller.login(
+          { username: "bad@example.com", password: "wrong" },
+          throughNginx,
+          res,
+        ),
       ).rejects.toThrow(UnauthorizedException);
+      expect(res.setHeader).not.toHaveBeenCalled();
+    });
+
+    it("answers 429 with Retry-After and retryAfterSeconds when sign-in is limited", async () => {
+      authService.authenticate.mockRejectedValue(
+        new SignInLimitedError(
+          120,
+          "Too many sign-in attempts. Try again in 120 seconds.",
+        ),
+      );
+      const res = response();
+
+      const error: HttpException = await controller
+        .login({ username: "alice", password: "wrong" }, throughNginx, res)
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(HttpException);
+      expect(error.getStatus()).toBe(429);
+      expect(error.getResponse()).toEqual({
+        success: false,
+        message: "Too many sign-in attempts. Try again in 120 seconds.",
+        retryAfterSeconds: 120,
+      });
+      expect(res.setHeader).toHaveBeenCalledWith("Retry-After", "120");
     });
   });
 
@@ -114,14 +172,13 @@ describe("AuthController", () => {
 
   describe("regression: multi-collection users", () => {
     it("should pass through the enriched response containing multiple collections", async () => {
-      // The enrichment happens in AuthService; the controller just wraps with success
-      const result = await controller.login({
-        username: "user@example.com",
-        password: "password",
-      });
+      const result = await controller.login(
+        { username: "user@example.com", password: "password" },
+        { socket: { remoteAddress: "127.0.0.1" }, headers: {} },
+        { setHeader: jest.fn() },
+      );
 
       expect(result.success).toBe(true);
-      // The access_token is the enriched JWT (minted by ScopedTokenService)
       expect(result.access_token).toBe("enriched-jwt-token");
     });
   });

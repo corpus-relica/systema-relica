@@ -6,9 +6,17 @@ import { AccessToken } from "../entities/access-token.entity";
 import { RefreshToken } from "../entities/refresh-token.entity";
 import { UserSettings } from "../entities/user-settings.entity";
 import * as bcrypt from "bcrypt";
+import { randomBytes } from "crypto";
+
+export const PASSWORD_HASH_ROUNDS = 12;
 
 @Injectable()
 export class UsersService {
+  readonly dummyHash: Promise<string> = bcrypt.hash(
+    randomBytes(16).toString("hex"),
+    PASSWORD_HASH_ROUNDS,
+  );
+
   constructor(
     @InjectRepository(User)
     private usersRepository: Repository<User>,
@@ -68,8 +76,10 @@ export class UsersService {
     last_name: string;
     is_admin?: boolean;
   }): Promise<User> {
-    const saltRounds = 12;
-    const password_hash = await bcrypt.hash(userData.password, saltRounds);
+    const password_hash = await bcrypt.hash(
+      userData.password,
+      PASSWORD_HASH_ROUNDS,
+    );
 
     const user = this.usersRepository.create({
       ...userData,

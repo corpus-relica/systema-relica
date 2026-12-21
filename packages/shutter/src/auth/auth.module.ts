@@ -11,6 +11,7 @@ import { InternalServiceGuard } from "./internal-service.guard";
 import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { RefreshToken } from "../entities/refresh-token.entity";
+import { LoginThrottle } from "./login-throttle";
 
 @Module({
   imports: [
@@ -28,11 +29,12 @@ import { RefreshToken } from "../entities/refresh-token.entity";
   providers: [
     AuthService,
     InternalServiceGuard,
+    { provide: LoginThrottle, useFactory: () => new LoginThrottle() },
     {
       provide: APP_GUARD,
       useClass: AuthGuard,
     },
   ],
-  exports: [AuthService],
+  exports: [AuthService, LoginThrottle],
 })
 export class AuthModule {}

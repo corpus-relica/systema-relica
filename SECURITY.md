@@ -25,7 +25,6 @@ server installs are the other ways to run Relica.
 
 - [#94](https://github.com/corpus-relica/systema-relica/issues/94): any process on the same host as Shutter can have it sign an admin token for any user. On the appliance that means a process inside its container; nothing outside reaches it.
 - [#137](https://github.com/corpus-relica/systema-relica/issues/137): an access token keeps working until it expires (15 minutes by default) after sign-out or after its account is deleted, and an open WebSocket session keeps working for as long as it stays connected.
-- [#138](https://github.com/corpus-relica/systema-relica/issues/138): sign-in has no limit on password guessing, and the response time tells which usernames exist.
 - [#133](https://github.com/corpus-relica/systema-relica/issues/133): Archivist's plain search reads every collection when it is sent no scope. Portal always sends one, so this matters only to a caller that reaches Archivist directly.
 - [#134](https://github.com/corpus-relica/systema-relica/issues/134): the dashboard's sweeps can show a name or a relation phrase taken from another user's private facts.
 - [#151](https://github.com/corpus-relica/systema-relica/issues/151): several dependencies are locked at versions with published security advisories, and no dependency alerts are turned on.

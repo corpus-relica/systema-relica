@@ -5,6 +5,10 @@ import {
   Body,
   UnauthorizedException,
   Headers,
+  HttpException,
+  HttpStatus,
+  Req,
+  Res,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -16,6 +20,8 @@ import {
 import { AuthService } from "./auth.service";
 import { User } from "../shared/decorators/user.decorator";
 import { Public } from "../shared/decorators/public.decorator";
+import { clientAddressOf } from "../shared/client-address";
+import { SignInLimitedError } from "../shared/services/shutter-rest-client.service";
 
 class LoginDto {
   username: string;
@@ -82,17 +88,38 @@ export class AuthController {
     status: 401,
     description: "Invalid credentials",
   })
-  async login(@Body() credentials: LoginDto) {
+  @ApiResponse({
+    status: 429,
+    description:
+      "Too many failed sign-ins for this username; retryAfterSeconds and Retry-After say how long to wait",
+  })
+  async login(
+    @Body() credentials: LoginDto,
+    @Req() req,
+    @Res({ passthrough: true }) res,
+  ) {
     try {
       const result = await this.authService.authenticate(
         credentials.username,
         credentials.password,
+        clientAddressOf(req.socket?.remoteAddress, req.headers?.["x-real-ip"]),
       );
       return {
         success: true,
         ...result,
       };
     } catch (error) {
+      if (error instanceof SignInLimitedError) {
+        res.setHeader("Retry-After", String(error.retryAfterSeconds));
+        throw new HttpException(
+          {
+            success: false,
+            message: error.message,
+            retryAfterSeconds: error.retryAfterSeconds,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       throw new UnauthorizedException("Invalid credentials");
     }
   }

@@ -1,17 +1,37 @@
 import { AuthProvider, HttpError } from "react-admin";
 import rootStore from "./stores/RootStore";
-
-const PORTAL_URL =
-  import.meta.env.VITE_PORTAL_API_URL || "http://localhost:2204";
+import { PORTAL_URL } from "./utils/portalUrl";
+import { signInFailureOf } from "./signInFailure";
 
 export const getAuthToken = () => {
   const token = localStorage.getItem("access_token");
   return token;
 };
 
-/**
- * Enhanced authProvider with refresh token support and setup wizard integration
- */
+async function revokeOnServer(
+  accessToken: string,
+  refreshToken: string | null,
+): Promise<void> {
+  const response = await fetch(`${PORTAL_URL}/auth/logout`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
+  });
+  if (response.ok) return;
+  console.warn("Server-side logout failed", {
+    status: response.status,
+    error: await response.json().catch(() => null),
+  });
+}
+
+async function closeSocket(): Promise<void> {
+  const { portalWs } = await import("./socket");
+  portalWs.close();
+}
+
 export const authProvider: AuthProvider = {
   login: async ({ username, password }) => {
     const response = await fetch(`${PORTAL_URL}/auth/login`, {
@@ -23,8 +43,12 @@ export const authProvider: AuthProvider = {
     });
 
     if (!response.ok) {
-      throw new HttpError("Unauthorized", 401, {
-        message: "Invalid username or password",
+      const failure = signInFailureOf(
+        response.status,
+        await response.json().catch(() => null),
+      );
+      throw new HttpError(failure.message, failure.status, {
+        message: failure.message,
       });
     }
 
@@ -32,7 +56,6 @@ export const authProvider: AuthProvider = {
 
     const { access_token, refresh_token, expires_in, user } = result;
 
-    // Store tokens via AuthStore (handles localStorage + observables)
     rootStore.authStore.setAuthenticated(true, user, access_token);
     rootStore.authStore.setTokens(access_token, refresh_token, expires_in);
 
@@ -43,44 +66,10 @@ export const authProvider: AuthProvider = {
     const refreshToken = localStorage.getItem("refresh_token");
     const accessToken = localStorage.getItem("access_token");
 
-    // Disconnect WebSocket before clearing auth to prevent stale reconnects
-    try {
-      const { portalWs } = await import("./socket");
-      portalWs.close();
-    } catch {
-      // socket module may not be loaded
-    }
+    await closeSocket().catch(() => undefined);
 
-    // Attempt server-side logout when we have an access token.
-    // refresh_token is optional; backend will revoke all sessions when omitted.
     if (accessToken) {
-      try {
-        const response = await fetch(`${PORTAL_URL}/auth/logout`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(
-            refreshToken ? { refresh_token: refreshToken } : {},
-          ),
-        });
-
-        if (!response.ok) {
-          let errorBody: unknown = null;
-          try {
-            errorBody = await response.json();
-          } catch {
-            // ignore parse failures; status is still useful
-          }
-          console.warn("Server-side logout failed", {
-            status: response.status,
-            error: errorBody,
-          });
-        }
-      } catch {
-        // Best-effort; continue with local cleanup regardless
-      }
+      await revokeOnServer(accessToken, refreshToken).catch(() => undefined);
     }
 
     rootStore.clearSessionState();
@@ -91,8 +80,6 @@ export const authProvider: AuthProvider = {
   checkError: async (error) => {
     const status = error.status;
     if (status === 401 || status === 403) {
-      // The shared authFetch/interceptors already handle 401 refresh.
-      // If we still get a 401 here, the refresh also failed — redirect to login.
       rootStore.clearSessionState();
       rootStore.authStore.clearAuth();
       return Promise.reject();

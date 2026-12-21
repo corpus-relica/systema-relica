@@ -1,6 +1,10 @@
 import { HttpException } from "@nestjs/common";
 import { of, throwError } from "rxjs";
-import { ShutterRestClientService } from "./shutter-rest-client.service";
+import { Logger } from "@nestjs/common";
+import {
+  ShutterRestClientService,
+  SignInLimitedError,
+} from "./shutter-rest-client.service";
 
 describe("ShutterRestClientService.validateApiToken", () => {
   it("carries the token holder's username for author stamping (#1102)", async () => {
@@ -30,7 +34,6 @@ describe("ShutterRestClientService collection owners (#32)", () => {
     );
 
   it("sends the collection UID as text and answers the owned UIDs as text", async () => {
-    // Shutter (#29) refuses a numeric collection_uid with a 400.
     const http = {
       post: jest.fn(() =>
         of({ data: { owned_collection_ids: ["10", "22", 33] } }),
@@ -43,7 +46,6 @@ describe("ShutterRestClientService collection owners (#32)", () => {
       expect.stringMatching(/\/api\/internal\/collection-owners$/),
       { user_id: 36, collection_uid: "22" },
     );
-    // a number in the answer is no UID: dropped, never converted
     expect(owned).toEqual(["10", "22"]);
   });
 
@@ -136,5 +138,96 @@ describe("ShutterRestClientService API tokens and user settings (#6)", () => {
         { message: `no ${name}` },
       ]);
     }
+  });
+});
+
+describe("ShutterRestClientService.authenticate", () => {
+  const client = (http: unknown) =>
+    new ShutterRestClientService(
+      { get: (_key: string, fallback: unknown) => fallback } as any,
+      http as any,
+    );
+  const refusal = (status: number, data: unknown, headers = {}) =>
+    throwError(() => ({
+      response: { status, data, headers },
+      config: { data: '{"username":"alice","password":"hunter2-secret"}' },
+    }));
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("sends the client address to Shutter", async () => {
+    const http = { post: jest.fn(() => of({ data: { access_token: "t" } })) };
+
+    const answer = await client(http).authenticate(
+      "alice",
+      "a password",
+      "203.0.113.9",
+    );
+
+    expect(answer).toEqual({ access_token: "t" });
+    expect(http.post).toHaveBeenCalledWith(
+      "http://localhost:3004/api/login",
+      { username: "alice", password: "a password" },
+      { headers: { "X-Client-Address": "203.0.113.9" } },
+    );
+  });
+
+  it("turns a 429 into SignInLimitedError with the wait", async () => {
+    const http = {
+      post: jest.fn(() =>
+        refusal(429, {
+          statusCode: 429,
+          message: "Too many sign-in attempts. Try again in 120 seconds.",
+          retryAfterSeconds: 120,
+        }),
+      ),
+    };
+
+    const error = await client(http)
+      .authenticate("alice", "hunter2-secret", "203.0.113.9")
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(SignInLimitedError);
+    expect(error.retryAfterSeconds).toBe(120);
+    expect(error.message).toBe(
+      "Too many sign-in attempts. Try again in 120 seconds.",
+    );
+  });
+
+  it("reads the wait from Retry-After when the body has none, else one minute", async () => {
+    const fromHeader = await client({
+      post: jest.fn(() => refusal(429, {}, { "retry-after": "240" })),
+    })
+      .authenticate("alice", "x")
+      .catch((e) => e);
+    const fromNothing = await client({
+      post: jest.fn(() => refusal(429, undefined)),
+    })
+      .authenticate("alice", "x")
+      .catch((e) => e);
+
+    expect(fromHeader.retryAfterSeconds).toBe(240);
+    expect(fromNothing.retryAfterSeconds).toBe(60);
+  });
+
+  it("keeps a wrong password a plain failure and logs no credentials", async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, "warn")
+      .mockImplementation(() => {});
+    const error = jest
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => {});
+    const http = { post: jest.fn(() => refusal(401, {})) };
+
+    const failure = await client(http)
+      .authenticate("alice", "hunter2-secret")
+      .catch((e) => e);
+
+    expect(failure).not.toBeInstanceOf(SignInLimitedError);
+    expect(failure.message).toBe("Authentication failed");
+    expect(warn.mock.calls).toEqual([["Shutter refused a sign-in: 401"]]);
+    expect(JSON.stringify([warn.mock.calls, error.mock.calls])).not.toContain(
+      "hunter2-secret",
+    );
   });
 });

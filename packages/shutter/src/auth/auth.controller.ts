@@ -12,6 +12,7 @@ import { AuthGuard } from "./auth.guard";
 import { InternalServiceGuard } from "./internal-service.guard";
 import { AuthService, LoginDto, MintScopedTokenDto } from "./auth.service";
 import { Public } from "./auth.decorator";
+import { CLIENT_ADDRESS_HEADER, clientAddressOf } from "./client-address";
 import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
 
 @ApiTags("Authentication")
@@ -23,8 +24,11 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Post("api/login")
   @ApiOperation({ summary: "User login" })
-  signIn(@Body() loginDto: LoginDto) {
-    return this.authService.signIn(loginDto);
+  signIn(@Body() loginDto: LoginDto, @Request() req) {
+    return this.authService.signIn(
+      loginDto,
+      clientAddressOf(req.ip, req.headers?.[CLIENT_ADDRESS_HEADER]),
+    );
   }
 
   @Public()
