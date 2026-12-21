@@ -1,4 +1,10 @@
-import { Injectable, UnauthorizedException, Logger } from "@nestjs/common";
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, LessThan, IsNull } from "typeorm";
 import type { Uid } from "@relica/types";
@@ -8,6 +14,12 @@ import { ConfigService } from "@nestjs/config";
 import { RefreshToken } from "../entities/refresh-token.entity";
 import { tokenConfig } from "./constants";
 import * as crypto from "crypto";
+import { LoginThrottle } from "./login-throttle";
+import {
+  signInFailedLine,
+  signInRefusedLine,
+  signInSucceededLine,
+} from "./login-log";
 
 export interface LoginDto {
   username: string;
@@ -17,13 +29,9 @@ export interface LoginDto {
 export interface MintScopedTokenDto {
   sub: string;
   userId: number;
-  // Stamped as the author of the caller's facts (#1102); never the email,
-  // which would be readable by everyone in a public collection.
   username?: string;
   email: string;
   admin: boolean;
-  // UIDs are text (#29, `Uid`): Portal sends them and the token carries
-  // them as given.
   defaultCollectionId: Uid;
   visibleCollections: Uid[];
   environmentId?: number;
@@ -54,30 +62,53 @@ export class AuthService {
     private configService: ConfigService,
     @InjectRepository(RefreshToken)
     private refreshTokenRepository: Repository<RefreshToken>,
+    private loginThrottle: LoginThrottle,
   ) {
-    // Clean expired tokens on startup
     this.cleanExpiredTokens().catch((err) =>
       this.logger.warn("Failed to clean expired tokens on startup", err),
     );
   }
 
-  async signIn(loginDto: LoginDto): Promise<AuthTokenResponse> {
-    const user = await this.usersService.findByUsername(loginDto.username);
+  async signIn(
+    loginDto: LoginDto,
+    clientAddress: string,
+  ): Promise<AuthTokenResponse> {
+    const username = loginDto?.username;
+    const password = loginDto?.password;
+    const attempt = { username, address: clientAddress };
 
-    if (!user || !user.is_active) {
-      throw new UnauthorizedException("Invalid credentials");
+    const verdict = this.loginThrottle.begin(username);
+    if ("retryAfterMs" in verdict) {
+      const retryAfterSeconds = Math.ceil(verdict.retryAfterMs / 1000);
+      this.logger.warn(signInRefusedLine(attempt, retryAfterSeconds));
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: `Too many sign-in attempts. Try again in ${retryAfterSeconds} seconds.`,
+          retryAfterSeconds,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
 
-    const isPasswordValid = await this.usersService.verifyPassword(
-      loginDto.password,
-      user.password_hash,
+    const wellFormed =
+      typeof username === "string" && typeof password === "string";
+    const found = wellFormed
+      ? await this.usersService.findByUsername(username)
+      : undefined;
+    const user = found?.is_active ? found : undefined;
+    const passwordMatches = await this.usersService.verifyPassword(
+      wellFormed ? password : "",
+      user ? user.password_hash : await this.usersService.dummyHash,
     );
 
-    if (!isPasswordValid) {
+    if (!user || !passwordMatches) {
+      this.logger.warn(signInFailedLine(attempt));
       throw new UnauthorizedException("Invalid credentials");
     }
 
-    // Update last login timestamp
+    this.loginThrottle.recordSuccess(username);
+    this.logger.log(signInSucceededLine(attempt));
     await this.usersService.updateLastLogin(user.id);
 
     const accessToken = await this.signAccessToken(
@@ -114,8 +145,6 @@ export class AuthService {
       throw new UnauthorizedException("Invalid refresh token");
     }
 
-    // Reuse detection with short grace path for benign cross-tab races.
-    // Fail closed unless all grace conditions pass.
     if (storedToken.revokedAt) {
       const recoveredResponse =
         await this.tryRecoverFromRecentRotation(storedToken);
@@ -232,8 +261,6 @@ export class AuthService {
     return { access_token: token };
   }
 
-  // --- Private helpers ---
-
   private async tryRecoverFromRecentRotation(
     revokedToken: RefreshToken,
   ): Promise<AuthTokenResponse | null> {
@@ -273,18 +300,15 @@ export class AuthService {
   private async rotateTokenAndIssueAuthResponse(
     tokenToRotate: RefreshToken,
   ): Promise<AuthTokenResponse> {
-    // Check expiration
     if (tokenToRotate.expiresAt < new Date()) {
       throw new UnauthorizedException("Refresh token expired");
     }
 
-    // Verify user still exists and is active
     const user = await this.usersService.findById(tokenToRotate.userId);
     if (!user || !user.is_active) {
       throw new UnauthorizedException("User not found or inactive");
     }
 
-    // Rotate: revoke old, generate new
     const newRefreshToken = await this.generateRefreshToken(user.id);
     const newTokenHash = this.hashToken(newRefreshToken);
 

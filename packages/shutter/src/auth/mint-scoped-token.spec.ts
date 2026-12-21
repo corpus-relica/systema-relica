@@ -1,11 +1,10 @@
 import { UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
+import { LoginThrottle } from "./login-throttle";
 import { AuthService, MintScopedTokenDto } from "./auth.service";
 import { InternalServiceGuard } from "./internal-service.guard";
 import { ExecutionContext } from "@nestjs/common";
-
-// ---------- AuthService.mintScopedToken() ----------
 
 describe("AuthService.mintScopedToken", () => {
   let authService: AuthService;
@@ -32,6 +31,7 @@ describe("AuthService.mintScopedToken", () => {
       refreshTokenRepository as unknown as ConstructorParameters<
         typeof AuthService
       >[3],
+      new LoginThrottle(),
     );
   });
 
@@ -115,8 +115,6 @@ describe("AuthService.mintScopedToken", () => {
     expect(claims).not.toHaveProperty("personUid");
   });
 });
-
-// ---------- InternalServiceGuard ----------
 
 describe("InternalServiceGuard", () => {
   let guard: InternalServiceGuard;
