@@ -27,6 +27,11 @@ async function revokeOnServer(
   });
 }
 
+async function closeSocket(): Promise<void> {
+  const { portalWs } = await import("./socket");
+  portalWs.close();
+}
+
 export const authProvider: AuthProvider = {
   login: async ({ username, password }) => {
     const response = await fetch(`${PORTAL_URL}/auth/login`, {
@@ -61,8 +66,7 @@ export const authProvider: AuthProvider = {
     const refreshToken = localStorage.getItem("refresh_token");
     const accessToken = localStorage.getItem("access_token");
 
-    const socket = await import("./socket").catch(() => null);
-    socket?.portalWs.close();
+    await closeSocket().catch(() => undefined);
 
     if (accessToken) {
       await revokeOnServer(accessToken, refreshToken).catch(() => undefined);
