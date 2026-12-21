@@ -10,6 +10,37 @@ import { firstValueFrom, Observable } from "rxjs";
 import { AxiosRequestConfig, AxiosResponse } from "axios";
 import type { Uid } from "@relica/types";
 import { uidsOf } from "../uids";
+import { CLIENT_ADDRESS_HEADER } from "../client-address";
+
+const DEFAULT_SIGN_IN_WAIT_SECONDS = 60;
+
+export class SignInLimitedError extends Error {
+  constructor(
+    readonly retryAfterSeconds: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SignInLimitedError";
+  }
+}
+
+function signInLimitOf(response: {
+  data?: { retryAfterSeconds?: unknown; message?: unknown };
+  headers?: Record<string, unknown>;
+}): SignInLimitedError {
+  const stated = [
+    response.data?.retryAfterSeconds,
+    response.headers?.["retry-after"],
+  ]
+    .map(Number)
+    .find((seconds) => Number.isFinite(seconds) && seconds > 0);
+  const retryAfterSeconds = Math.ceil(stated ?? DEFAULT_SIGN_IN_WAIT_SECONDS);
+  const message =
+    typeof response.data?.message === "string"
+      ? response.data.message
+      : `Too many sign-in attempts. Try again in ${retryAfterSeconds} seconds.`;
+  return new SignInLimitedError(retryAfterSeconds, message);
+}
 
 @Injectable()
 export class ShutterRestClientService {
@@ -28,6 +59,7 @@ export class ShutterRestClientService {
   async authenticate(
     username: string,
     password: string,
+    clientAddress?: string,
   ): Promise<{
     access_token: string;
     refresh_token?: string;
@@ -37,14 +69,22 @@ export class ShutterRestClientService {
   }> {
     try {
       const response = await firstValueFrom(
-        this.httpService.post(`${this.baseUrl}/api/login`, {
-          username,
-          password,
-        }),
+        this.httpService.post(
+          `${this.baseUrl}/api/login`,
+          { username, password },
+          clientAddress
+            ? { headers: { [CLIENT_ADDRESS_HEADER]: clientAddress } }
+            : {},
+        ),
       );
       return response.data;
     } catch (error) {
-      this.logger.error("Authentication failed", error);
+      if (error.response?.status === 429) {
+        throw signInLimitOf(error.response);
+      }
+      this.logger.warn(
+        `Shutter refused a sign-in: ${error.response?.status ?? error.code ?? "no answer"}`,
+      );
       throw new Error("Authentication failed");
     }
   }
@@ -55,12 +95,10 @@ export class ShutterRestClientService {
     error?: string;
   }> {
     try {
-      // Check if it's an API token
       if (token.startsWith("srt_")) {
         return await this.validateApiToken(token);
       }
 
-      // Otherwise, validate as JWT
       const config: AxiosRequestConfig = {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -103,7 +141,6 @@ export class ShutterRestClientService {
           valid: true,
           user: {
             userId: response.data.user_id,
-            // Stamped as the author of this token's facts (#1102)
             username: response.data.username,
             tokenType: "api",
             tokenId: response.data.token_id,
@@ -392,7 +429,6 @@ export class ShutterRestClientService {
     userId: number,
     collectionUid: Uid,
   ): Promise<Uid[]> {
-    // A UID in a path is encoded: a "#" would start the URL's fragment.
     const response = await firstValueFrom(
       this.httpService.delete(
         `${this.baseUrl}/api/internal/collection-owners/${userId}/${encodeURIComponent(collectionUid)}`,

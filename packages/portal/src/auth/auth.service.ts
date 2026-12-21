@@ -18,8 +18,16 @@ export class AuthService {
     private readonly scopedTokenService: ScopedTokenService,
   ) {}
 
-  async authenticate(username: string, password: string) {
-    const result = await this.shutterClient.authenticate(username, password);
+  async authenticate(
+    username: string,
+    password: string,
+    clientAddress?: string,
+  ) {
+    const result = await this.shutterClient.authenticate(
+      username,
+      password,
+      clientAddress,
+    );
     return this.scopedTokenService.enrichAuthResponse(result);
   }
 
@@ -73,8 +81,6 @@ export class AuthService {
       expires_in: expiresIn,
       user: {
         id: userId,
-        // Never the email: the username is stamped as the author of facts,
-        // and an email there would be readable by everyone (#1102).
         username: validationResult.user.username || "",
         email: validationResult.user.email || "",
         is_admin:

@@ -138,8 +138,6 @@ describe("AuthService.switchEnvironment", () => {
     service = module.get(AuthService);
   });
 
-  // The username is stamped as the author of facts (#1102); a token without
-  // the claim must not re-mint the email in its place.
   it("keeps the token's username claim", async () => {
     shutterClient.validateToken.mockResolvedValue({
       valid: true,
@@ -162,5 +160,33 @@ describe("AuthService.switchEnvironment", () => {
 
     const [response] = scopedTokenService.enrichAuthResponse.mock.calls[0];
     expect(response.user.username).toBe("");
+  });
+});
+
+describe("AuthService.authenticate", () => {
+  it("passes the client address to the Shutter client", async () => {
+    const shutterClient = {
+      authenticate: jest.fn().mockResolvedValue({ access_token: "raw" }),
+    };
+    const scopedTokenService = {
+      enrichAuthResponse: jest.fn().mockResolvedValue({ access_token: "rich" }),
+    };
+    const service = new AuthService(
+      shutterClient as unknown as ShutterRestClientService,
+      scopedTokenService as unknown as ScopedTokenService,
+    );
+
+    const answer = await service.authenticate(
+      "alice",
+      "a password",
+      "203.0.113.9",
+    );
+
+    expect(shutterClient.authenticate).toHaveBeenCalledWith(
+      "alice",
+      "a password",
+      "203.0.113.9",
+    );
+    expect(answer).toEqual({ access_token: "rich" });
   });
 });
