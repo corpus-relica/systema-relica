@@ -44,15 +44,19 @@ if ! command -v docker &> /dev/null; then
 fi
 echo "   ✓ Docker installed"
 
-# Check for .env file
 if [ -f ".env.stage" ]; then
-  echo "   ✓ Using .env.stage"
+  ENV_FILE=.env.stage
 elif [ -f ".env.local" ]; then
-  echo "   ✓ Using .env.local"
+  ENV_FILE=.env.local
 else
-  echo "⚠️  No .env.stage or .env.local found. Using defaults."
-  echo "   Copy .env.stage.example to .env.stage for custom configuration."
+  echo "❌ No .env.stage or .env.local found."
+  echo "   Copy .env.stage.example to .env.stage and fill in its secrets."
+  exit 1
 fi
+echo "   ✓ Using $ENV_FILE"
+
+. "$SCRIPT_DIR/lib/deploy-secrets.sh"
+check_deploy_secrets "$ENV_FILE"
 
 echo ""
 

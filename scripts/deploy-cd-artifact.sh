@@ -81,16 +81,9 @@ mkdir -p "$DEPLOY_ROOT"
 mkdir -p "$SHARED_DIR"
 mkdir -p "$SHARED_DIR/seed_csv"
 
-# Warn if .env.stage is missing — PM2 will start with empty values
-if [ ! -f "$SHARED_DIR/.env.stage" ]; then
-  # Back-compat: if an older .env.stage lives at the deploy root, migrate it
-  if [ -f "$DEPLOY_ROOT/.env.stage" ]; then
-    echo "  Migrating $DEPLOY_ROOT/.env.stage -> $SHARED_DIR/.env.stage"
-    mv "$DEPLOY_ROOT/.env.stage" "$SHARED_DIR/.env.stage"
-  else
-    echo "  WARNING: $SHARED_DIR/.env.stage not found."
-    echo "           Place it manually: scp .env.stage root@<host>:$SHARED_DIR/"
-  fi
+if [ ! -f "$SHARED_DIR/.env.stage" ] && [ -f "$DEPLOY_ROOT/.env.stage" ]; then
+  echo "  Migrating $DEPLOY_ROOT/.env.stage -> $SHARED_DIR/.env.stage"
+  mv "$DEPLOY_ROOT/.env.stage" "$SHARED_DIR/.env.stage"
 fi
 echo ""
 
@@ -106,6 +99,16 @@ fi
 mkdir -p "$RELEASE_DIR"
 tar -xzf "$TARBALL" -C "$RELEASE_DIR"
 echo "  Unpacked $(find "$RELEASE_DIR" -type f | wc -l | tr -d ' ') files"
+echo ""
+
+# =============================================================================
+# Refuse missing or published secrets
+# =============================================================================
+# Stops before anything running changes: the current release and PM2 stay.
+
+echo ">> Checking secrets in $SHARED_DIR/.env.stage"
+. "$RELEASE_DIR/scripts/lib/deploy-secrets.sh"
+check_deploy_secrets "$SHARED_DIR/.env.stage"
 echo ""
 
 # =============================================================================
