@@ -30,6 +30,7 @@ server installs are the other ways to run Relica.
 - [#151](https://github.com/corpus-relica/systema-relica/issues/151): several dependencies are locked at versions with published security advisories, and no dependency alerts are turned on.
 - [#96](https://github.com/corpus-relica/systema-relica/issues/96): an admin can drop or empty another user's default collection when that collection is public.
 - [#104](https://github.com/corpus-relica/systema-relica/issues/104): Archivist's role checks read role rules from every collection, so a fact in one user's private collection changes what is accepted for everyone, and a refusal can name a role only that user can see.
+- [#174](https://github.com/corpus-relica/systema-relica/issues/174): a signed-in user who is not an admin can probably install a graph method by writing its facts directly, since only the method-authoring routes check for an admin. An installed method is offered to every user and runs with the authority of whoever calls it. Found by reading the code, not yet reproduced.
 
 ## Reporting a weakness
 
