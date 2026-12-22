@@ -23,7 +23,7 @@ Which facts decide what a thing is, and so which methods apply to it, is a quest
 
 1. **One install is one domain of shared governance.** Users trust the install's operators and admins to govern the shared model and its executable behaviour. They do not have to trust every other user: the rules here and in ADR-030 exist to limit what an ordinary user can change for others. ADR-016's collection rules still keep users' knowledge apart. A user sees their own collections, the public ones and global facts; an admin has wider write access and still cannot see another user's private collection. Parties that need independent administration, or isolation from each other's operators, run separate installs.
 
-2. **Installed methods are global.** An install has one registry. For a given thing, method name and side, every caller resolves the same installed version or finds no method. Private facts cannot override that choice. A private kind inherits installed methods through its public supertypes.
+2. **Installed methods are global.** An install has one registry. For a given public thing, method name and side, every caller resolves the same installed version or finds no method. Private facts cannot override that choice. A private kind inherits installed methods through its public supertypes.
 
 3. **A method runs with its caller's authority, always.** Its queries see what the caller can see. Every create, change and deletion follows the caller's ordinary write rules. Nested calls keep the same caller. A method can do nothing its caller could not do by hand, whoever wrote it, and there is no way to define one that runs with its author's rights. Ordinary invocations, scripts and dry runs also treat the Gellish library as read-only, even for admins; only a dedicated admin library edit runs the underlying method with library writes enabled, for that one operation.
 
@@ -42,7 +42,7 @@ Which facts decide what a thing is, and so which methods apply to it, is a quest
 3. People share a vocabulary and its executable meaning while knowing different things about the world.
 4. Users can define their own kinds under public ones, classify their own individuals, and use the inherited methods, without changing the public model.
 5. People can describe, test and review proposed behaviour without making it executable for anyone.
-6. The harder problems (sharing between users, behaviour that differs per user, methods that act with more than their caller's rights) are named and left out, not half-solved.
+6. The harder problems (sharing between users, private overrides of which method resolves, methods that act with more than their caller's rights) are named and left out, not half-solved.
 
 ### Negative
 

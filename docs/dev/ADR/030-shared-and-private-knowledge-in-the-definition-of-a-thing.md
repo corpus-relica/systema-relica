@@ -35,7 +35,7 @@ And one thing has to be impossible: changing what a shared thing is, out of sigh
 
 6. **Other facts that shape behaviour follow the home of the thing they describe.** A role grant describes the role; a required role describes the relation. Which end that is follows from the fact's meaning, not from which side of the stored row it is on. A user may grant a public kind a role of their own, since that describes their role. A private fact cannot change a public role or a public relation, and wherever such rules are read, a public thing's rules come from public and global facts only, for the author of a private fact as for everyone else.
 
-7. **Things whose identity follows from what they are belong to no one.** A date or a number has the same UID wherever it is used, and nobody created it. A caller who sees no definition of one may record their own classification or qualification, without learning whether someone else already has. Each such fact belongs to its writer's collection, and matching UIDs never turn private facts into shared rules. Where a public definition exists, it governs the shared reading.
+7. **Things whose identity follows from what they are belong to no one.** A date or a number has the same UID wherever it is used, and nobody created it. For such a thing the home rule applies to each statement about it, not to the thing. A caller who sees no definition of one may record their own classification or qualification, without learning whether someone else already has. Private definitions may stand beside each other and beside a public one: publishing a definition neither removes nor publishes the private ones already there. Only public and global statements contribute to the shared reading, and matching UIDs never turn private facts into shared rules.
 
 ## Consequences
 
@@ -95,7 +95,9 @@ Collection drops already refuse to leave things undefined or cut off from "anyth
 | Allocated | A particular car, a kind someone created | Who may change its definition? |
 | Intrinsic | A number, a date | Who may make this statement about it? |
 
-Decision 7 is the rule for the second row. The authority check therefore judges by the defining facts the caller can see: a thing with none visible is, for that caller, theirs to describe.
+Decision 7 is the rule for the second row, and it is an exception to decisions 3 and 4, which speak of allocated identities. When a public dataset that uses a number is imported, the number gains a public qualification; the private qualifications other users had already written stay where they are, and stay private. A number's kind still follows from its UID (MDR-003), so the private and the public statements agree.
+
+For an intrinsic identity, the authority check judges by the defining facts the caller can see: one with none visible is, for that caller, theirs to describe. This does not extend to allocated identities. Not being able to see a thing someone created does not make it new, and only a newly allocated UID is a new thing.
 
 ## Alternatives Considered
 
