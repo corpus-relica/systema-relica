@@ -347,7 +347,7 @@ describe("collections list — writable by the create rule (#1102), public marke
   ];
   // The public-collections lookup (by name) answers with its own rows;
   // every other query lists the collections.
-  const service = (publicRows: any[] = [{ lh_object_uid: String(PUBLIC) }]) =>
+  const service = (publicRows: any[] = [{ uid: String(PUBLIC) }]) =>
     new EntityRetrievalService(
       { allDescendantsOf: jest.fn().mockResolvedValue([]) } as any,
       {

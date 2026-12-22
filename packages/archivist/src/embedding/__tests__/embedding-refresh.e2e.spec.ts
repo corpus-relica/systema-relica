@@ -531,7 +531,7 @@ return:
         rel_type_name: "is classified as a member of",
         rh_object_uid: publicGroup,
         rh_object_name: "public fact collections",
-        collection_uid: publicCollection,
+        collection_uid: null,
       },
     ]);
     await settled();

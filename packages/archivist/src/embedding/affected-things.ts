@@ -1,4 +1,5 @@
 import { isDateUid, isUid, Uid } from "@relica/types";
+import { MEMBERSHIP_REL } from "../fact/public-collections";
 
 /**
  * Which things a fact change can re-word (#964): the write-path refresh
@@ -16,9 +17,6 @@ export const DEFINING_RELS: readonly Uid[] = ["1146", "1225", "1726"];
 
 /** The library's symbols: "megaohm is symbolised by Mohm", the thing on the left. */
 export const SYMBOL_REL = "5523";
-
-/** Membership of a collection in a group, e.g. in "public fact collections". */
-export const MEMBERSHIP_REL = "1227";
 
 /** A fact as the write paths hold it: its UIDs are text. */
 export interface FactRow {
@@ -84,7 +82,9 @@ export function thingsOfEntityDeletion(uids: Uid[], rows: FactRow[]): Uid[] {
 export function membershipsOf(rows: FactRow[], groupUid: Uid): Uid[] {
   return distinct(
     rows.map((row) =>
-      row.rel_type_uid === MEMBERSHIP_REL && row.rh_object_uid === groupUid
+      row.rel_type_uid === MEMBERSHIP_REL &&
+      row.rh_object_uid === groupUid &&
+      row.collection_uid == null
         ? row.lh_object_uid
         : null,
     ),

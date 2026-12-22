@@ -217,7 +217,7 @@ describe("owned collections — E2E (#1288)", () => {
         lh_object_uid: uid,
         rel_type_uid: "1227",
         rh_object_uid: publicEntity.rows[0].lh_object_uid,
-        collection_uid: uid,
+        collection_uid: null,
       },
     ]);
 

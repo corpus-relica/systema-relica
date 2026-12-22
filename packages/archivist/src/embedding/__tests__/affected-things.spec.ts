@@ -123,12 +123,17 @@ describe("affected things (#964)", () => {
   });
 
   describe("membership in a group", () => {
-    const joins = fact("5", "1227", PUBLIC_GROUP);
+    const global = { collection_uid: null };
+    const joins = fact("5", "1227", PUBLIC_GROUP, global);
 
     it("lists the collections joining or leaving it", () => {
       expect(
         membershipsOf(
-          [joins, fact("6", "1227", "999"), fact("7", "1146", PUBLIC_GROUP)],
+          [
+            joins,
+            fact("6", "1227", "999", global),
+            fact("7", "1146", PUBLIC_GROUP, global),
+          ],
           PUBLIC_GROUP,
         ),
       ).toEqual(["5"]);
@@ -151,11 +156,25 @@ describe("affected things (#964)", () => {
       ).toEqual(["5"]);
     });
 
+    it("counts a membership only while its fact is global", () => {
+      const stored = { ...joins, collection_uid: "8" };
+      expect(membershipsOf([stored], PUBLIC_GROUP)).toEqual([]);
+      expect(membershipsOfEdit(stored, joins, PUBLIC_GROUP)).toEqual(["5"]);
+      expect(membershipsOfEdit(joins, stored, PUBLIC_GROUP)).toEqual(["5"]);
+      expect(
+        membershipsOfEdit(
+          stored,
+          { ...stored, collection_uid: "9" },
+          PUBLIC_GROUP,
+        ),
+      ).toEqual([]);
+    });
+
     it("lists nothing when the membership stays", () => {
       expect(
         membershipsOfEdit(
           joins,
-          { ...joins, collection_uid: "8" },
+          { ...joins, full_definition: "8" },
           PUBLIC_GROUP,
         ),
       ).toEqual([]);

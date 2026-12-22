@@ -23,9 +23,13 @@
 WITH public_collections AS (
   SELECT DISTINCT lh_object_uid AS uid FROM facts
    WHERE rel_type_uid = '1227'
-     AND rh_object_uid IN (SELECT lh_object_uid FROM facts
-                            WHERE rel_type_uid = '1225'
-                              AND lh_object_name = 'public fact collections')
+     AND collection_uid IS NULL
+     AND rh_object_uid = (SELECT lh_object_uid FROM facts
+                           WHERE rel_type_uid = '1225' AND rh_object_uid = '1330'
+                             AND lh_object_name = 'public fact collections'
+                             AND collection_uid IS NULL
+                           ORDER BY length(fact_uid), fact_uid
+                           LIMIT 1)
 ),
 swapped_tags(uid) AS (VALUES
   ('5017'::text COLLATE "C"), ('5019'), ('5171'), ('5418'), ('5530'), ('5531'),

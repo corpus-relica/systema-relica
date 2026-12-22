@@ -1,8 +1,6 @@
 import { GellishBaseService } from "../gellish-base.service";
-import {
-  publicCollectionsQuery,
-  relationWordingQuery,
-} from "../../fact/fact-names";
+import { relationWordingQuery } from "../../fact/fact-names";
+import { publicCollectionsQuery } from "../../fact/public-collections";
 import { Uid } from "@relica/types";
 
 /**

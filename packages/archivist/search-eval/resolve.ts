@@ -11,6 +11,7 @@
 import { EvalCase, Ref, isRelicaRef } from "./types";
 import { ResolvedCase } from "./metrics";
 import { Uid, uidOrderSql } from "@relica/types";
+import { publicCollectionsQuery } from "../src/fact/public-collections";
 
 /** What resolving and verifying need from the graph. */
 export interface GraphLookup {
@@ -208,15 +209,7 @@ export function pgLookup(pool: {
       return rows.length > 0;
     },
     async publicCollections() {
-      // Found by name, as Archivist's getPublicCollectionUids does.
-      const { rows } = await pool.query(
-        `SELECT f.lh_object_uid AS uid FROM facts f
-          WHERE f.rel_type_uid = '1227' AND f.rh_object_uid = (
-            SELECT lh_object_uid FROM facts
-             WHERE lh_object_name = 'public fact collections'
-               AND rel_type_uid = '1225' AND rh_object_uid = '1330'
-             LIMIT 1)`,
-      );
+      const { rows } = await pool.query(publicCollectionsQuery);
       return uids(rows);
     },
   };

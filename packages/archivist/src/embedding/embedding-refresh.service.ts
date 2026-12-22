@@ -27,13 +27,13 @@ import {
 import {
   DEFINING_RELS,
   FactRow,
-  MEMBERSHIP_REL,
   membershipsOf,
   membershipsOfEdit,
   thingsOf,
   thingsOfEdit,
   thingsOfEntityDeletion,
 } from "./affected-things";
+import { MEMBERSHIP_REL, publicGroupQuery } from "../fact/public-collections";
 import { Uid } from "@relica/types";
 
 /** Things re-read per round of a drain. */
@@ -59,14 +59,6 @@ const deleteRowsQuery = `
 const definedByQuery = `
   SELECT DISTINCT lh_object_uid AS uid FROM facts
   WHERE rh_object_uid = $1::text AND rel_type_uid IN (${DEFINING_RELS.map((uid) => `'${uid}'`).join(", ")})
-`;
-
-/** "public fact collections", found by name, as getPublicCollectionUids does. */
-const publicGroupQuery = `
-  SELECT lh_object_uid AS uid FROM facts
-  WHERE lh_object_name = 'public fact collections'
-    AND rel_type_uid = '1225' AND rh_object_uid = '1330'
-  LIMIT 1
 `;
 
 /**
