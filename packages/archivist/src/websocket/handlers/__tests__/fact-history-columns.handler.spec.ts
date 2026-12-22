@@ -61,6 +61,7 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
     factService = {
       submitBinaryFact: jest.fn(async (fact) => ({ fact_uid: "2", ...fact })),
       submitBinaryFacts: jest.fn(async (fs) => ({ facts: fs })),
+      assertCreatesAllowed: jest.fn(async () => undefined),
       validateFact: jest.fn(async () => ({ valid: true })),
       checkBatch: jest.fn(async () => ({ valid: true, validationErrors: [] })),
       relateByTriple: jest.fn(async () => ({ fact_uid: "3" })),

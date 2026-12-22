@@ -8,7 +8,6 @@ import { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { parsePullSpec } from "./pull.parse";
 import { DeleteScope } from "@relica/websocket-contracts";
 import { isStoredUid, isTempUid, isUid, tempUid, Uid } from "@relica/types";
-import { assertCreateAccess } from "../fact/create-access";
 
 import {
   FactRow,
@@ -136,7 +135,7 @@ export class PushService {
     // Every fact is checked before any is written, new ones as creates
     // (#1102) and existing ones as updates (#1051); a denial throws instead
     // of landing in `failed` next to partial writes.
-    assertCreateAccess(
+    await this.factService.assertCreatesAllowed(
       draftsWithFlags.filter((draft) => draft.isNew),
       scope,
     );

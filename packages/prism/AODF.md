@@ -89,7 +89,7 @@
   1. Archivist `uid:calibrate-counters` pushes the UID sequences past the seed's UIDs.
   2. "personal collection of facts" (1146 → 970178) and "public fact collections" (1225 → 1330) are created via `fact:create`.
   3. 1227 membership facts are written for every collection classified directly as 970178.
-  - Writes describe the caller as `SYSTEM_SETUP_SCOPE` (an admin that sees no collection: global only).
+  - Writes describe the caller as `SYSTEM_SETUP_SCOPE` (an admin that sees no collection: global only). A membership fact also names the one collection it publishes in `visibleCollections`, because Archivist lets an admin publish only a collection they can see (#182). These facts go through `fact:create`, which runs no Submit check, since the library's own facts are still loading.
   - UIDs are text (#34): every query binds them as parameters (a text column refuses `rel_type_uid = 1146`), and the step that rewrote collection 0 to NULL is gone (the loader refuses 0; an empty collection is NULL).
 - **Taxonomy** (732-744): `CacheService.buildTaxonomyCache`.
   - It starts Archivist's `taxonomy:rebuild-start` and polls `taxonomy:rebuild-status` every second.

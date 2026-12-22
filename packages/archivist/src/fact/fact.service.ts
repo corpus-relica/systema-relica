@@ -44,7 +44,11 @@ import {
   ValueInUseError,
   ValueUse,
 } from "./value-in-use";
-import { assertCreateAccess, DEFAULT_LANGUAGE } from "./create-access";
+import {
+  assertCreateAccess,
+  CreateDeniedError,
+  DEFAULT_LANGUAGE,
+} from "./create-access";
 import { libraryDenial } from "./library";
 import {
   classifyUpdateAccess,
@@ -67,6 +71,10 @@ import {
   TouchedFact,
 } from "./grounding";
 import { FactNames } from "./fact-names";
+import {
+  assertPublicationAllowed,
+  PublicationFact,
+} from "./publication-access";
 import { startOfValidity, statedTimestamp } from "./start-of-validity";
 import { relationTreeOf } from "./relation-tree";
 import { ValidationService } from "../validation/validation.service";
@@ -534,6 +542,12 @@ export class FactService {
         set.collection_uid as Uid | null,
       );
     }
+    await assertPublicationAllowed(
+      this.run,
+      [{ ...before, ...set }],
+      scope,
+      () => new UpdateDeniedError(),
+    );
     const columns = Object.keys(set);
     if (columns.length === 0) {
       return this.normalizeFactResult(before);
@@ -588,15 +602,21 @@ export class FactService {
     if (scope === null) return;
     for (const { fact_uid, ...changes } of updates) {
       const before = await this.gellishBaseService._getFactInternal(fact_uid);
-      if (
-        before &&
-        classifyUpdateAccess(before, changes, scope) === "forbidden"
-      ) {
+      if (!before) continue;
+      const access = classifyUpdateAccess(before, changes, scope);
+      if (access === "forbidden") {
         throw (
           libraryDenial(before, scope, `Fact ${fact_uid}`) ??
           new UpdateDeniedError()
         );
       }
+      if (access !== "allowed") continue;
+      await assertPublicationAllowed(
+        this.run,
+        [{ ...before, ...columnsToWrite(before, changes) }],
+        scope,
+        () => new UpdateDeniedError(),
+      );
     }
   }
 
@@ -1047,13 +1067,26 @@ export class FactService {
     return results;
   };
 
+  async assertCreatesAllowed(
+    facts: Array<PublicationFact & { collection_uid?: Uid | null }>,
+    scope: DeleteScope | null,
+  ): Promise<void> {
+    assertCreateAccess(facts, scope);
+    await assertPublicationAllowed(
+      this.run,
+      facts,
+      scope,
+      () => new CreateDeniedError(),
+    );
+  }
+
   /**
    * `scope` describes the caller (#1102): Portal builds it from the session,
    * and `null` is for internal callers only. Checked before anything is
    * reserved or written.
    */
   submitBinaryFact = async (fact, scope: DeleteScope | null) => {
-    assertCreateAccess([fact], scope);
+    await this.assertCreatesAllowed([fact], scope);
 
     const [lh_object_uid, rh_object_uid] =
       await this.uidService.reserveEntityUID(2);
@@ -1148,7 +1181,7 @@ export class FactService {
 
   /** See submitBinaryFact for `scope`; the whole batch is checked first. */
   submitBinaryFacts = async (facts, scope: DeleteScope | null) => {
-    assertCreateAccess(facts, scope);
+    await this.assertCreatesAllowed(facts, scope);
 
     this.logger.log(`/////  submitBinaryFacts  /////`);
     this.logger.log(facts);
@@ -2001,8 +2034,15 @@ export class FactService {
   ): Promise<Fact> {
     // The caller's scope (#1102) is checked against the target collection
     // before anything is looked up.
-    assertCreateAccess(
-      [{ collection_uid: additionalFields?.collection_uid }],
+    await this.assertCreatesAllowed(
+      [
+        {
+          lh_object_uid,
+          rel_type_uid,
+          rh_object_uid,
+          collection_uid: additionalFields?.collection_uid,
+        },
+      ],
       scope,
     );
 

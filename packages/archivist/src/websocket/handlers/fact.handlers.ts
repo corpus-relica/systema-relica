@@ -19,7 +19,6 @@ import {
   requireCallerScope,
   requireDeleteScope,
 } from "../../fact/delete-access";
-import { assertCreateAccess } from "../../fact/create-access";
 import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
 
 @Injectable()
@@ -226,7 +225,7 @@ export class FactHandlers {
     const scope = requireCallerScope(data);
     const { callerScope, ...sent } = data as any;
     const fact = forWireCreate(sent);
-    assertCreateAccess([fact], scope);
+    await this.factService.assertCreatesAllowed([fact], scope);
 
     // Validate the fact before submission
     const validation = await this.factService.validateFact(fact);
@@ -251,7 +250,7 @@ export class FactHandlers {
     // not a verdict on a fact, so it throws rather than answering as data.
     const facts = data.facts.map((fact: any) => forWireCreate(fact));
     // Refused before validation, which would otherwise describe the facts.
-    assertCreateAccess(facts, scope);
+    await this.factService.assertCreatesAllowed(facts, scope);
 
     const check = await this.factService.checkBatch(
       facts,

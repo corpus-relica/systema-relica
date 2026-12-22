@@ -113,6 +113,7 @@ describe("push:persist updates — caller scope (#1051)", () => {
       gellishBaseService: {
         _getFactInternal: jest.fn(async (uid: Uid) => stored[uid]),
       },
+      assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
       assertUpdatesAllowed: FactService.prototype.assertUpdatesAllowed,
       // Collection moves change no triple, so no grounding query runs (#1073).
       assertUpdatesKeepGrounded:

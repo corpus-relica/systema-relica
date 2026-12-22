@@ -249,6 +249,7 @@ describe("FactService creates — caller scope (#1102)", () => {
 
 describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
   let factService: {
+    assertCreatesAllowed: FactService["assertCreatesAllowed"];
     validateFact: jest.Mock;
     checkBatch: jest.Mock;
     submitBinaryFact: jest.Mock;
@@ -259,6 +260,7 @@ describe("FactHandlers creates — caller scope on the wire (#1102)", () => {
 
   beforeEach(() => {
     factService = {
+      assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
       validateFact: jest.fn().mockResolvedValue({ valid: true }),
       checkBatch: jest
         .fn()
@@ -324,7 +326,11 @@ describe("push:persist creates — caller scope (#1102)", () => {
   });
 
   it("refuses an unwritable new fact before writing any", async () => {
-    const factService = { submitBinaryFact: jest.fn(), upsertFact: jest.fn() };
+    const factService = {
+      assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
+      submitBinaryFact: jest.fn(),
+      upsertFact: jest.fn(),
+    };
     const push = new PushService({} as any, factService as any);
 
     await expect(

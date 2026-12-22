@@ -20,12 +20,6 @@ import type { DeleteScope } from "@relica/websocket-contracts";
 import { CLASSIFICATION, isUid, SPECIALIZATION, type Uid } from "@relica/types";
 import { Actor } from "xstate";
 
-/**
- * System setup writes the global system entities (the personal-collection
- * kind, "public fact collections" and the public-membership facts). It
- * describes itself to Archivist as an admin that sees no collection, so the
- * create rule (#1102) lets it write global facts and nothing else.
- */
 const SYSTEM_SETUP_SCOPE: DeleteScope = {
   visibleCollections: [],
   writableCollections: [],
@@ -679,8 +673,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
         const collName =
           nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
 
-        // Submit element-of fact: [collection] --(1227: is an element of)--> [public fact collections]
-        // Uses unvalidated create path during setup to avoid validation rejections on ontology bootstrap facts.
         await this.archivistClient.createFact({
           lh_object_uid: collUid,
           lh_object_name: collName,
@@ -692,7 +684,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
           collection_name: null,
           partial_definition: `${collName} is a publicly visible fact collection`,
           full_definition: `${collName} is a publicly visible fact collection`,
-          callerScope: SYSTEM_SETUP_SCOPE,
+          callerScope: { ...SYSTEM_SETUP_SCOPE, visibleCollections: [collUid] },
         });
         created++;
       } catch (error) {

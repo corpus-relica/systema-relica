@@ -13,7 +13,10 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     isAdmin: false,
   };
 
-  let factService: { checkBatch: jest.Mock; submitBinaryFacts: jest.Mock };
+  let factService: Record<
+    "assertCreatesAllowed" | "checkBatch" | "submitBinaryFacts",
+    jest.Mock
+  >;
   let handlers: FactHandlers;
 
   // A new kind (temporary UID 1) with its supertype; rh name left blank.
@@ -27,6 +30,7 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   beforeEach(() => {
     factService = {
+      assertCreatesAllowed: jest.fn(async () => undefined),
       checkBatch: jest
         .fn()
         .mockResolvedValue({ valid: true, validationErrors: [] }),

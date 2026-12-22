@@ -137,4 +137,19 @@ describe("SetupService: the foundation entities on text UIDs (#34)", () => {
       }),
     );
   });
+
+  it("registers each collection as one that setup can see", async () => {
+    const { run, archivist } = serviceWith(false);
+    await run();
+
+    expect(
+      archivist.createFact.mock.calls.map(([f]: any[]) => f.callerScope),
+    ).toEqual([
+      {
+        visibleCollections: ["1000000000"],
+        writableCollections: [],
+        isAdmin: true,
+      },
+    ]);
+  });
 });
