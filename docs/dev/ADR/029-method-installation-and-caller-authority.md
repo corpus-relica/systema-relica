@@ -29,7 +29,7 @@ PostgreSQL faces the same choice for functions and names it: a function runs eit
 
 5. **Only an installed method dispatches, and only an admin installs.** Defining, changing and removing a method go through the authoring routes, which are for admins only and take a reviewed preview's key, so what is installed is what was reviewed. Writing a method's two facts by any other route does not install it. Running a method is open to every signed-in user, and so is dry-running unsaved DSL, which writes nothing.
 
-6. **A thing's behaviour comes from the facts that define it in its own home.** A private thing's home is its owner's collection, so its owner controls it fully, including placing it under public kinds: a user's own kind of car, and their own individual of that kind, inherit every method mounted on car, and calling one changes things in the user's own collections. A public thing's home is public, so only public and global facts decide how it dispatches, what category it has and what it may be related to. A user may still write a private fact about a public thing, and they will see it, but it never changes how that thing behaves, for anyone, themselves included.
+6. **A thing's behaviour comes from the facts that define it in its own home.** A private thing's home is its owner's collection, so its owner controls it fully, including placing it under public kinds: a user's own kind of car, and their own individual of that kind, inherit every method mounted on car, and calling one changes things in the user's own collections. A public thing's home is public, so only public and global facts decide how it dispatches, what category it has and what it may be related to. A fact that defines a thing (a supertype, a qualification or a classification, with the thing on its left) may be written only by someone who may change that thing; a new thing and one's own things always pass. Any other private fact about a public thing is allowed, and its owner sees it, but it never changes how that thing behaves, for anyone, themselves included.
 
 7. **Authoring a method and installing it are separate rights.** A user may keep a draft method in their own collection, dry-run it, and propose one version of it; an admin reviews and installs that version. A draft is an ordinary private fact and never dispatches. The model is a change that anyone may write and only a maintainer may merge.
 
@@ -40,14 +40,14 @@ PostgreSQL faces the same choice for functions and names it: a function runs eit
 1. A method cannot raise anyone's access. Reviewing a method is reviewing what it does, not who may be trusted to call it.
 2. Access is decided in one place: the rule at each write. The method runtime, scripts, forms and direct fact writes all reach it, so a method needs no permission model of its own.
 3. Every user and every agent sees the same behaviour for a public kind. What a method does cannot depend on facts only one user can see.
-4. Private knowledge still extends the shared model: a user may add their own kinds under public ones and their own individuals, and the public methods apply to them.
+4. Private knowledge still extends the shared model: a user may add their own kinds under public ones, with any number of supertypes, and their own individuals, and the public methods apply to them. An install's admins extend the shared model itself, in the open.
 5. The hard problems (sharing between users, behaviour that differs per user, methods that act with more than their caller's rights) are named and left out, not half-solved.
 
 ### Negative
 
 1. No operation can be offered to users that they could not do by hand. "Let any user add an entry to a shared public collection, but only through this vetted method" is not expressible. It needs definer's rights.
 2. Users cannot change behaviour for themselves alone. A user who wants a method to act differently on their own kinds has to propose a new global method.
-3. A user cannot change how a public thing behaves even in their own view. A private fact that gives a public kind another supertype is visible to its owner and has no effect on dispatch or validation, which can look inconsistent.
+3. A user cannot change what a public thing is, even in their own view. They cannot give a public kind another supertype, or say that a public individual is one of their own private kind. They define their own kind under the public one instead, or an admin makes the change for everyone.
 4. A method run on a public thing by someone who may not write to its collection puts what it adds in the caller's own collection, where only they see it. Two users can each record a different state for the same public individual. A method that has to replace or delete a public fact fails for such a caller, and writes nothing.
 5. Whoever may install a method steers every caller's authority, admins' included. Admins are fully trusted with behaviour, and one admin's mistake reaches everyone.
 6. Decisions 5 and 6 hold only if every structure that derives behaviour from facts keeps to them: method lookup, the lineage that dispatch and category detection read, and the role rules that validation reads. Each one that reads facts from every collection is a way for a private fact to change shared behaviour.
@@ -70,12 +70,19 @@ Portal describes the caller from the signed-in session, never from the request, 
 
 ### Home facts
 
-Decision 6 needs one rule for which facts shape a thing, applied wherever behaviour is derived:
+Decision 6 needs one rule for which facts shape a thing:
 
 - a thing with a defining fact (a supertype, a classification or a qualification) in a public collection, or a global one, is shaped by public and global facts only;
 - a thing with no such fact is shaped by the facts in the collections that define it.
 
-A private kind under a public kind therefore gets its own private supertype fact, then the public kind's public lineage above it. Embeddings follow the same rule, for the same reason: every user searches the same vectors, so a private name must not be in one.
+A private kind under a public kind therefore gets its own private supertype fact, then the public kind's public lineage above it.
+
+The rule is kept in two ways, by the kind of fact:
+
+- **Defining facts are refused at the write.** A supertype, qualification or classification fact always defines the thing on its left, so the write rule can ask whether the caller may change that thing. Lineage, category and dispatch are built from these facts, so they never see a private fact about a public thing.
+- **Other facts that shape behaviour are filtered where they are read.** A role grant is stored player first and defines the role on its right, and a user must be able to grant a public kind a role of their own. Such a fact is allowed, and the structure that reads it (the role rules validation uses) takes a public thing's public and global facts only. Embeddings follow the same rule, for the same reason: every user searches the same vectors, so a private name must not be in one.
+
+A thing whose UID follows from what it is (a date, a number) is the same thing for everyone, and each user who sees no classification of it writes their own. The write rule therefore judges by the defining facts the caller can see.
 
 ### Worked example
 
@@ -83,7 +90,7 @@ Car is a public kind with the method `driveToDestination` mounted on its individ
 
 - A user defines hatchback as a kind of car in their own collection, and classifies an individual as a hatchback. Calling `driveToDestination` on that individual dispatches through hatchback to car, runs with the user's access, and writes into the user's collection. Nobody else sees any of it.
 - The same call on a public hatchback works for anyone who can see it. What the method adds goes where the caller may write: into the public collection for its owner or an admin, into the caller's own collection for anyone else.
-- A user who writes "car is a kind of my category" in their own collection sees that fact, and car dispatches exactly as before, for them and for everyone.
+- A user who tries to write "car is a kind of my category" in their own collection is refused. They write "my car is a kind of car" and "my car is a kind of my category" instead. If every car should belong to that category, an admin says so in a public collection, where everyone sees it.
 
 ## Alternatives Considered
 
@@ -97,10 +104,10 @@ Car is a public kind with the method `driveToDestination` mounted on its individ
 - **Cons**: Lookup would differ per caller, so two users would get different behaviour for the same call on the same thing. A private override that writes into a public collection would carry private behaviour into shared data, so each call would need a read scope and a write scope decided separately. Lineage and method lookup would have to be computed per user.
 - **Why rejected**: The cost is large, and drafts that can be tested and proposed (decision 7) give users most of the benefit without it.
 
-### Option 3: Refuse private facts that define a public thing
-- **Pros**: Simple to state and to enforce at the write: a fact that defines a thing may be written only by someone who may change that thing.
-- **Cons**: Which end of a fact is being defined depends on the relation (a supertype fact defines its left side; a role grant, stored player first, defines the role on its right), so each relation family needs its own rule. It also forbids a harmless private note about a public thing.
-- **Why rejected**: Decision 6 gets the same protection by ignoring such facts where behaviour is derived, and lets the owner keep them.
+### Option 3: Accept private defining facts on a public thing, and ignore them where behaviour is derived
+- **Pros**: A user could note, for themselves, that a public kind belongs under a category of their own, or that a public individual is one of their private kind.
+- **Cons**: The note would show in the owner's views and do nothing, which reads as a fault. Every structure built from defining facts would have to filter them, and be rebuilt when a collection becomes public or private. A fact nobody else can see, admins included, would sit on a shared thing.
+- **Why rejected**: For defining facts the thing being defined is never in doubt, so refusing the write is simpler and leaves nothing hidden. Filtering at the read is kept for the facts where it is needed (see "Home facts").
 
 ### Option 4: Per-method permissions
 - **Pros**: Familiar from other systems: a list of who may run what.
@@ -123,6 +130,7 @@ Car is a public kind with the method `driveToDestination` mounted on its individ
 - **Running one's own draft for real**, with its writes kept to the author's own collections, as a step between dry run and proposal.
 - **The same split for vocabulary.** Kinds and relation kinds in public collections raise the same author-versus-installer question as methods, and may reuse the same proposal steps.
 - **Behaviour that differs per user.** Letting a user's private facts change how a public thing behaves for that user alone is ruled out by decision 6. It needs lineage and dispatch computed per caller.
+- **A public individual as one of a private kind.** Refused by decision 6. If it is wanted, it needs a way to say it that classifies nothing for anyone else.
 - **Sharing private collections between users** (ADR-017). Decision 2 keeps it simple for methods: sharing changes what a caller sees and may write, not which methods exist. Decision 6 needs "home" defined for a shared collection.
 - **Definer's rights.** Revisit only for a concrete operation users need and may not do by hand.
 
