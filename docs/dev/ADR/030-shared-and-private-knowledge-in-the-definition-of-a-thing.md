@@ -3,7 +3,7 @@
 **Date**: 2026-12-21
 **Status**: Accepted
 **Context**: Users write facts into private collections (ADR-016), and those facts may be about public things. Category, lineage, method dispatch (ADR-029), validation and search are all derived from facts. Which facts may decide what a shared thing is?
-**Decision**: A thing has a home, given by the facts that define it. Only public and global facts decide what a public thing is. A user may extend the shared model with things of their own and record private observations about public things, but may not redefine a public thing, even for themselves.
+**Decision**: A thing has a home, given by the facts that define it. Only public and global facts decide what a public thing is. A user may extend the shared model with things of their own and record private observations about public things, but may not redefine a public thing, even for themselves. Dates and numbers are universal values: defined by rule, for everyone, and owned by no one.
 
 ## Context
 
@@ -20,7 +20,7 @@ And one thing has to be impossible: changing what a shared thing is, out of sigh
 
 ## Decision
 
-1. **Defining facts give a thing its home.** A supertype (1146), a classification (1225) or a qualification (1726) defines the thing on its left. If any of a thing's defining facts is in a public collection, or is global, the thing is public. Otherwise it is private, and its home is the collections of its owner that define it. Home is derived from the facts; there is no separate ownership record.
+1. **Defining facts give a thing its home.** This is the rule for things someone created, whose UID was allocated. A supertype (1146), a classification (1225) or a qualification (1726) defines the thing on its left. If any of a thing's defining facts is in a public collection, or is global, the thing is public. Otherwise it is private, and its home is the collections of its owner that define it. Home is derived from the facts; there is no separate ownership record.
 
 2. **Only public and global facts decide what a public thing is.** Its category, its lineage, the methods that apply to it, and the rules that public relations and roles declare are read from public and global facts alone. This holds for every caller, the author of a private fact included.
 
@@ -35,17 +35,20 @@ And one thing has to be impossible: changing what a shared thing is, out of sigh
 
 6. **Other facts that shape behaviour follow the home of the thing they describe.** A role grant describes the role; a required role describes the relation. Which end that is follows from the fact's meaning, not from which side of the stored row it is on. A user may grant a public kind a role of their own, since that describes their role. A private fact cannot change a public role or a public relation, and wherever such rules are read, a public thing's rules come from public and global facts only, for the author of a private fact as for everyone else.
 
-7. **Things whose identity follows from what they are belong to no one.** A date or a number has the same UID wherever it is used, and nobody created it. For such a thing the home rule applies to each statement about it, not to the thing. A caller who sees no definition of one may record their own classification or qualification, without learning whether someone else already has. Private definitions may stand beside each other and beside a public one: publishing a definition neither removes nor publishes the private ones already there. Only public and global statements contribute to the shared reading, and matching UIDs never turn private facts into shared rules.
+7. **Dates and numbers are universal values.** Every valid calendar date and every valid number has an identity and a canonical definition that follow from its UID. They exist independently of any collection and need no stored defining fact. Nobody creates, owns, publishes or deletes them, and the platform resolves their canonical definitions whether or not they have ever been used.
+
+   Facts that refer to these values follow the ordinary collection rules, so knowing a value reveals nothing about whether anyone has used it. No stored fact changes a canonical definition. Other knowledge about a value that is already recorded, such as an imported classification or another name, stays as recorded, under those same rules.
 
 ## Consequences
 
 ### Positive
 
-1. What a public thing is can always be explained from facts everyone can see.
+1. What a public thing is can always be explained from facts everyone can see, and what a date or a number is, from a rule everyone shares.
 2. Two people can share a vocabulary and its rules while knowing different things about the world.
 3. The shared model stays extensible. A user's own kinds may sit under any public kinds, with any number of supertypes. An install's admins extend the public model itself, in the open.
 4. Refusing a redefinition at the write tells the user why at once. The graph never shows a definition that inheritance then ignores.
 5. One rule serves every structure derived from facts: lineage, category, dispatch, validation and shared search.
+6. A statement can use a date or a number without first establishing that it exists. "My car travelled 42 kilometres on 21 December 2026" needs no fact about 42 or about that day.
 
 ### Negative
 
@@ -54,6 +57,7 @@ And one thing has to be impossible: changing what a shared thing is, out of sigh
 3. Publishing or moving a definition can require changing related definitions in the same operation.
 4. Home is derived, so it can change when facts change. Every operation that can move a thing's home has to apply the checks.
 5. Facts such as role grants cannot simply be refused at the write, so each structure that reads them has to select by home.
+6. A universal value's definition is not a stored row. Everything that expects each thing to have a defining fact (the checks before a write, the rules that guard deletes, queries, the views that show a thing) has to ask the rule for these values.
 
 ## Technical Analysis
 
@@ -88,16 +92,37 @@ Authority is judged against the thing's existing definitions and the proposed de
 
 Collection drops already refuse to leave things undefined or cut off from "anything"; these checks sit beside those.
 
-### Allocated and intrinsic identity
+### Private, public and universal
 
-| Identity | Example | The question to ask |
-|----------|---------|---------------------|
-| Allocated | A particular car, a kind someone created | Who may change its definition? |
-| Intrinsic | A number, a date | Who may make this statement about it? |
+| | Private thing | Public thing | Universal value |
+|---|---|---|---|
+| Example | My car | Physical object | 3.40, 21 December 2026 |
+| Identity comes from | Allocation | Allocation | A rule |
+| Needs a stored definition | Yes | Yes | No |
+| Can change home | Yes, when published | Yes, subject to decision 4 | No |
+| Can be deleted | Yes | Yes, subject to what depends on it | No |
+| Can have private facts about it | Yes | Yes | Yes |
 
-Decision 7 is the rule for the second row, and it is an exception to decisions 3 and 4, which speak of allocated identities. When a public dataset that uses a number is imported, the number gains a public qualification; the private qualifications other users had already written stay where they are, and stay private. A number's kind still follows from its UID (MDR-003), so the private and the public statements agree.
+"Universal" is not "public". A public thing is defined by facts in a public collection, and its home can change. A universal value is in no collection at all.
 
-For an intrinsic identity, the authority check judges by the defining facts the caller can see: one with none visible is, for that caller, theirs to describe. This does not extend to allocated identities. Not being able to see a thing someone created does not make it new, and only a newly allocated UID is a new thing.
+A value is universal when its identity and its canonical definition follow completely and without ambiguity from how it is written. A number qualifies: its written form gives its UID, and its UID gives its kind and its name, keeping 3.4 and 3.40 apart (MDR-003). A valid calendar day qualifies: its UID is the day, and its canonical definition is a date. A telephone number or an employee number does not qualify as the identity of anything: what it means depends on who assigned it.
+
+Points in time and periods have allocated UIDs. They are ordinary things, with homes.
+
+### Existence and use
+
+| Question | Answered by |
+|----------|-------------|
+| Does 3.40 exist? What is its UID? What kind of number is it? | The rule |
+| Has anyone recorded a measurement of 3.40? Which measurements? Who recorded them? | The facts the caller can see |
+
+The first row has one answer for everyone. The second is scoped like any other read. Because nothing is written when a value is first used, no caller can tell a value that someone has used from one that nobody has.
+
+The statements that follow from the rule, such as "#340E-2 is a qualification of rational number with two decimals" or "20261221 is classified as a date", are facts like any others. They can be queried, shown and used in validation, and where they are shown they are marked as following from a rule. They are derived, as lineage and category are, not asserted.
+
+Universal does not mean enumerable. Naming a value, by its text or its UID, always resolves it. Searching or listing returns only the values referred to by facts the caller can see.
+
+Earlier knowledge about the same values is kept. The Gellish library classifies its own days as "day in time" and names some numbers another way ("1,000,000"), and it uses UIDs in the same range for months and years, which are not calendar days. Those are recorded facts with homes of their own, and they stand beside the canonical definitions.
 
 ## Alternatives Considered
 
@@ -121,12 +146,23 @@ For an intrinsic identity, the authority check judges by the defining facts the 
 - **Cons**: A second source of truth beside the facts, to be kept in step with them, for something the facts already say.
 - **Why rejected**: Derived home needs no new record. The price is decision 4.
 
+### Option 5: Each user writes their own definition of a date or number
+- **Pros**: Every thing has a stored defining fact, with no special case in the checks that expect one. No caller learns that another has used a value.
+- **Cons**: The same definition is stored once per user. A value that is private for several users and then appears in public data would have private definitions of a public thing, against decision 3, so the rule needs an exception.
+- **Why rejected**: The definitions add no knowledge: each restates what the UID already says.
+
+### Option 6: Write one public definition when a date or number is first used
+- **Pros**: One stored definition per value, and no exception to the home rule.
+- **Cons**: Whether a value has a definition becomes something anyone can ask, so a caller can learn that someone, somewhere, has used a particular figure or day.
+- **Why rejected**: It makes use observable and still says nothing the rule does not.
+
 ## Future Considerations
 
 - **A public individual as one of a private kind.** Refused by decision 3. If it is wanted, it needs a way to say it that classifies nothing for anyone else.
 - **Private overlays** (option 2), if someone needs a public thing to behave differently for them alone.
 - **Sharing private collections between users** (ADR-017). Home has to be defined for a collection several users write to, along with who controls the structure of a thing defined there.
 - **Exchange between installs.** A thing public in one install and imported into another needs a home there, and its dependencies have to arrive with it.
+- **Other universal values.** Truth values, further calendar values (a month, a year) and exact points on the time axis could qualify by the same test: identity and canonical definition follow completely from how the value is written.
 - **More relations that define.** The three defining relations are the ones lineage and classification are built from. A relation that comes to shape structure the same way joins either the write checks or decision 6, by whether the thing it describes is ever in doubt.
 
 ## References
