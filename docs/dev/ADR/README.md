@@ -56,6 +56,7 @@ Each ADR follows this structure:
 | [025](025-method-definition-meta-ontology.md) | Method Definition Meta-Ontology | Accepted | 2026-05-22 |
 | [026](026-nous-routes-through-portal-as-on-behalf-of-client.md) | NOUS Routes Through Portal as an On-Behalf-Of Client | Proposed | 2026-07-31 |
 | [028](028-modelling-sessions.md) | Modelling Sessions: a Step-by-Step Procedure that Fills the Forms' Payloads | Accepted | 2026-09-30 |
+| [029](029-method-installation-and-caller-authority.md) | Methods Run With the Caller's Authority, and Only Admins Install Them | Accepted | 2026-12-21 |
 
 ## Creating a New ADR
 
