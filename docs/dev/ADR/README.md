@@ -57,6 +57,7 @@ Each ADR follows this structure:
 | [026](026-nous-routes-through-portal-as-on-behalf-of-client.md) | NOUS Routes Through Portal as an On-Behalf-Of Client | Proposed | 2026-07-31 |
 | [028](028-modelling-sessions.md) | Modelling Sessions: a Step-by-Step Procedure that Fills the Forms' Payloads | Accepted | 2026-09-30 |
 | [029](029-method-installation-and-caller-authority.md) | Methods Run With the Caller's Authority, and Only Admins Install Them | Accepted | 2026-12-21 |
+| [030](030-shared-and-private-knowledge-in-the-definition-of-a-thing.md) | Shared and Private Knowledge in the Definition of a Thing | Accepted | 2026-12-21 |
 
 ## Creating a New ADR
 

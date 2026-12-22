@@ -2,136 +2,151 @@
 
 **Date**: 2026-12-21
 **Status**: Accepted
-**Context**: Graph methods are facts in the graph (ADR-025), and users have private collections (ADR-016). Who may establish a method, whose authority it runs with, and how private knowledge may touch shared behaviour needed one answer.
-**Decision**: One install is one domain of trust. Methods are global to it, run with the authority of whoever calls them, and dispatch only once an admin has installed them. A thing's behaviour comes from the facts that define it in its own home, so private knowledge extends the shared model without changing it.
+**Context**: Graph methods are facts (ADR-025), and users have private collections (ADR-016). Who can establish a method, whose authority does it use, and whose knowledge does it read?
+**Decision**: Only an admin can install a method version and approve where it applies. For the same call on a public thing, everyone resolves the same method. The method reads the caller's view of the graph and writes with the caller's authority, so its results and effects can differ.
 
 ## Context
 
-A graph method is two facts (ADR-025): a definition, classified as "Relica method definition" with its body in `full_definition`, and a wiring fact that mounts it on a kind (2069 for the kind's individuals, 1727 for the kind itself). Because behaviour is stored as knowledge, every question about who may write knowledge is also a question about who may write behaviour.
+A graph method has a definition and one or more mounts (ADR-025). A classification fact identifies a "Relica method definition" and carries its body in `full_definition`. Each wiring fact mounts it on a kind, using 2069 for the kind's individuals or 1727 for the kind itself.
 
-Three things make this harder in Relica than in a relational database:
+Three questions arise when behaviour is stored as knowledge.
 
-- **Meaning is relational.** A thing is understood through its facts: its supertypes, its roles, the relations it may take part in. Hiding some facts from a user changes what the rest mean to them, and a fact one user writes about a shared thing could change what that thing is for everyone.
-- **Behaviour is found through the graph.** A method is offered on a thing because of the thing's kind, the kind's supertypes, and the wiring facts along that line. Whoever can write those facts can change what other people are offered.
-- **A method acts for its caller.** A user who runs a method written by someone else is doing what that author wrote, with their own access.
+- **Who chooses the implementation?** Changing a mount or a kind's supertypes can change which method runs just as surely as editing its body. Whoever can write those facts can change what other people are offered.
+- **Whose knowledge does it use?** Two people can agree on what a car is and have different information about where a particular car is parked.
+- **Whose authority does it use?** A method written by one person may be called by another with much wider access. PostgreSQL calls the two choices `SECURITY INVOKER` (the caller's rights, the default) and `SECURITY DEFINER` (the function owner's rights).
 
-PostgreSQL faces the same choice for functions and names it: a function runs either with the rights of the user calling it (`SECURITY INVOKER`, the default) or with the rights of the user who defined it (`SECURITY DEFINER`). The terms are used below.
+A graph can also describe a method without that method being something the system should run: a proposal, a draft, an old version, a method read from a document. Knowing about a computation and being told to perform it are different states, and this record keeps them apart.
+
+Which facts decide what a thing is, and so which methods apply to it, is a question about the graph and not only about methods. ADR-030 answers it. This record relies on its result: for a public thing, lineage and category come from public and global facts only.
 
 ## Decision
 
-1. **One install is one domain of trust.** Collections keep users' knowledge apart inside an install: a user reads their own collections and the public ones, and writes only to collections they own. That is separation between people who share an install and its admins, not isolation between parties who do not trust each other. Two parties who need that run two installs.
+1. **One install is one domain of shared governance.** Users trust the install's operators and admins to govern the shared model and its executable behaviour. They do not have to trust every other user: the rules here and in ADR-030 exist to limit what an ordinary user can change for others. ADR-016's collection rules still keep users' knowledge apart. A user sees their own collections, the public ones and global facts; an admin has wider write access and still cannot see another user's private collection. Parties that need independent administration, or isolation from each other's operators, run separate installs.
 
-2. **Methods are global.** An install has one set of methods. Method lookup does not depend on the caller's collections, so a method is the same for everyone or absent for everyone. There are no private methods and no private overrides of a public method.
+2. **Installed methods are global.** An install has one registry. For a given thing, method name and side, every caller resolves the same installed version or finds no method. Private facts cannot override that choice. A private kind inherits installed methods through its public supertypes.
 
-3. **A method runs with its caller's authority, always.** Every fact a method creates, changes or deletes goes through the ordinary write rules with the caller's own description (what they see, where they may write, whether they are an admin), in nested calls too. A method can do nothing its caller could not do by hand, whoever wrote it. There is no way to define a method that runs with its author's rights. One rule is stricter inside a method than outside: the Gellish library is read-only there, for admins too, so a library change is never a side effect of an everyday method.
+3. **A method runs with its caller's authority, always.** Its queries see what the caller can see. Every create, change and deletion follows the caller's ordinary write rules. Nested calls keep the same caller. A method can do nothing its caller could not do by hand, whoever wrote it, and there is no way to define one that runs with its author's rights. Ordinary invocations, scripts and dry runs also treat the Gellish library as read-only, even for admins; only a dedicated admin library edit runs the underlying method with library writes enabled, for that one operation.
 
-4. **A method writes all or nothing.** A call that is refused part-way, fails, or runs too long leaves no facts behind. So whether a user may run a method never has to be decided in advance: the call is attempted, and the first write the caller may not make undoes the rest. What a call would write also has to pass the same check as a form's Submit.
+4. **A method writes all or nothing.** The outer call or script owns one transaction, nested calls included. A denied write, a failure, a timeout or a failed Submit check rolls back the whole transaction. Dry runs always roll back. So whether a caller may run a method never has to be decided in advance: the call is attempted, and the first write the caller may not make undoes the rest. A commit whose confirmation never reaches the caller is uncertain, not refused: the caller checks the graph before trying again.
 
-5. **Only an installed method dispatches, and only an admin installs.** Defining, changing and removing a method go through the authoring routes, which are for admins only and take a reviewed preview's key, so what is installed is what was reviewed. Writing a method's two facts by any other route does not install it. Running a method is open to every signed-in user, and so is dry-running unsaved DSL, which writes nothing.
+5. **Only an installed method dispatches, and only an admin installs.** Installation approves an exact definition version together with its mounts. An admin previews the change and commits it with the preview's key, so what is installed is what was reviewed. Writing definition or wiring facts through ordinary fact routes approves nothing, even when the writer is an admin. Every signed-in user may invoke installed methods and dry-run unsaved DSL.
 
-6. **A thing's behaviour comes from the facts that define it in its own home.** A private thing's home is its owner's collection, so its owner controls it fully, including placing it under public kinds: a user's own kind of car, and their own individual of that kind, inherit every method mounted on car, and calling one changes things in the user's own collections. A public thing's home is public, so only public and global facts decide how it dispatches, what category it has and what it may be related to. A fact that defines a thing (a supertype, a qualification or a classification, with the thing on its left) may be written only by someone who may change that thing; a new thing and one's own things always pass. Any other private fact about a public thing is allowed, and its owner sees it, but it never changes how that thing behaves, for anyone, themselves included.
-
-7. **Authoring a method and installing it are separate rights.** A user may keep a draft method in their own collection, dry-run it, and propose one version of it; an admin reviews and installs that version. A draft is an ordinary private fact and never dispatches. The model is a change that anyone may write and only a maintainer may merge.
+6. **Authoring and installation are separate rights.** A user may keep a private draft, dry-run it and propose a specific version for review; an admin reviews and installs that version. Editing the draft later leaves the proposal unchanged. A draft is never offered or selected by dispatch. The model is a change that anyone may write and only a maintainer may merge.
 
 ## Consequences
 
 ### Positive
 
-1. A method cannot raise anyone's access. Reviewing a method is reviewing what it does, not who may be trusted to call it.
-2. Access is decided in one place: the rule at each write. The method runtime, scripts, forms and direct fact writes all reach it, so a method needs no permission model of its own.
-3. Every user and every agent sees the same behaviour for a public kind. What a method does cannot depend on facts only one user can see.
-4. Private knowledge still extends the shared model: a user may add their own kinds under public ones, with any number of supertypes, and their own individuals, and the public methods apply to them. An install's admins extend the shared model itself, in the open.
-5. The hard problems (sharing between users, behaviour that differs per user, methods that act with more than their caller's rights) are named and left out, not half-solved.
+1. Users and agents can explain why a thing offers a method by following shared facts, and can explain different results by looking at what each caller knew.
+2. The same write rules apply to forms, scripts, methods and direct fact writes. A method author cannot confer their own access on a caller, so reviewing a method is reviewing what it does, not who may be trusted to call it.
+3. People share a vocabulary and its executable meaning while knowing different things about the world.
+4. Users can define their own kinds under public ones, classify their own individuals, and use the inherited methods, without changing the public model.
+5. People can describe, test and review proposed behaviour without making it executable for anyone.
+6. The harder problems (sharing between users, behaviour that differs per user, methods that act with more than their caller's rights) are named and left out, not half-solved.
 
 ### Negative
 
-1. No operation can be offered to users that they could not do by hand. "Let any user add an entry to a shared public collection, but only through this vetted method" is not expressible. It needs definer's rights.
-2. Users cannot change behaviour for themselves alone. A user who wants a method to act differently on their own kinds has to propose a new global method.
-3. A user cannot change what a public thing is, even in their own view. They cannot give a public kind another supertype, or say that a public individual is one of their own private kind. They define their own kind under the public one instead, or an admin makes the change for everyone.
-4. A method run on a public thing by someone who may not write to its collection puts what it adds in the caller's own collection, where only they see it. Two users can each record a different state for the same public individual. A method that has to replace or delete a public fact fails for such a caller, and writes nothing.
-5. Whoever may install a method steers every caller's authority, admins' included. Admins are fully trusted with behaviour, and one admin's mistake reaches everyone.
-6. Decisions 5 and 6 hold only if every structure that derives behaviour from facts keeps to them: method lookup, the lineage that dispatch and category detection read, and the role rules that validation reads. Each one that reads facts from every collection is a way for a private fact to change shared behaviour.
+1. A vetted method cannot let a caller do something they may not do by hand, such as adding an entry to a shared collection they cannot write to. That needs definer's rights.
+2. Users cannot privately override an installed method, and cannot keep a method of their own that only they run.
+3. Two callers can record different states for the same public individual. A method that must replace a public fact fails for a caller who cannot change it, even though that caller could add a private observation.
+4. An installed method can use the caller's full authority, an admin's included. Passing the permission checks says nothing about whether the caller intended every effect. Admins are fully trusted with behaviour, and one admin's mistake reaches everyone.
+5. The guarantee is only as good as the rule for what counts as installed. Listing, resolution and invocation must all apply it, or a fact that merely describes a method becomes one that runs.
 
 ## Technical Analysis
 
-### What a caller may do with methods
+### Who may do what
 
 | Action | Any signed-in user | Admin |
 |--------|--------------------|-------|
-| Run a method, or commit a script of method calls | yes, with their own access | yes |
-| Dry-run a method, a script, or unsaved DSL | yes, nothing is written | yes |
-| Keep a draft method and propose it | yes | yes |
-| Install, change or remove a method | no | yes, with a preview's key |
-| Change the library from inside a method call | no | no (admins use the library edit actions) |
+| Invoke a method or commit a script | With their own access | With their own access |
+| Dry-run a method, a script or unsaved DSL | Yes, rolled back | Yes, rolled back |
+| Keep a private draft and propose a version | Yes | Yes |
+| Install, change or withdraw a method | No | With a reviewed preview's key |
+| Change the library through an ordinary method call | No | No |
+| Commit a dedicated library edit | No | With a reviewed preview's key |
 
-### Who decides
+### What is the same for every caller, and what is not
 
-Portal describes the caller from the signed-in session, never from the request, and Archivist decides at each write (ADR-026 explains why Portal is the only place a caller is authenticated). The method runtime runs inside Archivist and writes through the same services as a direct fact write, passing the caller's description on. It has no privileged path to the database.
+| Concern | Decided by |
+|---------|-----------|
+| What a public thing is: its category and lineage | Public and global defining facts (ADR-030) |
+| Which methods are offered, and which one runs | Installed versions, their approved mounts, and that lineage |
+| What the method reads | The caller's visible collections |
+| What the method may write | The caller's permissions |
+| Where new facts go | The collection named in the call, else the caller's default |
+| Whether anything is kept | One transaction, and Submit's check before it commits |
 
-### Home facts
+### Installation and dispatch
 
-Decision 6 needs one rule for which facts shape a thing:
+An installation records which version was approved, by whom, and the approved set of mounts. Each mount names a kind and a side (the kind itself, or its individuals). A definition shared across kinds has several mounts, and approving one mount gives no authority to add another.
 
-- a thing with a defining fact (a supertype, a classification or a qualification) in a public collection, or a global one, is shaped by public and global facts only;
-- a thing with no such fact is shaped by the facts in the collections that define it.
+The authoring preview identifies the proposed change and the definition and mounts it would replace. Commit repeats the checks and refuses a stale key. Changing the body, changing the mounts or withdrawing the installation each needs a new admin decision. Superseded and withdrawn versions do not dispatch.
 
-A private kind under a public kind therefore gets its own private supertype fact, then the public kind's public lineage above it.
+Listing, resolution and invocation use the same eligibility rule, in nested calls too. Approval covers the reviewed definition and its mounts; a nested call still resolves against the methods installed and the lineage in effect when it runs. Reviewing a method does not freeze what it calls.
 
-The rule is kept in two ways, by the kind of fact:
+### Caller, destination and intent
 
-- **Defining facts are refused at the write.** A supertype, qualification or classification fact always defines the thing on its left, so the write rule can ask whether the caller may change that thing. Lineage, category and dispatch are built from these facts, so they never see a private fact about a public thing.
-- **Other facts that shape behaviour are filtered where they are read.** A role grant is stored player first and defines the role on its right, and a user must be able to grant a public kind a role of their own. Such a fact is allowed, and the structure that reads it (the role rules validation uses) takes a public thing's public and global facts only. Embeddings follow the same rule, for the same reason: every user searches the same vectors, so a private name must not be in one.
+Portal derives the caller from the signed-in session, never from the request (ADR-026). Archivist enforces access at each mutation. The method runtime writes through the same services as a direct fact write and passes the caller's description on; it has no privileged path to the database.
 
-A thing whose UID follows from what it is (a date, a number) is the same thing for everyone, and each user who sees no classification of it writes their own. The write rule therefore judges by the defining facts the caller can see.
+New facts go to the collection named in the call or, when none is named, the caller's default. Being able to write to the target's collection never selects it. Changing or deleting an existing fact needs permission where that fact lives, so naming a collection for additions does not confine a call's other effects to it.
+
+Three questions are answered by three mechanisms:
+
+| Question | Mechanism |
+|----------|-----------|
+| Is this method trusted to be offered? | Installation, by an admin |
+| May the caller make these changes? | The write rules, at each write |
+| Are these the changes the caller meant? | A reviewed dry run and its key |
+
+A script's dry run shows its effects, and the commit runs the script again and refuses if the effects differ from what was reviewed, allowing for newly allocated UIDs. Modelling sessions use the same review step (ADR-028).
 
 ### Worked example
 
-Car is a public kind with the method `driveToDestination` mounted on its individuals.
+The public kind car has `driveToDestination` mounted on its individuals.
 
-- A user defines hatchback as a kind of car in their own collection, and classifies an individual as a hatchback. Calling `driveToDestination` on that individual dispatches through hatchback to car, runs with the user's access, and writes into the user's collection. Nobody else sees any of it.
-- The same call on a public hatchback works for anyone who can see it. What the method adds goes where the caller may write: into the public collection for its owner or an admin, into the caller's own collection for anyone else.
-- A user who tries to write "car is a kind of my category" in their own collection is refused. They write "my car is a kind of car" and "my car is a kind of my category" instead. If every car should belong to that category, an admin says so in a public collection, where everyone sees it.
+- Alice defines a private kind hatchback under car and classifies her own vehicle as one. It inherits the method through car. Calling it changes things in Alice's collections, and nobody else sees any of it.
+- Alice and Bob both know the same public car. Alice has privately recorded it in Oakland, Bob in Berkeley. Both resolve the same `driveToDestination`. If it reads the last known location, it plans a different journey for each.
+- With no collection named, each records the journey in their own default collection, and so does an admin. If the method must also delete a public location fact the caller cannot change, the whole call rolls back, the new journey included.
 
 ## Alternatives Considered
 
 ### Option 1: Methods that run with their author's authority (definer's rights)
 - **Pros**: A vetted method could let users do one specific thing they otherwise may not, the usual way to grant narrow write access.
-- **Cons**: Every such method is a way to gain access and must be reviewed as one. Nested calls need a rule for whose rights apply. A mistake in one body gives every caller the author's reach.
+- **Cons**: Every such method is a way to gain access and must be reviewed as one. Nested calls need rules for switching authority. With inheritance, nested calls and agents choosing what to run, elevated execution is hard to reason about.
 - **Why rejected**: It turns every method into a permission question. If it is ever added, it should be an explicit, rare marking on a method, with caller's authority as the default.
 
-### Option 2: Private methods and private overrides
-- **Pros**: Users could shape behaviour for their own work without asking an admin. It fits the idea that private knowledge extends the public model.
-- **Cons**: Lookup would differ per caller, so two users would get different behaviour for the same call on the same thing. A private override that writes into a public collection would carry private behaviour into shared data, so each call would need a read scope and a write scope decided separately. Lineage and method lookup would have to be computed per user.
-- **Why rejected**: The cost is large, and drafts that can be tested and proposed (decision 7) give users most of the benefit without it.
+### Option 2: Private overrides of installed methods
+- **Pros**: Users could shape behaviour for their own work without asking an admin.
+- **Cons**: Two callers would silently run different implementations for the same call on the same public thing. Behaviour becomes hard to explain, reproduce and test, most of all for an agent planning a sequence of calls.
+- **Why rejected**: Shared meaning is the point of a public kind. A personal computation that is invoked by name and never takes part in shared dispatch is a different thing, and is deferred, not rejected.
 
-### Option 3: Accept private defining facts on a public thing, and ignore them where behaviour is derived
-- **Pros**: A user could note, for themselves, that a public kind belongs under a category of their own, or that a public individual is one of their private kind.
-- **Cons**: The note would show in the owner's views and do nothing, which reads as a fault. Every structure built from defining facts would have to filter them, and be rebuilt when a collection becomes public or private. A fact nobody else can see, admins included, would sit on a shared thing.
-- **Why rejected**: For defining facts the thing being defined is never in doubt, so refusing the write is simpler and leaves nothing hidden. Filtering at the read is kept for the facts where it is needed (see "Home facts").
-
-### Option 4: Per-method permissions
+### Option 3: Per-method permissions
 - **Pros**: Familiar from other systems: a list of who may run what.
-- **Cons**: A second permission model beside the collection rules, which would have to agree with them at every write anyway.
+- **Cons**: A second permission model beside the collection rules, which every read and write would still have to pass.
 - **Why rejected**: With caller's authority and all-or-nothing writes, "may this user run this method" is already answered by "may this user make these writes".
 
-### Option 5: Isolation between untrusting parties inside one install
+### Option 4: Isolation between untrusting parties inside one install
 - **Pros**: One install could serve unrelated organisations.
-- **Cons**: Because meaning is relational, a real boundary has to account for everything a fact depends on and everything that can be inferred across the boundary, for every read. The services behind Portal also trust the caller description Portal sends, so the boundary would have to be rebuilt at every layer.
-- **Why rejected**: Separate installs give that isolation at no design cost. Exchanging knowledge between installs is a different problem.
+- **Cons**: Meaning is relational, so a real boundary has to cover everything a fact depends on and everything that can be inferred across it, for every read. The services behind Portal also trust the caller description Portal sends.
+- **Why rejected**: Separate installs give those parties independent control over their admins and services at no design cost. Exchanging knowledge between installs is a different problem.
 
-### Option 6: Let any user install methods
-- **Pros**: The graph is fully self-describing and self-extending for everyone.
-- **Cons**: With caller's authority, a method anyone can install on a shared kind is a way to act with other users' access the moment they run it.
-- **Why rejected**: It defeats decision 3.
+### Option 5: Let any user install methods
+- **Pros**: The graph is fully self-extending for everyone.
+- **Cons**: With caller's authority, a method anyone can install on a shared kind steers another user's access the moment they run it.
+- **Why rejected**: Caller's authority limits what a method can do; admin installation governs who chooses the code. Each needs the other.
+
+### Option 6: Treat every method fact in the graph as installed
+- **Pros**: No separate notion of installation; the graph is the registry.
+- **Cons**: A draft, a proposal, an old version or a method described in a document would all run. Writing knowledge about behaviour would be the same act as deploying it.
+- **Why rejected**: It removes the distinction decisions 5 and 6 rest on.
 
 ## Future Considerations
 
-- **What marks a method as installed**: a status on its definition fact, the collection it lives in, or a relation to an approval. Whichever it is, method lookup is the one place that reads it.
-- **Running one's own draft for real**, with its writes kept to the author's own collections, as a step between dry run and proposal.
-- **The same split for vocabulary.** Kinds and relation kinds in public collections raise the same author-versus-installer question as methods, and may reuse the same proposal steps.
-- **Behaviour that differs per user.** Letting a user's private facts change how a public thing behaves for that user alone is ruled out by decision 6. It needs lineage and dispatch computed per caller.
-- **A public individual as one of a private kind.** Refused by decision 6. If it is wanted, it needs a way to say it that classifies nothing for anyone else.
-- **Sharing private collections between users** (ADR-017). Decision 2 keeps it simple for methods: sharing changes what a caller sees and may write, not which methods exist. Decision 6 needs "home" defined for a shared collection.
+- **How installation is stored.** Approval, version and mounts have to be represented together, and the registry must tell an active installation from an ordinary statement about a method.
+- **Narrower scope for one call.** A caller might confine a call, or an agent's whole task, to one collection, updates and deletions included, however much more they may write. This needs neither definer's rights nor per-method permissions.
+- **Personal methods.** A user's own named computation on their own kinds, or a draft run for real with its writes kept to the author's collections, without entering shared dispatch.
+- **The same split for vocabulary.** Kinds and relation kinds in public collections raise the same author-versus-installer question, and may reuse the same proposal and review steps.
+- **Sharing private collections between users** (ADR-017). Sharing changes what a caller sees and may write, not which methods exist.
 - **Definer's rights.** Revisit only for a concrete operation users need and may not do by hand.
 
 ## References
@@ -140,7 +155,9 @@ Car is a public kind with the method `driveToDestination` mounted on its individ
 - [ADR-017: SpiceDB/ReBAC for collection sharing](017-spicedb-rebac-for-collection-sharing.md)
 - [ADR-025: Method definition meta-ontology](025-method-definition-meta-ontology.md)
 - [ADR-026: NOUS routes through Portal as an on-behalf-of client](026-nous-routes-through-portal-as-on-behalf-of-client.md)
-- `packages/websocket-contracts/README.md`: "Method authoring", "Method scripts", "The library in method calls"
-- `docs/dev/owned-collections.md`
-- `SECURITY.md`: the trust boundary and the known weaknesses
-- PostgreSQL documentation, `CREATE FUNCTION`: `SECURITY INVOKER` and `SECURITY DEFINER`
+- [ADR-028: Modelling sessions](028-modelling-sessions.md)
+- [ADR-030: Shared and private knowledge in the definition of a thing](030-shared-and-private-knowledge-in-the-definition-of-a-thing.md)
+- [WebSocket contracts](../../../packages/websocket-contracts/README.md): method authoring, scripts and library edits
+- [Collections you own](../owned-collections.md)
+- [SECURITY.md](../../../SECURITY.md): the trust boundary and the known weaknesses
+- [PostgreSQL CREATE FUNCTION](https://www.postgresql.org/docs/current/sql-createfunction.html): `SECURITY INVOKER` and `SECURITY DEFINER`
