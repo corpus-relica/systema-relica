@@ -35,7 +35,6 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
   let bobs: Uid;
   let bob: DeleteScope;
   let kind: Uid;
-  let dryKind: Uid;
   let bobsThing: Uid;
   let hidden: Record<Place, Uid>;
   let seen: Record<Place, Uid>;
@@ -224,7 +223,6 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
         })
       ).uid;
     kind = await kindNamed("fx kind", PHYSICAL_OBJECT);
-    dryKind = await aKind();
     bobsThing = await thing("fx Bob's thing", kind, bobs);
 
     const things = async (whose: string, collectionUid?: Uid) => ({
@@ -277,8 +275,8 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       ],
       dsl: [
         "let $other = $otherUid.$otherName",
-        `let $kind = ${dryKind}`,
-        "$other > 1225 > $kind [lhName=$name]",
+        "let $self = $entityUid.$entityName",
+        "$other > 1190 > $self [lhName=$name]",
         "return $other",
       ].join("\n"),
     });
