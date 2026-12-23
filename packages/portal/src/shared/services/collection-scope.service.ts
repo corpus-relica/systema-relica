@@ -5,9 +5,14 @@ import {
   Logger,
   ServiceUnavailableException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { ArchivistSocketClient } from "@relica/websocket-clients";
-import { DeleteScope, isDenialMessage } from "@relica/websocket-contracts";
+import {
+  DeleteScope,
+  isDenialMessage,
+  isUnavailableMessage,
+} from "@relica/websocket-contracts";
 import { isUid, type Uid } from "@relica/types";
 import { uidOrNull, uidsOf } from "../uids";
 import { uidRefusalMessage } from "../pipes";
@@ -98,13 +103,16 @@ export function ownedBesidesDefault(session: {
 }
 
 /**
- * REST: turn one of Archivist's denials (`isDenialMessage`: the opaque ones,
- * the admin refusal, an update denial naming a visible collection, #1340)
- * into a 403 carrying the same message. Anything else is rethrown unchanged.
+ * Rethrows Archivist's error as the REST answer it means, with its message: a
+ * denial (`isDenialMessage`) as 403, a fact naming a thing the caller can't see
+ * (`isUnavailableMessage`) as 422. Rethrows anything else unchanged.
  */
 export function rethrowDenial(error: unknown): never {
   if (error instanceof Error && isDenialMessage(error.message)) {
     throw new ForbiddenException(error.message);
+  }
+  if (error instanceof Error && isUnavailableMessage(error.message)) {
+    throw new UnprocessableEntityException(error.message);
   }
   throw error;
 }

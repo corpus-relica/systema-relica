@@ -2,8 +2,12 @@ import {
   BadRequestException,
   ForbiddenException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
-import { CREATE_DENIED_MESSAGE } from "@relica/websocket-contracts";
+import {
+  CREATE_DENIED_MESSAGE,
+  unavailableMessage,
+} from "@relica/websocket-contracts";
 import {
   CollectionScopeService,
   describeFactCreate,
@@ -363,6 +367,23 @@ describe("describeFactCreate (#1102)", () => {
     expect(() => rethrowDenial(new Error(CREATE_DENIED_MESSAGE))).toThrow(
       ForbiddenException,
     );
+  });
+
+  it("answers an unavailable thing as 422 with its message", () => {
+    const refusal = (() => {
+      try {
+        return rethrowDenial(new Error(unavailableMessage("1000000001")));
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(refusal).toBeInstanceOf(UnprocessableEntityException);
+    expect((refusal as Error).message).toBe("1000000001 is unavailable");
+  });
+
+  it("passes on any other error unchanged", () => {
+    const down = new Error("Archivist is unavailable");
+    expect(() => rethrowDenial(down)).toThrow(down);
   });
 });
 
