@@ -844,7 +844,9 @@ export class ModelController {
     description: "Invalid payload - spec or payload missing/invalid",
   })
   @ApiResponse({ status: 500, description: "Failed to scaffold facts" })
+  @UseInterceptors(CollectionScopeInterceptor)
   async scaffoldFacts(
+    @User() user: AuthenticatedRequest["user"],
     @Body() body: { spec?: any; payload?: any; options?: any },
   ) {
     const spec = body?.spec;
@@ -862,6 +864,7 @@ export class ModelController {
     const clarityResponse = await this.modelService.scaffoldFacts(
       spec,
       payload,
+      user?.visibleCollections || [],
       options,
     );
     const result = clarityResponse?.data ?? clarityResponse;

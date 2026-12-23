@@ -193,8 +193,17 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.PULL_FETCH, payload);
   }
 
-  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
-    const message = { spec, payload, options };
+  /**
+   * Asks which facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in these collections and global facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ): Promise<any> {
+    const message = { spec, payload, visibleCollections, options };
     return this.sendRequestMessage(ClarityActions.SCAFFOLD_FACTS, message);
   }
 

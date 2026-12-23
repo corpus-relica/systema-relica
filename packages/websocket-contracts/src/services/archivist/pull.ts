@@ -34,12 +34,14 @@ export const PullFetchResponseSchema = BaseResponseSchema.extend({
 export type PullFetchResponse = z.infer<typeof PullFetchResponseSchema>;
 
 /**
- * Push API request payload schema.
- * Allows arbitrary spec and payload structures while enforcing basic structure.
+ * What a scaffold is asked: a pull spec, the edited object, and the
+ * collections the caller can see. Stored facts and names are looked up only
+ * there and among global facts; without the collections it is refused.
  */
 export const PushScaffoldMessageSchema = z.object({
   spec: z.any(),
   payload: z.any(),
+  visibleCollections: z.array(uidSchema),
   options: z
     .object({
       useUidService: z.boolean().optional(),

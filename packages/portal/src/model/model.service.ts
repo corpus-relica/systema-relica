@@ -172,10 +172,25 @@ export class ModelService {
     }
   }
 
-  async scaffoldFacts(spec: any, payload: any, options?: any) {
+  /**
+   * Answers the facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in the caller's collections and global
+   * facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ) {
     try {
       this.logger.debug(`Scaffolding facts from domain object`);
-      return await this.clarityClient.scaffoldFacts(spec, payload, options);
+      return await this.clarityClient.scaffoldFacts(
+        spec,
+        payload,
+        visibleCollections,
+        options,
+      );
     } catch (error) {
       this.logger.error(`Failed to scaffold facts:`, error);
       throw error;

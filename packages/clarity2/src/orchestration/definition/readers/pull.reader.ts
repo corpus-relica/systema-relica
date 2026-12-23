@@ -8,6 +8,7 @@ export class PullReader {
 
   constructor(private readonly archivistService: ArchivistService) {}
 
+  /** Answers a thing in the shape a spec gives, from the caller's collections. */
   async fetchPull(rootUid: Uid, spec: any, visibleCollections: Uid[]) {
     this.logger.debug(`Fetching pull result for UID: ${rootUid}`);
     const response = await this.archivistService.executePull(
@@ -18,11 +19,22 @@ export class PullReader {
     return response?.result ?? response;
   }
 
-  async scaffoldFacts(spec: any, payload: any, options?: any) {
+  /**
+   * Answers the facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in the caller's collections and global
+   * facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ) {
     this.logger.debug(`Scaffolding facts from domain object`);
     const response = await this.archivistService.scaffoldFacts(
       spec,
       payload,
+      visibleCollections,
       options,
     );
     return response;

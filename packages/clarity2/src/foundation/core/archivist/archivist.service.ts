@@ -984,13 +984,24 @@ export class ArchivistService {
     }
   }
 
-  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
+  /**
+   * Answers the facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in the caller's collections and global
+   * facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ): Promise<any> {
     this.logger.debug(`Scaffolding facts from domain object`);
 
     try {
       const response = await this.archivistClient.scaffoldFacts(
         spec,
         payload,
+        visibleCollections,
         options,
       );
       return response;

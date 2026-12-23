@@ -336,7 +336,8 @@ export class DefinitionReadHandlers {
   }
 
   /**
-   * Handle SCAFFOLD_FACTS request
+   * Answers the facts an edited object would mean, writing nothing. Refuses a
+   * request that doesn't say which collections the caller can see.
    */
   async handleScaffoldFacts(client: Socket, message: any) {
     try {
@@ -352,9 +353,17 @@ export class DefinitionReadHandlers {
         throw new Error("Payload object is required for SCAFFOLD_FACTS");
       }
 
+      const visibleCollections = message?.payload?.visibleCollections;
+      if (!Array.isArray(visibleCollections)) {
+        throw new Error(
+          "SCAFFOLD_FACTS needs the caller's visible collections from Portal",
+        );
+      }
+
       const result = await this.pullReader.scaffoldFacts(
         spec,
         payload,
+        visibleCollections,
         options,
       );
       return this.createSuccessResponse(message.id, result);

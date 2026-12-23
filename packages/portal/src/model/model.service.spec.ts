@@ -17,3 +17,16 @@ describe("ModelService.fetchPull", () => {
     expect(pulled.data.result._taxonomy).toEqual(["10", "20"]);
   });
 });
+
+describe("ModelService.scaffoldFacts", () => {
+  it("scaffoldFacts passes the caller's collections to Clarity2", async () => {
+    const clarity = { scaffoldFacts: jest.fn().mockResolvedValue({}) };
+    const service = new ModelService(clarity as any, {} as any);
+
+    await service.scaffoldFacts({ a: 1 }, { _uid: "1001" }, ["7"], { b: 2 });
+
+    expect(clarity.scaffoldFacts.mock.calls).toEqual([
+      [{ a: 1 }, { _uid: "1001" }, ["7"], { b: 2 }],
+    ]);
+  });
+});

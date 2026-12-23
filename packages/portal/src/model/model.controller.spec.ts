@@ -237,6 +237,37 @@ describe("ModelController — POST /model/persist", () => {
   });
 });
 
+describe("ModelController — POST /model/scaffold (#193)", () => {
+  it("scaffold resolves the scope from the token", () => {
+    const interceptors = new Reflector().get(
+      INTERCEPTORS_METADATA,
+      ModelController.prototype.scaffoldFacts,
+    );
+    expect(interceptors).toContain(CollectionScopeInterceptor);
+  });
+
+  it("scaffold sends the session's collections and ignores any in the request", async () => {
+    const modelService = {
+      scaffoldFacts: jest.fn().mockResolvedValue({ object: {}, facts: [] }),
+    };
+    const controller = new ModelController(modelService as any);
+    const spec = { name: { _field: "lh_object_name" } };
+    const payload = { _uid: "1001", name: "car" };
+    const options = { placeholderStart: 5 };
+    const body = { spec, payload, options, visibleCollections: ["666"] };
+
+    const answer = await controller.scaffoldFacts(
+      { visibleCollections: ["500", "1049"] } as any,
+      body,
+    );
+
+    expect(answer).toEqual({ success: true, object: {}, facts: [] });
+    expect(modelService.scaffoldFacts.mock.calls).toEqual([
+      [spec, payload, ["500", "1049"], options],
+    ]);
+  });
+});
+
 // #32: the model routes read UIDs as text. Express decodes %23 in a path
 // segment, so /model/%2334E-1 asks for the number 3.4.
 describe("ModelController over HTTP: UIDs are text (#32)", () => {
