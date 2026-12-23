@@ -333,6 +333,45 @@ describe("what scaffold reads for a caller, E2E (#193)", () => {
     });
   });
 
+  describe("what stays readable", () => {
+    it("reads global facts, and only those, for an empty scope", async () => {
+      const from = await thing("fx open from", mine);
+      const to = await thing("fx open to", mine);
+      const [open] = await insertFacts(s.factService, [
+        {
+          lh_object_uid: from,
+          rel_type_uid: LINK,
+          rh_object_uid: to,
+          partial_definition: "fx open text",
+        },
+      ]);
+      expect((await storedColumns(open.fact_uid)).collection_uid).toBeNull();
+      const other = await link(to, from, mine, {
+        partial_definition: "fx closed text",
+      });
+
+      const answered = async (factUid: Uid) =>
+        (await ask("nested node", factUid, [])).facts[0].partial_definition;
+
+      expect(await answered(open.fact_uid)).toBe("fx open text");
+      expect(await answered(other.fact_uid)).toBeUndefined();
+    });
+
+    it("finds the caller's fact when a hidden one matches as well", async () => {
+      const from = await thing("fx two labels", mine);
+      await link(from, await thing("fx their label", theirs), theirs);
+      const own = await link(from, await thing("fx my label", mine), mine);
+
+      const { facts } = await scaffold(
+        LABEL_SPEC,
+        { _uid: from, label: "fx edited" },
+        stranger,
+      );
+
+      expect(facts[0].fact_uid).toBe(own.fact_uid);
+    });
+  });
+
   describe("owner round trip", () => {
     const spec = {
       ...NAME_SPEC,
