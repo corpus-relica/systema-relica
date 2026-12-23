@@ -310,7 +310,7 @@ Three maps of TypeScript operations at the base of the method runtime (#871). A 
 
 Archivist holds every UID as the one `Uid` type from `@relica/types`: digits (`"730000"`) or `#` and a number as written (`"#34E-1"`, #28). Nothing converts one: no `Number()`, no `parseInt`, no `String()` "to be safe". Rules and predicates: [`docs/dev/uid-predicates.md`](../../docs/dev/uid-predicates.md).
 
-- **Rows keep what Postgres holds.** `GraphServicePg.execQuery<T>` answers rows as they are (the numeric-column list is gone); a call says its row type (`execQuery<Fact>`, `execQuery<{ uid: Uid; name: string }>`), and an untyped row is `Record<string, unknown>`. A query that counts casts in SQL (`count(*)::int`), since `count` comes back as text.
+- **Rows keep what Postgres holds.** `GraphServicePg.execQuery<T>` takes SQL and its parameters as a list, and answers rows as they are (the numeric-column list is gone); a call says its row type (`execQuery<Fact>`, `execQuery<{ uid: Uid; name: string }>`), and an untyped row is `Record<string, unknown>`. A query that counts casts in SQL (`count(*)::int`), since `count` comes back as text.
 - **SQL.** Parameters are `::text[]`; a UID literal is quoted (`'1146'`), and `text = integer` is an error in Postgres. Order by UID goes through `byFactUid()` / `byUid()` (`src/graph/uid-order.ts`, over `uidOrderSql`): plain `ORDER BY fact_uid` puts `'1000'` before `'999'`, with no error, and `MAX()` answers `'999'` over `'1000'`. Ranges are the SQL predicates (`isDateUidSql`, `isMintedFactUidSql`, `isLibraryCollectionSql` …), never `<`, `>` or `BETWEEN`. A recursive query seeded from a literal or a parameter needs `COLLATE "C"` on the seed (`SELECT '730000' COLLATE "C"`), or Postgres refuses it. A keyset page over a UID column starts from `''`.
 - **No UID is `null`, never `0`.** A fact with no collection is global (`collection_uid` NULL); `0` and `"0"` are not global in the create, update, delete and library rules, and an update that names `collection_uid: 0` is refused. A method ref that names text and no entity has `uid: null`.
 - **New UIDs** come from the sequences as text (`nextval(...)::text`, `UIDService`); a temporary UID is `tempUid(n)`, the counter stays a number.
@@ -509,13 +509,41 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 - **Time limits** nest: NOUS gives a call 22 s, `PLACE_TIMEOUT_MS` is 24 s, so with the search first the answer fits a WS request's 30 s.
 - **Tests:** `placement/__tests__/spine.spec.ts` (order, the verb tree's pruning, cards, the merge), `placement.service.spec.ts`, `websocket/__tests__/search-suggest-supertype-route.spec.ts`; E2E `placement.e2e.spec.ts` (the real spine and its scope, the verb tree out of the search, the no-cut meaning scan, cards).
 
+## SHARED QUERIES
+`src/graph/queries.pg.ts` holds the SQL that several services share. `GraphServicePg.execQuery` takes the SQL and a list of parameters in the order below. A query there must be used by Archivist's own code (`src/__tests__/queries-used-policy.spec.ts`); import each one by name.
+
+**The scope** is the caller's collections; global facts always count. In the queries marked *null reads all*, a null scope reads every collection, so only internal callers may pass one. The others answer only global facts for an empty scope.
+
+| Query | Parameters, in order |
+|---|---|
+| `textSearchQuery` | relation types; exact match (boolean); the term; one collection (`''` = any); kinds the thing must be (empty = any); skip; page size; scope (*null reads all*) |
+| `countTextSearchQuery` | the same without skip and page size |
+| `uidSearchQuery` | relation types; the UID; one collection (`''` = any); skip; page size; scope (*null reads all*) |
+| `countUIDSearchQuery` | the same without skip and page size |
+| `individualsOfKindsQuery` | kinds (null = any); the term; one collection (`''` = any); scope; skip; page size. One row per individual, its lowest-UID classification |
+| `countIndividualsOfKindsQuery` | the same without skip and page size |
+| `hybridSearchQuery` | 1 the term; 2 relation types searched; 3 name relations (1980 and its subtypes); 4 scope, never empty; 5 `fuzzy`, `prefix` (names starting with the term) or `exact` (the whole name, any case); 6 kinds the thing must be (null = any); 7 only individuals (boolean); 8 the kinds of those individuals (null = any); 9 the kinds whose values are asked for (null = no values but pieces of information, and those only when 6 is null too); 10 number kinds, whose values never match fuzzily; 11 temporal kinds, whose individuals never match; 12 how many; 13 the collections names are matched in (null = all of 4). It narrows only which names match, and global names don't count then: what a thing is still reads all of 4; 14 information and the kinds under it |
+| `vectorSearchQuery` | 1 the term's vector as text (`[0.1,…]`); 2 the model that made it, since only rows of that model compare; 3 how many; 4 scope, never empty; 5 kinds the thing must be (null = any); 6 only individuals (boolean); 7 the kinds of those individuals (null = any); 8 the kinds whose values are asked for (null as in 9 above); 9 number kinds, whose values never match; 10 temporal kinds, whose individuals never match; 11 the collections the thing must be defined in (null = any of 4); 12 the lowest cosine similarity that counts; 13 information and the kinds under it. Run it with `VECTOR_SEARCH_SETTINGS`: with pgvector's defaults a filtered scan comes back short (40 candidates can't fill the limit, and it stops after 20,000 rows) |
+| `entityDefinitionsQuery` | things; scope. A filled `partial_definition` is preferred, then a 1146 over a 1225 over a 1726, then the lowest fact UID |
+| `embeddableThingsQuery` | after this UID (`''` = the first page); how many; only these things (null = any); only things with a fact in this collection (null = any); temporal kinds; number kinds. Pages follow the text order of the UID column, not the numeric one |
+| `countEmbeddableThingsQuery` | the last four of `embeddableThingsQuery` |
+| `embedTextPartsQuery` | things; the public collections; name relations (1980 and its subtypes). A thing with no public or global defining fact is read from the collections that define it |
+| `supertypes`, `subtypes`, `classified`, `factsAboutIndividual`, `allFactsInvolvingEntity` | the thing; scope (*null reads all*) |
+| `classifiedMultiple` | kinds; scope (*null reads all*) |
+| `allRelatedFactsQuery`, `allRelatedFactsQueryb` | two things, the facts from the first to the second (`b`: from the second to the first); scope (*null reads all*) |
+| `allRelatedFactsQueryc`, `allRelatedFactsQueryd` | the thing, on the left (`d`: on the right); relation types; scope (*null reads all*) |
+| `factsOnEitherEndQuery` | the thing; exact relation types; scope. Each fact once; which end plays which role is the caller's to read |
+| `factsByRelationTypeQuery`, `countFactsByRelationTypeQuery` | relation types; scope (*null reads all*); skip and how many (not the count) |
+| `specializationHierarchyInline` | the thing; relation types; scope (*null reads all*). Every ancestor's full set of parents; the order within a level is unspecified, so sort before taking "the first parent" |
+| `getFactsBatch`, `getFactsBatchOnRelationType` | (relation types;) skip; how many. No scope: every collection |
+
 ## READS ACROSS COLLECTIONS
 A caller sees global facts and the facts of their visible collections. This is every place Archivist reads facts, or something built from facts, where that rule could be broken, with what it means for other users. `src/__tests__/unscoped-read-policy.spec.ts` compares the list with the code both ways, so a new read fails the unit tests until it is added here, and a removed one until it is taken out.
 
 **What is listed.** One entry for each symbol and kind of read, with `×N` when there are several:
 - `sql`: SQL that names `facts`, `fact_history`, `fact_rows`, `entities` or `entity_embeddings` after `FROM` or `JOIN`, filtered or not;
 - `cache`: a read of the lineage and subtype caches in Redis, which hold one answer for everyone;
-- `helper`: a use of a name listed below, of any `_…Internal` method, or of a shared query run by its name;
+- `helper`: a use of a name listed below, or of any `_…Internal` method;
 - `scope`: `null` or `undefined` where a scope belongs, which many queries read as "every collection".
 
 **The columns.** *Affects others* says what a fact in a collection the user can't see can change for them: what they **see**, what they **are refused**, or what **runs** when they call a method; or no. *Covered by* names the open issue that settles it, or says why it is safe. "The caller's collections are passed in" was decided by following the callers, because the SQL can't show it.
@@ -605,9 +633,6 @@ A caller sees global facts and the facts of their visible collections. This is e
 | `gellish-base/gellish-base.service.ts` | `_getFactInternal` scope | one stored fact by its UID | is refused | #195: its callers decide access on the fact before answering, except `assertUpdatesKeepGrounded` |
 | `gellish-base/gellish-base.service.ts` | `_getDefinitiveFactsInternal` scope | a thing's defining facts | sees | #190, #196: used by `relateByTriple` |
 | `graph/graph.service.pg.ts` | `findFactByTriplet` sql; `findFactByTripletAndField` sql; `findClassificationFact` sql; `findFactByRelationship` sql; `findNameOf` sql; `findClassifiedEntityByName` sql | stored facts, names and things by their kind and name, for scaffold | no | safe: the caller's collections are passed in |
-| `graph/queries.pg.ts` | `entity` sql | any name of a thing | no | #202: nothing runs it any more |
-| `graph/queries.pg.ts` | `fact` sql; `facts` sql; `entities` sql; `partialDefs` sql; `specializationHierarchy` sql; `allSubtypePaths` sql; `intendedFunctionsDef` sql | a fact, a thing's names, a chain, or a kind's functions | no | safe: no request reaches them. They have no collection filter, so whoever runs one has to filter; running one by its name through `execQuery` is listed as a read of its own |
-| `graph/queries.pg.ts` | `specializationFact` sql; `qualificationFact` sql; `qualificationsFact` sql; `classificationFact` sql; `factFromFactUID` sql; `synonyms` sql; `inverses` sql; `intrinsicAspectsDef` sql; `qualitativeAspectsDef` sql; `qualificationsOfAspect` sql; `partsDef` sql; `collectionsDef` sql; `getListOfKindsQuery` sql; `countKindsQuery` sql | a thing's facts of one kind, and lists of kinds | no | safe: no request reaches them. They take the caller's collections, and null would read every one; running one by its name through `execQuery` is listed as a read of its own |
 | `graph/queries.pg.ts` | `getFactsBatch` sql; `getFactsBatchOnRelationType` sql | pages of all facts | sees | #195: see `getBatchFacts` |
 | `graph/queries.pg.ts` | `getFactsCount` sql | how many facts there are | no | safe: one number about the whole graph |
 | `graph/queries.pg.ts` | `allFactsInvolvingEntity` sql | every fact that mentions a thing | is refused | #190: its callers pass null on purpose, and are listed in `entity/entity.service.ts` |
@@ -665,9 +690,9 @@ A caller sees global facts and the facts of their visible collections. This is e
 | `resolve/resolve.service.ts` | `readsFor.requiredRoles` helper | the roles a relation requires, shown on its card | sees | #104 |
 | `resolve/resolve.service.ts` | `readsFor.coneOf` cache; `readsFor.canPlay` cache | subtypes and lineages; players are read in the caller's collections | sees | #178 |
 | `search/never-fuzzy.ts` | `coneOf` cache; `conesOf` cache | a kind's subtypes | sees | #178 |
-| `search/search.service.ts` | `executeSearch` scope ×2 | names that match a plain search | sees | #133 |
+| `search/search.service.ts` | `executeSearch` scope | names that match a plain search | sees | #133 |
 | `search/search.service.ts` | `searchHybrid` scope | nothing: null means no narrowing to one collection | no | safe: the caller's collections are passed beside it, and an empty list answers nothing |
-| `search/search.service.ts` | `searchGeneralByUID` cache; `searchHybrid` cache ×5; `conesOf` cache; `namingRelTypes` cache ×2; `kindCone` cache ×2; `coneOf` cache | the subtypes a search is limited to | sees | #178 |
+| `search/search.service.ts` | `searchHybrid` cache ×5; `conesOf` cache; `namingRelTypes` cache ×2; `kindCone` cache ×2; `coneOf` cache | the subtypes a search is limited to | sees | #178 |
 | `stats/checks.sql.ts` | `rootlessKindsSweepQuery` sql | kinds that never reach "anything" | sees | #134 |
 | `stats/checks.sql.ts` | `undefinedThingsSweepQuery` sql; `nameDriftSweepQuery` sql; `sweepItemsContextQuery` sql | undefined things, differing names, and what each is called | sees | #134 |
 | `stats/checks.sql.ts` | `taxonomyEntitiesQuery` sql; `rowCountsQuery` sql; `uidSequencesQuery` sql; `rootlessKindsCountsQuery` sql; `danglingCollectionsQuery` sql; `unrootedRelationsQuery` sql; `embeddedCountQuery` sql | counts over the whole graph | no | safe: numbers only, the same for everyone by design |

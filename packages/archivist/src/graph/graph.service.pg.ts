@@ -1,7 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Pool } from "pg";
 import { ConfigService } from "@nestjs/config";
-import * as queries from "./queries.pg";
 import {
   currentScope,
   runInScope,
@@ -94,27 +93,18 @@ export class GraphServicePg {
   }
 
   /**
-   * Answers the rows of a query, given as SQL or by the name of an export of
-   * queries.pg. UIDs come back as text. `settings` are Postgres settings that
-   * hold for this one statement only.
+   * Answers the rows of a query, given as SQL. UIDs come back as text.
+   * `settings` are Postgres settings that hold for this one statement only.
    */
   async execQuery<T = Record<string, unknown>>(
-    queryNameOrString: string,
-    params = null,
+    sql: string,
+    params: unknown[] = [],
     settings?: Record<string, string>,
   ): Promise<T[]> {
-    const query = queries[queryNameOrString] || queryNameOrString;
-
-    if (!query) {
-      throw new Error(`Query not found: ${queryNameOrString}`);
-    }
-
-    const pgParams = this.convertToPostgresParams(queryNameOrString, params);
-
     try {
       const result = settings
-        ? await this.queryWithSettings(query, pgParams, settings)
-        : await this.query(query, pgParams);
+        ? await this.queryWithSettings(sql, params, settings)
+        : await this.query(sql, params);
       return this.mapPostgresResult<T>(result);
     } catch (error) {
       this.logger.error("PostgreSQL query error:", error);
@@ -124,10 +114,10 @@ export class GraphServicePg {
 
   /** Runs a write, given as execQuery takes it, and answers its rows. */
   async execWriteQuery<T = Record<string, unknown>>(
-    queryNameOrString: string,
-    params = null,
+    sql: string,
+    params: unknown[] = [],
   ): Promise<T[]> {
-    return this.execQuery<T>(queryNameOrString, params);
+    return this.execQuery<T>(sql, params);
   }
 
   /**
@@ -512,134 +502,6 @@ export class GraphServicePg {
       [relationUid, typeUid, name, visibleCollections],
     );
     return row?.lh_object_uid;
-  }
-
-  /** Answers a query's parameters in the order its SQL numbers them. */
-  private convertToPostgresParams(queryName: string, params: any): any[] {
-    if (!params) return [];
-
-    if (Array.isArray(params)) {
-      return params;
-    }
-
-    const parameterMappings = {
-      fact: ["uid"],
-      facts: ["uids"],
-      entity: ["uid"],
-      entities: ["uids"],
-      partialDefs: ["uid"],
-      textSearchQuery: [
-        "relTypeUIDs",
-        "exactMatch",
-        "searchTerm",
-        "collectionUID",
-        "filterUIDs",
-        "skip",
-        "pageSize",
-        "visibleCollections",
-      ],
-      countTextSearchQuery: [
-        "relTypeUIDs",
-        "exactMatch",
-        "searchTerm",
-        "collectionUID",
-        "filterUIDs",
-        "visibleCollections",
-      ],
-      uidSearchQuery: [
-        "relTypeUIDs",
-        "searchTerm",
-        "collectionUID",
-        "skip",
-        "pageSize",
-        "visibleCollections",
-      ],
-      countUIDSearchQuery: [
-        "relTypeUIDs",
-        "searchTerm",
-        "collectionUID",
-        "visibleCollections",
-      ],
-      specializationHierarchy: ["uid", "rel_type_uids"],
-      allSubtypePaths: ["uid"],
-      specializationFact: ["uid"],
-      qualificationFact: ["uid"],
-      qualificationsFact: ["uid"],
-      supertypes: ["uid"],
-      subtypes: ["uid"],
-      classified: ["uid"],
-      classificationFact: ["uid"],
-      factFromFactUID: ["factUID"],
-      synonyms: ["uid"],
-      inverses: ["uid"],
-      factsAboutIndividual: ["uid"],
-      intrinsicAspectsDef: ["uid"],
-      qualitativeAspectsDef: ["uid"],
-      qualificationsOfAspect: ["uid"],
-      partsDef: ["uid"],
-      collectionsDef: ["uid"],
-      allFactsInvolvingEntity: ["uid"],
-      deleteFactQuery: ["uid"],
-      deleteEntityQuery: ["uid"],
-      getFactsBatch: ["skip", "range"],
-      getFactsBatchOnRelationType: ["relationTypeUIDs", "skip", "range"],
-      getListOfKindsQuery: ["sortOrder", "sortField", "skip", "pageSize"],
-      reparentKindQuery: [
-        "uid",
-        "newParentUID",
-        "partialDefinition",
-        "fullDefinition",
-        "latestUpdate",
-      ],
-      removeSupertypeQuery: ["uid", "supertypeUid"],
-      allRelatedFactsQuery: ["start_uid", "end_uid"],
-      allRelatedFactsQueryb: ["start_uid", "end_uid"],
-      allRelatedFactsQueryc: ["start_uid", "rel_type_uids"],
-      allRelatedFactsQueryd: ["start_uid", "rel_type_uids"],
-      highestUID: ["minThreshold", "maxThreshold"],
-    };
-
-    const mapping =
-      parameterMappings[queryName] ||
-      parameterMappings[
-        Object.keys(queries).find((key) => queries[key] === queryName)
-      ];
-
-    if (!mapping) {
-      if (
-        queryName === "createFact" ||
-        queryName.includes("INSERT INTO facts")
-      ) {
-        const props = params.properties || {};
-        return [
-          props.fact_uid,
-          params.lh_object_uid || props.lh_object_uid,
-          params.rh_object_uid || props.rh_object_uid,
-          props.rel_type_uid,
-          props.lh_object_name,
-          props.rh_object_name,
-          props.rel_type_name,
-          props.partial_definition,
-          props.full_definition,
-          props.collection_uid,
-          props.collection_name,
-          props.language_uid,
-          props.language,
-          props.approval_status,
-          props.author,
-          props.reference,
-        ];
-      }
-      return [];
-    }
-
-    return mapping.map((paramName) => {
-      const value = params[paramName];
-      if (typeof value === "object" && value?.toNumber) {
-        return value.toNumber();
-      }
-      return value;
-    });
   }
 
   /**
