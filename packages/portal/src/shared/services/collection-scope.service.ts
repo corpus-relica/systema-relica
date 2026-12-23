@@ -313,6 +313,13 @@ export class CollectionScopeService {
     private readonly archivistClient: ArchivistSocketClient,
   ) {}
 
+  /**
+   * Answers what the account behind a token may see and write: its own
+   * collections and the public ones, with its default collection, its
+   * environment and its person.
+   * @throws forbidden when it sees no collection, service unavailable when its
+   * settings or the public collections can't be read
+   */
   async resolveForJwt(jwt: string): Promise<CollectionScopeResult> {
     let userSettings: {
       default_collection_id: Uid | null;

@@ -83,6 +83,12 @@ export class PullHandlers {
     return result;
   }
 
+  /**
+   * Writes a caller's drafts, new facts and changed ones, and answers which
+   * were created, updated or failed.
+   * @throws without the caller's description or any draft, and before writing
+   * anything when the caller may not make one of the changes
+   */
   async handlePushPersist(
     payload: { drafts: any[]; callerScope?: unknown },
     _client: Socket,

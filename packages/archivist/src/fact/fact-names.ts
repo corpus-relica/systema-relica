@@ -208,6 +208,11 @@ export class FactNames {
     return kinds;
   }
 
+  /**
+   * Names each side of these facts that has no name yet, from the other facts
+   * here, else from what the caller sees, else by the name everyone has for it.
+   * A new thing, and a name that a fact is giving, are left without one.
+   */
   private async fillThingNames(
     facts: any[],
     visible: Uid[] | null,

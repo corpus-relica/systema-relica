@@ -129,6 +129,11 @@ export class AttachService {
     return row as unknown as End;
   }
 
+  /**
+   * Answers what attaching a cut-off thing would write and fix, and every
+   * reason it would be refused.
+   * @throws CreateDeniedError when the caller can't see one of the two things
+   */
   private async judge(
     { breakUid, targetUid, definition }: Attach,
     scope: DeleteScope,

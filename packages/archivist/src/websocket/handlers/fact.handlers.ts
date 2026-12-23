@@ -320,6 +320,11 @@ export class FactHandlers {
     );
   }
 
+  /**
+   * Answers the distinct values of a fact field, from the facts the caller
+   * sees.
+   * @throws without the caller's collections
+   */
   async handleGetUniqueFactValues(data: any, client: Socket) {
     const { field } = data;
     const result = await this.factService.getUniqueFactValues(
