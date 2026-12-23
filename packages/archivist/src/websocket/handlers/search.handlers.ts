@@ -142,7 +142,6 @@ export class SearchHandlers {
       null, // collectionUID
       1, // page
       20, // pageSize
-      null, // filter
       data.visibleCollections,
     );
   }

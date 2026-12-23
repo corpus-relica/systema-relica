@@ -665,9 +665,9 @@ A caller sees global facts and the facts of their visible collections. This is e
 | `resolve/resolve.service.ts` | `readsFor.requiredRoles` helper | the roles a relation requires, shown on its card | sees | #104 |
 | `resolve/resolve.service.ts` | `readsFor.coneOf` cache; `readsFor.canPlay` cache | subtypes and lineages; players are read in the caller's collections | sees | #178 |
 | `search/never-fuzzy.ts` | `coneOf` cache; `conesOf` cache | a kind's subtypes | sees | #178 |
-| `search/search.service.ts` | `executeSearch` scope ×2 | names that match a plain search | sees | #133 |
+| `search/search.service.ts` | `executeSearch` scope | names that match a plain search | sees | #133 |
 | `search/search.service.ts` | `searchHybrid` scope | nothing: null means no narrowing to one collection | no | safe: the caller's collections are passed beside it, and an empty list answers nothing |
-| `search/search.service.ts` | `searchGeneralByUID` cache; `searchHybrid` cache ×5; `conesOf` cache; `namingRelTypes` cache ×2; `kindCone` cache ×2; `coneOf` cache | the subtypes a search is limited to | sees | #178 |
+| `search/search.service.ts` | `searchHybrid` cache ×5; `conesOf` cache; `namingRelTypes` cache ×2; `kindCone` cache ×2; `coneOf` cache | the subtypes a search is limited to | sees | #178 |
 | `stats/checks.sql.ts` | `rootlessKindsSweepQuery` sql | kinds that never reach "anything" | sees | #134 |
 | `stats/checks.sql.ts` | `undefinedThingsSweepQuery` sql; `nameDriftSweepQuery` sql; `sweepItemsContextQuery` sql | undefined things, differing names, and what each is called | sees | #134 |
 | `stats/checks.sql.ts` | `taxonomyEntitiesQuery` sql; `rowCountsQuery` sql; `uidSequencesQuery` sql; `rootlessKindsCountsQuery` sql; `danglingCollectionsQuery` sql; `unrootedRelationsQuery` sql; `embeddedCountQuery` sql | counts over the whole graph | no | safe: numbers only, the same for everyone by design |

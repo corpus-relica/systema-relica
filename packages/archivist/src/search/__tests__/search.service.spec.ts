@@ -2,6 +2,8 @@ import { SearchService } from "../search.service";
 import {
   countIndividualsOfKindsQuery,
   countTextSearchQuery,
+  countUIDSearchQuery,
+  uidSearchQuery,
   individualsOfKindsQuery,
   nameTextOf,
   textSearchQuery,
@@ -226,7 +228,7 @@ describe("SearchService pickers restricted to a kind", () => {
       );
 
       expect(graph.execQuery.mock.calls[0][0]).toBe(textSearchQuery);
-      expect(graph.execQuery.mock.calls[0][1].filterUIDs).toEqual([
+      expect(graph.execQuery.mock.calls[0][1][4]).toEqual([
         "100",
         "200",
         "300",
@@ -244,7 +246,7 @@ describe("SearchService pickers restricted to a kind", () => {
         VISIBLE,
       );
 
-      expect(graph.execQuery.mock.calls[0][1].filterUIDs).toEqual(["100"]);
+      expect(graph.execQuery.mock.calls[0][1][4]).toEqual(["100"]);
     });
 
     it("leaves out each excluded kind and its subtypes (#1122)", async () => {
@@ -267,10 +269,7 @@ describe("SearchService pickers restricted to a kind", () => {
         VISIBLE,
       );
 
-      expect(graph.execQuery.mock.calls[0][1].filterUIDs).toEqual([
-        "100",
-        "200",
-      ]);
+      expect(graph.execQuery.mock.calls[0][1][4]).toEqual(["100", "200"]);
     });
 
     it("leaves out values on request, every qualification relation (#1123)", async () => {
@@ -289,7 +288,7 @@ describe("SearchService pickers restricted to a kind", () => {
       );
 
       const [, params] = graph.execQuery.mock.calls[0];
-      expect(params.relTypeUIDs).toEqual([
+      expect(params[0]).toEqual([
         "1146",
         "5277",
         "1225",
@@ -299,7 +298,7 @@ describe("SearchService pickers restricted to a kind", () => {
         "1982",
         "5523",
       ]);
-      expect(params.filterUIDs).toEqual(["100", "200"]);
+      expect(params[4]).toEqual(["100", "200"]);
     });
 
     it("lists values without the request", async () => {
@@ -317,7 +316,7 @@ describe("SearchService pickers restricted to a kind", () => {
         VISIBLE,
       );
 
-      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toEqual(ALL_NAMES);
+      expect(graph.execQuery.mock.calls[0][1][0]).toEqual(ALL_NAMES);
     });
 
     it("lists nothing when exclude leaves no kind, never everything", async () => {
@@ -351,7 +350,7 @@ describe("SearchService pickers restricted to a kind", () => {
         "1225",
         "1980",
       ]);
-      expect(graph.execQuery.mock.calls[0][1].filterUIDs).toEqual([]);
+      expect(graph.execQuery.mock.calls[0][1][4]).toEqual([]);
     });
   });
 
@@ -375,7 +374,7 @@ describe("SearchService pickers restricted to a kind", () => {
       );
 
       expect(graph.execQuery.mock.calls[0][0]).toBe(textSearchQuery);
-      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toEqual(ALL_NAMES);
+      expect(graph.execQuery.mock.calls[0][1][0]).toEqual(ALL_NAMES);
     });
 
     it("picks up a new kind of name from the taxonomy, no code change", async () => {
@@ -393,7 +392,7 @@ describe("SearchService pickers restricted to a kind", () => {
         VISIBLE,
       );
 
-      expect(graph.execQuery.mock.calls[0][1].relTypeUIDs).toContain("5350");
+      expect(graph.execQuery.mock.calls[0][1][0]).toContain("5350");
     });
 
     it("reads a symbol from the right-hand name, the way the library stores it", () => {
@@ -404,6 +403,53 @@ describe("SearchService pickers restricted to a kind", () => {
         "(CASE WHEN f.rel_type_uid = '5523' AND f.rel_type_name = 'is symbolised by' THEN f.rh_object_name ELSE f.lh_object_name END)",
       );
     });
+  });
+
+  it("sends an empty or missing scope as null to every plain search and its count, in the order the SQL numbers them", async () => {
+    const parametersOf = async (run: () => Promise<unknown>) => {
+      graph.execQuery.mockClear();
+      await run();
+      return graph.execQuery.mock.calls;
+    };
+    const text = (relTypes: Uid[], exact = false) => [
+      [textSearchQuery, [relTypes, exact, "car", "7", [], 20, 10, null]],
+      [countTextSearchQuery, [relTypes, exact, "car", "7", [], null]],
+    ];
+    const uid = (relTypes: Uid[]) => [
+      [uidSearchQuery, [relTypes, "9", "7", 20, 10, null]],
+      [countUIDSearchQuery, [relTypes, "9", "7", null]],
+    ];
+
+    for (const scope of [[], undefined]) {
+      expect(
+        await parametersOf(() =>
+          service.searchGeneral("car", "7", 3, 10, null, true, scope),
+        ),
+      ).toEqual(text(["1146", "1225", "1980"], true));
+      expect(
+        await parametersOf(() =>
+          service.searchIndividuals("car", "7", 3, 10, scope),
+        ),
+      ).toEqual(text(["1225"]));
+      expect(
+        await parametersOf(() => service.searchKinds("car", "7", 3, 10, scope)),
+      ).toEqual(text(["1146", "1981"]));
+      expect(
+        await parametersOf(() =>
+          service.searchGeneralByUID("9", "7", 3, 10, scope),
+        ),
+      ).toEqual(uid(["1146", "1726", "1981", "1225"]));
+      expect(
+        await parametersOf(() =>
+          service.searchIndividualsByUID("9", "7", 3, 10, scope),
+        ),
+      ).toEqual(uid(["1225"]));
+      expect(
+        await parametersOf(() =>
+          service.searchKindsByUID("9", "7", 3, 10, scope),
+        ),
+      ).toEqual(uid(["1146", "1981"]));
+    }
   });
 
   it.each([

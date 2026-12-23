@@ -228,13 +228,9 @@ export class SearchService {
     return this.executeSearch(
       textSearchQuery,
       countTextSearchQuery,
-      searchTerm,
-      relTypes,
-      cone,
-      collectionUID,
+      [relTypes, exactMatch, searchTerm, collectionUID || "", cone],
       page,
       pageSize,
-      exactMatch,
       visibleCollections,
     );
   }
@@ -248,24 +244,14 @@ export class SearchService {
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
-    filter = null,
     visibleCollections?: Uid[],
   ) {
-    let descendants: Uid[] = [];
-    if (filter) {
-      descendants = await this.cacheService.allDescendantsOf(filter.uid);
-    }
-
     return this.executeSearch(
       uidSearchQuery,
       countUIDSearchQuery,
-      searchTerm,
-      ["1146", "1726", "1981", "1225"], // All entity types
-      descendants,
-      collectionUID,
+      [["1146", "1726", "1981", "1225"], searchTerm, collectionUID || ""],
       page,
       pageSize,
-      false,
       visibleCollections,
     );
   }
@@ -284,13 +270,9 @@ export class SearchService {
     return this.executeSearch(
       textSearchQuery,
       countTextSearchQuery,
-      searchTerm,
-      ["1225"], // Individuals only
-      [],
-      collectionUID,
+      [["1225"], false, searchTerm, collectionUID || "", []],
       page,
       pageSize,
-      false,
       visibleCollections,
     );
   }
@@ -309,13 +291,9 @@ export class SearchService {
     return this.executeSearch(
       uidSearchQuery,
       countUIDSearchQuery,
-      searchTerm,
-      ["1225"], // Individuals only
-      [],
-      collectionUID,
+      [["1225"], searchTerm, collectionUID || ""],
       page,
       pageSize,
-      false,
       visibleCollections,
     );
   }
@@ -334,13 +312,9 @@ export class SearchService {
     return this.executeSearch(
       textSearchQuery,
       countTextSearchQuery,
-      searchTerm,
-      ["1146", "1981"], // Kinds only
-      [],
-      collectionUID,
+      [["1146", "1981"], false, searchTerm, collectionUID || "", []],
       page,
       pageSize,
-      false,
       visibleCollections,
     );
   }
@@ -359,13 +333,9 @@ export class SearchService {
     return this.executeSearch(
       uidSearchQuery,
       countUIDSearchQuery,
-      searchTerm,
-      ["1146", "1981"], // Kinds only
-      [],
-      collectionUID,
+      [["1146", "1981"], searchTerm, collectionUID || ""],
       page,
       pageSize,
-      false,
       visibleCollections,
     );
   }
@@ -692,60 +662,32 @@ export class SearchService {
   }
 
   /**
-   * Core search execution logic (previously in ExecuteSearchQueryService)
+   * Answers one page of a plain search and how many rows there are in all.
+   * `filters` are the parameters the search and its count share; an empty or
+   * missing scope reads every collection.
    */
   private async executeSearch(
     searchQuery: string,
     countQuery: string,
-    searchTerm: string,
-    relTypeUIDs: Uid[] = [],
-    filterUIDs: Uid[] = [],
-    /** Only names stored in this collection; none: every visible one. */
-    collectionUID: Uid | undefined,
-    page = 1,
-    pageSize = 10,
-    exactMatch = false,
+    filters: unknown[],
+    page: number,
+    pageSize: number,
     visibleCollections?: Uid[],
   ) {
-    const skip = (page - 1) * pageSize;
-
-    // Execute the search query
-    const result = await this.graphService.execQuery(searchQuery, {
-      searchTerm,
-      relTypeUIDs,
-      filterUIDs,
-      collectionUID: collectionUID || "",
-      skip: skip,
-      pageSize: pageSize,
-      exactMatch,
-      visibleCollections: visibleCollections?.length
-        ? visibleCollections
-        : null,
-    });
-
-    // Transform results
-    const transformedResult = result.map((item) =>
-      this.graphService.transformResult(item),
-    );
-
-    // Execute count query
-    const countResult = await this.graphService.execQuery(countQuery, {
-      searchTerm,
-      relTypeUIDs,
-      filterUIDs,
-      collectionUID: collectionUID || "",
-      exactMatch,
-      visibleCollections: visibleCollections?.length
-        ? visibleCollections
-        : null,
-    });
-
-    // PostgreSQL returns plain objects
-    const totalCount = countResult[0]?.total ?? 0;
-
+    const visible = visibleCollections?.length ? visibleCollections : null;
+    const rows = await this.graphService.execQuery(searchQuery, [
+      ...filters,
+      (page - 1) * pageSize,
+      pageSize,
+      visible,
+    ]);
+    const [count] = await this.graphService.execQuery(countQuery, [
+      ...filters,
+      visible,
+    ]);
     return {
-      facts: transformedResult,
-      totalCount,
+      facts: rows.map((row) => this.graphService.transformResult(row)),
+      totalCount: count?.total ?? 0,
     };
   }
 
