@@ -32,6 +32,7 @@ server installs are the other ways to run Relica.
 - [#104](https://github.com/corpus-relica/systema-relica/issues/104): Archivist's role checks read role rules from every collection, so a fact in one user's private collection changes what is accepted for everyone, and a refusal can name a role only that user can see.
 - [#174](https://github.com/corpus-relica/systema-relica/issues/174): a signed-in user who is not an admin can probably install a graph method by writing its facts directly, since only the method-authoring routes check for an admin. An installed method is offered to every user and runs with the authority of whoever calls it. Found by reading the code, not yet reproduced.
 - [#178](https://github.com/corpus-relica/systema-relica/issues/178): a signed-in user can write, in their own collection, a fact that gives a public kind another supertype. It changes that kind's category and the methods offered on its things for every user, and nobody else can see the fact, admins included.
+- [#183](https://github.com/corpus-relica/systema-relica/issues/183): a signed-in user who sends a fact with a guessed UID and a wrong name is answered with the thing's real names, even when it exists only in another user's private collection. Only names are shown this way, not the facts.
 
 ## Reporting a weakness
 
