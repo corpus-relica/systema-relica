@@ -104,6 +104,16 @@ Portal holds every UID as the one `Uid` type of `@relica/types` (#26): digits (`
 - **Service Dependencies**: ALL services must be accessible (Archivist, Aperture, Clarity, Prism, Shutter, NOUS)
 - **Docker Configuration**: Lightweight container with service discovery configuration
 
+## THE SOCKET SESSION
+
+`PortalGateway` (`src/gateways/portal.gateway.ts`) keeps one `ConnectedClient` for each signed-in socket, from `auth` until it disconnects or signs in again. Who the caller is and what they may see come from it, never from a payload.
+
+- **The access token is kept, to act as the user.** NOUS and definition generation read the graph through Portal with the asker's own token (ADR-026). It lives in memory as long as the socket does, is replaced when the socket signs in again (a token lasts 15 minutes), and is never logged and never part of an answer.
+- **Some sessions have no token to forward**: guests, and sessions signed in with an API token (`srt_…`). An API token carries no collections, so with it every read would come back empty, with no error. Whatever needs the token refuses when there is none; it never goes on without one.
+- **A change made on the socket is the person's**: it carries the origin `"user"`, whatever the payload claims. The agent changes the environment only over REST, where the origin is `"agent"` (next section). A change with no origin reads as nobody's: a cascade, or unknown.
+- **A handler that deletes, renames or updates a collection signs the caller in before it reads the payload**, so an anonymous caller learns nothing about what a payload should look like. Many of the older load and unload handlers still check the payload first.
+- **Only an admin may rebuild the caches**: a rebuild is for a new or restored database, and it overwrites writes made while it runs.
+
 ## THE AGENT'S ENVIRONMENT ROUTES (#995, ADR-027)
 
 `EnvironmentManagementService` (`src/environment/`) is the agent's way to change a user's environment: the nine `POST /environment/*` routes NOUS calls (load, unload, select, clear). The same operations exist as WebSocket actions.
