@@ -34,6 +34,11 @@ server installs are the other ways to run Relica.
 - [#178](https://github.com/corpus-relica/systema-relica/issues/178): a signed-in user can write, in their own collection, a fact that gives a public kind another supertype. It changes that kind's category and the methods offered on its things for every user, and nobody else can see the fact, admins included.
 - [#183](https://github.com/corpus-relica/systema-relica/issues/183): a signed-in user who sends a fact with a guessed UID and a wrong name is answered with the thing's real names, even when it exists only in another user's private collection. Only names are shown this way, not the facts.
 - [#190](https://github.com/corpus-relica/systema-relica/issues/190): a signed-in user who guesses a UID can write, in their own collection, a fact about a thing that exists only in another user's private collection. The thing's owner can then no longer delete it, and isn't told why. Found by reading the code, not yet reproduced.
+- [#193](https://github.com/corpus-relica/systema-relica/issues/193): `POST /model/scaffold` looks stored facts and names up in every collection, so a caller who puts a guessed fact UID in the payload is answered with that fact, even when it is in another user's private collection.
+- [#194](https://github.com/corpus-relica/systema-relica/issues/194): a GEL query can answer facts that define a thing from another user's private collection, and a query with several statements can match on facts the caller can't see. Found by reading the code, not yet reproduced.
+- [#195](https://github.com/corpus-relica/systema-relica/issues/195): asking about a guessed UID can answer the names and kind of a thing the caller can't see, and some refusals tell that a hidden fact exists. Found by reading the code, not yet reproduced.
+- [#196](https://github.com/corpus-relica/systema-relica/issues/196): when a write leaves out the name of a thing, Archivist can fill it in from another user's private fact, and store it where others read it. Found by reading the code, not yet reproduced.
+- [#197](https://github.com/corpus-relica/systema-relica/issues/197): guest tokens, meant only for creating the first admin, are still given out and accepted after setup is done, so someone without an account can use routes meant for signed-in users, such as running a query.
 
 ## Reporting a weakness
 
