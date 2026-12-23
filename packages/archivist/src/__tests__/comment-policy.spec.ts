@@ -74,39 +74,148 @@ const DOC_COMMENTS_KEPT = [
 const READ_BY_A_TOOL =
   /^\/\/\s*(orientation-policy:|e2e-policy-exception:|prettier-ignore\b|@ts-expect-error\b|eslint-disable(-next-line|-line)?\s+\S+.*\s--\s+\S)/;
 
-function commentsOf(path: string): { line: number; text: string }[] {
-  const source = readFileSync(join(REPO, path), "utf8");
-  const found: { line: number; text: string }[] = [];
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const seen = new Set<number>();
-  const visit = (node: ts.Node) => {
-    for (const ranges of [
-      ts.getLeadingCommentRanges(source, node.getFullStart()),
-      ts.getTrailingCommentRanges(source, node.getEnd()),
-    ]) {
-      for (const range of ranges ?? []) {
-        if (seen.has(range.pos)) continue;
-        seen.add(range.pos);
-        found.push({
-          line: file.getLineAndCharacterOfPosition(range.pos).line + 1,
-          text: source.slice(range.pos, range.end),
-        });
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  return found;
+interface Comment {
+  line: number;
+  text: string;
+  isDocstring: boolean;
 }
 
-describe("files cleaned under the no-comments rule", () => {
-  it("keep only comments a tool reads", () => {
+const isFunctionWithBody = (node: ts.Node | undefined): boolean =>
+  !!node && ts.isFunctionLike(node) && "body" in node && !!node.body;
+
+function declaresFunction(node: ts.Node): boolean {
+  if (ts.isVariableStatement(node)) {
+    return node.declarationList.declarations.some((declaration) =>
+      isFunctionWithBody(declaration.initializer),
+    );
+  }
+  if (ts.isPropertyDeclaration(node) || ts.isPropertyAssignment(node)) {
+    return isFunctionWithBody(node.initializer);
+  }
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isMethodSignature(node) ||
+    ts.isAccessor(node) ||
+    ts.isConstructorDeclaration(node)
+  );
+}
+
+/** Lists the comments of a source, telling apart the docstrings directly above a function outside any function's body. */
+function commentsIn(path: string, source: string): Comment[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const found = new Map<number, Comment>();
+  const add = (range: ts.CommentRange, isDocstring: boolean) => {
+    if (found.has(range.pos)) return;
+    found.set(range.pos, {
+      line: file.getLineAndCharacterOfPosition(range.pos).line + 1,
+      text: source.slice(range.pos, range.end),
+      isDocstring,
+    });
+  };
+  const visit = (node: ts.Node, inBody: boolean) => {
+    const isList = node.kind === ts.SyntaxKind.SyntaxList;
+    const leading = isList
+      ? []
+      : ts.getLeadingCommentRanges(source, node.getFullStart()) ?? [];
+    const isTarget = !inBody && declaresFunction(node);
+    leading.forEach((range, index) => {
+      const isLast = index === leading.length - 1;
+      const isDoc = source.startsWith("/**", range.pos);
+      add(range, isTarget && isLast && isDoc);
+    });
+    for (const range of ts.getTrailingCommentRanges(source, node.getEnd()) ??
+      []) {
+      add(range, false);
+    }
+    const parentIsFunction = !!node.parent && ts.isFunctionLike(node.parent);
+    const entersBody = parentIsFunction && ts.isBlock(node);
+    for (const child of node.getChildren(file)) {
+      visit(child, inBody || entersBody);
+    }
+  };
+  for (const statement of file.statements) visit(statement, false);
+  visit(file.endOfFileToken, false);
+  return [...found.values()].sort((a, b) => a.line - b.line);
+}
+
+const commentsOf = (path: string) =>
+  commentsIn(path, readFileSync(join(REPO, path), "utf8"));
+
+const strayIn = (comments: Comment[]) =>
+  comments.filter(
+    ({ text, isDocstring }) => !isDocstring && !READ_BY_A_TOOL.test(text),
+  );
+
+describe("files cleaned under the comments rule", () => {
+  it("keep only docstrings above functions and comments a tool reads", () => {
     const stray = CLEANED.flatMap((path) =>
-      commentsOf(path)
-        .filter(({ text }) => !READ_BY_A_TOOL.test(text))
-        .map(({ line, text }) => `${path}:${line}: ${text.split("\n")[0]}`),
+      strayIn(commentsOf(path)).map(
+        ({ line, text }) => `${path}:${line}: ${text.split("\n")[0]}`,
+      ),
     );
     expect(stray).toEqual([]);
+  });
+});
+
+describe("the comments rule", () => {
+  const strayLines = (source: string) =>
+    strayIn(commentsIn("sample.ts", source)).map(({ line }) => line);
+
+  it("allows a docstring above every form of function", () => {
+    expect(
+      strayLines(`
+/** Answers a. */
+export async function a() {}
+/** Answers b. */
+export const b = () => 1;
+interface I {
+  /** Answers m. */
+  m(): void;
+}
+@Injectable()
+class C {
+  /** Answers c. */
+  @Get()
+  c() {}
+  /** Answers d. */
+  private readonly d = async () => {};
+}
+const o = {
+  /** Answers e. */
+  e() {},
+  /** Answers f. */
+  f: () => 1,
+};
+`),
+    ).toEqual([]);
+  });
+
+  it("refuses comments in bodies, line comments above functions and doc comments on anything else", () => {
+    expect(
+      strayLines(`/** A header. */
+import x from "x";
+/** A constant. */
+const n = 1;
+// A line comment.
+function a() {
+  // In a body.
+  /** A docstring on an inner function. */
+  const inner = () => 1;
+  return inner(); // Trailing.
+}
+/** Not directly above. */
+/** Answers b. */
+function b() {}
+class C {
+  /** A field. */
+  field = 1;
+}
+/* A block comment. */
+function c() {}
+// At the end.
+`),
+    ).toEqual([1, 3, 5, 7, 8, 10, 12, 16, 19, 21]);
   });
 });
 
