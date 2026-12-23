@@ -46,45 +46,17 @@ import { MethodResolutionService, TypeDetectorService } from "./resolution";
 import { ResolvedResult, EntityNature } from "./resolution/resolution.types";
 import { Uid } from "@relica/types";
 
-/**
- * Hard cap on recursive DSL call-step depth. Dev-time loop protection; adjust
- * if the method catalog grows legitimately deep call chains. See DSLCallStep
- * docs for the full rationale.
- */
 export const MAX_CALL_DEPTH = 10;
 
-/**
- * A method script stops before its next step once it has run this long, so
- * the caller gets an answer before the dry runs' 120 s request timeout
- * (DRY_RUN_TIMEOUT_MS in websocket-clients). The rest of that time is left
- * for Submit's verdict on what the steps made (#1264, #1265).
- */
 export const SCRIPT_TIME_BUDGET_MS = 90_000;
 
-/**
- * A real invoke longer than this is rolled back and writes nothing (#1054):
- * the dry runs' budget plus time for Submit's check before the COMMIT
- * (#1266), as a script commit has (SCRIPT_COMMIT_TIME_LIMIT_MS).
- */
 export const INVOKE_TIME_LIMIT_MS = SCRIPT_TIME_BUDGET_MS + 15_000;
 
-/**
- * A script commit is rolled back past this (#1276): the steps' own budget
- * (SCRIPT_TIME_BUDGET_MS) plus time for Submit's check and the key, still
- * under Portal's 120 s wait (DRY_RUN_TIMEOUT_MS), so Archivist says what
- * happened before Portal stops waiting.
- */
 export const SCRIPT_COMMIT_TIME_LIMIT_MS = 105_000;
 
-/**
- * Script commits run one at a time (#1276, operator): each holds one of the
- * pool's database connections for its whole run, 20-60 s for an imported
- * scene, so a second one is refused at once rather than queued.
- */
 export const SCRIPT_COMMIT_BUSY_MESSAGE =
   "Another script is being committed. Nothing was written: try again in a minute.";
 
-/** Thrown inside a script commit to roll it back; answered as `refused`. */
 class ScriptCommitRefused extends Error {
   constructor(
     readonly reason: ScriptCommitRefusal,
@@ -113,20 +85,16 @@ export interface ResolveResult {
 
 const unique = (uids: Uid[]): Uid[] => [...new Set(uids)];
 
-/** Who runs a script: the caller description Portal sends. */
 interface ScriptCaller {
   visibleCollections: Uid[];
   defaultCollectionId?: Uid | null;
   collectionUid?: Uid;
   isAdmin: boolean;
   ownedCollections: Uid[];
-  /** An admin's library edit (#1340): the library is writable. */
   libraryEdit?: boolean;
-  /** Who called (#1454): the author of every fact the script writes. */
   author?: MethodAuthor;
 }
 
-/** What running a script's steps inside a scope gave (runScript). */
 interface ScriptRun {
   done: {
     result: MethodScriptStepResult;
@@ -134,14 +102,10 @@ interface ScriptRun {
     deletedUids: Uid[];
   }[];
   failedStep?: MethodDryRunScriptResult["failedStep"];
-  /** Every row the run made, as read right after its step. */
   madeRows: Map<Uid, Record<string, unknown>>;
-  /** The net created rows, read at the end. */
   created: Record<string, unknown>[];
-  /** Facts that existed before the run and that it deleted. */
   deletedBefore: Uid[];
   validation: DryRunValidation;
-  /** The run's key (script/script-key.ts), when every step ran. */
   key?: string;
 }
 
@@ -149,7 +113,6 @@ interface ScriptRun {
 export class MethodRuntimeService {
   private readonly logger = new Logger(MethodRuntimeService.name);
 
-  /** A script commit is running (one at a time, SCRIPT_COMMIT_BUSY_MESSAGE). */
   private committingScript = false;
 
   constructor(
@@ -162,8 +125,6 @@ export class MethodRuntimeService {
     private readonly graphService: GraphServicePg,
     private readonly resolutionService: MethodResolutionService,
     private readonly typeDetector: TypeDetectorService,
-    // Last and optional: the native `rename` needs it (#1262), and the many
-    // specs that build the runtime by hand don't.
     @Optional()
     private readonly entityRetrievalService?: EntityRetrievalService,
   ) {}
@@ -234,10 +195,8 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Invoke a method and hydrate the created-fact UIDs into full fact rows.
-   * Additive wrapper around `invoke()` for callers (e.g. the viewfinder
-   * commit flow) that need the same fact-row detail dry-run provides, but
-   * with the facts actually persisted.
+   * Runs a method as `invoke` does, and answers the facts it made as whole rows
+   * too.
    */
   async invokeWithFactDetails(
     entityUid: Uid,
@@ -261,8 +220,6 @@ export class MethodRuntimeService {
       ownedCollections,
       { author },
     );
-    // Created fact UIDs live on the raw interpreter result under `raw`
-    // (same shape rule as dryRunInvoke — see the comment there).
     const rawResult: any = (resolved as any).raw ?? resolved;
     const createdFactRows = await this.hydrateFactRows(
       rawResult.createdFacts ?? [],
@@ -287,9 +244,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Internal invoke entry-point that carries the current recursive call depth.
-   * Public `invoke` starts at depth 0; nested DSL call steps delegate here via
-   * the `invokeMethod` callback bound into `MethodContext` with `callDepth + 1`.
+   * Runs a method on a thing, in the scope its caller opened, and answers what
+   * it returned.
+   * @throws if nothing answers the name, or method calls are nested too deep
    */
   private async _invoke(
     entityUid: Uid,
@@ -338,8 +295,6 @@ export class MethodRuntimeService {
         ...(author ? { author } : {}),
         params,
         callDepth,
-        // Nested calls act for the same user, so they inherit isAdmin, the
-        // owned collections, a library edit and the caller (#1454)
         invokeMethod: (
           nestedEntityUid,
           nestedMethodName,
@@ -365,11 +320,6 @@ export class MethodRuntimeService {
 
       let result: MethodResult;
       if (method.native) {
-        // NATIVE (TS-backed) method (#871): call the registered reader instead
-        // of the DSL interpreter. It returns a returnMap in graph currency
-        // (UID / fact-UID refs), which flows through the SAME resolution layer
-        // below — so its hydrated output is indistinguishable from a DSL
-        // method's by construction.
         const reader = NATIVE_READERS[method.native];
         if (!reader) {
           throw new Error(
@@ -388,9 +338,10 @@ export class MethodRuntimeService {
   }
 
   /**
-   * List all methods available for an entity by walking its supertype chain.
-   * Methods on more-specific kinds appear first. The `inherited` flag indicates
-   * whether the method is defined directly on the entity's kind or inherited.
+   * Lists the methods a thing answers to, those of the nearest kind first, each
+   * marked as its own kind's or inherited. With `forIndividuals`, those that a
+   * kind's individuals answer to.
+   * @throws if an individual is asked for its individuals' methods
    */
   async listMethods(
     entityUid: Uid,
@@ -398,8 +349,6 @@ export class MethodRuntimeService {
     options: { forIndividuals?: boolean } = {},
   ): Promise<MethodInfo[]> {
     const { kindUid, chain, side } = await this.resolveDispatchChain(entityUid);
-    // A kind's own menu has the kind's methods; `forIndividuals` asks for the
-    // menu its individuals get instead (#1304), along the same lineage.
     if (options.forIndividuals && side !== "kind") {
       throw new Error(
         `Entity ${entityUid} is an individual, so it has no individuals: list its own methods, or its kind's (${kindUid}) with forIndividuals`,
@@ -434,9 +383,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Dry-run dispatch: resolve which method would fire for a given entity
-   * and method name, without executing it. Returns the resolution chain
-   * and parameter definitions.
+   * Answers which method a name would run on a thing, the kind that defines it
+   * and the parameters it takes. Runs nothing.
+   * @throws if nothing answers the name
    */
   async resolve(
     entityUid: Uid,
@@ -559,24 +508,14 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Dry-run a script of method calls (#1264). Every step goes through the
-   * normal invoke inside ONE rolled-back scope, so a step sees what earlier
-   * steps made, and nothing persists. Steps refer to earlier steps' results
-   * with `$name` / `$name.key` (script/script-refs.ts).
-   *
-   * A step that fails stops the run: the answer has `ok: false`, the failed
-   * step and the steps before it. Denials of the caller's access are thrown
-   * instead, so Portal answers them as it does for a single invoke. A run
-   * that reaches SCRIPT_TIME_BUDGET_MS stops before its next step, so the
-   * caller gets an answer before the 120 s request timeout.
-   *
-   * Each step's wouldCreate is read right after it, inside the scope; its
-   * wouldDelete is read after the rollback, except for facts an earlier
-   * step made, which only ever existed inside the scope. The totals are
-   * netted like dryRunInvoke's: a fact made and then deleted is in neither.
-   * `validation` is Submit's verdict on the totals' wouldCreate (#1265,
-   * verdictOf), whether a step failed or not. `key` is what committing the
-   * script must write (#1276, script/script-key.ts), when every step ran.
+   * Answers what a list of method calls, run as one, would write, delete and
+   * return, and Submit's verdict on what it would write. Writes nothing. Each
+   * step sees what the earlier ones made, and may use what they returned. A
+   * step that fails, or running out of time, stops the run and is part of the
+   * answer. When every step ran, the answer has the key that commits the
+   * script.
+   * @throws if the script is malformed, or the caller may not do what a step
+   * does
    */
   async dryRunScript(
     steps: MethodScriptStep[],
@@ -603,7 +542,6 @@ export class MethodRuntimeService {
       }),
     );
 
-    // Facts that existed before the run are back after the rollback.
     const { deletedBefore } = run;
     const deletedRows = await this.readFactRows(deletedBefore);
     const rowOfDeleted = (uid: Uid) =>
@@ -629,18 +567,13 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Commit a script of method calls (#1276): the same steps as its dry run
-   * (runScript), in one transaction that commits only if every step ran, the
-   * run's key equals the one its dry run answered (so it writes what was
-   * reviewed), and Submit's check accepts what it wrote. Otherwise nothing is
-   * written and the answer says why (`refused`). Cache upkeep and the
-   * deletion and change announcements wait for the COMMIT (#1054).
-   *
-   * One script commit runs at a time; another one meanwhile is refused as
-   * `busy`. A denial of the caller's access, a malformed script or a
-   * reference to a later step is thrown, as for the dry run. A COMMIT that gets no answer is
-   * `uncertain`: it may have been written, and a second commit would make
-   * every new thing twice.
+   * Runs a script that was dry-run and commits it, all or nothing: only when
+   * every step ran, what it wrote is what `key` stands for, and Submit's check
+   * accepts it. Otherwise nothing is written, and the answer says why; while
+   * another script is being committed, that is `busy`. `uncertain` means it may
+   * have been written: committing it again could then make everything twice.
+   * @throws if the script is malformed, or the caller may not do what a step
+   * does
    */
   async commitScript(
     steps: MethodScriptStep[],
@@ -751,7 +684,10 @@ export class MethodRuntimeService {
     };
   }
 
-  /** A script checked before anything runs: its shape, then its references. */
+  /**
+   * Answers a script whose shape and references are sound.
+   * @throws if either isn't
+   */
   private parseScript(steps: MethodScriptStep[]): MethodScriptStep[] {
     const parsed = MethodScriptSchema.safeParse(steps);
     if (!parsed.success) {
@@ -928,10 +864,12 @@ export class MethodRuntimeService {
     }
   }
 
-  /** Clock for the script time budget; tests replace it. */
+  /** Answers the time that a script's budget is measured by. */
   now: () => number = () => Date.now();
 
-  /** Fact rows by UID, in one query. A UID with no row is left out. */
+  /**
+   * Answers facts as whole rows, by UID. One that doesn't exist is left out.
+   */
   private async readFactRows(
     uids: Uid[],
   ): Promise<Map<Uid, Record<string, unknown>>> {
@@ -944,7 +882,10 @@ export class MethodRuntimeService {
     return rows;
   }
 
-  /** The nearest method of that name and side along a dispatch chain. */
+  /**
+   * Answers the method of this name and side on the nearest kind of a chain
+   * that has one, and that kind.
+   */
   private async findOnChain(
     chain: Uid[],
     methodName: string,
@@ -958,8 +899,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Why nothing answers `methodName` (#1304): when the method is on the chain
-   * for the OTHER side, say so, so the caller sends it to the right thing.
+   * Answers the error for a name that no method answers to. When the name is a
+   * method of the other side, a kind's own or its individuals', it says where
+   * to send it.
    */
   private async noMethodError(
     entityUid: Uid,
@@ -982,10 +924,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Kind or individual, for dispatch. `detect` decides for everything that
-   * reaches a category; a thing in none (it throws there) dispatches along
-   * its own lineage all the same (#1262), so methods mounted on "anything"
-   * reach it. Undefined: a fact UID or a thing with no defining fact.
+   * Answers whether a thing takes methods as a kind or as an individual, one in
+   * no category included; undefined for a fact.
+   * @throws if no fact says what the thing is
    */
   private async dispatchNatureOf(
     entityUid: Uid,
@@ -1001,14 +942,10 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Resolve the dispatch chain for an entity.
-   *
-   * - Kind (has 1146 supertype): entity IS a kind, chain = lineageOf(entity) directly,
-   *   side "kind" (1727 wirings)
-   * - Anything else that is classified (1225), or a piece of information
-   *   stored as a value (1726, #1186): `individualDispatchOf` decides the
-   *   kind and chain, side "individual" (2069 wirings); other values are
-   *   refused there
+   * Answers the kind a thing takes its methods from, the kinds to look for one
+   * on, nearest first, and whose methods it takes: a kind's own, or an
+   * individual's.
+   * @throws for a fact, and for a value that takes no methods
    */
   private async resolveDispatchChain(
     entityUid: Uid,
@@ -1017,7 +954,6 @@ export class MethodRuntimeService {
 
     if (nature !== undefined) {
       if (nature === EntityNature.KIND) {
-        // Entity is a kind — walk its own supertype chain
         const chain = await this.cacheService.lineageOf(entityUid);
         return { kindUid: entityUid, chain, side: "kind" };
       }
