@@ -509,6 +509,187 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 - **Time limits** nest: NOUS gives a call 22 s, `PLACE_TIMEOUT_MS` is 24 s, so with the search first the answer fits a WS request's 30 s.
 - **Tests:** `placement/__tests__/spine.spec.ts` (order, the verb tree's pruning, cards, the merge), `placement.service.spec.ts`, `websocket/__tests__/search-suggest-supertype-route.spec.ts`; E2E `placement.e2e.spec.ts` (the real spine and its scope, the verb tree out of the search, the no-cut meaning scan, cards).
 
+## READS ACROSS COLLECTIONS
+A caller sees global facts and the facts of their visible collections. This is every place Archivist reads facts, or something built from facts, where that rule could be broken, with what it means for other users. `src/__tests__/unscoped-read-policy.spec.ts` compares the list with the code both ways, so a new read fails the unit tests until it is added here, and a removed one until it is taken out.
+
+**What is listed.** One entry for each symbol and kind of read, with `×N` when there are several:
+- `sql`: SQL that names `facts`, `fact_history`, `fact_rows`, `entities` or `entity_embeddings` after `FROM` or `JOIN`, filtered or not;
+- `cache`: a read of the lineage and subtype caches in Redis, which hold one answer for everyone;
+- `helper`: a use of a name listed below, of any `_…Internal` method, or of a shared query run by its name;
+- `scope`: `null` or `undefined` where a scope belongs, which many queries read as "every collection".
+
+**The columns.** *Affects others* says what a fact in a collection the user can't see can change for them: what they **see**, what they **are refused**, or what **runs** when they call a method; or no. *Covered by* names the open issue that settles it, or says why it is safe. "The caller's collections are passed in" was decided by following the callers, because the SQL can't show it.
+
+**Adding a read.** Pass the caller's collections if you can. Then add its row, and say what it does to other users. Portal is the only way in from outside, and having few callers, or none, doesn't make a read safe.
+
+**What the test can't tell:**
+- whether a verdict here is true;
+- that a listed query was changed from filtered to unfiltered;
+- that a variable holds `null` or `undefined`, when nothing at that spot looks like a scope;
+- a table name put together at run time;
+- that a call leaves out an optional scope;
+- that an issue named here has been closed;
+- reads in other packages.
+
+### The reads
+| File | Symbols | Reads | Affects others | Covered by |
+|---|---|---|---|---|
+| `cache/cache.service.ts` | `lineageKey` cache; `subtypesKey` cache | the names of the lineage and subtype keys | no | safe: they only build a key; each read through one is listed where it happens |
+| `cache/cache.service.ts` | `reconcile` cache; `reconcileEntity` scope | the 1146 and 1726 facts above a changed thing, to rewrite its lineage and subtypes | sees, is refused, runs | #178, #180: the caches are one copy for everyone, built from the facts of every collection |
+| `cache/taxonomy-invariant.ts` | `checkTaxonomyInvariant` cache ×6, scope | the caches and the facts they are built from, compared | no | safe: a check that E2E specs run on their own database; it answers no request |
+| `cache/taxonomy-rebuild.service.ts` | `computeLineages` sql ×2, scope | every 1146 and 1726 fact | sees, is refused, runs | #178, #180: the rebuild gives the caches the same content as `reconcile` |
+| `cache/taxonomy-rebuild.service.ts` | `prune` cache ×2 | the lineage and subtype keys, to remove stale ones | no | safe: maintenance; it removes keys and answers how many |
+| `embedding/embed-sync.ts` | `loadEmbedSources` cache ×3 | the subtypes of time, numbers and names, which decide what is never embedded | sees | #178: a private supertype can leave a public thing out of meaning search |
+| `embedding/embed-sync.ts` | `storedRowsQuery` sql; `upsertUnchangedEmbeddingsQuery` sql | the stored text hashes | no | safe: maintenance; hashes are compared and never answered |
+| `embedding/embedding-refresh.service.ts` | `definedByQuery` sql; `sync` scope | the things to embed again after a write | no | safe: only UIDs are read here; the text comes from `embedTextPartsQuery`, and the search over it is scoped |
+| `entity-retrieval/entity-retrieval.service.ts` | `getCollections` cache, sql, helper | every individual classified as a kind of collection, then filtered by the caller's collections | sees | #178, #133: a private classification can list another user's public collection twice or under another name, and an empty scope answers every collection |
+| `entity-retrieval/entity-retrieval.service.ts` | `getCollectionFactCount` sql | the number of facts in one collection | no | safe: called only for a collection `getCollections` has decided to answer |
+| `entity-retrieval/entity-retrieval.service.ts` | `updateCollection` sql; `deleteCollection` sql ×2 | the collection's own classification and membership facts, wherever they are stored | is refused | #190: a fact about the collection in a collection the caller can't write to stops its owner |
+| `entity-retrieval/entity-retrieval.service.ts` | `renameEntity` sql | the thing's defining facts, wherever they are stored | is refused, sees | #190, #195: a hidden defining fact stops the owner, with the generic denial. Once allowed, a rename changes the name in everyone's facts on purpose, and answers how many it changed, hidden ones included |
+| `entity-retrieval/entity-retrieval.service.ts` | `renameEntity` cache | the subtypes of the naming relations, whose facts hold a name rather than the thing's own | sees | #178 |
+| `entity-retrieval/entity-retrieval.service.ts` | `renameRefusal` cache, sql | whether the thing is a collection, a method or a system kind | is refused | #178, #99 |
+| `entity-retrieval/entity-retrieval.service.ts` | `collectionReferencesOf` sql | facts elsewhere that name things defined only in this collection | is refused | #190, #195: examples and counts come from the caller's collections, but a hidden definition of a thing makes a drop pass that would be refused, which tells that it exists |
+| `entity-retrieval/entity-retrieval.service.ts` | `cutOffRefusal` sql ×2 | the facts a drop or an empty would delete, for the "anything" rule | is refused | #190, #195: a hidden fact that mentions the thing makes it count as still in use, so the change is refused and the refusal tells that the fact exists. It stops the owner dropping or emptying the collection |
+| `entity-retrieval/entity-retrieval.service.ts` | `emptyCollection` sql | the collection's own name | sees | #178: it comes from any classification of the collection, so a hidden one can give another name |
+| `entity-retrieval/entity-retrieval.service.ts` | `getEntityType` sql | the first defining fact of any thing | sees, is refused | #195, #104: it answers what a hidden UID is, and the role checks use it |
+| `entity/entity.service.ts` | `assertEntityDeletable` scope, helper | every fact that mentions the thing | is refused | #190: a stranger's hidden fact about the thing stops its owner deleting it |
+| `entity/entity.service.ts` | `assertLeavesOthersDefined` helper | whether another thing would be left undefined and still mentioned | is refused | #195, #190: the refusal tells the caller that a hidden fact mentions the thing |
+| `entity/entity.service.ts` | `onlyUsedBy` scope, helper | every fact that mentions a value | sees | #190, #195: a period, point or value that a hidden fact uses is kept, which tells that something uses it |
+| `entity/entity.service.ts` | `factsInvolving` scope, helper; `deleteAll` helper | every fact that mentions what is deleted, and its periods, points and time values | sees | #190, #195: the access check comes first, but a period, point or value that a hidden fact uses is kept, which tells that something uses it |
+| `entity/entity.service.ts` | `timeRelations` cache | the subtypes of "location in time" | is refused | #178 |
+| `entity/time-cascade.ts` | `factsMentioningAnyQuery` sql | every fact that mentions a period, point or time value | sees | #190, #195: a period, point or value that a hidden fact uses is kept, which tells that something uses it |
+| `events/facts-touched.service.ts` | `factsByUidQuery` sql | the facts named by UID after direct SQL | no | safe: maintenance from the server's own network, which Portal doesn't offer; it answers counts |
+| `fact/duplicates.ts` | `storedFactsQuery` sql | facts with the same relation and ends | no | safe: the caller's collections are passed in. Internal writers pass none and compare with everything |
+| `fact/fact-names.ts` | `relationWordingQuery` sql; `relationWordings` helper | a relation's names and phrases | sees | #196: phrases are kept only when public or the caller's, but a private supertype fact's name for the relation counts for everyone |
+| `fact/fact-names.ts` | `anyStoredNameQuery` sql; `complete` helper; `fillThingNames` helper ×2 | the names of things a write left unnamed | sees | #196 |
+| `fact/fact-names.ts` | `exceptionKinds` cache | the subtypes of the relations stored the other way round | sees | #178 |
+| `fact/fact.service.ts` | `getSubtypesCone` cache; `getClassified` cache; `getAllRelatedFactsImpl` cache ×2; `getRelatedOnUIDSubtypeCone` cache; `getFactInstancesOfRelation` cache | the subtypes of a kind or relation; the facts themselves are read in the caller's collections | sees | #178 |
+| `fact/fact.service.ts` | `getFactsAboutKind` helper ×3; `getFactsAboutRole` helper; `getFactsAboutOccurrence` helper ×2; `getFactsAboutRelation` helper ×2 | a kind's partial definitions and role rules, beside facts that are scoped | sees | #195, #104: these four parts ignore the collections the action is given. Portal, the only way in from outside, has no route to it |
+| `fact/fact.service.ts` | `assertUpdatesAllowed` helper | the stored fact an update names | no | safe: access is decided on it before anything is answered, and a hidden fact answers as not found |
+| `fact/fact.service.ts` | `upsertFact` helper | the stored fact an update names | is refused | #190, #195: a fact the caller can't see answers as not found, but in the check for "anything" a hidden fact that mentions the thing makes it count as still in use, so the change is refused and the refusal tells that the fact exists |
+| `fact/fact.service.ts` | `assertUpdatesKeepGrounded` helper | the stored facts a batch of updates names | is refused | #195: a hidden fact takes part in the check, so a refusal can tell that it exists and something of what it says |
+| `fact/fact.service.ts` | `confirmFact` sql; `confirmFactInRelationCone` cache, sql | a fact by its triple, or by lists of ends and relations | no | #195: no request reaches them today; they take no collections, so a route to them would answer hidden facts |
+| `fact/fact.service.ts` | `deleteFact` helper ×3; `deleteFacts` helper ×3 | the stored fact, the uses of a value, and whether the thing stays defined | is refused | #190, #195: a hidden use stops the delete with the generic denial, but a hidden mention of a thing losing its last definition is told, and `deleteFacts` counts hidden facts in the request as gone |
+| `fact/fact.service.ts` | `collectionNameOf` helper | the name of the collection a fact is written to | sees | #196 |
+| `fact/fact.service.ts` | `submitBinaryFact` scope ×2; `submitBinaryFacts` scope ×2 | phrases and duplicates | no | safe: the caller's collections are passed in; null only for internal writers, which describe no caller |
+| `fact/fact.service.ts` | `checkBatch` scope | relation phrases | no | safe: null means public and global phrases only. A relation's private names, and the names filled in, are listed under `fact/fact-names.ts` |
+| `fact/fact.service.ts` | `validateReclassification` cache, scope | every fact the individual takes part in, and the subtypes of "relation" | is refused | #190, #178: a hidden fact that the new kind would break stops the change, with the generic denial |
+| `fact/fact.service.ts` | `getBatchFacts` helper ×2 | pages of all facts, for an export | sees | #195: the action takes no collections. A client method for it exists, and Portal, the only way in from outside, has no route to it |
+| `fact/fact.service.ts` | `getFactsCount` helper | how many facts there are | no | safe: one number about the whole graph, which the dashboard shows everyone |
+| `fact/fact.service.ts` | `getUniqueFactValues` sql ×2; `buildFilteredExportQuery` sql | the facts an export would hold | no | safe: the caller's collections are passed in; an empty list answers nothing |
+| `fact/fact.service.ts` | `relateByTriple` sql, scope ×3; `unrelateByTriple` sql, scope | the facts with this triple | no | safe: the caller's collections are passed in; null only for internal writers |
+| `fact/fact.service.ts` | `relateByTriple` helper ×3 | the first defining fact of each end and of the relation | sees | #190, #196: it tells whether a hidden thing exists, and stores its name |
+| `fact/grounding.ts` | `staysDefinedQuery` sql | whether a thing keeps a definition, and whether anything mentions it | is refused | #195, #190 |
+| `fact/grounding.ts` | `definingRelations` cache | the subtypes of the defining relations | is refused | #178 |
+| `fact/grounding.ts` | `groundingQuery` sql; `belowQuery` sql; `groundingOf` helper; `isGrounded` helper; `cutOffBy` helper; `beforeAndAfter` helper ×2 | every chain of supertypes up to "anything" | is refused | #190, #195: the rule is about the whole graph, and a hidden thing in the way gives the generic denial, but a hidden fact that mentions the thing makes it count as still in use, so the change is refused and the refusal tells that the fact exists |
+| `fact/grounding.ts` | `visibleNamesQuery` sql; `assertNoneCutOff` scope | the names of the things in the way | no | safe: the caller's collections are passed in; null only for internal deletes |
+| `fact/public-collections.ts` | `publicGroupQuery` sql; `publicCollectionsQuery` sql | the public group and its members | no | safe: only global facts count, and only an admin can write one of these |
+| `fact/relation-tree.ts` | `relationTreeOf` sql | the tree a thing belongs to along one relation | no | safe: the caller's collections are passed in |
+| `fact/value-in-use.ts` | `valueUsesQuery` sql | every fact that uses a value | is refused | #190: a use the caller can't see stops the delete, with the generic denial |
+| `gellish-base/entity-metadata.query.ts` | `SEEDS` sql; `ENTITY_METADATA_QUERY` sql; `ENTITY_METADATA_DEPTH_QUERY` sql | nature, category and depth, from facts rather than the caches | no | safe: the caller's collections are passed in |
+| `gellish-base/gellish-base.service.ts` | `_getSpecializationHierarchyImpl` cache | the lineage, which decides which steps are read; the facts are scoped | sees | #178 |
+| `gellish-base/gellish-base.service.ts` | `_getSpecializationHierarchyInternal` scope | the whole chain above a thing | sees, is refused | #104, #195 |
+| `gellish-base/gellish-base.service.ts` | `getSH` helper | the whole chain above a thing, as UIDs | sees | #195: the action takes no collections, and Portal, the only way in from outside, has no route to it |
+| `gellish-base/gellish-base.service.ts` | `getEntities` cache | each thing's subtypes | sees | #178 |
+| `gellish-base/gellish-base.service.ts` | `getEntities` sql, scope; `getSpecializationFacts` scope; `getQualifications` sql; `getFacts` sql; `getDefinitiveFactsBatch` sql; `_getTaxonomyFactsImpl` sql; `_getSpecializationFactImpl` sql; `_getQualificationFactImpl` sql; `_getClassificationFactImpl` sql; `_getSynonymsImpl` sql; `_getInversesImpl` sql; `_getFactImpl` sql | a thing's facts of one kind | no | safe: the caller's collections are passed in; the `…Internal` twins that pass null are listed on their own |
+| `gellish-base/gellish-base.service.ts` | `_getSpecializationFactInternal` scope; `_getSynonymsInternal` scope; `_getInversesInternal` scope; `_getBasePhrasesInternal` sql; `getNamesWithInverses` helper ×5, sql; `getNames` helper | every name a thing has | sees | #183, #195, #196 |
+| `gellish-base/gellish-base.service.ts` | `_getClassificationFactInternal` scope; `_getQualificationFactInternal` scope | what a thing is classified or qualified as | sees, is refused | #104, #196: used as the kind a role is checked against, and as a name |
+| `gellish-base/gellish-base.service.ts` | `getClassificationFacts` helper | the classification of one thing | sees | #195: the action takes no collections, and Portal, the only way in from outside, has no route to it |
+| `gellish-base/gellish-base.service.ts` | `getGroundingFacts` sql | the defining facts of what a query matched | sees | #194 |
+| `gellish-base/gellish-base.service.ts` | `findEntityByClassificationAndName` sql | a thing by its kind and name | sees, runs | #190, #193: a method or a scaffold can pick up another user's private thing |
+| `gellish-base/gellish-base.service.ts` | `_getCategoryInternal` scope; `_getCategoryImpl` cache ×7 | a thing's classification and the subtypes of each category's root | sees, is refused, runs | #178 |
+| `gellish-base/gellish-base.service.ts` | `getPossibleRoles` cache, sql; `getPartialDefs` sql | a kind's role grants and the partial definitions up its chain | sees | #195, #104: only `getFactsAboutKind` uses them |
+| `gellish-base/gellish-base.service.ts` | `getRequiredRole` helper, sql; `getEffectiveRequiredRoleFacts` helper, sql; `getRequiredRole1` helper; `getRequiredRole2` helper; `getRequiredRoles` helper; `getRequiringRelations` cache, sql | the roles a relation requires, and the relations that require a role | sees, is refused | #104 |
+| `gellish-base/gellish-base.service.ts` | `_getPossibleRolePlayersInternal` scope; `grantRelations` cache; `_getPossibleRolePlayersImpl` cache, sql | who may play a role | sees, is refused | #104, #178 |
+| `gellish-base/gellish-base.service.ts` | `playerFirst` scope | which end of a grant is the player | no | safe: null means public and global phrases only; a relation's private names are listed under `fact/fact-names.ts` |
+| `gellish-base/gellish-base.service.ts` | `_getFactInternal` scope | one stored fact by its UID | is refused | #195: its callers decide access on the fact before answering, except `assertUpdatesKeepGrounded` |
+| `gellish-base/gellish-base.service.ts` | `_getDefinitiveFactsInternal` scope | a thing's defining facts | sees | #190, #196: used by `relateByTriple` |
+| `graph/graph.service.pg.ts` | `findFactByTriplet` sql; `findFactByTripletAndField` sql; `findClassificationFact` sql; `findFactByRelationship` sql | stored facts by triple, field, classification or relation, for scaffold | sees | #193 |
+| `graph/queries.pg.ts` | `entity` sql | any name of a thing | sees | #193: scaffold runs it by its name |
+| `graph/queries.pg.ts` | `fact` sql; `facts` sql; `entities` sql; `partialDefs` sql; `specializationHierarchy` sql; `allSubtypePaths` sql; `intendedFunctionsDef` sql | a fact, a thing's names, a chain, or a kind's functions | no | safe: no request reaches them. They have no collection filter, so whoever runs one has to filter; running one by its name through `execQuery` is listed as a read of its own |
+| `graph/queries.pg.ts` | `specializationFact` sql; `qualificationFact` sql; `qualificationsFact` sql; `classificationFact` sql; `factFromFactUID` sql; `synonyms` sql; `inverses` sql; `intrinsicAspectsDef` sql; `qualitativeAspectsDef` sql; `qualificationsOfAspect` sql; `partsDef` sql; `collectionsDef` sql; `getListOfKindsQuery` sql; `countKindsQuery` sql | a thing's facts of one kind, and lists of kinds | no | safe: no request reaches them. They take the caller's collections, and null would read every one; running one by its name through `execQuery` is listed as a read of its own |
+| `graph/queries.pg.ts` | `getFactsBatch` sql; `getFactsBatchOnRelationType` sql | pages of all facts | sees | #195: see `getBatchFacts` |
+| `graph/queries.pg.ts` | `getFactsCount` sql | how many facts there are | no | safe: one number about the whole graph |
+| `graph/queries.pg.ts` | `allFactsInvolvingEntity` sql | every fact that mentions a thing | is refused | #190: its callers pass null on purpose, and are listed in `entity/entity.service.ts` |
+| `graph/queries.pg.ts` | `textSearchQuery` sql; `countTextSearchQuery` sql; `uidSearchQuery` sql; `countUIDSearchQuery` sql | names that match a search | sees | #133: null, which an empty scope becomes, reads every collection |
+| `graph/queries.pg.ts` | `embeddableThingsWhere` sql; `embedTextPartsQuery` sql | the things to embed and their text | sees | #178: a public thing's text comes from public and global facts. Any other thing's comes from every collection that defines it, so a definition someone else gave it changes when the owner's search finds it |
+| `graph/queries.pg.ts` | `hybridSearchQuery` sql; `vectorSearchQuery` sql; `has` sql; `entityDefinitionsQuery` sql; `individualsOfKindsQuery` sql; `countIndividualsOfKindsQuery` sql; `factsOnEitherEndQuery` sql | search matches, their definitions and a kind's facts | no | safe: the caller's collections are passed in; an empty list answers nothing |
+| `graph/queries.pg.ts` | `specializationHierarchyInline` sql | the chain above a thing | sees, is refused, runs | #178, #180: the caches are built with null; the other callers pass the caller's collections |
+| `graph/queries.pg.ts` | `supertypes` sql; `subtypes` sql; `classified` sql; `classifiedMultiple` sql; `factsAboutIndividual` sql; `factsByRelationTypeQuery` sql; `countFactsByRelationTypeQuery` sql; `allRelatedFactsQuery` sql; `allRelatedFactsQueryb` sql; `allRelatedFactsQueryc` sql; `allRelatedFactsQueryd` sql | facts about a thing, a kind or a relation | no | safe: the caller's collections are passed in, by the services listed here; the reclassification check passes null, and has its own entry |
+| `kinds/kinds.service.ts` | `getList` scope, sql ×2 | the list of kinds | no | safe: the caller's collections are passed in; the handler turns a missing list into an empty one, which answers nothing |
+| `library/library-edit.service.ts` | `definingQuery` sql; `namingFactsQuery` sql | a library thing's defining facts, and how many facts carry its name | is refused, sees | #190, #195: admins only. A hidden defining fact gives the generic denial, and the number counts hidden facts, because the rename changes them |
+| `linearization/linearization.service.ts` | `calculateSpecializationHierarchy` scope; `calculateLineage` scope; `lineageWithOrder` scope | the chain above a thing | sees, is refused, runs | #178, #133: null builds the caches, and is also what the lineage handler makes of a missing scope |
+| `method-runtime/authoring/method-authoring-gate.ts` | `checkDefine` scope | nothing: null is a method that doesn't exist yet | no | safe: not a scope |
+| `method-runtime/authoring/method-authoring-gate.ts` | `lookups.requiredRoles` helper; `lookups.canPlay` helper | role rules, to check where a method is mounted | is refused | #104 |
+| `method-runtime/authoring/method-authoring-gate.ts` | `lookups.lineageOf` cache | a relation's lineage | is refused | #178 |
+| `method-runtime/authoring/method-authoring-gate.ts` | `checkDefine` helper; `checkRemove` helper; `checkBody` helper; `stored` helper; `mounts` helper; `kindName` sql; `answer` helper | installed methods, and the name of the kind one is mounted on | is refused, sees | #174, #195: admins only. Any definition counts as a method, whoever wrote it, and the name of the kind can come from a hidden fact |
+| `method-runtime/authoring/mount-check.ts` | `checkMount` cache | a relation's lineage | is refused | #178 |
+| `method-runtime/dsl/method-interpreter.service.ts` | `executeQueryBinding` scope; `executeGelQueryBinding` scope | the facts a `query:` binding matches | sees | #133, #194 |
+| `method-runtime/dsl/method-interpreter.service.ts` | `resolveBindings` helper ×2 | names of the things a method works on, and `findOrNew`'s lookup | sees, runs | #190, #196 |
+| `method-runtime/dsl/method-interpreter.service.ts` | `execute.executeStep` helper ×2; `executeForEach` helper | names of the things a method works on | sees | #196 |
+| `method-runtime/method-author.service.ts` | `defineMethod` scope; `defineNativeMethod` scope | nothing: null writes without a caller's scope | no | safe: runs after the handler's admin check, or in-process |
+| `method-runtime/method-author.service.ts` | `updateDefinition` scope | the stored definition an update changes | sees | #174: admins only. It takes any definition of the method and writes to it, in a hidden collection too |
+| `method-runtime/method-author.service.ts` | `defineMethod` helper; `defineNativeMethod` helper; `updateDefinition` helper; `removeDefinition` helper, sql; `findMethodByName` helper, sql | installed methods by name or UID | is refused | #174: admins only. Any definition counts as a method, whoever wrote it; one stored in a hidden collection gives the generic denial |
+| `method-runtime/method-registry.ts` | `resolveMethodDefKindUid` sql | the kind of method definitions, by name | runs | #99 |
+| `method-runtime/method-registry.ts` | `lookup` helper, sql; `listForKind` helper, sql; `lookupByEntityUid` helper, sql; `mountsOf` sql; `listAll` helper, sql | method definitions and mounts, whoever wrote them | sees, runs | #174, #99 |
+| `method-runtime/method-runtime.service.ts` | `hydrateFactRows` sql; `readFactRows` sql | facts a run created or deleted | no | safe: the run could write or delete them only because the caller may |
+| `method-runtime/method-runtime.service.ts` | `getMethodDefKindUid` helper; `_invoke` helper; `listMethods` helper ×2; `resolve` helper; `dryRunInvoke` helper; `findOnChain` helper; `dispatchNatureOf` helper ×2; `resolveDispatchChain` cache, helper | what a thing is, its lineage, and the methods along it | sees, runs | #174, #178, #195: a refusal names a hidden value and its kind, and the lineage's UIDs |
+| `method-runtime/native/native-registry.ts` | `kindLabel` sql; `isVisible` sql; `hasFact` sql; `shapeChainOf` sql ×4; `unitOfSpaceIn` sql; `BINDING_FUNCTIONS.definitionOr` sql; `BINDING_FUNCTIONS.unusedValueOf` sql; `carriedClassificationText` sql; `ASSERT_VALIDATORS.periodMayEnd` sql ×2; `ASSERT_VALIDATORS.mayTakeBlockShape` sql | facts of the thing a method works on | no | safe: the caller's collections are passed in; an empty list finds nothing |
+| `method-runtime/native/native-registry.ts` | `BINDING_FUNCTIONS.unusedValueOf` helper | whether anything else uses a value | sees | #190, #195: a value that a hidden fact uses is kept, which tells that something uses it |
+| `method-runtime/native/native-registry.ts` | `NATIVE_READERS.getRequiredRoles` helper | the roles a relation requires | sees | #104 |
+| `method-runtime/native/native-registry.ts` | `BINDING_FUNCTIONS.numberKindOf` helper | the name of a number's kind | sees | #196 |
+| `method-runtime/native/native-registry.ts` | `ASSERT_VALIDATORS.endsGrounded` helper | the chain up to "anything" | is refused | #178: a hidden supertype or classification makes the change pass; the message names the thing only when the caller sees it |
+| `method-runtime/native/native-registry.ts` | `reachesAnything` cache; `isKind` sql; `categoryOf` helper; `ASSERT_VALIDATORS.factMayBeWritten` cache; `ASSERT_VALIDATORS.nameMayBeGiven` sql ×2; `ASSERT_VALIDATORS.supertypeChangeValid` cache | whether a thing is a kind or a language, its category and its lineage | is refused | #178, #195: private facts can change the answer, and the refusal tells what a hidden UID is |
+| `method-runtime/resolution/individual-dispatch.ts` | `individualDispatchOf` sql ×2, cache ×3 | a thing's first classification, its qualifications and their lineages | sees, runs | #178, #195 |
+| `method-runtime/resolution/method-resolution.service.ts` | `buildTaxonomy` cache | the lineage shown with a returned thing | sees | #178 |
+| `method-runtime/resolution/method-resolution.service.ts` | `resolveUid` helper; `dispatchOf` helper | what a returned UID is | sees | #195, #178 |
+| `method-runtime/resolution/type-detector.ts` | `natureOf` sql ×3; `detect` sql ×4, cache ×2 | whether a UID is a fact, a kind or an individual, the fact itself, and its lineage | sees, runs | #195, #178 |
+| `placement/placement.service.ts` | `embed` scope | nothing: null clears a timeout | no | safe: not a scope |
+| `placement/retrieval.ts` | `nearestKindsQuery` sql | the stored vectors nearest to a text | no | safe: limited to the kinds of the spine, which is read in the caller's collections |
+| `placement/spine.ts` | `spineQuery` sql | every supertype fact the caller sees | no | safe: the caller's collections are passed in |
+| `pull/pull.parse.ts` | `buildPullQuery` sql | the facts a pull spec follows, in every collection | sees | #194: hidden facts are dropped from the answer, but the walk goes through them, so a visible fact reached that way can show under another part of the answer |
+| `pull/pull.service.ts` | `loadRootFact` sql; `loadRootFacts` sql | the defining fact of the thing pulled | no | safe: the caller's collections are passed in |
+| `pull/pull.service.ts` | `expandConeEdges` cache; `hasClassification` cache | the subtypes of a relation, and the lineage a `_type` is matched with | sees | #178 |
+| `pull/push.service.ts` | `fetchEntityName` helper; `batchResolveEntityNames` helper; `loadFactMetadata` sql; `processRootField` helper; `processScalarNode` helper ×3; `resolveFactUid` helper ×2 | stored facts, names and classifications, for scaffold | sees | #193 |
+| `query/GellishToSQLConverter.ts` | `generateLineageCTE` sql; `generateConeCTE` sql; `generateDescendantsCTE` sql | the subtypes or supertypes a query expands to | sees | #194 |
+| `query/GellishToSQLConverter.ts` | `buildFilterOnlyQuery` sql; `processGellishQuery` sql | the facts of a query with one statement | no | safe: the caller's collections are passed in, as the query's filter. The handler answers nothing for an empty list; a missing one is on #133 |
+| `query/GellishToSQLConverter.ts` | `processOrStatements` sql; `processMultiStatementQuery` sql ×4; `generateNegatedPattern` sql; `generatePlaceholderCTE` sql | the facts each statement of a query matches | sees | #194 |
+| `query/query.service.ts` | `interpretQuery` helper | the defining facts of what a query matched | sees | #194 |
+| `reconciliation/attach.service.ts` | `judge` helper ×4 | the chains below and above the two things, and the target's category | is refused | #178: counts of hidden things are given as a number, and names only when the caller sees them |
+| `reconciliation/attach.service.ts` | `underCorrelation` cache | the target's lineage | is refused | #178 |
+| `reconciliation/cut-off.sql.ts` | `attachEndQuery` sql | one end of an attach, its name in the caller's collections | is refused | #178: whether it already has a supertype is read in every collection |
+| `reconciliation/cut-off.sql.ts` | `cutOffBreaksQuery` sql; `thingClassesQuery` sql | everything cut off from "anything" | sees | #178: a hidden supertype can put a thing on the list or take it off. Names and samples come from the caller's collections, and what is hidden is only counted, on purpose |
+| `resolve/candidate-nets.ts` | `kindsOf` cache ×3 | the subtypes of naming, involvement and location relations | sees | #178 |
+| `resolve/reads.ts` | `limited` cache; `memoised` cache | subtypes, passed through | sees | #178 |
+| `resolve/relation-reading.ts` | `readingsOf` cache | the subtypes of "located in" | sees | #178 |
+| `resolve/resolve.service.ts` | `readsFor.requiredRoles` helper | the roles a relation requires, shown on its card | sees | #104 |
+| `resolve/resolve.service.ts` | `readsFor.coneOf` cache; `readsFor.canPlay` cache | subtypes and lineages; players are read in the caller's collections | sees | #178 |
+| `search/never-fuzzy.ts` | `coneOf` cache; `conesOf` cache | a kind's subtypes | sees | #178 |
+| `search/search.service.ts` | `executeSearch` scope ×2 | names that match a plain search | sees | #133 |
+| `search/search.service.ts` | `searchHybrid` scope | nothing: null means no narrowing to one collection | no | safe: the caller's collections are passed beside it, and an empty list answers nothing |
+| `search/search.service.ts` | `searchGeneralByUID` cache; `searchHybrid` cache ×5; `conesOf` cache; `namingRelTypes` cache ×2; `kindCone` cache ×2; `coneOf` cache | the subtypes a search is limited to | sees | #178 |
+| `stats/checks.sql.ts` | `rootlessKindsSweepQuery` sql | kinds that never reach "anything" | sees | #134 |
+| `stats/checks.sql.ts` | `undefinedThingsSweepQuery` sql; `nameDriftSweepQuery` sql; `sweepItemsContextQuery` sql | undefined things, differing names, and what each is called | sees | #134 |
+| `stats/checks.sql.ts` | `taxonomyEntitiesQuery` sql; `rowCountsQuery` sql; `uidSequencesQuery` sql; `rootlessKindsCountsQuery` sql; `danglingCollectionsQuery` sql; `unrootedRelationsQuery` sql; `embeddedCountQuery` sql | counts over the whole graph | no | safe: numbers only, the same for everyone by design |
+| `stats/stats-checks.service.ts` | `taxonomyCoverage` cache ×2; `embeddingsCoverage` cache ×2, scope | how many cache keys and embeddings there are | no | safe: numbers only, the same for everyone by design |
+| `stats/stats-counters.service.ts` | `collectionNames` sql | the names of collections | no | safe: asked only for the collections the caller sees |
+| `submission/submission.service.ts` | `insertOwnedCollection` sql | the kind "personal collection of facts", by name | runs | #99 |
+| `uid/uid.service.ts` | `syncWithDatabase` sql ×2 | the highest fact and entity UIDs | no | safe: maintenance; it sets the sequences and answers nothing about a fact |
+| `validation/validation.service.ts` | `validateUIDNamePair` helper; `validateNumberName` helper | every name a thing has | sees | #183 |
+| `validation/validation.service.ts` | `isNameFactP` helper | a relation's lineage | is refused | #178 |
+| `validation/validation.service.ts` | `canPlayRoleP` helper ×5; `simpleValidateBinaryFact` helper ×4; `isClassifiedAsP` helper ×2 | role rules, and what a thing is classified as | sees, is refused | #104 |
+| `websocket/handlers/entity.handlers.ts` | `handleEntityTypeGet` helper | what a UID is | sees | #195 |
+| `websocket/handlers/fact.handlers.ts` | `handleGetRelationNames` helper | every name of a UID | sees | #195 |
+| `websocket/handlers/fact.handlers.ts` | `handleGetRequiredRoles` helper | the roles a relation requires | sees | #104 |
+| `websocket/handlers/fact.handlers.ts` | `handleFactCount` helper | how many facts there are | no | safe: one number about the whole graph |
+| `websocket/handlers/fact.handlers.ts` | `handleFactValidateBatch` scope ×2 | relation phrases | no | safe: null means public and global phrases only, a relation's private names are listed under `fact/fact-names.ts`, and duplicates are looked for in the caller's collections |
+| `websocket/handlers/fact.handlers.ts` | `handleFactBatchGet` helper; `handleGetClassificationFacts` helper; `handleGetSH` helper; `handleGetFactsAboutKind` helper; `handleGetFactsAboutRelation` helper | the reads of the same names above | sees | #195, #104: Portal, the only way in from outside, has no route to these actions |
+| `websocket/handlers/lineage.handlers.ts` | `handleLineageGet` scope | the chain above a thing | sees | #133: a missing scope becomes null. Portal has no route to it |
+| `websocket/handlers/search.handlers.ts` | `handleUidSearch` scope | nothing: null means no narrowing to one collection | no | safe: the caller's collections are passed beside it; a missing list is `executeSearch`'s entry |
+
+### Names that read every collection
+Using one of these is a read of its own, so add a new method or query here when it reads without a scope: `getNames`, `getNamesWithInverses`, `getGroundingFacts`, `findEntityByClassificationAndName`, `getPartialDefs`, `getPossibleRoles`, `getRequiringRelations`, `getRequiredRole`, `getRequiredRole1`, `getRequiredRole2`, `getRequiredRoles`, `getEffectiveRequiredRoleFacts`, `canPlayRoleP`, `individualDispatchOf`, `natureOf`, `typeDetector.detect`, `getEntityType`, `getFactsCount`, `getFactsBatch`, `getFactsBatchOnRelationType`, `getBatchFacts`, `getSH`, `getClassificationFacts`, `getFactsAboutKind`, `getFactsAboutRelation`, `allFactsInvolvingEntity`, `valueUsesQuery`, `staysDefinedQuery`, `groundingQuery`, `belowQuery`, `groundingOf`, `isGrounded`, `factsMentioningAnyQuery`, `relationWordingQuery`, `anyStoredNameQuery`, `resolveMethodDefKindUid`, `registry.lookup`, `registry.listForKind`, `registry.lookupByEntityUid`, `registry.mountsOf`, `registry.listAll`, `findFactByTriplet`, `findFactByTripletAndField`, `findClassificationFact`, `findFactByRelationship`, `confirmFact`, `confirmFactInRelationCone`, `onlyUsedBy`, `resolveDispatchChain`, `getCollectionFactCount`.
+
 ## AI DEVELOPMENT CONTEXT
 - **When to Modify**: Adding new knowledge graph operations, fact types, search capabilities, or query features
 - **Related Files**: 
