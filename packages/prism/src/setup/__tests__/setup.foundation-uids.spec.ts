@@ -133,7 +133,7 @@ describe("SetupService: the foundation entities on text UIDs (#34)", () => {
       archivist.createFact.mock.calls.map(([f]: any[]) => f.callerScope),
     ).toEqual([
       {
-        visibleCollections: ["1000000000"],
+        visibleCollections: ["1049", "1000000000"],
         writableCollections: [],
         isAdmin: true,
       },

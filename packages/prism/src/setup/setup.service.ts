@@ -20,12 +20,6 @@ import type { DeleteScope } from "@relica/websocket-contracts";
 import { CLASSIFICATION, isUid, SPECIALIZATION, type Uid } from "@relica/types";
 import { Actor } from "xstate";
 
-const SYSTEM_SETUP_SCOPE: DeleteScope = {
-  visibleCollections: [],
-  writableCollections: [],
-  isAdmin: true,
-};
-
 const COLLECTION_OF_FACTS: Uid = "970178";
 const COLLECTION_OF_INDIVIDUAL_THINGS: Uid = "1330";
 const ELEMENT_OF: Uid = "1227";
@@ -469,6 +463,25 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     console.log("[Setup] ✅ Foundation entities created successfully");
   }
 
+  /**
+   * Answers how setup describes itself to Archivist: an administrator who sees
+   * every collection it loaded.
+   */
+  private async setupScope(): Promise<DeleteScope> {
+    const loaded = await this.postgresService.query(
+      `SELECT DISTINCT f.collection_uid
+       FROM facts f
+       WHERE f.collection_uid IS NOT NULL`,
+    );
+    return {
+      visibleCollections: loaded.rows.map(
+        (row: { collection_uid: Uid }) => row.collection_uid,
+      ),
+      writableCollections: [],
+      isAdmin: true,
+    };
+  }
+
   private async ensurePersonalCollectionType(): Promise<Uid | null> {
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
@@ -495,7 +508,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       "collection of ideas",
       "personal collection of facts",
       "A specialization of collection of facts for personal user collections",
-      SYSTEM_SETUP_SCOPE,
+      await this.setupScope(),
     );
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
@@ -535,7 +548,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       "public fact collections",
       "The collection-of-collections containing all publicly visible ontology fact collections",
       null,
-      SYSTEM_SETUP_SCOPE,
+      await this.setupScope(),
     );
 
     const uid = result?.lh_object_uid ?? result?.fact?.lh_object_uid;
@@ -586,6 +599,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       existingElements.rows.map((r: { lh_object_uid: Uid }) => r.lh_object_uid),
     );
 
+    const callerScope = await this.setupScope();
     let created = 0;
     let skipped = 0;
     let failed = 0;
@@ -619,7 +633,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
           collection_name: null,
           partial_definition: `${collName} is a publicly visible fact collection`,
           full_definition: `${collName} is a publicly visible fact collection`,
-          callerScope: { ...SYSTEM_SETUP_SCOPE, visibleCollections: [collUid] },
+          callerScope,
         });
         created++;
       } catch (error) {
