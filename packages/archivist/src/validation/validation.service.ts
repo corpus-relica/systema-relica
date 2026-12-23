@@ -31,8 +31,9 @@ export class ValidationService {
   ) {}
 
   /**
-   * Answers whether a thing can play a role. A new thing can play any.
-   * `kindOverride` judges a thing as if it had another kind.
+   * Answers whether a thing can play a role. A new thing can play any, and a
+   * number what its kind of number can. `kindOverride` judges a thing as if it
+   * had another kind.
    */
   async canPlayRoleP(
     entity_uid: Uid,
