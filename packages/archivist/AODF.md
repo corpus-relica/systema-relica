@@ -509,6 +509,34 @@ The library is every collection setup loads from Gellish (UIDs below 1,000,000,0
 - **Time limits** nest: NOUS gives a call 22 s, `PLACE_TIMEOUT_MS` is 24 s, so with the search first the answer fits a WS request's 30 s.
 - **Tests:** `placement/__tests__/spine.spec.ts` (order, the verb tree's pruning, cards, the merge), `placement.service.spec.ts`, `websocket/__tests__/search-suggest-supertype-route.spec.ts`; E2E `placement.e2e.spec.ts` (the real spine and its scope, the verb tree out of the search, the no-cut meaning scan, cards).
 
+## SHARED QUERIES
+`src/graph/queries.pg.ts` holds the SQL that several services share. `GraphServicePg.execQuery` takes the SQL and a list of parameters in the order below. A query there must be used by Archivist's own code (`src/__tests__/queries-used-policy.spec.ts`); import each one by name.
+
+**The scope** is the caller's collections; global facts always count. In the queries marked *null reads all*, a null scope reads every collection, so only internal callers may pass one. The others answer only global facts for an empty scope.
+
+| Query | Parameters, in order |
+|---|---|
+| `textSearchQuery` | relation types; exact match (boolean); the term; one collection (`''` = any); kinds the thing must be (empty = any); skip; page size; scope (*null reads all*) |
+| `countTextSearchQuery` | the same without skip and page size |
+| `uidSearchQuery` | relation types; the UID; one collection (`''` = any); skip; page size; scope (*null reads all*) |
+| `countUIDSearchQuery` | the same without skip and page size |
+| `individualsOfKindsQuery` | kinds (null = any); the term; one collection (`''` = any); scope; skip; page size. One row per individual, its lowest-UID classification |
+| `countIndividualsOfKindsQuery` | the same without skip and page size |
+| `hybridSearchQuery` | 1 the term; 2 relation types searched; 3 name relations (1980 and its subtypes); 4 scope, never empty; 5 `fuzzy`, `prefix` (names starting with the term) or `exact` (the whole name, any case); 6 kinds the thing must be (null = any); 7 only individuals (boolean); 8 the kinds of those individuals (null = any); 9 the kinds whose values are asked for (null = no values but pieces of information, and those only when 6 is null too); 10 number kinds, whose values never match fuzzily; 11 temporal kinds, whose individuals never match; 12 how many; 13 the collections names are matched in (null = all of 4). It narrows only which names match, and global names don't count then: what a thing is still reads all of 4; 14 information and the kinds under it |
+| `vectorSearchQuery` | 1 the term's vector as text (`[0.1,…]`); 2 the model that made it, since only rows of that model compare; 3 how many; 4 scope, never empty; 5 kinds the thing must be (null = any); 6 only individuals (boolean); 7 the kinds of those individuals (null = any); 8 the kinds whose values are asked for (null as in 9 above); 9 number kinds, whose values never match; 10 temporal kinds, whose individuals never match; 11 the collections the thing must be defined in (null = any of 4); 12 the lowest cosine similarity that counts; 13 information and the kinds under it. Run it with `VECTOR_SEARCH_SETTINGS`: with pgvector's defaults a filtered scan comes back short (40 candidates can't fill the limit, and it stops after 20,000 rows) |
+| `entityDefinitionsQuery` | things; scope. A filled `partial_definition` is preferred, then a 1146 over a 1225 over a 1726, then the lowest fact UID |
+| `embeddableThingsQuery` | after this UID (`''` = the first page); how many; only these things (null = any); only things with a fact in this collection (null = any); temporal kinds; number kinds. Pages follow the text order of the UID column, not the numeric one |
+| `countEmbeddableThingsQuery` | the last four of `embeddableThingsQuery` |
+| `embedTextPartsQuery` | things; the public collections; name relations (1980 and its subtypes). A thing with no public or global defining fact is read from the collections that define it |
+| `supertypes`, `subtypes`, `classified`, `factsAboutIndividual`, `allFactsInvolvingEntity` | the thing; scope (*null reads all*) |
+| `classifiedMultiple` | kinds; scope (*null reads all*) |
+| `allRelatedFactsQuery`, `allRelatedFactsQueryb` | two things, the facts from the first to the second (`b`: from the second to the first); scope (*null reads all*) |
+| `allRelatedFactsQueryc`, `allRelatedFactsQueryd` | the thing, on the left (`d`: on the right); relation types; scope (*null reads all*) |
+| `factsOnEitherEndQuery` | the thing; exact relation types; scope. Each fact once; which end plays which role is the caller's to read |
+| `factsByRelationTypeQuery`, `countFactsByRelationTypeQuery` | relation types; scope (*null reads all*); skip and how many (not the count) |
+| `specializationHierarchyInline` | the thing; relation types; scope (*null reads all*). Every ancestor's full set of parents; the order within a level is unspecified, so sort before taking "the first parent" |
+| `getFactsBatch`, `getFactsBatchOnRelationType` | (relation types;) skip; how many. No scope: every collection |
+
 ## READS ACROSS COLLECTIONS
 A caller sees global facts and the facts of their visible collections. This is every place Archivist reads facts, or something built from facts, where that rule could be broken, with what it means for other users. `src/__tests__/unscoped-read-policy.spec.ts` compares the list with the code both ways, so a new read fails the unit tests until it is added here, and a removed one until it is taken out.
 

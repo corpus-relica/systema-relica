@@ -33,7 +33,6 @@ import {
 } from "./never-fuzzy";
 import { Uid } from "@relica/types";
 
-/** A row of `hybridSearchQuery`: a thing found by one of its names. */
 interface NameMatchRow {
   uid: Uid;
   name: string | null;
@@ -42,7 +41,6 @@ interface NameMatchRow {
   score: number;
 }
 
-/** A row of `vectorSearchQuery`: a thing found by meaning. */
 interface VectorMatchRow {
   uid: Uid;
   name: string | null;
@@ -50,7 +48,6 @@ interface VectorMatchRow {
   similarity: number;
 }
 
-/** A row of `entityDefinitionsQuery`; `parents` is JSON, read by `parentsFrom`. */
 interface DefinitionRow {
   uid: Uid;
   definition: string | null;
@@ -59,45 +56,22 @@ interface DefinitionRow {
 
 const ANYTHING_UID = "730000";
 
-/**
- * The rows a name search reads, each with every subtype (#959): kinds (1146,
- * whose cone holds 1726, so values), individuals (1225) and names (1980:
- * synonyms, abbreviations, codes, symbols, readings …).
- */
 const NAMING_FAMILIES: Uid[] = ["1146", "1225", "1980"];
 const QUALIFICATION_UID = "1726";
 
-/** Terms shorter than this match names that start with them, not by trigram. */
 const SHORT_TERM = 3;
 
-/**
- * How close a name must look for `<%` to match (#953). Postgres's default 0.6
- * missed every typo in the eval set that scores 0.50–0.57 against its target
- * (tempreature, voltge, documnet, Berkley, Oaklnd). `<%` reads the setting,
- * so a lower number in the query alone would find nothing more.
- */
 export const TRIGRAM_THRESHOLD = "0.5";
 
 export const HYBRID_DEFAULT_LIMIT = 20;
 export const HYBRID_MAX_LIMIT = 100;
 
-/**
- * The lowest cosine similarity a meaning match needs (#965, bake-off on eval
- * set 1: related things score 0.45–0.67, meaning targets 0.29–0.63). Absolute,
- * never relative to the best hit, so hidden things can't move it.
- */
 export const VECTOR_MIN_SIMILARITY = 0.35;
 
-/**
- * How many meaning matches are fetched: more than the answer's places, so a
- * weak name match the meaning side also found is recognised as one.
- */
 export const VECTOR_CANDIDATES = 100;
 
-/** A term that is only a number: meaning search never runs on it. */
 const NUMERIC_TERM = /^(?=.*\d)[\d\s.,+\-%]+$/;
 
-/** What `search:hybrid` takes (the contract's HybridSearchInput, #959). */
 export interface HybridSearchInput {
   query: string;
   filter?: unknown;
@@ -107,7 +81,6 @@ export interface HybridSearchInput {
   vectors?: boolean;
 }
 
-/** One thing found, before its nature, category and definition are added. */
 export interface HybridMatch {
   uid: Uid;
   name: string;
@@ -117,14 +90,12 @@ export interface HybridMatch {
   sources: { trgm?: number; vector?: number };
 }
 
-/** The other side of one of a thing's defining facts (HybridSearchParent). */
 export interface HybridParent {
   uid: Uid;
   name: string;
   via: Uid;
 }
 
-/** A hit as the contract has it (HybridSearchHit): what the thing is, too. */
 export interface HybridHit extends HybridMatch {
   nature: EntityMetadata["nature"];
   category: EntityMetadata["category"];
@@ -132,10 +103,7 @@ export interface HybridHit extends HybridMatch {
   parents: HybridParent[];
 }
 
-/**
- * A thing's parents from its defining facts, each once: a parent reached by
- * two facts of the same relation (a duplicate) is listed once (#1208).
- */
+/** Answers a thing's parents from its defining facts, each parent and relation once. */
 function parentsFrom(rows: unknown): HybridParent[] {
   if (!Array.isArray(rows)) return [];
   const seen = new Set<string>();
@@ -154,7 +122,7 @@ function parentsFrom(rows: unknown): HybridParent[] {
   return parents;
 }
 
-/** A search filter from the wire, or an error naming what's wrong. */
+/** Answers a search filter from the wire, or throws saying what one looks like. */
 export function parseSearchFilter(filter: unknown): SearchFilter {
   const parsed = SearchFilterSchema.safeParse(filter);
   if (!parsed.success) {
@@ -169,31 +137,25 @@ export function parseSearchFilter(filter: unknown): SearchFilter {
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
 
-  /** Logged once, so a missing table or extension doesn't flood the log. */
   private vectorErrorLogged = false;
 
   constructor(
     private readonly graphService: GraphServicePg,
     private readonly cacheService: CacheService,
     private readonly gellishBaseService: GellishBaseService,
-    // Absent (e.g. a test building the service by hand): names only.
     @Optional() private readonly queryEmbedder?: QueryEmbedder,
   ) {}
 
   /**
-   * General text search over every name a thing has: its kind, individual
-   * and value rows, and every name fact (synonyms, abbreviations, codes,
-   * symbols, readings …), each family with its subtypes (#959). A filter
-   * restricts it to a kind (#1104): `constraint` lists the kind itself and
-   * its subtypes; `individuals-of` lists the individuals classified under the
-   * kind or any of its subtypes. Its `exclude` leaves out other kinds with
-   * their subtypes (#1122), and `withoutValues` leaves out a `constraint`
-   * list's values, the entries that come from a 1726 fact or one of its
-   * subtypes (#1123).
+   * Finds things by any name they have: their own, a synonym, an abbreviation, a
+   * code, a symbol or a reading. A filter restricts it to a kind: `constraint`
+   * lists the kind and its subtypes, `individuals-of` the individuals classified
+   * under them. Its `exclude` leaves out other kinds with their subtypes, and
+   * `withoutValues` leaves out a `constraint` list's values.
+   * `collectionUID` narrows it to names stored in that collection.
    */
   async searchGeneral(
     searchTerm: string,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
@@ -217,8 +179,6 @@ export class SearchService {
           exclude,
         );
       }
-      // A kind without subtypes restricts to itself instead of lifting the
-      // constraint, and a cone left empty by `exclude` lists nothing.
       cone = await this.kindCone(uid, exclude);
       if (!cone.length) return { facts: [], totalCount: 0 };
       withoutValues = !!parsed.withoutValues;
@@ -235,12 +195,9 @@ export class SearchService {
     );
   }
 
-  /**
-   * General UID search across all entity types
-   */
+  /** Finds the names and defining facts of the thing with this UID. */
   async searchGeneralByUID(
     searchTerm: Uid,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
@@ -256,12 +213,9 @@ export class SearchService {
     );
   }
 
-  /**
-   * Text search for individuals only (relTypeUID 1225)
-   */
+  /** Finds individuals by name. */
   async searchIndividuals(
     searchTerm: string,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
@@ -277,12 +231,9 @@ export class SearchService {
     );
   }
 
-  /**
-   * UID search for individuals only (relTypeUID 1225)
-   */
+  /** Finds the individual with this UID. */
   async searchIndividualsByUID(
     searchTerm: Uid,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
@@ -298,12 +249,9 @@ export class SearchService {
     );
   }
 
-  /**
-   * Text search for kinds only (relTypeUIDs 1146, 1981)
-   */
+  /** Finds kinds by their own name or a synonym. */
   async searchKinds(
     searchTerm: string,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
@@ -319,12 +267,9 @@ export class SearchService {
     );
   }
 
-  /**
-   * UID search for kinds only (relTypeUIDs 1146, 1981)
-   */
+  /** Finds the kind with this UID. */
   async searchKindsByUID(
     searchTerm: Uid,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 50,
@@ -341,15 +286,13 @@ export class SearchService {
   }
 
   /**
-   * Individuals classified (1225) under `kindUid` or any of its subtypes
-   * (#1104), one row each: their classification fact, so the picked entity
-   * is `lh_object_uid`. 730000 "anything" means every individual. Lists
-   * nothing without a scope, and an empty term lists them all.
+   * Lists the individuals classified under a kind or any of its subtypes, one
+   * classification fact each; an empty term lists them all, and 730000 "anything"
+   * means every individual. Lists nothing without a scope.
    */
   async searchIndividualsOfKind(
     searchTerm: string,
     kindUid: Uid,
-    /** Only names stored in this collection; none: every visible one. */
     collectionUID: Uid | undefined,
     page = 1,
     pageSize = 10,
@@ -389,18 +332,11 @@ export class SearchService {
   }
 
   /**
-   * search:hybrid (#959): things whose names look like the term, one per
-   * thing, best first, in the caller's collections (none: nothing, no query).
-   * Values are left out unless `valuesOf` asks for one kind's; numbers are
-   * matched by exact name only, and dates, points and periods never. With
-   * `collectionUID`, only names stored in that collection match (#1217).
-   *
-   * Meaning matches (#965): the term's vector (QueryEmbedder) is compared with
-   * the stored embeddings under the same rules, and `mergeHybrid` puts names
-   * first. Skipped for `vectors: false`, short or numeric terms and a number
-   * kind's values, and when the strong name matches fill the answer; without
-   * a vector (NOUS down or slow, no embeddings) the answer is names only.
-   * `retrieval` says which.
+   * Finds things by name and by meaning, one hit each, best first, in the
+   * caller's collections; without any it finds nothing. Values are left out unless
+   * `valuesOf` asks for a kind's, numbers match by exact name only, and dates,
+   * points and periods never match. `collectionUID` narrows which names match, and
+   * one the caller can't see is refused. `retrieval` says whether meaning took part.
    */
   async searchHybrid(
     input: HybridSearchInput,
@@ -414,8 +350,6 @@ export class SearchService {
       input.filter != null ? parseSearchFilter(input.filter) : undefined;
     const query = (input.query ?? "").trim();
     if (!visibleCollections?.length || !query) return nothing;
-    // Narrowing never widens: a collection the caller can't see is refused,
-    // not searched and not answered as "nothing found" (#1217).
     const { collectionUID } = input;
     if (collectionUID != null && !visibleCollections.includes(collectionUID)) {
       throw new Error(hybridSearchHiddenCollectionMessage(collectionUID));
@@ -446,14 +380,10 @@ export class SearchService {
       this.coneOf(NAME_FAMILY_UID),
       this.conesOf(NUMBER_KINDS),
       this.conesOf(TEMPORAL_KINDS),
-      // Pieces of information are values (#1121), found by default (#1186).
       this.coneOf(INFORMATION_UID),
     ]);
     const valueKinds =
       input.valuesOf != null ? await this.coneOf(input.valuesOf) : null;
-    // A number kind's values match by exact name; a kind that only holds
-    // number kinds among others (aspect …) still matches fuzzily, and the
-    // query leaves its number values out.
     const match =
       input.valuesOf != null && numberKinds.includes(input.valuesOf)
         ? "exact"
@@ -465,7 +395,6 @@ export class SearchService {
       HYBRID_MAX_LIMIT,
     );
 
-    // Ask for the term's vector now, so NOUS works while the names are found.
     const wantVectors =
       input.vectors !== false && match === "fuzzy" && !NUMERIC_TERM.test(query);
     const vectorOf =
@@ -505,9 +434,7 @@ export class SearchService {
     let retrieval: HybridSearchRetrieval = { vectors: "skipped" };
     let matches = names;
     const strong = names.filter((n) => n.sources.trgm >= MERGE.strong).length;
-    if (!wantVectors || strong >= limit) {
-      // Meaning matches would only come after these: don't wait for them.
-    } else {
+    if (wantVectors && strong < limit) {
       const meanings = vectorOf
         ? await this.meaningMatches(await vectorOf, {
             visibleCollections,
@@ -535,9 +462,8 @@ export class SearchService {
   }
 
   /**
-   * The meaning matches for a term's vector (#965), most similar first; null
-   * when there is no vector or the vector search fails (no embeddings table
-   * or pgvector, e.g. where migration 008 isn't applied yet): names only.
+   * Answers the things nearest a term's vector, most similar first, or null when
+   * meaning search can't answer.
    */
   private async meaningMatches(
     vector: Awaited<ReturnType<QueryEmbedder["vectorOf"]>>,
@@ -591,11 +517,7 @@ export class SearchService {
     }
   }
 
-  /**
-   * What each found thing is (kind or individual, its category), its
-   * definition and its parents, in the caller's collections; two batched
-   * queries (#959, #1208).
-   */
+  /** Adds what each found thing is, its definition and its parents. */
   private async describe(
     matches: HybridMatch[],
     visibleCollections: Uid[],
@@ -625,15 +547,14 @@ export class SearchService {
     }));
   }
 
-  /** Each kind with its subtypes, in one list. */
+  /** Answers these kinds with their subtypes, in one list. */
   private conesOf(uids: Uid[]): Promise<Uid[]> {
     return conesOf(this.cacheService, uids);
   }
 
   /**
-   * The relation types a name search reads: the naming families with their
-   * subtypes, without the qualifications (1726 and its subtypes) when values
-   * are left out.
+   * Answers the relation types a name search reads, without the qualifications
+   * when values are left out.
    */
   private async namingRelTypes(withoutValues: boolean): Promise<Uid[]> {
     const relTypes = (
@@ -644,10 +565,7 @@ export class SearchService {
     return [...new Set(relTypes)].filter((uid) => !values.has(uid));
   }
 
-  /**
-   * The kind itself and every subtype (the Redis cone excludes the root),
-   * without each excluded kind and its subtypes (#1122).
-   */
+  /** Answers a kind with its subtypes, without each excluded kind and its subtypes. */
   private async kindCone(kindUid: Uid, exclude: Uid[] = []): Promise<Uid[]> {
     const cone = await this.coneOf(kindUid);
     if (!exclude.length) return cone;
@@ -691,7 +609,6 @@ export class SearchService {
     };
   }
 
-  // Legacy method names for backward compatibility
   async getTextSearch(
     ...args: Parameters<typeof SearchService.prototype.searchGeneral>
   ) {

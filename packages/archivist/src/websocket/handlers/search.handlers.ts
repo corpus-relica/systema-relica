@@ -25,9 +25,8 @@ export class SearchHandlers {
   ) {}
 
   /**
-   * search:suggest-supertype (#1427): which existing kinds each new concept is
-   * a kind of. The payload carries the caller's collections (Portal fills them
-   * from the session); a malformed one is refused.
+   * Answers which existing kinds each new concept is a kind of. Refuses a payload
+   * that is malformed or names no collections.
    */
   async handleSuggestSupertype(data: unknown, client: Socket) {
     const parsed = SuggestSupertypeMessageSchema.safeParse(data);
@@ -41,10 +40,8 @@ export class SearchHandlers {
   }
 
   /**
-   * search:resolve (#1309): which existing thing each mention means. The
-   * payload carries the caller's collections (Portal fills them from the
-   * session); a malformed one is refused, and so is a hidden `under` or
-   * related UID.
+   * Answers which existing thing each mention means. Refuses a payload that is
+   * malformed or names no collections, and a hidden `under` or related UID.
    */
   async handleResolve(data: unknown, client: Socket) {
     const parsed = ResolveMessageSchema.safeParse(data);
@@ -67,14 +64,14 @@ export class SearchHandlers {
       data.page || 1,
       data.pageSize || 20,
       data.filter || null,
-      false, // exactMatch
+      false,
       data.visibleCollections,
     );
   }
 
   /**
-   * search:hybrid (#959). The payload must carry the caller's collections
-   * (Portal fills them from the session); a malformed one is refused.
+   * Answers a search by name and meaning. Refuses a payload that is malformed or
+   * names no collections.
    */
   async handleHybridSearch(data: unknown, client: Socket) {
     const parsed = HybridSearchMessageSchema.safeParse(data);
@@ -121,14 +118,13 @@ export class SearchHandlers {
     data: SearchMessage & { visibleCollections?: Uid[] },
     client: Socket,
   ) {
-    // Generic search - defaults to general search
     return await this.searchService.searchGeneral(
       data.searchTerm,
       data.collectionUID || null,
       data.page || 1,
       data.pageSize || 20,
       data.filter || null,
-      false, // exactMatch
+      false,
       data.visibleCollections,
     );
   }
@@ -139,9 +135,9 @@ export class SearchHandlers {
   ) {
     return await this.searchService.searchGeneralByUID(
       data.uid,
-      null, // collectionUID
-      1, // page
-      20, // pageSize
+      null,
+      1,
+      20,
       data.visibleCollections,
     );
   }

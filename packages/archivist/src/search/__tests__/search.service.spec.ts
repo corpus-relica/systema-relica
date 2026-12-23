@@ -10,8 +10,6 @@ import {
 } from "../../graph/queries.pg";
 import { Uid } from "@relica/types";
 
-// #1104: a picker restricted to a kind lists either the kind and its
-// subtypes, or the individuals classified under them.
 describe("SearchService pickers restricted to a kind", () => {
   let graph: { execQuery: jest.Mock; transformResult: jest.Mock };
   let cache: { allDescendantsOf: jest.Mock };
@@ -19,7 +17,6 @@ describe("SearchService pickers restricted to a kind", () => {
   let service: SearchService;
 
   const VISIBLE = ["1049", "1000006985"];
-  // The naming families' subtypes, a few of dev's (#959).
   const FAMILIES: Record<Uid, Uid[]> = {
     1146: ["1726", "5277"],
     1726: ["5604"],
@@ -354,7 +351,6 @@ describe("SearchService pickers restricted to a kind", () => {
     });
   });
 
-  // #959: every name a thing has, each naming family with its subtypes.
   describe("names searched", () => {
     beforeEach(() => {
       cache.allDescendantsOf.mockImplementation(
@@ -454,7 +450,6 @@ describe("SearchService pickers restricted to a kind", () => {
 
   it.each([
     ["an unknown type", { type: "subtypes", uid: "100" }],
-    // A UID is text (#26): a number is refused, never converted.
     ["a number uid", { type: "constraint", uid: 100 }],
     ["a name for a uid", { type: "constraint", uid: "car" }],
     ["a missing uid", { type: "individuals-of" }],
