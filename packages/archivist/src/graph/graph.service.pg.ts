@@ -13,10 +13,8 @@ import { Uid } from "@relica/types";
 
 const POOL_SIZE = 20;
 
-/** Warn when this many committing runs hold connections at once (#1054). */
 export const COMMITTING_SCOPES_WARNING = 10;
 
-/** A committing run took longer than its time limit and was rolled back. */
 export class ScopeTimeoutError extends Error {
   constructor(readonly timeoutMs: number) {
     super(
@@ -26,11 +24,6 @@ export class ScopeTimeoutError extends Error {
   }
 }
 
-/**
- * The COMMIT statement failed without Postgres saying why (the connection
- * broke): the transaction may or may not have committed (#1276). A COMMIT
- * that Postgres refuses (an SQLSTATE) rolled back, and throws that error.
- */
 export class CommitOutcomeUnknownError extends Error {
   constructor(readonly cause: unknown) {
     super(
@@ -40,6 +33,30 @@ export class CommitOutcomeUnknownError extends Error {
   }
 }
 
+const LOOKUP_COLUMNS = [
+  "lh_object_name",
+  "lh_role_name",
+  "lh_context_name",
+  "rel_type_name",
+  "rh_object_name",
+  "rh_role_name",
+  "uom_name",
+  "partial_definition",
+  "full_definition",
+  "collection_name",
+  "validity_context_name",
+  "language",
+  "remarks",
+  "approval_status",
+  "author",
+  "reference",
+  "intention",
+];
+
+/** SQL: the fact is global or in one of the collections in this parameter. */
+const visibleIn = (parameter: string) =>
+  `(collection_uid = ANY(${parameter}::text[]) OR collection_uid IS NULL)`;
+
 @Injectable()
 export class GraphServicePg {
   private readonly logger = new Logger(GraphServicePg.name);
@@ -48,8 +65,6 @@ export class GraphServicePg {
   constructor(private readonly configService: ConfigService) {
     this.logger.log("Initializing PostgreSQL-only GraphService");
 
-    // Initialize PostgreSQL connection pool
-    // Handle case where configService might not be available in tests
     this.pgPool = new Pool({
       host:
         this.configService?.get?.("POSTGRES_HOST") ||
@@ -79,22 +94,21 @@ export class GraphServicePg {
   }
 
   /**
-   * `settings` are Postgres settings that hold for this one statement only,
-   * e.g. the trigram threshold `<%` reads (#953); see queryWithSettings.
+   * Answers the rows of a query, given as SQL or by the name of an export of
+   * queries.pg. UIDs come back as text. `settings` are Postgres settings that
+   * hold for this one statement only.
    */
   async execQuery<T = Record<string, unknown>>(
     queryNameOrString: string,
     params = null,
     settings?: Record<string, string>,
   ): Promise<T[]> {
-    // Determine if this is a query name or a raw query string
     const query = queries[queryNameOrString] || queryNameOrString;
 
     if (!query) {
       throw new Error(`Query not found: ${queryNameOrString}`);
     }
 
-    // Convert parameters to PostgreSQL array format
     const pgParams = this.convertToPostgresParams(queryNameOrString, params);
 
     try {
@@ -108,17 +122,18 @@ export class GraphServicePg {
     }
   }
 
+  /** Runs a write, given as execQuery takes it, and answers its rows. */
   async execWriteQuery<T = Record<string, unknown>>(
     queryNameOrString: string,
     params = null,
   ): Promise<T[]> {
-    // For PostgreSQL, write queries are handled the same as read queries
     return this.execQuery<T>(queryNameOrString, params);
   }
 
-  // Expose pool for transaction handling. Inside a rolled-back scope this is
-  // a proxy on the scope's connection whose BEGIN/COMMIT/ROLLBACK are
-  // savepoints (see transaction-scope.ts).
+  /**
+   * Answers a connection for a transaction. Inside a transaction scope it is
+   * the scope's own, so its COMMIT keeps nothing the scope rolls back.
+   */
   async getClient() {
     const scope = currentScope();
     if (scope) return savepointClient(scope);
@@ -126,12 +141,11 @@ export class GraphServicePg {
   }
 
   /**
-   * Run `fn` with every query from this service on one transaction that is
-   * always rolled back (#1046: method dry-run). `fn` sees its own writes;
-   * nothing it does is ever committed, and work deferred to a commit
-   * (`deferToCommit`) is dropped. Calls nested inside a rolled-back scope join
-   * it; inside a committing scope a dry run would be committed with it, so
-   * that is refused.
+   * Runs `fn` with every query from this service on one transaction that is
+   * always rolled back. `fn` sees its own writes; nothing it does is
+   * committed, and work deferred to a commit is dropped. Inside another
+   * rolled-back scope it joins that one.
+   * @throws inside a committing scope, which would commit it
    */
   async runRolledBack<T>(fn: () => Promise<T>): Promise<T> {
     const outer = currentScope();
@@ -143,21 +157,17 @@ export class GraphServicePg {
   }
 
   /**
-   * Run `fn` with every query from this service on one transaction that is
-   * committed if `fn` succeeds and rolled back if it throws (#1054: a real
-   * method invoke writes all or nothing). Work deferred with `deferToCommit`
-   * (cache writes, deletion and change announcements) runs after the COMMIT,
-   * in order, before this returns, and is dropped on a rollback. Calls nested
-   * in any scope join it, so inside a dry run this stays rolled back.
+   * Runs `fn` with every query from this service on one transaction, committed
+   * if `fn` succeeds and rolled back if it throws. Work deferred to the commit
+   * has run, in order, when this returns, and is dropped on a rollback. Inside
+   * any scope it joins that one, and ignores `verify`.
    *
-   * With `timeoutMs`, a run that takes longer is rolled back and rejects with
-   * a `ScopeTimeoutError`; no single statement may outlast it either.
-   *
-   * With `verify`, the run's result is checked after `fn`, inside the scope
-   * and the time limit, before the COMMIT; a throw rolls everything back
-   * (#1266: a real invoke must pass Submit's check). Only the call that
-   * opens the scope verifies: a joining call ignores it, so the scope's
-   * owner decides (a dry run reports, a script commit checks its totals).
+   * A `verify` that throws, given the result before the commit, rolls
+   * everything back.
+   * @throws ScopeTimeoutError, with everything rolled back, when it takes
+   * longer than `timeoutMs`
+   * @throws CommitOutcomeUnknownError when the commit may or may not have
+   * happened
    */
   async runCommitted<T>(
     fn: () => Promise<T>,
@@ -210,7 +220,6 @@ export class GraphServicePg {
           }),
         ])
       : result;
-    // A timed-out `fn` goes on until its next query fails on the closed scope
     result.catch(() => undefined);
 
     let value: T;
@@ -225,8 +234,6 @@ export class GraphServicePg {
       if (timer) clearTimeout(timer);
     }
 
-    // Close the scope so later queries from detached work fail loudly instead
-    // of using a released connection, then wait for statements already queued.
     scope.closed = true;
     await scope.queue;
 
@@ -253,7 +260,6 @@ export class GraphServicePg {
     const deferred = scope.afterCommit.splice(0);
     if (failed) throw failure;
 
-    // Outside the scope now: the work sees committed data and Redis.
     for (const work of deferred) {
       try {
         await work();
@@ -264,7 +270,7 @@ export class GraphServicePg {
     return value!;
   }
 
-  /** A committing run holds a pooled connection until it ends (#1054). */
+  /** Counts a committing run as open, warning when many are at once. */
   private noteCommittingScopeOpened() {
     this.openCommittingScopes++;
     if (this.openCommittingScopes >= COMMITTING_SCOPES_WARNING) {
@@ -310,18 +316,14 @@ export class GraphServicePg {
   }
 
   /**
-   * Find existing fact by semantic triplet (lh_object_uid, rel_type_uid, rh_object_uid)
-   * Used by scaffold to determine if a relationship already exists in the database
-   * @param lh_object_uid Left-hand object UID
-   * @param rel_type_uid Relation type UID
-   * @param rh_object_uid Right-hand object UID
-   * @returns fact_uid if found, undefined if not found
-   * @throws Error if database query fails
+   * Answers the UID of a fact with this triple, among global facts and those
+   * of the caller's collections; undefined when there is none.
    */
   async findFactByTriplet(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
     rh_object_uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<Uid | undefined> {
     const query = `
       SELECT fact_uid
@@ -329,6 +331,7 @@ export class GraphServicePg {
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND rh_object_uid = $3
+        AND ${visibleIn("$4")}
       LIMIT 1
     `;
 
@@ -337,78 +340,44 @@ export class GraphServicePg {
         lh_object_uid,
         rel_type_uid,
         rh_object_uid,
+        visibleCollections,
       ]);
-
-      if (result.rows.length > 0) {
-        return result.rows[0].fact_uid;
-      }
-
-      // No existing fact found - this is valid, will CREATE new fact
-      return undefined;
+      return result.rows[0]?.fact_uid;
     } catch (error) {
       this.logger.error(
         `Database error during fact triplet lookup (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid}):`,
         error,
       );
-      // Re-throw error - don't silently create duplicate facts on DB errors
       throw new Error(`Failed to lookup fact by triplet: ${error.message}`);
     }
   }
 
   /**
-   * Find existing fact by semantic triplet with field-based lookup
-   * Used by scaffold to determine if a relationship already exists when we have
-   * the field value but not the rh_object_uid (e.g., for _field specs)
-   *
-   * @param lh_object_uid Left-hand object UID
-   * @param rel_type_uid Relation type UID
-   * @param field_name Name of the field to match (must be whitelisted)
-   * @param field_value Value to match in the specified field
-   * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
-   * @throws Error if field_name is not whitelisted or if database query fails
+   * Answers a fact of this thing and relation whose column holds this value,
+   * among global facts and those of the caller's collections; undefined when
+   * there is none.
+   * @throws if the column isn't one a fact may be looked up by
    */
   async findFactByTripletAndField(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
     field_name: string,
     field_value: string,
+    visibleCollections: Uid[],
   ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
-    // Whitelist of allowed field names from Fact interface
-    const allowedFields = [
-      "lh_object_name",
-      "lh_role_name",
-      "lh_context_name",
-      "rel_type_name",
-      "rh_object_name",
-      "rh_role_name",
-      "uom_name",
-      "partial_definition",
-      "full_definition",
-      "collection_name",
-      "validity_context_name",
-      "language",
-      "remarks",
-      "approval_status",
-      // Not effective_from or latest_update: they are timestamptz since
-      // migration 036 (#1453), never compared with text
-      "author",
-      "reference",
-      "intention",
-    ];
-
-    if (!allowedFields.includes(field_name)) {
+    if (!LOOKUP_COLUMNS.includes(field_name)) {
       throw new Error(
-        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(", ")}`,
+        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${LOOKUP_COLUMNS.join(", ")}`,
       );
     }
 
-    // Construct query with validated field name (safe from SQL injection)
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND ${field_name} = $3
+        AND ${visibleIn("$4")}
       LIMIT 1
     `;
 
@@ -417,22 +386,14 @@ export class GraphServicePg {
         lh_object_uid,
         rel_type_uid,
         field_value,
+        visibleCollections,
       ]);
-
-      if (result.rows.length > 0) {
-        const foundFactUid = result.rows[0].fact_uid;
-        const foundRhUid = result.rows[0].rh_object_uid;
-        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
-      }
-
-      // No existing fact found - this is valid, will CREATE new fact
-      return undefined;
+      return result.rows[0];
     } catch (error) {
       this.logger.error(
         `Database error during fact triplet+field lookup (${lh_object_uid}, ${rel_type_uid}, ${field_name}='${field_value}'):`,
         error,
       );
-      // Re-throw error - don't silently create duplicate facts on DB errors
       throw new Error(
         `Failed to lookup fact by triplet and field: ${error.message}`,
       );
@@ -440,31 +401,28 @@ export class GraphServicePg {
   }
 
   /**
-   * Find the classification fact for an entity (rel_type_uid = 1225)
-   * Used when updating root fields on existing entities
+   * Answers a classification (1225) of this thing, among global facts and
+   * those of the caller's collections; undefined when there is none.
    */
   async findClassificationFact(
     lh_object_uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = '1225'
+        AND ${visibleIn("$2")}
       LIMIT 1
     `;
 
     try {
-      const result = await this.query(query, [lh_object_uid]);
-
-      if (result.rows.length > 0) {
-        const foundFactUid = result.rows[0].fact_uid;
-        const foundRhUid = result.rows[0].rh_object_uid;
-        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
-      }
-
-      // No classification fact found - entity doesn't exist or hasn't been classified
-      return undefined;
+      const result = await this.query(query, [
+        lh_object_uid,
+        visibleCollections,
+      ]);
+      return result.rows[0];
     } catch (error) {
       this.logger.error(
         `Database error during classification fact lookup for entity ${lh_object_uid}:`,
@@ -475,38 +433,31 @@ export class GraphServicePg {
   }
 
   /**
-   * Find existing fact by relationship only (lh_object_uid, rel_type_uid)
-   * Used for singular (non-array) relationships where only one fact can exist
-   * For example: start_point has only ONE value, so we can find it without knowing the rh_object_uid
-   *
-   * @param lh_object_uid Left-hand object UID
-   * @param rel_type_uid Relation type UID
-   * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
-   * @throws Error if database query fails
+   * Answers a fact of this thing and relation, whatever its right side, among
+   * global facts and those of the caller's collections; undefined when there
+   * is none.
    */
   async findFactByRelationship(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
+        AND ${visibleIn("$3")}
       LIMIT 1
     `;
 
     try {
-      const result = await this.query(query, [lh_object_uid, rel_type_uid]);
-
-      if (result.rows.length > 0) {
-        const foundFactUid = result.rows[0].fact_uid;
-        const foundRhUid = result.rows[0].rh_object_uid;
-        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
-      }
-
-      // No fact found - this is valid for CREATE operations
-      return undefined;
+      const result = await this.query(query, [
+        lh_object_uid,
+        rel_type_uid,
+        visibleCollections,
+      ]);
+      return result.rows[0];
     } catch (error) {
       this.logger.error(
         `Database error during relationship lookup (${lh_object_uid}, ${rel_type_uid}):`,
@@ -518,15 +469,59 @@ export class GraphServicePg {
     }
   }
 
+  /**
+   * Answers a name of this thing from global facts and those of the caller's
+   * collections; undefined when they hold none.
+   */
+  async findNameOf(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<string | undefined> {
+    const [row] = await this.execQuery<{ name: string | null }>(
+      `SELECT lh_object_uid AS uid, lh_object_name AS name
+         FROM facts
+        WHERE lh_object_uid = $1 AND ${visibleIn("$2")}
+        UNION
+       SELECT rh_object_uid AS uid, rh_object_name AS name
+         FROM facts
+        WHERE rh_object_uid = $1 AND ${visibleIn("$2")}
+        LIMIT 1`,
+      [uid, visibleCollections],
+    );
+    return row?.name || undefined;
+  }
+
+  /**
+   * Answers a thing with this name (in any case) that this relation puts under
+   * this kind, by a global fact or one of the caller's collections; undefined
+   * when there is none.
+   */
+  async findClassifiedEntityByName(
+    relationUid: Uid,
+    typeUid: Uid,
+    name: string,
+    visibleCollections: Uid[],
+  ): Promise<Uid | undefined> {
+    const [row] = await this.execQuery<{ lh_object_uid: Uid }>(
+      `SELECT lh_object_uid FROM facts
+        WHERE rel_type_uid = $1
+          AND rh_object_uid = $2
+          AND LOWER(lh_object_name) = LOWER($3)
+          AND ${visibleIn("$4")}
+        LIMIT 1`,
+      [relationUid, typeUid, name, visibleCollections],
+    );
+    return row?.lh_object_uid;
+  }
+
+  /** Answers a query's parameters in the order its SQL numbers them. */
   private convertToPostgresParams(queryName: string, params: any): any[] {
     if (!params) return [];
 
-    // If params is already an array, it's positional - return as-is
     if (Array.isArray(params)) {
       return params;
     }
 
-    // Parameter mappings for each query (param name -> PostgreSQL position)
     const parameterMappings = {
       fact: ["uid"],
       facts: ["uids"],
@@ -604,7 +599,6 @@ export class GraphServicePg {
       highestUID: ["minThreshold", "maxThreshold"],
     };
 
-    // Check if queryName exists in queries
     const mapping =
       parameterMappings[queryName] ||
       parameterMappings[
@@ -612,7 +606,6 @@ export class GraphServicePg {
       ];
 
     if (!mapping) {
-      // Special handling for createFact
       if (
         queryName === "createFact" ||
         queryName.includes("INSERT INTO facts")
@@ -637,14 +630,11 @@ export class GraphServicePg {
           props.reference,
         ];
       }
-      // If no mapping, return empty array
       return [];
     }
 
-    // Convert named parameters to positional array
     return mapping.map((paramName) => {
       const value = params[paramName];
-      // Handle numeric conversions
       if (typeof value === "object" && value?.toNumber) {
         return value.toNumber();
       }
@@ -653,17 +643,14 @@ export class GraphServicePg {
   }
 
   /**
-   * Rows as Postgres gives them (#30): a UID column is text and stays text
-   * (`#34E-1` is a UID; `Number()` of it is NaN). A query that counts casts
-   * its own count (`count(*)::int`), since a bigint comes back as a string.
+   * Answers the rows as Postgres gives them: UIDs are text, and so is a count
+   * the query didn't cast.
    */
   private mapPostgresResult<T>(pgResult: { rows: T[] }): T[] {
     return pgResult.rows;
   }
 
-  // Transform methods for compatibility with existing code
   transformResult(res) {
-    // For PostgreSQL, res is already a plain object
     const item = res.toObject ? res.toObject().r.properties : res;
     return {
       fact_uid: item.fact_uid,
@@ -707,7 +694,7 @@ export class GraphServicePg {
     return result;
   }
 
-  // Cleanup method
+  /** Closes the connections. */
   async onModuleDestroy() {
     if (this.pgPool) {
       await this.pgPool.end();

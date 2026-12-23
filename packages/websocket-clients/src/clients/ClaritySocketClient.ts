@@ -21,11 +21,6 @@ import {
 } from "@relica/websocket-contracts";
 import type { Uid } from "@relica/types";
 
-/**
- * How long Portal waits for a submit (#1261): Clarity2 previews (several
- * Archivist reads), runs Archivist's dry run and then writes, each of which
- * may take Archivist's own 30 s, so Portal must outwait them all.
- */
 export const SUBMIT_TIMEOUT_MS = 120_000;
 
 @Injectable()
@@ -33,12 +28,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   constructor(configService: ConfigService) {
     super(configService, "clarity", 3001);
   }
-
-  // ClaritySocketClient doesn't need service-specific event handlers
-
-  // =====================================================
-  // MODEL OPERATIONS
-  // =====================================================
 
   async getModel(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = uid ? { uid, visibleCollections } : { visibleCollections };
@@ -50,27 +39,15 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.MODEL_GET_BATCH, payload);
   }
 
-  // =====================================================
-  // KIND OPERATIONS
-  // =====================================================
-
   async getKindModel(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.KIND_GET, payload);
   }
 
-  // =====================================================
-  // INDIVIDUAL OPERATIONS
-  // =====================================================
-
   async getIndividualModel(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(ClarityActions.INDIVIDUAL_GET, payload);
   }
-
-  // =====================================================
-  // NAME OPERATIONS
-  // =====================================================
 
   async getName(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
@@ -81,10 +58,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     const payload = { uids, visibleCollections };
     return this.sendRequestMessage(ClarityActions.NAME_GET_BATCH, payload);
   }
-
-  // =====================================================
-  // DEFINITION OPERATIONS
-  // =====================================================
 
   async getDefinition(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
@@ -102,10 +75,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     );
   }
 
-  // =====================================================
-  // CLASSIFICATION OPERATIONS
-  // =====================================================
-
   async getClassifiedModels(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(
@@ -113,10 +82,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
       payload,
     );
   }
-
-  // =====================================================
-  // TEMPORAL MODEL OPERATIONS
-  // =====================================================
 
   async getLocationInTimeModel(
     uid: Uid,
@@ -129,19 +94,16 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     );
   }
 
-  // =====================================================
-  // MODELLING OPERATIONS (Phase 1 - Foundation)
-  // =====================================================
-
-  // visibleCollections: the caller's collections from the session, which the
-  // writers use to look up entity names (#1103). Never a client's claim.
+  /**
+   * Answers the facts a model would write, writing nothing. Things are named
+   * from these collections.
+   */
   async previewModel(model: any, visibleCollections: Uid[]): Promise<any> {
     const payload = { model, visibleCollections };
     return this.sendRequestMessage(ClarityActions.PREVIEW_MODEL, payload);
   }
 
-  // callerScope: Portal's description of the caller, which Clarity2 hands
-  // on to Archivist with the facts (#1102).
+  /** Writes facts a preview answered, if the caller may. */
   async persistFacts(
     facts: any[],
     callerScope: DeleteScope,
@@ -152,10 +114,9 @@ export class ClaritySocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * Preview, check and write one payload on Clarity2 (#1261). A write must
-   * never be queued for later, so this refuses at once when Clarity2 isn't
-   * connected; a timeout means the write may have happened, so it answers
-   * `uncertain`, never a refusal.
+   * Previews, checks and writes one payload, if the caller may. Refuses at
+   * once when Clarity2 isn't connected. With no answer in time the outcome is
+   * `uncertain`.
    */
   async submitModel(payload: SubmitModelPayload): Promise<SubmitModelResult> {
     if (!this.isConnected()) {
@@ -193,8 +154,17 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.PULL_FETCH, payload);
   }
 
-  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
-    const message = { spec, payload, options };
+  /**
+   * Asks which facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in these collections and global facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ): Promise<any> {
+    const message = { spec, payload, visibleCollections, options };
     return this.sendRequestMessage(ClarityActions.SCAFFOLD_FACTS, message);
   }
 
@@ -210,12 +180,6 @@ export class ClaritySocketClient extends BaseWebSocketClient {
       callerScope,
     });
   }
-
-  // =====================================================
-  // MODELLING SESSIONS (#1157)
-  // =====================================================
-  // `caller` is Portal's description of who is asking and what they may read
-  // (#990, #1159), taken from the session, never from a client.
 
   async sessionInit(
     procedureId: string,
@@ -259,7 +223,7 @@ export class ClaritySocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(ClarityActions.SESSION_LIST_PROCEDURES, {});
   }
 
-  // callerScope and author come from Portal's session (#1102).
+  /** Writes what a modelling session defines, if the caller may. */
   async sessionCommit(
     forward: SessionCommitForward,
   ): Promise<SessionCommitResponse> {

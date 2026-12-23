@@ -4,8 +4,8 @@ import { DeleteScopeSchema } from "./delete-scope";
 import { uidSchema } from "@relica/types";
 
 /**
- * Pull API request payload schema.
- * Allows arbitrary spec structures while enforcing a numeric root UID.
+ * What a pull is asked: a thing, the shape to answer it in, and the
+ * collections the caller can see.
  */
 export const PullFetchMessageSchema = z.object({
   rootUid: uidSchema,
@@ -34,12 +34,14 @@ export const PullFetchResponseSchema = BaseResponseSchema.extend({
 export type PullFetchResponse = z.infer<typeof PullFetchResponseSchema>;
 
 /**
- * Push API request payload schema.
- * Allows arbitrary spec and payload structures while enforcing basic structure.
+ * What a scaffold is asked: a pull spec, the edited object, and the
+ * collections the caller can see. Stored facts and names are looked up only
+ * there and among global facts; without the collections it is refused.
  */
 export const PushScaffoldMessageSchema = z.object({
   spec: z.any(),
   payload: z.any(),
+  visibleCollections: z.array(uidSchema),
   options: z
     .object({
       useUidService: z.boolean().optional(),
@@ -72,12 +74,11 @@ export const PushScaffoldResponseSchema = BaseResponseSchema.extend({
 export type PushScaffoldResponse = z.infer<typeof PushScaffoldResponseSchema>;
 
 /**
- * Push Persist request payload schema.
- * Takes fact drafts (typically from scaffold) and persists them to the database.
+ * What a persist is asked: fact drafts, usually a scaffold's, and who is
+ * writing them, which decides whether each may be written.
  */
 export const PushPersistMessageSchema = z.object({
-  drafts: z.array(z.any()), // Array of PushFactDraft objects
-  // Portal's description of the caller (#1102), checked for new facts.
+  drafts: z.array(z.any()),
   callerScope: DeleteScopeSchema,
 });
 

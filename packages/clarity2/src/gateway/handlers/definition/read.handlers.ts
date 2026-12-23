@@ -7,12 +7,6 @@ import { DefinitionReader } from "../../../orchestration/definition/readers/defi
 import { PullReader } from "../../../orchestration/definition/readers/pull.reader";
 import { ArchivistService } from "../../../foundation/core/archivist/archivist.service";
 
-/**
- * Read Handlers for Definition Order
- *
- * Handles all read operations for the definition knowledge order.
- * Uses orchestration services to retrieve models, names, and definitions.
- */
 @Injectable()
 export class DefinitionReadHandlers {
   private readonly logger = new Logger(DefinitionReadHandlers.name);
@@ -89,7 +83,6 @@ export class DefinitionReadHandlers {
         );
       }
 
-      // ModelReader handles kind models through its routing logic
       const visibleCollections = message?.payload?.visibleCollections || [];
       const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { kind: model });
@@ -115,7 +108,6 @@ export class DefinitionReadHandlers {
         );
       }
 
-      // ModelReader handles individual models through its routing logic
       const visibleCollections = message?.payload?.visibleCollections || [];
       const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { individual: model });
@@ -257,7 +249,6 @@ export class DefinitionReadHandlers {
         }`,
       );
 
-      // Use ModelReader to get all models classified by the given UID
       const models = await this.modelReader.readClassifiedModels(
         classificationUid,
         visibleCollections,
@@ -274,10 +265,7 @@ export class DefinitionReadHandlers {
     }
   }
 
-  /**
-   * Handle LOCATION_IN_TIME_GET request
-   * Routes to occurrence domain via model reader (temporal primitives)
-   */
+  /** Answers the model of a thing in time. */
   async handleLocationInTimeGet(client: Socket, message: any) {
     try {
       const uid = message?.payload?.uid || message?.uid;
@@ -287,8 +275,6 @@ export class DefinitionReadHandlers {
         );
       }
 
-      // Temporal entities are now primitives - occurrence domain handles temporal data
-      // Use ModelReader which will route to occurrence domain
       const visibleCollections = message?.payload?.visibleCollections || [];
       const model = await this.modelReader.readModel(uid, visibleCollections);
       return this.createSuccessResponse(message.id, { locationInTime: model });
@@ -336,7 +322,8 @@ export class DefinitionReadHandlers {
   }
 
   /**
-   * Handle SCAFFOLD_FACTS request
+   * Answers the facts an edited object would mean, writing nothing. Refuses a
+   * request that doesn't say which collections the caller can see.
    */
   async handleScaffoldFacts(client: Socket, message: any) {
     try {
@@ -352,9 +339,17 @@ export class DefinitionReadHandlers {
         throw new Error("Payload object is required for SCAFFOLD_FACTS");
       }
 
+      const visibleCollections = message?.payload?.visibleCollections;
+      if (!Array.isArray(visibleCollections)) {
+        throw new Error(
+          "SCAFFOLD_FACTS needs the caller's visible collections from Portal",
+        );
+      }
+
       const result = await this.pullReader.scaffoldFacts(
         spec,
         payload,
+        visibleCollections,
         options,
       );
       return this.createSuccessResponse(message.id, result);
@@ -382,8 +377,6 @@ export class DefinitionReadHandlers {
         throw new Error("Drafts array cannot be empty");
       }
 
-      // Use the archivistService to persist the fact drafts, with Portal's
-      // description of the caller (#1102)
       const callerScope = message?.payload?.callerScope ?? message?.callerScope;
       const result = await this.archivistService.persistFacts(
         drafts,
@@ -411,16 +404,12 @@ export class DefinitionReadHandlers {
     };
   }
 
-  /**
-   * Create an error response
-   */
+  /** Answers a failure, its error as text. */
   private createErrorResponse(messageId: string, error: Error) {
     return {
       id: messageId,
       type: "response",
       success: false,
-      // A string, as the contract's toErrorResponse sends: BaseWebSocketClient
-      // does new Error(response.error), so an object arrives as "[object Object]"
       error: error.message,
     };
   }

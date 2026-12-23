@@ -323,7 +323,11 @@ const payload = {
 
 **Push Operation:**
 ```typescript
-const { object, facts } = await pushService.scaffold(spec, payload);
+const { object, facts } = await pushService.scaffold(
+  spec,
+  payload,
+  visibleCollections,
+);
 ```
 
 **Step-by-Step Execution:**

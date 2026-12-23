@@ -18,16 +18,12 @@ import {
 } from "@relica/types";
 import { UnresolvedEntityError } from "../../../orchestration/definition/readers/entity-names";
 
-/** How many of a kind's values a model lists; the rest are counted (#1156). */
 export const KIND_VALUES_SHOWN = 25;
-/** How many subtypes and individuals a kind's model lists (#1227). */
 export const KIND_LIST_SHOWN = 25;
 
 /**
- * Archivist answers a rejected batch as data, `{success: false, message,
- * validationErrors}`, not as an error response (#1101). This turns it into
- * one line per rejected fact; with no per-fact errors (the validator itself
- * threw), Archivist's message is the reason.
+ * Answers why Archivist rejected a batch: one line per rejected fact, or its
+ * message when it names none.
  */
 export function describeBatchRejection(response: {
   message?: string;
@@ -49,9 +45,8 @@ export function describeBatchRejection(response: {
 }
 
 /**
- * Things a list of facts points at, each once, with the name the fact
- * stores: `side` "rh" for what the facts point to, "lh" for what points at
- * the entity (#1227).
+ * Answers the things on one side of these facts, each once, with the name the
+ * fact stores.
  */
 export function refsFromFacts(facts: any[], side: "lh" | "rh"): NamedRef[] {
   const named = new Map<Uid, string>();
@@ -63,7 +58,7 @@ export function refsFromFacts(facts: any[], side: "lh" | "rh"): NamedRef[] {
   return [...named].map(([refUid, name]) => ({ uid: refUid, name }));
 }
 
-/** The first `cap`, lowest UID first, and how many there are (#1227). */
+/** The first `cap`, lowest UID first, and how many there are. */
 function firstByUid(
   refs: NamedRef[],
   cap: number,
@@ -77,11 +72,7 @@ function firstByUid(
 const asArray = (response: unknown): any[] =>
   Array.isArray(response) ? response : [];
 
-/**
- * A UID handed to Archivist must be UID text (#31). Archivist refuses
- * anything else; a reader below that answers empty on an error would turn
- * that refusal into a wrong answer with no error, so it is refused here.
- */
+/** Throws unless this is UID text. */
 export function assertUid(uid: unknown, method: string): asserts uid is Uid {
   if (!isUid(uid)) {
     throw new TypeError(
@@ -94,7 +85,6 @@ export function assertUid(uid: unknown, method: string): asserts uid is Uid {
 const lowestOf = (uids: Uid[]): Uid | null =>
   uids.length ? lowestUid(uids) ?? null : null;
 
-// Real WebSocket client integration - port from archivist_api.clj
 @Injectable()
 export class ArchivistService {
   private readonly logger = new Logger(ArchivistService.name);
@@ -105,9 +95,8 @@ export class ArchivistService {
   ) {}
 
   /**
-   * The entity's type: kind, individual or qualification. A UID that isn't
-   * UID text is refused, and no answer throws (#31): it used to answer
-   * "kind", which read a refused text UID as a kind with no error.
+   * Answers whether a thing is a kind, an individual or a qualification.
+   * @throws if the UID isn't UID text, or if Archivist answers nothing
    */
   async getEntityType(uid: Uid): Promise<string> {
     assertUid(uid, "getEntityType");
@@ -117,16 +106,16 @@ export class ArchivistService {
     throw new UnresolvedEntityError([uid]);
   }
 
-  // Port from archivist_api.clj:get-entity-category
+  /**
+   * Answers a thing's category, "anything" when it is in none.
+   * @throws if Archivist answers nothing
+   */
   async getEntityCategory(
     uid: Uid,
     visibleCollections: Uid[],
   ): Promise<string> {
     assertUid(uid, "getEntityCategory");
     this.logger.debug(`Getting entity category for UID: ${uid}`);
-    // Archivist answers the category ("anything" when the entity is in none);
-    // no answer throws (#31): it used to answer "anything" here, which read a
-    // refused text UID as a thing in no category with no error.
     const response = await this.archivistClient.getEntityCategory(
       uid,
       visibleCollections,
@@ -137,7 +126,7 @@ export class ArchivistService {
 
   /**
    * The facts of one relation type on a kind and its supertypes, in the
-   * caller's collections (#1173). Archivist errors propagate: an empty list
+   * caller's collections. Archivist errors propagate: an empty list
    * means there is nothing to see.
    */
   async getCoreSample(
@@ -154,7 +143,10 @@ export class ArchivistService {
     return Array.isArray(facts) ? facts : [];
   }
 
-  // Port from archivist_api.clj:get-related-facts
+  /**
+   * Answers the facts with this thing on the left and this relation or one of
+   * its subtypes; empty when the lookup fails.
+   */
   async getRelatedFacts(
     uid: Uid,
     relTypeUid: Uid,
@@ -167,7 +159,6 @@ export class ArchivistService {
     );
 
     try {
-      // Get all related facts and filter by relation type
       const response = await this.archivistClient.getRelatedOnUIDSubtypeCone(
         uid,
         relTypeUid,
@@ -175,17 +166,6 @@ export class ArchivistService {
       );
 
       return response || [];
-      // if (response?.success && response?.data) {
-      //   const facts = Array.isArray(response.data)
-      //     ? response.data
-      //     : [response.data];
-      //   // Filter by relation type if specified
-      //   return relTypeUid
-      //     ? facts.filter((fact) => fact.rel_type_uid === relTypeUid)
-      //     : facts;
-      // }
-
-      // return [];
     } catch (error) {
       this.logger.error(
         `Failed to get related facts for UID: ${uid}, relTypeUid: ${relTypeUid}`,
@@ -197,13 +177,12 @@ export class ArchivistService {
 
   /**
    * Each entity's nature (kind, individual, qualification) and category, as
-   * the caller's collections define it (#1022). Errors propagate (#1110).
+   * the caller's collections define it. Errors propagate.
    */
   async getEntitiesMetadata(
     uids: Uid[],
     visibleCollections: Uid[],
   ): Promise<Map<Uid, { nature: string; category: string }>> {
-    // A session's drafts (#1163) are answered from the call's draft scope.
     const stored = withoutDrafts(uids);
     const result = stored.length
       ? await this.archivistClient.getEntitiesMetadata(
@@ -232,10 +211,9 @@ export class ArchivistService {
   /**
    * A kind's ancestors on the taxonomy spine (the cached lineage), as far as
    * the caller's collections show their specialization facts; the kind itself
-   * is left out (#1113). Errors propagate.
+   * is left out. Errors propagate.
    */
   async getAncestors(uid: Uid, visibleCollections: Uid[]): Promise<Uid[]> {
-    // A draft (#1163): its own supertypes and theirs.
     const draft = draftAt(uid);
     if (draft) {
       const above = await Promise.all(
@@ -261,20 +239,17 @@ export class ArchivistService {
 
   /**
    * The names of a kind's values (its 1726 qualifications) in the
-   * caller's collections. Errors propagate (#1110).
+   * caller's collections. Errors propagate.
    */
   async getQualificationNames(
     uid: Uid,
     visibleCollections: Uid[],
   ): Promise<string[]> {
-    // A draft aspect kind (#1163) has no values yet.
     if (draftAt(uid)) return [];
     const facts = await this.archivistClient.getQualifications(
       uid,
       visibleCollections,
     );
-    // Archivist answers the 1726 facts on either side; the kind's values
-    // are the ones that qualify it (#1122).
     return (Array.isArray(facts) ? facts : [])
       .filter((fact: any) => fact.rh_object_uid === uid)
       .map((fact: any) => fact.lh_object_name)
@@ -283,10 +258,9 @@ export class ArchivistService {
 
   /**
    * The kinds a value qualifies (`uid > 1726 > kind`) in the caller's
-   * collections (#1118). Errors propagate.
+   * collections. Errors propagate.
    */
   async getValueKinds(uid: Uid, visibleCollections: Uid[]): Promise<Uid[]> {
-    // A draft (#1163) is a kind, not a value.
     if (draftAt(uid)) return [];
     const facts = await this.archivistClient.getQualifications(
       uid,
@@ -301,7 +275,7 @@ export class ArchivistService {
    * A kind's values (`value > 1726 > uid`), the first `cap` of them, lowest
    * UID first, with how many there are; and the kinds `uid` is itself a
    * value of (`uid > 1726 > kind`). In the caller's collections, for the
-   * details panel (#1156). Errors propagate.
+   * details panel. Errors propagate.
    */
   async getKindValues(
     uid: Uid,
@@ -315,7 +289,6 @@ export class ArchivistService {
     );
     const values = new Map<Uid, string>();
     const valueOf = new Map<Uid, string>();
-    // Archivist answers the 1726 facts on either side (#1122).
     for (const fact of Array.isArray(facts) ? facts : []) {
       const lh = fact.lh_object_uid;
       const rh = fact.rh_object_uid;
@@ -337,9 +310,9 @@ export class ArchivistService {
   }
 
   /**
-   * The value of `kind` called exactly `name` (`value > 1726 > kind`) in
-   * the caller's collections, or null. Some values are stored more than
-   * once (#1141); the lowest UID is taken. Errors propagate (#1118).
+   * Answers the value of `kind` called exactly `name` in the caller's
+   * collections, or null; the lowest UID when the name repeats. Archivist's
+   * errors propagate.
    */
   async findValueByName(
     kind: Uid,
@@ -361,10 +334,9 @@ export class ArchivistService {
   }
 
   /**
-   * The individual of `kind` (directly classified, `x > 1225 > kind`) called
-   * exactly `name` in the caller's collections, or null; the lowest UID when
-   * the name repeats. Errors propagate (#1119: points in time are interned
-   * this way, as `findOrCreatePoint` interns them).
+   * Answers the individual classified directly under `kind` and called exactly
+   * `name` in the caller's collections, or null; the lowest UID when the name
+   * repeats. Archivist's errors propagate.
    */
   async findIndividualByName(
     kind: Uid,
@@ -387,10 +359,9 @@ export class ArchivistService {
   }
 
   /**
-   * The direct subtype of `supertype` called exactly `name` in the caller's
-   * collections, or null; the lowest UID when the name repeats. For kinds
-   * Relica minted, whose UIDs differ per environment (#1119: time in
-   * milliseconds). Errors propagate.
+   * Answers the direct subtype of `supertype` called exactly `name` in the
+   * caller's collections, or null; the lowest UID when the name repeats.
+   * Archivist's errors propagate.
    */
   async findSubtypeByName(
     supertype: Uid,
@@ -413,17 +384,14 @@ export class ArchivistService {
   }
 
   /**
-   * The facts `uid > relTypeUid > *` in the caller's collections, with
-   * exactly that relation (not its subtypes). Unlike getRelatedFacts, an
-   * Archivist error propagates: a writer deciding whether to write a fact
-   * must not read a failed lookup as "absent" (#1110).
+   * Answers the facts with this thing on the left and exactly this relation,
+   * in the caller's collections. Archivist's errors propagate.
    */
   async getFactsWithExactRelation(
     uid: Uid,
     relTypeUid: Uid,
     visibleCollections: Uid[],
   ): Promise<any[]> {
-    // A draft (#1163) has no facts yet.
     if (draftAt(uid)) return [];
     const response = await this.archivistClient.getRelatedOnUIDSubtypeCone(
       uid,
@@ -435,10 +403,10 @@ export class ArchivistService {
     );
   }
 
-  // Bidirectional: facts where uid is EITHER lh or rh object. Needed for
-  // relations whose canonical direction puts uid on the RH side (e.g. 4996
-  // carrier-first: carrier > 4996 > information) — getRelatedFacts above is
-  // LH-anchored only. Excludes the 1146-taxonomic subtree by design.
+  /**
+   * Answers the facts with this thing on either side, leaving out its
+   * supertypes and subtypes; empty when the lookup fails.
+   */
   async getAllRelatedFacts(
     uid: Uid,
     visibleCollections: Uid[],
@@ -462,7 +430,7 @@ export class ArchivistService {
     }
   }
 
-  // Port from archivist_api.clj:get-entity-name
+  /** Answers a thing's name, or "Entity" and its UID when none is found. */
   async getEntityName(uid: Uid, visibleCollections: Uid[]): Promise<string> {
     assertUid(uid, "getEntityName");
     this.logger.debug(`Getting entity name for UID: ${uid}`);
@@ -474,14 +442,8 @@ export class ArchivistService {
       );
 
       if (response?.length > 0) {
-        // If response is an array, return the first entity's name
         return response[0].lh_object_name || `Entity ${uid}`;
       }
-      // if (response?.success && response?.data) {
-      //   return (
-      //     response.data.name || response.data.lh_object_name || `Entity ${uid}`
-      //   );
-      // }
 
       return `Entity ${uid}`;
     } catch (error) {
@@ -490,7 +452,10 @@ export class ArchivistService {
     }
   }
 
-  // Port from archivist_api.clj:get-definitions
+  /**
+   * Answers a thing's definitions, the full text where there is one; empty
+   * when the lookup fails.
+   */
   async getDefinitions(uid: Uid, visibleCollections: Uid[]): Promise<string[]> {
     assertUid(uid, "getDefinitions");
     this.logger.debug(`Getting definitions for UID: ${uid}`);
@@ -503,21 +468,19 @@ export class ArchivistService {
 
       if (!response || response?.length === 0) return [];
 
-      // if (response?.success && response?.data) {
       const facts = Array.isArray(response) ? response : [response];
       const ret = facts
         .map((fact) => fact.full_definition || fact.partial_definition)
         .filter((def) => def && def.trim() !== "");
 
       return ret;
-      // }
     } catch (error) {
       this.logger.error(`Failed to get definitions for UID: ${uid}`, error);
       return [];
     }
   }
 
-  // Port from archivist_api.clj:get-supertypes
+  /** Answers the UIDs of a kind's supertypes; empty when the lookup fails. */
   async getSupertypes(uid: Uid, visibleCollections: Uid[]): Promise<Uid[]> {
     assertUid(uid, "getSupertypes");
     this.logger.debug(`Getting supertypes for UID: ${uid}`);
@@ -530,12 +493,10 @@ export class ArchivistService {
 
       if (!response || response?.length === 0) return [];
 
-      // if (response?.success && response?.data) {
       const facts = Array.isArray(response) ? response : [response];
       const ret = facts.map((fact) => fact.rh_object_uid).filter((uid) => uid);
 
       return ret;
-      // }
     } catch (error) {
       this.logger.error(`Failed to get supertypes for UID: ${uid}`, error);
       return [];
@@ -544,7 +505,7 @@ export class ArchivistService {
 
   /**
    * A kind's supertypes (kind > 1146 > supertype) named, in the order of
-   * their facts, in the caller's collections (#1227).
+   * their facts, in the caller's collections.
    */
   async getSupertypeRefs(
     uid: Uid,
@@ -566,7 +527,7 @@ export class ArchivistService {
 
   /**
    * An individual's kinds (individual > 1225 > kind) named, in the order of
-   * their facts, in the caller's collections (#1227).
+   * their facts, in the caller's collections.
    */
   async getClassifierRefs(
     uid: Uid,
@@ -590,7 +551,7 @@ export class ArchivistService {
   /**
    * A kind's direct subtypes (* > 1146 > kind; Archivist's subtypes include
    * the 1726 values, which `getKindValues` lists): the first `cap`, lowest
-   * UID first, and how many there are (#1227).
+   * UID first, and how many there are.
    */
   async getSubtypeRefs(
     uid: Uid,
@@ -613,7 +574,7 @@ export class ArchivistService {
 
   /**
    * A kind's individuals (* > 1225 > kind, directly): the first `cap`,
-   * lowest UID first, and how many there are (#1227).
+   * lowest UID first, and how many there are.
    */
   async getIndividualRefs(
     uid: Uid,
@@ -635,16 +596,9 @@ export class ArchivistService {
   }
 
   /**
-   * A relation and every relation under it (its 1146 cone), as far as the
-   * caller's collections show the specialization facts (#1233: the 1273
-   * cone holds "is depicted in" and "is specified by", whose UIDs aren't
-   * fixed). Errors give just the relation itself.
-   */
-  /**
-   * The kinds that can play a role, nearest grant first (#1246): Archivist's
-   * one walk, from grants in the caller's collections. Grant rows (5343 and
-   * its subtypes, #16, read by phrase), the player on the LH and the
-   * granting level on the RH. Errors propagate.
+   * Answers the kinds that can play a role, nearest grant first, from grants
+   * in the caller's collections: the player on the left, the granting level on
+   * the right. Archivist's errors propagate.
    */
   async getPossibleRolePlayers(
     roleUid: Uid,
@@ -658,10 +612,9 @@ export class ArchivistService {
   }
 
   /**
-   * The tree `uid` belongs to along `relationUid` (#1358,
-   * `fact:getRelationTree`): members in order, links by role with their
-   * stored names, ends. The value model reads its version tree (1393) with
-   * it, the same walk as getVersions/getCurrentVersions. Errors propagate.
+   * Answers the tree a thing belongs to along one relation, in the caller's
+   * collections: members in order, links by role, and ends. Archivist's errors
+   * propagate.
    */
   async getRelationTree(
     uid: Uid,
@@ -676,6 +629,10 @@ export class ArchivistService {
     return (response?.data ?? response) as RelationTree;
   }
 
+  /**
+   * Answers a relation and every relation under it, as far as the caller's
+   * collections show; just the relation itself when the lookup fails.
+   */
   async getConeUids(uid: Uid, visibleCollections: Uid[]): Promise<Set<Uid>> {
     assertUid(uid, "getConeUids");
     const cone = new Set<Uid>([uid]);
@@ -693,27 +650,14 @@ export class ArchivistService {
     return cone;
   }
 
+  /** Answers nothing, whatever the thing. */
   async getQualificationFact(uid: Uid): Promise<Uid[]> {
     this.logger.debug(`Getting qualification for UID: ${uid}`);
 
-    // try {
-    //   const response = await this.archivistClient.getQualificationFact(uid);
-
-    //   if (!response || response?.length === 0) return [];
-
-    //   // if (response?.success && response?.data) {
-    //   const facts = Array.isArray(response) ? response : [response];
-    //   // const ret = facts.map((fact) => fact.rh_object_uid).filter((uid) => uid);
-
-    //   return facts;
-    //   // }
-    // } catch (error) {
-    //   this.logger.error(`Failed to get supertypes for UID: ${uid}`, error);
     return [];
-    // }
   }
 
-  // Port from archivist_api.clj:get-classifiers
+  /** Answers the UIDs of an individual's kinds; empty when the lookup fails. */
   async getClassifiers(uid: Uid, visibleCollections: Uid[]): Promise<Uid[]> {
     assertUid(uid, "getClassifiers");
     this.logger.debug(`Getting classifiers for UID: ${uid}`);
@@ -772,7 +716,7 @@ export class ArchivistService {
     }
   }
 
-  // Thin wrapper around archivistClient.getDefinitiveFacts
+  /** Answers the facts that define a thing, in the caller's collections. */
   async getDefinitiveFacts(
     uid: Uid,
     visibleCollections: Uid[],
@@ -784,7 +728,10 @@ export class ArchivistService {
     );
   }
 
-  // Thin wrapper around archivistClient.getDefinitiveFactsBatch
+  /**
+   * Answers the facts that define each of these things, in the caller's
+   * collections.
+   */
   async getDefinitiveFactsBatch(
     uids: Uid[],
     visibleCollections: Uid[],
@@ -827,11 +774,9 @@ export class ArchivistService {
   }
 
   /**
-   * Archivist's verdict on facts, without writing them (#1105): what
-   * createFactBatch would be told about the same facts. Never throws: if the
-   * check can't run, the status is "unavailable", and Archivist still decides
-   * at submit. With the caller's collections it also reports facts that
-   * already exist there, which submit refuses (#810).
+   * Answers Archivist's verdict on these facts, writing nothing. Never throws:
+   * the status is "unavailable" when the check can't run. Given the caller's
+   * collections, it reports facts that already exist there.
    */
   async checkFacts(
     facts: any[],
@@ -861,19 +806,14 @@ export class ArchivistService {
     }
   }
 
-  /**
-   * Whether Archivist is connected now. While it isn't, the client queues
-   * requests with no timeout and sends them on reconnect, so a write that
-   * must not happen after its caller gave up checks this first (#1261).
-   */
+  /** Answers whether Archivist is connected now. */
   isConnected(): boolean {
     return this.archivistClient.isConnected();
   }
 
   /**
-   * Create multiple facts in the knowledge graph as a batch
-   * @param facts Array of facts to persist
-   * @returns Array of created facts with their stored fact_uids
+   * Writes these facts, if the caller may.
+   * @throws with one line per rejected fact when Archivist refuses them
    */
   async createFactBatch(
     facts: Array<{
@@ -885,8 +825,6 @@ export class ArchivistService {
       collection_name?: string;
       [key: string]: any;
     }>,
-    // Portal's description of the caller; Archivist decides where they may
-    // write (#1102).
     callerScope: DeleteScope,
   ): Promise<any> {
     try {
@@ -984,13 +922,24 @@ export class ArchivistService {
     }
   }
 
-  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
+  /**
+   * Answers the facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in the caller's collections and global
+   * facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ): Promise<any> {
     this.logger.debug(`Scaffolding facts from domain object`);
 
     try {
       const response = await this.archivistClient.scaffoldFacts(
         spec,
         payload,
+        visibleCollections,
         options,
       );
       return response;
@@ -1016,8 +965,8 @@ export class ArchivistService {
   }
 
   /**
-   * #841: resolve a relation kind's effective required role-1/role-2 (inherited
-   * up the 1146 hierarchy). Returns the resolved role kind UIDs (or null).
+   * Answers the kinds of role a relation requires of its two sides, its own or
+   * inherited, or null. They are read from every collection.
    */
   async getRequiredRoles(
     uid: Uid,
@@ -1027,9 +976,9 @@ export class ArchivistService {
   }
 
   /**
-   * The same, with each role's name: the roles a relation kind requires, or
-   * passes down to a new subtype of it (#1113). Unscoped, as the required
-   * roles are (see the Portal route).
+   * Answers the roles a relation requires of its two sides, its own or
+   * inherited, each with its name and where it is declared. They are read from
+   * every collection.
    */
   async getRequiredRoleKinds(uid: Uid): Promise<{
     role1: { uid: Uid; name: string; definedOn: Uid } | null;
@@ -1040,10 +989,7 @@ export class ArchivistService {
 
     try {
       const response = await this.archivistClient.getRequiredRoles(uid);
-      // sendRequestMessage may resolve the raw handler payload or a { data }
-      // envelope — tolerate both.
       const data = response?.data ?? response;
-      // definedOn: the relation or ancestor that declares it (#841, #1232).
       const role = (
         r?: { uid?: unknown; name?: unknown; definedOn?: unknown } | null,
       ) =>

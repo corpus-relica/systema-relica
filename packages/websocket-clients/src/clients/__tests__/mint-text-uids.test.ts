@@ -1,11 +1,6 @@
 import { ArchivistSocketClient } from "../ArchivistSocketClient";
 import { DeleteScope, FactActions } from "@relica/websocket-contracts";
 import { isTempUid, isUid } from "@relica/types";
-
-// #32: Shutter's signup mints each account's person with createIndividual, and
-// Prism's setup uses createKind too. They sent the new thing as the JSON number
-// 1 and the relation as a number; Archivist's temp check takes text, so it
-// stored "1" as the thing itself and every new account got person "1".
 describe("Archivist mint client: UIDs are text", () => {
   const client = Object.create(
     ArchivistSocketClient.prototype,
@@ -54,6 +49,22 @@ describe("Archivist mint client: UIDs are text", () => {
     expect(isTempUid(payload.lh_object_uid)).toBe(true);
     expect(payload.rel_type_uid).toBe("1146");
     expect(payload.rh_object_uid).toBe("730044");
+  });
+
+  it("createIndividual writes the definition in both definition columns", async () => {
+    await client.createIndividual(
+      "990010",
+      "person",
+      "Ada",
+      "a person",
+      "500",
+      scope,
+    );
+
+    expect(send.mock.calls[0][1]).toMatchObject({
+      partial_definition: "a person",
+      full_definition: "a person",
+    });
   });
 
   it("sends no UID field as a number", async () => {

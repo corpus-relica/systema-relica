@@ -66,14 +66,8 @@ import {
 } from "@relica/websocket-contracts";
 import { tempUid, type Uid } from "@relica/types";
 
-/**
- * The method dry runs check every fact they would write with Submit's
- * validation (#1265), which can take well over the usual 30 s; Archivist
- * stops a script's steps in time to answer within this (#1264).
- */
 export const DRY_RUN_TIMEOUT_MS = 120_000;
 
-/** Who calls a method (#1454): the session's username and person UID. */
 export interface MethodCaller {
   author: string;
   authorUid?: Uid | null;
@@ -91,19 +85,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   protected setupServiceSpecificEventHandlers(): void {
     if (!this.socket) return;
 
-    // Listen for fact deletion events and forward to registered handlers
     this.socket.on("fact:deleted", (eventData) => {
       this.emitToHandlers("fact:deleted", eventData);
     });
 
-    // Listen for entity deletion events and forward to registered handlers
     this.socket.on(EntityEvents.DELETED, (eventData) => {
       this.emitToHandlers(EntityEvents.DELETED, eventData);
     });
 
-    // Committed rewrites of existing facts (#1377), and facts announced
-    // after direct SQL (#951): Aperture updates the copies its environments
-    // hold.
     for (const event of [
       FactEvents.UPDATED,
       FactEvents.RESYNCED,
@@ -116,10 +105,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     }
   }
 
-  // =====================================================
-  // FACT OPERATIONS
-  // =====================================================
-
   async createFact(fact: any): Promise<any> {
     return this.sendRequestMessage(FactActions.CREATE, fact);
   }
@@ -130,15 +115,13 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   async getFacts(factUIDs: Uid[], visibleCollections: Uid[]): Promise<any> {
-    // For multiple facts, make multiple calls or use batch operation
     const promises = factUIDs.map((uid) =>
       this.getFact(uid, visibleCollections),
     );
     return Promise.all(promises);
   }
 
-  // Updates carry the caller description, resolved by Portal from the
-  // session; Archivist decides on the fact's stored collection (#1051).
+  /** Changes a stored fact, if the caller may. */
   async updateFact(fact: any, callerScope: DeleteScope): Promise<any> {
     return this.sendRequestMessage(FactActions.UPDATE, {
       ...fact,
@@ -146,8 +129,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // Deletes carry the caller's DeleteScope, resolved by Portal from the
-  // session; Archivist enforces it (#1045).
+  /** Deletes a fact, if the caller may. */
   async deleteFact(fact_uid: Uid, deleteScope: DeleteScope): Promise<any> {
     const payload = { fact_uid, deleteScope };
     return this.sendRequestMessage(FactActions.DELETE, payload);
@@ -257,8 +239,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
-  // callerScope: who is writing, for Archivist to decide (#1102). The kind
-  // is global unless a collection is given.
+  /** Makes a kind under a supertype, as a global fact, if the caller may. */
   async createKind(
     parentUID: Uid,
     parentName: string,
@@ -267,11 +248,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     callerScope: DeleteScope,
   ): Promise<any> {
     const payload = {
-      // the new thing: a temporary UID, text like every UID (#32); a JSON
-      // number 1 isn't a temp to Archivist and was stored as the thing itself
       lh_object_uid: tempUid(1),
       rh_object_uid: parentUID,
-      rel_type_uid: "1146", // specialization
+      rel_type_uid: "1146",
       lh_object_name: name,
       rh_object_name: parentName,
       rel_type_name: "is a specialization of",
@@ -281,8 +260,10 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.CREATE, payload);
   }
 
-  // callerScope: who is writing, for Archivist to decide (#1102); Archivist
-  // names the collection from its uid. A null collection is global.
+  /**
+   * Makes a thing of a kind, if the caller may; a null collection makes its
+   * fact global.
+   */
   async createIndividual(
     kindUID: Uid,
     kindName: string,
@@ -292,27 +273,19 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     callerScope: DeleteScope,
   ): Promise<any> {
     const payload: Record<string, unknown> = {
-      // the new thing: a temporary UID, text like every UID (#32); a JSON
-      // number 1 isn't a temp to Archivist and was stored as the thing itself
       lh_object_uid: tempUid(1),
       rh_object_uid: kindUID,
-      rel_type_uid: "1225", // classification
+      rel_type_uid: "1225",
       lh_object_name: name,
       rh_object_name: kindName,
       rel_type_name: "is classified as a",
       full_definition: definition,
-      // description surfaces read partial_definition (model views), so
-      // populate BOTH columns from the same definition text
       partial_definition: definition,
       collection_uid: collectionUid,
       callerScope,
     };
     return this.sendRequestMessage(FactActions.CREATE, payload);
   }
-
-  // =====================================================
-  // ENTITY OPERATIONS
-  // =====================================================
 
   async getEntity(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
@@ -324,7 +297,10 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.CATEGORY_GET, payload);
   }
 
-  /** With `depth`, each thing also says how deep it stands below its category root (#1401). */
+  /**
+   * Answers each thing's nature and category; with `depth`, also how deep it
+   * stands below its category root.
+   */
   async getEntitiesMetadata(
     uids: Uid[],
     visibleCollections: Uid[],
@@ -367,8 +343,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.BATCH_RESOLVE, payload);
   }
 
-  // callerScope: optional; with it each collection says whether that caller
-  // may write to it (#1102).
   async getEntityCollections(
     includeCounts: boolean = true,
     visibleCollections: Uid[],
@@ -382,8 +356,10 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EntityActions.PUBLIC_COLLECTIONS_GET, {});
   }
 
-  // Creates a private collection whose classification lives in itself
-  // (#1288); Portal records its owner in Shutter.
+  /**
+   * Makes a private collection. It has no owner until one is recorded in
+   * Shutter.
+   */
   async createCollection(collectionData: {
     name: string;
     description?: string;
@@ -414,8 +390,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(UIDActions.CALIBRATE_COUNTERS, {});
   }
 
-  // Taxonomy cache administration (#1047)
-
   async reconcileTaxonomyCache(uids: Uid[]): Promise<TaxonomyReconcileSummary> {
     return this.sendRequestMessage(TaxonomyActions.RECONCILE, { uids });
   }
@@ -429,8 +403,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(TaxonomyActions.REBUILD_STATUS, {});
   }
 
-  // Entity embeddings backfill (#963)
-
   /** Starts a backfill, or reports the one running; poll the status. */
   async startEmbeddingBackfill(
     payload: EmbeddingBackfillPayload = {},
@@ -442,14 +414,19 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(EmbeddingActions.BACKFILL_STATUS, {});
   }
 
-  // Dashboard stats (#1043). Both refuse at once while Archivist is away:
-  // a request queued for the reconnect would answer a page long gone.
-
+  /**
+   * Answers the dashboard's numbers. Refuses at once when Archivist isn't
+   * connected.
+   */
   async getStats(payload: StatsGetPayload): Promise<StatsSnapshot> {
     if (!this.isConnected()) throw new Error("Archivist isn't connected.");
     return this.sendRequestMessage(StatsActions.GET, payload);
   }
 
+  /**
+   * Runs one of the dashboard's sweeps. Refuses at once when Archivist isn't
+   * connected.
+   */
   async runStatsSweep(
     payload: StatsRunSweepPayload,
   ): Promise<StatsSweepResult> {
@@ -457,30 +434,37 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(StatsActions.RUN_SWEEP, payload);
   }
 
-  // Things cut off from "anything", and re-attaching them (#1397). All three
-  // refuse at once while Archivist is away: an attach queued for the
-  // reconnect would write after its caller gave up.
-
+  /**
+   * Lists what doesn't reach "anything", as far as the caller can see. Refuses
+   * at once when Archivist isn't connected.
+   */
   async listCutOff(payload: ReconcileListPayload): Promise<CutOffList> {
     if (!this.isConnected()) throw new Error("Archivist isn't connected.");
     return this.sendRequestMessage(ReconcileActions.LIST_CUT_OFF, payload);
   }
 
+  /**
+   * Answers what re-attaching a cut-off thing would write, writing nothing.
+   * Refuses at once when Archivist isn't connected.
+   */
   async previewAttach(payload: ReconcileAttachPayload): Promise<AttachPreview> {
     if (!this.isConnected()) throw new Error("Archivist isn't connected.");
     return this.sendRequestMessage(ReconcileActions.PREVIEW_ATTACH, payload);
   }
 
+  /**
+   * Re-attaches a cut-off thing, if the caller may. Refuses at once when
+   * Archivist isn't connected.
+   */
   async attachCutOff(payload: ReconcileAttachPayload): Promise<AttachResult> {
     if (!this.isConnected()) throw new Error("Archivist isn't connected.");
     return this.sendRequestMessage(ReconcileActions.ATTACH, payload);
   }
 
-  // Changing the library on purpose (#1340). Each runs a script's dry run or
-  // commit, so it takes the scripts' time limit; both refuse at once while
-  // Archivist is away, and a commit with no answer in time is `uncertain`,
-  // since Archivist may still be writing it.
-
+  /**
+   * Answers what a library edit would change, writing nothing. Refuses at once
+   * when Archivist isn't connected.
+   */
   async previewLibraryEdit(
     payload: LibraryEditPreviewPayload,
   ): Promise<LibraryEditPreview> {
@@ -492,6 +476,11 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     );
   }
 
+  /**
+   * Makes a library edit that was previewed, with that preview's key. Refuses
+   * at once when Archivist isn't connected. With no answer in time the outcome
+   * is `uncertain`.
+   */
   async commitLibraryEdit(
     payload: LibraryEditCommitPayload,
   ): Promise<LibraryEditResult> {
@@ -521,8 +510,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     }
   }
 
-  // Renames / redescribes a collection. `callerScope` describes the caller;
-  // Archivist decides (#1072).
+  /** Renames or redescribes a collection, if the caller may. */
   async updateCollection(
     collectionData: { uid: Uid; name: string; description?: string },
     callerScope: DeleteScope,
@@ -536,14 +524,15 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // Deletes the collection and all its facts. `deleteScope` describes the
-  // caller; Archivist decides (#1061).
+  /** Deletes a collection and all its facts, if the caller may. */
   async deleteCollection(uid: Uid, deleteScope: DeleteScope): Promise<any> {
     const payload = { uid, deleteScope };
     return this.sendRequestMessage(EntityActions.COLLECTION_DELETE, payload);
   }
 
-  // Facts elsewhere that use things defined only in this collection (#1288).
+  /**
+   * Lists the facts elsewhere that use things defined only in this collection.
+   */
   async getCollectionReferences(
     uid: Uid,
     callerScope: DeleteScope,
@@ -554,8 +543,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // Deletes a collection's facts and keeps the collection (#1288); refused
-  // while referenced unless confirmed, as a delete is (#1314).
+  /**
+   * Deletes a collection's facts and keeps the collection, if the caller may.
+   */
   async emptyCollection(
     uid: Uid,
     callerScope: DeleteScope,
@@ -566,8 +556,7 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // Renames an entity everywhere it is named. `callerScope` describes the
-  // caller; Archivist decides (#1074).
+  /** Renames a thing everywhere it is named, if the caller may. */
   async renameEntity(
     entityUid: Uid,
     newName: string,
@@ -581,19 +570,14 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * Fetch a relation kind's surface forms (#832) — canonical + synonyms (1981)
-   * then inverse phrases (1986) — as a stable ordered list. Ontological/global
-   * (the kind's names are not collection-scoped data).
+   * Lists the names of a relation, its forward ones first, then its inverse
+   * phrases, from every collection.
    */
   async getRelationNames(
     uid: Uid,
   ): Promise<{ forms: { label: string; isInverse: boolean }[] }> {
     return this.sendRequestMessage(FactActions.GET_RELATION_NAMES, { uid });
   }
-
-  // =====================================================
-  // KIND OPERATIONS
-  // =====================================================
 
   async getKinds(): Promise<any> {
     const payload = {};
@@ -619,10 +603,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(KindActions.LIST, payload);
   }
 
-  // =====================================================
-  // SEARCH OPERATIONS
-  // =====================================================
-
   async searchText(
     query: string,
     visibleCollections: Uid[],
@@ -643,8 +623,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * search:hybrid (#959): things whose names look like the query, one hit per
-   * thing, best first, in the caller's collections.
+   * Finds things by name or meaning in the caller's collections, one hit per
+   * thing, best first.
    */
   async searchHybrid(
     input: HybridSearchInput,
@@ -657,9 +637,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * search:resolve (#1309): which existing thing each mention means, in the
-   * caller's collections, with the candidates and their evidence. A hidden
-   * `under` or related UID is refused (an error), never answered empty.
+   * Answers which existing thing each mention means, in the caller's
+   * collections, with the candidates and their evidence.
+   * @throws if an `under` or related UID is one the caller can't see
    */
   async resolve(
     input: ResolveInput,
@@ -672,9 +652,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * search:suggest-supertype (#1427): which existing kinds each new concept is
-   * a kind of, in the caller's collections, with the candidates' cards. With
-   * NOUS away the candidates still come back, every status `review`.
+   * Answers which existing kinds each new concept is a kind of, in the
+   * caller's collections. With NOUS away the candidates still come back, every
+   * status `review`.
    */
   async suggestSupertype(
     input: SuggestSupertypeInput,
@@ -720,10 +700,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.searchUid(uid, visibleCollections);
   }
 
-  // =====================================================
-  // SUBMISSION OPERATIONS
-  // =====================================================
-
   async submitFact(factData: any): Promise<any> {
     return this.sendRequestMessage(FactActions.SUBMIT_FACT, factData);
   }
@@ -752,9 +728,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * What submitFactBatch would say about these facts, without writing them
-   * (#1105). A rejection resolves as `{ valid: false, … }`; it doesn't throw.
-   * With the caller's `visibleCollections`, duplicates are reported too (#810).
+   * Answers what submitFactBatch would say about these facts, writing nothing.
+   * A rejection resolves as `{ valid: false, … }`. Given the caller's
+   * collections, it reports duplicates too.
    */
   async validateFactBatch(
     facts: any[],
@@ -766,17 +742,15 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // =====================================================
-  // SPECIALIZED OPERATIONS (from Aperture implementation)
-  // ======================================================
-
   async getAllRelated(uid: Uid, visibleCollections: Uid[]): Promise<any> {
     const payload = { uid, visibleCollections };
     return this.sendRequestMessage(FactActions.GET_ALL_RELATED, payload);
   }
 
-  // #948: fact instances of a relation kind (exact or subtype cone),
-  // collection-scoped and paginated.
+  /**
+   * Answers a page of a relation's facts, with or without those of its
+   * subtypes, in the caller's collections.
+   */
   async getFactInstancesOfRelation(
     relTypeUid: Uid,
     visibleCollections: Uid[],
@@ -820,24 +794,23 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(QueryActions.EXECUTE, payload);
   }
 
+  /**
+   * Answers the roles a relation requires of its two sides, its own or
+   * inherited. They are read from every collection, whatever is passed.
+   */
   async getRequiredRoles(
     relTypeUid: Uid,
     _visibleCollections?: Uid[],
   ): Promise<any> {
-    // #841: resolve the relation kind's effective required role-1/role-2
-    // (inherited up the 1146 hierarchy) via the dedicated action. Replaces a
-    // dead stub that sent an invalid GEL `requiredRoles:${uid}` query.
-    // visibleCollections is accepted for call-site compatibility but unused —
-    // required roles are unscoped ontological data on the relation kind.
     return this.sendRequestMessage(FactActions.GET_REQUIRED_ROLES, {
       uid: relTypeUid,
     });
   }
 
   /**
-   * The kinds that can play a role, nearest grant first, from grants in the
-   * caller's collections (#1246): grant rows (5343 or a subtype, #16), the
-   * player on the LH and the granting level on the RH however stored.
+   * Answers the kinds that can play a role, nearest grant first, from grants
+   * in the caller's collections: the player on the left, the granting level on
+   * the right.
    */
   async getPossibleRolePlayers(
     roleUid: Uid,
@@ -850,9 +823,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * #1358: the tree `uid` belongs to along `relationUid` (members in order,
-   * links by role, ends), in the caller's collections. Clarity2's value model
-   * reads 1393 with it, as the version methods do.
+   * Answers the tree a thing belongs to along one relation, in the caller's
+   * collections: members in order, links by role, and ends.
    */
   async getRelationTree(
     uid: Uid,
@@ -899,10 +871,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(QueryActions.VALIDATE, payload);
   }
 
-  // =====================================================
-  //
-  // ======================================================
-
   async getRelatedOnUIDSubtypeCone(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
@@ -918,8 +886,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
       payload,
     );
   }
-
-  // Connection utilities inherited from BaseWebSocketClient
 
   async getFactsBatch(config: {
     skip: number;
@@ -945,10 +911,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     });
   }
 
-  // =====================================================
-  // EXPORT OPERATIONS
-  // =====================================================
-
   async getFactMetadataUniqueValues(
     field: string,
     visibleCollections: Uid[],
@@ -963,10 +925,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage("fact:getExportPreview", { criteria });
   }
 
-  // =====================================================
-  // PULL API OPERATIONS
-  // =====================================================
-
   async fetchPull(
     rootUid: Uid,
     spec: any,
@@ -976,27 +934,24 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(PullActions.FETCH, payload);
   }
 
-  // =====================================================
-  // SCAFFOLD API OPERATIONS (Push without persistence)
-  // =====================================================
-
-  async scaffoldFacts(spec: any, payload: any, options?: any): Promise<any> {
-    const message = { spec, payload, options };
+  /**
+   * Asks which facts an edited object would mean, writing nothing. Stored
+   * facts and names are looked up only in these collections and global facts.
+   */
+  async scaffoldFacts(
+    spec: any,
+    payload: any,
+    visibleCollections: Uid[],
+    options?: any,
+  ): Promise<any> {
+    const message = { spec, payload, visibleCollections, options };
     return this.sendRequestMessage(PushActions.SCAFFOLD, message);
   }
-
-  // =====================================================
-  // PERSIST API OPERATIONS (Persists scaffolded facts)
-  // =====================================================
 
   async persistFacts(drafts: any[], callerScope: DeleteScope): Promise<any> {
     const message = { drafts, callerScope };
     return this.sendRequestMessage(PushActions.PERSIST, message);
   }
-
-  // =====================================================
-  // FACT RELATE/UNRELATE OPERATIONS
-  // =====================================================
 
   async relateByTriple(
     lh_object_uid: Uid,
@@ -1028,10 +983,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(FactActions.UNRELATE_BY_TRIPLE, payload);
   }
 
-  // =====================================================
-  // METHOD RUNTIME OPERATIONS
-  // =====================================================
-
   async invokeMethod(
     entityUid: Uid,
     methodName: string,
@@ -1041,7 +992,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     collectionUid?: Uid,
     isAdmin = false,
     ownedCollections: Uid[] = [],
-    // Who called (#1454): the author of the facts the method writes
     caller?: MethodCaller,
   ): Promise<any> {
     const payload = {
@@ -1077,7 +1027,6 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     dsl?: string,
     isAdmin = false,
     ownedCollections: Uid[] = [],
-    // Who called (#1454): the author of what the dry run would write
     caller?: MethodCaller,
   ): Promise<any> {
     const payload = {
@@ -1100,8 +1049,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * Dry-run a script of method calls as one run (#1264). A failing step is
-   * an answer with `ok: false`; a malformed script or a denial rejects.
+   * Answers what a script of method calls would do, writing nothing. A failing
+   * step resolves with `ok: false`; a malformed script or a denial rejects.
    */
   async dryRunMethodScript(
     payload: MethodDryRunScriptPayload,
@@ -1114,13 +1063,9 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * Commit a script that was dry-run, with that dry run's key (#1276).
-   * Archivist answers committed, refused or uncertain. Two cases are decided
-   * here:
-   * - Archivist isn't connected: refused at once (rejects), never queued and
-   *   sent later, when nobody is waiting for the answer;
-   * - no answer within DRY_RUN_TIMEOUT_MS: `uncertain`, since Archivist may
-   *   still commit it (its own limit is shorter, so this is rare).
+   * Commits a script that was dry-run, with that dry run's key; answers
+   * committed, refused or uncertain. Refuses at once when Archivist isn't
+   * connected. With no answer in time the outcome is `uncertain`.
    */
   async commitMethodScript(
     payload: MethodCommitScriptPayload,
@@ -1164,9 +1109,8 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
   }
 
   /**
-   * Method authoring (#1326 admins only, #1327 checked): preview a define,
-   * update or remove (every check, nothing written), then send the write
-   * with the preview's key. `callerScope` / `deleteScope` say who asks.
+   * Answers what defining a method would store and why it would be refused,
+   * writing nothing. Admins only.
    */
   async previewDefineMethod(
     definition: MethodDefineInput,
