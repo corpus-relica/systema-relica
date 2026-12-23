@@ -35,11 +35,6 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
     count: 4,
     follows: "the write templates; their users are checked below",
   },
-  "archivist/src/graph/graph.service.pg.ts": {
-    count: 1,
-    follows:
-      "not a write: matches the createFact query text to pick its parameters",
-  },
   "prism/src/batch/batch.service.ts": {
     count: 1,
     follows:
@@ -159,9 +154,7 @@ describe("fact write paths policy (#951)", () => {
       const used = new RegExp(`\\b${template}\\b`);
       const found = files
         .filter((file) => name(file).startsWith("archivist/src/"))
-        .filter(
-          (file) => !/graph\/(queries\.pg|graph\.service\.pg)\.ts$/.test(file),
-        )
+        .filter((file) => !/graph\/queries\.pg\.ts$/.test(file))
         .filter((file) => used.test(readFileSync(file, "utf8")))
         .map(name)
         .sort();

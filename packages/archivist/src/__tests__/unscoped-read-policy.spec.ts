@@ -19,7 +19,6 @@ const CACHE_KEY = /\brlc:entity:/;
 const INTERNAL = /^_\w+Internal$/;
 const SCOPE_NAME = /^(?:visible\w*|scope|callerScope|collections)$/;
 const SCOPE_VALUE = /\b(?:visible(?:Collections)?|collections)\b/;
-const RUNS_QUERY = /^exec(?:Write)?Query$/;
 const NOT_A_READ = /^(?:JSON\.stringify|Object\.create)$/;
 
 const AFFECTS =
@@ -116,13 +115,6 @@ function isEmptyScope(node: ts.Node): boolean {
   );
 }
 
-const runsNamedQuery = (node: ts.Node): boolean =>
-  ts.isCallExpression(node) &&
-  RUNS_QUERY.test(lastName(node.expression)) &&
-  !!node.arguments[0] &&
-  ts.isStringLiteral(node.arguments[0]) &&
-  /^\w+$/.test(node.arguments[0].text);
-
 function usesName(node: ts.Node, names: Set<string>): boolean {
   if (!ts.isIdentifier(node)) return false;
   const { parent } = node;
@@ -161,7 +153,7 @@ function readsIn(file: string, source: string, names: Set<string>): Reads {
     ) {
       add(node, "cache");
     }
-    if (usesName(node, names) || runsNamedQuery(node)) add(node, "helper");
+    if (usesName(node, names)) add(node, "helper");
     if (isEmptyScope(node)) add(node, "scope");
     ts.forEachChild(node, (child) => visit(child, inSql || isSql));
   };
@@ -343,7 +335,6 @@ class A {
   two() { return this.db.execQuery(everything, []); }
   three() { return this.registry.lookup("x"); }
   four() { return this.other.lookup("x"); }
-  five(uid) { return this.db.execQuery("entity", [uid]); }
 }`,
         ["everything", "registry.lookup"],
       ),
@@ -351,7 +342,6 @@ class A {
       "a.ts one helper": 1,
       "a.ts two helper": 1,
       "a.ts three helper": 1,
-      "a.ts five helper": 1,
     });
 
     expect(

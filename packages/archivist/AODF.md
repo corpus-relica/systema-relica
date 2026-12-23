@@ -310,7 +310,7 @@ Three maps of TypeScript operations at the base of the method runtime (#871). A 
 
 Archivist holds every UID as the one `Uid` type from `@relica/types`: digits (`"730000"`) or `#` and a number as written (`"#34E-1"`, #28). Nothing converts one: no `Number()`, no `parseInt`, no `String()` "to be safe". Rules and predicates: [`docs/dev/uid-predicates.md`](../../docs/dev/uid-predicates.md).
 
-- **Rows keep what Postgres holds.** `GraphServicePg.execQuery<T>` answers rows as they are (the numeric-column list is gone); a call says its row type (`execQuery<Fact>`, `execQuery<{ uid: Uid; name: string }>`), and an untyped row is `Record<string, unknown>`. A query that counts casts in SQL (`count(*)::int`), since `count` comes back as text.
+- **Rows keep what Postgres holds.** `GraphServicePg.execQuery<T>` takes SQL and its parameters as a list, and answers rows as they are (the numeric-column list is gone); a call says its row type (`execQuery<Fact>`, `execQuery<{ uid: Uid; name: string }>`), and an untyped row is `Record<string, unknown>`. A query that counts casts in SQL (`count(*)::int`), since `count` comes back as text.
 - **SQL.** Parameters are `::text[]`; a UID literal is quoted (`'1146'`), and `text = integer` is an error in Postgres. Order by UID goes through `byFactUid()` / `byUid()` (`src/graph/uid-order.ts`, over `uidOrderSql`): plain `ORDER BY fact_uid` puts `'1000'` before `'999'`, with no error, and `MAX()` answers `'999'` over `'1000'`. Ranges are the SQL predicates (`isDateUidSql`, `isMintedFactUidSql`, `isLibraryCollectionSql` …), never `<`, `>` or `BETWEEN`. A recursive query seeded from a literal or a parameter needs `COLLATE "C"` on the seed (`SELECT '730000' COLLATE "C"`), or Postgres refuses it. A keyset page over a UID column starts from `''`.
 - **No UID is `null`, never `0`.** A fact with no collection is global (`collection_uid` NULL); `0` and `"0"` are not global in the create, update, delete and library rules, and an update that names `collection_uid: 0` is refused. A method ref that names text and no entity has `uid: null`.
 - **New UIDs** come from the sequences as text (`nextval(...)::text`, `UIDService`); a temporary UID is `tempUid(n)`, the counter stays a number.
@@ -515,7 +515,7 @@ A caller sees global facts and the facts of their visible collections. This is e
 **What is listed.** One entry for each symbol and kind of read, with `×N` when there are several:
 - `sql`: SQL that names `facts`, `fact_history`, `fact_rows`, `entities` or `entity_embeddings` after `FROM` or `JOIN`, filtered or not;
 - `cache`: a read of the lineage and subtype caches in Redis, which hold one answer for everyone;
-- `helper`: a use of a name listed below, of any `_…Internal` method, or of a shared query run by its name;
+- `helper`: a use of a name listed below, or of any `_…Internal` method;
 - `scope`: `null` or `undefined` where a scope belongs, which many queries read as "every collection".
 
 **The columns.** *Affects others* says what a fact in a collection the user can't see can change for them: what they **see**, what they **are refused**, or what **runs** when they call a method; or no. *Covered by* names the open issue that settles it, or says why it is safe. "The caller's collections are passed in" was decided by following the callers, because the SQL can't show it.
