@@ -113,22 +113,27 @@ describe("affected things (#964)", () => {
       thingsOfEntityDeletion(
         ["20"],
         [
-          fact("20", "1146", "30"), // its own definition
-          fact("21", "1146", "20"), // a subtype loses its parent
-          fact("22", "1225", "20"), // an individual loses its kind
-          fact("23", "1190", "20"), // a part of it: no text change
+          fact("20", "1146", "30"),
+          fact("21", "1146", "20"),
+          fact("22", "1225", "20"),
+          fact("23", "1190", "20"),
         ],
       ),
     ).toEqual(["20", "21", "22"]);
   });
 
   describe("membership in a group", () => {
-    const joins = fact("5", "1227", PUBLIC_GROUP);
+    const global = { collection_uid: null };
+    const joins = fact("5", "1227", PUBLIC_GROUP, global);
 
     it("lists the collections joining or leaving it", () => {
       expect(
         membershipsOf(
-          [joins, fact("6", "1227", "999"), fact("7", "1146", PUBLIC_GROUP)],
+          [
+            joins,
+            fact("6", "1227", "999", global),
+            fact("7", "1146", PUBLIC_GROUP, global),
+          ],
           PUBLIC_GROUP,
         ),
       ).toEqual(["5"]);
@@ -151,11 +156,25 @@ describe("affected things (#964)", () => {
       ).toEqual(["5"]);
     });
 
+    it("counts a membership only while its fact is global", () => {
+      const stored = { ...joins, collection_uid: "8" };
+      expect(membershipsOf([stored], PUBLIC_GROUP)).toEqual([]);
+      expect(membershipsOfEdit(stored, joins, PUBLIC_GROUP)).toEqual(["5"]);
+      expect(membershipsOfEdit(joins, stored, PUBLIC_GROUP)).toEqual(["5"]);
+      expect(
+        membershipsOfEdit(
+          stored,
+          { ...stored, collection_uid: "9" },
+          PUBLIC_GROUP,
+        ),
+      ).toEqual([]);
+    });
+
     it("lists nothing when the membership stays", () => {
       expect(
         membershipsOfEdit(
           joins,
-          { ...joins, collection_uid: "8" },
+          { ...joins, full_definition: "8" },
           PUBLIC_GROUP,
         ),
       ).toEqual([]);

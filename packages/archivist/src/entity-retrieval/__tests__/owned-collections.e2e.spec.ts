@@ -19,11 +19,6 @@ import { e2ePool, e2eRedis, insertFacts } from "../../../test/e2e/harness";
 import { byFactUid } from "../../graph/uid-order";
 import { Uid } from "@relica/types";
 
-/**
- * #1288: collections a user owns, against the file's clone. Created the way
- * Portal creates them (`createCollection`), described the way Portal
- * describes an owner: default + owned writable, the default named.
- */
 describe("owned collections — E2E (#1288)", () => {
   let pgPool: Pool;
   let redis: Redis;
@@ -55,7 +50,6 @@ describe("owned collections — E2E (#1288)", () => {
       )
     ).rows;
 
-  /** A new thing defined in `collectionUid`, plus a fact about it there. */
   const thingIn = async (collectionUid: Uid) => {
     const [defining] = await insertFacts(factService, [
       {
@@ -85,7 +79,6 @@ describe("owned collections — E2E (#1288)", () => {
     return created.collection.uid;
   };
 
-  /** An owner as Portal describes them: default + owned, default named. */
   const owner = (defaultUid: Uid, ...owned: Uid[]): DeleteScope => ({
     visibleCollections: [defaultUid, ...owned],
     writableCollections: [defaultUid, ...owned],
@@ -191,12 +184,10 @@ describe("owned collections — E2E (#1288)", () => {
     expect(
       (await entityRetrieval.deleteCollection(home, owner(home, other))).error,
     ).toBe(DELETE_DENIED_MESSAGE);
-    // Seen (e.g. public) but not owned
     expect(
       (await entityRetrieval.deleteCollection(other, stranger(home, other)))
         .error,
     ).toBe(DELETE_DENIED_MESSAGE);
-    // Not even seen
     expect(
       (await entityRetrieval.deleteCollection(other, stranger(home))).error,
     ).toBe(DELETE_DENIED_MESSAGE);
@@ -217,7 +208,7 @@ describe("owned collections — E2E (#1288)", () => {
         lh_object_uid: uid,
         rel_type_uid: "1227",
         rh_object_uid: publicEntity.rows[0].lh_object_uid,
-        collection_uid: uid,
+        collection_uid: null,
       },
     ]);
 
@@ -230,12 +221,10 @@ describe("owned collections — E2E (#1288)", () => {
     expect(await classification(uid)).toHaveLength(1);
   }, 20000);
 
-  // #1073 reversed #1288 D3: no confirm lets those facts dangle.
   it("reports facts elsewhere that use things defined only in it, and refuses to drop it", async () => {
     const home = await create();
     const uid = await create();
     const ford = await thingIn(uid);
-    // In the owner's default: a fact pointing at a thing made in the import
     const [pointer] = await insertFacts(factService, [
       {
         lh_object_uid: "1",
@@ -263,8 +252,6 @@ describe("owned collections — E2E (#1288)", () => {
       reference.fact_uid,
     ]);
     expect(report.refusal).toBe(COLLECTION_REFERENCED_MESSAGE);
-    // A caller who can't see the default doesn't learn about the fact, but
-    // the drop is still refused: Ford would be left undefined (#1073).
     const blind = await entityRetrieval.getCollectionReferences(uid, {
       visibleCollections: [uid],
       writableCollections: [uid],

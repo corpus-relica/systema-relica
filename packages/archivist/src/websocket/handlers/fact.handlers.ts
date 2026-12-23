@@ -19,7 +19,6 @@ import {
   requireCallerScope,
   requireDeleteScope,
 } from "../../fact/delete-access";
-import { assertCreateAccess } from "../../fact/create-access";
 import { forWireCreate, forWireEdit } from "../../fact/wire-columns";
 
 @Injectable()
@@ -31,26 +30,21 @@ export class FactHandlers {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
-  // Every wire create and edit goes through fact/wire-columns.ts (#1452):
-  // the history columns a client sends are ignored, and a history status
-  // is refused. In-process writers (method steps …) don't pass through here.
+  /**
+   * Creates one fact for the caller and answers it, without checking its
+   * content as Submit does.
+   */
   async handleFactCreate(data: FactCreateMessage, client: Socket) {
     const scope = requireCallerScope(data);
     const { callerScope, ...sent } = data as any;
     const fact = forWireCreate(sent);
 
-    // Service returns the raw fact row directly (throws on failure)
     const result = await this.factService.submitBinaryFact(fact, scope);
 
     return result;
   }
 
-  /**
-   * Updates (#1051) are decided by Archivist from the caller description:
-   * every wire update carries one, and it is never written as a column.
-   * `fact:update` and `fact:upsert` are one update; a fact the caller can't
-   * see answers as not found.
-   */
+  /** Updates one stored fact for the caller and answers it. */
   async handleFactUpdate(data: any, client: Socket) {
     const updatedFact = await this.updateOne(data);
     return { success: true, updatedFact };
@@ -94,7 +88,6 @@ export class FactHandlers {
     console.log("HANDLE FACT DELETE");
     console.log(data);
 
-    // FactService announces the deletion after COMMIT (#1050).
     const deleteResult = await this.factService.deleteFact(
       data.fact_uid,
       requireDeleteScope(data),
@@ -138,7 +131,6 @@ export class FactHandlers {
       throw new Error("UIDs array is required and must not be empty");
     }
 
-    // Every UID is a UID as text (digits, or a number's "#34E-1")
     const validUIDs = data.uids.filter((uid) => isUid(uid));
     if (validUIDs.length !== data.uids.length) {
       throw new Error('Every UID must be a UID as text ("730000", "#34E-1")');
@@ -204,7 +196,6 @@ export class FactHandlers {
     return await this.factService.validateFact(data);
   }
 
-  // Batch operations for cache building (ported from Clojure :archivist.fact/batch-get)
   async handleFactBatchGet(data: any, client: Socket) {
     const { skip, range, relTypeUids } = data;
     const result = await this.factService.getBatchFacts(
@@ -215,20 +206,21 @@ export class FactHandlers {
     return result.facts;
   }
 
-  // Count operation for cache building (ported from Clojure :archivist.fact/count)
   async handleFactCount(data: any, client: Socket) {
     const count = await this.factService.getFactsCount();
     return { count };
   }
 
-  // Single fact submission with validation
+  /**
+   * Checks one new fact and writes it for the caller.
+   * @throws if the caller may not write it or the check refuses it
+   */
   async handleFactSubmitFact(data: Fact, client: Socket) {
     const scope = requireCallerScope(data);
     const { callerScope, ...sent } = data as any;
     const fact = forWireCreate(sent);
-    assertCreateAccess([fact], scope);
+    await this.factService.assertCreatesAllowed([fact], scope);
 
-    // Validate the fact before submission
     const validation = await this.factService.validateFact(fact);
     if (!validation.valid) {
       throw new Error(`Fact validation failed: ${validation.message}`);
@@ -239,19 +231,18 @@ export class FactHandlers {
     return result;
   }
 
-  // Batch fact submission with validation
-  // async handleFactSubmitBatch(data: FactSubmitBatchMessage, client: Socket) {
+  /**
+   * Checks new facts and writes them for the caller, all or none. A failed
+   * check is answered with a reason per fact, not thrown.
+   * @throws if the caller may not write one of them
+   */
   async handleFactSubmitBatch(data: any, client: Socket) {
-    // `{facts, callerScope}`: a bare array carries no caller, so it is refused.
     const scope = requireCallerScope(data);
     if (!Array.isArray(data?.facts)) {
       throw new Error("Invalid batch data format");
     }
-    // A history status in any fact refuses the whole batch: a client bug,
-    // not a verdict on a fact, so it throws rather than answering as data.
     const facts = data.facts.map((fact: any) => forWireCreate(fact));
-    // Refused before validation, which would otherwise describe the facts.
-    assertCreateAccess(facts, scope);
+    await this.factService.assertCreatesAllowed(facts, scope);
 
     const check = await this.factService.checkBatch(
       facts,
@@ -285,12 +276,10 @@ export class FactHandlers {
     return result;
   }
 
-  // Dry run of fact:submitBatch's check (#1105): the same name fill-in and
-  // validation, on copies of the facts. Nothing is written and no UID is
-  // reserved; temporary UIDs are fine. No caller scope: who may write where
-  // is decided at submit. With `visibleCollections`, a fact that already
-  // exists there is reported as Submit would refuse it (#810). A rejection
-  // is data, like submitBatch's.
+  /**
+   * Answers what Submit would say about these facts, and writes nothing. A
+   * failed check is answered with a reason per fact, not thrown.
+   */
   async handleFactValidateBatch(
     data: any,
     client: Socket,
@@ -309,11 +298,8 @@ export class FactHandlers {
     );
   }
 
-  // Export filtering methods
   async handleGetUniqueFactValues(data: any, client: Socket) {
     const { field } = data;
-    // The caller describes whose lists these are (#1381): without
-    // visibleCollections the values would come from every collection.
     if (!Array.isArray(data?.visibleCollections)) {
       throw new Error("visibleCollections is required");
     }
@@ -326,16 +312,11 @@ export class FactHandlers {
 
   async handleGetExportPreview(data: any, client: Socket) {
     const { criteria } = data;
-    // Extract the actual filter criteria from the nested structure
     const filterCriteria = criteria.criteria || criteria;
     const recordCount =
       await this.factService.getFilteredFactsCount(filterCriteria);
     return { recordCount };
   }
-
-  // =====================================================
-  // NEW HANDLERS (from FactController migration)
-  // =====================================================
 
   async handleGetClassificationFact(
     data: FactUidQueryMessage & { visibleCollections?: Uid[] },
@@ -349,7 +330,6 @@ export class FactHandlers {
     data: FactUidQueryMessage,
     client: Socket,
   ) {
-    // getClassificationFacts uses _internal (multi-uid batch for internal resolution)
     return await this.gellishBaseService.getClassificationFacts([data.uid]);
   }
 
@@ -365,7 +345,6 @@ export class FactHandlers {
   }
 
   async handleGetSH(data: FactUidQueryMessage, client: Socket) {
-    // getSH is internal-only (uses _getSpecializationHierarchyInternal)
     return await this.gellishBaseService.getSH(data.uid);
   }
 
@@ -418,15 +397,8 @@ export class FactHandlers {
   }
 
   /**
-   * Relation-names read (#832): returns a relation KIND's surface forms as a
-   * stable, de-duplicated ordered list — canonical, base phrases (6066) and
-   * synonyms (forward), then inverse phrases — for the edge-name cycling UI.
-   *
-   * Sourced from `getNamesWithInverses`, which resolves the canonical name from
-   * the kind's 1146/1225 definitional facts (plus 6066 base phrases, 1981
-   * synonyms and 1986 inverse phrases). This is the ontological name resolver
-   * (collection-global), so the list always includes the canonical form
-   * regardless of the fact's current (possibly re-expressed) rel_type_name.
+   * Answers the phrases a relation can be read with: its name first, then its
+   * other forward phrases, then its inverse ones.
    */
   async handleGetRelationNames(
     data: { uid: Uid; visibleCollections?: Uid[] },
@@ -465,19 +437,13 @@ export class FactHandlers {
   }
 
   async handleGetFactsAboutRelation(data: FactUidQueryMessage, client: Socket) {
-    // getFactsAboutRelation only calls getRequiredRole which uses _internal
     return await this.factService.getFactsAboutRelation(data.uid);
   }
 
-  // #841: resolve a relation kind's effective required role-1/role-2 (inherited
-  // up the 1146 hierarchy). Unscoped — required roles are ontological invariants
-  // on relation kinds, not user-collection data.
   async handleGetRequiredRoles(data: FactUidQueryMessage, client: Socket) {
     return await this.gellishBaseService.getRequiredRoles(data.uid);
   }
 
-  // #1246: a role's possible players, from grants in the caller's
-  // collections; a payload without `visibleCollections` is refused.
   async handleGetPossibleRolePlayers(data: unknown, client: Socket) {
     const { uid, visibleCollections } =
       FactGetPossibleRolePlayersMessageSchema.parse(data);
@@ -487,9 +453,6 @@ export class FactHandlers {
     );
   }
 
-  // #1358: the tree a thing belongs to along one relation, read by role in
-  // the caller's collections (Clarity2's value model reads 1393 with it, as
-  // getVersions/getCurrentVersions do). An empty scope answers nothing.
   async handleGetRelationTree(data: unknown, client: Socket) {
     const { uid, relationUid, visibleCollections } =
       FactGetRelationTreeMessageSchema.parse(data);
@@ -500,8 +463,6 @@ export class FactHandlers {
     );
   }
 
-  // #948: fact instances of a relation kind (exact or subtype cone),
-  // collection-scoped and paginated.
   async handleGetFactInstances(
     data: FactUidQueryMessage & {
       includeCone?: boolean;

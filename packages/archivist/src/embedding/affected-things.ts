@@ -1,26 +1,10 @@
 import { isDateUid, isUid, Uid } from "@relica/types";
-
-/**
- * Which things a fact change can re-word (#964): the write-path refresh
- * re-reads these from Postgres and re-embeds the ones whose text changed, so
- * listing a thing too many costs a read, never a wrong row.
- *
- * A thing's embed text (`embedTextPartsQuery`) reads its defining facts
- * (1146, 1225, 1726: name, definition, parents), the facts that name it
- * (the 1980 family, which relate a thing to itself) and the library's
- * symbols (5523, the thing on the left). Nothing else, so a fact of any
- * other shape changes no text.
- */
+import { MEMBERSHIP_REL } from "../fact/public-collections";
 
 export const DEFINING_RELS: readonly Uid[] = ["1146", "1225", "1726"];
 
-/** The library's symbols: "megaohm is symbolised by Mohm", the thing on the left. */
 export const SYMBOL_REL = "5523";
 
-/** Membership of a collection in a group, e.g. in "public fact collections". */
-export const MEMBERSHIP_REL = "1227";
-
-/** A fact as the write paths hold it: its UIDs are text. */
 export interface FactRow {
   lh_object_uid: Uid;
   rel_type_uid: Uid;
@@ -31,27 +15,25 @@ export interface FactRow {
   collection_uid?: Uid | null;
 }
 
-/** The thing whose text this fact can change, if any. */
+/** Answers the thing whose embedded text this fact can change, or null. */
 export function thingOf(row: FactRow | null | undefined): Uid | null {
   if (!row) return null;
   const lh = row.lh_object_uid;
   const rel = row.rel_type_uid;
   const rh = row.rh_object_uid;
   const shapesText =
-    DEFINING_RELS.includes(rel) ||
-    rel === SYMBOL_REL ||
-    // a name fact relates a thing to itself (whether `rel` is in the 1980
-    // family is left to the re-read)
-    lh === rh;
+    DEFINING_RELS.includes(rel) || rel === SYMBOL_REL || lh === rh;
   return shapesText && embeddable(lh) ? lh : null;
 }
 
-/** The things these facts (created or deleted) can re-word. */
+/**
+ * Answers the things whose embedded text these created or deleted facts can
+ * change.
+ */
 export function thingsOf(rows: FactRow[]): Uid[] {
   return distinct(rows.map(thingOf));
 }
 
-/** The fact columns an embed text, or what may read it, depends on. */
 const TEXT_COLUMNS: (keyof FactRow)[] = [
   "lh_object_uid",
   "rel_type_uid",
@@ -63,35 +45,41 @@ const TEXT_COLUMNS: (keyof FactRow)[] = [
 ];
 
 /**
- * The things a fact edit can re-word: the left side before and after, when
- * a column the text depends on changed. A collection move counts, since a
- * text reads public and global facts only.
+ * Answers the things whose embedded text an edit of a fact can change; none
+ * when the edit touches nothing a text depends on.
  */
 export function thingsOfEdit(before: FactRow, after: FactRow): Uid[] {
   if (!textColumnsChanged(before, after)) return [];
   return distinct([thingOf(before), thingOf(after)]);
 }
 
-/** The things a deleted entity leaves to re-word: itself, and every thing its facts named. */
+/**
+ * Answers the deleted things and every thing whose embedded text named them.
+ */
 export function thingsOfEntityDeletion(uids: Uid[], rows: FactRow[]): Uid[] {
   return distinct([...uids.filter(embeddable), ...thingsOf(rows)]);
 }
 
 /**
- * The collections these facts (created or deleted) move in or out of a
- * group, e.g. "public fact collections": `collection > 1227 > group`.
+ * Answers the collections that these created or deleted facts put in or take
+ * out of a group. Only global facts count.
  */
 export function membershipsOf(rows: FactRow[], groupUid: Uid): Uid[] {
   return distinct(
     rows.map((row) =>
-      row.rel_type_uid === MEMBERSHIP_REL && row.rh_object_uid === groupUid
+      row.rel_type_uid === MEMBERSHIP_REL &&
+      row.rh_object_uid === groupUid &&
+      row.collection_uid == null
         ? row.lh_object_uid
         : null,
     ),
   );
 }
 
-/** The collections a fact edit moves in or out of a group. */
+/**
+ * Answers the collections that an edit of a fact puts in or takes out of a
+ * group.
+ */
 export function membershipsOfEdit(
   before: FactRow,
   after: FactRow,
@@ -109,7 +97,7 @@ function textColumnsChanged(before: FactRow, after: FactRow): boolean {
   );
 }
 
-/** Date UIDs are never embedded (search/never-fuzzy). */
+/** Whether a thing can have an embedding; dates can't. */
 function embeddable(uid: Uid): boolean {
   return isUid(uid) && !isDateUid(uid);
 }

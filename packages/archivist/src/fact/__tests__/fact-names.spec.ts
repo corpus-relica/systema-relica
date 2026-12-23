@@ -1,9 +1,12 @@
 import {
   FactNames,
   anyStoredNameQuery,
-  publicCollectionsQuery,
   relationWordingQuery,
 } from "../fact-names";
+import {
+  publicCollectionsQuery,
+  publicGroupQuery,
+} from "../public-collections";
 import { compareUids, Uid } from "@relica/types";
 
 const OWN = "500";
@@ -319,5 +322,19 @@ describe("FactNames.complete: the things' names (#1109)", () => {
     expect(facts[0].rh_object_name).toBe("3.40");
     expect(facts[1].rh_object_name).toBe("1,000,000");
     expect(facts[2].lh_object_name).toBe("-5");
+  });
+});
+
+describe("public collections (#182)", () => {
+  it("reads public collections from global membership facts only", async () => {
+    const { names, execQuery } = harness();
+    await names.relationWordings([{ rel_type_uid: "5644" }], []);
+
+    expect(execQuery).toHaveBeenCalledWith(publicCollectionsQuery, []);
+    expect(publicCollectionsQuery).toContain(publicGroupQuery);
+    expect(
+      publicCollectionsQuery.match(/collection_uid IS NULL/g),
+    ).toHaveLength(2);
+    expect(publicGroupQuery).toContain("collection_uid IS NULL");
   });
 });

@@ -20,46 +20,28 @@ import type { DeleteScope } from "@relica/websocket-contracts";
 import { CLASSIFICATION, isUid, SPECIALIZATION, type Uid } from "@relica/types";
 import { Actor } from "xstate";
 
-/**
- * System setup writes the global system entities (the personal-collection
- * kind, "public fact collections" and the public-membership facts). It
- * describes itself to Archivist as an admin that sees no collection, so the
- * create rule (#1102) lets it write global facts and nothing else.
- */
 const SYSTEM_SETUP_SCOPE: DeleteScope = {
   visibleCollections: [],
   writableCollections: [],
   isAdmin: true,
 };
 
-/**
- * The library things setup's foundation hangs on (#34): UIDs are text, and
- * every query binds them as parameters, never as number literals (a text
- * column refuses `= 1146`).
- */
 const COLLECTION_OF_FACTS: Uid = "970178";
 const COLLECTION_OF_INDIVIDUAL_THINGS: Uid = "1330";
 const ELEMENT_OF: Uid = "1227";
 
-/** A UID Archivist or Postgres answered, as text; anything else is none. */
+/** Answers the value if it is a UID as text, else null. */
 const uidOrNull = (value: unknown): Uid | null => (isUid(value) ? value : null);
 
-/** How long a status request waits for the boot check before answering. */
 const BOOT_CHECK_WAIT_MS = 5000;
 
-/** Reported at boot for a setup that started and never finished (#1382). */
 export const UNFINISHED_SETUP_MESSAGE =
   "Setup didn't finish. Press Try again to load the library again and finish it.";
 
-/** Credentials sent when setup isn't asking for them (#1382). */
 export const NOT_AWAITING_CREDENTIALS_MESSAGE =
   "Setup isn't waiting for the admin's details";
 
-/**
- * The machine's context for the logs (#1382): setup now holds the admin's
- * password from the credentials step until the admin is made, so every
- * logged state would carry it.
- */
+/** Answers the setup state's context without the admin's password. */
 function loggable(context: SetupContext) {
   return context.userCredentials
     ? {
@@ -72,7 +54,7 @@ function loggable(context: SetupContext) {
 @Injectable()
 export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   private actor: Actor<any>;
-  private webSocketGateway: any; // Will be injected via setter to avoid circular dependency
+  private webSocketGateway: any;
   private bootCheck: Promise<void> = Promise.resolve();
 
   constructor(
@@ -89,11 +71,12 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     this.startActor();
   }
 
-  /** A fresh idle machine, broadcasting and acting on every change. */
+  /**
+   * Answers a new, idle setup machine whose changes are broadcast and acted on.
+   */
   private startActor() {
     this.actor = createSetupActor();
 
-    // Subscribe to state changes and broadcast updates
     this.actor.subscribe((state) => {
       console.log(
         "Setup state changed:",
@@ -102,7 +85,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       );
       this.broadcastStateUpdate(state.context, state.value);
 
-      // Handle activities based on current state
       this.processState(state.value, state.context);
     });
 
@@ -110,26 +92,15 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * Runs after every module's onModuleInit, so PostgresService has
-   * connected: from onModuleInit the check ran first, read "not connected"
-   * as an empty database and left the machine idle.
+   * Finds out, once the database is connected, how far an earlier setup got.
    */
   onApplicationBootstrap() {
     this.bootCheck = this.checkForExistingSetup(this.actor);
   }
 
   /**
-   * The setup machine lives in memory and starts idle, so after a restart
-   * it would report setup as not done until someone started it again
-   * (#1367). The setup record (#1382) says how far setup got: a finished
-   * setup (or data from before the record) is done, and one that started
-   * and never finished is reported as an error, finished only when someone
-   * presses Try again. An empty database, or a check that fails
-   * (inspectSetup throws, #1374), leaves the machine idle, as before; the
-   * wizard's own check reports it.
-   *
-   * The event goes to the actor the check started with: a reset during the
-   * check replaces the actor, and the new one must stay idle.
+   * Reports a finished setup as complete and an unfinished one as an error to
+   * try again. An empty database, or one that can't be read, leaves setup idle.
    */
   private async checkForExistingSetup(actor: Actor<any>): Promise<void> {
     try {
@@ -165,14 +136,12 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     let stateId: string;
     let substate: string | null = null;
 
-    // Handle different state formats from XState
     if (typeof state === "string") {
       stateId = state;
     } else if (Array.isArray(state)) {
       stateId = state[0] || "unknown";
       substate = state[1] || null;
     } else if (typeof state === "object" && state !== null) {
-      // Handle compound state objects like { building_caches: 'building_taxonomy_cache' }
       const keys = Object.keys(state);
       if (keys.length > 0) {
         stateId = keys[0];
@@ -184,7 +153,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       stateId = "unknown";
     }
 
-    // Use canonical contract format
     return {
       status: stateId,
       stage: substate,
@@ -240,7 +208,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     let stateStr: string;
     let substate: string | null = null;
 
-    // Extract state info based on format
     if (typeof state === "string") {
       stateStr = state;
     } else if (Array.isArray(state)) {
@@ -285,7 +252,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       case "setup_complete":
         return 100;
       case "error":
-        // The contract allows 0-100 (#1383); the error screen shows none.
         return 0;
       default:
         return 0;
@@ -296,7 +262,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     let stateStr: string;
     let substate: string | null = null;
 
-    // Extract state info based on format
     if (typeof state === "string") {
       stateStr = state;
     } else if (Array.isArray(state)) {
@@ -330,7 +295,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
           }
           break;
         case "awaiting_user_credentials":
-          // This state is handled by the client submitting credentials
           break;
         case "creating_admin_user":
           await this.createAdminUserActivity(context.userCredentials);
@@ -345,9 +309,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * A setup that started and never finished (#1382) began on an empty
-   * database, so what it wrote is emptied, as Reset does, and the database
-   * answers empty: setup then loads everything again.
+   * Tells setup whether the database is empty. What an unfinished setup left
+   * behind is emptied first.
    */
   private async checkDatabaseActivity() {
     console.log("[Activity] Checking PostgreSQL database...");
@@ -376,11 +339,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     }
   }
 
-  /**
-   * Setup's last step (#1382): Shutter makes the admin like any other
-   * account (person, owned default), which needs the library loaded. Then
-   * the setup record is marked complete.
-   */
+  /** Makes the first admin account and marks setup complete. */
   private async createAdminUserActivity(
     userCredentials: AdminCredentials | undefined,
   ) {
@@ -410,11 +369,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     }
   }
 
-  /**
-   * Checked when the credentials are sent (#1382), not when the admin is
-   * made at the end of setup, so the form shows what's wrong. The email is
-   * checked as Shutter's DTO does.
-   */
+  /** Answers what is wrong with the admin's credentials, or nothing. */
   private validateCredentials(credentials: AdminCredentials) {
     const { username, password, email } = credentials;
 
@@ -454,14 +409,9 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   private async seedDatabaseActivity() {
     console.log("[Activity] Starting DB seed...");
     try {
-      // From here setup writes; it is unfinished until the admin exists.
       await this.postgresService.markSetupStarted();
       const result = await this.batchService.seedDatabase();
 
-      // A seed run succeeds only when every row of every file loaded; a
-      // refused file or row fails setup with the loader's own message,
-      // naming the file and the row or column, and Try again empties what
-      // loaded before it (#15)
       if (!result.success) {
         throw new Error(result.error ?? "the seed run failed");
       }
@@ -473,7 +423,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
         );
       }
 
-      // Create multi-tenancy foundation entities after seeding
       await this.createFoundationEntities();
 
       this.sendEvent({ type: "SEEDING_COMPLETE" });
@@ -487,16 +436,11 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * Creates the multi-tenancy foundation entities after initial seeding:
-   * 1. "personal collection of facts" — specialization of 970178 "collection of ideas" (Gellish 2020's name; 2012's "collection of facts")
-   * 2. "public fact collections" — collection-of-collections classified as "collection of individual things" (1330)
-   * 3. Element-of (1227) facts linking each seeded collection to "public fact collections"
-   *
-   * All operations are idempotent — safe to re-run.
+   * Makes the kind of personal collections and the group of public ones, and
+   * makes the seeded collections public. Safe to run again.
    */
   private async createFoundationEntities() {
     console.log("[Setup] Creating multi-tenancy foundation entities...");
-    // Ensure Archivist client is ready before provisioning.
     if (!this.archivistClient.isConnected()) {
       console.log(
         "[Setup] Archivist client not connected; attempting connection...",
@@ -504,38 +448,28 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       await this.archivistClient.connect();
     }
 
-    // Step 0: Recalibrate Archivist's in-memory UID counters after seeding
-    // (Seeding writes directly to PostgreSQL, bypassing Archivist's UIDService)
     console.log("[Setup] Calibrating Archivist UID counters after seeding...");
     const uidResult = await this.archivistClient.calibrateTempUIDCounters();
     console.log(
       `[Setup] UID counters calibrated — fact: ${uidResult?.factUidHighest}, entity: ${uidResult?.entityUidHighest}`,
     );
 
-    // A fact with no collection is global; the loader stores an empty
-    // collection cell as NULL and refuses 0 (#34), so there is nothing to
-    // migrate here any more.
-
-    // Step 2: Create "personal collection of facts" specialization (if not exists)
     const personalTypeUid = await this.ensurePersonalCollectionType();
     if (!personalTypeUid) {
       throw new Error('Failed to ensure "personal collection of facts" type');
     }
 
-    // Step 3: Create "public fact collections" entity (if not exists)
     const publicCollUid = await this.ensurePublicFactCollections();
     if (!publicCollUid) {
       throw new Error('Failed to ensure "public fact collections" entity');
     }
 
-    // Step 4: Populate element-of relationships for seeded collections
     await this.populatePublicCollectionElements(publicCollUid);
 
     console.log("[Setup] ✅ Foundation entities created successfully");
   }
 
   private async ensurePersonalCollectionType(): Promise<Uid | null> {
-    // Check if it already exists
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'personal collection of facts'
@@ -553,13 +487,11 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       return uidOrNull(uid);
     }
 
-    // Create via Archivist
     console.log(
       '[Setup] Creating "personal collection of facts" specialization...',
     );
     const result = await this.archivistClient.createKind(
       COLLECTION_OF_FACTS,
-      // 970178's name on Gellish 2020 (2012 named it "collection of facts", #21)
       "collection of ideas",
       "personal collection of facts",
       "A specialization of collection of facts for personal user collections",
@@ -579,7 +511,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   private async ensurePublicFactCollections(): Promise<Uid | null> {
-    // Check if it already exists
     const existing = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE lh_object_name = 'public fact collections'
@@ -597,7 +528,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       return uidOrNull(uid);
     }
 
-    // Create via Archivist
     console.log('[Setup] Creating "public fact collections" entity...');
     const result = await this.archivistClient.createIndividual(
       COLLECTION_OF_INDIVIDUAL_THINGS,
@@ -621,14 +551,15 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     return null;
   }
 
+  /**
+   * Makes every seeded collection public.
+   * @throws if one of them can't be made public
+   */
   private async populatePublicCollectionElements(publicCollUid: Uid) {
     console.log(
       "[Setup] Populating public collection element-of relationships...",
     );
 
-    // Get all distinct collection_uid values for ontology/system fact collections.
-    // Restrict to collections classified directly as "collection of facts" (970178)
-    // to avoid accidentally marking personal collections as public on re-runs.
     const collections = await this.postgresService.query(
       `SELECT DISTINCT f.collection_uid
        FROM facts f
@@ -645,7 +576,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       return;
     }
 
-    // Get existing element-of facts to avoid duplicates
     const existingElements = await this.postgresService.query(
       `SELECT lh_object_uid FROM facts
        WHERE rel_type_uid = $1
@@ -669,7 +599,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       }
 
       try {
-        // Resolve collection name from its classification fact
         const nameResult = await this.postgresService.query(
           `SELECT lh_object_name FROM facts
            WHERE lh_object_uid = $1 AND rel_type_uid = $2
@@ -679,8 +608,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
         const collName =
           nameResult.rows[0]?.lh_object_name || `collection ${collUid}`;
 
-        // Submit element-of fact: [collection] --(1227: is an element of)--> [public fact collections]
-        // Uses unvalidated create path during setup to avoid validation rejections on ontology bootstrap facts.
         await this.archivistClient.createFact({
           lh_object_uid: collUid,
           lh_object_name: collName,
@@ -692,7 +619,7 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
           collection_name: null,
           partial_definition: `${collName} is a publicly visible fact collection`,
           full_definition: `${collName} is a publicly visible fact collection`,
-          callerScope: SYSTEM_SETUP_SCOPE,
+          callerScope: { ...SYSTEM_SETUP_SCOPE, visibleCollections: [collUid] },
         });
         created++;
       } catch (error) {
@@ -744,9 +671,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * Entity embeddings (#963): runs Archivist's backfill and waits for it,
-   * but never fails setup. Without NOUS or its key, search stays
-   * trigram-only until `embeddings:backfill` is run.
+   * Builds the search embeddings and waits for them. Never fails setup: without
+   * NOUS or its key, search finds by name only.
    */
   private async buildEmbeddingsActivity() {
     console.log("[Activity] Building entity embeddings...");
@@ -770,7 +696,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   public async getSetupState() {
-    // Right after a restart, answer from the boot check, not the idle start.
     let timer: NodeJS.Timeout;
     await Promise.race([
       this.bootCheck,
@@ -788,8 +713,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * Refuses credentials the machine isn't asking for, and ones Shutter
-   * would refuse at the end of setup (#1382), with the reason.
+   * Takes the admin's credentials.
+   * @throws if setup isn't asking for them, or if Shutter would refuse them
    */
   public submitCredentials(username: string, email: string, password: string) {
     if (!this.actor.getSnapshot().matches("awaiting_user_credentials")) {
@@ -806,11 +731,8 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
   }
 
   /**
-   * Empties everything a setup writes (#1382): facts and entities (with
-   * their embeddings and the setup record), Redis, environments and
-   * accounts. Reset uses it, and Try again on a setup that never finished.
-   * Every step runs even when an earlier one fails; the failures are
-   * returned.
+   * Empties everything a setup writes: facts, things, caches, environments and
+   * accounts. Answers what couldn't be emptied.
    */
   private async emptySystem(): Promise<string[]> {
     const errors: string[] = [];
@@ -830,7 +752,6 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
       errors.push(`Redis: ${redisResult.error}`);
     }
 
-    // Environments before users, to avoid foreign key constraints
     console.log("Clearing environments...");
     try {
       await this.apertureClient.clearAllEnvironments();
@@ -858,14 +779,12 @@ export class SetupService implements OnModuleInit, OnApplicationBootstrap {
     console.log("🚨 Starting system reset...");
 
     try {
-      // Step 1: Reset the state machine to idle
       console.log("Resetting setup state machine...");
       if (this.actor) {
         this.actor.stop();
         this.startActor();
       }
 
-      // Step 2: Empty everything setup wrote
       const errors = await this.emptySystem();
 
       const success = errors.length === 0;

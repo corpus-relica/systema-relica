@@ -16,6 +16,7 @@ import {
 import type { CacheService } from "../cache/cache.service";
 import type { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { byFactUid } from "../graph/uid-order";
+import { publicCollectionsQuery } from "./public-collections";
 
 export const SYMBOL_RELATION = "5523";
 
@@ -38,14 +39,6 @@ export const relationWordingQuery = `
       OR (rel_type_uid IN ('${FORWARD_PHRASE}', '${BACKWARD_PHRASE}', '${ALTERNATIVE_NAME}')
           AND rh_object_uid = lh_object_uid))
   ORDER BY ${byFactUid()}
-`;
-
-export const publicCollectionsQuery = `
-  SELECT f.lh_object_uid AS uid FROM facts f
-   WHERE f.rel_type_uid = '1227'
-     AND f.rh_object_uid IN (SELECT lh_object_uid FROM facts
-                              WHERE rel_type_uid = '1225' AND rh_object_uid = '1330'
-                                AND lh_object_name = 'public fact collections')
 `;
 
 export const anyStoredNameQuery = `

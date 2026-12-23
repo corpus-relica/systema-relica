@@ -1,11 +1,5 @@
 import { FactHandlers } from "../fact.handlers";
 
-/**
- * #1105: fact:validateBatch is a dry run of fact:submitBatch's check. Both
- * run FactService.checkBatch (the name fill-in and validation, pinned in
- * fact/__tests__/check-batch.spec.ts); the dry run hands it copies, needs no
- * caller scope and never writes.
- */
 describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
   const scope = {
     visibleCollections: ["500"],
@@ -13,10 +7,12 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     isAdmin: false,
   };
 
-  let factService: { checkBatch: jest.Mock; submitBinaryFacts: jest.Mock };
+  let factService: Record<
+    "assertCreatesAllowed" | "checkBatch" | "submitBinaryFacts",
+    jest.Mock
+  >;
   let handlers: FactHandlers;
 
-  // A new kind (temporary UID 1) with its supertype; rh name left blank.
   const draft = () => ({
     lh_object_uid: "1",
     lh_object_name: "teapot",
@@ -27,6 +23,7 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
 
   beforeEach(() => {
     factService = {
+      assertCreatesAllowed: jest.fn(async () => undefined),
       checkBatch: jest
         .fn()
         .mockResolvedValue({ valid: true, validationErrors: [] }),
@@ -110,8 +107,6 @@ describe("FactHandlers.handleFactValidateBatch (#1105)", () => {
     ]);
   });
 
-  // A collection is named by its UID as text; anything else names none, so
-  // it is left out (a narrower view, never a wider one).
   it("leaves out of the view anything that isn't a UID (#30)", async () => {
     await handlers.handleFactValidateBatch(
       { facts: [draft()], visibleCollections: [500, "600", "", "0", null] },

@@ -1,26 +1,22 @@
-/**
- * Resolving a search eval case's refs to today's UIDs, and checking a set
- * against the dev data (#960). Reads only.
- *
- * Library refs carry their stable UID. Relica refs are found by name and the
- * kind they are classified (1225), specialised (1146) or qualified (1726,
- * a value) under, because a
- * reseed renumbers what Relica minted; `pin` (the dev UID at freeze time)
- * picks among homonyms and flags drift.
- */
 import { EvalCase, Ref, isRelicaRef } from "./types";
 import { ResolvedCase } from "./metrics";
 import { Uid, uidOrderSql } from "@relica/types";
+import { publicCollectionsQuery } from "../src/fact/public-collections";
 
-/** What resolving and verifying need from the graph. */
 export interface GraphLookup {
-  /** Entities named `name` classified (1225), specialised (1146) or qualified (1726) under something named `kind`. */
+  /**
+   * Answers the things named `name` that are a kind of, an individual of or a
+   * value of something named `kind`.
+   */
   findRelica(name: string, kind: string): Promise<Uid[]>;
-  /** Every name the entity carries on the left of a fact. */
+  /** Answers every name the thing carries on the left of a fact. */
   namesOf(uid: Uid): Promise<string[]>;
-  /** Whether a fact of the entity (on the left) is in `scope` or global. */
+  /**
+   * Whether a fact with the thing on the left is global or in one of the
+   * collections of `scope`.
+   */
   visibleIn(uid: Uid, scope: Uid[]): Promise<boolean>;
-  /** The members of 'public fact collections'. */
+  /** Answers the public collections. */
   publicCollections(): Promise<Uid[]>;
 }
 
@@ -33,7 +29,6 @@ export interface RefProblem {
 
 export interface Resolution {
   uid: Uid | null;
-  /** Set when a Relica ref resolved to a UID other than its pin. */
   drift?: string;
   problem?: string;
 }
@@ -60,7 +55,6 @@ export async function resolveRef(
 
 export interface CaseResolution {
   resolved: ResolvedCase;
-  /** The filter to send, with `valuesOf` resolved to its kind's UID. */
   valuesOf?: Uid;
   problems: RefProblem[];
   drift: string[];
@@ -97,7 +91,7 @@ export async function resolveCase(
   };
 }
 
-/** Benson's scope as Portal builds it: his own collection plus the public ones. */
+/** Answers the collections Benson can see: his own and the public ones. */
 export async function scopeOf(
   lookup: GraphLookup,
   ownCollection: Uid,
@@ -106,10 +100,10 @@ export async function scopeOf(
 }
 
 /**
- * Every problem with a set against today's data: a ref that doesn't resolve,
- * a library entity that no longer carries its recorded name, a right answer
- * benson can't see (the case could never pass), or a forbidden entity he CAN
- * see (the control tests nothing). Drift is reported apart: not an error.
+ * Answers every problem with a set against today's data: a ref that doesn't
+ * resolve, a library thing that lost its recorded name, a right answer Benson
+ * can't see, or a forbidden one he can. A moved pin is reported as drift, not
+ * as a problem.
  */
 export async function verifyCases(
   lookup: GraphLookup,
@@ -131,7 +125,7 @@ export async function verifyCases(
     for (const [field, refs, mustSee] of fields)
       for (const ref of refs ?? []) {
         const { uid } = await resolveRef(lookup, ref);
-        if (uid === null) continue; // already reported
+        if (uid === null) continue;
         const names = await lookup.namesOf(uid);
         if (names.length === 0) {
           problems.push({
@@ -169,10 +163,6 @@ export async function verifyCases(
   return { problems, drift };
 }
 
-/**
- * The GraphLookup over the database (read-only queries). UID columns are
- * text: rows carry UIDs as stored, and every UID in the SQL is quoted.
- */
 type Row = Record<string, unknown>;
 
 export function pgLookup(pool: {
@@ -208,15 +198,7 @@ export function pgLookup(pool: {
       return rows.length > 0;
     },
     async publicCollections() {
-      // Found by name, as Archivist's getPublicCollectionUids does.
-      const { rows } = await pool.query(
-        `SELECT f.lh_object_uid AS uid FROM facts f
-          WHERE f.rel_type_uid = '1227' AND f.rh_object_uid = (
-            SELECT lh_object_uid FROM facts
-             WHERE lh_object_name = 'public fact collections'
-               AND rel_type_uid = '1225' AND rh_object_uid = '1330'
-             LIMIT 1)`,
-      );
+      const { rows } = await pool.query(publicCollectionsQuery);
       return uids(rows);
     },
   };

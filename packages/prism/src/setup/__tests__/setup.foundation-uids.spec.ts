@@ -1,11 +1,5 @@
 import { SetupService } from "../setup.service";
 
-/**
- * Setup's foundation step on text UIDs (#34): every UID it sends Postgres
- * or Archivist is text, its queries bind UIDs as parameters (a text column
- * refuses `rel_type_uid = 1146`), and the old step that turned collection 0
- * into NULL is gone (the loader refuses 0; an empty collection is NULL).
- */
 describe("SetupService: the foundation entities on text UIDs (#34)", () => {
   const spies: jest.SpyInstance[] = [];
 
@@ -20,12 +14,6 @@ describe("SetupService: the foundation entities on text UIDs (#34)", () => {
     spies.splice(0).forEach((spy) => spy.mockRestore());
   });
 
-  /**
-   * A Postgres stub that answers the foundation's reads. `existing` says
-   * whether the personal-collection kind and "public fact collections" are
-   * already there; seeded collections are 1049 and 1000000000, and 1049 is
-   * already registered as public.
-   */
   function serviceWith(existing: boolean) {
     const queries: { sql: string; params: unknown[] }[] = [];
     const postgres = {
@@ -126,7 +114,6 @@ describe("SetupService: the foundation entities on text UIDs (#34)", () => {
     const { run, archivist } = serviceWith(false);
     await run();
 
-    // 1049 is already an element; only 1000000000 is registered
     expect(archivist.createFact).toHaveBeenCalledTimes(1);
     expect(archivist.createFact).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -136,5 +123,20 @@ describe("SetupService: the foundation entities on text UIDs (#34)", () => {
         collection_uid: null,
       }),
     );
+  });
+
+  it("registers each collection as one that setup can see", async () => {
+    const { run, archivist } = serviceWith(false);
+    await run();
+
+    expect(
+      archivist.createFact.mock.calls.map(([f]: any[]) => f.callerScope),
+    ).toEqual([
+      {
+        visibleCollections: ["1000000000"],
+        writableCollections: [],
+        isAdmin: true,
+      },
+    ]);
   });
 });

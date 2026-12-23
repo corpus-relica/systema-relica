@@ -26,10 +26,17 @@ edits (`library:preview-edit` / `library:commit-edit`, the library button on
 a library thing's details panel). Every collection you create is above that
 range, so this never affects your own collections.
 
-Nobody, admins included, sees a private collection they don't own. A
-collection becomes public only through Prism setup today; an owner keeps
-ownership of a public collection but can't drop or empty it while it's
+Nobody, admins included, sees a private collection they don't own. An owner
+keeps ownership of a public collection but can't drop or empty it while it's
 public, since others may rely on it.
+
+A collection is public when a global fact says it is an element of (1227)
+"public fact collections". The same fact stored in a collection publishes
+nothing. Only Prism setup and admins may write that fact, and an admin only
+for a collection they can see; anyone else is refused on every create and
+update (#182). There is no action yet for an owner to publish a collection
+(#184). `docs/dev/public-memberships.check.sql` lists membership facts that
+publish nothing.
 
 ## How to use one
 

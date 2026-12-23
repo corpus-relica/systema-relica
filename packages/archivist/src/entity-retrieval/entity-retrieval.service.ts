@@ -18,6 +18,7 @@ import { DeletionEventBus } from "../events/deletion-event-bus.service";
 import { ThingChangeBus } from "../events/thing-change-bus.service";
 import { classifyDeleteAccess, DeleteDeniedError } from "../fact/delete-access";
 import { libraryDenial } from "../fact/library";
+import { publicCollectionsQuery } from "../fact/public-collections";
 import { assertNoneCutOff, CutOffError } from "../fact/grounding";
 import { METHOD_KIND_UID } from "../method-runtime/method-definition.constants";
 import { coneOf, NAME_FAMILY_UID } from "../search/never-fuzzy";
@@ -726,33 +727,20 @@ export class EntityRetrievalService {
     }
   }
 
+  /** Answers the public collections; none when they can't be read. */
   async getPublicCollectionUids(): Promise<Uid[]> {
-    const query = `
-      WITH public_coll AS (
-        SELECT lh_object_uid
-        FROM facts
-        WHERE lh_object_name = 'public fact collections'
-          AND rel_type_uid = '1225'
-          AND rh_object_uid = '1330'
-        LIMIT 1
-      )
-      SELECT f.lh_object_uid
-      FROM facts f
-      JOIN public_coll pc ON f.rh_object_uid = pc.lh_object_uid
-      WHERE f.rel_type_uid = '1227'
-    `;
-
     try {
-      const result = await this.graphService.execQuery<{
-        lh_object_uid: Uid;
-      }>(query, []);
+      const result = await this.graphService.execQuery<{ uid: Uid }>(
+        publicCollectionsQuery,
+        [],
+      );
       if (!result || result.length === 0) {
         this.logger.warn(
           'No public collections found — "public fact collections" entity may not exist yet',
         );
         return [];
       }
-      return result.map((row) => row.lh_object_uid);
+      return result.map((row) => row.uid);
     } catch (error) {
       this.logger.error("Error fetching public collection UIDs:", error);
       return [];

@@ -34,7 +34,6 @@ import { Uid, isLibraryCollection, tempUid } from "@relica/types";
 
 const MODEL = "test/fake-embedder@1536";
 
-/** NOUS stand-in: one zero vector per text, recording each call. */
 class FakeEmbedder {
   calls: string[][] = [];
 
@@ -54,15 +53,10 @@ class FakeEmbedder {
   }
 }
 
-/**
- * #964: embeddings follow the writes, whoever writes, on the file's clone
- * with real services and buses and NOUS faked. Fixtures use invented words.
- */
 describe("embeddings refresh on writes — E2E (#964)", () => {
   const PHYSICAL_OBJECT_UID = "730044";
   const NUMBER_UID = "910132";
   const PERIOD_UID = "2064";
-  /** A collection only these fixtures use, and no one's public. */
   const PRIVATE = "1999096401";
 
   let pgPool: Pool;
@@ -91,7 +85,6 @@ describe("embeddings refresh on writes — E2E (#964)", () => {
   const hashOf = async (thing: Uid) =>
     (await rowOf(thing))?.source_text_hash ?? null;
 
-  /** Waits for the refresh to finish what the writes so far asked for. */
   const settled = async () => {
     await refresh.idle();
     await backfill.finished();
@@ -226,8 +219,6 @@ return:
     );
     define("fx_refresh_deprecate", "deprecate: $factUid");
 
-    // A public collection outside the library: methods can't write the
-    // library (#1340).
     publicCollection = (await entityRetrieval.getPublicCollectionUids()).find(
       (uid) => !isLibraryCollection(uid),
     )!;
@@ -245,7 +236,6 @@ return:
     embedder.calls = [];
   });
 
-  // No data cleanup: the spec runs on its own clone, dropped after the file.
   afterAll(async () => {
     refresh?.onModuleDestroy();
     await graphService?.onModuleDestroy();
@@ -447,9 +437,7 @@ return:
   });
 
   it("collects a burst of writes into few embed calls", async () => {
-    // Writes slower than the debounce would drain in between: hold it.
     refresh.debounceMs = 60_000;
-    // 99 new kinds (temp UIDs 1–99), then a synonym for each
     const kinds = await insertFacts(
       factService,
       Array.from({ length: 99 }, (_, i) => ({
@@ -476,7 +464,6 @@ return:
 
     refresh.debounceMs = 20;
 
-    // each thing embedded once, with its synonym, in one call
     expect(embedder.texts).toHaveLength(99);
     expect(embedder.texts[0]).toMatch(/^burstling \d+ \(burstling \d+er\)/);
     expect(embedder.calls).toHaveLength(1);
@@ -531,7 +518,7 @@ return:
         rel_type_name: "is classified as a member of",
         rh_object_uid: publicGroup,
         rh_object_name: "public fact collections",
-        collection_uid: publicCollection,
+        collection_uid: null,
       },
     ]);
     await settled();
