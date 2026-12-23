@@ -5,6 +5,8 @@ import {
 import {
   ADMIN_REQUIRED_MESSAGE,
   CREATE_DENIED_MESSAGE,
+  ResolveInputSchema,
+  SuggestSupertypeInputSchema,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import { PortalGateway } from "./portal.gateway";
@@ -1349,6 +1351,61 @@ describe("PortalGateway", () => {
     });
   });
 
+  it("passes on every field of a resolve and a suggest-supertype request", async () => {
+    const client = createClient("socket-every-field");
+    setConnectedClient(client);
+
+    await gateway.handleResolve(
+      client as any,
+      createMessage({
+        userId: 7,
+        mentions: [{ mention: "Trinity", want: "individual" }],
+      }),
+    );
+    await gateway.handleSuggestSupertype(
+      client as any,
+      createMessage({
+        userId: 7,
+        concepts: [{ term: "hovercraft", definition: "a vehicle" }],
+      }),
+    );
+
+    for (const [send, schema] of [
+      [archivistClient.resolve, ResolveInputSchema],
+      [archivistClient.suggestSupertype, SuggestSupertypeInputSchema],
+    ] as const) {
+      const [[input]] = (send as jest.Mock).mock.calls;
+      expect(Object.keys(input).sort()).toEqual(
+        Object.keys(schema.shape).sort(),
+      );
+    }
+  });
+
+  it("answers an unauthenticated socket before it reads the payload", async () => {
+    const client = createClient("socket-anon-malformed") as any;
+    const handlers = [
+      gateway.handleDeleteEntity,
+      gateway.handleDeleteFact,
+      gateway.handleEntityCollectionUpdate,
+      gateway.handleEntityRename,
+      gateway.handleEntityCollectionDelete,
+    ];
+
+    for (const handler of handlers) {
+      for (const malformed of [undefined, {}, { uid: 5, entity_uid: 5 }]) {
+        const response = await handler.call(
+          gateway,
+          client,
+          createMessage(malformed),
+        );
+        expect([handler.name, response.error]).toEqual([
+          handler.name,
+          "Not authenticated",
+        ]);
+      }
+    }
+  });
+
   it("blocks guest sessions from write operations", async () => {
     const client = createClient("socket-guest-write");
     setConnectedClient(client, {
@@ -1488,6 +1545,23 @@ describe("PortalGateway", () => {
       const calls = (archivistClient.updateFact as jest.Mock).mock.calls;
       expect(calls[0][0].collection_uid).toBe("600");
       expect(calls[1][0].collection_uid).toBeNull();
+    });
+
+    it("sends an updated fact to its environment, wrapped as data", async () => {
+      const client = createClient("socket-update-broadcast");
+      setConnectedClient(client, { environmentId: "env-1" });
+      const emit = jest.fn();
+      gateway.server = { to: jest.fn(() => ({ emit })) } as any;
+      const updatedFact = { fact_uid: "1", full_definition: "x" };
+      (archivistClient.updateFact as jest.Mock).mockResolvedValueOnce({
+        success: true,
+        updatedFact,
+      });
+
+      await updateFact(client, updatedFact);
+
+      expect(gateway.server.to).toHaveBeenCalledWith("env:env-1");
+      expect(emit).toHaveBeenCalledWith("fact:updated", { data: updatedFact });
     });
 
     it("surfaces an Archivist denial as a forbidden error, with no broadcast", async () => {

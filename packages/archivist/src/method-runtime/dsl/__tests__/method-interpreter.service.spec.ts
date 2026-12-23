@@ -4622,6 +4622,36 @@ $self > 1146 > $to [definedAs=$clause]
     });
   });
 
+  describe("a query with [lhName=]", () => {
+    it("keeps only the facts whose left name is the [lhName=] text", async () => {
+      const nameFact = (fact_uid: string, lh_object_name: string) => ({
+        fact_uid,
+        lh_object_uid: "100001",
+        lh_object_name,
+        rel_type_uid: "1981",
+        rh_object_uid: "100001",
+        rh_object_name: "scope",
+      });
+      mockQueryExecute.mockResolvedValue(
+        gelResult([nameFact("7001", "scope"), nameFact("7002", "spyglass")]),
+      );
+      mockCtx.params = { phrase: "scope" };
+
+      const result = await interpreter.execute(
+        [
+          "let $self = $entityUid.$entityName",
+          "let $named = query: $self > 1981 > $self [lhName=$phrase]",
+          "return $named",
+        ].join("\n"),
+        mockCtx,
+      );
+
+      expect(
+        (result.queryResults as any).$named.map((item: any) => item.factUid),
+      ).toEqual(["7001"]);
+    });
+  });
+
   describe("[language=] (#1269)", () => {
     const def = `
 let $self = $entityUid.$entityName
