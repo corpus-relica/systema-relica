@@ -3,6 +3,7 @@ import {
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
 import { FactService } from "../fact.service";
+import { seenDefinitionsQuery } from "../visibility-access";
 import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { PushService } from "../../pull/push.service";
 import { Uid } from "@relica/types";
@@ -101,10 +102,17 @@ describe("push:persist updates — caller scope (#1051)", () => {
 
   beforeEach(() => {
     factService = {
+      run: jest.fn(async (sql: string, params: any[]) =>
+        sql === seenDefinitionsQuery
+          ? params[0].map((uid: Uid) => ({ uid }))
+          : [],
+      ),
       gellishBaseService: {
         _getFactInternal: jest.fn(async (uid: Uid) => stored[uid]),
       },
       assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
+      assertMayStore: FactService.prototype.assertMayStore,
+      assertUpdateAllowed: (FactService.prototype as any).assertUpdateAllowed,
       assertUpdatesAllowed: FactService.prototype.assertUpdatesAllowed,
       assertUpdatesKeepGrounded:
         FactService.prototype.assertUpdatesKeepGrounded,
@@ -141,6 +149,7 @@ describe("push:persist updates — caller scope (#1051)", () => {
       updates,
       userScope,
       { removing: [], adding: [] },
+      [],
     );
     expect(result.failed).toEqual([]);
   });

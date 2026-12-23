@@ -134,10 +134,15 @@ export class MethodInterpreterService {
 
   constructor(private readonly queryService: QueryService) {}
 
+  /**
+   * Runs a method body for its caller, and answers what it wrote, deleted and
+   * returned.
+   * @throws if the body doesn't parse, a value it needs is missing, an `assert:`
+   * fails, or the caller may not do what a step does
+   */
   async execute(definition: string, ctx: MethodContext): Promise<MethodResult> {
     const parsed = parseMethodDSL(definition);
 
-    // Phase 1: Resolve all bindings (scalar refs and query arrays)
     const queryResults = new Map<string, QueryResultItem[]>();
     const collections = new Map<string, (Uid | ResolvedRef)[]>();
     const values = new Map<string, FindOrNewValue>();
@@ -148,29 +153,20 @@ export class MethodInterpreterService {
       collections,
       values,
     );
-    // The values whose classification this run has written (#1395).
     const classified = new Set<string>();
 
-    // Phase 2: Prepare context for fact assembly
     const collectionUid = this.resolveCollectionUid(ctx);
 
-    // Relation names are left to FactService (#1109): it names each fact's
-    // relation by the forms' reading phrase in the invoker's collections.
-
-    // Phase 3: Walk steps in definition order
     const createdFacts: Uid[] = [];
     const deletedFacts: Uid[] = [];
-    // The deleted facts' rows, so a method can return what it deleted (#1315).
     const deletedRows: Record<string, unknown>[] = [];
     const returnMap: Record<string, Uid | Uid[]> = {};
     let firstNewEntityUid: Uid | undefined;
     let pendingFacts: Record<string, any>[] = [];
 
-    /** Flush pending fact batch via submitBinaryFacts. */
     const flushFactBatch = async () => {
       if (pendingFacts.length === 0) return;
 
-      // Snapshot pending facts before clearing (needed for temp→real UID mapping)
       const submittedFacts = [...pendingFacts];
       const result = await ctx.factService.submitBinaryFacts(
         pendingFacts,
@@ -182,8 +178,6 @@ export class MethodInterpreterService {
         createdFacts.push(f.fact_uid);
       }
 
-      // Build temp→real UID map from submitted vs returned facts
-      // submitBinaryFacts replaces temp UIDs (1–99, #1263) with real UIDs
       const tempToReal = new Map<Uid, Uid>();
       for (
         let i = 0;
@@ -204,7 +198,6 @@ export class MethodInterpreterService {
         }
       }
 
-      // Update refs with real UIDs so subsequent batches use them
       if (tempToReal.size > 0) {
         for (const [, ref] of refs) {
           const realUid =
@@ -215,7 +208,6 @@ export class MethodInterpreterService {
         }
       }
 
-      // Capture first new entity UID from the first batch that contains one
       if (firstNewEntityUid === undefined) {
         const firstNewBinding = parsed.bindings.find((b) => b.type === "new");
         if (
@@ -230,12 +222,10 @@ export class MethodInterpreterService {
       pendingFacts = [];
     };
 
-    /** Execute a single step, mutating pendingFacts/createdFacts/deletedFacts. Returns 'guard_skipped' if a guard fails at top level. */
     const executeStep = async (
       step: DSLExecutableStep,
     ): Promise<"ok" | "guard_skipped"> => {
       if (step.type === "fact") {
-        // Assemble fact object with temp UIDs intact — batch handles resolution
         const lh = this.resolveStepRef(step.lhRef, refs);
         const rh = this.resolveStepRef(step.rhRef, refs);
         const lhUid = entityUidOf(step.lhRef, lh);
@@ -261,10 +251,8 @@ export class MethodInterpreterService {
 
         pendingFacts.push(fact);
       } else if (step.type === "deprecate") {
-        // Flush any pending fact batch before deprecating
         await flushFactBatch();
 
-        // Resolve the fact UID from params or refs
         const factUid = this.resolveVarOrRef(
           step.factRef,
           ctx.params,
@@ -291,7 +279,6 @@ export class MethodInterpreterService {
         if (deleteResult?.deletedFact)
           deletedRows.push(deleteResult.deletedFact);
       } else if (step.type === "guard") {
-        // Flush any pending fact batch before evaluating guard
         await flushFactBatch();
 
         const passed = this.evaluateGuard(step, refs, queryResults, ctx);
@@ -299,11 +286,6 @@ export class MethodInterpreterService {
           return "guard_skipped";
         }
       } else if (step.type === "assert") {
-        // Terminal semantic-validation gate. Flush pending facts first (validators
-        // read the graph), resolve each arg ref to a UID, invoke the named TS
-        // validator, and ABORT the whole method (throw) on an invalid verdict.
-        // Unlike `guard:` (skips), a failed `assert:` is an error surfaced to the
-        // caller (Portal → HTTP 422) with the validator's message.
         await flushFactBatch();
 
         const assertArgUids = step.args.map((ref) => {
@@ -328,7 +310,6 @@ export class MethodInterpreterService {
           );
         }
       } else if (step.type === "if") {
-        // Flush any pending fact batch before evaluating condition
         await flushFactBatch();
 
         const passed = this.evaluateGuard(
@@ -341,17 +322,13 @@ export class MethodInterpreterService {
           for (const bodyStep of step.body) {
             const result = await executeStep(bodyStep);
             if (result === "guard_skipped") {
-              // A nested guard terminates the whole method (not just the if body).
               return "guard_skipped";
             }
           }
         }
-        // On fail: body is skipped, but method execution continues with the next step.
       } else if (step.type === "delete") {
-        // Flush any pending fact batch before deleting entity
         await flushFactBatch();
 
-        // Resolve the entity UID from params or refs (refs needed for for_each loop vars)
         const entityUid = this.resolveVarOrRef(
           step.entityRef,
           ctx.params,
@@ -374,7 +351,6 @@ export class MethodInterpreterService {
           );
         }
 
-        // Collect all deleted fact UIDs from the entity deletion
         if (
           deleteResult.deletedFacts &&
           Array.isArray(deleteResult.deletedFacts)
@@ -385,7 +361,6 @@ export class MethodInterpreterService {
           }
         }
       } else if (step.type === "for_each") {
-        // Flush pending batch before loop
         await flushFactBatch();
 
         await this.executeForEach(
@@ -397,8 +372,6 @@ export class MethodInterpreterService {
           async () => flushFactBatch(),
         );
       } else if (step.type === "factCapture") {
-        // Fact-capture step: create the fact AND store the resulting fact_uid in refs.
-        // Flush any pending batch first so temp→real UID mapping is up to date.
         await flushFactBatch();
 
         const lh = this.resolveStepRef(step.lhRef, refs);
@@ -419,21 +392,16 @@ export class MethodInterpreterService {
 
         this.applyBracketMetadata(fact, step.metadata, refs, ctx);
 
-        // Submit as a single-fact batch to get the real fact_uid back
         pendingFacts.push(fact);
         await flushFactBatch();
 
-        // The last createdFact is the one we just submitted
         const capturedFactUid = createdFacts[createdFacts.length - 1];
         if (capturedFactUid !== undefined) {
           refs.set(step.varName, { uid: capturedFactUid, name: "" });
         }
       } else if (step.type === "return") {
-        // Flush pending batch before resolving return refs
         await flushFactBatch();
 
-        // A key given twice in one return: block joins its values into one
-        // list (#1315: disconnect's `removed` covers both directions).
         const given = new Set<string>();
         const put = (key: string, value: Uid | Uid[]) => {
           const prev = returnMap[key];
@@ -449,7 +417,6 @@ export class MethodInterpreterService {
             if (ref.uid !== null) {
               put(key, ref.uid);
             } else {
-              // Text (a str() binding): there is no thing to return.
               this.logger.warn(
                 `Return ref ${refName} (key: ${key}) is text, not a UID`,
               );
@@ -461,9 +428,6 @@ export class MethodInterpreterService {
               items.map((item) => item.uid),
             );
           } else if (collections.has(refName)) {
-            // Destructured query halves ([$facts, $entities]) live in
-            // collections, not queryResults — fact-uid halves return fact
-            // refs (graph currency, #871), entity halves return entity uids.
             const col = collections.get(refName)!;
             put(
               key,
@@ -483,7 +447,6 @@ export class MethodInterpreterService {
           }
         }
       } else if (step.type === "call") {
-        // Flush any pending facts so nested invocations see a consistent state
         await flushFactBatch();
 
         if (!ctx.invokeMethod) {
@@ -493,10 +456,8 @@ export class MethodInterpreterService {
           );
         }
 
-        // Resolve target entity UID from the refs map (or fall back to params)
         const targetUid = this.resolveCallTargetUid(step.targetRef, refs, ctx);
 
-        // Resolve each arg ref to a concrete value (UIDs by convention)
         const resolvedArgs: Record<string, unknown> = {};
         for (const [paramName, refName] of Object.entries(step.args)) {
           const isOptional = step.optionalArgs?.includes(paramName);
@@ -511,10 +472,8 @@ export class MethodInterpreterService {
             resolvedArgs[paramName] = value;
           }
         }
-        // Text values (`key="…"`, #1270) were decoded at parse time.
         Object.assign(resolvedArgs, step.literalArgs ?? {});
 
-        // Dispatch the nested call through the runtime — depth is incremented by the binder
         const callResult = await ctx.invokeMethod(
           targetUid,
           step.methodName,
@@ -524,11 +483,6 @@ export class MethodInterpreterService {
           ctx.collectionUid ?? undefined,
         );
 
-        // Merge nested fact accounting into the caller's accumulators so the
-        // outer method's `createdFacts` reflects everything written under this
-        // invocation (direct + nested). The callResult may come through the
-        // resolution layer as { type: 'passthrough', raw } or { type: 'resolved', ... },
-        // so peek at both shapes.
         const rawResult = (callResult as any)?.raw ?? callResult;
         if (rawResult?.createdFacts && Array.isArray(rawResult.createdFacts)) {
           createdFacts.push(...(rawResult.createdFacts as Uid[]));
@@ -540,7 +494,6 @@ export class MethodInterpreterService {
           deletedRows.push(...rawResult.deletedRows);
         }
 
-        // Capture returned entities into the caller's ref map
         if (step.destructuredCaptures) {
           const returnMap =
             (callResult as any)?.raw?.returnMap ?? callResult?.raw?.returnMap;
@@ -553,16 +506,21 @@ export class MethodInterpreterService {
               );
             }
             const uid: Uid | undefined = Array.isArray(val) ? val[0] : val;
-            // An empty list has no first item: the variable stays unbound.
             if (uid === undefined) continue;
-            const names = await ctx.gellishBaseService.getNames(uid);
+            const names = await ctx.gellishBaseService.getNames(
+              uid,
+              ctx.visibleCollections,
+            );
             const name = names?.[0] ?? uid;
             refs.set(capVar, { uid, name });
           }
         } else if (step.varName) {
           const capturedUid = this.extractCapturedUid(callResult);
           if (capturedUid !== undefined) {
-            const names = await ctx.gellishBaseService.getNames(capturedUid);
+            const names = await ctx.gellishBaseService.getNames(
+              capturedUid,
+              ctx.visibleCollections,
+            );
             const capturedName = names?.[0] ?? capturedUid;
             refs.set(step.varName, { uid: capturedUid, name: capturedName });
           } else {
@@ -580,7 +538,6 @@ export class MethodInterpreterService {
       const result = await executeStep(step);
       if (result === "guard_skipped") {
         this.logger.debug(`Guard failed — skipping remaining steps`);
-        // Convert queryResults and return early
         const queryResultsObj: Record<string, QueryResultItem[]> = {};
         for (const [key, items] of queryResults) {
           queryResultsObj[key] = items;
@@ -597,10 +554,8 @@ export class MethodInterpreterService {
       }
     }
 
-    // Flush any remaining fact batch
     await flushFactBatch();
 
-    // Convert queryResults to plain object for result
     const queryResultsObj: Record<string, QueryResultItem[]> = {};
     for (const [key, items] of queryResults) {
       queryResultsObj[key] = items;
@@ -626,8 +581,9 @@ export class MethodInterpreterService {
   }
 
   /**
-   * Resolve all let bindings into a name → ResolvedRef map.
-   * Auto-resolves missing name variables via getNames().
+   * Answers what each `let` of a method body stands for, names included, before any
+   * of its steps runs. Names and things found come from what the caller sees.
+   * @throws if a value it needs is missing or isn't what it should be
    */
   private async resolveBindings(
     bindings: DSLBinding[],
@@ -638,27 +594,20 @@ export class MethodInterpreterService {
   ): Promise<Map<string, ResolvedRef>> {
     const refs = new Map<string, ResolvedRef>();
     const params = ctx.params;
-    // findOrNew bindings that name the same value share it (#1395): a 30 × 30
-    // closet's length and width are one "30", not two things of that name.
     const valueRefs = new Map<string, ResolvedRef>();
 
-    // Collect all UIDs that need name lookups
-    const nameLookups = new Map<string, Uid>(); // nameVar → uid to look up
+    const nameLookups = new Map<string, Uid>();
 
     for (const binding of bindings) {
       if (binding.type === "ref") {
-        // Resolve UID: either a $var or a UID literal
         let uid: unknown;
         if (!binding.uidVar.startsWith("$")) {
-          // UID literal, as written (e.g., "2064")
           uid = binding.uidVar;
         } else {
           uid = this.resolveVar(binding.uidVar, params, ctx);
         }
 
-        // Optional binding: skip if param is absent
         if (uid === undefined && binding.optional) {
-          // Don't add to refs — absence signals "skipped"
           continue;
         }
 
@@ -668,27 +617,21 @@ export class MethodInterpreterService {
           );
         }
 
-        // Check if name needs auto-resolution (UID literal binding)
         if (binding.nameVar === "__auto_resolve__") {
           nameLookups.set(binding.name, uid);
           refs.set(binding.name, { uid, name: "" });
         } else {
-          // Check if name var is in params
           const nameValue = this.resolveVar(binding.nameVar, params, ctx);
           if (nameValue !== undefined && typeof nameValue === "string") {
             refs.set(binding.name, { uid, name: nameValue });
           } else {
-            // Need to look up the name
             nameLookups.set(binding.name, uid);
-            // Store uid temporarily so we can fill in name later
             refs.set(binding.name, { uid, name: "" });
           }
         }
       } else if (binding.type === "new" || binding.type === "findOrNew") {
-        // New or find-or-create entity — temp UID assigned at parse time
         refs.set(binding.name, { uid: binding.tempUid, name: "" });
       } else if (binding.type === "str") {
-        // String-valued ref (#699) — no entity (uid null), name resolved below
         refs.set(binding.name, { uid: null, name: "" });
       } else if (
         binding.type === "query" ||
@@ -696,15 +639,15 @@ export class MethodInterpreterService {
         binding.type === "firstElement" ||
         binding.type === "lastElement"
       ) {
-        // Deferred — resolved after scalar bindings are ready
       }
     }
 
-    // Batch-resolve all missing names
     if (nameLookups.size > 0) {
       const lookupEntries = Array.from(nameLookups.entries());
       const nameResults = await Promise.all(
-        lookupEntries.map(([, uid]) => ctx.gellishBaseService.getNames(uid)),
+        lookupEntries.map(([, uid]) =>
+          ctx.gellishBaseService.getNames(uid, ctx.visibleCollections),
+        ),
       );
 
       for (let i = 0; i < lookupEntries.length; i++) {
@@ -715,14 +658,11 @@ export class MethodInterpreterService {
       }
     }
 
-    // Binding functions (#1269), before the name expressions so a str()/new()
-    // can use their value: `str($speakerName's line: $opening)`.
-    // The ones that answered nothing (#1315): a query naming one finds nothing.
     const nothing = new Set<string>();
     for (const binding of bindings) {
       if (binding.type !== "fn") continue;
       const args = binding.args.map((written) => {
-        if (typeof written !== "string") return written.text; // "…" (#1270)
+        if (typeof written !== "string") return written.text;
         if (/^-?\d+$/.test(written)) return Number(written);
         const optional = written.endsWith("?");
         const arg = optional ? written.slice(0, -1) : written;
@@ -735,14 +675,12 @@ export class MethodInterpreterService {
       });
       const value = await callBindingFunction(binding.fn, args, ctx);
       if (value === null) {
-        // "nothing": `if: $x exists` is false (#1315)
         nothing.add(binding.name);
         continue;
       }
       refs.set(binding.name, { uid: value.uid ?? null, name: value.name });
     }
 
-    // Resolve name expressions for new(), findOrNew(), and str() bindings
     for (const binding of bindings) {
       if (
         binding.type === "new" ||
@@ -757,7 +695,6 @@ export class MethodInterpreterService {
           refs,
         );
 
-        // Apply scalar-kind formatting/validation for value entities
         if (
           binding.nameExpr.includes("$valueStr") &&
           params.scalarKind != null
@@ -770,14 +707,12 @@ export class MethodInterpreterService {
           ref.name = this.formatScalarValue(ref.name, params.scalarKind);
         }
 
-        // findOrNew: look up existing entity by name + classification
         if (binding.type === "findOrNew") {
           let classifyUid: unknown = this.resolveVar(
             binding.classifyVar,
             params,
             ctx,
           );
-          // classifyVar may reference a ref binding (e.g. a literal UID let)
           if (classifyUid === undefined) {
             const classifyRef = refs.get(binding.classifyVar);
             if (classifyRef) classifyUid = classifyRef.uid;
@@ -788,7 +723,6 @@ export class MethodInterpreterService {
             );
           }
 
-          // The lookup is case-insensitive, so the key is too.
           const key = `${binding.classifyRelUid}|${classifyUid}|${ref.name.toLowerCase()}`;
           values?.set(binding.name, {
             key,
@@ -808,6 +742,7 @@ export class MethodInterpreterService {
               binding.classifyRelUid,
               classifyUid,
               ref.name,
+              ctx.visibleCollections,
             );
 
           if (existingUid != null) {
@@ -820,17 +755,11 @@ export class MethodInterpreterService {
       }
     }
 
-    // A text ref names no entity either, so a query naming one finds nothing
-    // (as it did when text refs carried UID 0, which no fact has).
     const noEntity = new Set(nothing);
     for (const [refName, ref] of refs) {
       if (ref.uid === null) noEntity.add(refName);
     }
 
-    // Resolve query bindings (must run after scalar refs are resolved).
-    // Ordering matters: a later query may reference a prior query's result
-    // by name (fan-out multi-hop traversal — #694). We pass queryResults so
-    // executeQueryBinding can look up prior-result uid collections.
     for (const binding of bindings) {
       let items: QueryResultItem[] | undefined;
 
@@ -854,7 +783,6 @@ export class MethodInterpreterService {
       if (items !== undefined) {
         queryResults.set(binding.name, items);
 
-        // Destructured query: split results into parallel typed arrays
         const destNames =
           (binding.type === "query" || binding.type === "gelQuery") &&
           binding.destructuredNames;
@@ -871,7 +799,6 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve first() bindings (must run after query bindings populate queryResults/collections).
     for (const binding of bindings) {
       if (binding.type === "firstElement") {
         const { name, sourceRef } = binding;
@@ -906,7 +833,6 @@ export class MethodInterpreterService {
       }
     }
 
-    // Resolve last() bindings (#759) — mirrors first() with [length - 1] index.
     for (const binding of bindings) {
       if (binding.type === "lastElement") {
         const { name, sourceRef } = binding;
@@ -1561,16 +1487,7 @@ export class MethodInterpreterService {
     return undefined;
   }
 
-  /**
-   * Execute a for_each step: zip-iterate over parallel collections.
-   *
-   * For each iteration:
-   *   - Bind loop vars: fact UIDs (text) go into refs as { uid, name: uid },
-   *     ResolvedRefs go into refs directly
-   *   - Execute body steps
-   *   - Guard failure skips remaining body for that item, not the whole loop
-   *   - Clean up loop var bindings after each iteration
-   */
+  /** Runs a `for_each` block once for each item, up to the shortest of its lists. */
   private async executeForEach(
     step: DSLForEachStep,
     collections: Map<string, (Uid | ResolvedRef)[]>,
@@ -1598,7 +1515,9 @@ export class MethodInterpreterService {
           const nameMap = new Map<Uid, string>();
           if (uids.length > 0 && ctx.gellishBaseService) {
             const nameResults = await Promise.all(
-              uids.map((uid) => ctx.gellishBaseService.getNames(uid)),
+              uids.map((uid) =>
+                ctx.gellishBaseService.getNames(uid, ctx.visibleCollections),
+              ),
             );
             for (let i = 0; i < uids.length; i++) {
               const names = nameResults[i];

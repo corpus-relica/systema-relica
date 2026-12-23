@@ -65,6 +65,7 @@ import {
   DeleteScope,
   ADMIN_REQUIRED_MESSAGE,
   isDenialMessage,
+  isUnavailableMessage,
 } from "@relica/websocket-contracts";
 import type {
   EnvironmentChangeOrigin,
@@ -393,13 +394,19 @@ export class PortalGateway extends BaseGateway {
     };
   }
 
-  /** Surface Archivist's opaque delete/update/create denial as forbidden. */
+  /**
+   * Answers what the call answers. Archivist's denial is thrown as forbidden, and a
+   * fact naming a thing the caller can't see as a bad request, with its message.
+   */
   private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } catch (error) {
       if (error instanceof Error && isDenialMessage(error.message)) {
         throw WebSocketErrors.forbidden(error.message);
+      }
+      if (error instanceof Error && isUnavailableMessage(error.message)) {
+        throw WebSocketErrors.badRequest(error.message);
       }
       if (error instanceof CollectionCallerRefusal) {
         throw WebSocketErrors.forbidden(error.message);
@@ -2057,6 +2064,10 @@ export class PortalGateway extends BaseGateway {
     );
   }
 
+  /**
+   * Answers whether Submit would accept one new fact from this session, and
+   * writes nothing.
+   */
   @SubscribeMessage(FactActions.VALIDATE)
   async handleFactValidate(
     @ConnectedSocket() client: Socket,
@@ -2064,10 +2075,10 @@ export class PortalGateway extends BaseGateway {
   ) {
     return this.handleMessage(
       async (payload) => {
-        this.requireAuth(client);
-        // Forward to Archivist for fact validation
-        const result = await this.archivistClient.validateFact(payload);
-        return result;
+        return this.archivistClient.validateFact(
+          payload,
+          this.requireVisibleCollections(this.requireAuth(client)),
+        );
       },
       message,
       client,

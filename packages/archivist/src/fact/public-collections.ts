@@ -1,5 +1,6 @@
 import type { Uid } from "@relica/types";
 import { byFactUid } from "../graph/uid-order";
+import type { RunQuery } from "./grounding";
 
 export const MEMBERSHIP_REL: Uid = "1227";
 
@@ -19,3 +20,15 @@ export const publicCollectionsQuery = `
      AND rh_object_uid = (${publicGroupQuery})
    ORDER BY uid
 `;
+
+/**
+ * Answers the collections whose facts a caller sees: the ones they list, and
+ * every public one, which everyone sees whatever their list says.
+ */
+export async function seenBy(
+  run: RunQuery,
+  visible: readonly Uid[],
+): Promise<Uid[]> {
+  const rows = await run(publicCollectionsQuery, []);
+  return [...new Set([...visible, ...rows.map((row) => row.uid as Uid)])];
+}

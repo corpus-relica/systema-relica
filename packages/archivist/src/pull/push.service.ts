@@ -92,6 +92,7 @@ export class PushService {
   async persist(
     draftsWithFlags: Array<PushFactDraft & { isNew: boolean }>,
     scope: DeleteScope | null,
+    introduced: readonly Uid[] = [],
   ): Promise<{
     created: any[];
     updated: any[];
@@ -122,11 +123,12 @@ export class PushService {
     await this.factService.assertCreatesAllowed(
       draftsWithFlags.filter((draft) => draft.isNew),
       scope,
+      { introduced },
     );
     const updates = draftsWithFlags
       .filter((draft) => !draft.isNew)
       .map(({ isNew, ...draft }) => draft);
-    await this.factService.assertUpdatesAllowed(updates, scope);
+    await this.factService.assertUpdatesAllowed(updates, scope, introduced);
     const change = await this.factService.assertUpdatesKeepGrounded(
       updates,
       scope,
@@ -155,6 +157,7 @@ export class PushService {
           const result = await this.factService.submitBinaryFact(
             draft as FactRow,
             scope,
+            introduced,
           );
           created.push(result);
         } else {
@@ -164,6 +167,7 @@ export class PushService {
             updates,
             scope,
             change,
+            introduced,
           );
           updated.push(result);
         }
@@ -215,11 +219,13 @@ export class PushService {
 
   /**
    * Answers the drafts ready to persist: real UIDs, each marked as a new fact
-   * or a change of a stored one.
+   * or a change of a stored one. `introduced` lists the UIDs just given to new
+   * things.
    */
-  async prepareDraftsForPersist(
-    drafts: PushFactDraft[],
-  ): Promise<Array<PushFactDraft & { isNew: boolean }>> {
+  async prepareDraftsForPersist(drafts: PushFactDraft[]): Promise<{
+    drafts: Array<PushFactDraft & { isNew: boolean }>;
+    introduced: Uid[];
+  }> {
     const draftsWithFlags = drafts.map((draft) => ({
       ...draft,
       isNew: isTempUid(draft.fact_uid),
@@ -240,7 +246,7 @@ export class PushService {
     }
 
     if (tempUids.size === 0) {
-      return draftsWithFlags;
+      return { drafts: draftsWithFlags, introduced: [] };
     }
 
     const uidMap = new Map<Uid, Uid>();
@@ -258,7 +264,7 @@ export class PushService {
         uidMap.get(draft.rh_object_uid) || draft.rh_object_uid;
     });
 
-    return draftsWithFlags;
+    return { drafts: draftsWithFlags, introduced: realUids };
   }
 
   /**

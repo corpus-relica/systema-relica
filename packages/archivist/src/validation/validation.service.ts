@@ -11,6 +11,7 @@ import {
 
 import { ANYTHING, APPLICATION_CONTEXT } from "../bootstrapping";
 import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.service";
+import { universalNameOf } from "../fact/universal-names";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 /** 1980 "alias for a term for an object": every naming relation is under it. */
@@ -99,9 +100,15 @@ export class ValidationService {
     return false;
   }
 
+  /**
+   * Answers whether `name` is one of a thing's names in the facts the caller
+   * sees, and if not, the names it has there. A null `visible` counts every
+   * collection.
+   */
   async validateUIDNamePair(
     uid: Uid,
     name: string,
+    visible: Uid[] | null,
   ): Promise<{
     valid: boolean;
     isInverse?: boolean;
@@ -109,7 +116,7 @@ export class ValidationService {
     allNames?: string[];
   }> {
     const { allNames, inverseNames } =
-      await this.gellishBaseService.getNamesWithInverses(uid);
+      await this.gellishBaseService.getNamesWithInverses(uid, visible);
     if (allNames.includes(name)) {
       return { valid: true, isInverse: inverseNames.has(name) };
     }
@@ -117,18 +124,20 @@ export class ValidationService {
   }
 
   /**
-   * A `#` number's name (#28, MDR-003): its written text (`#340E-2` is
-   * "3.40"), which needs no stored fact, or a name the graph already has for
-   * it (Gellish 2020 names some otherwise: "3 2/8", "1,000,000").
+   * Answers whether `name` names a number: its written text, or a name the
+   * caller sees stored for it.
    */
   private async validateNumberName(
     uid: Uid,
     name: string,
+    visible: Uid[] | null,
   ): Promise<{ valid: boolean; expected?: string; allNames?: string[] }> {
     const written = writtenTextOf(uid)!;
     if (name === written) return { valid: true };
-    const { allNames } =
-      await this.gellishBaseService.getNamesWithInverses(uid);
+    const { allNames } = await this.gellishBaseService.getNamesWithInverses(
+      uid,
+      visible,
+    );
     if (allNames.includes(name)) return { valid: true };
     return {
       valid: false,
@@ -137,15 +146,26 @@ export class ValidationService {
     };
   }
 
-  /** The name check for one side of a fact: a number's rule, else the stored names. */
-  private validateSideName(uid: Uid, name: string) {
-    return isNumberUid(uid)
-      ? this.validateNumberName(uid, name)
-      : this.validateUIDNamePair(uid, name);
+  /**
+   * Answers whether `name` names the thing on one side of a fact: a universal
+   * thing by its own name, anything else by a name the caller sees.
+   */
+  private async validateSideName(
+    uid: Uid,
+    name: string,
+    visible: Uid[] | null,
+  ) {
+    if (isNumberUid(uid)) return this.validateNumberName(uid, name, visible);
+    if (name === universalNameOf(uid)) return { valid: true };
+    return this.validateUIDNamePair(uid, name, visible);
   }
 
-  async validateValidityContext(valid_ctx_uid, valid_ctx_name) {
-    // -- valid_ctx does not need to be defined, but if it is both uid and name must be defined
+  /** Answers whether a validity context is named right and is a context. */
+  async validateValidityContext(
+    valid_ctx_uid,
+    valid_ctx_name,
+    visible: Uid[] | null,
+  ) {
     if (
       (valid_ctx_uid !== "" && valid_ctx_name === "") ||
       (valid_ctx_uid === "" && valid_ctx_name !== "")
@@ -161,10 +181,10 @@ export class ValidationService {
       valid_ctx_uid !== "" &&
       valid_ctx_name !== ""
     ) {
-      // -- if ctx name and uid are defined they must match
       const ctxResult = await this.validateUIDNamePair(
         valid_ctx_uid,
         valid_ctx_name,
+        visible,
       );
       if (!ctxResult.valid) {
         return {
@@ -175,7 +195,6 @@ export class ValidationService {
           actual: valid_ctx_name,
         };
       }
-      // -- if ctx name and uid are defined they must be a valid context
       const isAppCtx = await this.isClassifiedAsP(
         valid_ctx_uid,
         APPLICATION_CONTEXT,
@@ -224,7 +243,17 @@ export class ValidationService {
     return isTempUid(uid);
   }
 
-  async simpleValidateBinaryFact(fact, kindOverride?: Map<Uid, Uid>) {
+  /**
+   * Answers whether a fact is well formed: its names are the things' own, and
+   * each side can play its role. Names count, and are listed in a refusal, only
+   * from facts the caller sees in `visible`; null counts every collection.
+   * `kindOverride` judges a thing as if it had another kind.
+   */
+  async simpleValidateBinaryFact(
+    fact,
+    visible: Uid[] | null,
+    kindOverride?: Map<Uid, Uid>,
+  ) {
     const {
       lh_object_uid,
       lh_object_name,
@@ -236,11 +265,9 @@ export class ValidationService {
       valid_ctx_name,
     } = fact;
 
-    // Determine if UIDs are unknown
     const LHUnknownUID = this.isTempUID(lh_object_uid);
     const RHUnknownUID = this.isTempUID(rh_object_uid);
 
-    // Check necessary fields are defined
     if (rh_object_uid === "" || rel_type_uid === "" || lh_object_uid === "") {
       return {
         isValid: false,
@@ -248,8 +275,6 @@ export class ValidationService {
       };
     }
 
-    // A `#` UID must be a number in its canonical form (#28, MDR-003): one
-    // number, one UID.
     for (const [field, uid] of [
       ["lh", lh_object_uid],
       ["rh", rh_object_uid],
@@ -265,8 +290,6 @@ export class ValidationService {
       };
     }
 
-    // A number has one kind, the one its writing gives it: 3.4 is a rational
-    // number with one decimal, never one with two.
     if (isNumberUid(lh_object_uid) && rel_type_uid === QUALIFICATION) {
       const kind = numberKindOf(lh_object_uid);
       if (rh_object_uid !== kind) {
@@ -280,19 +303,17 @@ export class ValidationService {
       }
     }
 
-    // Check Validity Context
     const validityContext = await this.validateValidityContext(
       valid_ctx_uid,
       valid_ctx_name,
+      visible,
     );
     if (!validityContext.isValid) {
       return validityContext;
     }
 
-    // A date's UID is the date (YYYYMMDD, 15000000–29999999 by shape, #1125)
     const isDateUID = isDateUid(lh_object_uid);
 
-    // Special handling for date entities
     let lhResult: { valid: boolean; expected?: string; allNames?: string[] };
     if (isDateUID) {
       const isLegacyFormat = lh_object_name === lh_object_uid;
@@ -304,7 +325,6 @@ export class ValidationService {
           const month = dateParts[0].padStart(2, "0");
           const day = dateParts[1].padStart(2, "0");
           const year = dateParts[2];
-          // MM/DD/YYYY names the day whose UID is YYYYMMDD, compared as text
           isReadableFormat = year + month + day === lh_object_uid;
         }
       }
@@ -319,18 +339,19 @@ export class ValidationService {
     } else {
       lhResult = LHUnknownUID
         ? { valid: true }
-        : await this.validateSideName(lh_object_uid, lh_object_name);
+        : await this.validateSideName(lh_object_uid, lh_object_name, visible);
     }
 
     const relResult = await this.validateUIDNamePair(
       rel_type_uid,
       rel_type_name,
+      visible,
     );
     const isInverseRelation = relResult.isInverse === true;
 
     const rhResult = RHUnknownUID
       ? { valid: true }
-      : await this.validateSideName(rh_object_uid, rh_object_name);
+      : await this.validateSideName(rh_object_uid, rh_object_name, visible);
 
     const isNameFact = await this.isNameFactP(
       lh_object_uid,
@@ -366,54 +387,9 @@ export class ValidationService {
       };
     }
 
-    // Check for and deal with unkown UIDs case
-    // don't accept unkown UIDs in the rh_uid position
-    // addendum 2024-05-26: DO accept unkown UIDs in the rh_uid position
-    // TODO: make sure (elsewhere) that we make sure that the RHUnknownUID is
-    // defined earlier in the (presumed) set of facts to be transacted into the knowledge graph
-    // if (RHUnknownUID) {
-    //   return {
-    //     isValid: false,
-    //     message: 'Right hand side must be a UID of a known entity',
-    //   };
-    // }
-
-    // DO accept unkown UIDs in the lh_uid position
-    // if (LHUnknownUID) {
-    //   // but only if the relation is 'is classified as a', 'is a specialization of', or 'is a qualification of'
-    //   if (
-    //     rel_type_uid !== "1146" && // 'is a specialization of'
-    //     rel_type_uid !== "1225" && // 'is classified as a '
-    //     rel_type_uid !== "1726" && // 'is a qualification of'
-    //     rel_type_uid !== "1981" && // 'is a synonym of'
-    //     rel_type_uid !== "1982" && // 'is an abbreviation of'
-    //     rel_type_uid !== "1983" && // 'is a code for'
-    //     rel_type_uid !== "4691" // 'is a translation of'
-    //   ) {
-    //     return {
-    //       isValid: false,
-    //       message:
-    //         "unkown UIDs can only be used with 'is classified as a ', 'is a specialization of', 'is a qulification of', 'is a synonym of', 'is an abbreviation of', 'is a code for', and 'is a translation of' relations",
-    //     };
-    //   }
-    //   // further validation here...
-    //   // for instance, check if rh_uid is a valid UID (in the database)
-    //   // if rh_uid aligns with rh_name
-    //   // if rel_type_uid aligns with rel_type_name
-    //   // maybe check if lh_name already exists in db and throw warning if it does
-    //   return {
-    //     isValid: true,
-    //     message: '',
-    //   };
-    // }
-
-    // use rel_type_uid to find required roles 1 & 2
     const role1 = await this.gellishBaseService.getRequiredRole1(rel_type_uid);
     const role2 = await this.gellishBaseService.getRequiredRole2(rel_type_uid);
 
-    // A relation that declares no role on its chain (5944/5945) isn't a kind
-    // of relation: refuse its fact rather than reading a role off null (#16).
-    // On the 2020 library, 1990 and 4940 are such relations.
     if (!role1 || !role2) {
       return {
         isValid: false,
@@ -422,12 +398,9 @@ export class ValidationService {
       };
     }
 
-    // When the relation is expressed using its inverse name, the lh/rh positions
-    // are semantically swapped: lh plays role2 and rh plays role1.
     const lhRole = isInverseRelation ? role2 : role1;
     const rhRole = isInverseRelation ? role1 : role2;
 
-    // Special handling for date entities and unknown UIDs in role validation
     let lhCanPlayRole: boolean;
     if (isDateUID && rel_type_uid === "1225") {
       lhCanPlayRole = true;

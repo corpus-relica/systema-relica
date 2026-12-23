@@ -2,24 +2,16 @@ import { ASSERT_VALIDATORS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
 import { Uid } from "@relica/types";
 
-/**
- * #1269: the checks behind `relateTo` (`assert: factMayBeWritten`) and
- * `addAlias` (`assert: nameMayBeGiven`). Lineages, visibility, existing facts,
- * names and Submit's verdict are mocked; Submit's check itself is tested with
- * FactService.
- */
-
 const CALLER = "1000";
 const HIDDEN = "2000";
 
-// Who is defined where (a defining fact on the left, in that collection).
 const DEFINED_IN: Record<Uid, Uid> = {
-  "10": CALLER, // Trinity
-  "11": CALLER, // Neo
-  "12": HIDDEN, // someone the caller can't see
-  "20": CALLER, // a kind of relation
-  "21": CALLER, // a kind of occurrence
-  "22": CALLER, // a kind of physical object
+  "10": CALLER,
+  "11": CALLER,
+  "12": HIDDEN,
+  "20": CALLER,
+  "21": CALLER,
+  "22": CALLER,
 };
 
 const NAMES: Record<Uid, string> = {
@@ -41,7 +33,7 @@ const LINEAGES: Record<Uid, Uid[]> = {
   "5644": ["4767", "2850", "730000"],
   "1190": ["4662", "2850", "730000"],
   "1146": ["2850", "730000"],
-  "5151": ["1146", "2850", "730000"], // a subtype of specialization
+  "5151": ["1146", "2850", "730000"],
   "1225": ["2850", "730000"],
   "1981": ["1980", "2850", "730000"],
   "1726": ["1146", "2850", "730000"],
@@ -54,7 +46,7 @@ const CATEGORIES: Record<Uid, string> = {
   "22": "physical object",
   "10": "physical object",
 };
-const LANGUAGES = new Set(["910040"]); // French > 1726 > natural language
+const LANGUAGES = new Set(["910040"]);
 
 function makeCtx(
   opts: {
@@ -93,7 +85,6 @@ function makeCtx(
     graphService: { execQuery },
     factService: {
       checkBatch,
-      // FactService's duplicate rule (#810), pinned in duplicates.spec.
       duplicatesOf: jest.fn(async () =>
         (opts.existing ?? []).map((row) => ({
           index: 0,
@@ -124,9 +115,10 @@ describe("factMayBeWritten (#1269)", () => {
     await expect(mayBeWritten(ctx, ["10", "5644", "11"])).resolves.toEqual({
       valid: true,
     });
-    expect(checkBatch).toHaveBeenCalledWith([
-      { lh_object_uid: "10", rel_type_uid: "5644", rh_object_uid: "11" },
-    ]);
+    expect(checkBatch).toHaveBeenCalledWith(
+      [{ lh_object_uid: "10", rel_type_uid: "5644", rh_object_uid: "11" }],
+      ["1000"],
+    );
   });
 
   it.each([

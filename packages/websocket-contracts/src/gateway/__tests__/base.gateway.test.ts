@@ -232,6 +232,10 @@ describe("BaseGateway", () => {
       const error = new Error("Handler failed");
       const handler = jest.fn().mockRejectedValue(error);
       const message = { id: "msg-456", payload: { test: true } };
+      jest
+        .spyOn(Date, "now")
+        .mockReturnValueOnce(1000)
+        .mockReturnValueOnce(1007);
 
       const result = await gateway.testHandleMessage(
         handler,
@@ -249,7 +253,7 @@ describe("BaseGateway", () => {
       expect(result.id).toBeDefined();
       expect(result.timestamp).toBeDefined();
       expect(mockLogger.error).toHaveBeenCalledWith(
-        "[msg-456] Request failed after 0ms",
+        "[msg-456] Request failed after 7ms",
         expect.stringContaining("Handler failed"),
       );
     });

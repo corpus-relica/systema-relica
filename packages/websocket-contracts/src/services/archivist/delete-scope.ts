@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { isLibraryCollection, isUid, uidSchema, type Uid } from "@relica/types";
 
-// =====================================================
-// DELETE SCOPE (#1045)
-// =====================================================
-
 /**
  * The caller's authority, resolved by Portal from the authenticated session
  * and forwarded to Archivist (#1045). Never taken from a client payload.
@@ -106,6 +102,23 @@ export function namedUpdateDeniedMessage(
   collectionName: string,
 ): string {
   return `${UPDATE_DENIED_MESSAGE}: ${subject} is defined in "${collectionName}", which you can't change.`;
+}
+
+/**
+ * The refusal of a fact that names a thing the caller can't see. It repeats
+ * only the UID that was sent, and is the same whether the thing is hidden, has
+ * no definition or doesn't exist. Not a denial (`isDenialMessage`): Portal
+ * answers it as 422.
+ */
+export function unavailableMessage(uid: string): string {
+  return `${uid} is unavailable`;
+}
+
+/** Whether `message` is `unavailableMessage` of some UID. */
+export function isUnavailableMessage(message: unknown): boolean {
+  return (
+    typeof message === "string" && /^(\d+|#\S+) is unavailable$/.test(message)
+  );
 }
 
 /**

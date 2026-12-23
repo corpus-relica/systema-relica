@@ -4,10 +4,8 @@ import {
   FORWARD_PHRASE,
   ORIENTATION_EXCEPTIONS,
   exceptionKindOf,
-  isNumberUid,
   isTempUid,
   relationReadings,
-  writtenTextOf,
   type OrientationExceptionKind,
   type RelationReadings,
   Uid,
@@ -16,7 +14,8 @@ import {
 import type { CacheService } from "../cache/cache.service";
 import type { GellishBaseService } from "../gellish-base/gellish-base.service";
 import { byFactUid } from "../graph/uid-order";
-import { publicCollectionsQuery } from "./public-collections";
+import { seenBy } from "./public-collections";
+import { universalNameOf } from "./universal-names";
 
 export const SYMBOL_RELATION = "5523";
 
@@ -41,17 +40,21 @@ export const relationWordingQuery = `
   ORDER BY ${byFactUid()}
 `;
 
+const inScope =
+  "($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)";
+
 export const anyStoredNameQuery = `
   SELECT uid, name FROM (
     SELECT lh_object_uid AS uid, lh_object_name AS name, fact_uid
       FROM facts
      WHERE lh_object_uid = ANY($1::text[]) AND lh_object_uid <> rh_object_uid
-       AND lh_object_name <> ''
+       AND lh_object_name <> '' AND ${inScope}
     UNION ALL
     SELECT rh_object_uid, rh_object_name, fact_uid
       FROM facts
      WHERE rh_object_uid = ANY($1::text[]) AND lh_object_uid <> rh_object_uid
        AND rh_object_name <> '' AND rel_type_uid <> '${SYMBOL_RELATION}'
+       AND ${inScope}
   ) named
   ORDER BY ${byFactUid()}
 `;
@@ -74,6 +77,12 @@ export class FactNames {
     private readonly cache: Pick<CacheService, "allDescendantsOf">,
   ) {}
 
+  /**
+   * Fills in the names these facts leave out, and gives each relation its
+   * phrase. A name comes from the facts themselves, from what the caller sees
+   * in `visible`, or from the UID when it is universal; null reads every
+   * collection, for internal writers.
+   */
   async complete(facts: any[], visible: Uid[] | null): Promise<void> {
     if (!facts.length) return;
     const wordings = await this.relationWordings(facts, visible);
@@ -86,13 +95,18 @@ export class FactNames {
           fact.rel_type_name = wording.preferred;
         }
       } else if (!sent && relation && !isTemp(relation)) {
-        const name = text((await this.names.getNames(relation))?.[0]);
+        const name = text((await this.names.getNames(relation, visible))?.[0]);
         if (name) fact.rel_type_name = name;
       }
     }
-    await this.fillThingNames(facts);
+    await this.fillThingNames(facts, visible);
   }
 
+  /**
+   * Answers how each relation of these facts reads, from the names and phrases
+   * the caller sees. With a null `visible`, formal names count from everywhere
+   * and phrases only when everyone sees them.
+   */
   async relationWordings(
     facts: any[],
     visible: Uid[] | null,
@@ -123,14 +137,14 @@ export class FactNames {
         name: f.lh_object_name,
         collection_uid: f.collection_uid,
       }));
-    const seen = new Set<Uid>(visible ?? []);
-    const publicOnes: Row[] = await this.graph.execQuery(
-      publicCollectionsQuery,
-      [],
+    const seen = new Set<Uid>(
+      await seenBy(
+        (sql, params) => this.graph.execQuery(sql, params),
+        visible ?? [],
+      ),
     );
-    for (const row of publicOnes) seen.add(row.uid);
     const counts = (row: Row) =>
-      row.rel_type_uid === SPECIALIZATION ||
+      (visible === null && row.rel_type_uid === SPECIALIZATION) ||
       row.collection_uid == null ||
       seen.has(row.collection_uid);
 
@@ -194,7 +208,10 @@ export class FactNames {
     return kinds;
   }
 
-  private async fillThingNames(facts: any[]): Promise<void> {
+  private async fillThingNames(
+    facts: any[],
+    visible: Uid[] | null,
+  ): Promise<void> {
     const missing = new Set<Uid>();
     const wants = (fact: any, side: "lh" | "rh") => {
       const uid = fact[`${side}_object_uid`];
@@ -230,13 +247,18 @@ export class FactNames {
     }
     for (const uid of missing) {
       if (found.has(uid)) continue;
-      const name = text((await this.names.getNames(uid))?.[0]);
+      const name = text((await this.names.getNames(uid, visible))?.[0]);
       if (name) found.set(uid, name);
     }
     const unnamed = [...missing].filter((uid) => !found.has(uid));
     if (unnamed.length) {
       const rows: Row[] = await this.graph.execQuery(anyStoredNameQuery, [
         unnamed,
+        visible &&
+          (await seenBy(
+            (sql, params) => this.graph.execQuery(sql, params),
+            visible,
+          )),
       ]);
       for (const row of rows) {
         const uid = row.uid;
@@ -244,9 +266,8 @@ export class FactNames {
       }
     }
     for (const uid of missing) {
-      if (found.has(uid) || !isNumberUid(uid)) continue;
-      const written = writtenTextOf(uid);
-      if (written) found.set(uid, written);
+      const universal = found.has(uid) ? null : universalNameOf(uid);
+      if (universal) found.set(uid, universal);
     }
 
     for (const fact of facts) {

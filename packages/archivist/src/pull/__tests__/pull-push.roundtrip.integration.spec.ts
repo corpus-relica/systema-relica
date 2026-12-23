@@ -483,9 +483,10 @@ describe("Pull/Push roundtrip (integration)", () => {
       collectionUid,
     ]);
     const originalDrafts = scaffoldResult.facts.map(deepCloneDraft);
-    const draftsWithRealUids = await pushService.prepareDraftsForPersist(
-      scaffoldResult.facts.map(deepCloneDraft),
-    );
+    const { drafts: draftsWithRealUids } =
+      await pushService.prepareDraftsForPersist(
+        scaffoldResult.facts.map(deepCloneDraft),
+      );
 
     const preparedDrafts = draftsWithRealUids.map(({ isNew, ...rest }) => rest);
     const placeholderMapping = derivePlaceholderMapping(

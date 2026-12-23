@@ -37,6 +37,11 @@ import {
  * or described like information. A refusal whose fact has such a thing at
  * either end is listed apart and doesn't fail the check; #47 removes this.
  *
+ * Set aside: the context "SRLC:General" (UID 9999999999), which most seeded
+ * facts carry and no fact defines. Submit refuses a new fact that names it, as
+ * it does anything undefined, so each such fact is checked without its context;
+ * the rest of it is checked like any other.
+ *
  * The check runs as an admin who sees every collection, so Relica's own
  * relation phrases count. Duplicates are not looked for (a stored fact would
  * match itself); `seed duplicates` below finds identical facts in SQL.
@@ -49,6 +54,7 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
   let redis: Redis;
   let s: MethodServices;
   const CHUNK = 200;
+  const UNDEFINED_CONTEXT = "9999999999";
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -87,7 +93,6 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
     ).rows;
     expect(rows.length).toBeGreaterThan(0);
 
-    // #47: things that are, or are of, 970028 proposition or 491285 statement.
     const statementLike = new Set(
       (
         await pgPool.query<{ u: string }>(
@@ -104,7 +109,11 @@ describe("Relica's own facts pass Submit's check — content check (#21)", () =>
     const refused: string[] = [];
     for (let i = 0; i < rows.length; i += CHUNK) {
       const chunk = rows.slice(i, i + CHUNK);
-      const copies = chunk.map((r) => ({ ...r }));
+      const copies = chunk.map((r) => ({
+        ...r,
+        lh_context_uid:
+          r.lh_context_uid === UNDEFINED_CONTEXT ? null : r.lh_context_uid,
+      }));
       const verdict = await s.factService.checkBatch(copies, collections);
       if (verdict.valid) continue;
       if (!verdict.validationErrors?.length) {

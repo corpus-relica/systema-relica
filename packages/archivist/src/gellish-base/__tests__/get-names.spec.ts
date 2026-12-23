@@ -1,72 +1,71 @@
 import { GellishBaseService } from "../gellish-base.service";
+import { publicCollectionsQuery } from "../../fact/public-collections";
 
-/**
- * getNames()[0] is taken as a thing's name (the method interpreter, Submit's
- * name filling): its own defining names come before its synonyms (#1269).
- */
-describe("GellishBaseService.getNames order", () => {
-  const named = (names: string[]) => names.map((n) => ({ lh_object_name: n }));
-
-  function service(rows: {
+describe("GellishBaseService.getNames", () => {
+  interface Names {
     spec?: string[];
     cls?: string[];
     syn?: string[];
     qual?: string[];
     inv?: string[];
     base?: string[];
-  }) {
-    const svc = new GellishBaseService(
-      { execQuery: jest.fn(async () => named(rows.qual ?? [])) } as any,
-      {} as any,
-    );
-    svc._getSpecializationFactInternal = jest.fn(async () =>
-      named(rows.spec ?? []),
-    ) as any;
-    svc._getClassificationFactInternal = jest.fn(async () =>
-      named(rows.cls ?? []),
-    ) as any;
-    svc._getSynonymsInternal = jest.fn(async () =>
-      named(rows.syn ?? []),
-    ) as any;
-    svc._getBasePhrasesInternal = jest.fn(async () => rows.base ?? []) as any;
-    svc._getInversesInternal = jest.fn(async () =>
-      (rows.inv ?? []).map((n) => ({
-        lh_object_name: n,
+  }
+
+  const RELATION: Record<keyof Names, string> = {
+    spec: "rel_type_uid = '1146'",
+    cls: "rel_type_uid = '1225'",
+    syn: "rel_type_uid = '1981'",
+    qual: "rel_type_uid = '1726'",
+    inv: "rel_type_uid = '1986'",
+    base: "rel_type_uid = '6066'",
+  };
+
+  function service(rows: Names) {
+    const execQuery = jest.fn(async (sql: string, _params: unknown[]) => {
+      if (sql === publicCollectionsQuery) return [{ uid: "1049" }];
+      const kind = (Object.keys(RELATION) as (keyof Names)[]).find((k) =>
+        sql.includes(RELATION[k]),
+      );
+      return (kind ? rows[kind] ?? [] : []).map((name) => ({
+        lh_object_name: name,
         rh_object_name: "fwd",
-      })),
-    ) as any;
-    return svc;
+      }));
+    });
+    const svc = new GellishBaseService({ execQuery } as any, {} as any);
+    return { svc, execQuery };
   }
 
   it("names a value by its qualification, not its synonym", async () => {
-    const svc = service({ qual: ["French"], syn: ["francais"] });
-    expect(await svc.getNames("910039")).toEqual(["French", "francais"]);
+    const { svc } = service({ qual: ["French"], syn: ["francais"] });
+    expect(await svc.getNames("910039", null)).toEqual(["French", "francais"]);
   });
 
   it("keeps kinds and individuals first, inverses last", async () => {
-    const svc = service({
+    const kind = service({
       spec: ["car"],
       syn: ["automobile"],
       inv: ["is driven by"],
     });
-    expect(await svc.getNames("1")).toEqual([
+    expect(await kind.svc.getNames("1", null)).toEqual([
       "car",
       "automobile",
       "is driven by",
     ]);
-    expect(
-      await service({ cls: ["Zephyr"], syn: ["Z"] }).getNames("2"),
-    ).toEqual(["Zephyr", "Z"]);
+    const individual = service({ cls: ["Zephyr"], syn: ["Z"] });
+    expect(await individual.svc.getNames("2", null)).toEqual(["Zephyr", "Z"]);
   });
 
   it("lists a relation's base phrases (6066) after its name, before its other names (#17)", async () => {
-    const svc = service({
+    const { svc } = service({
       spec: ["classification of an individual thing"],
       base: ["is classified as a", "is an"],
       syn: ["classification"],
       inv: ["is a classifier of"],
     });
-    const { allNames, inverseNames } = await svc.getNamesWithInverses("1225");
+    const { allNames, inverseNames } = await svc.getNamesWithInverses(
+      "1225",
+      null,
+    );
     expect(allNames).toEqual([
       "classification of an individual thing",
       "is classified as a",
@@ -75,5 +74,18 @@ describe("GellishBaseService.getNames order", () => {
       "is a classifier of",
     ]);
     expect([...inverseNames]).toEqual(["is a classifier of"]);
+  });
+
+  it("reads every name from the caller's and the public collections only", async () => {
+    const { svc, execQuery } = service({ cls: ["Zephyr"] });
+    await svc.getNames("2", ["500"]);
+
+    const reads = execQuery.mock.calls.filter(
+      ([sql]) => sql !== publicCollectionsQuery,
+    );
+    expect(reads).toHaveLength(6);
+    for (const [, params] of reads) {
+      expect(params).toEqual(["2", ["500", "1049"]]);
+    }
   });
 });

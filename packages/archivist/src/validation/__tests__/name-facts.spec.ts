@@ -1,15 +1,8 @@
 import { ValidationService } from "../validation.service";
 import { Uid } from "@relica/types";
 
-/**
- * #1194: a name fact on a thing that already exists. The name is the lh text
- * and the thing is on both sides (`'R&D' (K) > 1982 > research and
- * development (K)`), so the lh text is NEW: it can't match a stored name, and
- * role 1 belongs to the name (1983's is "code", which only information plays).
- */
-
-const THING = "190142"; // research and development (a kind)
-const COUNTRY = "571772"; // an individual
+const THING = "190142";
+const COUNTRY = "571772";
 const OTHER = "190595";
 const INFORMATION = "970002";
 
@@ -22,7 +15,6 @@ const NAMES: Record<Uid, string[]> = {
   "1190": ["assembly relation", "is a part of"],
 };
 
-// lineage of each relation, as its 1146 facts up to 2850
 const SUPERTYPES: Record<Uid, Uid[]> = {
   "1982": ["1980", "2850"],
   "1983": ["1980", "2850"],
@@ -31,11 +23,10 @@ const SUPERTYPES: Record<Uid, Uid[]> = {
 
 const ROLES: Record<Uid, [Uid, Uid]> = {
   "1982": ["5606", "4552"],
-  "1983": ["910124", "4552"], // role 1 "code"
+  "1983": ["910124", "4552"],
   "1190": ["4743", "4744"],
 };
 
-// who may play each role (the nearest grant)
 const PLAYERS: Record<Uid, Uid[]> = {
   "5606": ["730000"],
   "4552": ["730000"],
@@ -85,7 +76,7 @@ function makeService() {
       })),
     ),
     _getClassificationFactInternal: jest.fn(async () => [
-      { rh_object_uid: "1000" }, // the country's kind, not information
+      { rh_object_uid: "1000" },
     ]),
   };
   const entityRetrievalService = {
@@ -117,6 +108,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toEqual({ isValid: true, message: "" });
   });
@@ -124,6 +116,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
   it('accepts a code on a thing that can\'t play role 1 "code"', async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(COUNTRY, "971", "1983", "is a code for", COUNTRY, "AFN"),
+      null,
     );
     expect(result).toEqual({ isValid: true, message: "" });
   });
@@ -131,6 +124,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
   it("still checks the rh name of a name fact", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact(THING, "R&D", "1982", "is an abbreviation of", THING, "R and D"),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "rh" });
   });
@@ -145,6 +139,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
     expect(result.message).toContain('accepted names: ["chlorine corrosion"]');
@@ -160,6 +155,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
   });
@@ -174,6 +170,7 @@ describe("ValidationService: name facts on an existing thing (#1194)", () => {
         THING,
         "research and development",
       ),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "role1" });
   });

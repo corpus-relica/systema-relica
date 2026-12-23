@@ -1,13 +1,6 @@
 import { ValidationService } from "../validation.service";
 import { Uid } from "@relica/types";
 
-/**
- * #16: a relation whose chain declares no required role (5944/5945) is
- * refused by Submit's check, naming the relation; it used to crash on
- * `null.rh_object_uid`. On the Gellish 2020 library, 1990 and 4940 are such
- * relations (each used by one fact, neither defined).
- */
-
 const PART = "100001";
 const WHOLE = "100002";
 
@@ -18,7 +11,6 @@ const NAMES: Record<Uid, string[]> = {
   "1190": ["assembly relation", "is a part of"],
 };
 
-// required roles per relation and side; null = none on its chain
 const ROLES: Record<Uid, [Uid | null, Uid | null]> = {
   "1990": [null, null],
   "1190": ["4743", null],
@@ -73,6 +65,7 @@ describe("ValidationService: a relation with no required role (#16)", () => {
   it("refuses a fact of a relation with neither role, naming the relation", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact("1990", "is a part of"),
+      null,
     );
     expect(result).toEqual({
       isValid: false,
@@ -85,6 +78,7 @@ describe("ValidationService: a relation with no required role (#16)", () => {
   it("names role 2 when only role 2 is missing", async () => {
     const result = await service.simpleValidateBinaryFact(
       fact("1190", "is a part of"),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "rel" });
     expect(result.message).toContain("has no required role 2");

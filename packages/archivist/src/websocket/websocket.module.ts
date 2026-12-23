@@ -3,7 +3,6 @@ import { ArchivistGateway } from "./archivist.gateway";
 import { FactHandlers } from "./handlers/fact.handlers";
 import { SearchHandlers } from "./handlers/search.handlers";
 import { QueryHandlers } from "./handlers/query.handlers";
-import { ValidationHandlers } from "./handlers/validation.handlers";
 import { KindHandlers } from "./handlers/kind.handlers";
 import { UIDHandlers } from "./handlers/uid.handlers";
 import { LineageHandlers } from "./handlers/lineage.handlers";
@@ -22,7 +21,6 @@ import { ReconcileHandlers } from "./handlers/reconcile.handlers";
 import { LibraryModule } from "../library/library.module";
 import { LibraryHandlers } from "./handlers/library.handlers";
 
-// Import domain modules
 import { UIDModule } from "../uid/uid.module";
 import { GraphModule } from "../graph/graph.module";
 import { FactModule } from "../fact/fact.module";
@@ -37,11 +35,9 @@ import { PlacementModule } from "../placement/placement.module";
 
 @Module({
   imports: [
-    // Core system modules
     UIDModule,
     GraphModule,
 
-    // Domain modules
     FactModule,
     SearchModule,
     QueryModule,
@@ -57,14 +53,11 @@ import { PlacementModule } from "../placement/placement.module";
     PlacementModule,
   ],
   providers: [
-    // Main gateway
     ArchivistGateway,
 
-    // Handler classes only - services come from imported modules
     FactHandlers,
     SearchHandlers,
     QueryHandlers,
-    ValidationHandlers,
     KindHandlers,
     UIDHandlers,
     LineageHandlers,

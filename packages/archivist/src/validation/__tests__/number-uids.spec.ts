@@ -1,15 +1,8 @@
 import { ValidationService } from "../validation.service";
 
-/**
- * #28, MDR-003: a number is identified by its written value (`#34E-1` is
- * 3.4), so Submit's check can judge one that has no stored fact yet: its
- * name is its written text, and its kind, for the role checks and for its
- * own 1726, follows from its UID.
- */
-
-const HEIGHT = "1000000500"; // Oakland-height, an individual aspect
-const HOUSE = "1000000600"; // an individual physical object
-const LENGTH = "550126"; // the height's kind
+const HEIGHT = "1000000500";
+const HOUSE = "1000000600";
+const LENGTH = "550126";
 const BUILDING = "40018";
 
 const NATURAL = "920245";
@@ -28,7 +21,6 @@ const NAMES: Record<string, string[]> = {
   [NATURAL]: ["natural number"],
   [ONE_DECIMAL]: ["rational number with one decimal"],
   [TWO_DECIMALS]: ["rational number with two decimals"],
-  // A number Gellish 2020 names its own way, and one with a synonym.
   "#1250E-3": ["1 2/8"],
   "#1000000": ["1,000,000"],
   "5025": ["quantification on scale", "has on scale a value equal to"],
@@ -37,7 +29,6 @@ const NAMES: Record<string, string[]> = {
   "1981": ["synonym for a term for an object", "is a synonym of"],
 };
 
-// Each kind's supertypes, all the way up.
 const SUPERTYPES: Record<string, string[]> = {
   [NATURAL]: [NUMBER, MATHEMATICAL_SPACE, CONCEPT],
   [ONE_DECIMAL]: [RATIONAL, NUMBER, MATHEMATICAL_SPACE, CONCEPT],
@@ -52,13 +43,12 @@ const SUPERTYPES: Record<string, string[]> = {
 };
 
 const ROLES: Record<string, [string, string]> = {
-  "5025": ["2046", "2045"], // quantified aspect, quantifier
-  "1726": ["4328", "4329"], // qualifier, nature
-  "1190": ["4743", "4744"], // part, whole
+  "5025": ["2046", "2045"],
+  "1726": ["4328", "4329"],
+  "1190": ["4743", "4744"],
   "1981": ["5606", "4552"],
 };
 
-// Who may play each role (the nearest grant).
 const PLAYERS: Record<string, string[]> = {
   "2046": ["790229"],
   "2045": [MATHEMATICAL_SPACE],
@@ -66,7 +56,7 @@ const PLAYERS: Record<string, string[]> = {
   "4329": [CONCEPT],
   "4743": [PHYSICAL_OBJECT],
   "4744": [PHYSICAL_OBJECT],
-  "5606": ["730000"], // anything can be named
+  "5606": ["730000"],
   "4552": ["730000"],
 };
 
@@ -154,9 +144,9 @@ describe("ValidationService: # numbers (#28)", () => {
           "#34E-1",
           "3.4",
         ),
+        null,
       );
       expect(result).toEqual(VALID);
-      // Its kind came from its UID: nothing was read about the number.
       expect(entityRetrievalService.getEntityType).not.toHaveBeenCalledWith(
         "#34E-1",
       );
@@ -178,6 +168,7 @@ describe("ValidationService: # numbers (#28)", () => {
         const { service } = makeService();
         const result = await service.simpleValidateBinaryFact(
           fact(uid, text, "1726", "is a qualification of", kind, kindName),
+          null,
         );
         expect(result).toEqual(VALID);
       },
@@ -199,6 +190,7 @@ describe("ValidationService: # numbers (#28)", () => {
               uid,
               text,
             ),
+            null,
           ),
         ).toEqual(VALID);
       }
@@ -217,6 +209,7 @@ describe("ValidationService: # numbers (#28)", () => {
           TWO_DECIMALS,
           "rational number with two decimals",
         ),
+        null,
       );
       expect(result).toEqual({
         isValid: false,
@@ -229,8 +222,6 @@ describe("ValidationService: # numbers (#28)", () => {
     });
 
     it("is accepted when it is the one its writing gives it, compared as text", async () => {
-      // The graph answers text UIDs (#30): the kind, the role players and
-      // the supertypes all compare with ===.
       const { service } = makeService();
       expect(
         await service.simpleValidateBinaryFact(
@@ -242,21 +233,25 @@ describe("ValidationService: # numbers (#28)", () => {
             ONE_DECIMAL,
             "rational number with one decimal",
           ),
+          null,
         ),
       ).toEqual(VALID);
       expect(
-        await service.simpleValidateBinaryFact({
-          ...fact(
-            "#34E-1",
-            "3.4",
-            "1726",
-            "is a qualification of",
-            ONE_DECIMAL,
-            "rational number with one decimal",
-          ),
-          rel_type_uid: "1726",
-          rh_object_uid: "928233",
-        }),
+        await service.simpleValidateBinaryFact(
+          {
+            ...fact(
+              "#34E-1",
+              "3.4",
+              "1726",
+              "is a qualification of",
+              ONE_DECIMAL,
+              "rational number with one decimal",
+            ),
+            rel_type_uid: "1726",
+            rh_object_uid: "928233",
+          },
+          null,
+        ),
       ).toEqual(VALID);
     });
   });
@@ -273,6 +268,7 @@ describe("ValidationService: # numbers (#28)", () => {
           "#34E-1",
           "3.40",
         ),
+        null,
       );
       expect(result).toMatchObject({
         isValid: false,
@@ -289,6 +285,7 @@ describe("ValidationService: # numbers (#28)", () => {
       const { service } = makeService();
       const result = await service.simpleValidateBinaryFact(
         fact("#34E-1", "", "1726", "is a qualification of", ONE_DECIMAL, ""),
+        null,
       );
       expect(result).toMatchObject({ isValid: false, field: "lh" });
     });
@@ -305,9 +302,9 @@ describe("ValidationService: # numbers (#28)", () => {
             "#1250E-3",
             "1 2/8",
           ),
+          null,
         ),
       ).toEqual(VALID);
-      // …and its written text still is one.
       expect(
         await service.simpleValidateBinaryFact(
           fact(
@@ -318,6 +315,7 @@ describe("ValidationService: # numbers (#28)", () => {
             "#1250E-3",
             "1.250",
           ),
+          null,
         ),
       ).toEqual(VALID);
     });
@@ -333,6 +331,7 @@ describe("ValidationService: # numbers (#28)", () => {
           THREE_DECIMALS,
           "",
         ),
+        null,
       );
       expect(result.message).toBe(
         'lh_object_uid #1250E-3: got "1.25", accepted names: ["1.250", "1 2/8"]',
@@ -351,6 +350,7 @@ describe("ValidationService: # numbers (#28)", () => {
             "#1000000",
             "1000000",
           ),
+          null,
         ),
       ).toEqual(VALID);
     });
@@ -373,6 +373,7 @@ describe("ValidationService: # numbers (#28)", () => {
           written,
           "7",
         ),
+        null,
       );
       expect(result).toMatchObject({
         isValid: false,
@@ -396,6 +397,7 @@ describe("ValidationService: # numbers (#28)", () => {
           THREE_DECIMALS,
           "",
         ),
+        null,
       );
       expect(result).toEqual({
         isValid: false,
@@ -411,6 +413,7 @@ describe("ValidationService: # numbers (#28)", () => {
     const { service } = makeService();
     const result = await service.simpleValidateBinaryFact(
       fact("#5", "5", "1190", "is a part of", HOUSE, "the house"),
+      null,
     );
     expect(result).toEqual({
       isValid: false,
@@ -423,8 +426,12 @@ describe("ValidationService: # numbers (#28)", () => {
     const { service, gellishBaseService } = makeService();
     const result = await service.simpleValidateBinaryFact(
       fact(HOUSE, "a house", "1190", "is a part of", HOUSE, "the house"),
+      null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
-    expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(HOUSE);
+    expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(
+      HOUSE,
+      null,
+    );
   });
 });

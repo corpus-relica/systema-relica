@@ -719,8 +719,15 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
     return this.sendRequestMessage(DefinitionActions.UPDATE, payload);
   }
 
-  async validateFact(factData: any): Promise<any> {
-    return this.sendRequestMessage(FactActions.VALIDATE, factData);
+  /**
+   * Answers whether one new fact would be accepted from a caller who sees these
+   * collections, writing nothing.
+   */
+  async validateFact(factData: any, visibleCollections: Uid[]): Promise<any> {
+    return this.sendRequestMessage(FactActions.VALIDATE, {
+      ...factData,
+      visibleCollections,
+    });
   }
 
   async submitFactBatch(batchData: any): Promise<any> {
@@ -729,16 +736,16 @@ export class ArchivistSocketClient extends BaseWebSocketClient {
 
   /**
    * Answers what submitFactBatch would say about these facts, writing nothing.
-   * A rejection resolves as `{ valid: false, … }`. Given the caller's
-   * collections, it reports duplicates too.
+   * A rejection resolves as `{ valid: false, … }`. `visibleCollections` are the
+   * caller's.
    */
   async validateFactBatch(
     facts: any[],
-    visibleCollections?: Uid[],
+    visibleCollections: Uid[],
   ): Promise<FactValidateBatchResult> {
     return this.sendRequestMessage(FactActions.VALIDATE_BATCH, {
       facts,
-      ...(visibleCollections ? { visibleCollections } : {}),
+      visibleCollections,
     });
   }
 

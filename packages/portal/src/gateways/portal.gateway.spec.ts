@@ -110,6 +110,7 @@ describe("PortalGateway", () => {
       createFact: jest.fn().mockResolvedValue({ success: true }),
       updateFact: jest.fn().mockResolvedValue({ success: true }),
       submitFact: jest.fn().mockResolvedValue({ success: true }),
+      validateFact: jest.fn().mockResolvedValue({ valid: true }),
       submitFactBatch: jest.fn().mockResolvedValue({ success: true }),
     };
 
@@ -784,6 +785,66 @@ describe("PortalGateway", () => {
 
       expect(response.success).toBe(false);
       expect(response.error).toBe(CREATE_DENIED);
+    });
+
+    it("a fact create and a fact update naming an unavailable thing answer a bad request with the message", async () => {
+      const client = createClient("socket-unavailable");
+      withUser(client);
+      const refusal = new Error("1000000001 is unavailable");
+      (archivistClient.createFact as jest.Mock).mockRejectedValueOnce(refusal);
+      (archivistClient.updateFact as jest.Mock).mockRejectedValueOnce(refusal);
+
+      const answers = [
+        await gateway.handleFactCreate(
+          client as any,
+          createMessage(
+            { collection_uid: "500" },
+            "fact-create-unavailable",
+            "fact/create",
+          ),
+        ),
+        await gateway.handleFactUpdate(
+          client as any,
+          createMessage(
+            { fact_uid: "1", rh_object_uid: "1000000001" },
+            "fact-update-unavailable",
+            "fact/update",
+          ),
+        ),
+      ];
+
+      for (const answer of answers) {
+        expect(answer.success).toBe(false);
+        expect(answer.error).toBe("1000000001 is unavailable");
+      }
+      await expect(
+        (gateway as any).forwardDenial(async () => {
+          throw refusal;
+        }),
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        statusCode: 400,
+        message: refusal.message,
+      });
+    });
+
+    it("fact:validate sends the session's collections and ignores any in the request", async () => {
+      const client = createClient("socket-validate");
+      withUser(client);
+
+      await gateway.handleFactValidate(
+        client as any,
+        createMessage(
+          { lh_object_uid: "1", visibleCollections: ["700"] },
+          "fact-validate-1",
+          "fact:validate",
+        ),
+      );
+
+      expect(archivistClient.validateFact).toHaveBeenCalledWith(
+        expect.objectContaining({ lh_object_uid: "1" }),
+        ["500", "600"],
+      );
     });
 
     it("sends a batch as {facts, callerScope}, even when it arrived as a bare array", async () => {

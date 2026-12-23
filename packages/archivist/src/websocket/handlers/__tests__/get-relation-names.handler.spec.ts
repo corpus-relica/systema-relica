@@ -1,10 +1,5 @@
 import { FactHandlers } from "../fact.handlers";
 
-/**
- * Unit tests for FactHandlers.handleGetRelationNames (#832).
- * The handler turns getNamesWithInverses() into a stable, de-duplicated ordered
- * list of { label, isInverse } forms (canonical + synonyms, then inverses).
- */
 describe("FactHandlers.handleGetRelationNames (#832)", () => {
   let getNamesWithInverses: jest.Mock;
   let handlers: FactHandlers;
@@ -13,10 +8,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
   beforeEach(() => {
     getNamesWithInverses = jest.fn();
     const gellishBaseService: any = { getNamesWithInverses };
-    handlers = new FactHandlers(
-      {} as any, // factService
-      gellishBaseService,
-    );
+    handlers = new FactHandlers({} as any, gellishBaseService);
   });
 
   it("builds an ordered list with isInverse derived from the inverse set", async () => {
@@ -58,7 +50,7 @@ describe("FactHandlers.handleGetRelationNames (#832)", () => {
 
     await handlers.handleGetRelationNames({ uid: "1225" }, client);
 
-    expect(getNamesWithInverses).toHaveBeenCalledWith("1225");
+    expect(getNamesWithInverses).toHaveBeenCalledWith("1225", null);
   });
 
   it("filters out falsy labels", async () => {

@@ -105,10 +105,13 @@ export class PullHandlers {
 
     this.logger.debug(`Executing push persist for ${drafts.length} drafts`);
 
-    const preparedDrafts =
-      await this.pushService.prepareDraftsForPersist(drafts);
+    const prepared = await this.pushService.prepareDraftsForPersist(drafts);
 
-    const result = await this.pushService.persist(preparedDrafts, scope);
+    const result = await this.pushService.persist(
+      prepared.drafts,
+      scope,
+      prepared.introduced,
+    );
 
     return result;
   }

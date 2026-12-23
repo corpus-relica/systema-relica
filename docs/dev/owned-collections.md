@@ -38,6 +38,13 @@ update (#182). There is no action yet for an owner to publish a collection
 (#184). `docs/dev/public-memberships.check.sql` lists membership facts that
 publish nothing.
 
+A fact may name only things its writer can see, in their own collections,
+in a public one or global, on every create and update. So nobody can write
+about something that exists only in your private collection, or use a fact of
+theirs to keep you from deleting it. They are told only that the UID "is
+unavailable", the same as for one that doesn't exist, and never its name.
+Making a thing public is what lets others write about it.
+
 ## How to use one
 
 - List them: WS `entity:collections-get` (or `user:getCollections`), or

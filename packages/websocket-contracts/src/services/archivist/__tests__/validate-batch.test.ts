@@ -2,7 +2,13 @@ import {
   FactActions,
   FactValidateBatchMessageSchema,
   FactValidateBatchResultSchema,
+  FactValidateRequestSchema,
 } from "../facts";
+import {
+  isDenialMessage,
+  isUnavailableMessage,
+  unavailableMessage,
+} from "../delete-scope";
 
 describe("fact:validateBatch contract (#1105)", () => {
   const fact = {
@@ -18,15 +24,34 @@ describe("fact:validateBatch contract (#1105)", () => {
     expect(FactActions.VALIDATE_BATCH).toBe("fact:validateBatch");
   });
 
-  it("accepts preview facts without a fact_uid and asks for no caller scope", () => {
+  it("accepts preview facts without a fact_uid, with the caller's collections", () => {
+    for (const visibleCollections of [["500"], []]) {
+      expect(
+        FactValidateBatchMessageSchema.safeParse({
+          facts: [fact],
+          visibleCollections,
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it("refuses a request that lists no collections, one fact or many", () => {
     expect(
       FactValidateBatchMessageSchema.safeParse({ facts: [fact] }).success,
-    ).toBe(true);
+    ).toBe(false);
+    const { payload } = FactValidateRequestSchema.shape;
+    expect(payload.safeParse(fact).success).toBe(false);
+    expect(payload.safeParse({ ...fact, visibleCollections: [] }).success).toBe(
+      true,
+    );
   });
 
   it("refuses a payload without a facts array", () => {
     expect(
-      FactValidateBatchMessageSchema.safeParse({ facts: fact }).success,
+      FactValidateBatchMessageSchema.safeParse({
+        facts: fact,
+        visibleCollections: [],
+      }).success,
     ).toBe(false);
     expect(FactValidateBatchMessageSchema.safeParse({}).success).toBe(false);
   });
@@ -50,5 +75,26 @@ describe("fact:validateBatch contract (#1105)", () => {
         validationErrors: [],
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("the refusal of a thing the caller can't see (#190)", () => {
+  it("names only the UID, is recognised, and is no denial", () => {
+    for (const uid of ["1000000001", "#34E-1"]) {
+      const message = unavailableMessage(uid);
+      expect(message).toBe(`${uid} is unavailable`);
+      expect(isUnavailableMessage(message)).toBe(true);
+      expect(isDenialMessage(message)).toBe(false);
+    }
+  });
+
+  it("isn't mistaken for a service that is down", () => {
+    for (const message of [
+      "Archivist is unavailable",
+      "1000000001 is unavailable now",
+      undefined,
+    ]) {
+      expect(isUnavailableMessage(message)).toBe(false);
+    }
   });
 });
