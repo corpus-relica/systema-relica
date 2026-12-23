@@ -18,7 +18,7 @@ participant "persist()" as Persister
 participant "FactService" as FactService
 participant "GraphService" as DB
 
-Client -> PushService: scaffold(spec, payload, options)
+Client -> PushService: scaffold(spec, payload, visibleCollections, options)
 activate PushService
 
 == Parse Phase ==
@@ -42,7 +42,7 @@ PushService -> PushService: scalarCache = Map<cacheKey, draft>
 == Load Metadata (if existing facts referenced) ==
 alt Payload contains _factUid values
     PushService -> PushService: collectFactUids(payload)
-    PushService -> DB: Query facts WHERE fact_uid IN (...)
+    PushService -> DB: Query facts WHERE fact_uid IN (...), global or in visibleCollections
     activate DB
     DB --> PushService: FactRow[] metadata
     deactivate DB
@@ -306,6 +306,7 @@ deactivate Persister
 ```typescript
 spec: PullSpec          // Declarative schema
 payload: Record<string, any>  // Input object data
+visibleCollections: Uid[]     // Collections the caller can see
 options: PushOptions = {
   useUidService?: boolean;      // Deprecated - use placeholder mode
   placeholderStart?: number;    // Default: 1
@@ -313,6 +314,11 @@ options: PushOptions = {
   rootUid?: number;             // Explicit root UID (overrides payload._uid)
 }
 ```
+
+Every stored fact and name `scaffold()` looks up is global or in
+`visibleCollections`; an empty list means global facts only. A `_factUid` the
+caller can't see gets the same answer as one that doesn't exist: the draft
+keeps the UID and holds only what the payload said.
 
 **Output:**
 ```typescript
@@ -540,6 +546,7 @@ if (
     rel_type_uid,
     field_name,
     field_value,
+    visibleCollections,
   );
 
   if (result) {
@@ -566,6 +573,7 @@ else if (
     lh_object_uid,
     rel_type_uid,
     rh_object_uid,
+    visibleCollections,
   );
 
   if (existingFactUid) {
