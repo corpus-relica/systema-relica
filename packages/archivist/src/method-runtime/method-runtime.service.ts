@@ -173,24 +173,10 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Invoke a method on an entity.
-   *
-   * 1. Resolve entity's kind via classification fact
-   * 2. Walk the supertype chain (most-specific first)
-   * 3. First registry match wins
-   * 4. Execute with MethodContext
-   *
-   * All or nothing (#1054): the whole invoke, nested `invoke:` steps
-   * included, runs on one transaction that commits only if it succeeds. A
-   * failure, or a run longer than INVOKE_TIME_LIMIT_MS, writes nothing. Inside
-   * a dry run it joins the dry run's scope and stays rolled back.
-   *
-   * Before the COMMIT, the facts it created go through Submit's check
-   * (#1266); if any fails, nothing is written and it throws
-   * `MethodWritesRefused` with the reasons. Only an invoke that opens its own
-   * transaction is checked: one inside a dry run or a script commit (or a
-   * nested `invoke:` step) leaves it to that scope's owner, which checks
-   * the totals.
+   * Runs a method on a thing and answers what it returned. All or nothing: when it
+   * fails, takes too long, or would write a fact Submit's check refuses, nothing is
+   * written. Inside a dry run or a script it writes only as that run does.
+   * @throws MethodWritesRefused with the reasons, when the check refuses
    */
   async invoke(
     entityUid: Uid,
@@ -230,10 +216,8 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Refuses an invoke whose created facts Submit would refuse (#1266). Runs
-   * inside the committing scope, so it sees the new facts and things as the
-   * COMMIT would keep them; a fact created and deleted in the same run has
-   * no row and isn't checked. A check that fails outright refuses too.
+   * Throws MethodWritesRefused if Submit's check refuses a fact this run made and
+   * kept, or can't run.
    */
   private async assertWritesAccepted(
     resolved: ResolvedResult,
@@ -476,16 +460,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Dry-run invocation (#1046). The method runs exactly as a real invoke
-   * would, including deprecate:, delete: and nested invoke:, but inside
-   * GraphServicePg.runRolledBack. Every Postgres write is rolled back and
-   * CacheService skips its Redis writes, so nothing persists, even when the
-   * method throws partway.
-   *
-   * wouldCreate is read inside the scope, before the rollback. wouldDelete is
-   * read after it, when the deleted rows exist again, so both carry full
-   * rows. A fact the run creates and then deletes appears in neither.
-   * `validation` is Submit's verdict on wouldCreate (#1265, verdictOf).
+   * Answers what a method would write, delete and return, and Submit's verdict on
+   * what it would write. Writes nothing. A fact the run makes and then deletes is in
+   * neither list. `dslOverride` runs that body instead of the stored one.
    */
   async dryRunInvoke(
     entityUid: Uid,
@@ -561,9 +538,6 @@ export class MethodRuntimeService {
           );
         }
 
-        // Created/deleted fact UIDs live on the raw interpreter result —
-        // resolve() nests it under `raw` (both 'resolved' and 'passthrough'
-        // shapes). Reading them off the top level found nothing (#929).
         const rawResult: any = (resolved as any).raw ?? resolved;
         const created = await this.hydrateFactRows(
           unique(rawResult.createdFacts ?? []),
@@ -788,19 +762,11 @@ export class MethodRuntimeService {
   }
 
   /**
-   * Run a script's steps inside the scope the caller opened: rolled back for
-   * a dry run, committed for a commit (#1276), so both run the same steps the
-   * same way. Every step goes through the public invoke, which joins that
-   * scope.
-   *
-   * A step that fails stops the run and is reported in `failedStep`; a denial
-   * of the caller's access is thrown. A run that reaches
-   * SCRIPT_TIME_BUDGET_MS stops before its next step. Each step's created
-   * rows are read right after it; its deleted rows are left to the caller
-   * (`wouldDelete` is empty here), since only a dry run can read them back
-   * after its rollback. The totals' created rows are netted (a fact made and
-   * then deleted is in neither) and read at the end, so they show what later
-   * steps did to them, then checked with Submit's check (verdictOf).
+   * Runs a script's steps in the scope the caller opened, each step seeing what the
+   * earlier ones wrote. A step that fails stops the run and is answered as
+   * `failedStep`; so does reaching the time budget. Answers the net facts made and
+   * deleted, and Submit's verdict on those made.
+   * @throws if the caller may not do what a step does
    */
   private async runScript(
     steps: MethodScriptStep[],
@@ -809,8 +775,6 @@ export class MethodRuntimeService {
     const started = this.now();
     const done: ScriptRun["done"] = [];
     let failedStep: ScriptRun["failedStep"];
-    // Rows the run made, read inside the scope; a later step's delete of
-    // one of them can't be read after a rollback.
     const madeRows = new Map<Uid, Record<string, unknown>>();
     const bindings = new Map<string, StepBinding>();
 
@@ -851,7 +815,6 @@ export class MethodRuntimeService {
           caller.ownedCollections,
           { libraryEdit: caller.libraryEdit, author: caller.author },
         );
-        // The interpreter's own result is under `raw` (#929).
         const raw: MethodResult = (resolved as any).raw ?? resolved;
         const binding = bindingOf(raw);
         if (step.let && binding.primary === undefined) {
@@ -889,8 +852,6 @@ export class MethodRuntimeService {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        // A denial is passed on as an error; a library refusal (#1340) is a
-        // failed step like any other.
         if (isDenialMessage(message)) throw error;
         fail(message, target);
         break;
@@ -931,15 +892,9 @@ export class MethodRuntimeService {
   }
 
   /**
-   * What fact:submitBatch would say about a dry run's created facts (#1265):
-   * Submit's own check (FactService.checkBatch) on copies of the rows. Call
-   * it inside the rolled-back scope, where the new things exist with their
-   * real UIDs and classifications, so every role is checked (stricter than
-   * the Modelling preview, whose new things carry temp UIDs that skip the
-   * role checks). The dry runs only report it; a script commit and a real
-   * invoke (#1266, assertWritesAccepted) refuse on it. A check that fails
-   * outright answers `valid: false` with the reason, never throws, so a dry
-   * run still answers and a commit refuses (fail closed).
+   * Answers what Submit would say about facts this run made, for a caller who sees
+   * `visible`. Never throws: a check that can't run answers `valid: false` with the
+   * reason.
    */
   private async verdictOf(
     rows: Record<string, unknown>[],

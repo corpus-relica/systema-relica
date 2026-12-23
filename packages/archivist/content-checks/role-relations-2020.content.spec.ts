@@ -10,32 +10,6 @@ import { EntityRetrievalService } from "../src/entity-retrieval/entity-retrieval
 import { e2ePool, e2eRedis } from "../test/e2e/harness";
 import { Uid } from "@relica/types";
 
-/**
- * The role relations on the Gellish 2020 library — content check (#16)
- *
- * 2020 states a relation's required roles with 5944 "has by definition as
- * first role a" and 5945 "has by definition as second role a", and who can
- * play a role with 5343 "by definition being a role of an individual thing"
- * and its subtypes (5817, 5847, 5849), stored role first with a 1986 phrase
- * ("is by definition a role of a"). 2012's 4731/4733/4714 mean other things
- * there and are not read.
- *
- * Checks, on the library as released:
- *   - 2850's own roles, 5954/5955, are playable by anything (730000);
- *   - chairman's walk answers grants, read player first;
- *   - 1225 resolves its two roles on itself;
- *   - a fact whose relation has no required role is refused, never a crash;
- *   - of the roles 5944/5945 name, only four have no grant on their chain,
- *     as released: 990157 "social entity" (a kind the release names as a
- *     role), the two management boards (below organisation) and "verified"
- *     (an assessment status). The release leaves owner and business partner
- *     (a kind of owner) without one too; Relica's seed grants owner to
- *     social entity, and business partner inherits it (#21).
- *     docs/dev/role-relations.check.sql finds the same four in SQL.
- *
- * Content check (#1056): reads the snapshot, writes nothing. A failure is a
- * finding about the library or Relica's seeds.
- */
 describe("Role relations on Gellish 2020 — content check (#16)", () => {
   let pgPool: Pool;
   let redis: Redis;
@@ -46,13 +20,7 @@ describe("Role relations on Gellish 2020 — content check (#16)", () => {
   const ANYTHING = "730000";
   const CHAIRMAN = "640100";
   const CLASSIFICATION = "1225";
-  /** Roles with no grant on their chain, as released (#16), but owner and business partner (#21). */
-  const KNOWN_UNGRANTED = [
-    "6458", // management board
-    "6470", // group management board
-    "790378", // verified
-    "990157", // social entity: a kind 6316/6317 name as a role
-  ];
+  const KNOWN_UNGRANTED = ["6458", "6470", "790378", "990157"];
 
   beforeAll(async () => {
     pgPool = e2ePool();
@@ -69,7 +37,6 @@ describe("Role relations on Gellish 2020 — content check (#16)", () => {
     const cacheService = new CacheService(redis, linearizationService);
     gellishBaseService = new GellishBaseService(graphService, cacheService);
     (linearizationService as any).gellishBaseService = gellishBaseService;
-    // The validator asks only for entity types; it writes nothing.
     validationService = new ValidationService(
       new EntityRetrievalService(cacheService, graphService, null as any),
       gellishBaseService,
@@ -89,7 +56,6 @@ describe("Role relations on Gellish 2020 — content check (#16)", () => {
     for (const role of ["5954", "5955"]) {
       const rows = await playersOf(role);
       expect(rows.map((r: any) => r.lh_object_uid)).toContain(ANYTHING);
-      // read player first: the role (the granting level) on the right
       expect(rows.every((r: any) => r.rh_object_uid === role)).toBe(true);
     }
   });

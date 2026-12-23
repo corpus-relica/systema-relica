@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { isLibraryCollection, isUid, uidSchema, type Uid } from "@relica/types";
 
-// =====================================================
-// DELETE SCOPE (#1045)
-// =====================================================
-
 /**
  * The caller's authority, resolved by Portal from the authenticated session
  * and forwarded to Archivist (#1045). Never taken from a client payload.

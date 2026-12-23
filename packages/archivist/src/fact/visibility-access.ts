@@ -11,7 +11,6 @@ import { universalNameOf } from "./universal-names";
 
 type Field = FactValidationError["field"];
 
-/** The columns that name a thing, and the field a refusal gives for each. */
 export const NAMED_COLUMNS = {
   lh_object_uid: "lh",
   rel_type_uid: "rel",
@@ -27,22 +26,18 @@ export const NAMED_COLUMNS = {
 
 export type NamedColumn = keyof typeof NAMED_COLUMNS;
 
-/** The columns in which a new fact's temporary UID becomes a new thing. */
 export const NEW_IN_FACT: readonly NamedColumn[] = [
   "lh_object_uid",
   "rh_object_uid",
 ];
 
-/** The columns in which a batch's temporary UID becomes a new thing. */
 export const NEW_IN_BATCH: readonly NamedColumn[] = [
   ...NEW_IN_FACT,
   "rel_type_uid",
 ];
 
 export interface WriteNews {
-  /** UIDs this write has just given to new things. */
   introduced?: readonly Uid[];
-  /** The columns in which a temporary UID stands for a new thing. */
   newIn?: readonly NamedColumn[];
 }
 
@@ -59,7 +54,6 @@ export const seenDefinitionsQuery = `
      AND (collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
-/** Thrown when a fact names a thing its writer can't see, or that isn't there. */
 export class ThingUnavailableError extends Error {
   constructor(readonly uid: Uid) {
     super(unavailableMessage(uid));

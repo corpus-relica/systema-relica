@@ -13,7 +13,6 @@ import {
 } from "./materialize";
 import { Uid } from "@relica/types";
 
-/** Archivist's dry run of a batch (#1105): never throws. */
 export interface FactChecker {
   checkFacts(
     facts: any[],
@@ -21,11 +20,6 @@ export interface FactChecker {
   ): Promise<SessionFactCheck>;
 }
 
-/**
- * What a commit would write now (#1162): every payload of the session
- * through the same writers, checks and Archivist dry run as the Modelling
- * forms, in one batch (#1163).
- */
 export class SessionPreviewer {
   constructor(
     private readonly writer: PayloadWriter,

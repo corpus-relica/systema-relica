@@ -20,8 +20,6 @@ import {
 } from "./collection-scope.service";
 
 describe("CollectionScopeService", () => {
-  // First coverage for resolveForJwt (previously untested); added with the
-  // personUid threading (#1019).
   describe("resolveForJwt", () => {
     const makeService = (
       userSettings: Record<string, unknown>,
@@ -86,7 +84,6 @@ describe("CollectionScopeService", () => {
     });
 
     it("keeps UIDs as text and drops numbers, never converting (#32)", async () => {
-      // Shutter (#29) and Archivist (#30) answer text; a number is no UID.
       const svc = makeService(
         {
           default_collection_id: 500001,
@@ -243,8 +240,6 @@ describe("toDeleteScope (#1045)", () => {
   });
 
   it("keeps UID text and drops numbers, never converting (#32)", () => {
-    // A scope of numbers matches nothing in Archivist, which compares text:
-    // every write would be denied and every read empty, with no error.
     expect(
       toDeleteScope({
         visibleCollections: ["11", 22, "#34E-1"],
@@ -425,10 +420,6 @@ describe("describeFactUpdate (#1051)", () => {
   });
 });
 
-// #32: a fact's UID columns are text. Portal checked only collection_uid,
-// so a client's JSON number reached Archivist, whose text column stored it
-// (the live check found a signup person stored as "1" this way). Both
-// describers refuse one, naming the column; null and "" mean not given.
 describe("the fact's UID columns are text (#32)", () => {
   const session = {
     username: "ada",

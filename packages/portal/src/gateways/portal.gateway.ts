@@ -394,7 +394,10 @@ export class PortalGateway extends BaseGateway {
     };
   }
 
-  /** Surface Archivist's opaque delete/update/create denial as forbidden. */
+  /**
+   * Answers what the call answers. Archivist's denial is thrown as forbidden, and a
+   * fact naming a thing the caller can't see as a bad request, with its message.
+   */
   private async forwardDenial<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();

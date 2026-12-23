@@ -30,8 +30,6 @@ import { attachEndQuery, thingClassesQuery } from "./cut-off.sql";
 import { Uid } from "@relica/types";
 
 const SPECIALIZATION = "1146";
-/** 4679 "correlation": the relation kinds that do have individuals (#1395's
- *  solid blocks, geometric models and positionings, all under it). */
 const CORRELATION = "4679";
 
 type Attach = Omit<ReconcileAttachPayload, "callerScope">;
@@ -51,19 +49,6 @@ interface Judgement {
   preview: AttachPreview;
 }
 
-/**
- * Re-attaching a dead end under a kind (#1397): one fact, `break > 1146 >
- * target`, written through FactService's internal writer. A never-defined
- * thing can't pass Submit's check (it has no accepted names), so no method
- * or form can do it; every other rule still applies (create access on the
- * collection, duplicates, the caches reconciled and the change announced
- * after COMMIT). A person's repair from the dashboard: no graph method, so
- * agents can't call it.
- *
- * Preview and attach run the same checks; attach runs them again on the
- * graph as it is, one attach at a time, so a second click (or a second
- * person) is refused instead of writing a second supertype.
- */
 @Injectable()
 export class AttachService {
   private readonly logger = new Logger(AttachService.name);
@@ -80,16 +65,27 @@ export class AttachService {
   private readonly run: RunQuery = (sql, params) =>
     this.graphService.execQuery(sql, params as any);
 
+  /**
+   * Answers the fact that would put a cut-off thing under a kind, what that would
+   * fix, and why it would be refused. Writes nothing.
+   * @throws CreateDeniedError if the caller can't see the thing or the kind
+   */
   async preview(request: Attach, scope: DeleteScope): Promise<AttachPreview> {
     return (await this.judge(request, scope)).preview;
   }
 
+  /**
+   * Puts a cut-off thing under a kind, or answers why not. One at a time, each
+   * judged on the graph as it is then.
+   * @throws CreateDeniedError if the caller can't see the thing or the kind
+   */
   attach(request: Attach, scope: DeleteScope): Promise<AttachResult> {
     const next = this.queue.then(() => this.attachNow(request, scope));
     this.queue = next.catch(() => undefined);
     return next;
   }
 
+  /** Judges the attach on the graph as it is now, and writes it unless refused. */
   private async attachNow(
     request: Attach,
     scope: DeleteScope,
@@ -116,7 +112,7 @@ export class AttachService {
     };
   }
 
-  /** The dashboard's stored rootless-kinds results are stale now. */
+  /** Drops the dashboard's stored results about things cut off from "anything". */
   private async forgetRootlessKinds() {
     try {
       await this.redis.del(
@@ -139,7 +135,6 @@ export class AttachService {
   ): Promise<Judgement> {
     const visible = scope.visibleCollections;
     const brk = await this.end(breakUid, visible);
-    // Opaque, like any write the caller can't see (#898).
     if (!brk.pointed) throw new CreateDeniedError();
     const self = breakUid === targetUid;
     const target = self

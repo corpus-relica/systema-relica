@@ -1,15 +1,8 @@
 import { ValidationService } from "../validation.service";
 
-/**
- * #28, MDR-003: a number is identified by its written value (`#34E-1` is
- * 3.4), so Submit's check can judge one that has no stored fact yet: its
- * name is its written text, and its kind, for the role checks and for its
- * own 1726, follows from its UID.
- */
-
-const HEIGHT = "1000000500"; // Oakland-height, an individual aspect
-const HOUSE = "1000000600"; // an individual physical object
-const LENGTH = "550126"; // the height's kind
+const HEIGHT = "1000000500";
+const HOUSE = "1000000600";
+const LENGTH = "550126";
 const BUILDING = "40018";
 
 const NATURAL = "920245";
@@ -28,7 +21,6 @@ const NAMES: Record<string, string[]> = {
   [NATURAL]: ["natural number"],
   [ONE_DECIMAL]: ["rational number with one decimal"],
   [TWO_DECIMALS]: ["rational number with two decimals"],
-  // A number Gellish 2020 names its own way, and one with a synonym.
   "#1250E-3": ["1 2/8"],
   "#1000000": ["1,000,000"],
   "5025": ["quantification on scale", "has on scale a value equal to"],
@@ -37,7 +29,6 @@ const NAMES: Record<string, string[]> = {
   "1981": ["synonym for a term for an object", "is a synonym of"],
 };
 
-// Each kind's supertypes, all the way up.
 const SUPERTYPES: Record<string, string[]> = {
   [NATURAL]: [NUMBER, MATHEMATICAL_SPACE, CONCEPT],
   [ONE_DECIMAL]: [RATIONAL, NUMBER, MATHEMATICAL_SPACE, CONCEPT],
@@ -52,13 +43,12 @@ const SUPERTYPES: Record<string, string[]> = {
 };
 
 const ROLES: Record<string, [string, string]> = {
-  "5025": ["2046", "2045"], // quantified aspect, quantifier
-  "1726": ["4328", "4329"], // qualifier, nature
-  "1190": ["4743", "4744"], // part, whole
+  "5025": ["2046", "2045"],
+  "1726": ["4328", "4329"],
+  "1190": ["4743", "4744"],
   "1981": ["5606", "4552"],
 };
 
-// Who may play each role (the nearest grant).
 const PLAYERS: Record<string, string[]> = {
   "2046": ["790229"],
   "2045": [MATHEMATICAL_SPACE],
@@ -66,7 +56,7 @@ const PLAYERS: Record<string, string[]> = {
   "4329": [CONCEPT],
   "4743": [PHYSICAL_OBJECT],
   "4744": [PHYSICAL_OBJECT],
-  "5606": ["730000"], // anything can be named
+  "5606": ["730000"],
   "4552": ["730000"],
 };
 
@@ -157,7 +147,6 @@ describe("ValidationService: # numbers (#28)", () => {
         null,
       );
       expect(result).toEqual(VALID);
-      // Its kind came from its UID: nothing was read about the number.
       expect(entityRetrievalService.getEntityType).not.toHaveBeenCalledWith(
         "#34E-1",
       );
@@ -233,8 +222,6 @@ describe("ValidationService: # numbers (#28)", () => {
     });
 
     it("is accepted when it is the one its writing gives it, compared as text", async () => {
-      // The graph answers text UIDs (#30): the kind, the role players and
-      // the supertypes all compare with ===.
       const { service } = makeService();
       expect(
         await service.simpleValidateBinaryFact(
@@ -318,7 +305,6 @@ describe("ValidationService: # numbers (#28)", () => {
           null,
         ),
       ).toEqual(VALID);
-      // …and its written text still is one.
       expect(
         await service.simpleValidateBinaryFact(
           fact(
@@ -443,6 +429,9 @@ describe("ValidationService: # numbers (#28)", () => {
       null,
     );
     expect(result).toMatchObject({ isValid: false, field: "lh" });
-    expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(HOUSE);
+    expect(gellishBaseService.getNamesWithInverses).toHaveBeenCalledWith(
+      HOUSE,
+      null,
+    );
   });
 });
