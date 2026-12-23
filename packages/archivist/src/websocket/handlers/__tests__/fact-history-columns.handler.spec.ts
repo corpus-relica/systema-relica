@@ -3,13 +3,6 @@ import { HistoryStatusRefusedError } from "../../../fact/wire-columns";
 import { FactHandlers } from "../fact.handlers";
 import { PullHandlers } from "../pull.handlers";
 
-/**
- * #1452: every wire create and edit goes through fact/wire-columns.ts. A
- * client's successor_uid, latest_update and created_at are ignored, a
- * create keeps a stated effective_from and an edit ignores it, and a status
- * of replaced, history or deleted is refused before anything is written.
- * FactService is a mock whose calls are inspected.
- */
 describe("FactHandlers and PullHandlers — history columns on the wire (#1452)", () => {
   const OWN = "1000000000";
   const callerScope = {
@@ -104,7 +97,6 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
       { facts: [draft(), draft({ lh_object_uid: "1000000002" })], callerScope },
       {} as any,
     );
-    // the check sees what will be written
     const checked = factService.checkBatch.mock.calls[0][0];
     const written = factService.submitBinaryFacts.mock.calls[0][0];
     expect(written).toHaveLength(2);
@@ -200,7 +192,6 @@ describe("FactHandlers and PullHandlers — history columns on the wire (#1452)"
   });
 
   it("an edit that names only ignored columns has no fields to update", async () => {
-    // The real upsertFact's first check, which needs nothing else
     const real = Object.create(FactService.prototype) as FactService;
     factService.upsertFact.mockImplementation((uid, changes, scope) =>
       real.upsertFact(uid, changes, scope),

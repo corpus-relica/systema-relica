@@ -25,6 +25,11 @@ export type PublicationVerdict = "allowed" | "denied" | "not-global";
 const isMembership = (fact: PublicationFact) =>
   String(fact?.rel_type_uid) === MEMBERSHIP_REL;
 
+/**
+ * Answers whether the caller may write this fact: anything but a membership of
+ * the public collections passes; that one needs an admin who can see the
+ * collection it names, and a global fact. A null `scope` always passes.
+ */
 export function judgePublication(
   fact: PublicationFact,
   publicGroup: Uid | null,
@@ -39,6 +44,11 @@ export function judgePublication(
   return fact.collection_uid == null ? "allowed" : "not-global";
 }
 
+/**
+ * Throws unless the caller may make every collection these facts would publish
+ * public: the error of `denied` when they may not publish it,
+ * PublicationRefusedError when the fact isn't global.
+ */
 export async function assertPublicationAllowed(
   run: RunQuery,
   facts: PublicationFact[],

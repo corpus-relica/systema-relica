@@ -18,14 +18,6 @@ import { PushService } from "../../pull/push.service";
 import { EntityRetrievalService } from "../../entity-retrieval/entity-retrieval.service";
 import { Uid } from "@relica/types";
 
-/**
- * #1102: fact creates enforce the caller's scope at the mutation, with the
- * delete rule: a user writes only to their own default collection; an admin
- * to any collection they can see, and global.
- *
- * Own collection 500 is writable; public collection 600 is visible only;
- * collection 700 is unseen.
- */
 const OWN = "500";
 const PUBLIC = "600";
 const HIDDEN = "700";
@@ -188,7 +180,7 @@ describe("FactService creates — caller scope (#1102)", () => {
         { collection_uid: OWN } as any,
         userScope,
       )
-      .catch(() => undefined); // the rest of the create is not under test
+      .catch(() => undefined);
 
     const [sql, params] = graphService.execQuery.mock.calls[0];
     expect(sql).toContain("collection_uid = ANY($4)");
@@ -351,8 +343,6 @@ describe("collections list — writable by the create rule (#1102), public marke
     { lh_object_uid: OWN, lh_object_name: "Own" },
     { lh_object_uid: PUBLIC, lh_object_name: "Public" },
   ];
-  // The public-collections lookup (by name) answers with its own rows;
-  // every other query lists the collections.
   const service = (publicRows: any[] = [{ uid: String(PUBLIC) }]) =>
     new EntityRetrievalService(
       { allDescendantsOf: jest.fn().mockResolvedValue([]) } as any,

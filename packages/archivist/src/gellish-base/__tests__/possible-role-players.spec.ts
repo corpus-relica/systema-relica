@@ -3,24 +3,11 @@ import { relationWordingQuery } from "../../fact/fact-names";
 import { publicCollectionsQuery } from "../../fact/public-collections";
 import { Uid } from "@relica/types";
 
-/**
- * The one role-player walk (#1246): validation (internal, unscoped) and the
- * details panel (scoped) read the same lineage and stop at the first level
- * with a grant. On Gellish 2020 (#16) a grant is a fact of 5343 or one of
- * its subtypes, and its sides come from its phrase: the library stores every
- * grant role first with an inverse phrase, Relica player first with the base
- * phrase. The rows are the 2020 library's, plus Relica-style ones.
- */
 describe("getPossibleRolePlayers (#1246, #16)", () => {
-  // The cached lineages (nearest first, the role itself first).
   const LINEAGES: Record<Uid, Uid[]> = {
-    // participant, a role under "involved" (fixture chain)
     "640118": ["640118", "4546", "5955", "160170", "730000"],
-    // first role in a relation: 2850's own role 1
     "5954": ["5954", "160170", "730000"],
-    // an intrinsic aspect role, granted by 5817
     "551564": ["551564", "160170", "730000"],
-    // physical object's own chain, for getPossibleRoles
     "730044": ["730044", "730000"],
   };
   const LIBRARY = "1045";
@@ -48,7 +35,6 @@ describe("getPossibleRolePlayers (#1246, #16)", () => {
   const RELICA_PHRASE = "can by definition possibly play a role as a";
 
   const GRANTS = [
-    // the library's, role first (facts 1027931/2 in 2020)
     grant(
       "1027931",
       ["5954", "first role in a relation"],
@@ -73,7 +59,6 @@ describe("getPossibleRolePlayers (#1246, #16)", () => {
       ["730067", "individual object"],
       LIBRARY,
     ),
-    // a subtype's, role first with its own inverse phrase
     grant(
       "1500001",
       ["551564", "intrinsic aspect role"],
@@ -82,7 +67,6 @@ describe("getPossibleRolePlayers (#1246, #16)", () => {
       ["730044", "physical object"],
       LIBRARY,
     ),
-    // Relica's, player first with the base phrase (no recorded wording)
     grant(
       "2000009001",
       ["730044", "physical object"],
@@ -93,7 +77,6 @@ describe("getPossibleRolePlayers (#1246, #16)", () => {
     ),
   ];
 
-  // The relations' 1146 names and 1986 phrases, as the 2020 library has them.
   const WORDINGS = [
     ["5343", "1146", "by definition being a role of an individual thing"],
     ["5343", "1986", LIBRARY_PHRASE],
@@ -115,7 +98,6 @@ describe("getPossibleRolePlayers (#1246, #16)", () => {
     );
 
   beforeEach(() => {
-    // Answers each query as Postgres would.
     execQuery = jest.fn(async (sql: string, params: any[]) => {
       if (sql === relationWordingQuery) {
         return WORDINGS.filter((w) => params[0].includes(w.uid));

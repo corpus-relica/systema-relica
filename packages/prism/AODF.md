@@ -75,6 +75,7 @@
   - `unfinished` sends `BOOT_FOUND_UNFINISHED` (`idle → error`, "Setup didn't finish. Press Try again …"). It never resumes by itself.
   - `empty`, or a failed check, stays `idle`.
   - It runs in `onApplicationBootstrap`, never `onModuleInit`, because Postgres isn't connected yet in `onModuleInit`.
+  - Its result goes to the setup actor the check started with. A reset during the check starts a new actor, which must stay idle.
 - **DB check** (`checkDatabaseActivity`, 352-377), on `inspectSetup`:
   - `complete` → `setup_complete`.
   - `unfinished`: it empties what that setup wrote, as Reset does (`emptySystem`; any failure is an error and nothing loads), then answers empty. A setup only starts on an empty database, so everything there is that setup's, the admin included: the admin is made just before the record is marked complete, so a crash in between leaves it behind, and Shutter would refuse every retry.
@@ -146,7 +147,7 @@
 - **Checking the real seeds**: `SEED_REAL_FILES=1 NODE_OPTIONS='--max-old-space-size=1024' yarn workspace @relica/prism test src/batch/__tests__/seed-real-files.spec.ts` runs the loader over `seed_xls/` against a stub of Postgres and expects every row of every file loaded, none refused (on its own, at 1024 MB: the largest workbook takes ~360 MB to read).
 
 ## RESET
-`resetSystem` (`setup.service.ts:853-894`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (815-851) runs every step even if one fails, and reports the failures. It answers `{success, message, errors?}`, where `errors` names each step that failed (e.g. `Redis: …`); the gateway sends it as it is (#1383, `setup.reset.spec.ts`):
+`resetSystem` (`setup.service.ts:853-894`) starts a new setup actor (`idle`, with no boot check), then `emptySystem` (815-851) runs every step even if one fails, and reports the failures. Environments go before users, because of the foreign key. It answers `{success, message, errors?}`, where `errors` names each step that failed (e.g. `Redis: …`); the gateway sends it as it is (#1383, `setup.reset.spec.ts`):
 1. `clearDatabase`, in one transaction: `TRUNCATE facts CASCADE; TRUNCATE fact_history; TRUNCATE entities CASCADE` (#1453), then `entity_embeddings` (no foreign key to facts) and `setup_state`, each only if its table exists (`entity_embeddings` comes from migration 008, applied by hand).
 2. Redis `FLUSHALL`, which clears every Redis database.
 3. Aperture `aperture.environment/clear-all`.

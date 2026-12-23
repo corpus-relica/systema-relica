@@ -113,10 +113,10 @@ describe("affected things (#964)", () => {
       thingsOfEntityDeletion(
         ["20"],
         [
-          fact("20", "1146", "30"), // its own definition
-          fact("21", "1146", "20"), // a subtype loses its parent
-          fact("22", "1225", "20"), // an individual loses its kind
-          fact("23", "1190", "20"), // a part of it: no text change
+          fact("20", "1146", "30"),
+          fact("21", "1146", "20"),
+          fact("22", "1225", "20"),
+          fact("23", "1190", "20"),
         ],
       ),
     ).toEqual(["20", "21", "22"]);

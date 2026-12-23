@@ -727,6 +727,7 @@ export class EntityRetrievalService {
     }
   }
 
+  /** Answers the public collections; none when they can't be read. */
   async getPublicCollectionUids(): Promise<Uid[]> {
     try {
       const result = await this.graphService.execQuery<{ uid: Uid }>(

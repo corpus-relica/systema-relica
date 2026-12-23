@@ -36,18 +36,14 @@ import {
 import { MEMBERSHIP_REL, publicGroupQuery } from "../fact/public-collections";
 import { Uid } from "@relica/types";
 
-/** Things re-read per round of a drain. */
 const ROUND_SIZE = 500;
 
-/** Beyond this many waiting things, more are dropped and left to the backfill. */
 export const MAX_PENDING = 5_000;
 
-/** What one `sync` did. */
 export interface SyncResult {
   embedded: number;
   unchanged: number;
   removed: number;
-  /** Left stale: NOUS was unavailable, refused, or answered the wrong size. */
   failed: number;
 }
 
@@ -55,33 +51,11 @@ const deleteRowsQuery = `
   DELETE FROM entity_embeddings WHERE uid = ANY($1::text[]) RETURNING uid
 `;
 
-/** The things a renamed entity defines: their text may say "is a <its name>". */
 const definedByQuery = `
   SELECT DISTINCT lh_object_uid AS uid FROM facts
   WHERE rh_object_uid = $1::text AND rel_type_uid IN (${DEFINING_RELS.map((uid) => `'${uid}'`).join(", ")})
 `;
 
-/**
- * Keeps `entity_embeddings` fresh as facts are written (#964). Listens to
- * ThingChangeBus (creations, edits, renames) and DeletionEventBus, lists the
- * things each change can re-word (`affected-things.ts`), and re-embeds them
- * shortly after: a write never waits for NOUS and never fails because of it.
- *
- * - Changes are collected for `debounceMs` (at most `maxWaitMs` from the
- *   first), then drained one round at a time, so a burst of writes costs a
- *   few NOUS calls, not one per fact.
- * - Each thing is re-read from Postgres, never taken from the event: its
- *   text now, by the backfill's own builder (public and global facts only),
- *   compared with its stored hash. Unchanged things cost no NOUS call; a
- *   thing that is no longer embeddable, or has no text, loses its row.
- * - A rename also re-reads the things the entity defines, whose text may
- *   say "is a <its name>".
- * - A collection joining or leaving "public fact collections" changes which
- *   facts its things' texts read: a backfill of that collection is queued.
- * - NOUS unavailable, unconfigured or refusing: logged, rows left stale
- *   until the next backfill. No retries.
- * - Off when EMBEDDINGS_REFRESH=off.
- */
 @Injectable()
 export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EmbeddingRefreshService.name);
@@ -95,7 +69,6 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   private publicGroup: Promise<Uid | null> | null = null;
   private unsubscribe: (() => void)[] = [];
 
-  /** Overridable in tests. */
   enabled = process.env.EMBEDDINGS_REFRESH !== "off";
   debounceMs = 1_500;
   maxWaitMs = 10_000;
@@ -164,9 +137,6 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
         this.enqueue([change.uid]);
         break;
       case "facts-resynced":
-        // Direct SQL (#951): what a row was before is not known, so every
-        // thing it reads now is re-embedded, and its public membership
-        // counts as just made.
         this.enqueue(thingsOf(change.rows));
         this.watchMemberships(change.rows, (group) =>
           membershipsOf(change.rows, group),
@@ -175,7 +145,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Re-embed these things soon. Returns at once. */
+  /** Asks for these things to be re-embedded soon, and returns at once. */
   enqueue(uids: Uid[]): void {
     if (!this.enabled || inTransactionScope() || uids.length === 0) return;
     let dropped = 0;
@@ -196,7 +166,7 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     this.schedule();
   }
 
-  /** Resolves once nothing waits and no drain runs: skips the debounce. */
+  /** Resolves once nothing is waiting to be re-embedded. */
   async idle(): Promise<void> {
     for (;;) {
       await Promise.allSettled([...this.lookups]);
@@ -214,9 +184,9 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Brings these things' rows in line with their facts: re-embeds the ones
-   * whose text changed, removes the rows of the ones no longer embeddable.
-   * Never throws for NOUS; a database error propagates.
+   * Brings the embeddings of these things in line with their facts, and answers
+   * what it changed. Things NOUS couldn't embed are counted as failed, not
+   * thrown; a database error is thrown.
    */
   async sync(uids: Uid[]): Promise<SyncResult> {
     const result: SyncResult = {
@@ -239,7 +209,6 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
       sources,
     );
 
-    // Not embeddable, or no text (no name, no readable defining fact).
     const keep = new Set(texts.map((t) => t.uid));
     const gone = uids.filter((uid) => !keep.has(uid));
     if (gone.length) {
@@ -249,7 +218,6 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
       result.removed = removed.length;
     }
 
-    // A model change is the backfill's: it re-embeds every row.
     const changed = texts.filter((t) => t.storedHash !== t.hash);
     result.unchanged = texts.length - changed.length;
     for (let i = 0; i < changed.length; i += EMBED_BATCH) {
@@ -332,8 +300,8 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Queues a backfill of each collection these facts move in or out of
-   * "public fact collections": what its things' texts may read changed.
+   * Queues an embeddings backfill for each collection these facts make public
+   * or stop being public.
    */
   private watchMemberships(
     rows: FactRow[],
@@ -366,7 +334,10 @@ export class EmbeddingRefreshService implements OnModuleInit, OnModuleDestroy {
     return this.publicGroup;
   }
 
-  /** Runs a lookup off the write's path; `idle()` waits for it. */
+  /**
+   * Runs work beside the write that caused it, so its failure never reaches
+   * that write.
+   */
   private lookUp(work: () => Promise<void>): void {
     if (!this.enabled || inTransactionScope()) return;
     const lookup: Promise<void> = work()

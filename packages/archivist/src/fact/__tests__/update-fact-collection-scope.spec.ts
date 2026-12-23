@@ -7,14 +7,6 @@ import { FactHandlers } from "../../websocket/handlers/fact.handlers";
 import { PushService } from "../../pull/push.service";
 import { Uid } from "@relica/types";
 
-/**
- * #1051: every wire update carries the caller description, and push:persist
- * checks its updates like its creates, before anything is written. The rule
- * itself is in update-access.spec, FactService's use of it in
- * fact-upsert.spec.
- *
- * Own collection 500 is writable; public collection 600 is visible only.
- */
 const OWN = "500";
 const PUBLIC = "600";
 
@@ -108,14 +100,12 @@ describe("push:persist updates — caller scope (#1051)", () => {
   let push: PushService;
 
   beforeEach(() => {
-    // The real pre-check over a stored-row lookup; the writes are mocks.
     factService = {
       gellishBaseService: {
         _getFactInternal: jest.fn(async (uid: Uid) => stored[uid]),
       },
       assertCreatesAllowed: FactService.prototype.assertCreatesAllowed,
       assertUpdatesAllowed: FactService.prototype.assertUpdatesAllowed,
-      // Collection moves change no triple, so no grounding query runs (#1073).
       assertUpdatesKeepGrounded:
         FactService.prototype.assertUpdatesKeepGrounded,
       submitBinaryFact: jest.fn().mockResolvedValue({ fact_uid: "1" }),
