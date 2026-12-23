@@ -135,6 +135,7 @@ const CLEANED = [
 ];
 
 const DOC_COMMENTS_KEPT = [
+  "packages/archivist/content-checks/relica-facts-pass-submit.content.spec.ts",
   "packages/types/src/modelling/individual-state.ts",
   "packages/types/src/modelling/kind-of-occurrence.ts",
   "packages/types/src/orientation/exceptions.ts",
