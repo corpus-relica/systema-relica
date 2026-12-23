@@ -19,8 +19,6 @@ const PERIOD_KIND_UID = "2064";
 const EVENT_KIND_UID = "193671";
 const EVENT_INSTANCE_UID = "930001";
 
-/** GraphServicePg's transaction scopes, reduced to running the work (#1054). */
-/** And its queries: an individual's classification (1225), a value's 1726. */
 let graphService: {
   runCommitted: jest.Mock;
   runRolledBack: jest.Mock;
@@ -39,7 +37,6 @@ beforeEach(() => {
  * Graph-backed MethodRegistry queries the DB; tests use this instead.
  */
 function createMockRegistry() {
-  // Like TestMethodRegistry: a method is for one side (#1304) or both.
   const store = new Map<
     Uid,
     Map<string, { method: MethodDefinition; sides: MethodSide[] }>
@@ -343,7 +340,6 @@ describe("MethodRuntimeService sides (#1304)", () => {
     definition: "return $entityUid",
   });
 
-  // The kind "car" (under vehicle) and Zephyr's car, one of its individuals.
   const asKind = () => {
     typeDetector.detect.mockResolvedValue({
       kind: "entity",
@@ -478,7 +474,6 @@ describe("MethodRuntimeService values (#1186)", () => {
     definition: "return $entityUid",
   });
 
-  // A value: no 1225, the given 1726 rows (lowest fact UID first).
   const asValue = (...kinds: [Uid, string][]) => {
     graphService.execQuery.mockImplementation(async (sql: string) =>
       sql.includes("rel_type_uid = '1726'")
@@ -713,7 +708,6 @@ describe("MethodRuntimeService call step dispatch", () => {
     expect(innerResult).toBeDefined();
     expect(innerResult.raw.returnMap).toEqual({ result: "999999" });
 
-    // One transaction for the whole invoke; the nested call joins it (#1054)
     expect(graphService.runCommitted).toHaveBeenCalledTimes(1);
     expect(graphService.runCommitted.mock.calls[0][1]).toEqual({
       timeoutMs: INVOKE_TIME_LIMIT_MS,
@@ -772,13 +766,6 @@ describe("MethodRuntimeService call step dispatch", () => {
   });
 });
 
-/**
- * End-to-end integration using the REAL parser + REAL interpreter wired
- * into the real MethodRuntimeService. Only the data-layer dependencies
- * (fact/gellishBase/cache/entityService/graph/resolution/typeDetector)
- * are mocked. The parser, interpreter, and the runtime→interpreter→runtime
- * call cycle execute for real.
- */
 describe("MethodRuntimeService end-to-end (real parser + real interpreter)", () => {
   let registry: ReturnType<typeof createMockRegistry>;
   let interpreter: MethodInterpreterService;
@@ -930,7 +917,9 @@ return $captured`,
       ["111"],
     );
 
-    expect(gellishBaseService.getNames).toHaveBeenCalledWith(INNER_KIND_UID);
+    expect(gellishBaseService.getNames).toHaveBeenCalledWith(INNER_KIND_UID, [
+      "111",
+    ]);
 
     const outerResolvedRaw = resolutionService.resolve.mock.calls[1][0];
     expect(outerResolvedRaw.returnMap).toBeDefined();

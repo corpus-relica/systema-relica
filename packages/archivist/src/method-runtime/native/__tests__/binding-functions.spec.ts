@@ -2,7 +2,6 @@ import { BINDING_FUNCTIONS } from "../native-registry";
 import type { MethodContext } from "../../method-runtime.types";
 import type { Uid } from "@relica/types";
 
-/** #1269: binding functions give a `let` a value the DSL can't compute. */
 describe("BINDING_FUNCTIONS", () => {
   describe("dateOf", () => {
     const dateOf = BINDING_FUNCTIONS.dateOf;
@@ -190,7 +189,6 @@ describe("BINDING_FUNCTIONS", () => {
         "30",
         ["7"],
       ]);
-      // A UID is text: a JSON number is refused, never converted
       await expect(definitionOr([undefined, "31", 30], ctx)).rejects.toThrow(
         "definitionOr: the old supertype must be a UID",
       );
@@ -333,7 +331,6 @@ describe("BINDING_FUNCTIONS", () => {
     });
   });
 
-  /** #1395: numbers named as the library names its values, so equal numbers are one value. */
   describe("numberOf (#28)", () => {
     const numberOf = (value: unknown) => BINDING_FUNCTIONS.numberOf([value]);
 
@@ -361,7 +358,6 @@ describe("BINDING_FUNCTIONS", () => {
         uid: "#148375E-3",
         name: "148.375",
       });
-      // A JSON 3.40 is 3.4 by the time it arrives.
       expect(numberOf(3.4)).toEqual({ uid: "#34E-1", name: "3.4" });
       expect(numberOf(-0)).toEqual({ uid: "#0", name: "0" });
     });
@@ -442,6 +438,7 @@ describe("BINDING_FUNCTIONS", () => {
       const getNames = jest.fn(async (uid: string) => names[uid] ?? []);
       const ctx = {
         gellishBaseService: { getNames },
+        visibleCollections: ["500"],
       } as unknown as MethodContext;
       return { ctx, getNames };
     };
@@ -467,7 +464,7 @@ describe("BINDING_FUNCTIONS", () => {
         uid: "920005",
         name: "integer",
       });
-      expect(getNames).toHaveBeenCalledWith("920005");
+      expect(getNames).toHaveBeenCalledWith("920005", ["500"]);
     });
 
     it("leaves the name empty when the graph has none, for the write to fill", async () => {
