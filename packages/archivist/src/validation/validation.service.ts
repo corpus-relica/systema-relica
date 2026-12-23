@@ -14,13 +14,11 @@ import { EntityRetrievalService } from "../entity-retrieval/entity-retrieval.ser
 import { universalNameOf } from "../fact/universal-names";
 import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
-/** 1980 "alias for a term for an object": every naming relation is under it. */
 const ALIAS_FOR_A_TERM = "1980";
 
-/** 1726 "is a qualification of": a value's kind, a number's included. */
 const QUALIFICATION = "1726";
 
-/** `#` and something that isn't a number UID in its canonical form (MDR-003). */
+/** Answers whether a UID is meant as a number's but isn't written as one. */
 const isMalformedNumberUid = (uid: unknown): uid is string =>
   typeof uid === "string" && uid.startsWith("#") && !isNumberUid(uid);
 
@@ -32,6 +30,10 @@ export class ValidationService {
     private readonly gellishBaseService: GellishBaseService,
   ) {}
 
+  /**
+   * Answers whether a thing can play a role. A new thing can play any.
+   * `kindOverride` judges a thing as if it had another kind.
+   */
   async canPlayRoleP(
     entity_uid: Uid,
     role_uid: Uid,
@@ -39,23 +41,15 @@ export class ValidationService {
   ) {
     const isTempUID = this.isTempUID(entity_uid);
     if (isTempUID) {
-      // if the entity_uid is a temporary UID, we assume it can play any role
-      // this is because temporary UIDs are usually used for new entities being created
       return true;
     }
 
-    // kindOverride lets a caller validate an entity against a HYPOTHETICAL kind
-    // instead of its stored classification (e.g. reclassify's pre-commit check:
-    // "would the individual still be able to play this role if it were newKind?").
     const overridden = kindOverride?.get(entity_uid);
 
     let kind_uid: Uid;
     if (overridden !== undefined) {
       kind_uid = overridden;
     } else if (isNumberUid(entity_uid)) {
-      // A number's kind follows from its UID (#28, MDR-003), so it can be
-      // checked before it has any stored fact: `#34E-1` is a rational
-      // number with one decimal.
       kind_uid = numberKindOf(entity_uid);
     } else {
       const type = await this.entityRetrievalService.getEntityType(entity_uid);
@@ -76,7 +70,6 @@ export class ValidationService {
       }
     }
 
-    // get possibleRolePlayers for role_uid
     const possibleRolePlayers =
       await this.gellishBaseService._getPossibleRolePlayersInternal(role_uid);
     let idx = 0;
@@ -217,18 +210,14 @@ export class ValidationService {
   }
 
   /**
-   * A name fact (#1194): a relation under 1980 "alias for a term for an
-   * object" with the same thing on both sides, the name as the lh text
-   * (`'R&D' (K) > 1982 > research and development (K)`). The lh text is a NEW
-   * name, so it can't match a stored one, and role 1 is the name's (1983's is
-   * "code", played by information only), not the thing's.
+   * Answers whether a fact gives a thing a name: a naming relation, with the
+   * same thing on both sides.
    */
   private async isNameFactP(
     lh_object_uid: Uid,
     rh_object_uid: Uid,
     rel_type_uid: Uid,
   ) {
-    // UIDs are text, a `#` number's included ("mega" names a million).
     if (lh_object_uid !== rh_object_uid) return false;
     if (rel_type_uid === ALIAS_FOR_A_TERM) return true;
     const { facts } =
@@ -238,7 +227,7 @@ export class ValidationService {
     return facts.some((f) => f.rh_object_uid === ALIAS_FOR_A_TERM);
   }
 
-  /** A temporary UID (1–99, #1263): a new thing in the batch. */
+  /** Answers whether a UID stands for a new thing. */
   private isTempUID(uid: Uid) {
     return isTempUid(uid);
   }
@@ -444,37 +433,23 @@ export class ValidationService {
     };
   }
 
-  ///-------------------------------------------------------------------------
-
-  // This function is declared as async, meaning it returns a Promise and can contain 'await' expressions.
   async isClassifiedAsP(indvUID: Uid, kindUID: Uid) {
-    // Call the getClassificationFact function with indvUID as an argument.
-    // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
     const classificationFacts =
       await this.gellishBaseService._getClassificationFactInternal(indvUID);
 
-    // Check if a classification fact was found (array with at least one element).
     if (classificationFacts && classificationFacts.length > 0) {
       const { rh_object_uid } = classificationFacts[0];
 
-      // Check if rh_object_uid is equal to kindUID.
       if (rh_object_uid === kindUID) {
-        // If they are equal, the function returns true.
         return true;
       }
 
-      // Call the getSpecializationHierarchy function with rh_object_uid as an argument.
-      // This function is awaited, meaning execution will pause until the Promise it returns is resolved.
       const specializationHierarchy =
         await this.gellishBaseService._getSpecializationHierarchyInternal(
           rh_object_uid,
         );
 
-      // Check if a specialization hierarchy was found (i.e., if specializationHierarchy is truthy).
       if (specializationHierarchy) {
-        // Map the specializationHierarchy array to an array of lh_object_uid values.
-        // Then, check if kindUID is included in this array.
-        // If kindUID is found in the array, the function returns true.
         const list = specializationHierarchy.facts.map(
           (rel) => rel.lh_object_uid,
         );
@@ -482,8 +457,6 @@ export class ValidationService {
       }
     }
 
-    // If no classification fact was found, or if rh_object_uid was not equal to kindUID
-    // and no specialization hierarchy was found or kindUID was not in the specialization hierarchy, the function returns false.
     return false;
   }
 }

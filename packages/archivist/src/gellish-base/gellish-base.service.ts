@@ -36,17 +36,13 @@ import { roleOneOnLeft, type Readings } from "../fact/duplicates";
 import type { RunQuery } from "../fact/grounding";
 import { seenBy } from "../fact/public-collections";
 
-/** A row of the entity metadata queries (`entity-metadata.query.ts`). */
 interface EntityMetadataRow {
   uid: Uid;
   nature: EntityMetadata["nature"];
-  /** 1-based place in the roots sent as $3; null when no root is reached. */
   category_index: number | null;
-  /** Only the depth query answers it. */
   depth?: number | null;
 }
 
-/** The columns the synonym query selects. */
 type SynonymRow = Pick<
   Fact,
   | "fact_uid"
@@ -62,16 +58,12 @@ type SynonymRow = Pick<
   | "collection_name"
 >;
 
-/** The columns `getDefinitiveFactsBatch` selects. */
 type DefinitiveFactRow = SynonymRow &
   Pick<
     Fact,
     "language_uid" | "language" | "approval_status" | "author" | "reference"
   >;
 
-/**
- * PostgreSQL implementation of GellishBaseService (now the default)
- */
 @Injectable()
 export class GellishBaseService {
   private readonly logger = new Logger(GellishBaseService.name);
@@ -85,14 +77,10 @@ export class GellishBaseService {
     private readonly cacheService: CacheService,
   ) {}
 
-  ////////////////////////////////////////////////////////////////////////////////
-  // Read Operations
-  ////////////////////////////////////////////////////////////////////////////////
-
   /**
-   * Nature and category of each thing, from the caller's facts. With
-   * `depth`, also how many steps it stands below its category root (#1401);
-   * only the graph asks, so other callers keep the cheaper query.
+   * Answers the nature and category of each thing, from the facts the caller
+   * sees. With `depth`, also how many steps it stands below its category's
+   * root.
    */
   async getEntitiesMetadata(
     uids: Uid[],
@@ -107,7 +95,6 @@ export class GellishBaseService {
     const uniqueUids = [...new Set(input.uids)];
     if (!uniqueUids.length || !input.visibleCollections.length)
       return { entities: [] };
-    // Existing most-specific category precedence, also across multiple classifiers.
     const roots = [
       PHYSICAL_OBJECT_UID,
       ROLE_UID,
@@ -182,8 +169,6 @@ export class GellishBaseService {
 
     const lineage = await this.cacheService.lineageOf(uid);
 
-    // Each step up is drawn with the relations the lineage is built from
-    // (1146 and 1726): a value's step to its kind is a 1726 fact (#959).
     const facts = await lineage.reduce(async (accPromise, uid) => {
       const acc = await accPromise;
       const stepFacts = await this._getTaxonomyFactsImpl(
@@ -232,7 +217,6 @@ export class GellishBaseService {
     if (visibleCollections !== null && visibleCollections.length === 0)
       return [];
 
-    // PostgreSQL query to get entities
     const query = `
       SELECT DISTINCT
         uid,
@@ -259,8 +243,6 @@ export class GellishBaseService {
       return null;
     }
 
-    // For each entity, get descendants from Redis cache, keeping the order of
-    // the input UIDs
     const entityMap = new Map();
     await Promise.all(
       result.map(async (record) => {
@@ -270,7 +252,6 @@ export class GellishBaseService {
       }),
     );
 
-    // Return in the order of the input UIDs
     return uids
       .map((uid) => entityMap.get(uid))
       .filter((entity) => entity !== undefined);
@@ -282,8 +263,8 @@ export class GellishBaseService {
   };
 
   /**
-   * The facts that put `uid` in the taxonomy: its 1146 and 1726 facts, the
-   * relations the cached lineage reads (TAXONOMY_REL_TYPES), in scope.
+   * Answers the facts that place a thing in the taxonomy: its supertypes, and
+   * what it is a value of. Null reads every collection.
    */
   private _getTaxonomyFactsImpl = async (
     uid: Uid,
@@ -454,9 +435,8 @@ export class GellishBaseService {
   };
 
   /**
-   * Get all grounding facts (specialization, classification, qualification)
-   * for a set of UIDs in a single query. Used by the query engine to resolve
-   * variable display names efficiently.
+   * Answers the facts that define these things, from every collection: their
+   * supertypes, their kinds, and what they are values of.
    */
   getGroundingFacts = async (uids: Uid[]) => {
     if (uids.length === 0) return [];
@@ -511,7 +491,6 @@ export class GellishBaseService {
     uid: Uid,
     visibleCollections: Uid[] | null,
   ) => {
-    // Is this an individual or a kind?
     const classificationFact = await this._getClassificationFactImpl(
       uid,
       visibleCollections,
@@ -532,27 +511,9 @@ export class GellishBaseService {
       await this.cacheService.allDescendantsOf(OCCURRENCE_UID);
     const stateSubtypes = await this.cacheService.allDescendantsOf(STATE_UID);
 
-    // allDescendantsOf returns descendants EXCLUDING the root itself, so a root
-    // entity is absent from its own cone. Match the root explicitly so the six
-    // quintessential roots resolve to their own category (#828) instead of
-    // leaking up the hierarchy (occurrence→state, state→relation, role→aspect)
-    // or falling through to 'anything' (physical object, relation, aspect).
     const isUnderRoot = (rootUid: Uid, cone: Uid[]) =>
       uid === rootUid || cone.includes(uid);
 
-    // This precedence is mirrored by CATEGORY_PRECEDENCE
-    // (linearization/parent-order.ts), which orders lineage parents so that
-    // dispatch reaches this same category's root first (#1059). Keep them in step.
-    //
-    // Order matters: most-specific-first. The actual hierarchy is
-    // occurrence (193671) ⊂ state (790123) ⊂ relation (2850), so an occurrence
-    // is also a state-descendant and a state is also a relation-descendant.
-    // Checking occurrence before state before relation peels each off correctly:
-    // occurrences → 'occurrence', states → 'state', other relations → 'relation'.
-    // Likewise role (160170) AND information (970002) are both ⊂ aspect (790229),
-    // so both must be checked BEFORE aspect or they collapse to 'aspect'. Role and
-    // information cones are disjoint (neither contains the other), so their relative
-    // order is irrelevant (#866).
     if (isUnderRoot(PHYSICAL_OBJECT_UID, physicalObjectSubtypes)) {
       return "physical object";
     } else if (isUnderRoot(ROLE_UID, roleSubtypes)) {
@@ -649,9 +610,9 @@ export class GellishBaseService {
   };
 
   /**
-   * The roles a kind (or one of its supertypes below "anything") is granted,
-   * as player-first rows (see getPossibleRolePlayers), by fact UID. Unscoped:
-   * for `getFactsAboutKind` only.
+   * Answers the roles granted to a kind or to a supertype of it below
+   * "anything", from every collection. Each grant has the player on the left,
+   * whichever way it is stored.
    */
   getPossibleRoles = async (uid: Uid) => {
     const lineage = await this.cacheService.lineageOf(uid);
@@ -673,7 +634,6 @@ export class GellishBaseService {
   };
 
   getPartialDefs = async (uid: Uid) => {
-    // Use recursive CTE to traverse up the specialization hierarchy
     const query = `
       WITH RECURSIVE hierarchy AS (
         -- Base case: start with the given entity
@@ -786,15 +746,10 @@ export class GellishBaseService {
   getRequiredRole = async (relationUID: Uid, roleIndex: number) => {
     const specH = await this._getSpecializationHierarchyInternal(relationUID);
 
-    // Required role 1 (5944) or role 2 (5945), Gellish 2020 (#16)
     const relTypeUid: Uid = roleIndex === 1 ? REQUIRES_ROLE_1 : REQUIRES_ROLE_2;
 
     let i = 0;
     let result: Fact[] = [];
-    // NB: bound is `< length` (not `length - 1`) so the TOPMOST ancestor is
-    // queried — a role declared only high up (e.g. on the relation root) was
-    // previously skipped, returning null (and crashing validation.service which
-    // does not null-check the result). #841.
     while (i < specH.facts.length && result.length === 0) {
       const fact = specH.facts[i];
 
@@ -827,18 +782,9 @@ export class GellishBaseService {
   };
 
   /**
-   * Resolve a relation kind's EFFECTIVE required roles (#841).
-   *
-   * Walks the relation's 1146 specialization hierarchy closest-first and, for
-   * role-1 (5944) and role-2 (5945) INDEPENDENTLY, takes the closest ancestor
-   * that declares the role — so role-1 and role-2 may resolve from DIFFERENT
-   * ancestors at different heights. Returns a clean shape: the resolved role
-   * kind (uid + name) plus `definedOn` (the ancestor uid that declared it).
-   *
-   * Additive — does NOT disturb getRequiredRole1/2, whose raw-fact-row return
-   * is the contract relied on by validation.service + fact.service. Unscoped
-   * like its siblings: required roles are ontological invariants on relation
-   * kinds, not user-collection data.
+   * Answers the two roles a relation requires, each from the nearest level of
+   * its hierarchy that declares it, and that level; null for a role no level
+   * declares.
    */
   getRequiredRoles = async (
     relationUID: Uid,
@@ -868,19 +814,9 @@ export class GellishBaseService {
   };
 
   /**
-   * The shared closest-first walk behind #841's getRequiredRoles — returns the
-   * EFFECTIVE required-role FACT ROWS (raw, incl. fact_uid) for role-1 (5944)
-   * and role-2 (5945), resolved INDEPENDENTLY up the 1146 hierarchy (closest
-   * ancestor that declares each wins; either may sit on a different ancestor or
-   * on the relation itself).
-   *
-   * Extracted so two consumers can map it to their own shape without either
-   * touching the other's contract (#871):
-   *   - getRequiredRoles (#841) → { uid, name, definedOn } (clarity2 relation panel)
-   *   - the `getRequiredRoles` NATIVE envelope method → fact-uid graph currency
-   *     (the fact carries role kind = rh, defining ancestor = lh, slot = rel).
-   * The row's lh_object_uid IS the ancestor that declared the role (the query
-   * filters on it), so definedOn == role*Fact.lh_object_uid.
+   * Answers the facts that declare the two roles a relation requires, each from
+   * the nearest level of its hierarchy that declares it; null for a role no
+   * level declares.
    */
   getEffectiveRequiredRoleFacts = async (
     relationUID: Uid,
@@ -921,46 +857,31 @@ export class GellishBaseService {
   };
 
   /**
-   * The kinds that can play a role, nearest grant first (#1246): walk the
-   * role's cached lineage (the role itself, then its supertypes, nearest
-   * first) and stop at the first level with any grant; a nearer grant hides
-   * the levels above it.
-   *
-   * A grant is a fact of 5343 or one of its subtypes (#16, Gellish 2020;
-   * 2012's 4714 means something else there). Role 1 is the player, role 2
-   * the role, and which end is which is read from the fact's phrase, never
-   * its position: the library stores every grant role first with an inverse
-   * phrase (`guarded > 5343 "is by definition a role of a" > anything`), and
-   * since the role's lineage reaches 730000 its right end is inside the
-   * levels too. Relica writes grants player first with the base phrase; a
-   * phrase the relation doesn't record reads as stored.
-   *
-   * Returns that level's grants by fact UID, each as a row with the player
-   * on the LH and the granting level on the RH, whichever way it is stored
-   * (the fact's own `fact_uid`, relation and collection). Scoped: only grants
-   * in the caller's collections (and global ones); the chain itself is the
-   * full lineage either way, so validation and the details panel walk the
-   * same levels. An empty scope reads nothing.
+   * Answers the kinds that can play a role, from the grants the caller sees:
+   * the role's own, else those of its nearest supertype that has any. Each
+   * grant has the player on the left, whichever way it is stored.
    */
   getPossibleRolePlayers = async (roleUID: Uid, visibleCollections: Uid[]) => {
     if (!visibleCollections || visibleCollections.length === 0) return [];
     return this._getPossibleRolePlayersImpl(roleUID, visibleCollections);
   };
 
-  /** Unscoped: internal callers only (validation's `canPlayRoleP`). */
+  /**
+   * Answers the kinds that can play a role as `getPossibleRolePlayers` does,
+   * but from every collection.
+   */
   _getPossibleRolePlayersInternal = async (roleUID: Uid) => {
     return this._getPossibleRolePlayersImpl(roleUID, null);
   };
 
-  /** 5343 and its subtypes, from the taxonomy cache. */
+  /** Answers the relations that grant a role to a player. */
   private grantRelations = async (): Promise<Uid[]> => [
     ROLE_GRANT,
     ...(await this.cacheService.allDescendantsOf(ROLE_GRANT)),
   ];
 
   /**
-   * `facts` with the player on the LH and the role on the RH, each fact's
-   * sides read from its phrase (see getPossibleRolePlayers).
+   * Answers role grants with the player on the left and the role on the right.
    */
   private playerFirst = async (facts: Fact[]): Promise<Fact[]> => {
     if (facts.length === 0) return [];
@@ -1015,9 +936,8 @@ export class GellishBaseService {
   };
 
   /**
-   * The relations that require this role or one of its supertypes, nearest
-   * level first: the `relation > 5944|5945 > level` rows (#16). Stops at
-   * the first level with any.
+   * Answers the facts by which relations require this role, or else the nearest
+   * supertype of it that any relation requires.
    */
   getRequiringRelations = async (roleUID: Uid) => {
     const lineage = await this.cacheService.lineageOf(roleUID);
@@ -1175,7 +1095,6 @@ export class GellishBaseService {
         [uids, visibleCollections],
       );
 
-      // Group facts by UID and apply priority logic
       const factsByUid = new Map<Uid, any[]>();
 
       result.forEach((row) => {
@@ -1185,7 +1104,6 @@ export class GellishBaseService {
           factsByUid.set(uid, []);
         }
 
-        // Only the fact columns callers read
         const cleanFact = {
           fact_uid: row.fact_uid,
           lh_object_uid: row.lh_object_uid,
@@ -1200,7 +1118,6 @@ export class GellishBaseService {
           collection_name: row.collection_name,
         };
 
-        // Add optional fields only if they exist
         if (row.language_uid) cleanFact["language_uid"] = row.language_uid;
         if (row.language) cleanFact["language"] = row.language;
         if (row.approval_status)
@@ -1211,7 +1128,6 @@ export class GellishBaseService {
         factsByUid.get(uid)!.push(cleanFact);
       });
 
-      // Apply priority logic: specialization (1146) > classification (1225) > qualification (1726)
       return uids.map((uid) => {
         const facts = factsByUid.get(uid) || [];
 
@@ -1219,7 +1135,6 @@ export class GellishBaseService {
           return { uid, facts: [] };
         }
 
-        // Find facts by priority
         const specializationFacts = facts.filter(
           (f) => f.rel_type_uid === "1146",
         );
