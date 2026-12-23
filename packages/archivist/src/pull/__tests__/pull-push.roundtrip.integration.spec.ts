@@ -364,7 +364,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     expect(participants).toHaveLength(2);
 
     const { object: roundTrippedObject, facts: roundTrippedFacts } =
-      await pushService.scaffold(pullSpec, pullResult);
+      await pushService.scaffold(pullSpec, pullResult, [collectionUid]);
 
     expect(roundTrippedObject).toEqual(pullResult);
 
@@ -404,6 +404,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const { object: scaffolded, facts } = await pushService.scaffold(
       pullSpec,
       edited,
+      [collectionUid],
     );
 
     const scaffoldedParticipants = scaffolded.participants as PullEntity[];
@@ -491,7 +492,9 @@ describe("Pull/Push roundtrip (integration)", () => {
       ],
     };
 
-    const scaffoldResult = await pushService.scaffold(pullSpec, newPayload);
+    const scaffoldResult = await pushService.scaffold(pullSpec, newPayload, [
+      collectionUid,
+    ]);
     const originalDrafts = scaffoldResult.facts.map(deepCloneDraft);
     const draftsWithRealUids = await pushService.prepareDraftsForPersist(
       scaffoldResult.facts.map(deepCloneDraft),
@@ -562,6 +565,7 @@ describe("Pull/Push roundtrip (integration)", () => {
     const { facts } = await pushService.scaffold(
       pullSpec,
       payloadWithoutFactUids,
+      [collectionUid],
     );
 
     // Step 4: Verify scaffold found existing fact_uids (not placeholders)

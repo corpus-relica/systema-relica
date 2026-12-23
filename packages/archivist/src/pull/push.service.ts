@@ -3,7 +3,6 @@ import { Injectable, Inject, Optional } from "@nestjs/common";
 import { UIDService } from "../uid/uid.service";
 import { FactService } from "../fact/fact.service";
 import { GraphServicePg } from "../graph/graph.service.pg";
-import { GellishBaseService } from "../gellish-base/gellish-base.service";
 
 import { parsePullSpec } from "./pull.parse";
 import { DeleteScope } from "@relica/websocket-contracts";
@@ -46,9 +45,6 @@ export class PushService {
     @Optional()
     @Inject(GraphServicePg)
     private readonly graphService?: GraphServicePg,
-    @Optional()
-    @Inject(GellishBaseService)
-    private readonly gellishBaseService?: GellishBaseService,
   ) {}
 
   /** Answers the drafts with every temporary UID replaced by a new real one. */
@@ -182,58 +178,38 @@ export class PushService {
     return { created, updated, failed };
   }
 
-  /** Answers a thing's name, or undefined when it has none. */
-  private async fetchEntityName(uid: Uid): Promise<string | undefined> {
+  /** Answers a thing's name in the caller's collections, or undefined. */
+  private async fetchEntityName(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<string | undefined> {
     if (!this.graphService || !isStoredUid(uid)) {
       return undefined;
     }
 
     try {
-      const result = await this.graphService.execQuery<{
-        uid: Uid;
-        name: string;
-      }>("entity", [uid]);
-      if (result && result.length > 0 && result[0].name) {
-        return result[0].name;
-      }
+      return await this.graphService.findNameOf(uid, visibleCollections);
     } catch (error) {
       console.warn(`Failed to fetch name for entity ${uid}:`, error);
+      return undefined;
     }
-    return undefined;
   }
 
   /**
-   * Answers the names of these things by UID; a thing without one is left out.
+   * Answers the names these things have in the caller's collections, by UID; a
+   * thing without one is left out.
    */
   private async batchResolveEntityNames(
     uids: Uid[],
+    visibleCollections: Uid[],
   ): Promise<Map<Uid, string>> {
     const nameMap = new Map<Uid, string>();
-
-    if (!this.graphService || uids.length === 0) {
-      return nameMap;
-    }
-
-    const existingUIDs = [...new Set(uids.filter((uid) => isStoredUid(uid)))];
-
-    if (existingUIDs.length === 0) {
-      return nameMap;
-    }
-
-    try {
-      for (const uid of existingUIDs) {
-        const result = await this.graphService.execQuery<{
-          uid: Uid;
-          name: string;
-        }>("entity", [uid]);
-        if (result && result.length > 0 && result[0].name) {
-          nameMap.set(uid, result[0].name);
-        }
+    for (const uid of new Set(uids)) {
+      const name = await this.fetchEntityName(uid, visibleCollections);
+      if (name) {
+        nameMap.set(uid, name);
       }
-    } catch (error) {
-      console.warn(`Failed to batch resolve entity names:`, error);
     }
-
     return nameMap;
   }
 
@@ -285,9 +261,18 @@ export class PushService {
     return draftsWithFlags;
   }
 
+  /**
+   * Answers the facts an edited object would mean, as drafts, and the object
+   * with their UIDs. Writes nothing. Stored facts and names come only from
+   * global facts and the caller's collections: one the caller can't see is
+   * answered like one that doesn't exist.
+   * @throws if the spec recurses or goes against a relation, or if the root is
+   * a stored thing with no classification the caller can see
+   */
   async scaffold(
     spec: PullSpec,
     payload: Record<string, any>,
+    visibleCollections: Uid[],
     options: PushOptions = {},
   ): Promise<PushResult> {
     console.log("PushService: Starting scaffold process...");
@@ -308,7 +293,7 @@ export class PushService {
     const factRefs = new Map<string, Uid>();
     const scalarCache = new Map<string, PushFactDraft>();
     const entityNames = new Map<Uid, string>();
-    const factMetadata = await this.loadFactMetadata(input);
+    const factMetadata = await this.loadFactMetadata(input, visibleCollections);
 
     this.reserveProvidedPlaceholders(input, allocator);
 
@@ -334,7 +319,7 @@ export class PushService {
       const [relationUid, typeUid] = rootType;
       const classificationFactUid = allocator.next();
 
-      const typeName = await this.fetchEntityName(typeUid);
+      const typeName = await this.fetchEntityName(typeUid, visibleCollections);
 
       const classificationDraft: PushFactDraft = {
         fact_uid: classificationFactUid,
@@ -374,6 +359,7 @@ export class PushService {
         entityNames,
         classificationDraft: rootClassificationDraft,
         factMetadata,
+        visibleCollections,
       });
     }
 
@@ -394,6 +380,7 @@ export class PushService {
         scalarCache,
         entityNames,
         factMetadata,
+        visibleCollections,
       });
     }
 
@@ -416,6 +403,7 @@ export class PushService {
     if (uidsToResolve.size > 0) {
       const resolvedNames = await this.batchResolveEntityNames(
         Array.from(uidsToResolve),
+        visibleCollections,
       );
 
       for (const [uid, name] of resolvedNames.entries()) {
@@ -448,6 +436,7 @@ export class PushService {
     if (relTypeUidsToResolve.size > 0) {
       const resolvedRelTypeNames = await this.batchResolveEntityNames(
         Array.from(relTypeUidsToResolve),
+        visibleCollections,
       );
 
       for (const fact of facts) {
@@ -468,8 +457,10 @@ export class PushService {
     };
   }
 
+  /** Answers the stored facts the payload names that the caller can see, by UID. */
   private async loadFactMetadata(
     input: Record<string, any>,
+    visibleCollections: Uid[],
   ): Promise<Map<Uid, FactRow>> {
     const metadataMap = new Map<Uid, FactRow>();
 
@@ -503,8 +494,9 @@ export class PushService {
           language_uid,
           language
         FROM facts
-        WHERE fact_uid = ANY($1::text[])`,
-        [factIds],
+        WHERE fact_uid = ANY($1::text[])
+          AND (collection_uid = ANY($2::text[]) OR collection_uid IS NULL)`,
+        [factIds, visibleCollections],
       )) as FactRow[];
 
       for (const row of rows ?? []) {
@@ -609,6 +601,7 @@ export class PushService {
       classificationDraft,
       entityNames,
       factMetadata,
+      visibleCollections,
     } = params;
 
     const normalized = normalizeScalarInput(value);
@@ -633,8 +626,10 @@ export class PushService {
       let classificationFact: { fact_uid: Uid; rh_object_uid: Uid } | undefined;
 
       if (this.graphService) {
-        classificationFact =
-          await this.graphService.findClassificationFact(rootUid);
+        classificationFact = await this.graphService.findClassificationFact(
+          rootUid,
+          visibleCollections,
+        );
 
         if (!classificationFact) {
           throw new Error(
@@ -774,6 +769,7 @@ export class PushService {
       arrayIndex,
       entityNames,
       factMetadata,
+      visibleCollections,
     } = params;
 
     if (node.via === undefined) {
@@ -807,6 +803,7 @@ export class PushService {
       rel_type_uid: node.via,
       rh_object_uid: childUid,
       graphService: this.graphService,
+      visibleCollections,
     });
 
     entry._uid = childUid;
@@ -834,7 +831,7 @@ export class PushService {
       const [relationUid, typeUid] = node.type;
       const classificationFactUid = allocator.next();
 
-      const typeName = await this.fetchEntityName(typeUid);
+      const typeName = await this.fetchEntityName(typeUid, visibleCollections);
 
       classificationDraft = {
         fact_uid: classificationFactUid,
@@ -883,6 +880,7 @@ export class PushService {
         scalarCache,
         entityNames,
         factMetadata,
+        visibleCollections,
       });
     }
 
@@ -904,6 +902,7 @@ export class PushService {
       arrayIndex,
       entityNames,
       factMetadata,
+      visibleCollections,
     } = params;
 
     if (node.via === undefined) {
@@ -949,6 +948,7 @@ export class PushService {
         const existingFact = await this.graphService.findFactByRelationship(
           parentUid,
           node.via,
+          visibleCollections,
         );
 
         if (existingFact) {
@@ -958,6 +958,7 @@ export class PushService {
               node.via,
               node.fieldColumn,
               scalarStringValue,
+              visibleCollections,
             );
 
           const providedFactUid = normalized.factUid;
@@ -982,13 +983,14 @@ export class PushService {
           } else {
             let newRhUid: Uid;
 
-            if (node.type && this.gellishBaseService) {
+            if (node.type) {
               const [relationUid, typeUid] = node.type;
               const existingEntityUid =
-                await this.gellishBaseService.findEntityByClassificationAndName(
+                await this.graphService.findClassifiedEntityByName(
                   relationUid,
                   typeUid,
                   scalarStringValue,
+                  visibleCollections,
                 );
 
               if (existingEntityUid) {
@@ -1019,6 +1021,7 @@ export class PushService {
             field_name: node.fieldColumn,
             field_value: scalarStringValue,
             graphService: this.graphService,
+            visibleCollections,
           });
           factUid = resolved.factUid;
           wasExisting = resolved.wasExisting;
@@ -1046,6 +1049,7 @@ export class PushService {
           field_name: node.fieldColumn,
           field_value: scalarStringValue,
           graphService: this.graphService,
+          visibleCollections,
         });
         factUid = resolved.factUid;
         wasExisting = resolved.wasExisting;
@@ -1108,6 +1112,7 @@ export class PushService {
         rel_type_uid: relationUid,
         rh_object_uid: typeUid,
         graphService: this.graphService,
+        visibleCollections,
       });
 
       const classificationDraft: PushFactDraft = {
@@ -1238,6 +1243,7 @@ interface ProcessNodeBase {
   entityNames: Map<Uid, string>;
   classificationDraft?: PushFactDraft;
   factMetadata: Map<Uid, FactRow>;
+  visibleCollections: Uid[];
 }
 
 interface ProcessNodeParams extends ProcessNodeBase {}
@@ -1255,6 +1261,7 @@ interface ProcessRootFieldParams {
   entityNames: Map<Uid, string>;
   classificationDraft?: PushFactDraft;
   factMetadata: Map<Uid, FactRow>;
+  visibleCollections: Uid[];
 }
 
 interface ApplyFieldParams {
@@ -1352,6 +1359,7 @@ async function resolveFactUid(params: {
   field_name?: string;
   field_value?: string;
   graphService?: GraphServicePg;
+  visibleCollections: Uid[];
 }): Promise<{ factUid: Uid; wasExisting: boolean; rh_object_uid?: Uid }> {
   const {
     providedFactUid,
@@ -1364,6 +1372,7 @@ async function resolveFactUid(params: {
     field_name,
     field_value,
     graphService,
+    visibleCollections,
   } = params;
 
   if (providedFactUid !== undefined) {
@@ -1393,6 +1402,7 @@ async function resolveFactUid(params: {
       rel_type_uid,
       field_name,
       field_value,
+      visibleCollections,
     );
 
     if (result) {
@@ -1413,6 +1423,7 @@ async function resolveFactUid(params: {
       lh_object_uid,
       rel_type_uid,
       rh_object_uid,
+      visibleCollections,
     );
 
     if (existingFactUid) {

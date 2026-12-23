@@ -40,6 +40,30 @@ export class CommitOutcomeUnknownError extends Error {
   }
 }
 
+const LOOKUP_COLUMNS = [
+  "lh_object_name",
+  "lh_role_name",
+  "lh_context_name",
+  "rel_type_name",
+  "rh_object_name",
+  "rh_role_name",
+  "uom_name",
+  "partial_definition",
+  "full_definition",
+  "collection_name",
+  "validity_context_name",
+  "language",
+  "remarks",
+  "approval_status",
+  "author",
+  "reference",
+  "intention",
+];
+
+/** SQL: the fact is global or in one of the collections in this parameter. */
+const visibleIn = (parameter: string) =>
+  `(collection_uid = ANY(${parameter}::text[]) OR collection_uid IS NULL)`;
+
 @Injectable()
 export class GraphServicePg {
   private readonly logger = new Logger(GraphServicePg.name);
@@ -310,18 +334,14 @@ export class GraphServicePg {
   }
 
   /**
-   * Find existing fact by semantic triplet (lh_object_uid, rel_type_uid, rh_object_uid)
-   * Used by scaffold to determine if a relationship already exists in the database
-   * @param lh_object_uid Left-hand object UID
-   * @param rel_type_uid Relation type UID
-   * @param rh_object_uid Right-hand object UID
-   * @returns fact_uid if found, undefined if not found
-   * @throws Error if database query fails
+   * Answers the UID of a fact with this triple, among global facts and those
+   * of the caller's collections; undefined when there is none.
    */
   async findFactByTriplet(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
     rh_object_uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<Uid | undefined> {
     const query = `
       SELECT fact_uid
@@ -329,6 +349,7 @@ export class GraphServicePg {
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND rh_object_uid = $3
+        AND ${visibleIn("$4")}
       LIMIT 1
     `;
 
@@ -337,78 +358,44 @@ export class GraphServicePg {
         lh_object_uid,
         rel_type_uid,
         rh_object_uid,
+        visibleCollections,
       ]);
-
-      if (result.rows.length > 0) {
-        return result.rows[0].fact_uid;
-      }
-
-      // No existing fact found - this is valid, will CREATE new fact
-      return undefined;
+      return result.rows[0]?.fact_uid;
     } catch (error) {
       this.logger.error(
         `Database error during fact triplet lookup (${lh_object_uid}, ${rel_type_uid}, ${rh_object_uid}):`,
         error,
       );
-      // Re-throw error - don't silently create duplicate facts on DB errors
       throw new Error(`Failed to lookup fact by triplet: ${error.message}`);
     }
   }
 
   /**
-   * Find existing fact by semantic triplet with field-based lookup
-   * Used by scaffold to determine if a relationship already exists when we have
-   * the field value but not the rh_object_uid (e.g., for _field specs)
-   *
-   * @param lh_object_uid Left-hand object UID
-   * @param rel_type_uid Relation type UID
-   * @param field_name Name of the field to match (must be whitelisted)
-   * @param field_value Value to match in the specified field
-   * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
-   * @throws Error if field_name is not whitelisted or if database query fails
+   * Answers a fact of this thing and relation whose column holds this value,
+   * among global facts and those of the caller's collections; undefined when
+   * there is none.
+   * @throws if the column isn't one a fact may be looked up by
    */
   async findFactByTripletAndField(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
     field_name: string,
     field_value: string,
+    visibleCollections: Uid[],
   ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
-    // Whitelist of allowed field names from Fact interface
-    const allowedFields = [
-      "lh_object_name",
-      "lh_role_name",
-      "lh_context_name",
-      "rel_type_name",
-      "rh_object_name",
-      "rh_role_name",
-      "uom_name",
-      "partial_definition",
-      "full_definition",
-      "collection_name",
-      "validity_context_name",
-      "language",
-      "remarks",
-      "approval_status",
-      // Not effective_from or latest_update: they are timestamptz since
-      // migration 036 (#1453), never compared with text
-      "author",
-      "reference",
-      "intention",
-    ];
-
-    if (!allowedFields.includes(field_name)) {
+    if (!LOOKUP_COLUMNS.includes(field_name)) {
       throw new Error(
-        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${allowedFields.join(", ")}`,
+        `Invalid field name for fact lookup: ${field_name}. Must be one of: ${LOOKUP_COLUMNS.join(", ")}`,
       );
     }
 
-    // Construct query with validated field name (safe from SQL injection)
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
         AND ${field_name} = $3
+        AND ${visibleIn("$4")}
       LIMIT 1
     `;
 
@@ -417,22 +404,14 @@ export class GraphServicePg {
         lh_object_uid,
         rel_type_uid,
         field_value,
+        visibleCollections,
       ]);
-
-      if (result.rows.length > 0) {
-        const foundFactUid = result.rows[0].fact_uid;
-        const foundRhUid = result.rows[0].rh_object_uid;
-        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
-      }
-
-      // No existing fact found - this is valid, will CREATE new fact
-      return undefined;
+      return result.rows[0];
     } catch (error) {
       this.logger.error(
         `Database error during fact triplet+field lookup (${lh_object_uid}, ${rel_type_uid}, ${field_name}='${field_value}'):`,
         error,
       );
-      // Re-throw error - don't silently create duplicate facts on DB errors
       throw new Error(
         `Failed to lookup fact by triplet and field: ${error.message}`,
       );
@@ -440,31 +419,28 @@ export class GraphServicePg {
   }
 
   /**
-   * Find the classification fact for an entity (rel_type_uid = 1225)
-   * Used when updating root fields on existing entities
+   * Answers a classification (1225) of this thing, among global facts and
+   * those of the caller's collections; undefined when there is none.
    */
   async findClassificationFact(
     lh_object_uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = '1225'
+        AND ${visibleIn("$2")}
       LIMIT 1
     `;
 
     try {
-      const result = await this.query(query, [lh_object_uid]);
-
-      if (result.rows.length > 0) {
-        const foundFactUid = result.rows[0].fact_uid;
-        const foundRhUid = result.rows[0].rh_object_uid;
-        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
-      }
-
-      // No classification fact found - entity doesn't exist or hasn't been classified
-      return undefined;
+      const result = await this.query(query, [
+        lh_object_uid,
+        visibleCollections,
+      ]);
+      return result.rows[0];
     } catch (error) {
       this.logger.error(
         `Database error during classification fact lookup for entity ${lh_object_uid}:`,
@@ -475,38 +451,31 @@ export class GraphServicePg {
   }
 
   /**
-   * Find existing fact by relationship only (lh_object_uid, rel_type_uid)
-   * Used for singular (non-array) relationships where only one fact can exist
-   * For example: start_point has only ONE value, so we can find it without knowing the rh_object_uid
-   *
-   * @param lh_object_uid Left-hand object UID
-   * @param rel_type_uid Relation type UID
-   * @returns Object with fact_uid and rh_object_uid if found, undefined if not found
-   * @throws Error if database query fails
+   * Answers a fact of this thing and relation, whatever its right side, among
+   * global facts and those of the caller's collections; undefined when there
+   * is none.
    */
   async findFactByRelationship(
     lh_object_uid: Uid,
     rel_type_uid: Uid,
+    visibleCollections: Uid[],
   ): Promise<{ fact_uid: Uid; rh_object_uid: Uid } | undefined> {
     const query = `
       SELECT fact_uid, rh_object_uid
       FROM facts
       WHERE lh_object_uid = $1
         AND rel_type_uid = $2
+        AND ${visibleIn("$3")}
       LIMIT 1
     `;
 
     try {
-      const result = await this.query(query, [lh_object_uid, rel_type_uid]);
-
-      if (result.rows.length > 0) {
-        const foundFactUid = result.rows[0].fact_uid;
-        const foundRhUid = result.rows[0].rh_object_uid;
-        return { fact_uid: foundFactUid, rh_object_uid: foundRhUid };
-      }
-
-      // No fact found - this is valid for CREATE operations
-      return undefined;
+      const result = await this.query(query, [
+        lh_object_uid,
+        rel_type_uid,
+        visibleCollections,
+      ]);
+      return result.rows[0];
     } catch (error) {
       this.logger.error(
         `Database error during relationship lookup (${lh_object_uid}, ${rel_type_uid}):`,
@@ -516,6 +485,51 @@ export class GraphServicePg {
         `Failed to lookup fact by relationship: ${error.message}`,
       );
     }
+  }
+
+  /**
+   * Answers a name of this thing from global facts and those of the caller's
+   * collections; undefined when they hold none.
+   */
+  async findNameOf(
+    uid: Uid,
+    visibleCollections: Uid[],
+  ): Promise<string | undefined> {
+    const [row] = await this.execQuery<{ name: string | null }>(
+      `SELECT lh_object_uid AS uid, lh_object_name AS name
+         FROM facts
+        WHERE lh_object_uid = $1 AND ${visibleIn("$2")}
+        UNION
+       SELECT rh_object_uid AS uid, rh_object_name AS name
+         FROM facts
+        WHERE rh_object_uid = $1 AND ${visibleIn("$2")}
+        LIMIT 1`,
+      [uid, visibleCollections],
+    );
+    return row?.name || undefined;
+  }
+
+  /**
+   * Answers a thing with this name (in any case) that this relation puts under
+   * this kind, by a global fact or one of the caller's collections; undefined
+   * when there is none.
+   */
+  async findClassifiedEntityByName(
+    relationUid: Uid,
+    typeUid: Uid,
+    name: string,
+    visibleCollections: Uid[],
+  ): Promise<Uid | undefined> {
+    const [row] = await this.execQuery<{ lh_object_uid: Uid }>(
+      `SELECT lh_object_uid FROM facts
+        WHERE rel_type_uid = $1
+          AND rh_object_uid = $2
+          AND LOWER(lh_object_name) = LOWER($3)
+          AND ${visibleIn("$4")}
+        LIMIT 1`,
+      [relationUid, typeUid, name, visibleCollections],
+    );
+    return row?.lh_object_uid;
   }
 
   private convertToPostgresParams(queryName: string, params: any): any[] {

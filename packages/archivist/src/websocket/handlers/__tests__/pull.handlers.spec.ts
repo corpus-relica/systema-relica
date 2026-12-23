@@ -80,4 +80,38 @@ describe("PullHandlers", () => {
       handlers.handlePullFetch({ rootUid: "1", spec: {} } as any, {} as any),
     ).rejects.toThrow("visibleCollections array is required");
   });
+
+  it("scaffolds in the caller's collections, keeping only UIDs", async () => {
+    mockPushService.scaffold.mockResolvedValue({ object: {}, facts: [] });
+    const spec = { name: { _field: "lh_object_name" } };
+    const payload = { _uid: "42", name: "car" };
+    const options = { placeholderStart: 5 };
+    const message = {
+      spec,
+      payload,
+      options,
+      visibleCollections: ["11", 22 as any, "0"],
+    };
+
+    await handlers.handlePushScaffold(message, {} as any);
+
+    expect(mockPushService.scaffold).toHaveBeenCalledWith(
+      spec,
+      payload,
+      ["11"],
+      options,
+    );
+  });
+
+  it("refuses a scaffold without the caller's collections", async () => {
+    for (const visibleCollections of [undefined, null, "11"]) {
+      await expect(
+        handlers.handlePushScaffold(
+          { spec: {}, payload: {}, visibleCollections } as any,
+          {} as any,
+        ),
+      ).rejects.toThrow("visibleCollections array is required");
+    }
+    expect(mockPushService.scaffold).not.toHaveBeenCalled();
+  });
 });

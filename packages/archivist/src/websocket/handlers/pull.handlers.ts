@@ -18,6 +18,7 @@ interface PushScaffoldPayload {
   spec: Record<string, unknown>;
   payload: Record<string, unknown>;
   options?: Record<string, unknown>;
+  visibleCollections: Uid[];
 }
 
 @Injectable()
@@ -58,7 +59,7 @@ export class PullHandlers {
   }
 
   async handlePushScaffold(payload: PushScaffoldPayload, _client: Socket) {
-    const { spec, payload: data, options } = payload ?? {};
+    const { spec, payload: data, options, visibleCollections } = payload ?? {};
 
     if (!spec || typeof spec !== "object") {
       throw new Error("Spec object is required");
@@ -68,10 +69,15 @@ export class PullHandlers {
       throw new Error("Payload object is required");
     }
 
+    if (!Array.isArray(visibleCollections)) {
+      throw new Error("visibleCollections array is required");
+    }
+
     this.logger.debug(`Executing push scaffold`);
     const result = await this.pushService.scaffold(
       spec as PullSpec,
       data,
+      visibleCollections.filter(isUid),
       options,
     );
     return result;

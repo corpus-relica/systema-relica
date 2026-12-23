@@ -112,7 +112,6 @@ describe("who may make a collection public, E2E (#182)", () => {
         (s.factService as any).uidService,
         s.factService,
         s.graphService,
-        s.gellishBaseService,
       ),
     );
     group = (

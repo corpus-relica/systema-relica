@@ -136,7 +136,6 @@ describe("what scaffold reads for a caller, E2E (#193)", () => {
         (s.factService as any).uidService,
         s.factService,
         s.graphService,
-        s.gellishBaseService,
       ),
     );
 

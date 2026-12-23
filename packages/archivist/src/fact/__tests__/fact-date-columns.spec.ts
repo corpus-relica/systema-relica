@@ -190,7 +190,7 @@ describe("fact date columns (#1453)", () => {
     const graph = Object.create(GraphServicePg.prototype) as GraphServicePg;
     for (const column of ["effective_from", "latest_update"]) {
       await expect(
-        graph.findFactByTripletAndField("1", "2", column, "1999-05-04"),
+        graph.findFactByTripletAndField("1", "2", column, "1999-05-04", []),
       ).rejects.toThrow(`Invalid field name for fact lookup: ${column}`);
     }
   });
