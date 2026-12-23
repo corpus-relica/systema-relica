@@ -527,6 +527,7 @@ A caller sees global facts and the facts of their visible collections. This is e
 - that a listed query was changed from filtered to unfiltered;
 - that a variable holds `null` or `undefined`, when nothing at that spot looks like a scope;
 - a table name put together at run time;
+- that a call leaves out an optional scope;
 - that an issue named here has been closed;
 - reads in other packages.
 
@@ -564,9 +565,10 @@ A caller sees global facts and the facts of their visible collections. This is e
 | `fact/fact-names.ts` | `exceptionKinds` cache | the subtypes of the relations stored the other way round | sees | #178 |
 | `fact/fact.service.ts` | `getSubtypesCone` cache; `getClassified` cache; `getAllRelatedFactsImpl` cache ×2; `getRelatedOnUIDSubtypeCone` cache; `getFactInstancesOfRelation` cache | the subtypes of a kind or relation; the facts themselves are read in the caller's collections | sees | #178 |
 | `fact/fact.service.ts` | `getFactsAboutKind` helper ×3; `getFactsAboutRole` helper; `getFactsAboutOccurrence` helper ×2; `getFactsAboutRelation` helper ×2 | a kind's partial definitions and role rules, beside facts that are scoped | sees | #195, #104: these four parts ignore the collections the action is given. Portal, the only way in from outside, has no route to it |
-| `fact/fact.service.ts` | `upsertFact` helper; `assertUpdatesAllowed` helper; `assertUpdatesKeepGrounded` helper | the stored fact an update names | no | safe: access is decided on it before anything is answered, and a hidden fact answers as not found |
+| `fact/fact.service.ts` | `upsertFact` helper; `assertUpdatesAllowed` helper | the stored fact an update names | no | safe: access is decided on it before anything is answered, and a hidden fact answers as not found |
+| `fact/fact.service.ts` | `assertUpdatesKeepGrounded` helper | the stored facts a batch of updates names | is refused | #195: a hidden fact takes part in the check, so a refusal can tell that it exists and something of what it says |
 | `fact/fact.service.ts` | `confirmFact` sql; `confirmFactInRelationCone` cache, sql | a fact by its triple, or by lists of ends and relations | no | #195: no request reaches them today; they take no collections, so a route to them would answer hidden facts |
-| `fact/fact.service.ts` | `deleteFact` helper ×3; `deleteFacts` helper ×3 | the stored fact, the uses of a value, and whether the thing stays defined | is refused | #190, #195: a hidden use stops the delete with the generic denial, but a hidden mention of a thing losing its last definition is told |
+| `fact/fact.service.ts` | `deleteFact` helper ×3; `deleteFacts` helper ×3 | the stored fact, the uses of a value, and whether the thing stays defined | is refused | #190, #195: a hidden use stops the delete with the generic denial, but a hidden mention of a thing losing its last definition is told, and `deleteFacts` counts hidden facts in the request as gone |
 | `fact/fact.service.ts` | `collectionNameOf` helper | the name of the collection a fact is written to | sees | #196 |
 | `fact/fact.service.ts` | `submitBinaryFact` scope ×2; `submitBinaryFacts` scope ×2 | phrases and duplicates | no | safe: the caller's collections are passed in; null only for internal writers, which describe no caller |
 | `fact/fact.service.ts` | `checkBatch` scope | relation phrases | no | safe: null means public and global phrases only here, not every collection. The names it fills in are listed under `fact/fact-names.ts` |
@@ -599,7 +601,7 @@ A caller sees global facts and the facts of their visible collections. This is e
 | `gellish-base/gellish-base.service.ts` | `getRequiredRole` helper, sql; `getEffectiveRequiredRoleFacts` helper, sql; `getRequiredRole1` helper; `getRequiredRole2` helper; `getRequiredRoles` helper; `getRequiringRelations` cache, sql | the roles a relation requires, and the relations that require a role | sees, is refused | #104 |
 | `gellish-base/gellish-base.service.ts` | `_getPossibleRolePlayersInternal` scope; `grantRelations` cache; `_getPossibleRolePlayersImpl` cache, sql | who may play a role | sees, is refused | #104, #178 |
 | `gellish-base/gellish-base.service.ts` | `playerFirst` scope | which end of a grant is the player | no | safe: null means public and global phrases only here, not every collection |
-| `gellish-base/gellish-base.service.ts` | `_getFactInternal` scope | one stored fact by its UID | no | safe: its callers decide access on the fact before answering, and a hidden one answers as not found |
+| `gellish-base/gellish-base.service.ts` | `_getFactInternal` scope | one stored fact by its UID | is refused | #195: its callers decide access on the fact before answering, except `assertUpdatesKeepGrounded` |
 | `gellish-base/gellish-base.service.ts` | `_getDefinitiveFactsInternal` scope | a thing's defining facts | sees | #190, #196: used by `relateByTriple` |
 | `graph/graph.service.pg.ts` | `findFactByTriplet` sql; `findFactByTripletAndField` sql; `findClassificationFact` sql; `findFactByRelationship` sql | stored facts by triple, field, classification or relation, for scaffold | sees | #193 |
 | `graph/queries.pg.ts` | `entity` sql | any name of a thing | sees | #193: scaffold runs it by its name |

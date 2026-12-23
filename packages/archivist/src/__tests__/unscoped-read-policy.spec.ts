@@ -12,7 +12,7 @@ const KINDS = ["sql", "cache", "helper", "scope"] as const;
 type Kind = (typeof KINDS)[number];
 
 const FACT_TABLES =
-  /(?<!\bDELETE\s+)\b(?:FROM|JOIN)\s+(?:public\.)?(?:facts|fact_history|fact_rows|entities|entity_embeddings)\b/;
+  /(?<!\bDELETE\s+)\b(?:FROM|JOIN)\s+(?:public\.)?(?:facts|fact_history|fact_rows|entities|entity_embeddings)\b/i;
 const CACHE_READERS =
   /^(?:lineageOf|allDescendantsOf|hasSubtype|coneOf|conesOf)$/;
 const CACHE_KEY = /\brlc:entity:/;
@@ -95,6 +95,9 @@ function isEmptyScope(node: ts.Node): boolean {
       (isEmpty(whenFalse) && SCOPE_VALUE.test(whenTrue.getText())) ||
       (isEmpty(whenTrue) && SCOPE_VALUE.test(whenFalse.getText()))
     );
+  }
+  if (ts.isPropertyAssignment(node)) {
+    return isEmpty(node.initializer) && SCOPE_NAME.test(node.name.getText());
   }
   if (ts.isBinaryExpression(node)) {
     const operator = node.operatorToken.kind;
@@ -318,7 +321,7 @@ describe("the detector of reads across collections", () => {
       sample(`
 const query = \`SELECT * FROM facts\`;
 class A {
-  read() { return this.db.run("SELECT 1 FROM x JOIN fact_rows r ON true"); }
+  read() { return this.db.run("select 1 from x join fact_rows r on true"); }
   drop() { return this.db.run("DELETE FROM facts"); }
 }`),
     ).toEqual({ "a.ts query sql": 1, "a.ts read sql": 1 });
@@ -365,6 +368,7 @@ class A {
       ? { collections: ctx.visibleCollections }
       : undefined;
   }
+  asProperty(uid) { return this.facts({ uid, visibleCollections: null }); }
   byDefault(uid, visibleCollections = null) { return uid; }
   notAScope(a) { return JSON.stringify(a, null, 2) + (a.name ?? null); }
 }`),
@@ -374,6 +378,7 @@ class A {
       "a.ts nullish scope": 1,
       "a.ts ternary scope": 1,
       "a.ts asUndefined scope": 1,
+      "a.ts asProperty scope": 1,
       "a.ts byDefault scope": 1,
     });
   });
