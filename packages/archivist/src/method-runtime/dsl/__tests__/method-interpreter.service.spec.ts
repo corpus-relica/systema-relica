@@ -2610,6 +2610,33 @@ $ref > 1225 > $missing
       expect(result.deletedFacts).toEqual(["7001", "9999"]);
     });
 
+    it("gives a name that a for_each borrowed its own value back after the loop", async () => {
+      mockQueryExecute.mockResolvedValueOnce(
+        gelResult([
+          {
+            fact_uid: "7001",
+            lh_object_uid: "100001",
+            lh_object_name: "E",
+            rh_object_uid: "200001",
+            rh_object_name: "P1",
+          },
+        ]),
+      );
+
+      const definition = [
+        "let $f = 9999",
+        "let [$fuid, $entity] = query: $entityUid > 1260 > *",
+        "for_each $f in $fuid:",
+        "  deprecate: $f",
+        "deprecate: $f",
+      ].join("\n");
+      mockCtx.params = {};
+
+      const result = await interpreter.execute(definition, mockCtx);
+
+      expect(result.deletedFacts).toEqual(["7001", "9999"]);
+    });
+
     it("should use single collection for_each (only factUids)", async () => {
       const mockRows = [
         {

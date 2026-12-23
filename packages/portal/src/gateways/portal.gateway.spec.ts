@@ -1616,6 +1616,30 @@ describe("PortalGateway", () => {
     ]);
   });
 
+  it("marks the caller's own and default collections on the plain collection list too", async () => {
+    const client = createClient("socket-collections-plain");
+    setConnectedClient(client, {
+      visibleCollections: ["11", "202", "303"],
+      ownedCollections: ["11", "303"],
+    });
+    archivistClient.getEntityCollections.mockResolvedValueOnce([
+      { uid: "11" },
+      { uid: "202" },
+      { uid: "303" },
+    ]);
+
+    const response = await gateway.handleGetCollections(
+      client as any,
+      createMessage({ userId: 7 }),
+    );
+
+    expect(response.data).toEqual([
+      { uid: "11", isOwned: true, isDefault: true },
+      { uid: "202", isOwned: false, isDefault: false },
+      { uid: "303", isOwned: true, isDefault: false },
+    ]);
+  });
+
   it("blocks getEntityCollections when session has no visible collections", async () => {
     const client = createClient("socket-collections-denied");
     setConnectedClient(client, { visibleCollections: [] });
@@ -2884,6 +2908,22 @@ describe("PortalGateway", () => {
         createMessage({ userId: 999, query: "? > 1146 > 730044" }),
       );
 
+      expect(prismClient.validateGelQuery).toHaveBeenCalledWith({
+        userId: "7",
+        query: "? > 1146 > 730044",
+      });
+    });
+
+    it("checks a GEL query for a session with no collections", async () => {
+      const client: any = createClient("socket-validate-no-collections");
+      setConnectedClient(client, { visibleCollections: [] });
+
+      const response = await gateway.handleValidateGelQuery(
+        client,
+        createMessage({ query: "? > 1146 > 730044" }),
+      );
+
+      expect(response.success).toBe(true);
       expect(prismClient.validateGelQuery).toHaveBeenCalledWith({
         userId: "7",
         query: "? > 1146 > 730044",
