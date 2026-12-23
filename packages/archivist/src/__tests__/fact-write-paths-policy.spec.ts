@@ -32,7 +32,7 @@ const SQL_WRITERS: Record<string, { count: number; follows: string }> = {
     follows: "collection create: thingChanged (a 1225, no taxonomy effect)",
   },
   "archivist/src/graph/queries.pg.ts": {
-    count: 4,
+    count: 3,
     follows: "the write templates; their users are checked below",
   },
   "prism/src/batch/batch.service.ts": {
@@ -51,7 +51,6 @@ const TEMPLATE_USERS: Record<string, string[]> = {
   createFact: ["archivist/src/fact/fact.service.ts"],
   deleteFactQuery: ["archivist/src/fact/fact.service.ts"],
   deleteEntityQuery: ["archivist/src/entity/entity.service.ts"],
-  removeSupertypeQuery: [],
 };
 
 function sources(dir: string): string[] {

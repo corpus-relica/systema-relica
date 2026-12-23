@@ -5,82 +5,6 @@
 import { isDateUidSql, uidOrderSql } from "@relica/types";
 import { byFactUid } from "./uid-order";
 
-// Simple fact lookup by UID
-export const fact = `
-  SELECT * FROM facts WHERE fact_uid = $1
-`;
-
-// Multiple facts by UIDs
-export const facts = `
-  SELECT * FROM facts WHERE fact_uid = ANY($1::text[])
-`;
-
-// Entity lookup - entities table doesn't exist yet, so query facts by object UID
-export const entity = `
-  SELECT DISTINCT
-    lh_object_uid as uid,
-    lh_object_name as name
-  FROM facts
-  WHERE lh_object_uid = $1
-  UNION
-  SELECT DISTINCT
-    rh_object_uid as uid,
-    rh_object_name as name
-  FROM facts
-  WHERE rh_object_uid = $1
-  LIMIT 1
-`;
-
-// Multiple entities by UIDs
-export const entities = `
-  SELECT DISTINCT
-    uid,
-    name
-  FROM (
-    SELECT DISTINCT lh_object_uid as uid, lh_object_name as name
-    FROM facts
-    WHERE lh_object_uid = ANY($1::text[])
-    UNION
-    SELECT DISTINCT rh_object_uid as uid, rh_object_name as name
-    FROM facts
-    WHERE rh_object_uid = ANY($1::text[])
-  ) as entities
-`;
-
-// Get partial definitions traversing up the specialization hierarchy
-export const partialDefs = `
-  WITH RECURSIVE hierarchy AS (
-    -- Base case: start from the given entity
-    SELECT
-      f.partial_definition,
-      f.lh_object_uid as source_uid,
-      f.rh_object_uid,
-      1 as depth
-    FROM facts f
-    WHERE f.lh_object_uid = $1
-      AND f.rel_type_uid = '1146'  -- specialization relation
-      AND f.partial_definition IS NOT NULL
-
-    UNION ALL
-
-    -- Recursive case: traverse up the hierarchy
-    SELECT
-      f.partial_definition,
-      f.lh_object_uid as source_uid,
-      f.rh_object_uid,
-      h.depth + 1
-    FROM facts f
-    INNER JOIN hierarchy h ON f.lh_object_uid = h.rh_object_uid
-    WHERE f.rel_type_uid = '1146'
-      AND f.partial_definition IS NOT NULL
-      AND h.rh_object_uid != '730000'  -- stop at entity (top of hierarchy)
-      AND h.depth < 20  -- prevent infinite recursion
-  )
-  SELECT partial_definition, source_uid
-  FROM hierarchy
-  ORDER BY depth
-`;
-
 /**
  * The name a fact row gives its left-hand thing, for name search (#959). A
  * name fact (1980 and its subtypes) relates a thing to itself and carries the
@@ -570,103 +494,6 @@ export const countUIDSearchQuery = `
     )
 `;
 
-// Specialization hierarchy - finds paths from an entity to the top (730000)
-// This is complex in SQL and might need multiple approaches
-export const specializationHierarchy = `
-  WITH RECURSIVE hierarchy AS (
-    -- Direct specialization to entity (730000)
-    SELECT
-      f.fact_uid,
-      f.lh_object_uid as start_uid,
-      f.rh_object_uid as end_uid,
-      f.rel_type_uid,
-      ARRAY[f.fact_uid] as path,
-      ARRAY[f.lh_object_uid, f.rh_object_uid] as node_path,
-      1 as depth
-    FROM facts f
-    WHERE f.lh_object_uid = $1
-      AND f.rel_type_uid = ANY($2::text[])
-      AND f.rh_object_uid = '730000'
-
-    UNION ALL
-
-    -- Recursive specializations
-    SELECT
-      f.fact_uid,
-      h.start_uid,
-      f.rh_object_uid as end_uid,
-      f.rel_type_uid,
-      h.path || f.fact_uid,
-      h.node_path || f.rh_object_uid,
-      h.depth + 1
-    FROM facts f
-    INNER JOIN hierarchy h ON f.lh_object_uid = h.end_uid
-    WHERE f.rel_type_uid = '1146'  -- only follow specialization relations
-      AND NOT f.rh_object_uid = ANY(h.node_path)  -- prevent cycles
-      AND h.depth < 100  -- max depth
-  )
-  SELECT * FROM hierarchy
-  WHERE end_uid = '730000'  -- only paths that reach the top
-`;
-
-// All subtype paths - finds all entities that specialize the given entity
-export const allSubtypePaths = `
-  WITH RECURSIVE subtypes AS (
-    -- Direct subtypes
-    SELECT
-      f.fact_uid,
-      f.lh_object_uid,
-      f.rh_object_uid,
-      ARRAY[f.fact_uid] as path,
-      ARRAY[f.lh_object_uid] as node_path,
-      1 as depth
-    FROM facts f
-    WHERE f.rh_object_uid = $1
-      AND f.rel_type_uid = '1146'  -- specialization relation
-
-    UNION ALL
-
-    -- Recursive subtypes (entities that specialize the subtypes)
-    SELECT
-      f.fact_uid,
-      f.lh_object_uid,
-      f.rh_object_uid,
-      s.path || f.fact_uid,
-      s.node_path || f.lh_object_uid,
-      s.depth + 1
-    FROM facts f
-    INNER JOIN subtypes s ON f.rh_object_uid = s.lh_object_uid
-    WHERE f.rel_type_uid = '1146'
-      AND NOT f.lh_object_uid = ANY(s.node_path)  -- prevent cycles
-      AND s.depth < 10  -- max depth as in original query
-  )
-  SELECT * FROM subtypes
-`;
-
-// Specialization fact for a specific entity
-// $2: visibleCollections (text[] | null) — null bypasses filter (internal use)
-export const specializationFact = `
-  SELECT * FROM facts
-  WHERE rel_type_uid = '1146' AND lh_object_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Qualification fact (aspect/property)
-// $2: visibleCollections (text[] | null)
-export const qualificationFact = `
-  SELECT * FROM facts
-  WHERE rel_type_uid = '1726' AND lh_object_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Qualifications of an entity (where entity is qualified by something)
-// $2: visibleCollections (text[] | null)
-export const qualificationsFact = `
-  SELECT * FROM facts
-  WHERE rel_type_uid = '1726' AND rh_object_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
 // Get supertypes of an entity
 // $2: visibleCollections (text[] | null)
 export const supertypes = `
@@ -696,38 +523,6 @@ export const classified = `
 export const classifiedMultiple = `
   SELECT * FROM facts
   WHERE rh_object_uid = ANY($1::text[]) AND rel_type_uid = '1225'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Classification fact for an entity
-// $2: visibleCollections (text[] | null)
-export const classificationFact = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = '1225'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Get fact by fact_uid
-// $2: visibleCollections (text[] | null)
-export const factFromFactUID = `
-  SELECT * FROM facts
-  WHERE fact_uid = $1
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Synonyms (self-referential)
-// $2: visibleCollections (text[] | null)
-export const synonyms = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = '1981'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Inverses (self-referential)
-// $2: visibleCollections (text[] | null)
-export const inverses = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rh_object_uid = $1 AND rel_type_uid = '1986'
     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
@@ -764,53 +559,6 @@ export const createFact = `
 export const factsAboutIndividual = `
   SELECT * FROM facts
   WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Intrinsic aspects definition
-// $2: visibleCollections (text[] | null)
-export const intrinsicAspectsDef = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = '5848'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Qualitative aspects definition
-// $2: visibleCollections (text[] | null)
-export const qualitativeAspectsDef = `
-  SELECT * FROM facts
-  WHERE lh_object_uid = $1 AND rel_type_uid = '5283'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Qualifications of an aspect
-// $2: visibleCollections (text[] | null)
-export const qualificationsOfAspect = `
-  SELECT * FROM facts
-  WHERE rh_object_uid = $1 AND rel_type_uid = '1726'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Intended functions definition
-export const intendedFunctionsDef = `
-  SELECT * FROM facts
-  WHERE rel_type_uid = '5536'
-`;
-
-// Parts definition
-// $2: visibleCollections (text[] | null)
-export const partsDef = `
-  SELECT * FROM facts
-  WHERE (lh_object_uid = $1 OR rh_object_uid = $1) AND rel_type_uid = '5519'
-    AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-// Collections definition
-// $2: visibleCollections (text[] | null)
-export const collectionsDef = `
-  SELECT * FROM facts
-  WHERE (lh_object_uid = $1 OR rh_object_uid = $1)
-    AND (rel_type_uid = '5713' OR rel_type_uid = '5013')
     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
 `;
 
@@ -873,53 +621,6 @@ export const countFactsByRelationTypeQuery = `
   SELECT COUNT(*)::int as total FROM facts
   WHERE rel_type_uid = ANY($1::text[])
     AND ($2::text[] IS NULL OR collection_uid = ANY($2::text[]) OR collection_uid IS NULL)
-`;
-
-/////////////////////////////////////////////////////////////
-// Kind management queries
-/////////////////////////////////////////////////////////////
-
-// Get list of kinds with sorting and pagination
-// $5: visibleCollections (text[] | null)
-export const getListOfKindsQuery = `
-  SELECT * FROM facts
-  WHERE (rel_type_uid = '1146' OR rel_type_uid = '1726')
-    AND ($5::text[] IS NULL OR collection_uid = ANY($5::text[]) OR collection_uid IS NULL)
-  ORDER BY
-    CASE WHEN $1 = 'ASC' THEN
-      CASE $2
-        WHEN 'lh_object_name' THEN lh_object_name
-        WHEN 'rh_object_name' THEN rh_object_name
-        WHEN 'fact_uid' THEN lpad(fact_uid, 20, '0')
-        ELSE lh_object_name
-      END
-    END ASC,
-    CASE WHEN $1 = 'DESC' THEN
-      CASE $2
-        WHEN 'lh_object_name' THEN lh_object_name
-        WHEN 'rh_object_name' THEN rh_object_name
-        WHEN 'fact_uid' THEN lpad(fact_uid, 20, '0')
-        ELSE lh_object_name
-      END
-    END DESC
-  OFFSET $3 LIMIT $4
-`;
-
-// Count kinds
-// $1: visibleCollections (text[] | null)
-export const countKindsQuery = `
-  SELECT COUNT(*)::int as total FROM facts
-  WHERE (rel_type_uid = '1146' OR rel_type_uid = '1726')
-    AND ($1::text[] IS NULL OR collection_uid = ANY($1::text[]) OR collection_uid IS NULL)
-`;
-
-// Remove supertype
-export const removeSupertypeQuery = `
-  DELETE FROM facts
-  WHERE lh_object_uid = $1
-    AND rh_object_uid = $2
-    AND rel_type_uid = '1146'
-  RETURNING *
 `;
 
 // All related facts between two entities
