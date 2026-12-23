@@ -7,7 +7,6 @@ import {
   CREATE_DENIED_MESSAGE,
   UPDATE_DENIED_MESSAGE,
 } from "@relica/websocket-contracts";
-import { WebSocketErrors } from "@relica/websocket-contracts/server";
 import { PortalGateway } from "./portal.gateway";
 import { CollectionsService } from "../shared/services/collections.service";
 import { ApertureWebSocketClientService } from "../shared/services/aperture-websocket-client.service";
@@ -822,7 +821,11 @@ describe("PortalGateway", () => {
         (gateway as any).forwardDenial(async () => {
           throw refusal;
         }),
-      ).rejects.toEqual(WebSocketErrors.badRequest(refusal.message));
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        statusCode: 400,
+        message: refusal.message,
+      });
     });
 
     it("fact:validate sends the session's collections and ignores any in the request", async () => {

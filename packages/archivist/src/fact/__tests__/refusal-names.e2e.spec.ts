@@ -109,14 +109,16 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       ),
   };
 
-  const misname = { otherUid: "", name: "x" };
-  const dryRuns: Record<string, (uid: Uid) => Promise<unknown>> = {
+  const dryRunsOf = (
+    method: string,
+    params: Record<string, unknown>,
+  ): Record<string, (uid: Uid) => Promise<unknown>> => ({
     "dry run": (otherUid) =>
       settled(
         s.runtime.dryRunInvoke(
           bobsThing,
-          "fx_misname",
-          { ...misname, otherUid },
+          method,
+          { ...params, otherUid },
           [...bob.visibleCollections],
           bobs,
           bobs,
@@ -125,19 +127,15 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
     "script dry run": (otherUid) =>
       settled(
         s.runtime.dryRunScript(
-          [
-            {
-              target: bobsThing,
-              method: "fx_misname",
-              args: { ...misname, otherUid },
-            },
-          ] as any,
+          [{ target: bobsThing, method, args: { ...params, otherUid } }] as any,
           [...bob.visibleCollections],
           bobs,
           bobs,
         ),
       ),
-  };
+  });
+  const dryRuns = dryRunsOf("fx_misname", { name: "x" });
+  const namingRuns = dryRunsOf("fx_name", {});
 
   const blind = (answer: unknown, uid: Uid) =>
     JSON.stringify(answer)
@@ -280,6 +278,17 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
         "return $other",
       ].join("\n"),
     });
+    await defineFixtureMethod(s.author, {
+      name: "fx_name",
+      kindUid: kind,
+      params: [{ name: "otherUid", type: "uid", required: true }],
+      dsl: [
+        "let $other = $otherUid.$otherName",
+        "let $self = $entityUid.$entityName",
+        "$other > 1190 > $self",
+        "return $other",
+      ].join("\n"),
+    });
   }, 60000);
 
   afterAll(async () => {
@@ -305,6 +314,17 @@ describe("a refusal names only what the caller can see, E2E (#183)", () => {
       const answer = await run(hidden.left);
       expect(JSON.stringify(answer)).not.toMatch(HERS);
       expect(refuses(answer)).toBe(true);
+    }
+    for (const run of Object.values(namingRuns)) {
+      const answer = await run(labelled);
+      expect(JSON.stringify(answer)).not.toMatch(HERS);
+      expect(answer).toMatchObject({
+        answer: {
+          wouldCreate: [
+            { lh_object_uid: labelled, lh_object_name: "fx public label" },
+          ],
+        },
+      });
     }
   });
 

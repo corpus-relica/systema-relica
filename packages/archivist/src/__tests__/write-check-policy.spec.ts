@@ -5,7 +5,7 @@ import * as ts from "typescript";
 const SRC = join(__dirname, "..");
 
 const WRITES_FACTS =
-  /\b(?:INSERT\s+INTO|UPDATE)\s+(?:public\.)?(?:facts|fact_history)\b/;
+  /\b(?:INSERT\s+INTO|UPDATE)\s+(?:public\.)?(?:facts|fact_history)\b/i;
 const WRITE_TEMPLATES = new Set(["createFact"]);
 const SHARED_CHECKS = new Set(["assertCreatesAllowed", "assertUpdateAllowed"]);
 const TAKES_A_SCOPE = new Set([
@@ -146,6 +146,7 @@ describe("every write of facts asks whether the caller sees what it names (#190)
       class Planted {
         insert = async () => this.graph.execQuery("INSERT INTO facts (fact_uid) VALUES ($1)");
         async update() { return this.graph.execQuery(\`UPDATE facts SET rh_object_uid = \${x}\`); }
+        async lower() { return this.graph.execQuery("insert into facts (fact_uid) values ($1)"); }
         async template() { return this.graph.execWriteQuery(createFact, []); }
         async checked() {
           await this.assertCreatesAllowed([fact], scope);
@@ -156,6 +157,7 @@ describe("every write of facts asks whether the caller sees what it names (#190)
     expect(writesIn("planted.ts", planted).unchecked).toEqual([
       "planted.ts insert",
       "planted.ts update",
+      "planted.ts lower",
       "planted.ts template",
     ]);
   });
